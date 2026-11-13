@@ -53,9 +53,7 @@ async fn sesion_de(dueno: &sqlx::PgPool, rol: Rol, expira: &str) -> Uuid {
 #[tokio::test]
 async fn permisos_por_rol_y_401_sin_sesion() {
     let dueno = comun::pool_dueno().await;
-    let r = router(AppState {
-        pool: comun::pool_app().await,
-    });
+    let r = router(comun::estado().await);
 
     let director = sesion_de(&dueno, Rol::Director, "1 hour").await;
     let ventanilla = sesion_de(&dueno, Rol::Ventanilla, "1 hour").await;

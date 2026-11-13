@@ -38,7 +38,14 @@ fn config() -> Config {
 
 #[tokio::test]
 async fn salud_lista_responde_con_version_de_postgis() {
-    let router = app::construir(AppState { pool: pool().await }, Arc::new(Auditor::default()), &config());
+    let router = app::construir(
+        AppState {
+            pool: pool().await,
+            url_publica: "http://localhost:5173".into(),
+        },
+        Arc::new(Auditor::default()),
+        &config(),
+    );
     let r = router
         .oneshot(Request::get("/api/v1/salud/lista").body(Body::empty()).unwrap())
         .await

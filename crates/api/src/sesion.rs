@@ -51,6 +51,20 @@ pub fn request_id(parts: &Parts) -> Uuid {
         .unwrap_or_else(Uuid::now_v7)
 }
 
+/// Contexto anónimo (sin sesión) con el request-id: registro, login, webhooks.
+pub struct RequestId(pub Contexto);
+
+impl<S: Send + Sync> FromRequestParts<S> for RequestId {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(RequestId(Contexto {
+            actor: None,
+            request_id: request_id(parts),
+        }))
+    }
+}
+
 fn cookie(parts: &Parts) -> Option<Uuid> {
     parts
         .headers

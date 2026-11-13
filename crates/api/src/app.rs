@@ -23,6 +23,8 @@ use crate::dominio;
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    /// Base de los enlaces en correos.
+    pub url_publica: String,
 }
 
 #[derive(OpenApi)]
@@ -32,7 +34,10 @@ pub struct AppState {
         description = "Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).",
         license(name = "Uso académico")
     ),
-    tags((name = "salud", description = "Estado del servicio"))
+    tags(
+        (name = "salud", description = "Estado del servicio"),
+        (name = "cuentas", description = "Registro, verificación y sesiones (RF-CTA)")
+    )
 )]
 struct ApiDoc;
 
@@ -40,7 +45,8 @@ const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 
 /// Rutas documentadas, sin estado: sirve para el router y para exportar la especificación.
 fn rutas() -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi()).nest("/api/v1", dominio::salud::router())
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .nest("/api/v1", dominio::salud::router().merge(dominio::cuentas::router()))
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {

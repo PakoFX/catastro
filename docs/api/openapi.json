@@ -9,6 +9,57 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/cuentas": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.",
+        "operationId": "registrar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRegistro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentaCreada"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CURP o correo ya registrados",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos por corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/salud": {
       "get": {
         "tags": [
@@ -64,6 +115,23 @@
   },
   "components": {
     "schemas": {
+      "CuentaCreada": {
+        "type": "object",
+        "required": [
+          "estado",
+          "mensaje"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "example": "pendiente"
+          },
+          "mensaje": {
+            "type": "string",
+            "example": "Te enviamos un enlace para verificar tu correo; vence en 24 horas."
+          }
+        }
+      },
       "Lista": {
         "type": "object",
         "required": [
@@ -129,6 +197,58 @@
           }
         }
       },
+      "SolicitudRegistro": {
+        "type": "object",
+        "description": "Registro de persona física (RF-CTA-01).",
+        "required": [
+          "nombre",
+          "primer_apellido",
+          "curp",
+          "correo",
+          "celular",
+          "contrasena"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "229 123 4567"
+          },
+          "contrasena": {
+            "type": "string",
+            "description": "Al menos 12 caracteres.",
+            "maxLength": 128,
+            "minLength": 12
+          },
+          "correo": {
+            "type": "string",
+            "example": "ana@correo.mx"
+          },
+          "curp": {
+            "type": "string",
+            "example": "PEXA900101MVZRRN09"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ana"
+          },
+          "primer_apellido": {
+            "type": "string",
+            "example": "Pérez"
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -152,6 +272,10 @@
     {
       "name": "salud",
       "description": "Estado del servicio"
+    },
+    {
+      "name": "cuentas",
+      "description": "Registro, verificación y sesiones (RF-CTA)"
     }
   ]
 }

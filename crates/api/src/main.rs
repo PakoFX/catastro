@@ -69,7 +69,14 @@ async fn main() -> Result<()> {
         }
     }
 
-    let router = app::construir(AppState { pool }, auditor, &config);
+    let router = app::construir(
+        AppState {
+            pool,
+            url_publica: config.url_publica.clone(),
+        },
+        auditor,
+        &config,
+    );
     let listener = TcpListener::bind(config.direccion).await?;
     tracing::info!(direccion = %config.direccion, "API escuchando; Swagger en /api/v1/docs");
     axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
