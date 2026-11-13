@@ -1,3 +1,16 @@
+@import "tailwindcss";
+
+/* Modo oscuro por clase (.dark en <html>), como shadcn. */
+@custom-variant dark (&:is(.dark *));
+
+/* Patria: títulos institucionales SND. Noto Sans entra por @fontsource en main.tsx. */
+@font-face {
+  font-family: "Patria";
+  src: url("../assets/fonts/Patria_Regular.otf") format("opentype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 /* =====================================================================
    Catastro Coatzacoalcos · theme shadcn/ui (formato tweakcn, Tailwind v4)
    Basado en el Sistema Nacional de Diseño (SND): https://www.snd.gob.mx
@@ -113,7 +126,7 @@
   --error-bg: oklch(0.9388 0.0230 17.57);                      /* rojo-100 #FAE5E5 */
   --error-fg: oklch(0.4399 0.1706 26.73);                      /* rojo-500 #9B0F15 */
 
-  --font-sans: "Noto Sans", system-ui, sans-serif;
+  --font-sans: "Noto Sans Variable", "Noto Sans", system-ui, sans-serif;
   --font-serif: "Patria", "Noto Serif", Georgia, serif;
   --font-mono: "Source Code Pro", ui-monospace, monospace;
   --radius: 0.5rem;                 /* 8 px, botones SND */
@@ -244,3 +257,8 @@
   --text-sd: 0.875rem;  --text-sd--line-height: 1.1875rem;
 }
 
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background font-sans text-foreground antialiased; }
+}
