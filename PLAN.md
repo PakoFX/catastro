@@ -46,9 +46,9 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
 
 ## Fase 2 · Núcleo de la API
-- [ ] `AppError` → `application/problem+json` (RFC 9457) con `campos`, configuración por entorno, tracing, CORS, límite de tamaño, request-id
-- [ ] Middleware de sesión + transacción por request con `set_config` de `app.usuario_id` y `app.rol`
-- [ ] RBAC: extractor `RequierePermiso("recurso:accion:alcance")` leyendo `seguridad.rol_permiso`
+- [x] `AppError` → `application/problem+json` (RFC 9457) con `campos`, configuración por entorno, tracing, CORS, límite de tamaño, request-id
+- [x] Middleware de sesión + transacción por request con `set_config` de `app.usuario_id` y `app.rol`
+- [x] RBAC: extractor `Sesion` + `exigir("recurso:accion:alcance")` leyendo `seguridad.rol_permiso` (semilla en 0006)
 - [ ] `catastro-core`: clave catastral y dígito verificador, carga canónica, firmar/verificar Ed25519 (con pruebas)
 - **Listo cuando:** prueba de integración demuestra que un ciudadano NO ve predios ajenos (RLS) y un VEN sí.
 
