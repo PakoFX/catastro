@@ -93,7 +93,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 7 · Pagos con Openpay sandbox
 - [ ] Orden de pago con vigencia; cargo con tarjeta (Openpay.js + device session), SPEI y tienda
-- [ ] Webhook `POST /api/v1/openpay/webhook`: Basic Auth, re-consulta del cargo, idempotencia, `charge_pending` / 3DS
+- [x] Webhook `POST /api/v1/openpay/webhook`: Basic Auth, re-consulta del cargo, idempotencia, `charge_pending` / 3DS (bandeja en `GET /api/v1/webhooks`; el worker re-consulta con `PasarelaPago` y el pago solo avanza; la orden pasa a pagada si el cargo la cubre exacto)
+- [ ] TODO: al conciliar un cargo `completed`, marcar el trámite como pagado y emitir el recibo oficial en la misma transacción (`dominio/pagos/servicio.rs::pagar_orden`); hoy solo avanzan `pagos.pago` y `pagos.orden_pago`
 - [ ] Recibo oficial al confirmarse el pago
 - **Listo cuando:** pagos de prueba con las tarjetas sandbox de Openpay (aprobada, rechazada, 3DS) dejan estados correctos; reenviar el mismo webhook no duplica nada.
 
@@ -108,6 +109,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] Editor cartográfico (EDI) con órdenes de trabajo, fusión y subdivisión
 - [ ] Estadísticas del Director (vistas materializadas)
 - [ ] e.firma para personal (validar .cer/.key en el cliente; nunca subir la .key)
+- [x] Administración de la cola de trabajos (ADM, `trabajo:administrar:todos`): `GET /api/v1/trabajos`, `GET /api/v1/trabajos/resumen`, reintentar y descartar fallidos (API; falta la pantalla)
 
 ## Fase 10 · Pruebas de estrés y cierre
 - [ ] k6 (`tests/k6/`): tiles del mapa, ficha de predio, verificador público, webhook en ráfaga
