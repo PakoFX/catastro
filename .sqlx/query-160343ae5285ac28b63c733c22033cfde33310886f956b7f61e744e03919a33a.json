@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT expiradas AS \"expiradas!\", consultas AS \"consultas!\" FROM pagos.conciliacion_diaria()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expiradas!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 1,
+        "name": "consultas!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "160343ae5285ac28b63c733c22033cfde33310886f956b7f61e744e03919a33a"
+}

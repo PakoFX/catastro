@@ -918,6 +918,161 @@
         ]
       }
     },
+    "/api/v1/pagos/conciliacion": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Cobros completados que no cuadran (doble cobro, monto distinto, orden no pendiente,\ntrámite que no avanzó), cargos abiertos y la siguiente corrida. Permiso `pago:conciliar:todos`.",
+        "operationId": "reporte_conciliacion",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporteConciliacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Corre la conciliación ya: expira órdenes vencidas y encola la re-consulta a Openpay\nde cada cargo abierto (el worker las hace en segundos). Permiso `pago:conciliar:todos`.",
+        "operationId": "conciliar_ahora",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorridaConciliacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pagos/{pago_id}/resolucion": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).\nPermiso `pago:conciliar:todos`.",
+        "operationId": "resolver_discrepancia",
+        "parameters": [
+          {
+            "name": "pago_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolucionDiscrepancia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No es una discrepancia abierta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/panel/resumen": {
       "get": {
         "tags": [
@@ -4292,6 +4447,24 @@
           }
         }
       },
+      "CorridaConciliacion": {
+        "type": "object",
+        "required": [
+          "ordenes_expiradas",
+          "cargos_por_consultar"
+        ],
+        "properties": {
+          "cargos_por_consultar": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Re-consultas encoladas; el worker las hace en segundos."
+          },
+          "ordenes_expiradas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CuentaCreada": {
         "type": "object",
         "required": [
@@ -4463,6 +4636,55 @@
             }
           }
         ]
+      },
+      "DiscrepanciaPago": {
+        "type": "object",
+        "required": [
+          "pago_id",
+          "openpay_id",
+          "folio",
+          "metodo",
+          "monto",
+          "monto_orden",
+          "motivo"
+        ],
+        "properties": {
+          "completado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "folio": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          },
+          "metodo": {
+            "type": "string",
+            "example": "bank_account"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "monto_orden": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Cobro duplicado: la orden ya estaba pagada; devolver en Openpay"
+          },
+          "openpay_id": {
+            "type": "string",
+            "example": "trzjaozcik8msyqshka4"
+          },
+          "pago_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "DocumentoTramite": {
         "type": "object",
@@ -5470,6 +5692,34 @@
           }
         }
       },
+      "ReporteConciliacion": {
+        "type": "object",
+        "required": [
+          "discrepancias",
+          "cargos_abiertos"
+        ],
+        "properties": {
+          "cargos_abiertos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cargos que esperan confirmación de Openpay (SPEI y tienda sin pagar, 3DS a medias)."
+          },
+          "discrepancias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscrepanciaPago"
+            }
+          },
+          "siguiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Siguiente corrida automática."
+          }
+        }
+      },
       "RequisitoTramite": {
         "type": "object",
         "required": [
@@ -5504,6 +5754,19 @@
           },
           "obligatorio": {
             "type": "boolean"
+          }
+        }
+      },
+      "ResolucionDiscrepancia": {
+        "type": "object",
+        "required": [
+          "nota"
+        ],
+        "properties": {
+          "nota": {
+            "type": "string",
+            "description": "Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).",
+            "example": "Devuelto en el panel de Openpay"
           }
         }
       },

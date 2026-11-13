@@ -265,6 +265,42 @@ pub struct EventoWebhook {
     pub error: Option<String>,
 }
 
+/// Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula `pagos.v_discrepancia`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Discrepancia {
+    pub pago_id: PagoId,
+    pub openpay_id: String,
+    pub folio: String,
+    pub metodo: String,
+    pub monto: Dinero,
+    pub monto_orden: Dinero,
+    pub completado_en: Option<DateTime<Utc>>,
+    pub motivo: String,
+}
+
+/// Lo que hizo una corrida de la conciliación diaria.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CorridaConciliacion {
+    pub ordenes_expiradas: i32,
+    pub cargos_por_consultar: i32,
+}
+
+/// RF-PAG-07: conciliación diaria y su reporte para Caja.
+pub trait RepoConciliacionDiaria {
+    /// Expira órdenes vencidas, encola la re-consulta de cada cargo abierto y agenda la siguiente.
+    fn conciliacion_diaria(&mut self) -> impl Future<Output = ResultadoInfra<CorridaConciliacion>> + Send;
+    fn discrepancias(&mut self) -> impl Future<Output = ResultadoInfra<Vec<Discrepancia>>> + Send;
+    /// `false` si ya no estaba entre las discrepancias.
+    fn resolver_discrepancia(
+        &mut self,
+        pago: PagoId,
+        por: crate::compartido::UsuarioId,
+        nota: &str,
+    ) -> impl Future<Output = ResultadoInfra<bool>> + Send;
+    /// Cargos que esperan a Openpay y cuándo corre la siguiente conciliación.
+    fn resumen_conciliacion(&mut self) -> impl Future<Output = ResultadoInfra<(i64, Option<DateTime<Utc>>)>> + Send;
+}
+
 /// Conciliación por webhook (RF-PAG-05): bandeja idempotente y re-consulta del cargo.
 pub trait RepoConciliacion {
     /// Bandeja idempotente: `false` si `(tipo, openpay_id)` ya llegó antes.

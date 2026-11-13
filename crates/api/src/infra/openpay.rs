@@ -397,7 +397,8 @@ impl PasarelaPago for PasarelaFalsa {
             ));
         }
         let n = self.contador.fetch_add(1, Ordering::Relaxed) + 1;
-        let openpay_id = format!("trfalso{n:013}");
+        // Único entre corridas: las pruebas comparten la base y `openpay_id` es UNIQUE.
+        let openpay_id = format!("trfalso{}", uuid::Uuid::now_v7().simple());
         let mut c = CargoPasarela {
             openpay_id: openpay_id.clone(),
             estado: EstadoCargo::InProgress,

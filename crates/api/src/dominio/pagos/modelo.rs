@@ -178,3 +178,71 @@ pub struct CargoCreado {
     /// Con tarjeta: a dónde mandar al navegador para 3D Secure.
     pub url_3ds: Option<String>,
 }
+
+// ---------------------------------------------------------------------
+// Conciliación (RF-PAG-07)
+// ---------------------------------------------------------------------
+
+#[derive(Serialize, ToSchema)]
+pub struct DiscrepanciaPago {
+    pub pago_id: i64,
+    #[schema(example = "trzjaozcik8msyqshka4")]
+    pub openpay_id: String,
+    #[schema(example = "CAT-2026-000123")]
+    pub folio: String,
+    #[schema(example = "bank_account")]
+    pub metodo: String,
+    #[schema(value_type = String, example = "969.98")]
+    pub monto: Dinero,
+    #[schema(value_type = String, example = "969.98")]
+    pub monto_orden: Dinero,
+    pub completado_en: Option<DateTime<Utc>>,
+    #[schema(example = "Cobro duplicado: la orden ya estaba pagada; devolver en Openpay")]
+    pub motivo: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReporteConciliacion {
+    pub discrepancias: Vec<DiscrepanciaPago>,
+    /// Cargos que esperan confirmación de Openpay (SPEI y tienda sin pagar, 3DS a medias).
+    pub cargos_abiertos: i64,
+    /// Siguiente corrida automática.
+    pub siguiente: Option<DateTime<Utc>>,
+}
+
+impl From<super::servicio::ReporteConciliacion> for ReporteConciliacion {
+    fn from(r: super::servicio::ReporteConciliacion) -> Self {
+        Self {
+            discrepancias: r
+                .discrepancias
+                .into_iter()
+                .map(|d| DiscrepanciaPago {
+                    pago_id: d.pago_id.0,
+                    openpay_id: d.openpay_id,
+                    folio: d.folio,
+                    metodo: d.metodo,
+                    monto: d.monto,
+                    monto_orden: d.monto_orden,
+                    completado_en: d.completado_en,
+                    motivo: d.motivo,
+                })
+                .collect(),
+            cargos_abiertos: r.cargos_abiertos,
+            siguiente: r.siguiente,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct CorridaConciliacion {
+    pub ordenes_expiradas: i32,
+    /// Re-consultas encoladas; el worker las hace en segundos.
+    pub cargos_por_consultar: i32,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ResolucionDiscrepancia {
+    /// Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).
+    #[schema(example = "Devuelto en el panel de Openpay")]
+    pub nota: String,
+}

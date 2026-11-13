@@ -5,10 +5,11 @@
 //! MISMA transacción y se responde 200 de inmediato. El worker re-consulta el
 //! cargo a Openpay y solo entonces avanza el pago (nunca retrocede).
 
-use catastro_core::compartido::{OrdenPagoId, Resultado};
+use catastro_core::compartido::{OrdenPagoId, PagoId, Resultado};
 use catastro_core::pagos::{
-    CargoPasarela, CargoResumen, Concepto, EstadoCargo, EstadoOrdenPago, EventoOrden, EventoWebhook, MetodoCargo,
-    MetodoPago, OrdenPago, RepoConciliacion, RepoPagos, SolicitudCargo, monto_orden, order_id_intento,
+    CargoPasarela, CargoResumen, Concepto, CorridaConciliacion, Discrepancia, EstadoCargo, EstadoOrdenPago,
+    EventoOrden, EventoWebhook, MetodoCargo, MetodoPago, OrdenPago, RepoConciliacion, RepoConciliacionDiaria,
+    RepoPagos, SolicitudCargo, monto_orden, order_id_intento,
 };
 use catastro_core::puertos::{Almacen, ColaTrabajo, PasarelaPago, Reloj, Trabajo, Transaccion};
 use catastro_core::tramites::{EstadoTramite, EventoTramite, RepoTramites, Tramite};
@@ -342,4 +343,69 @@ where
         request_id: ctx.request_id,
     };
     conciliar_cargo(almacen, pasarela, &sistema, openpay_id).await
+}
+
+// ---------------------------------------------------------------------
+// Conciliación diaria (RF-PAG-07)
+// ---------------------------------------------------------------------
+
+/// Expira órdenes vencidas y encola la re-consulta de cada cargo abierto. La corre el
+/// worker cada día (como sistema) o Caja a mano; las consultas las hace el worker.
+pub async fn conciliacion_diaria<A>(almacen: &A, ctx: &Contexto) -> Resultado<CorridaConciliacion>
+where
+    A: Almacen,
+    A::Tx: RepoConciliacionDiaria,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let r = tx.conciliacion_diaria().await?;
+    tx.confirmar().await?;
+    tracing::info!(
+        ordenes_expiradas = r.ordenes_expiradas,
+        cargos_por_consultar = r.cargos_por_consultar,
+        "conciliación diaria"
+    );
+    Ok(r)
+}
+
+/// Lo que Caja ve: cobros que no cuadran, cargos esperando a Openpay y la siguiente corrida.
+#[derive(Debug, Clone)]
+pub struct ReporteConciliacion {
+    pub discrepancias: Vec<Discrepancia>,
+    pub cargos_abiertos: i64,
+    pub siguiente: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+pub async fn reporte_conciliacion<A>(almacen: &A, ctx: &Contexto) -> Resultado<ReporteConciliacion>
+where
+    A: Almacen,
+    A::Tx: RepoConciliacionDiaria,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let discrepancias = tx.discrepancias().await?;
+    let (cargos_abiertos, siguiente) = tx.resumen_conciliacion().await?;
+    tx.confirmar().await?;
+    Ok(ReporteConciliacion {
+        discrepancias,
+        cargos_abiertos,
+        siguiente,
+    })
+}
+
+/// Caja marca resuelta una discrepancia (p. ej. ya devolvió en el panel de Openpay).
+pub async fn resolver_discrepancia<A>(almacen: &A, ctx: &Contexto, pago: PagoId, nota: &str) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoConciliacionDiaria,
+{
+    let nota = nota.trim();
+    if nota.chars().count() < 5 {
+        return Err(ErrorDominio::en("nota", "Explica qué se hizo (mínimo 5 caracteres)"));
+    }
+    let actor = ctx.actor()?.clone();
+    let mut tx = almacen.iniciar(ctx).await?;
+    if !tx.resolver_discrepancia(pago, actor.usuario_id, nota).await? {
+        return Err(ErrorDominio::NoEncontrado("discrepancia"));
+    }
+    tx.confirmar().await?;
+    Ok(())
 }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pagos.pago SET resuelto_en = now(), resuelto_por = $2, nota_resolucion = $3\n              WHERE pago_id = $1 AND pago_id IN (SELECT pago_id FROM pagos.v_discrepancia)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c140edc8ef71da0b4d6005b08526299be05c33588fa74de1085b75b445c582a1"
+}

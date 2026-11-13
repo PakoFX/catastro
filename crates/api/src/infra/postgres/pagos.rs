@@ -2,8 +2,8 @@
 
 use catastro_core::compartido::{OrdenPagoId, PagoId, TramiteId, UsuarioId, WebhookId};
 use catastro_core::pagos::{
-    CargoPasarela, CargoResumen, ClienteCargo, Concepto, EstadoOrdenPago, EventoWebhook, MetodoPago, OrdenPago,
-    PagoRegistrado, RepoConciliacion, RepoPagos,
+    CargoPasarela, CargoResumen, ClienteCargo, Concepto, CorridaConciliacion, Discrepancia, EstadoOrdenPago,
+    EventoWebhook, MetodoPago, OrdenPago, PagoRegistrado, RepoConciliacion, RepoConciliacionDiaria, RepoPagos,
 };
 use catastro_core::puertos::{ErrorInfra, ResultadoInfra};
 use catastro_core::tramites::TipoTramite;
@@ -307,5 +307,72 @@ impl RepoPagos for PgTx {
         .fetch_optional(self.c())
         .await
         .map_err(infra)
+    }
+}
+
+impl RepoConciliacionDiaria for PgTx {
+    async fn conciliacion_diaria(&mut self) -> ResultadoInfra<CorridaConciliacion> {
+        let r = sqlx::query!(
+            r#"SELECT expiradas AS "expiradas!", consultas AS "consultas!" FROM pagos.conciliacion_diaria()"#
+        )
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(CorridaConciliacion {
+            ordenes_expiradas: r.expiradas,
+            cargos_por_consultar: r.consultas,
+        })
+    }
+
+    async fn discrepancias(&mut self) -> ResultadoInfra<Vec<Discrepancia>> {
+        sqlx::query!(
+            r#"SELECT pago_id AS "pago_id!", openpay_id AS "openpay_id!", folio AS "folio!", metodo AS "metodo!",
+                      monto AS "monto!", monto_orden AS "monto_orden!", completado_en, motivo AS "motivo!"
+                 FROM pagos.v_discrepancia ORDER BY completado_en DESC NULLS LAST"#
+        )
+        .fetch_all(self.c())
+        .await
+        .map_err(infra)?
+        .into_iter()
+        .map(|f| {
+            Ok(Discrepancia {
+                pago_id: PagoId(f.pago_id),
+                openpay_id: f.openpay_id,
+                folio: f.folio,
+                metodo: f.metodo,
+                monto: Dinero::nuevo(f.monto).map_err(ErrorInfra::de)?,
+                monto_orden: Dinero::nuevo(f.monto_orden).map_err(ErrorInfra::de)?,
+                completado_en: f.completado_en,
+                motivo: f.motivo,
+            })
+        })
+        .collect()
+    }
+
+    async fn resolver_discrepancia(&mut self, pago: PagoId, por: UsuarioId, nota: &str) -> ResultadoInfra<bool> {
+        let n = sqlx::query!(
+            "UPDATE pagos.pago SET resuelto_en = now(), resuelto_por = $2, nota_resolucion = $3
+              WHERE pago_id = $1 AND pago_id IN (SELECT pago_id FROM pagos.v_discrepancia)",
+            pago.0,
+            por.0,
+            nota
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?
+        .rows_affected();
+        Ok(n == 1)
+    }
+
+    async fn resumen_conciliacion(&mut self) -> ResultadoInfra<(i64, Option<DateTime<Utc>>)> {
+        let r = sqlx::query!(
+            r#"SELECT (SELECT count(*) FROM pagos.pago WHERE estado IN ('in_progress', 'charge_pending')) AS "abiertos!",
+                      (SELECT min(ejecutar_en) FROM auditoria.cola_trabajo
+                        WHERE tipo = 'conciliar' AND terminado_en IS NULL) AS siguiente"#
+        )
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)?;
+        Ok((r.abiertos, r.siguiente))
     }
 }

@@ -20,7 +20,10 @@ use crate::idempotencia::{self, ClaveIdempotencia};
 use crate::infra::RelojSistema;
 use crate::infra::postgres::Pg;
 use crate::sesion::{RequestId, Sesion};
-use modelo::{CargoCreado, ConsultaPagina, EventoOpenpay, PaginaWebhooks, PagoTramite, SolicitudPago};
+use modelo::{
+    CargoCreado, ConsultaPagina, CorridaConciliacion, EventoOpenpay, PaginaWebhooks, PagoTramite, ReporteConciliacion,
+    ResolucionDiscrepancia, SolicitudPago,
+};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -29,6 +32,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(pago_tramite))
         .routes(routes!(pagar_tramite))
         .routes(routes!(verificar_pago))
+        .routes(routes!(reporte_conciliacion, conciliar_ahora))
+        .routes(routes!(resolver_discrepancia))
 }
 
 /// Basic Auth del webhook (`OPENPAY_WEBHOOK_USER`/`_PASSWORD`). Va antes que el
@@ -286,4 +291,78 @@ async fn verificar_pago(
     let pg = Pg(estado.pool.clone());
     servicio::verificar_pago(&pg, &estado.pasarela, &s.ctx, &folio, &openpay_id).await?;
     Ok(Json(servicio::estado_pago(&pg, &s.ctx, &folio).await?.into()))
+}
+
+// ---------------------------------------------------------------------
+// Conciliación (RF-PAG-07)
+// ---------------------------------------------------------------------
+
+const CONCILIAR: &str = "pago:conciliar:todos";
+
+/// Cobros completados que no cuadran (doble cobro, monto distinto, orden no pendiente,
+/// trámite que no avanzó), cargos abiertos y la siguiente corrida. Permiso `pago:conciliar:todos`.
+#[utoipa::path(
+    get, path = "/pagos/conciliacion", tag = "pagos",
+    responses(
+        (status = 200, body = ReporteConciliacion),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn reporte_conciliacion(State(estado): State<AppState>, s: Sesion) -> Resultado<Json<ReporteConciliacion>> {
+    s.exigir(CONCILIAR)?;
+    Ok(Json(
+        servicio::reporte_conciliacion(&Pg(estado.pool.clone()), &s.ctx)
+            .await?
+            .into(),
+    ))
+}
+
+/// Corre la conciliación ya: expira órdenes vencidas y encola la re-consulta a Openpay
+/// de cada cargo abierto (el worker las hace en segundos). Permiso `pago:conciliar:todos`.
+#[utoipa::path(
+    post, path = "/pagos/conciliacion", tag = "pagos",
+    responses(
+        (status = 200, body = CorridaConciliacion),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn conciliar_ahora(State(estado): State<AppState>, s: Sesion) -> Resultado<Json<CorridaConciliacion>> {
+    s.exigir(CONCILIAR)?;
+    let r = servicio::conciliacion_diaria(&Pg(estado.pool.clone()), &s.ctx).await?;
+    Ok(Json(CorridaConciliacion {
+        ordenes_expiradas: r.ordenes_expiradas,
+        cargos_por_consultar: r.cargos_por_consultar,
+    }))
+}
+
+/// Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).
+/// Permiso `pago:conciliar:todos`.
+#[utoipa::path(
+    post, path = "/pagos/{pago_id}/resolucion", tag = "pagos", request_body = ResolucionDiscrepancia,
+    params(("pago_id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "No es una discrepancia abierta"),
+        (status = 422, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn resolver_discrepancia(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(pago_id): Path<i64>,
+    Json(r): Json<ResolucionDiscrepancia>,
+) -> Resultado<StatusCode> {
+    s.exigir(CONCILIAR)?;
+    servicio::resolver_discrepancia(
+        &Pg(estado.pool.clone()),
+        &s.ctx,
+        catastro_core::compartido::PagoId(pago_id),
+        &r.nota,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
