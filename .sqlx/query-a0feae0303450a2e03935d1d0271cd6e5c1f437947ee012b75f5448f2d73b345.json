@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE catalogo.tipo_documento\n                SET nombre = $2, aplica_a = $3::text::catalogo.aplica_a, requiere_ambos_lados = $4,\n                    validador = $5, vigencia_dias = $6\n              WHERE clave = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a0feae0303450a2e03935d1d0271cd6e5c1f437947ee012b75f5448f2d73b345"
+}

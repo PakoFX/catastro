@@ -42,6 +42,9 @@ import {
 import type {
   AltaPersonal,
   CambioRol,
+  CuerpoDiaInhabil,
+  CuerpoRequisito,
+  CuerpoTipoDocumento,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
@@ -524,7 +527,741 @@ export function useListarCatalogos<TData = Awaited<ReturnType<typeof listarCatal
 
 
 
-export type verCatalogoResponse200 = {
+export type agregarDiaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type agregarDiaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type agregarDiaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type agregarDiaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type agregarDiaResponseSuccess = (agregarDiaResponse204) & {
+  headers: Headers;
+};
+export type agregarDiaResponseError = (agregarDiaResponse403 | agregarDiaResponse409 | agregarDiaResponse422) & {
+  headers: Headers;
+};
+
+export const getAgregarDiaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/dia_inhabil`
+}
+
+/**
+ * @summary Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.
+Permiso `catalogo:administrar:todos`.
+ */
+export const agregarDia = async (cuerpoDiaInhabil: CuerpoDiaInhabil, options?: RequestInit): Promise<agregarDiaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAgregarDiaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoDiaInhabil)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: agregarDiaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : agregarDiaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: agregarDiaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as agregarDiaResponseSuccess
+}
+
+
+
+
+
+export const getAgregarDiaMutationKey = () => ['agregarDia'] as const;
+
+export const getAgregarDiaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof agregarDia>>, TError,AgregarDiaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof agregarDia>>, TError,AgregarDiaMutationVariables, TContext> => {
+
+const mutationKey = getAgregarDiaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof agregarDia>>, AgregarDiaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  agregarDia(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AgregarDiaMutationResult = NonNullable<Awaited<ReturnType<typeof agregarDia>>>
+    export type AgregarDiaMutationBody = CuerpoDiaInhabil
+    export type AgregarDiaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AgregarDiaMutationVariables = {data: CuerpoDiaInhabil}
+
+    /**
+ * @summary Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.
+Permiso `catalogo:administrar:todos`.
+ */
+export const useAgregarDia = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof agregarDia>>, TError,AgregarDiaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof agregarDia>>,
+        TError,
+        AgregarDiaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAgregarDiaMutationOptions(options), queryClient);
+    }
+    export type quitarDiaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type quitarDiaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarDiaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type quitarDiaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type quitarDiaResponseSuccess = (quitarDiaResponse204) & {
+  headers: Headers;
+};
+export type quitarDiaResponseError = (quitarDiaResponse403 | quitarDiaResponse404 | quitarDiaResponse409) & {
+  headers: Headers;
+};
+
+export const getQuitarDiaUrl = (fecha: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/dia_inhabil/${fecha}`
+}
+
+/**
+ * @summary Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).
+Permiso `catalogo:administrar:todos`.
+ */
+export const quitarDia = async (fecha: string, options?: RequestInit): Promise<quitarDiaResponseSuccess> => {
+
+  const res = await fetch(getQuitarDiaUrl(fecha),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarDiaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarDiaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: quitarDiaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as quitarDiaResponseSuccess
+}
+
+
+
+
+
+export const getQuitarDiaMutationKey = () => ['quitarDia'] as const;
+
+export const getQuitarDiaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarDia>>, TError,QuitarDiaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarDia>>, TError,QuitarDiaMutationVariables, TContext> => {
+
+const mutationKey = getQuitarDiaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarDia>>, QuitarDiaMutationVariables> = (props) => {
+          const {fecha} = props ?? {};
+
+          return  quitarDia(fecha,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarDiaMutationResult = NonNullable<Awaited<ReturnType<typeof quitarDia>>>
+
+    export type QuitarDiaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type QuitarDiaMutationVariables = {fecha: string}
+
+    /**
+ * @summary Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).
+Permiso `catalogo:administrar:todos`.
+ */
+export const useQuitarDia = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarDia>>, TError,QuitarDiaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarDia>>,
+        TError,
+        QuitarDiaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuitarDiaMutationOptions(options), queryClient);
+    }
+    export type guardarRequisitoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type guardarRequisitoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type guardarRequisitoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type guardarRequisitoResponseSuccess = (guardarRequisitoResponse204) & {
+  headers: Headers;
+};
+export type guardarRequisitoResponseError = (guardarRequisitoResponse403 | guardarRequisitoResponse422) & {
+  headers: Headers;
+};
+
+export const getGuardarRequisitoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/requisito_tramite`
+}
+
+/**
+ * @summary Agrega o cambia un requisito de un trámite (RF-DOC-01). Permiso `catalogo:administrar:todos`.
+ */
+export const guardarRequisito = async (cuerpoRequisito: CuerpoRequisito, options?: RequestInit): Promise<guardarRequisitoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getGuardarRequisitoUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoRequisito)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: guardarRequisitoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : guardarRequisitoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: guardarRequisitoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as guardarRequisitoResponseSuccess
+}
+
+
+
+
+
+export const getGuardarRequisitoMutationKey = () => ['guardarRequisito'] as const;
+
+export const getGuardarRequisitoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof guardarRequisito>>, TError,GuardarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof guardarRequisito>>, TError,GuardarRequisitoMutationVariables, TContext> => {
+
+const mutationKey = getGuardarRequisitoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof guardarRequisito>>, GuardarRequisitoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  guardarRequisito(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GuardarRequisitoMutationResult = NonNullable<Awaited<ReturnType<typeof guardarRequisito>>>
+    export type GuardarRequisitoMutationBody = CuerpoRequisito
+    export type GuardarRequisitoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type GuardarRequisitoMutationVariables = {data: CuerpoRequisito}
+
+    /** @summary Agrega o cambia un requisito de un trámite (RF-DOC-01). Permiso `catalogo:administrar:todos`. */
+export const useGuardarRequisito = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof guardarRequisito>>, TError,GuardarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof guardarRequisito>>,
+        TError,
+        GuardarRequisitoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGuardarRequisitoMutationOptions(options), queryClient);
+    }
+    export type quitarRequisitoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type quitarRequisitoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarRequisitoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type quitarRequisitoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type quitarRequisitoResponseSuccess = (quitarRequisitoResponse204) & {
+  headers: Headers;
+};
+export type quitarRequisitoResponseError = (quitarRequisitoResponse403 | quitarRequisitoResponse404 | quitarRequisitoResponse422) & {
+  headers: Headers;
+};
+
+export const getQuitarRequisitoUrl = (tipoTramite: string,
+    documento: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/requisito_tramite/${tipoTramite}/${documento}`
+}
+
+/**
+ * @summary Quita un requisito de un trámite. Permiso `catalogo:administrar:todos`.
+ */
+export const quitarRequisito = async (tipoTramite: string,
+    documento: string, options?: RequestInit): Promise<quitarRequisitoResponseSuccess> => {
+
+  const res = await fetch(getQuitarRequisitoUrl(tipoTramite,documento),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarRequisitoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarRequisitoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: quitarRequisitoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as quitarRequisitoResponseSuccess
+}
+
+
+
+
+
+export const getQuitarRequisitoMutationKey = () => ['quitarRequisito'] as const;
+
+export const getQuitarRequisitoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarRequisito>>, TError,QuitarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarRequisito>>, TError,QuitarRequisitoMutationVariables, TContext> => {
+
+const mutationKey = getQuitarRequisitoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarRequisito>>, QuitarRequisitoMutationVariables> = (props) => {
+          const {tipoTramite,documento} = props ?? {};
+
+          return  quitarRequisito(tipoTramite,documento,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarRequisitoMutationResult = NonNullable<Awaited<ReturnType<typeof quitarRequisito>>>
+
+    export type QuitarRequisitoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type QuitarRequisitoMutationVariables = {tipoTramite: string;documento: string}
+
+    /** @summary Quita un requisito de un trámite. Permiso `catalogo:administrar:todos`. */
+export const useQuitarRequisito = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarRequisito>>, TError,QuitarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarRequisito>>,
+        TError,
+        QuitarRequisitoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuitarRequisitoMutationOptions(options), queryClient);
+    }
+    export type crearTipoDocumentoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type crearTipoDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type crearTipoDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type crearTipoDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type crearTipoDocumentoResponseSuccess = (crearTipoDocumentoResponse204) & {
+  headers: Headers;
+};
+export type crearTipoDocumentoResponseError = (crearTipoDocumentoResponse403 | crearTipoDocumentoResponse409 | crearTipoDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getCrearTipoDocumentoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/tipo_documento`
+}
+
+/**
+ * @summary Crea un tipo de documento. Permiso `catalogo:administrar:todos`.
+ */
+export const crearTipoDocumento = async (cuerpoTipoDocumento: CuerpoTipoDocumento, options?: RequestInit): Promise<crearTipoDocumentoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCrearTipoDocumentoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoTipoDocumento)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: crearTipoDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : crearTipoDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: crearTipoDocumentoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as crearTipoDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getCrearTipoDocumentoMutationKey = () => ['crearTipoDocumento'] as const;
+
+export const getCrearTipoDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof crearTipoDocumento>>, TError,CrearTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof crearTipoDocumento>>, TError,CrearTipoDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getCrearTipoDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof crearTipoDocumento>>, CrearTipoDocumentoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  crearTipoDocumento(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CrearTipoDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof crearTipoDocumento>>>
+    export type CrearTipoDocumentoMutationBody = CuerpoTipoDocumento
+    export type CrearTipoDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CrearTipoDocumentoMutationVariables = {data: CuerpoTipoDocumento}
+
+    /** @summary Crea un tipo de documento. Permiso `catalogo:administrar:todos`. */
+export const useCrearTipoDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof crearTipoDocumento>>, TError,CrearTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof crearTipoDocumento>>,
+        TError,
+        CrearTipoDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCrearTipoDocumentoMutationOptions(options), queryClient);
+    }
+    export type editarTipoDocumentoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type editarTipoDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type editarTipoDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type editarTipoDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type editarTipoDocumentoResponseSuccess = (editarTipoDocumentoResponse204) & {
+  headers: Headers;
+};
+export type editarTipoDocumentoResponseError = (editarTipoDocumentoResponse403 | editarTipoDocumentoResponse404 | editarTipoDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getEditarTipoDocumentoUrl = (clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/tipo_documento/${clave}`
+}
+
+/**
+ * @summary Edita un tipo de documento (la clave no cambia). Permiso `catalogo:administrar:todos`.
+ */
+export const editarTipoDocumento = async (clave: string,
+    cuerpoTipoDocumento: CuerpoTipoDocumento, options?: RequestInit): Promise<editarTipoDocumentoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEditarTipoDocumentoUrl(clave),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoTipoDocumento)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: editarTipoDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : editarTipoDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: editarTipoDocumentoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as editarTipoDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getEditarTipoDocumentoMutationKey = () => ['editarTipoDocumento'] as const;
+
+export const getEditarTipoDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTipoDocumento>>, TError,EditarTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof editarTipoDocumento>>, TError,EditarTipoDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getEditarTipoDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editarTipoDocumento>>, EditarTipoDocumentoMutationVariables> = (props) => {
+          const {clave,data} = props ?? {};
+
+          return  editarTipoDocumento(clave,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditarTipoDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof editarTipoDocumento>>>
+    export type EditarTipoDocumentoMutationBody = CuerpoTipoDocumento
+    export type EditarTipoDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EditarTipoDocumentoMutationVariables = {clave: string;data: CuerpoTipoDocumento}
+
+    /** @summary Edita un tipo de documento (la clave no cambia). Permiso `catalogo:administrar:todos`. */
+export const useEditarTipoDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTipoDocumento>>, TError,EditarTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editarTipoDocumento>>,
+        TError,
+        EditarTipoDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditarTipoDocumentoMutationOptions(options), queryClient);
+    }
+    export type verCatalogoResponse200 = {
   data: TablaCatalogoOutput
   status: 200
 }

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './agregarDiaBody.zod';
 export * from './altaPersonal.zod';
 export * from './altaPersonalBody.zod';
 export * from './bandejaParams.zod';
@@ -23,9 +24,14 @@ export * from './confirmarTotpBody.zod';
 export * from './conteoDia.zod';
 export * from './conteoEntidad.zod';
 export * from './conteoRolEstado.zod';
+export * from './crearTipoDocumentoBody.zod';
 export * from './cuentaCreada.zod';
+export * from './cuerpoDiaInhabil.zod';
+export * from './cuerpoRequisito.zod';
+export * from './cuerpoTipoDocumento.zod';
 export * from './descartarTrabajoBody.zod';
 export * from './detalleTramite.zod';
+export * from './editarTipoDocumentoBody.zod';
 export * from './estadoTrabajo.zod';
 export * from './eventoBandeja.zod';
 export * from './eventoBitacora.zod';
@@ -33,6 +39,7 @@ export * from './eventoOpenpay.zod';
 export * from './eventoTramite.zod';
 export * from './fichaPredio.zod';
 export * from './geoPredio.zod';
+export * from './guardarRequisitoBody.zod';
 export * from './iniciarSesionBody.zod';
 export * from './lista.zod';
 export * from './listaBitacora.zod';

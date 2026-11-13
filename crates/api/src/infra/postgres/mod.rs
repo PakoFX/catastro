@@ -3,6 +3,7 @@
 //! (un archivo por módulo), así ninguna consulta corre fuera de la transacción.
 
 mod administracion;
+mod catalogos;
 mod cuentas;
 mod pagos;
 mod predios;

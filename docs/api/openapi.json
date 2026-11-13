@@ -225,6 +225,343 @@
         }
       }
     },
+    "/api/v1/catalogos/dia_inhabil": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "agregar_dia",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoDiaInhabil"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Agregado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Esa fecha ya es inhábil",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha de hoy o pasada, o motivo vacío",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/dia_inhabil/{fecha}": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "quitar_dia",
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-12"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Quitado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es de hoy o del pasado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/requisito_tramite": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Agrega o cambia un requisito de un trámite (RF-DOC-01). Permiso `catalogo:administrar:todos`.",
+        "operationId": "guardar_requisito",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoRequisito"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Guardado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Trámite o documento desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/requisito_tramite/{tipo_tramite}/{documento}": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita un requisito de un trámite. Permiso `catalogo:administrar:todos`.",
+        "operationId": "quitar_requisito",
+        "parameters": [
+          {
+            "name": "tipo_tramite",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "INE"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Quitado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/tipo_documento": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Crea un tipo de documento. Permiso `catalogo:administrar:todos`.",
+        "operationId": "crear_tipo_documento",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoTipoDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Creado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La clave ya existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/tipo_documento/{clave}": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Edita un tipo de documento (la clave no cambia). Permiso `catalogo:administrar:todos`.",
+        "operationId": "editar_tipo_documento",
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "INE"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoTipoDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Guardado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalogos/{clave}": {
       "get": {
         "tags": [
@@ -3242,6 +3579,106 @@
           "mensaje": {
             "type": "string",
             "example": "Te enviamos un enlace para verificar tu correo; vence en 24 horas."
+          }
+        }
+      },
+      "CuerpoDiaInhabil": {
+        "type": "object",
+        "description": "Día inhábil nuevo (solo a partir de mañana).",
+        "required": [
+          "fecha",
+          "motivo"
+        ],
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Fiesta de la Virgen de Guadalupe"
+          }
+        }
+      },
+      "CuerpoRequisito": {
+        "type": "object",
+        "description": "Requisito de un trámite: alta o cambio.",
+        "required": [
+          "tipo_tramite",
+          "documento",
+          "obligatorio"
+        ],
+        "properties": {
+          "condicion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documento": {
+            "type": "string",
+            "description": "Clave del tipo de documento.",
+            "example": "INE"
+          },
+          "obligatorio": {
+            "type": "boolean"
+          },
+          "tipo_persona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fisica`, `moral` o nada (ambas)."
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          }
+        }
+      },
+      "CuerpoTipoDocumento": {
+        "type": "object",
+        "description": "Tipo de documento. La clave (`INE`, `ESCRITURA`…) va en la ruta al editar y no cambia.",
+        "required": [
+          "nombre",
+          "aplica_a",
+          "requiere_ambos_lados"
+        ],
+        "properties": {
+          "aplica_a": {
+            "type": "string",
+            "description": "`ambas`, `fisica` o `moral`.",
+            "example": "ambas"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo al crear.",
+            "example": "COMPROBANTE_DOMICILIO"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Comprobante de domicilio"
+          },
+          "requiere_ambos_lados": {
+            "type": "boolean"
+          },
+          "validador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ine`, `predial` o nada (revisión manual)."
+          },
+          "vigencia_dias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Antigüedad máxima aceptada, en días."
           }
         }
       },

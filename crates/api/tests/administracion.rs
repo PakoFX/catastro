@@ -641,3 +641,139 @@ async fn rf_adm_01_alta_de_personal_con_invitacion() {
     .unwrap();
     assert_eq!(correos, 1);
 }
+
+/// RF-ADM-01: días inhábiles, tipos de documento y requisitos editables, con bitácora.
+#[tokio::test]
+async fn rf_adm_01_catalogos_editables() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    // Fecha futura única por corrida (la tabla es compartida entre pruebas).
+    let n = i64::from(u16::from_be_bytes(
+        Uuid::now_v7().as_bytes()[14..16].try_into().unwrap(),
+    ));
+    let fecha = (Utc::now() + Duration::days(400 + n % 3000)).date_naive().to_string();
+
+    let dia = json!({"fecha": fecha, "motivo": "Fiesta patronal"});
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/dia_inhabil",
+        Some(&ven),
+        Some(dia.clone()),
+    )
+    .await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let ayer = (Utc::now() - Duration::days(1)).date_naive().to_string();
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/dia_inhabil",
+        Some(&c),
+        Some(json!({"fecha": ayer, "motivo": "Tarde"})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/dia_inhabil",
+        Some(&c),
+        Some(dia.clone()),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(&app, "POST", "/api/v1/catalogos/dia_inhabil", Some(&c), Some(dia)).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/dia_inhabil/{fecha}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/dia_inhabil/{ayer}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::CONFLICT);
+
+    let clave = format!("DOC_{}", Uuid::now_v7().simple().to_string()[20..].to_uppercase());
+    let tipo = json!({"clave": clave, "nombre": "Comprobante de domicilio", "aplica_a": "ambas",
+                      "requiere_ambos_lados": false, "vigencia_dias": 90});
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/tipo_documento",
+        Some(&c),
+        Some(tipo.clone()),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(&app, "POST", "/api/v1/catalogos/tipo_documento", Some(&c), Some(tipo)).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+    let (e, _) = pedir(&app, "PUT", &format!("/api/v1/catalogos/tipo_documento/{clave}"), Some(&c),
+        Some(json!({"nombre": "Comprobante de domicilio reciente", "aplica_a": "fisica", "requiere_ambos_lados": false, "validador": "nada"}))).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY, "validador desconocido");
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        &format!("/api/v1/catalogos/tipo_documento/{clave}"),
+        Some(&c),
+        Some(
+            json!({"nombre": "Comprobante de domicilio reciente", "aplica_a": "fisica", "requiere_ambos_lados": false}),
+        ),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+
+    let req = json!({"tipo_tramite": "no_adeudo", "documento": clave, "obligatorio": false, "condicion": "Si el domicilio cambió"});
+    let (e, _) = pedir(&app, "PUT", "/api/v1/catalogos/requisito_tramite", Some(&c), Some(req)).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/catalogos/requisito_tramite",
+        Some(&c),
+        Some(json!({"tipo_tramite": "no_adeudo", "documento": "NO_EXISTE", "obligatorio": true})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/requisito_tramite/no_adeudo/{clave}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/requisito_tramite/no_adeudo/{clave}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::NOT_FOUND);
+
+    // Cada cambio quedó en la bitácora.
+    let eventos: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auditoria.bitacora
+          WHERE (entidad = 'catalogo.dia_inhabil' AND entidad_id = $1) OR (entidad = 'catalogo.tipo_documento' AND entidad_id = $2)",
+    )
+    .bind(&fecha)
+    .bind(&clave)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!(eventos, 4, "alta y baja del día, alta y cambio del tipo");
+}

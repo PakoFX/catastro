@@ -6,9 +6,11 @@ use catastro_core::administracion::{
     FiltroUsuarios, Motivo, NuevaTarifa, Pagina, Paginacion, RepoAdministracion, RepoBitacora, RepoPanel, RepoTarifas,
     ResumenSolicitudes, RolConPermisos, Solicitud, TablaCatalogo, Tarifa, UsuarioDetalle, UsuarioResumen,
 };
+use catastro_core::catalogos::{DiaInhabil, RepoCatalogos, Requisito, TipoDocumento, puede_quitar_dia};
 use catastro_core::compartido::{Resultado, UsuarioId};
 use catastro_core::cuentas::RepoSesiones;
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
+use catastro_core::tramites::TipoTramite;
 use catastro_core::{Contexto, ErrorDominio, Rol};
 use serde_json::json;
 
@@ -274,4 +276,55 @@ where
         solicitudes,
         bitacora,
     })
+}
+
+/// Una edición de catálogo (RF-ADM-01). Cada una en su transacción, con bitácora por trigger.
+pub enum EdicionCatalogo {
+    AgregarDia(DiaInhabil),
+    QuitarDia(chrono::NaiveDate),
+    CrearTipoDocumento(TipoDocumento),
+    EditarTipoDocumento(TipoDocumento),
+    GuardarRequisito(Requisito),
+    QuitarRequisito(TipoTramite, String),
+}
+
+pub async fn editar_catalogo<A, T>(a: &A, reloj: &T, ctx: &Contexto, e: EdicionCatalogo) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCatalogos,
+    T: Reloj,
+{
+    use EdicionCatalogo as E;
+    let mut tx = a.iniciar(ctx).await?;
+    let (hecho, si_no) = match &e {
+        E::AgregarDia(d) => (
+            tx.agregar_dia(d).await?,
+            ErrorDominio::Conflicto("Esa fecha ya es inhábil".into()),
+        ),
+        E::QuitarDia(f) => {
+            puede_quitar_dia(*f, reloj.hoy())?;
+            (tx.quitar_dia(*f).await?, ErrorDominio::NoEncontrado("día inhábil"))
+        }
+        E::CrearTipoDocumento(t) => (
+            tx.crear_tipo_documento(t).await?,
+            ErrorDominio::Conflicto(format!("Ya existe el tipo de documento {}", t.clave)),
+        ),
+        E::EditarTipoDocumento(t) => (
+            tx.editar_tipo_documento(t).await?,
+            ErrorDominio::NoEncontrado("tipo de documento"),
+        ),
+        E::GuardarRequisito(r) => (
+            tx.guardar_requisito(r).await?,
+            ErrorDominio::en("documento", "Ese tipo de documento no existe"),
+        ),
+        E::QuitarRequisito(t, d) => (
+            tx.quitar_requisito(*t, d).await?,
+            ErrorDominio::NoEncontrado("requisito"),
+        ),
+    };
+    if !hecho {
+        return Err(si_no);
+    }
+    tx.confirmar().await?;
+    Ok(())
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM catalogo.requisito_tramite\n              WHERE tipo_tramite = $1::text::catalogo.tipo_tramite\n                AND tipo_documento_id = (SELECT tipo_documento_id FROM catalogo.tipo_documento WHERE clave = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cc4471fad3992add52d8fb4dc4be0d5b6c7e04b104f788d059087904639a8d8"
+}

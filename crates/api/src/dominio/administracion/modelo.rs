@@ -784,3 +784,43 @@ lista! {
     ListaTarifasVigentes => TarifaVigente,
     ListaCatalogos => CatalogoResumen,
 }
+
+/// Día inhábil nuevo (solo a partir de mañana).
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoDiaInhabil {
+    pub fecha: chrono::NaiveDate,
+    #[schema(example = "Fiesta de la Virgen de Guadalupe")]
+    pub motivo: String,
+}
+
+/// Tipo de documento. La clave (`INE`, `ESCRITURA`…) va en la ruta al editar y no cambia.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoTipoDocumento {
+    /// Solo al crear.
+    #[schema(example = "COMPROBANTE_DOMICILIO")]
+    pub clave: Option<String>,
+    #[schema(example = "Comprobante de domicilio")]
+    pub nombre: String,
+    /// `ambas`, `fisica` o `moral`.
+    #[schema(example = "ambas")]
+    pub aplica_a: String,
+    pub requiere_ambos_lados: bool,
+    /// `ine`, `predial` o nada (revisión manual).
+    pub validador: Option<String>,
+    /// Antigüedad máxima aceptada, en días.
+    pub vigencia_dias: Option<i32>,
+}
+
+/// Requisito de un trámite: alta o cambio.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoRequisito {
+    #[schema(example = "cedula")]
+    pub tipo_tramite: String,
+    /// Clave del tipo de documento.
+    #[schema(example = "INE")]
+    pub documento: String,
+    /// `fisica`, `moral` o nada (ambas).
+    pub tipo_persona: Option<String>,
+    pub obligatorio: bool,
+    pub condicion: Option<String>,
+}
