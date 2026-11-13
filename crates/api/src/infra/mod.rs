@@ -4,6 +4,7 @@ pub mod archivos;
 pub mod argon;
 pub mod firma;
 pub mod openpay;
+pub mod pdf;
 pub mod postgres;
 pub mod r2;
 pub mod resend;

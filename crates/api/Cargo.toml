@@ -13,6 +13,7 @@ base64 = "0.22"
 catastro-core = { version = "0.1.0", path = "../core" }
 chrono = { version = "0.4.45", features = ["serde"] }
 dotenvy = "0.15.7"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 rust_decimal = "1.43.0"
 rusty-s3 = "0.11"
@@ -28,6 +29,10 @@ tower = "0.5.3"
 tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "limit", "timeout", "util"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+typst = "0.15"
+typst-as-lib = "0.17"
+typst-layout = "0.15"
+typst-pdf = "0.15"
 utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }
 utoipa-axum = "0.2"
 utoipa-swagger-ui = { version = "9", features = ["axum", "vendored"] }
