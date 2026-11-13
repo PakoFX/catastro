@@ -1,59 +1,72 @@
-// Recibo oficial de pago (RF-PAG-06). Datos en `sys.inputs` (ver infra/pdf.rs).
-#import sys: inputs
-#import "comun.typ": encabezado, pie, guinda, gris, tinta, dato, bloque-verificacion
+// Recibo oficial de pago (RF-PAG-06), formato de docs/prototipo/DocRecibo.dc.html.
+// Datos en `sys.inputs` (ver infra/pdf.rs).
+#import sys: inputs as d
+#import "comun.typ": documento, encabezado, dato, seccion, qr, pie, mono, guinda, linea
 
-#set document(title: "Recibo oficial " + inputs.folio, author: "H. Ayuntamiento de Coatzacoalcos")
-#set page(paper: "us-letter", margin: (top: 3.4cm, bottom: 2.6cm, x: 2cm), header: encabezado("Recibo oficial de pago"), footer: pie, background: place(center + horizon, rotate(-35deg, text(46pt, fill: rgb(155, 34, 71, 14), weight: "bold")[PROTOTIPO · SIN VALIDEZ])))
-#set text(font: "Noto Sans", size: 10pt, fill: tinta, lang: "es")
+#show: documento.with(titulo: "Recibo oficial " + d.folio)
 
-#grid(
-  columns: (1fr, auto),
-  gutter: 1em,
-  [
-    #text(font: "Patria", size: 20pt, fill: guinda)[Recibo #inputs.folio]
-    #v(-0.4em)
-    #text(fill: gris)[Pagado el #inputs.fecha]
-  ],
-  align(right + horizon, box(stroke: 1pt + guinda, inset: 8pt, radius: 4pt)[
-    #text(size: 8pt, fill: gris)[Total pagado] \
-    #text(size: 18pt, weight: "bold", fill: guinda)[#inputs.total]
-  ]),
-)
+#encabezado("RECIBO OFICIAL DE PAGO", d.folio, d.ejercicio)
 
-#v(1em)
-#grid(
-  columns: (1fr, 1fr),
-  row-gutter: 0.9em,
-  column-gutter: 2em,
-  dato("Contribuyente", inputs.contribuyente),
-  dato("Trámite", inputs.tramite),
-  dato("Clave catastral", inputs.clave),
-  dato("Ubicación", inputs.ubicacion),
-)
+#block(width: 100%, stroke: 0.75pt + linea, inset: (left: 13pt, right: 10pt, y: 10pt), grid(
+  columns: (147pt, 1fr, auto),
+  row-gutter: 9pt,
+  dato("Folio", mono(d.folio)), dato("Tipo de recibo", "Derechos catastrales"),
+  grid.cell(rowspan: 4, qr(d)),
+  dato("Fecha y hora de pago", d.fecha), dato("Trámite", mono(d.tramite)),
+  dato("Importe pagado", text(size: 10pt, weight: "bold", fill: guinda, d.total)), dato("Estado", d.estado),
+  grid.cell(colspan: 2, dato("Clave catastral", mono(d.clave))),
+))
 
-#v(1.2em)
-#table(
-  columns: (1fr, auto),
-  stroke: (x, y) => if y == 0 { none } else { (top: 0.5pt + rgb("#DDDDDD")) },
-  fill: (x, y) => if y == 0 { guinda },
-  inset: (x: 8pt, y: 6pt),
-  align: (x, y) => if x == 1 { right } else { left },
-  table.header(text(fill: white, weight: "bold")[Concepto], text(fill: white, weight: "bold")[Importe]),
-  ..inputs.conceptos.map(c => (c.descripcion, c.monto)).flatten(),
-  table.cell(stroke: (top: 1pt + guinda))[*Total*],
-  table.cell(stroke: (top: 1pt + guinda))[*#inputs.total*],
-)
+#seccion("Contribuyente", grid(
+  columns: (207pt, 1fr),
+  row-gutter: 7pt,
+  dato("Nombre completo", d.contribuyente), dato("CURP", mono(d.curp)),
+  grid.cell(colspan: 2, dato("Domicilio", d.domicilio)),
+))
 
-#v(1em)
-#grid(
-  columns: (1fr, 1fr),
-  row-gutter: 0.9em,
-  column-gutter: 2em,
-  dato("Forma de pago", inputs.metodo),
-  dato("Operación Openpay", inputs.openpay_id),
-  dato("Autorización", inputs.autorizacion),
-  dato("Orden de pago", inputs.orden),
-)
+#seccion("Conceptos", {
+  table(
+    columns: (1fr, 128pt, 60pt),
+    stroke: none,
+    inset: (x: 0pt, y: 4pt),
+    table.header([*Concepto*], [*Clave de tarifa*], [*Importe*]),
+    ..d.conceptos.map(c => (c.descripcion, mono(c.clave), mono(c.importe))).flatten(),
+    table.hline(stroke: 0.75pt + linea),
+    [], [*Total*], text(size: 10pt, weight: "bold", fill: guinda, mono(d.total)),
+  )
+  dato("Importe con letra", d.con_letra)
+})
 
-#v(1fr)
-#bloque-verificacion(inputs)
+#seccion("Forma de pago", grid(
+  columns: (207pt, 1fr),
+  row-gutter: 7pt,
+  dato("Forma de pago (catálogo SAT)", d.forma_pago), dato("Procesado por", "Openpay (ambiente sandbox)"),
+  dato("Número de operación", mono(d.operacion)), dato("Autorización", mono(d.autorizacion)),
+  grid.cell(colspan: 2, dato("Observaciones", d.observaciones)),
+))
+
+#v(12pt)
+#block(width: 100%, stroke: (paint: linea, thickness: 0.75pt, dash: "dashed"), inset: (x: 15pt, top: 8pt, bottom: 10pt))[
+  #align(center, text(weight: "bold", fill: guinda)[USO EXCLUSIVO DE TESORERÍA Y CATASTRO])
+  #v(4pt)
+  #grid(
+    columns: (1fr, 1fr),
+    column-gutter: 30pt,
+    // La firma electrónica Ed25519 ocupa el lugar de la autógrafa.
+    align(center + bottom)[
+      #text(size: 6.5pt, fill: guinda)[Firmado electrónicamente · Ed25519 · llave #mono(d.kid)]
+      #v(2pt)
+      #line(length: 100%, stroke: 0.75pt + rgb("#9A9A9A"))
+      #v(-2pt)
+      *Firma y sello de la Dirección de Catastro*
+    ],
+    align(center + bottom)[
+      #v(30pt)
+      #line(length: 100%, stroke: 0.75pt + rgb("#9A9A9A"))
+      #v(-2pt)
+      *Cancelación · Cajero y motivo*
+    ],
+  )
+]
+
+#pie[Este recibo es válido con la firma y el sello de la Dirección de Catastro. Su cancelación solo procede con justificación registrada en la bitácora. Verifique su autenticidad en #d.url_verificacion]

@@ -3473,6 +3473,63 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/recibo": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite.",
+        "operationId": "recibo_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite o aún sin recibo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "get": {
         "tags": [
@@ -5499,6 +5556,17 @@
                 "$ref": "#/components/schemas/OrdenTramite"
               }
             ]
+          },
+          "recibo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReciboTramite",
+                "description": "Recibo oficial firmado; llega unos segundos después de que el pago se completa."
+              }
+            ]
           }
         }
       },
@@ -5694,6 +5762,28 @@
           "uso": {
             "type": "string",
             "example": "habitacional"
+          }
+        }
+      },
+      "ReciboTramite": {
+        "type": "object",
+        "required": [
+          "folio",
+          "uuid",
+          "cancelado"
+        ],
+        "properties": {
+          "cancelado": {
+            "type": "boolean"
+          },
+          "folio": {
+            "type": "string",
+            "example": "REC-2026-0000451"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID público que va en el QR (`/v/{uuid}`)."
           }
         }
       },

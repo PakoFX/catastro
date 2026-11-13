@@ -1,6 +1,7 @@
 //! Pagos (RF-PAG): webhook de Openpay y su bandeja.
 
 pub mod modelo;
+pub mod recibo;
 pub mod servicio;
 
 use axum::Json;
@@ -30,6 +31,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(webhook_openpay))
         .routes(routes!(listar_webhooks))
         .routes(routes!(pago_tramite))
+        .routes(routes!(recibo_tramite))
         .routes(routes!(pagar_tramite))
         .routes(routes!(verificar_pago))
         .routes(routes!(reporte_conciliacion, conciliar_ahora))
@@ -160,6 +162,32 @@ fn exigir_alguno(s: &Sesion, permisos: &[&str]) -> Resultado<()> {
         Some(_) => Ok(()),
         None => s.exigir(permisos[0]).map(|_| ()),
     }
+}
+
+/// PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite.
+#[utoipa::path(
+    get, path = "/tramites/{folio}/recibo", tag = "pagos",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, content_type = "application/pdf", body = Vec<u8>),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "Sin trámite o aún sin recibo"),
+    )
+)]
+async fn recibo_tramite(State(estado): State<AppState>, s: Sesion, Path(folio): Path<String>) -> Resultado<Response> {
+    exigir_alguno(&s, &VER_PAGO)?;
+    let (recibo, pdf) = servicio::pdf_recibo(&Pg(estado.pool.clone()), &estado.archivos, &s.ctx, &folio).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("inline; filename=\"{recibo}.pdf\""),
+            ),
+        ],
+        pdf,
+    )
+        .into_response())
 }
 
 /// Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.

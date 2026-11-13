@@ -1,53 +1,58 @@
-// Piezas compartidas por los documentos emitidos (recibo, cédula, constancia).
-// Colores de la identidad SND (docs/plantillas/estilo_catastro.tex).
+// Piezas compartidas por los documentos emitidos (recibo, cédula, constancia, orden).
+// Formato de docs/prototipo/Doc*.dc.html: carta, texto 8 pt, títulos guinda oscuro.
 
-#let guinda = rgb("#9B2247")
-#let guinda-osc = rgb("#611232")
-#let gris = rgb("#767676")
-#let tinta = rgb("#161A1D")
+#let guinda = rgb("#611232")
+#let linea = rgb("#CDCCCC")
+#let gris = rgb("#555555")
+#let leyenda = "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL"
 
-#let encabezado(titulo) = context {
-  // Banda guinda con el logotipo (versión para fondo oscuro) a sangre.
-  place(top + left, dx: -2cm, dy: 0cm, block(width: 100% + 4cm, height: 2.4cm, fill: guinda, inset: (x: 2cm, y: 0.45cm))[
-    #grid(
-      columns: (auto, 1fr),
-      align: horizon,
-      image("logo.png", height: 1.3cm),
-      align(right, text(fill: white)[
-        #text(font: "Patria", size: 13pt)[Dirección de Catastro] \
-        #text(size: 8.5pt)[#titulo]
-      ]),
-    )
-  ])
+#let documento(titulo: none, cuerpo) = {
+  set document(title: titulo, author: "H. Ayuntamiento de Coatzacoalcos")
+  set page(
+    paper: "us-letter",
+    margin: (x: 65pt, top: 52pt, bottom: 70pt),
+    background: place(center + horizon, rotate(-32deg, text(48pt, weight: "bold", fill: guinda.transparentize(95%), tracking: 0.04em)[SIN VALIDEZ OFICIAL])),
+  )
+  set text(font: "Noto Sans", size: 8pt, fill: black, lang: "es")
+  set par(leading: 0.45em)
+  cuerpo
 }
 
-#let pie = context [
-  #line(length: 100%, stroke: 0.5pt + gris)
-  #set text(size: 7.5pt, fill: gris)
-  #grid(
-    columns: (1fr, auto),
-    [*PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL* \ H. Ayuntamiento de Coatzacoalcos · Palacio Municipal, Centro, Coatzacoalcos, Ver.],
-    align(right)[Página #counter(page).display() de #counter(page).final().first()],
-  )
-]
+#let mono(t) = text(font: "Noto Sans Mono", t)
 
-#let dato(etiqueta, valor) = [
-  #text(size: 8pt, fill: gris)[#etiqueta] \
-  #text(weight: "bold")[#valor]
-]
-
-// QR + explicación de la firma. `d.qr` son los bytes del SVG.
-#let bloque-verificacion(d) = block(width: 100%, stroke: 0.5pt + gris, radius: 4pt, inset: 10pt)[
-  #grid(
-    columns: (auto, 1fr),
-    column-gutter: 12pt,
+// Logotipo (versión para fondo oscuro) sobre su placa, dependencia, ejercicio y folio; título centrado.
+#let encabezado(titulo, folio, ejercicio) = {
+  grid(
+    columns: (150pt, 1fr, auto),
+    column-gutter: 8pt,
     align: horizon,
-    image(d.qr, format: "svg", width: 3cm),
-    [
-      #text(weight: "bold", fill: guinda)[Documento firmado electrónicamente]
-      #set text(size: 8.5pt)
-      \ Escanea el código o entra a #link(d.url_verificacion)[#text(fill: guinda)[#d.url_verificacion]] para comprobar que es auténtico y está vigente.
-      \ #text(fill: gris)[Firma Ed25519 · llave #raw(d.kid) · folio #d.folio]
-    ],
+    block(fill: guinda, inset: (x: 8pt, y: 5pt), radius: 2pt, image("logo.png", width: 100%)),
+    text(size: 7.5pt, weight: "bold")[DIRECCIÓN DE CATASTRO MUNICIPAL \ H. AYUNTAMIENTO DE COATZACOALCOS, VER. | EJERCICIO: #ejercicio],
+    text(size: 7.5pt, weight: "bold")[FOLIO #folio],
   )
+  v(4pt)
+  align(center, text(font: "Patria", size: 15pt, fill: guinda, tracking: 0.02em, titulo))
+  v(6pt)
+}
+
+// «Etiqueta:» en negritas y el valor abajo.
+#let dato(etiqueta, valor) = [#text(weight: "bold")[#etiqueta:] \ #valor]
+
+// Título de sección guinda con su franja entre líneas.
+#let seccion(titulo, cuerpo) = {
+  v(6pt)
+  pad(left: 13pt, text(size: 10pt, weight: "bold", fill: guinda, titulo))
+  v(-2pt)
+  block(width: 100%, stroke: (y: 0.75pt + linea), inset: (x: 13pt, y: 9pt), cuerpo)
+}
+
+// QR real con su pie; `d.qr` son los bytes del SVG.
+#let qr(d) = block(stroke: 0.75pt + linea, inset: 4pt)[
+  #image(d.qr, format: "svg", width: 70pt)
+  #v(-4pt)
+  #align(center, text(size: 5.6pt, fill: gris)[Verificación · #d.url_verificacion.split("/").last().slice(0, 8)])
 ]
+
+#let pie(texto) = place(bottom + center, dy: 40pt, block(width: 100%, align(center, text(size: 6pt, weight: "bold")[
+  #texto \ #text(fill: guinda, leyenda)
+])))

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { Building2, RefreshCw, Store } from 'lucide-react'
+import { Building2, FileText, RefreshCw, Store } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Panel } from '@/components/datos/Panel'
@@ -33,7 +33,11 @@ export function PanelPago({
   onPagado: () => void
 }) {
   const queryClient = useQueryClient()
-  const pago = useQuery(getPagoTramiteQueryOptions(folio))
+  // Pagado sin recibo aún: el worker lo firma en segundos; se consulta hasta que llegue.
+  const pago = useQuery({
+    ...getPagoTramiteQueryOptions(folio),
+    refetchInterval: (q) => (q.state.data?.data.orden?.estado === 'pagada' && !q.state.data.data.recibo ? 3000 : false),
+  })
   const pagar = usePagar(folio)
   const verificar = useVerificarPago()
   const p = pago.data?.data
@@ -107,9 +111,22 @@ export function PanelPago({
       </dl>
 
       {pagada ? (
-        <p role="status" className="rounded-md bg-success-bg p-3 text-success-fg">
-          Pago confirmado. Tu trámite pasa a firma.
-        </p>
+        <>
+          <p role="status" className="rounded-md bg-success-bg p-3 text-success-fg">
+            Pago confirmado. Tu trámite pasa a firma.
+          </p>
+          {p.recibo ? (
+            <Button variant="outline" asChild>
+              <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/recibo`} target="_blank" rel="noreferrer">
+                <FileText aria-hidden /> Recibo oficial {p.recibo.folio}
+              </a>
+            </Button>
+          ) : (
+            <p role="status" className="text-sd text-muted-foreground">
+              Generando tu recibo oficial…
+            </p>
+          )}
+        </>
       ) : (
         puedePagar && (
           <>

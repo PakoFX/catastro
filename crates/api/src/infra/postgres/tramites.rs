@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::{PgTx, infra};
 
-fn enumerado<T: std::str::FromStr<Err = catastro_core::ErrorValor>>(s: &str) -> ResultadoInfra<T> {
+pub(crate) fn enumerado<T: std::str::FromStr<Err = catastro_core::ErrorValor>>(s: &str) -> ResultadoInfra<T> {
     s.parse().map_err(ErrorInfra::de)
 }
 

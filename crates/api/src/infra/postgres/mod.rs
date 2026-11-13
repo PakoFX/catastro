@@ -8,6 +8,7 @@ mod cuentas;
 mod documentos;
 mod pagos;
 mod predios;
+mod recibos;
 mod sesiones;
 mod trabajos;
 mod tramites;

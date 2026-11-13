@@ -26,7 +26,12 @@ export const PagoTramite = zod.object({
   "orden": zod.union([zod.null(),zod.object({
   "estado": zod.string().describe('`pendiente`, `pagada`, `expirada` o `cancelada`.'),
   "fecha_limite": zod.iso.datetime({"offset":true})
-})]).optional()
+})]).optional(),
+  "recibo": zod.union([zod.null(),zod.object({
+  "cancelado": zod.boolean(),
+  "folio": zod.string(),
+  "uuid": zod.uuid().describe('UUID público que va en el QR (`/v/{uuid}`).')
+}).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional()
 }).describe('Cuánto cuesta el trámite y cómo van sus intentos de pago.')
 
 export type PagoTramite = zod.input<typeof PagoTramite>;

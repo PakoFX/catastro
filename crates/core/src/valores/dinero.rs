@@ -85,6 +85,120 @@ impl Dinero {
     }
 }
 
+impl Dinero {
+    /// Importe con letra como en los recibos de tesorería:
+    /// `NOVECIENTOS SESENTA Y NUEVE PESOS 98/100 M.N.`
+    pub fn con_letra(self) -> String {
+        let c = self.centavos();
+        let pesos = c / 100;
+        let moneda = if pesos == 1 { "PESO" } else { "PESOS" };
+        let palabras = if pesos == 0 {
+            "CERO".to_owned()
+        } else {
+            numero_en_letra(pesos)
+        };
+        // «UN MILLÓN DE PESOS»: tras millón(es) exactos va «DE».
+        let de = if pesos >= 1_000_000 && pesos % 1_000_000 == 0 {
+            " DE"
+        } else {
+            ""
+        };
+        format!("{palabras}{de} {moneda} {:02}/100 M.N.", c % 100)
+    }
+}
+
+/// Entero positivo en letra (español de México, mayúsculas).
+fn numero_en_letra(n: i64) -> String {
+    const UNIDADES: [&str; 30] = [
+        "",
+        "UN",
+        "DOS",
+        "TRES",
+        "CUATRO",
+        "CINCO",
+        "SEIS",
+        "SIETE",
+        "OCHO",
+        "NUEVE",
+        "DIEZ",
+        "ONCE",
+        "DOCE",
+        "TRECE",
+        "CATORCE",
+        "QUINCE",
+        "DIECISÉIS",
+        "DIECISIETE",
+        "DIECIOCHO",
+        "DIECINUEVE",
+        "VEINTE",
+        "VEINTIÚN",
+        "VEINTIDÓS",
+        "VEINTITRÉS",
+        "VEINTICUATRO",
+        "VEINTICINCO",
+        "VEINTISÉIS",
+        "VEINTISIETE",
+        "VEINTIOCHO",
+        "VEINTINUEVE",
+    ];
+    const DECENAS: [&str; 10] = [
+        "",
+        "",
+        "",
+        "TREINTA",
+        "CUARENTA",
+        "CINCUENTA",
+        "SESENTA",
+        "SETENTA",
+        "OCHENTA",
+        "NOVENTA",
+    ];
+    const CENTENAS: [&str; 10] = [
+        "",
+        "CIENTO",
+        "DOSCIENTOS",
+        "TRESCIENTOS",
+        "CUATROCIENTOS",
+        "QUINIENTOS",
+        "SEISCIENTOS",
+        "SETECIENTOS",
+        "OCHOCIENTOS",
+        "NOVECIENTOS",
+    ];
+    fn menor_mil(n: i64) -> String {
+        let (c, r) = (n / 100, n % 100);
+        let centena = if n == 100 { "CIEN" } else { CENTENAS[c as usize] };
+        let resto = match r {
+            0 => String::new(),
+            1..=29 => UNIDADES[r as usize].to_owned(),
+            _ if r % 10 == 0 => DECENAS[(r / 10) as usize].to_owned(),
+            _ => format!("{} Y {}", DECENAS[(r / 10) as usize], UNIDADES[(r % 10) as usize]),
+        };
+        [centena, resto.as_str()]
+            .iter()
+            .filter(|s| !s.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+    let (millones, miles, resto) = (n / 1_000_000, (n / 1000) % 1000, n % 1000);
+    let mut partes = Vec::new();
+    match millones {
+        0 => {}
+        1 => partes.push("UN MILLÓN".to_owned()),
+        m => partes.push(format!("{} MILLONES", numero_en_letra(m))),
+    }
+    match miles {
+        0 => {}
+        1 => partes.push("MIL".to_owned()),
+        m => partes.push(format!("{} MIL", menor_mil(m))),
+    }
+    if resto > 0 {
+        partes.push(menor_mil(resto));
+    }
+    partes.join(" ")
+}
+
 impl TryFrom<Decimal> for Dinero {
     type Error = ErrorDinero;
     fn try_from(valor: Decimal) -> Result<Self, Self::Error> {
@@ -139,6 +253,24 @@ impl fmt::Display for Dinero {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn importe_con_letra() {
+        let l = |c: i64| Dinero::desde_centavos(c).unwrap().con_letra();
+        assert_eq!(l(96998), "NOVECIENTOS SESENTA Y NUEVE PESOS 98/100 M.N.");
+        assert_eq!(l(100), "UN PESO 00/100 M.N.");
+        assert_eq!(l(5), "CERO PESOS 05/100 M.N.");
+        assert_eq!(l(10000), "CIEN PESOS 00/100 M.N.");
+        assert_eq!(l(10100), "CIENTO UN PESOS 00/100 M.N.");
+        assert_eq!(l(210_000), "DOS MIL CIEN PESOS 00/100 M.N.");
+        assert_eq!(l(153_450), "MIL QUINIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.");
+        assert_eq!(l(2_100_000), "VEINTIÚN MIL PESOS 00/100 M.N.");
+        assert_eq!(l(100_000_000), "UN MILLÓN DE PESOS 00/100 M.N.");
+        assert_eq!(
+            l(234_567_890),
+            "DOS MILLONES TRESCIENTOS CUARENTA Y CINCO MIL SEISCIENTOS SETENTA Y OCHO PESOS 90/100 M.N."
+        );
+    }
+
     use super::*;
     use rust_decimal::dec;
 

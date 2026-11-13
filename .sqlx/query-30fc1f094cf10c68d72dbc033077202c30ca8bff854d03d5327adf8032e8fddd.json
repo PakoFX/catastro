@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT folio, codigo_verificacion, pdf_storage_key, cancelado_en IS NOT NULL AS \"cancelado!\"\n                 FROM pagos.recibo_oficial WHERE pago_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "codigo_verificacion",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "pdf_storage_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "cancelado!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "30fc1f094cf10c68d72dbc033077202c30ca8bff854d03d5327adf8032e8fddd"
+}

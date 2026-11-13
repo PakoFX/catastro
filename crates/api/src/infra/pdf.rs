@@ -10,9 +10,10 @@ use typst::foundations::{Bytes, Dict, IntoValue, Value};
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 
-const FUENTES: [&[u8]; 3] = [
+const FUENTES: [&[u8]; 4] = [
     include_bytes!("../../plantillas/fuentes/NotoSans-Regular.ttf"),
     include_bytes!("../../plantillas/fuentes/NotoSans-Bold.ttf"),
+    include_bytes!("../../plantillas/fuentes/NotoSansMono-Regular.ttf"),
     include_bytes!("../../plantillas/fuentes/Patria_Regular.otf"),
 ];
 const COMUN: &str = include_str!("../../plantillas/comun.typ");
@@ -27,21 +28,27 @@ static RECIBO: LazyLock<TypstEngine<typst_as_lib::TypstTemplateMainFile>> = Lazy
         .build()
 });
 
-/// Lo que imprime el recibo. Los montos ya vienen formateados (`$969.98`).
+/// Lo que imprime el recibo (docs/prototipo/DocRecibo.dc.html), ya en texto.
 #[derive(Debug, Clone)]
-pub struct DatosRecibo {
+pub struct Recibo {
     pub folio: String,
+    pub ejercicio: String,
+    /// `12/11/2026 10:42`, hora de Coatzacoalcos.
     pub fecha: String,
-    pub contribuyente: String,
     pub tramite: String,
-    pub clave: String,
-    pub ubicacion: String,
-    pub conceptos: Vec<(String, String)>,
     pub total: String,
-    pub metodo: String,
-    pub openpay_id: String,
+    pub estado: String,
+    pub clave: String,
+    pub contribuyente: String,
+    pub curp: String,
+    pub domicilio: String,
+    /// (descripción, clave de tarifa, importe)
+    pub conceptos: Vec<(String, String, String)>,
+    pub con_letra: String,
+    pub forma_pago: String,
+    pub operacion: String,
     pub autorizacion: String,
-    pub orden: String,
+    pub observaciones: String,
     pub url_verificacion: String,
     pub kid: String,
 }
@@ -54,29 +61,37 @@ fn qr_svg(url: &str) -> Result<Bytes> {
     Ok(Bytes::new(svg.into_bytes()))
 }
 
-pub fn recibo(d: &DatosRecibo) -> Result<Vec<u8>> {
+pub fn recibo(d: &Recibo) -> Result<Vec<u8>> {
     let mut entrada = Dict::new();
-    let mut texto = |k: &str, v: &str| entrada.insert(k.into(), v.into_value());
-    texto("folio", &d.folio);
-    texto("fecha", &d.fecha);
-    texto("contribuyente", &d.contribuyente);
-    texto("tramite", &d.tramite);
-    texto("clave", &d.clave);
-    texto("ubicacion", &d.ubicacion);
-    texto("total", &d.total);
-    texto("metodo", &d.metodo);
-    texto("openpay_id", &d.openpay_id);
-    texto("autorizacion", &d.autorizacion);
-    texto("orden", &d.orden);
-    texto("url_verificacion", &d.url_verificacion);
-    texto("kid", &d.kid);
+    for (k, v) in [
+        ("folio", &d.folio),
+        ("ejercicio", &d.ejercicio),
+        ("fecha", &d.fecha),
+        ("tramite", &d.tramite),
+        ("total", &d.total),
+        ("estado", &d.estado),
+        ("clave", &d.clave),
+        ("contribuyente", &d.contribuyente),
+        ("curp", &d.curp),
+        ("domicilio", &d.domicilio),
+        ("con_letra", &d.con_letra),
+        ("forma_pago", &d.forma_pago),
+        ("operacion", &d.operacion),
+        ("autorizacion", &d.autorizacion),
+        ("observaciones", &d.observaciones),
+        ("url_verificacion", &d.url_verificacion),
+        ("kid", &d.kid),
+    ] {
+        entrada.insert(k.into(), v.as_str().into_value());
+    }
     let conceptos: Vec<Value> = d
         .conceptos
         .iter()
-        .map(|(desc, monto)| {
+        .map(|(desc, clave, importe)| {
             let mut c = Dict::new();
             c.insert("descripcion".into(), desc.as_str().into_value());
-            c.insert("monto".into(), monto.as_str().into_value());
+            c.insert("clave".into(), clave.as_str().into_value());
+            c.insert("importe".into(), importe.as_str().into_value());
             Value::Dict(c)
         })
         .collect();
@@ -94,20 +109,28 @@ pub fn recibo(d: &DatosRecibo) -> Result<Vec<u8>> {
 mod pruebas {
     use super::*;
 
-    pub fn ejemplo() -> DatosRecibo {
-        DatosRecibo {
+    pub fn ejemplo() -> Recibo {
+        Recibo {
             folio: "REC-2026-0000001".into(),
-            fecha: "13 de noviembre de 2026, 3:30 a. m.".into(),
-            contribuyente: "DEMO CIU".into(),
-            tramite: "CAT-2026-000004 · Cédula catastral".into(),
-            clave: "01 040 0001 01 001 001 00 00 8".into(),
-            ubicacion: "Benito Juárez 100".into(),
-            conceptos: vec![("Cédula catastral".into(), "$969.98".into())],
+            ejercicio: "2026".into(),
+            fecha: "13/11/2026 03:30".into(),
+            tramite: "CAT-2026-000004".into(),
             total: "$969.98".into(),
-            metodo: "Tarjeta".into(),
-            openpay_id: "trbl6ulm6ehzispqqkaz".into(),
+            estado: "Pagado".into(),
+            clave: "0104000101001001000008".into(),
+            contribuyente: "Ana Pérez García".into(),
+            curp: "PEGA900101MVZRRN09".into(),
+            domicilio: "Benito Juárez 100, Coatzacoalcos, Ver.".into(),
+            conceptos: vec![(
+                "Expedición de cédula catastral".into(),
+                "TAR-CED-2026".into(),
+                "$969.98".into(),
+            )],
+            con_letra: "NOVECIENTOS SESENTA Y NUEVE PESOS 98/100 M.N.".into(),
+            forma_pago: "04/28 · Tarjeta bancaria".into(),
+            operacion: "trbl6ulm6ehzispqqkaz".into(),
             autorizacion: "801585".into(),
-            orden: "OP01a1d4…".into(),
+            observaciones: "Ampara el trámite CAT-2026-000004 (Cédula catastral).".into(),
             url_verificacion: "http://localhost:5173/v/01a1d405-582f-7a5c-aa4b-0cc1dec0070d".into(),
             kid: "dev-2026-01".into(),
         }

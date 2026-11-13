@@ -122,6 +122,17 @@ pub struct PagoTramite {
     pub orden: Option<OrdenTramite>,
     /// Del más reciente al más viejo.
     pub cargos: Vec<CargoTramite>,
+    /// Recibo oficial firmado; llega unos segundos después de que el pago se completa.
+    pub recibo: Option<ReciboTramite>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ReciboTramite {
+    #[schema(example = "REC-2026-0000451")]
+    pub folio: String,
+    /// UUID público que va en el QR (`/v/{uuid}`).
+    pub uuid: uuid::Uuid,
+    pub cancelado: bool,
 }
 
 impl From<EstadoPago> for PagoTramite {
@@ -154,6 +165,11 @@ impl From<EstadoPago> for PagoTramite {
                     creado_en: c.creado_en,
                 })
                 .collect(),
+            recibo: e.recibo.map(|r| ReciboTramite {
+                folio: r.folio,
+                uuid: r.uuid,
+                cancelado: r.cancelado,
+            }),
         }
     }
 }

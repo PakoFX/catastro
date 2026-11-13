@@ -1009,7 +1009,143 @@ export const useVerificarPago = <TError = globalThis.Error & { info?: Problema; 
       > => {
       return useMutation(getVerificarPagoMutationOptions(options), queryClient);
     }
-    export type listarWebhooksResponse200 = {
+    export type reciboTramiteResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type reciboTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reciboTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reciboTramiteResponseSuccess = (reciboTramiteResponse200) & {
+  headers: Headers;
+};
+export type reciboTramiteResponseError = (reciboTramiteResponse401 | reciboTramiteResponse404) & {
+  headers: Headers;
+};
+
+export const getReciboTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/recibo`
+}
+
+/**
+ * @summary PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite.
+ */
+export const reciboTramite = async (folio: string, options?: RequestInit): Promise<reciboTramiteResponseSuccess> => {
+
+  const res = await fetch(getReciboTramiteUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: reciboTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reciboTramiteResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: reciboTramiteResponseSuccess['data'] = body as reciboTramiteResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as reciboTramiteResponseSuccess
+}
+
+
+
+
+
+export const getReciboTramiteQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/recibo`
+    ] as const;
+    }
+
+
+export const getReciboTramiteQueryOptions = <TData = Awaited<ReturnType<typeof reciboTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramite>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReciboTramiteQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof reciboTramite>>> = ({ signal }) => reciboTramite(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof reciboTramite>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReciboTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof reciboTramite>>>
+export type ReciboTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite. */
+export function useReciboTramite<TData = Awaited<ReturnType<typeof reciboTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboTramite>>,
+          TError,
+          Awaited<ReturnType<typeof reciboTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite. */
+export function useReciboTramite<TData = Awaited<ReturnType<typeof reciboTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboTramite>>,
+          TError,
+          Awaited<ReturnType<typeof reciboTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite. */
+export function useReciboTramite<TData = Awaited<ReturnType<typeof reciboTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del recibo oficial del trámite (RF-PAG-06). Lo descarga quien ve el trámite. */
+export function useReciboTramite<TData = Awaited<ReturnType<typeof reciboTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReciboTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listarWebhooksResponse200 = {
   data: PaginaWebhooksOutput
   status: 200
 }
