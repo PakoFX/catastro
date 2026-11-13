@@ -25,6 +25,7 @@ import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/ve
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
 import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora'
 import { Route as PersonalCatalogosRouteImport } from './routes/personal/catalogos'
+import { Route as PersonalConciliacionRouteImport } from './routes/personal/conciliacion'
 import { Route as PersonalRolesRouteImport } from './routes/personal/roles'
 import { Route as PersonalTarifasRouteImport } from './routes/personal/tarifas'
 import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
@@ -116,6 +117,11 @@ const PersonalCatalogosRoute = PersonalCatalogosRouteImport.update({
   path: '/catalogos',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalConciliacionRoute = PersonalConciliacionRouteImport.update({
+  id: '/conciliacion',
+  path: '/conciliacion',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalRolesRoute = PersonalRolesRouteImport.update({
   id: '/roles',
   path: '/roles',
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByTo {
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -243,6 +251,7 @@ export interface FileRoutesById {
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -274,6 +283,7 @@ export interface FileRouteTypes {
     | '/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
+    | '/personal/conciliacion'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -300,6 +310,7 @@ export interface FileRouteTypes {
     | '/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
+    | '/personal/conciliacion'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -329,6 +340,7 @@ export interface FileRouteTypes {
     | '/_publico/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
+    | '/personal/conciliacion'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -463,6 +475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalCatalogosRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/conciliacion': {
+      id: '/personal/conciliacion'
+      path: '/conciliacion'
+      fullPath: '/personal/conciliacion'
+      preLoaderRoute: typeof PersonalConciliacionRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/roles': {
       id: '/personal/roles'
       path: '/roles'
@@ -584,6 +603,7 @@ const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
 interface PersonalRouteRouteChildren {
   PersonalBitacoraRoute: typeof PersonalBitacoraRoute
   PersonalCatalogosRoute: typeof PersonalCatalogosRoute
+  PersonalConciliacionRoute: typeof PersonalConciliacionRoute
   PersonalRolesRoute: typeof PersonalRolesRoute
   PersonalTarifasRoute: typeof PersonalTarifasRoute
   PersonalTrabajosRoute: typeof PersonalTrabajosRoute
@@ -598,6 +618,7 @@ interface PersonalRouteRouteChildren {
 const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalBitacoraRoute: PersonalBitacoraRoute,
   PersonalCatalogosRoute: PersonalCatalogosRoute,
+  PersonalConciliacionRoute: PersonalConciliacionRoute,
   PersonalRolesRoute: PersonalRolesRoute,
   PersonalTarifasRoute: PersonalTarifasRoute,
   PersonalTrabajosRoute: PersonalTrabajosRoute,
