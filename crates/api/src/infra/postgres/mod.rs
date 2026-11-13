@@ -2,6 +2,8 @@
 //! trabajo de un trámite. Los `Repo…` del dominio se implementan sobre `PgTx`
 //! (un archivo por módulo), así ninguna consulta corre fuera de la transacción.
 
+mod sesiones;
+
 use catastro_core::Contexto;
 use catastro_core::puertos::{Almacen, ColaTrabajo, ErrorInfra, ResultadoInfra, Trabajo, Transaccion};
 use chrono::{DateTime, Utc};

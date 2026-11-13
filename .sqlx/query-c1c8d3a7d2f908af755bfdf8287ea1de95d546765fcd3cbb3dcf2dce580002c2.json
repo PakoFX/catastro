@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id) WHERE r.clave = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "permiso",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bpchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c1c8d3a7d2f908af755bfdf8287ea1de95d546765fcd3cbb3dcf2dce580002c2"
+}

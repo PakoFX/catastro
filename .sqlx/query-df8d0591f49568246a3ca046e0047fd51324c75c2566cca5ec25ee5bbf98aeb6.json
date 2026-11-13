@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE seguridad.sesion SET ultimo_uso = $2 WHERE sesion_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df8d0591f49568246a3ca046e0047fd51324c75c2566cca5ec25ee5bbf98aeb6"
+}

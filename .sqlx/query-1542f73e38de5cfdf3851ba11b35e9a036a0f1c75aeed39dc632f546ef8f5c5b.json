@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE seguridad.sesion SET revocada_en = now() WHERE sesion_id = $1 AND revocada_en IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1542f73e38de5cfdf3851ba11b35e9a036a0f1c75aeed39dc632f546ef8f5c5b"
+}

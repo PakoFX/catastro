@@ -1,0 +1,98 @@
+//! Extractor de sesión: cookie → sesión vigente → `Contexto` con actor y permisos.
+//! Toda ruta privada lo pide; la autorización fina la repite RLS en la base.
+
+use axum::extract::FromRequestParts;
+use axum::http::header;
+use axum::http::request::Parts;
+use catastro_core::cuentas::RepoSesiones;
+use catastro_core::puertos::{Almacen, Reloj, Transaccion};
+use catastro_core::{Actor, Contexto, Permiso};
+use uuid::Uuid;
+
+use crate::app::AppState;
+use crate::error::AppError;
+use crate::infra::RelojSistema;
+use crate::infra::postgres::Pg;
+
+/// `HttpOnly; Secure; SameSite=Strict` (ERS §4.3).
+pub const COOKIE: &str = "catastro_sesion";
+
+pub struct Sesion {
+    pub id: Uuid,
+    pub ctx: Contexto,
+    /// Segundo factor reciente: requisito de acciones sensibles.
+    pub elevada: bool,
+    pub permisos: Vec<Permiso>,
+}
+
+impl Sesion {
+    pub fn actor(&self) -> &Actor {
+        // Una `Sesion` siempre se arma con actor.
+        self.ctx.actor.as_ref().unwrap_or_else(|| unreachable!())
+    }
+
+    /// Exige el permiso exacto `recurso:accion:alcance`.
+    pub fn exigir(&self, permiso: &str) -> Result<&Actor, AppError> {
+        if self.permisos.iter().any(|p| p.to_string() == permiso) {
+            Ok(self.actor())
+        } else {
+            Err(AppError::Prohibido(format!("falta el permiso {permiso}")))
+        }
+    }
+}
+
+/// Request-id que puso `SetRequestIdLayer` (v7); si no hay, uno nuevo.
+pub fn request_id(parts: &Parts) -> Uuid {
+    parts
+        .headers
+        .get("x-request-id")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(Uuid::now_v7)
+}
+
+fn cookie(parts: &Parts) -> Option<Uuid> {
+    parts
+        .headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|par| par.trim().strip_prefix(COOKIE)?.strip_prefix('=')?.parse().ok())
+}
+
+impl FromRequestParts<AppState> for Sesion {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, estado: &AppState) -> Result<Self, AppError> {
+        let id = cookie(parts).ok_or(AppError::NoAutenticado)?;
+        let request_id = request_id(parts);
+        let ahora = RelojSistema.ahora();
+
+        // ponytail: una transacción corta por request para validar la sesión y sus
+        // permisos; si pesa en k6, cachear permisos por rol en memoria.
+        let mut tx = Pg(estado.pool.clone())
+            .iniciar(&Contexto {
+                actor: None,
+                request_id,
+            })
+            .await?;
+        let (sesion, actor) = tx.buscar(id).await?.ok_or(AppError::NoAutenticado)?;
+        if !sesion.vigente(ahora) {
+            return Err(AppError::NoAutenticado);
+        }
+        tx.tocar(id, ahora).await?;
+        let permisos = tx.permisos(actor.rol).await?;
+        tx.confirmar().await?;
+
+        Ok(Sesion {
+            id,
+            elevada: sesion.elevada(ahora),
+            ctx: Contexto {
+                actor: Some(actor),
+                request_id,
+            },
+            permisos,
+        })
+    }
+}
