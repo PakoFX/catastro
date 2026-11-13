@@ -26,7 +26,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - Correo con plantilla institucional (Resend) y archivos en R2: adaptadores probados contra los servicios reales
 - [ ] Verificar el dominio `pako.online` en Resend (registros DNS) para que salgan los correos
 
-### Web (pendiente)
+### Web
 - [x] `apps/web` con Vite + React + TS + Tailwind 4 + shadcn/ui + bun
 - [x] Zod, react-hook-form, orval (`bun run api:generar` → hooks de TanStack Query + esquemas Zod), `lib/entorno.ts` validado con Zod
 
