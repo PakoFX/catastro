@@ -11,6 +11,7 @@ use catastro_api::app::{self, AppState};
 use catastro_api::auditoria::{Auditor, ObservadorBd, ObservadorTracing};
 use catastro_api::config::Config;
 use catastro_api::infra::resend::{CorreoFalso, Resend};
+use catastro_api::infra::totp::Totp;
 use catastro_api::trabajos::Worker;
 
 #[tokio::main]
@@ -34,6 +35,7 @@ async fn main() -> Result<()> {
         .init();
 
     let config = Config::desde_entorno()?;
+    let totp = Totp::desde_hex(&std::env::var("TOTP_LLAVE").unwrap_or_default())?;
     let pool = PgPoolOptions::new()
         .max_connections(20)
         .acquire_timeout(Duration::from_secs(5))
@@ -73,6 +75,7 @@ async fn main() -> Result<()> {
         AppState {
             pool,
             url_publica: config.url_publica.clone(),
+            totp,
         },
         auditor,
         &config,

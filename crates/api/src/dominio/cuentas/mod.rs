@@ -16,8 +16,8 @@ use crate::infra::postgres::Pg;
 use crate::infra::{AleatorioSo, RelojSistema};
 use crate::sesion::{COOKIE, RequestId, Sesion};
 use modelo::{
-    CuentaCreada, SesionActual, SolicitudRecuperacion, SolicitudRegistro, SolicitudRestablecer, SolicitudSesion,
-    SolicitudVerificacion,
+    CodigoTotp, ConfirmarTotp, CuentaCreada, NuevoTotp, SesionActual, SolicitudRecuperacion, SolicitudRegistro,
+    SolicitudRestablecer, SolicitudSesion, SolicitudVerificacion,
 };
 use servicio::Puertos;
 
@@ -29,6 +29,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(sesion_actual, cerrar_sesion))
         .routes(routes!(solicitar_recuperacion))
         .routes(routes!(restablecer))
+        .routes(routes!(iniciar_totp, confirmar_totp))
+        .routes(routes!(segundo_factor))
 }
 
 /// Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.
@@ -134,6 +136,7 @@ async fn sesion_actual(s: Sesion) -> Json<SesionActual> {
     Json(SesionActual {
         rol: s.actor().rol.as_str(),
         elevada: s.elevada,
+        segundo_factor: s.segundo_factor,
         permisos: s.permisos.iter().map(ToString::to_string).collect(),
     })
 }
@@ -198,5 +201,64 @@ async fn restablecer(
         url_publica: &estado.url_publica,
     };
     servicio::restablecer(&puertos, &ctx, &s.token, &contrasena).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Genera un secreto TOTP para enrolar la app autenticadora (aún no se guarda).
+#[utoipa::path(
+    post, path = "/sesiones/actual/totp", tag = "cuentas",
+    responses(
+        (status = 200, body = NuevoTotp),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Ya tiene TOTP"),
+    )
+)]
+async fn iniciar_totp(State(estado): State<AppState>, s: Sesion) -> Resultado<Json<NuevoTotp>> {
+    let (secreto, uri) = servicio::iniciar_totp(&Pg(estado.pool.clone()), &s.ctx, s.actor().usuario_id).await?;
+    Ok(Json(NuevoTotp { secreto, uri }))
+}
+
+/// Confirma el enrolamiento con el primer código y eleva la sesión.
+#[utoipa::path(
+    put, path = "/sesiones/actual/totp", tag = "cuentas", request_body = ConfirmarTotp,
+    responses(
+        (status = 204, description = "TOTP activo y sesión con segundo factor"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Ya tiene TOTP"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Código incorrecto"),
+    )
+)]
+async fn confirmar_totp(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Json(c): Json<ConfirmarTotp>,
+) -> Resultado<StatusCode> {
+    let pg = Pg(estado.pool.clone());
+    let usuario = s.actor().usuario_id;
+    servicio::confirmar_totp(
+        &pg,
+        &estado.totp,
+        &RelojSistema,
+        &s.ctx,
+        s.id,
+        usuario,
+        &c.secreto,
+        &c.codigo,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Segundo factor de la sesión: código de la app autenticadora.
+#[utoipa::path(
+    post, path = "/sesiones/actual/segundo-factor", tag = "cuentas", request_body = CodigoTotp,
+    responses(
+        (status = 204, description = "Sesión con segundo factor"),
+        (status = 403, body = Problema, content_type = "application/problem+json", description = "Bloqueada por intentos"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Código incorrecto"),
+    )
+)]
+async fn segundo_factor(State(estado): State<AppState>, s: Sesion, Json(c): Json<CodigoTotp>) -> Resultado<StatusCode> {
+    let pg = Pg(estado.pool.clone());
+    let usuario = s.actor().usuario_id;
+    servicio::verificar_segundo_factor(&pg, &estado.totp, &RelojSistema, &s.ctx, s.id, usuario, &c.codigo).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -25,6 +25,11 @@ async fn pool() -> PgPool {
         .expect("PostGIS arriba: docker compose up -d postgis")
 }
 
+fn totp() -> catastro_api::infra::totp::Totp {
+    catastro_api::infra::totp::Totp::desde_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+        .unwrap()
+}
+
 fn config() -> Config {
     Config {
         direccion: "127.0.0.1:0".parse().unwrap(),
@@ -42,6 +47,7 @@ async fn salud_lista_responde_con_version_de_postgis() {
         AppState {
             pool: pool().await,
             url_publica: "http://localhost:5173".into(),
+            totp: totp(),
         },
         Arc::new(Auditor::default()),
         &config(),

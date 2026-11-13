@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE seguridad.usuario SET totp_secreto_cifrado = $2 WHERE usuario_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e255e4843a737d29acc4ea9b56f2e60f5ee2c7d951f4cf2de0dd3e0e737beaab"
+}

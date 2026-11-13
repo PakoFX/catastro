@@ -172,6 +172,11 @@ impl Sesion {
         !self.revocada && ahora < self.expira && ahora - self.ultimo_uso < Duration::minutes(MINUTOS_INACTIVIDAD)
     }
 
+    /// El personal no hace nada sin segundo factor en esta sesión (RF-CTA-08).
+    pub fn con_segundo_factor(&self) -> bool {
+        self.mfa_en.is_some()
+    }
+
     /// Acción sensible del ciudadano: segundo factor en los últimos 30 minutos.
     pub fn elevada(&self, ahora: DateTime<Utc>) -> bool {
         self.mfa_en
@@ -185,6 +190,10 @@ pub trait RepoCuentas {
     /// Inserta persona + usuario en la misma transacción.
     fn crear_cuenta(&mut self, cuenta: &NuevaCuenta) -> impl Future<Output = ResultadoInfra<UsuarioId>> + Send;
     fn por_correo(&mut self, correo: &Correo) -> impl Future<Output = ResultadoInfra<Option<Usuario>>> + Send;
+    fn por_id(&mut self, id: UsuarioId) -> impl Future<Output = ResultadoInfra<Option<Usuario>>> + Send;
+    /// Secreto TOTP ya cifrado por la aplicación.
+    fn guardar_totp(&mut self, id: UsuarioId, cifrado: &[u8]) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    fn totp_de(&mut self, id: UsuarioId) -> impl Future<Output = ResultadoInfra<Option<Vec<u8>>>> + Send;
     /// Persiste intentos y bloqueo tras un login.
     fn guardar_acceso(&mut self, usuario: &Usuario) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// Guarda SOLO el sha256 del token.

@@ -300,10 +300,155 @@
           }
         }
       }
+    },
+    "/api/v1/sesiones/actual/segundo-factor": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Segundo factor de la sesión: código de la app autenticadora.",
+        "operationId": "segundo_factor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodigoTotp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sesión con segundo factor"
+          },
+          "403": {
+            "description": "Bloqueada por intentos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Código incorrecto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sesiones/actual/totp": {
+      "put": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Confirma el enrolamiento con el primer código y eleva la sesión.",
+        "operationId": "confirmar_totp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarTotp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "TOTP activo y sesión con segundo factor"
+          },
+          "409": {
+            "description": "Ya tiene TOTP",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Código incorrecto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Genera un secreto TOTP para enrolar la app autenticadora (aún no se guarda).",
+        "operationId": "iniciar_totp",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NuevoTotp"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya tiene TOTP",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "CodigoTotp": {
+        "type": "object",
+        "required": [
+          "codigo"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "123456"
+          }
+        }
+      },
+      "ConfirmarTotp": {
+        "type": "object",
+        "required": [
+          "secreto",
+          "codigo"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "123456"
+          },
+          "secreto": {
+            "type": "string"
+          }
+        }
+      },
       "CuentaCreada": {
         "type": "object",
         "required": [
@@ -335,6 +480,23 @@
           "postgis": {
             "type": "string",
             "example": "3.5.2"
+          }
+        }
+      },
+      "NuevoTotp": {
+        "type": "object",
+        "required": [
+          "secreto",
+          "uri"
+        ],
+        "properties": {
+          "secreto": {
+            "type": "string",
+            "description": "Secreto en base32 (captura manual)."
+          },
+          "uri": {
+            "type": "string",
+            "description": "URI `otpauth://` para mostrar como QR."
           }
         }
       },
@@ -391,12 +553,13 @@
         "required": [
           "rol",
           "elevada",
+          "segundo_factor",
           "permisos"
         ],
         "properties": {
           "elevada": {
             "type": "boolean",
-            "description": "Segundo factor reciente (acciones sensibles)."
+            "description": "Segundo factor reciente (acciones sensibles del ciudadano)."
           },
           "permisos": {
             "type": "array",
@@ -411,6 +574,10 @@
           "rol": {
             "type": "string",
             "example": "CIU"
+          },
+          "segundo_factor": {
+            "type": "boolean",
+            "description": "TOTP confirmado en esta sesión; sin él el personal no puede operar."
           }
         }
       },

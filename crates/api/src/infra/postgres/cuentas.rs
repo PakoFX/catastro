@@ -60,8 +60,9 @@ impl RepoCuentas for PgTx {
     }
 
     async fn por_correo(&mut self, correo: &Correo) -> ResultadoInfra<Option<Usuario>> {
-        let Some(f) = sqlx::query!(
-            r#"SELECT u.usuario_id, u.persona_id, r.clave AS "rol: String", u.correo::text AS "correo!",
+        let f = sqlx::query_as!(
+            FilaUsuario,
+            r#"SELECT u.usuario_id, u.persona_id, r.clave AS "rol!: String", u.correo::text AS "correo!",
                       u.password_hash, u.estado::text AS "estado!", u.intentos_fallidos, u.bloqueado_hasta,
                       u.totp_secreto_cifrado IS NOT NULL AS "tiene_totp!"
                  FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
@@ -70,21 +71,47 @@ impl RepoCuentas for PgTx {
         )
         .fetch_optional(self.c())
         .await
-        .map_err(infra)?
-        else {
-            return Ok(None);
-        };
-        Ok(Some(Usuario {
-            id: UsuarioId(f.usuario_id),
-            persona_id: PersonaId(f.persona_id),
-            rol: f.rol.parse::<Rol>().map_err(ErrorInfra::de)?,
-            correo: Correo::nuevo(&f.correo).map_err(ErrorInfra::de)?,
-            password_hash: f.password_hash,
-            estado: f.estado.parse::<EstadoUsuario>().map_err(ErrorInfra::de)?,
-            intentos_fallidos: f.intentos_fallidos,
-            bloqueado_hasta: f.bloqueado_hasta,
-            tiene_totp: f.tiene_totp,
-        }))
+        .map_err(infra)?;
+        f.map(Usuario::try_from).transpose()
+    }
+
+    async fn por_id(&mut self, id: UsuarioId) -> ResultadoInfra<Option<Usuario>> {
+        let f = sqlx::query_as!(
+            FilaUsuario,
+            r#"SELECT u.usuario_id, u.persona_id, r.clave AS "rol!: String", u.correo::text AS "correo!",
+                      u.password_hash, u.estado::text AS "estado!", u.intentos_fallidos, u.bloqueado_hasta,
+                      u.totp_secreto_cifrado IS NOT NULL AS "tiene_totp!"
+                 FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+                WHERE u.usuario_id = $1"#,
+            id.0
+        )
+        .fetch_optional(self.c())
+        .await
+        .map_err(infra)?;
+        f.map(Usuario::try_from).transpose()
+    }
+
+    async fn guardar_totp(&mut self, id: UsuarioId, cifrado: &[u8]) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "UPDATE seguridad.usuario SET totp_secreto_cifrado = $2 WHERE usuario_id = $1",
+            id.0,
+            cifrado
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+
+    async fn totp_de(&mut self, id: UsuarioId) -> ResultadoInfra<Option<Vec<u8>>> {
+        sqlx::query_scalar!(
+            "SELECT totp_secreto_cifrado FROM seguridad.usuario WHERE usuario_id = $1",
+            id.0
+        )
+        .fetch_optional(self.c())
+        .await
+        .map(Option::flatten)
+        .map_err(infra)
     }
 
     async fn guardar_acceso(&mut self, u: &Usuario) -> ResultadoInfra<()> {
@@ -166,5 +193,34 @@ impl RepoCuentas for PgTx {
         .await
         .map_err(infra)?;
         Ok(())
+    }
+}
+
+struct FilaUsuario {
+    usuario_id: i64,
+    persona_id: i64,
+    rol: String,
+    correo: String,
+    password_hash: String,
+    estado: String,
+    intentos_fallidos: i16,
+    bloqueado_hasta: Option<DateTime<Utc>>,
+    tiene_totp: bool,
+}
+
+impl TryFrom<FilaUsuario> for Usuario {
+    type Error = ErrorInfra;
+    fn try_from(f: FilaUsuario) -> ResultadoInfra<Usuario> {
+        Ok(Usuario {
+            id: UsuarioId(f.usuario_id),
+            persona_id: PersonaId(f.persona_id),
+            rol: f.rol.parse::<Rol>().map_err(ErrorInfra::de)?,
+            correo: Correo::nuevo(&f.correo).map_err(ErrorInfra::de)?,
+            password_hash: f.password_hash,
+            estado: f.estado.parse::<EstadoUsuario>().map_err(ErrorInfra::de)?,
+            intentos_fallidos: f.intentos_fallidos,
+            bloqueado_hasta: f.bloqueado_hasta,
+            tiene_totp: f.tiene_totp,
+        })
     }
 }

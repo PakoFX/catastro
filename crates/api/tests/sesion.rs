@@ -39,10 +39,16 @@ async fn pedir(r: &Router, sesion: Option<Uuid>) -> StatusCode {
         .status()
 }
 
+/// Sesión ya con segundo factor (`mfa_en`), salvo que se pida lo contrario.
 async fn sesion_de(dueno: &sqlx::PgPool, rol: Rol, expira: &str) -> Uuid {
+    sesion_con(dueno, rol, expira, true).await
+}
+
+async fn sesion_con(dueno: &sqlx::PgPool, rol: Rol, expira: &str, mfa: bool) -> Uuid {
     let u = comun::crear_usuario(dueno, rol, "x").await;
+    let mfa = if mfa { "now()" } else { "NULL" };
     sqlx::query_scalar(&format!(
-        "INSERT INTO seguridad.sesion (usuario_id, expira) VALUES ($1, now() + interval '{expira}') RETURNING sesion_id"
+        "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES ($1, now() + interval '{expira}', {mfa}) RETURNING sesion_id"
     ))
     .bind(u.usuario_id)
     .fetch_one(dueno)
@@ -58,9 +64,15 @@ async fn permisos_por_rol_y_401_sin_sesion() {
     let director = sesion_de(&dueno, Rol::Director, "1 hour").await;
     let ventanilla = sesion_de(&dueno, Rol::Ventanilla, "1 hour").await;
     let expirada = sesion_de(&dueno, Rol::Director, "-1 minute").await;
+    let sin_totp = sesion_con(&dueno, Rol::Director, "1 hour", false).await;
 
     assert_eq!(pedir(&r, Some(director)).await, StatusCode::OK);
     assert_eq!(pedir(&r, Some(ventanilla)).await, StatusCode::FORBIDDEN);
+    assert_eq!(
+        pedir(&r, Some(sin_totp)).await,
+        StatusCode::FORBIDDEN,
+        "personal sin segundo factor"
+    );
     assert_eq!(pedir(&r, Some(expirada)).await, StatusCode::UNAUTHORIZED);
     assert_eq!(pedir(&r, Some(Uuid::now_v7())).await, StatusCode::UNAUTHORIZED);
     assert_eq!(pedir(&r, None).await, StatusCode::UNAUTHORIZED);

@@ -3,7 +3,7 @@
 use catastro_core::compartido::{Resultado, UsuarioId};
 use catastro_core::cuentas::{EstadoUsuario, NuevaCuenta, PropositoToken, RepoCuentas, RepoSesiones};
 use catastro_core::puertos::{
-    Aleatorio, Almacen, ColaTrabajo, HashContrasenas, MensajeCorreo, Reloj, Trabajo, Transaccion,
+    Aleatorio, Almacen, ColaTrabajo, ErrorInfra, HashContrasenas, MensajeCorreo, Reloj, Trabajo, Transaccion,
 };
 use catastro_core::{Contexto, Contrasena, Correo, ErrorDominio, Rol};
 use chrono::Duration;
@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::modelo::Registro;
 use crate::infra::sha256;
+use crate::infra::totp::Totp;
 
 pub struct Puertos<'a, A, H, R, T> {
     pub almacen: &'a A,
@@ -213,6 +214,110 @@ where
         })?;
     tx.cambiar_password(id, &hash).await?;
     tx.revocar_de_usuario(id).await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+fn unix<T: Reloj>(reloj: &T) -> u64 {
+    u64::try_from(reloj.ahora().timestamp()).unwrap_or_default()
+}
+
+/// RF-CTA-08 paso 1: secreto nuevo para el QR. No se guarda hasta confirmarlo.
+pub async fn iniciar_totp<A>(almacen: &A, ctx: &Contexto, usuario_id: UsuarioId) -> Resultado<(String, String)>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let u = tx
+        .por_id(usuario_id)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("usuario"))?;
+    if u.tiene_totp {
+        return Err(ErrorDominio::Conflicto("Ya tienes un segundo factor activo".into()));
+    }
+    Ok(Totp::nuevo_secreto(u.correo.as_str()))
+}
+
+/// RF-CTA-08 paso 2: el primer código válido guarda el secreto (cifrado) y eleva la sesión.
+pub async fn confirmar_totp<A, T>(
+    almacen: &A,
+    totp: &Totp,
+    reloj: &T,
+    ctx: &Contexto,
+    sesion_id: Uuid,
+    usuario_id: UsuarioId,
+    secreto: &str,
+    codigo: &str,
+) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas + RepoSesiones,
+    T: Reloj,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let u = tx
+        .por_id(usuario_id)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("usuario"))?;
+    if u.tiene_totp {
+        return Err(ErrorDominio::Conflicto("Ya tienes un segundo factor activo".into()));
+    }
+    let valido = Totp::verificar(secreto, codigo.trim(), unix(reloj)).map_err(|e| ErrorDominio::en("secreto", e))?;
+    if !valido {
+        return Err(ErrorDominio::Validacion {
+            campo: "codigo",
+            mensaje: "El código no es correcto".into(),
+        });
+    }
+    tx.guardar_totp(usuario_id, &totp.cifrar(secreto).map_err(ErrorInfra::de)?)
+        .await?;
+    tx.elevar(sesion_id, reloj.ahora()).await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+/// Código de la app autenticadora: eleva la sesión. Los fallos cuentan para el bloqueo de 5.
+// ponytail: no se impide reusar el mismo código dentro de su ventana de 30 s; guardar el
+// último paso usado si se exige protección contra repetición.
+pub async fn verificar_segundo_factor<A, T>(
+    almacen: &A,
+    totp: &Totp,
+    reloj: &T,
+    ctx: &Contexto,
+    sesion_id: Uuid,
+    usuario_id: UsuarioId,
+    codigo: &str,
+) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas + RepoSesiones,
+    T: Reloj,
+{
+    let ahora = reloj.ahora();
+    let mut tx = almacen.iniciar(ctx).await?;
+    let mut u = tx
+        .por_id(usuario_id)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("usuario"))?;
+    u.puede_intentar(ahora)?;
+    let cifrado = tx
+        .totp_de(usuario_id)
+        .await?
+        .ok_or(ErrorDominio::Conflicto("Primero activa tu segundo factor".into()))?;
+    let secreto = totp.descifrar(&cifrado).map_err(ErrorInfra::de)?;
+    if !Totp::verificar(&secreto, codigo.trim(), unix(reloj)).map_err(ErrorInfra::de)? {
+        u.registrar_fallo(ahora);
+        tx.guardar_acceso(&u).await?;
+        tx.confirmar().await?;
+        return Err(ErrorDominio::Validacion {
+            campo: "codigo",
+            mensaje: "El código no es correcto".into(),
+        });
+    }
+    u.registrar_exito();
+    tx.guardar_acceso(&u).await?;
+    tx.elevar(sesion_id, ahora).await?;
     tx.confirmar().await?;
     Ok(())
 }

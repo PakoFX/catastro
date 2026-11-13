@@ -20,8 +20,10 @@ pub const COOKIE: &str = "catastro_sesion";
 pub struct Sesion {
     pub id: Uuid,
     pub ctx: Contexto,
-    /// Segundo factor reciente: requisito de acciones sensibles.
+    /// Segundo factor reciente: requisito de acciones sensibles del ciudadano.
     pub elevada: bool,
+    /// Segundo factor en algún momento de esta sesión: requisito del personal.
+    pub segundo_factor: bool,
     pub permisos: Vec<Permiso>,
 }
 
@@ -31,8 +33,14 @@ impl Sesion {
         self.ctx.actor.as_ref().unwrap_or_else(|| unreachable!())
     }
 
-    /// Exige el permiso exacto `recurso:accion:alcance`.
+    /// Exige el permiso exacto `recurso:accion:alcance`. El personal, además,
+    /// necesita haber confirmado su TOTP en esta sesión (RF-CTA-08).
     pub fn exigir(&self, permiso: &str) -> Result<&Actor, AppError> {
+        if self.actor().rol.es_personal() && !self.segundo_factor {
+            return Err(AppError::Prohibido(
+                "confirma tu segundo factor (TOTP) para continuar".into(),
+            ));
+        }
         if self.permisos.iter().any(|p| p.to_string() == permiso) {
             Ok(self.actor())
         } else {
@@ -102,6 +110,7 @@ impl FromRequestParts<AppState> for Sesion {
         Ok(Sesion {
             id,
             elevada: sesion.elevada(ahora),
+            segundo_factor: sesion.con_segundo_factor(),
             ctx: Contexto {
                 actor: Some(actor),
                 request_id,

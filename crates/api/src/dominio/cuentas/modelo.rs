@@ -111,8 +111,10 @@ pub struct SolicitudSesion {
 pub struct SesionActual {
     #[schema(example = "CIU")]
     pub rol: &'static str,
-    /// Segundo factor reciente (acciones sensibles).
+    /// Segundo factor reciente (acciones sensibles del ciudadano).
     pub elevada: bool,
+    /// TOTP confirmado en esta sesión; sin él el personal no puede operar.
+    pub segundo_factor: bool,
     #[schema(example = json!(["predio:ver:propios", "tramite:solicitar:propios"]))]
     pub permisos: Vec<String>,
 }
@@ -128,4 +130,25 @@ pub struct SolicitudRestablecer {
     pub token: String,
     #[schema(min_length = 12, max_length = 128)]
     pub contrasena: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct NuevoTotp {
+    /// Secreto en base32 (captura manual).
+    pub secreto: String,
+    /// URI `otpauth://` para mostrar como QR.
+    pub uri: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ConfirmarTotp {
+    pub secreto: String,
+    #[schema(example = "123456")]
+    pub codigo: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CodigoTotp {
+    #[schema(example = "123456")]
+    pub codigo: String,
 }

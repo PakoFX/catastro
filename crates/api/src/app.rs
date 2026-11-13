@@ -19,12 +19,15 @@ use utoipa_swagger_ui::SwaggerUi;
 use crate::auditoria::{Auditor, auditar};
 use crate::config::Config;
 use crate::dominio;
+use crate::infra::totp::Totp;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     /// Base de los enlaces en correos.
     pub url_publica: String,
+    /// Cifrado de secretos TOTP.
+    pub totp: Totp,
 }
 
 #[derive(OpenApi)]

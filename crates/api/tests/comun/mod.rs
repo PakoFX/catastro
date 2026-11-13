@@ -12,10 +12,17 @@ pub async fn pool_app() -> PgPool {
         .expect("PostGIS arriba")
 }
 
+pub const TOTP_LLAVE: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+pub fn totp() -> catastro_api::infra::totp::Totp {
+    catastro_api::infra::totp::Totp::desde_hex(TOTP_LLAVE).unwrap()
+}
+
 pub async fn estado() -> catastro_api::app::AppState {
     catastro_api::app::AppState {
         pool: pool_app().await,
         url_publica: "http://localhost:5173".into(),
+        totp: totp(),
     }
 }
 
