@@ -22,6 +22,7 @@ import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
 import { Route as PublicoRestablecerRouteImport } from './routes/_publico/restablecer'
 import { Route as PublicoSegundoFactorRouteImport } from './routes/_publico/segundo-factor'
 import { Route as PublicoTerminosRouteImport } from './routes/_publico/terminos'
+import { Route as PublicoVerificarRouteImport } from './routes/_publico/verificar'
 import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
 import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora'
@@ -34,6 +35,7 @@ import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
 import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
 import { Route as PublicoMisTramitesFolioRouteImport } from './routes/_publico/mis-tramites/$folio'
+import { Route as PublicoVUuidRouteImport } from './routes/_publico/v.$uuid'
 import { Route as PersonalBandejaIndexRouteImport } from './routes/personal/bandeja/index'
 import { Route as PersonalBandejaFolioRouteImport } from './routes/personal/bandeja/$folio'
 import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
@@ -104,6 +106,11 @@ const PublicoTerminosRoute = PublicoTerminosRouteImport.update({
   path: '/terminos',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoVerificarRoute = PublicoVerificarRouteImport.update({
+  id: '/verificar',
+  path: '/verificar',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
 const PublicoVerificarCorreoRoute = PublicoVerificarCorreoRouteImport.update({
   id: '/verificar-correo',
   path: '/verificar-correo',
@@ -164,6 +171,11 @@ const PublicoMisTramitesFolioRoute = PublicoMisTramitesFolioRouteImport.update({
   path: '/mis-tramites/$folio',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoVUuidRoute = PublicoVUuidRouteImport.update({
+  id: '/v/$uuid',
+  path: '/v/$uuid',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
 const PersonalBandejaIndexRoute = PersonalBandejaIndexRouteImport.update({
   id: '/bandeja/',
   path: '/bandeja/',
@@ -204,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/terminos': typeof PublicoTerminosRoute
+  '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
@@ -215,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/mis-tramites/': typeof PublicoMisTramitesIndexRoute
@@ -233,6 +247,7 @@ export interface FileRoutesByTo {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/terminos': typeof PublicoTerminosRoute
+  '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
@@ -245,6 +260,7 @@ export interface FileRoutesByTo {
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/mis-tramites': typeof PublicoMisTramitesIndexRoute
@@ -266,6 +282,7 @@ export interface FileRoutesById {
   '/_publico/restablecer': typeof PublicoRestablecerRoute
   '/_publico/segundo-factor': typeof PublicoSegundoFactorRoute
   '/_publico/terminos': typeof PublicoTerminosRoute
+  '/_publico/verificar': typeof PublicoVerificarRoute
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
@@ -278,6 +295,7 @@ export interface FileRoutesById {
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
   '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/_publico/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/_publico/mis-tramites/': typeof PublicoMisTramitesIndexRoute
@@ -300,6 +318,7 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/terminos'
+    | '/verificar'
     | '/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
@@ -311,6 +330,7 @@ export interface FileRouteTypes {
     | '/personal/'
     | '/error/$codigo'
     | '/mis-tramites/$folio'
+    | '/v/$uuid'
     | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
     | '/mis-tramites/'
@@ -329,6 +349,7 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/terminos'
+    | '/verificar'
     | '/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
@@ -341,6 +362,7 @@ export interface FileRouteTypes {
     | '/personal'
     | '/error/$codigo'
     | '/mis-tramites/$folio'
+    | '/v/$uuid'
     | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
     | '/mis-tramites'
@@ -361,6 +383,7 @@ export interface FileRouteTypes {
     | '/_publico/restablecer'
     | '/_publico/segundo-factor'
     | '/_publico/terminos'
+    | '/_publico/verificar'
     | '/_publico/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
@@ -373,6 +396,7 @@ export interface FileRouteTypes {
     | '/personal/'
     | '/_publico/error/$codigo'
     | '/_publico/mis-tramites/$folio'
+    | '/_publico/v/$uuid'
     | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
     | '/_publico/mis-tramites/'
@@ -479,6 +503,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoTerminosRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/verificar': {
+      id: '/_publico/verificar'
+      path: '/verificar'
+      fullPath: '/verificar'
+      preLoaderRoute: typeof PublicoVerificarRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
     '/_publico/verificar-correo': {
       id: '/_publico/verificar-correo'
       path: '/verificar-correo'
@@ -563,6 +594,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoMisTramitesFolioRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/v/$uuid': {
+      id: '/_publico/v/$uuid'
+      path: '/v/$uuid'
+      fullPath: '/v/$uuid'
+      preLoaderRoute: typeof PublicoVUuidRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
     '/personal/bandeja/': {
       id: '/personal/bandeja/'
       path: '/bandeja'
@@ -612,10 +650,12 @@ interface PublicoRouteRouteChildren {
   PublicoRestablecerRoute: typeof PublicoRestablecerRoute
   PublicoSegundoFactorRoute: typeof PublicoSegundoFactorRoute
   PublicoTerminosRoute: typeof PublicoTerminosRoute
+  PublicoVerificarRoute: typeof PublicoVerificarRoute
   PublicoVerificarCorreoRoute: typeof PublicoVerificarCorreoRoute
   PublicoIndexRoute: typeof PublicoIndexRoute
   PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
   PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
+  PublicoVUuidRoute: typeof PublicoVUuidRoute
   PublicoMisTramitesIndexRoute: typeof PublicoMisTramitesIndexRoute
   PublicoMisTramitesFolioPagoRoute: typeof PublicoMisTramitesFolioPagoRoute
 }
@@ -631,10 +671,12 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoRestablecerRoute: PublicoRestablecerRoute,
   PublicoSegundoFactorRoute: PublicoSegundoFactorRoute,
   PublicoTerminosRoute: PublicoTerminosRoute,
+  PublicoVerificarRoute: PublicoVerificarRoute,
   PublicoVerificarCorreoRoute: PublicoVerificarCorreoRoute,
   PublicoIndexRoute: PublicoIndexRoute,
   PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
   PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
+  PublicoVUuidRoute: PublicoVUuidRoute,
   PublicoMisTramitesIndexRoute: PublicoMisTramitesIndexRoute,
   PublicoMisTramitesFolioPagoRoute: PublicoMisTramitesFolioPagoRoute,
 }

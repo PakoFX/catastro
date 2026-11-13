@@ -7,3 +7,4 @@ pub mod predios;
 pub mod salud;
 pub mod trabajos;
 pub mod tramites;
+pub mod verificador;

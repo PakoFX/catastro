@@ -128,6 +128,7 @@ export * from './usuarioFila.zod';
 export * from './usuarioRef.zod';
 export * from './verCatalogoParams.zod';
 export * from './verificacion.zod';
+export * from './verificacionDocumento.zod';
 export * from './verificarCorreoBody.zod';
 export * from './vincularBody.zod';
 export * from './vivo.zod';

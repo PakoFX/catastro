@@ -93,6 +93,7 @@ Nada que ya está en pantalla se mueve porque algo cargó, cambió de estado o a
 | Cargando | Esqueleto con el MISMO acomodo y alturas parecidas al contenido final (mismas columnas) | Un `Skeleton` genérico de otra altura |
 | Texto que llega después (título, tipo, folio) | Renglón reservado (`min-h-6`) o texto fijo + dato en su propio renglón | Concatenar el dato al título |
 | Fila que solo existe en un estado («Pagar antes de») | La fila siempre está; cambia solo su valor (texto de reemplazo) | Montarla y desmontarla |
+| Mensaje de error de un campo | Corto: cabe en UN renglón a ancho de teléfono (el renglón reservado mide 19 px) | Mensajes largos que pasan a dos renglones |
 | Errores y avisos tras una acción | Espacio reservado (`min-h-…`) donde caben 1–2 renglones | `Alert` que aparece encima de los campos |
 | Elegido / foco / error | Borde con `shadow-[inset_0_0_0_1px_…]` o `ring` | `border-2`, cambiar padding o peso de fuente en hover/selección |
 | Opciones con detalle (radio cards, acordeones de método) | Detalle siempre renderizado, atenuado si no está elegido | Mostrar/ocultar bloques en medio de una lista |

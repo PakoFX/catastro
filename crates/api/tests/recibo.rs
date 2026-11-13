@@ -134,6 +134,10 @@ async fn rf_pag_06_recibo_firmado_al_pagar() {
     .unwrap();
     let carga: CargaFirmada = serde_json::from_value(carga).unwrap();
     assert_eq!((carga.uuid, carga.tipo.as_str()), (uuid, "recibo_oficial"));
+    assert!(
+        carga.clave.is_some(),
+        "el worker (sistema) lee el predio: la clave va firmada"
+    );
     let sha: String = Sha256::digest(&pdf).iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(carga.sha256, sha);
     assert!(f::verificar(&publica, &carga.canonica(), &firma_bytes));
@@ -149,4 +153,27 @@ async fn rf_pag_06_recibo_firmado_al_pagar() {
         .await
         .unwrap();
     assert_eq!(n, 1);
+
+    // RF-45: el verificador público (sin sesión) da el estado efectivo y registra cada
+    // consulta; un UUID que no existe da 404 y también queda registrado.
+    let (e, v) = pedir(&app, "GET", &format!("/api/v1/verificar/{uuid}"), None, None).await;
+    assert_eq!(e, StatusCode::OK, "{v}");
+    assert_eq!(v["resultado"], "vigente", "{v}");
+    assert_eq!(v["tipo"], "recibo_oficial");
+    assert_eq!(v["folio"], rec["folio"]);
+    assert!(
+        v.get("contribuyente").is_none() && v.get("monto").is_none(),
+        "nada personal: {v}"
+    );
+    let otro = Uuid::now_v7();
+    let (e, _) = pedir(&app, "GET", &format!("/api/v1/verificar/{otro}"), None, None).await;
+    assert_eq!(e, StatusCode::NOT_FOUND);
+    let registros: Vec<(Option<bool>, String)> =
+        sqlx::query_as("SELECT firma_valida, resultado FROM auditoria.verificacion_qr WHERE uuid_consultado = ANY($1)")
+            .bind(vec![uuid, otro])
+            .fetch_all(&dueno)
+            .await
+            .unwrap();
+    assert!(registros.contains(&(Some(true), "vigente".into())), "{registros:?}");
+    assert!(registros.contains(&(None, "no_existe".into())), "{registros:?}");
 }

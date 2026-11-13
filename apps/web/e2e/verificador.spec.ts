@@ -1,0 +1,62 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { sinBrincos } from './sinBrincos'
+
+const UUID = '01a1d405-582f-7a5c-aa4b-0cc1dec0070d'
+const vigente = {
+  resultado: 'vigente',
+  tipo: 'recibo_oficial',
+  folio: 'REC-2026-0000001',
+  clave: '0104000010100100200006',
+  emitido_en: '2026-11-13T21:39:03Z',
+  vigente_hasta: null,
+}
+
+async function simularApi(page: Page, { esperar }: { esperar?: Promise<void> } = {}) {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401, contentType: 'application/problem+json', json: { status: 401, title: 'No autenticado' } }))
+  await page.route('**/api/v1/verificar/*', async (r) => {
+    await esperar
+    if (r.request().url().endsWith(UUID)) await r.fulfill({ json: vigente })
+    else await r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No encontrado' } })
+  })
+}
+
+test('RF-45 · muestra el estado del documento sin datos personales', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/v/${UUID}`)
+  await expect(page.getByRole('heading', { name: 'Documento auténtico' })).toBeVisible()
+  await expect(page.getByText('Vigente', { exact: true })).toBeVisible()
+  await expect(page.getByText('REC-2026-0000001')).toBeVisible()
+  await expect(page.getByText('Sin vencimiento')).toBeVisible()
+})
+
+test('RF-45 · la página no brinca al cargar el resultado', async ({ page }) => {
+  let soltar = () => {}
+  await simularApi(page, { esperar: new Promise<void>((r) => (soltar = r)) })
+  await page.goto(`/v/${UUID}`)
+  const campo = page.getByLabel('Verificar otro documento')
+  await expect(campo).toBeVisible()
+  await sinBrincos(page, { campo, escanear: page.getByRole('button', { name: /Escanear código QR/ }) }, async () => {
+    soltar()
+    await expect(page.getByRole('heading', { name: 'Documento auténtico' })).toBeVisible()
+  })
+})
+
+test('RF-45 · otro código, uno inexistente y un error del campo no mueven el formulario', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(`/v/${UUID}`)
+  await expect(page.getByRole('heading', { name: 'Documento auténtico' })).toBeVisible()
+  const campo = page.getByLabel('Verificar otro documento')
+  const elementos = { campo, escanear: page.getByRole('button', { name: /Escanear código QR/ }) }
+
+  await sinBrincos(page, elementos, async () => {
+    await campo.fill('no es un código')
+    await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+    await expect(page.getByText(/Pega el enlace o el código del QR/)).toBeVisible()
+  })
+  await sinBrincos(page, elementos, async () => {
+    await campo.fill(`https://catastro.example/v/01a1d405-0000-7000-8000-000000000000`)
+    await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'No encontramos este documento' })).toBeVisible()
+  })
+})
