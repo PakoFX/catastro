@@ -16,7 +16,9 @@ id!(
     DocumentoId,
     OrdenPagoId,
     PagoId,
-    NotariaId
+    NotariaId,
+    TrabajoId,
+    WebhookId
 );
 
 /// Errores del dominio. La API los traduce a `problem+json`:
@@ -59,6 +61,32 @@ impl ErrorDominio {
 }
 
 pub type Resultado<T> = Result<T, ErrorDominio>;
+
+/// Página de un listado (1-based). Se acota al construir: nadie pide 10,000 renglones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pagina {
+    pagina: u32,
+    por_pagina: u32,
+}
+
+impl Pagina {
+    pub const MAXIMO: u32 = 100;
+
+    pub fn nueva(pagina: Option<u32>, por_pagina: Option<u32>) -> Self {
+        Pagina {
+            pagina: pagina.unwrap_or(1).max(1),
+            por_pagina: por_pagina.unwrap_or(20).clamp(1, Self::MAXIMO),
+        }
+    }
+
+    pub fn limite(self) -> i64 {
+        i64::from(self.por_pagina)
+    }
+
+    pub fn desplazamiento(self) -> i64 {
+        i64::from(self.pagina - 1) * i64::from(self.por_pagina)
+    }
+}
 
 enum_bd! {
     /// Los 8 roles de la ERS §4 (`seguridad.rol.clave`).
@@ -145,6 +173,14 @@ impl Contexto {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn pagina_acotada() {
+        let p = Pagina::nueva(Some(3), Some(500));
+        assert_eq!((p.limite(), p.desplazamiento()), (100, 200));
+        let p = Pagina::nueva(Some(0), None);
+        assert_eq!((p.limite(), p.desplazamiento()), (20, 0));
+    }
 
     #[test]
     fn permiso_ida_y_vuelta() {

@@ -13,6 +13,7 @@
 //! tramites     máquina de estados, días hábiles, vigencias          (RF-TRA)
 //! documentos   máquina de estados del expediente                    (RF-DOC)
 //! pagos        orden de pago y cargo de Openpay                     (RF-PAG)
+//! trabajos     estados de la cola de trabajos (outbox) para su administración
 //! ```
 //!
 //! Cada módulo declara SUS puertos (`Repo…`) con los métodos que necesita;
@@ -27,8 +28,9 @@ pub mod documentos;
 pub mod pagos;
 pub mod predios;
 pub mod puertos;
+pub mod trabajos;
 pub mod tramites;
 pub mod valores;
 
-pub use compartido::{Actor, Contexto, ErrorDominio, Permiso, Rol};
+pub use compartido::{Actor, Contexto, ErrorDominio, Pagina, Permiso, Rol};
 pub use valores::{Celular, ClaveCatastral, Contrasena, Correo, Curp, Dinero, ErrorDinero, ErrorValor, Rfc};

@@ -4,7 +4,7 @@ use std::future::Future;
 
 use chrono::{DateTime, Utc};
 
-use crate::compartido::{Actor, ErrorDominio, OrdenPagoId, PagoId, Resultado, Rol, TramiteId};
+use crate::compartido::{Actor, ErrorDominio, OrdenPagoId, Pagina, PagoId, Resultado, Rol, TramiteId, WebhookId};
 use crate::puertos::ResultadoInfra;
 use crate::tramites::TipoTramite;
 use crate::valores::{Correo, Dinero};
@@ -165,6 +165,7 @@ pub struct CargoPasarela {
     pub error_code: Option<i32>,
 }
 
+/// Cobro: crear órdenes y registrar cargos (Fase 7, aún sin adaptador).
 pub trait RepoPagos {
     fn crear_orden(
         &mut self,
@@ -172,12 +173,7 @@ pub trait RepoPagos {
         monto: Dinero,
         fecha_limite: DateTime<Utc>,
     ) -> impl Future<Output = ResultadoInfra<OrdenPago>> + Send;
-    fn orden_para_actualizar(
-        &mut self,
-        id: OrdenPagoId,
-    ) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
     fn orden_por_order_id(&mut self, order_id: &str) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
-    fn guardar_orden(&mut self, orden: &OrdenPago) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// Upsert por `openpay_id`: repetirlo no duplica.
     fn registrar_cargo(
         &mut self,
@@ -185,7 +181,30 @@ pub trait RepoPagos {
         metodo: MetodoPago,
         cargo: &CargoPasarela,
     ) -> impl Future<Output = ResultadoInfra<PagoId>> + Send;
-    fn estado_cargo(&mut self, openpay_id: &str) -> impl Future<Output = ResultadoInfra<Option<EstadoCargo>>> + Send;
+    fn tarifa_vigente(&mut self, tipo: TipoTramite) -> impl Future<Output = ResultadoInfra<Option<Dinero>>> + Send;
+}
+
+/// Un cargo ya registrado, tal como lo tenemos (no como lo cuenta el webhook).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PagoRegistrado {
+    pub id: PagoId,
+    pub orden_id: OrdenPagoId,
+    pub estado: EstadoCargo,
+}
+
+/// Renglón de la bandeja del webhook. Sin `cuerpo`: puede traer nombre y correo del cliente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventoWebhook {
+    pub id: WebhookId,
+    pub tipo: String,
+    pub openpay_id: String,
+    pub recibido_en: DateTime<Utc>,
+    pub procesado_en: Option<DateTime<Utc>>,
+    pub error: Option<String>,
+}
+
+/// Conciliación por webhook (RF-PAG-05): bandeja idempotente y re-consulta del cargo.
+pub trait RepoConciliacion {
     /// Bandeja idempotente: `false` si `(tipo, openpay_id)` ya llegó antes.
     fn registrar_webhook(
         &mut self,
@@ -193,7 +212,29 @@ pub trait RepoPagos {
         openpay_id: &str,
         cuerpo: &str,
     ) -> impl Future<Output = ResultadoInfra<bool>> + Send;
-    fn tarifa_vigente(&mut self, tipo: TipoTramite) -> impl Future<Output = ResultadoInfra<Option<Dinero>>> + Send;
+    /// Marca procesados los eventos pendientes de ese cargo, con el error si lo hubo.
+    fn cerrar_webhooks(
+        &mut self,
+        openpay_id: &str,
+        error: Option<&str>,
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    fn listar_webhooks(
+        &mut self,
+        pagina: Pagina,
+    ) -> impl Future<Output = ResultadoInfra<(Vec<EventoWebhook>, i64)>> + Send;
+    /// Bloquea la fila del pago (`FOR UPDATE`): dos webhooks del mismo cargo no se pisan.
+    fn pago_para_actualizar(
+        &mut self,
+        openpay_id: &str,
+    ) -> impl Future<Output = ResultadoInfra<Option<PagoRegistrado>>> + Send;
+    /// Guarda lo que confirmó Openpay; `completado_en` al pasar a `completed`.
+    fn actualizar_pago(&mut self, id: PagoId, cargo: &CargoPasarela)
+    -> impl Future<Output = ResultadoInfra<()>> + Send;
+    fn orden_para_actualizar(
+        &mut self,
+        id: OrdenPagoId,
+    ) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
+    fn guardar_orden(&mut self, orden: &OrdenPago) -> impl Future<Output = ResultadoInfra<()>> + Send;
 }
 
 #[cfg(test)]
