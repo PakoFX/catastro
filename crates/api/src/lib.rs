@@ -7,3 +7,4 @@ pub mod dominio;
 pub mod error;
 pub mod infra;
 pub mod sesion;
+pub mod trabajos;

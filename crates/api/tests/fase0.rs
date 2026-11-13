@@ -30,6 +30,9 @@ fn config() -> Config {
         direccion: "127.0.0.1:0".parse().unwrap(),
         database_url: String::new(),
         origenes_cors: vec![],
+        url_publica: "http://localhost:5173".into(),
+        resend_api_key: None,
+        correo_remitente: "Catastro <no@x.mx>".into(),
     }
 }
 

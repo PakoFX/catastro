@@ -10,6 +10,11 @@ pub struct Config {
     pub direccion: SocketAddr,
     pub database_url: String,
     pub origenes_cors: Vec<HeaderValue>,
+    /// Base de los enlaces que van en correos (verificación, recuperación).
+    pub url_publica: String,
+    /// Sin llave, los correos van al doble falso (solo se registra el asunto).
+    pub resend_api_key: Option<String>,
+    pub correo_remitente: String,
 }
 
 impl Config {
@@ -29,6 +34,10 @@ impl Config {
             direccion,
             database_url: leer("DATABASE_URL")?,
             origenes_cors,
+            url_publica: leer("URL_PUBLICA").unwrap_or_else(|_| "http://localhost:5173".into()),
+            resend_api_key: leer("RESEND_API_KEY").ok().filter(|k| !k.is_empty()),
+            correo_remitente: leer("CORREO_REMITENTE")
+                .unwrap_or_else(|_| "Catastro Coatzacoalcos <no-responder@catastro.example>".into()),
         })
     }
 }

@@ -10,6 +10,8 @@ use tracing_subscriber::EnvFilter;
 use catastro_api::app::{self, AppState};
 use catastro_api::auditoria::{Auditor, ObservadorBd, ObservadorTracing};
 use catastro_api::config::Config;
+use catastro_api::infra::resend::{CorreoFalso, Resend};
+use catastro_api::trabajos::Worker;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -41,6 +43,31 @@ async fn main() -> Result<()> {
 
     let (observador_bd, escritor) = ObservadorBd::iniciar(pool.clone());
     let auditor = Arc::new(Auditor::default().suscribir(ObservadorTracing).suscribir(observador_bd));
+
+    // Worker de la cola en el mismo proceso.
+    // ponytail: un solo proceso; separarlo en su propio contenedor si la cola crece.
+    match config.resend_api_key.clone() {
+        Some(llave) => {
+            let correos = Resend::nuevo(llave, config.correo_remitente.clone());
+            tokio::spawn(
+                Worker {
+                    pool: pool.clone(),
+                    correos,
+                }
+                .correr(),
+            );
+        }
+        None => {
+            tracing::warn!("sin RESEND_API_KEY: los correos van al doble falso");
+            tokio::spawn(
+                Worker {
+                    pool: pool.clone(),
+                    correos: CorreoFalso::default(),
+                }
+                .correr(),
+            );
+        }
+    }
 
     let router = app::construir(AppState { pool }, auditor, &config);
     let listener = TcpListener::bind(config.direccion).await?;

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE auditoria.cola_trabajo\n                        SET ultimo_error = $2, bloqueado_hasta = NULL,\n                            ejecutar_en = now() + make_interval(mins => power(2, $3::int)::int)\n                      WHERE trabajo_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "817026b9e726990a5a3401646c516b22c53d2201f5451a031fe95648bde6a84f"
+}
