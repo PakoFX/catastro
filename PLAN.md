@@ -17,6 +17,15 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] Value object `Dinero` en `catastro-core`
 - [x] k6: `tests/k6/catastro.js` con perfiles humo, carga, estrés, pico y resistencia (ERS §10.4)
 
+### Lo que la web ya tiene en el back
+- `make dev` (API :8080, worker de correo, Swagger en `/api/v1/docs`) y `make demo` (un usuario por rol, contraseña `demo-catastro-2026`)
+- Cuentas: `POST /cuentas`, `POST /cuentas/verificar-correo`, `POST /cuentas/recuperar`, `POST /cuentas/restablecer`
+- Sesión: `POST /sesiones`, `GET|DELETE /sesiones/actual`, `POST|PUT /sesiones/actual/totp`, `POST /sesiones/actual/segundo-factor`
+- Rutas de la web que reciben enlaces de correo: `/verificar-correo?token=…` y `/restablecer?token=…`
+- Errores `problem+json` con `campos` por formulario; cookie `catastro_sesion` (el proxy de Vite la deja same-origin)
+- Correo con plantilla institucional (Resend) y archivos en R2: adaptadores probados contra los servicios reales
+- [ ] Verificar el dominio `pako.online` en Resend (registros DNS) para que salgan los correos
+
 ### Web (pendiente)
 - [ ] `apps/web` con Vite + React + TS + Tailwind 4 + shadcn/ui + pnpm
 - [ ] Zod, react-hook-form, orval (`pnpm api:generar` → hooks de TanStack Query + esquemas Zod), `lib/entorno.ts` validado con Zod
