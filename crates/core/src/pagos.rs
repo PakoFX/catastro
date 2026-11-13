@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use crate::compartido::{Actor, ErrorDominio, OrdenPagoId, PagoId, Resultado, Rol, TramiteId};
 use crate::puertos::ResultadoInfra;
 use crate::tramites::TipoTramite;
-use crate::valores::Dinero;
+use crate::valores::{Correo, Dinero};
 
 enum_bd! {
     pub enum EstadoOrdenPago {
@@ -138,6 +138,16 @@ pub struct SolicitudCargo {
     pub monto: Dinero,
     pub descripcion: String,
     pub metodo: MetodoCargo,
+    pub cliente: ClienteCargo,
+}
+
+/// A quién se le cobra. Openpay lo exige en todo cargo sin cliente registrado
+/// (error 1001 "Attribute customer is required"). Solo nombre y correo: nada más
+/// de la persona sale hacia la pasarela.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClienteCargo {
+    pub nombre: String,
+    pub correo: Correo,
 }
 
 /// Lo que Openpay dice de un cargo (al crearlo o al re-consultarlo).
