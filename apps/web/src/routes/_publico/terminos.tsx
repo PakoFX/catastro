@@ -247,7 +247,7 @@ function PaginaTerminosUso() {
 
           <ul className="flex flex-col gap-2 pl-5 list-disc text-sd text-muted-foreground">
             <li>
-              <strong className="text-foreground">Cargos Duplicados o Errores de Transacción:</strong> Si derivado de una intermitencia de red se generase un cobro duplicado respecto a una misma orden de pago, el contribuyente podrá solicitar la aclaración correspondiente dentro de los <strong>30 días naturales</strong> siguientes a la fecha del cargo, presentando el comprobante bancario ante la Tesorería Municipal o mediante el correo <a href="mailto:catastro@pako.online" className="text-primary underline">catastro@pakofx.online</a>.
+              <strong className="text-foreground">Cargos Duplicados o Errores de Transacción:</strong> Si derivado de una intermitencia de red se generase un cobro duplicado respecto a una misma orden de pago, el contribuyente podrá solicitar la aclaración correspondiente dentro de los <strong>30 días naturales</strong> siguientes a la fecha del cargo, presentando el comprobante bancario ante la Tesorería Municipal o mediante el correo <a href="mailto:catastro@pakofx.online" className="text-primary underline">catastro@pakofx.online</a>.
             </li>
             <li>
               <strong className="text-foreground">Trámites Emitidos:</strong> No procederá la devolución de derechos una vez que el documento solicitado (cédula catastral, certificado o constancia) haya sido generado y suscrito digitalmente por la autoridad catastral.
