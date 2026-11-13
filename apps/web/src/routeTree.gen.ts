@@ -14,6 +14,7 @@ import { Route as PersonalRouteRouteImport } from './routes/personal/route'
 import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
 import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
+import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
 import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
 import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
 import { Route as PublicoRestablecerRouteImport } from './routes/_publico/restablecer'
@@ -52,6 +53,11 @@ const PublicoAccesibilidadRoute = PublicoAccesibilidadRouteImport.update({
 const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
   id: '/ingreso',
   path: '/ingreso',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoPrivacidadRoute = PublicoPrivacidadRouteImport.update({
+  id: '/privacidad',
+  path: '/privacidad',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoRecuperarRoute = PublicoRecuperarRouteImport.update({
@@ -135,6 +141,7 @@ export interface FileRoutesByFullPath {
   '/personal': typeof PersonalRouteRouteWithChildren
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ingreso': typeof PublicoIngresoRoute
+  '/privacidad': typeof PublicoPrivacidadRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
   '/restablecer': typeof PublicoRestablecerRoute
@@ -154,6 +161,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ingreso': typeof PublicoIngresoRoute
+  '/privacidad': typeof PublicoPrivacidadRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
   '/restablecer': typeof PublicoRestablecerRoute
@@ -177,6 +185,7 @@ export interface FileRoutesById {
   '/personal': typeof PersonalRouteRouteWithChildren
   '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
+  '/_publico/privacidad': typeof PublicoPrivacidadRoute
   '/_publico/recuperar': typeof PublicoRecuperarRoute
   '/_publico/registro': typeof PublicoRegistroRoute
   '/_publico/restablecer': typeof PublicoRestablecerRoute
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/personal'
     | '/accesibilidad'
     | '/ingreso'
+    | '/privacidad'
     | '/recuperar'
     | '/registro'
     | '/restablecer'
@@ -220,6 +230,7 @@ export interface FileRouteTypes {
   to:
     | '/accesibilidad'
     | '/ingreso'
+    | '/privacidad'
     | '/recuperar'
     | '/registro'
     | '/restablecer'
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/personal'
     | '/_publico/accesibilidad'
     | '/_publico/ingreso'
+    | '/_publico/privacidad'
     | '/_publico/recuperar'
     | '/_publico/registro'
     | '/_publico/restablecer'
@@ -300,6 +312,13 @@ declare module '@tanstack/react-router' {
       path: '/ingreso'
       fullPath: '/ingreso'
       preLoaderRoute: typeof PublicoIngresoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/privacidad': {
+      id: '/_publico/privacidad'
+      path: '/privacidad'
+      fullPath: '/privacidad'
+      preLoaderRoute: typeof PublicoPrivacidadRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/recuperar': {
@@ -413,6 +432,7 @@ declare module '@tanstack/react-router' {
 interface PublicoRouteRouteChildren {
   PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
+  PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
   PublicoRecuperarRoute: typeof PublicoRecuperarRoute
   PublicoRegistroRoute: typeof PublicoRegistroRoute
   PublicoRestablecerRoute: typeof PublicoRestablecerRoute
@@ -425,6 +445,7 @@ interface PublicoRouteRouteChildren {
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoAccesibilidadRoute: PublicoAccesibilidadRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
+  PublicoPrivacidadRoute: PublicoPrivacidadRoute,
   PublicoRecuperarRoute: PublicoRecuperarRoute,
   PublicoRegistroRoute: PublicoRegistroRoute,
   PublicoRestablecerRoute: PublicoRestablecerRoute,
