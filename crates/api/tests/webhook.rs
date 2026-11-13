@@ -30,7 +30,7 @@ async fn webhook(app: &axum::Router, auth: Option<&str>, cuerpo: Value) -> Statu
     if let Some(a) = auth {
         req = req.header("authorization", a);
     }
-    comun::pedir(app, req.body(Body::from(cuerpo.to_string())).unwrap())
+    comun::pedir_req(app, req.body(Body::from(cuerpo.to_string())).unwrap())
         .await
         .0
 }
@@ -306,13 +306,13 @@ async fn bandeja_de_webhooks_por_rol() {
             .unwrap()
     };
     for rol in [Rol::Administrador, Rol::Cajero] {
-        let (_, cookie) = comun::sesion(&dueno, rol).await;
-        let (estado, cuerpo) = comun::pedir(&app, pedir(cookie)).await;
+        let (_, cookie) = comun::sesion_de_rol(&dueno, rol).await;
+        let (estado, cuerpo) = comun::pedir_req(&app, pedir(cookie)).await;
         assert_eq!(estado, StatusCode::OK, "{rol}");
         assert!(cuerpo["total"].as_i64().unwrap() >= 1);
         let e = cuerpo["elementos"].as_array().unwrap();
         assert!(e.iter().all(|x| x.get("cuerpo").is_none()));
     }
-    let (_, cookie) = comun::sesion(&dueno, Rol::Ciudadano).await;
-    assert_eq!(comun::pedir(&app, pedir(cookie)).await.0, StatusCode::FORBIDDEN);
+    let (_, cookie) = comun::sesion_de_rol(&dueno, Rol::Ciudadano).await;
+    assert_eq!(comun::pedir_req(&app, pedir(cookie)).await.0, StatusCode::FORBIDDEN);
 }

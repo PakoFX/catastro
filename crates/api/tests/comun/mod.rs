@@ -58,11 +58,11 @@ pub async fn post(
         .header("content-type", "application/json")
         .body(axum::body::Body::from(cuerpo.to_string()))
         .unwrap();
-    pedir(app, req).await
+    pedir_req(app, req).await
 }
 
 /// Cualquier petición; regresa (estado, cuerpo JSON o `Null`).
-pub async fn pedir(
+pub async fn pedir_req(
     app: &axum::Router,
     req: axum::http::Request<axum::body::Body>,
 ) -> (axum::http::StatusCode, serde_json::Value) {
@@ -78,7 +78,7 @@ pub async fn pedir(
 }
 
 /// Usuario del rol dado con sesión vigente y segundo factor. Regresa el encabezado `Cookie`.
-pub async fn sesion(dueno: &PgPool, rol: Rol) -> (UsuarioPrueba, String) {
+pub async fn sesion_de_rol(dueno: &PgPool, rol: Rol) -> (UsuarioPrueba, String) {
     let u = crear_usuario(dueno, rol, "x").await;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES ($1, now() + interval '1 hour', now())

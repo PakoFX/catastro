@@ -43,7 +43,7 @@ fn post(ruta: &str, cookie: &str, cuerpo: Option<Value>) -> Request<Body> {
 }
 
 async fn listar(app: &axum::Router, cookie: &str, estado: &str, tipo: &str) -> Vec<Value> {
-    let (s, cuerpo) = comun::pedir(
+    let (s, cuerpo) = comun::pedir_req(
         app,
         get(&format!("/api/v1/trabajos?estado={estado}&tipo={tipo}"), cookie),
     )
@@ -60,21 +60,21 @@ async fn solo_adm_administra_la_cola() {
     let id = fallido(&dueno, &tipo_unico()).await;
 
     for rol in [Rol::Ciudadano, Rol::Cajero, Rol::Director] {
-        let (_, cookie) = comun::sesion(&dueno, rol).await;
+        let (_, cookie) = comun::sesion_de_rol(&dueno, rol).await;
         assert_eq!(
-            comun::pedir(&app, get("/api/v1/trabajos", &cookie)).await.0,
+            comun::pedir_req(&app, get("/api/v1/trabajos", &cookie)).await.0,
             StatusCode::FORBIDDEN,
             "{rol}"
         );
         assert_eq!(
-            comun::pedir(&app, get("/api/v1/trabajos/resumen", &cookie)).await.0,
+            comun::pedir_req(&app, get("/api/v1/trabajos/resumen", &cookie)).await.0,
             StatusCode::FORBIDDEN
         );
         let r = post(&format!("/api/v1/trabajos/{id}/reintentar"), &cookie, None);
-        assert_eq!(comun::pedir(&app, r).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(comun::pedir_req(&app, r).await.0, StatusCode::FORBIDDEN);
     }
     let sin_sesion = Request::get("/api/v1/trabajos").body(Body::empty()).unwrap();
-    assert_eq!(comun::pedir(&app, sin_sesion).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(comun::pedir_req(&app, sin_sesion).await.0, StatusCode::UNAUTHORIZED);
 }
 
 /// ADM ve la lista (sin payload) y el resumen por estado.
@@ -84,7 +84,7 @@ async fn adm_lista_y_resume_sin_payload() {
     let dueno = comun::pool_dueno().await;
     let tipo = tipo_unico();
     let id = fallido(&dueno, &tipo).await;
-    let (_, cookie) = comun::sesion(&dueno, Rol::Administrador).await;
+    let (_, cookie) = comun::sesion_de_rol(&dueno, Rol::Administrador).await;
 
     let lista = listar(&app, &cookie, "fallido", &tipo).await;
     assert_eq!(lista.len(), 1);
@@ -97,14 +97,14 @@ async fn adm_lista_y_resume_sin_payload() {
     assert!(!t.to_string().contains("ana@correo.mx"));
     assert!(listar(&app, &cookie, "pendiente", &tipo).await.is_empty());
 
-    let (s, r) = comun::pedir(&app, get("/api/v1/trabajos/resumen", &cookie)).await;
+    let (s, r) = comun::pedir_req(&app, get("/api/v1/trabajos/resumen", &cookie)).await;
     assert_eq!(s, StatusCode::OK);
     assert!(r["fallido"].as_i64().unwrap() >= 1);
     for estado in ["pendiente", "en_curso", "terminado", "descartado"] {
         assert!(r[estado].is_i64(), "{estado}");
     }
 
-    let (s, p) = comun::pedir(&app, get("/api/v1/trabajos?por_pagina=1&pagina=1", &cookie)).await;
+    let (s, p) = comun::pedir_req(&app, get("/api/v1/trabajos?por_pagina=1&pagina=1", &cookie)).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(p["elementos"].as_array().unwrap().len(), 1);
     assert!(p["total"].as_i64().unwrap() >= 1);
@@ -117,11 +117,11 @@ async fn reintentar_un_fallido() {
     let dueno = comun::pool_dueno().await;
     let tipo = tipo_unico();
     let id = fallido(&dueno, &tipo).await;
-    let (adm, cookie) = comun::sesion(&dueno, Rol::Administrador).await;
+    let (adm, cookie) = comun::sesion_de_rol(&dueno, Rol::Administrador).await;
     let ruta = format!("/api/v1/trabajos/{id}/reintentar");
 
     assert_eq!(
-        comun::pedir(&app, post(&ruta, &cookie, None)).await.0,
+        comun::pedir_req(&app, post(&ruta, &cookie, None)).await.0,
         StatusCode::NO_CONTENT
     );
     let lista = listar(&app, &cookie, "pendiente", &tipo).await;
@@ -129,7 +129,7 @@ async fn reintentar_un_fallido() {
     assert_eq!(lista[0]["intentos"], 0);
     assert_eq!(lista[0]["ultimo_error"], "proveedor caído", "queda como historial");
 
-    let (s, p) = comun::pedir(&app, post(&ruta, &cookie, None)).await;
+    let (s, p) = comun::pedir_req(&app, post(&ruta, &cookie, None)).await;
     assert_eq!(
         (s, p["type"].as_str()),
         (StatusCode::CONFLICT, Some("conflicto-estado"))
@@ -148,7 +148,7 @@ async fn reintentar_un_fallido() {
     assert!(valor.get("payload").is_none());
 
     let r = post("/api/v1/trabajos/9223372036854775807/reintentar", &cookie, None);
-    assert_eq!(comun::pedir(&app, r).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(comun::pedir_req(&app, r).await.0, StatusCode::NOT_FOUND);
 }
 
 /// Descartar exige motivo; deja quién y por qué, y ya no se puede reintentar.
@@ -158,17 +158,19 @@ async fn descartar_un_fallido_con_motivo() {
     let dueno = comun::pool_dueno().await;
     let tipo = tipo_unico();
     let id = fallido(&dueno, &tipo).await;
-    let (adm, cookie) = comun::sesion(&dueno, Rol::Administrador).await;
+    let (adm, cookie) = comun::sesion_de_rol(&dueno, Rol::Administrador).await;
     let ruta = format!("/api/v1/trabajos/{id}/descartar");
 
     for cuerpo in [json!({}), json!({ "motivo": "   " })] {
-        let (s, p) = comun::pedir(&app, post(&ruta, &cookie, Some(cuerpo))).await;
+        let (s, p) = comun::pedir_req(&app, post(&ruta, &cookie, Some(cuerpo))).await;
         assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(p["campos"]["motivo"].is_string());
     }
     let motivo = json!({ "motivo": "El correo del destinatario no existe" });
     assert_eq!(
-        comun::pedir(&app, post(&ruta, &cookie, Some(motivo.clone()))).await.0,
+        comun::pedir_req(&app, post(&ruta, &cookie, Some(motivo.clone())))
+            .await
+            .0,
         StatusCode::NO_CONTENT
     );
 
@@ -189,9 +191,9 @@ async fn descartar_un_fallido_con_motivo() {
     assert_eq!(por, Some(adm.usuario_id));
 
     let reintentar = post(&format!("/api/v1/trabajos/{id}/reintentar"), &cookie, None);
-    assert_eq!(comun::pedir(&app, reintentar).await.0, StatusCode::CONFLICT);
+    assert_eq!(comun::pedir_req(&app, reintentar).await.0, StatusCode::CONFLICT);
     assert_eq!(
-        comun::pedir(&app, post(&ruta, &cookie, Some(motivo))).await.0,
+        comun::pedir_req(&app, post(&ruta, &cookie, Some(motivo))).await.0,
         StatusCode::CONFLICT
     );
 }
