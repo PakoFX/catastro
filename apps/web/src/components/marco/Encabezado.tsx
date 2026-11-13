@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 
 import logo from '@/assets/logo-coatzacoalcos.webp'
+import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { BarraAccesibilidad } from './BarraAccesibilidad'
@@ -13,6 +14,16 @@ const destacado = 'ml-2 rounded-lg bg-table-header-foreground px-4 py-2 text-cta
 export function Encabezado() {
   const { data } = useQuery(consultaSesion())
   const sesion = data?.data
+  const queryClient = useQueryClient()
+  const navegar = useNavigate()
+  const cerrar = useCerrarSesion({
+    mutation: {
+      onSettled: () => {
+        queryClient.clear()
+        navegar({ to: '/' })
+      },
+    },
+  })
 
   return (
     <header>
@@ -40,7 +51,11 @@ export function Encabezado() {
               <Link to="/personal" className={destacado}>
                 Ir al backoffice
               </Link>
-            ) : sesion ? null : (
+            ) : sesion ? (
+              <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
+                Cerrar sesión
+              </button>
+            ) : (
               <Link to="/ingreso" className={destacado}>
                 Iniciar sesión
               </Link>

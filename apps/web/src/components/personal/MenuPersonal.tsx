@@ -4,12 +4,15 @@ import {
   BookOpenCheck,
   FileSearch,
   Inbox,
+  ListRestart,
+  Lock,
   type LucideIcon,
   MapPinned,
   ScrollText,
   Settings2,
   Users,
   Wallet,
+  Webhook,
 } from 'lucide-react'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
@@ -23,18 +26,31 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; lista?: 
   { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos' },
   { titulo: 'Catálogos y tarifas', icono: Settings2, permiso: 'catalogo:administrar:todos' },
   { titulo: 'Bitácora', icono: ScrollText, permiso: 'bitacora:leer:todos' },
+  { titulo: 'Trabajos en cola', icono: ListRestart, permiso: 'trabajo:administrar:todos' },
+  { titulo: 'Webhooks de Openpay', icono: Webhook, permiso: 'trabajo:administrar:todos' },
 ]
 
 const item = 'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-b1'
 
 export function MenuPersonal({ permisos }: { permisos: string[] }) {
-  const visibles = SECCIONES.filter((s) => !s.permiso || permisos.includes(s.permiso))
+  const puede = (s: (typeof SECCIONES)[number]) => !s.permiso || permisos.includes(s.permiso)
+  // El administrador ve el mapa completo del backoffice; lo que no le toca (§4.2) aparece con candado.
+  const verTodo = permisos.includes('usuario:administrar:todos')
+  const visibles = SECCIONES.filter((s) => verTodo || puede(s))
   return (
     <nav aria-label="Secciones" className="border-b bg-card md:w-64 md:border-b-0 md:border-r">
       <ul className="flex gap-1 overflow-x-auto p-3 md:flex-col">
-        {visibles.map(({ titulo, icono: Icono, lista }) => (
+        {visibles.map((s) => {
+          const { titulo, icono: Icono, lista } = s
+          return (
           <li key={titulo}>
-            {lista ? (
+            {!puede(s) ? (
+              <span aria-disabled="true" className={`${item} cursor-not-allowed text-muted-foreground/70`}>
+                <Lock className="size-5" aria-hidden />
+                {titulo}
+                <span className="sr-only">(sin permiso para tu rol)</span>
+              </span>
+            ) : lista ? (
               <Link
                 to="/personal"
                 activeOptions={{ exact: true }}
@@ -52,7 +68,8 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
               </span>
             )}
           </li>
-        ))}
+          )
+        })}
       </ul>
     </nav>
   )
