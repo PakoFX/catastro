@@ -76,7 +76,7 @@ Todo dato que cruza una frontera se valida con Zod. Sin excepción.
 
 ## Datos y formularios
 
-- Estado del servidor solo en TanStack Query, con los hooks generados (`pnpm api:generar` corre orval). Nada del API se escribe a mano.
+- Estado del servidor solo en TanStack Query, con los hooks generados (`bun run api:generar` corre orval). Nada del API se escribe a mano.
 - La validación del cliente es experiencia de usuario; la regla real vive en la API.
 - Errores del API llegan como `application/problem+json` con `campos`; se pintan por campo.
 - **Formularios sin brincos:** cada campo reserva su fila de ayuda/error (`min-h-[19px]`). El error cambia el borde con `shadow-[inset_…]`, nunca el grosor. Hay prueba de Playwright que mide que el layout no se mueve.

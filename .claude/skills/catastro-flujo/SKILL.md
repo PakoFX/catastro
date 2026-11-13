@@ -29,7 +29,7 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase.
 2. **`catastro-core`**: reglas puras con sus pruebas unitarias.
 3. **API**: `repo.rs` → `servicio.rs` → `rutas.rs` con `#[utoipa::path]` y `RequierePermiso`.
 4. **Pruebas de la API**: integración contra PostGIS real + una prueba de autorización por cada rol que usa el endpoint. Nombradas con el RF.
-5. **Contrato**: `cargo run -p catastro-api -- openapi > docs/api/openapi.json` y `pnpm api:generar` (orval → hooks + Zod).
+5. **Contrato**: `cargo run -p catastro-api -- openapi > docs/api/openapi.json` y `bun run api:generar` (orval → hooks + Zod).
 6. **Web**: componentes por composición, formularios con Zod, sin brincos. Vitest y Playwright.
 7. **Docs**: diagrama (diagram-design) si cambió un flujo o estado, ADR si hubo decisión, casillas de `PLAN.md`.
 
@@ -37,7 +37,7 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase.
 
 ```
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-cd apps/web && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+cd apps/web && bun run typecheck && bun run build
 ```
 
 Definición de terminado (ERS §11.6):

@@ -37,7 +37,7 @@ make openapi                               # regenera docs/api/openapi.json y .s
 make up|down|reiniciar|logs|ps|borrar AMBIENTE=local|test|staging|produccion
 make desplegar AMBIENTE=staging            # imagen release + migraciones + API en Docker
 make estres PERFIL=humo|carga|estres|pico|resistencia AMBIENTE=staging
-cd apps/web && pnpm dev                    # :5173, proxy /api -> :8080
+cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 ```
 
 ## Reglas que no se negocian
