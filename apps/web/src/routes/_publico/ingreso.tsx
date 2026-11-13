@@ -1,0 +1,118 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+
+import { CampoContrasena } from '@/components/acceso/CampoContrasena'
+import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
+import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
+import { Button } from '@/components/ui/button'
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
+import { useIniciarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
+import { IniciarSesionBody } from '@/lib/api/modelos'
+import { correo } from '@/lib/esquemas/comunes'
+import { aplicarErrorApi } from '@/lib/formulario'
+import { consultaSesion, esPersonal } from '@/lib/sesion'
+
+// Solo rutas internas: un `?volver=https://otro.sitio` no redirige fuera.
+const busqueda = z.object({ volver: z.string().regex(/^\/(?!\/)/).optional().catch(undefined) })
+
+export const Route = createFileRoute('/_publico/ingreso')({
+  validateSearch: busqueda,
+  head: () => ({ meta: [{ title: 'Iniciar sesión · Catastro Coatzacoalcos' }] }),
+  component: Ingreso,
+})
+
+const esquema = IniciarSesionBody.extend({
+  correo,
+  contrasena: z.string().min(1, 'Escribe tu contraseña'),
+})
+type Datos = z.infer<typeof esquema>
+
+function Ingreso() {
+  const { volver } = Route.useSearch()
+  const navegar = useNavigate()
+  const queryClient = useQueryClient()
+  const iniciar = useIniciarSesion()
+  const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '', contrasena: '' } })
+
+  async function enviar(datos: Datos) {
+    try {
+      await iniciar.mutateAsync({ data: datos })
+    } catch (e) {
+      const error = aplicarErrorApi(form, e)
+      if (error.status === 401) {
+        form.clearErrors('root')
+        form.setError('contrasena', { message: 'El correo o la contraseña no coinciden' }, { shouldFocus: true })
+      }
+      return
+    }
+    await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
+    const { data: sesion } = await queryClient.fetchQuery(consultaSesion())
+    if (esPersonal(sesion.rol) && !sesion.segundo_factor) return navegar({ to: '/segundo-factor', search: { volver } })
+    return navegar({ to: volver ?? (esPersonal(sesion.rol) ? '/personal' : '/') })
+  }
+
+  return (
+    <LayoutAcceso>
+      <div className="flex flex-col gap-1">
+        <h1 className="font-serif text-h2 font-normal">Te damos la bienvenida</h1>
+        <p className="text-muted-foreground">Inicia sesión con tu correo y contraseña.</p>
+      </div>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
+          <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+          <FormField
+            control={form.control}
+            name="correo"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Correo electrónico</FormLabel>
+                <FormControl>
+                  <Input type="email" autoComplete="username" inputMode="email" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="contrasena"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Contraseña</FormLabel>
+                <FormControl>
+                  <CampoContrasena autoComplete="current-password" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <div className="flex justify-between text-sd">
+            <Link to="/recuperar" className="font-semibold text-primary underline-offset-4 hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
+            <Link to="/registro" className="font-semibold text-primary underline-offset-4 hover:underline">
+              Crear cuenta
+            </Link>
+          </div>
+          <p className="mt-2 text-sd text-muted-foreground">
+            Al iniciar sesión aceptas el{' '}
+            <a href="/privacidad" className="text-primary underline">
+              aviso de privacidad
+            </a>
+            . Tus datos se usan solo para trámites catastrales.
+          </p>
+          <Button type="submit" className="mt-2 w-full" disabled={form.formState.isSubmitting}>
+            {form.formState.isSubmitting ? 'Entrando…' : 'Iniciar sesión'}
+          </Button>
+        </form>
+      </Form>
+      <p className="border-t pt-4 text-center text-sd text-muted-foreground">
+        ¿Trabajas en el Ayuntamiento? Entra con tu correo institucional; te pediremos tu código de verificación.
+      </p>
+    </LayoutAcceso>
+  )
+}

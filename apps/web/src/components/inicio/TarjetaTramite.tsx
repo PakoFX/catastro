@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -36,7 +37,7 @@ export function TarjetaTramite({
         <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-primary">{children}</ul>
       </div>
       <Button asChild className="mt-auto self-start">
-        <a href="/ingreso">Iniciar trámite</a>
+        <Link to="/ingreso">Iniciar trámite</Link>
       </Button>
     </article>
   )

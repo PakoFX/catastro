@@ -6,7 +6,11 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { aplicarPreferencias, leerPreferencias } from './lib/preferencias'
 import { routeTree } from './routeTree.gen'
+
+// Antes de pintar, para que no parpadee el tema ni el tamaño de texto.
+aplicarPreferencias(leerPreferencias())
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -9,50 +9,298 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as PublicoRouteRouteImport } from './routes/_publico/route'
+import { Route as PersonalRouteRouteImport } from './routes/personal/route'
+import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
+import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
+import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
+import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
+import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
+import { Route as PublicoRestablecerRouteImport } from './routes/_publico/restablecer'
+import { Route as PublicoSegundoFactorRouteImport } from './routes/_publico/segundo-factor'
+import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
+import { Route as PersonalIndexRouteImport } from './routes/personal/index'
+import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
 
-const IndexRoute = IndexRouteImport.update({
+const PublicoRouteRoute = PublicoRouteRouteImport.update({
+  id: '/_publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PersonalRouteRoute = PersonalRouteRouteImport.update({
+  id: '/personal',
+  path: '/personal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublicoIndexRoute = PublicoIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoAccesibilidadRoute = PublicoAccesibilidadRouteImport.update({
+  id: '/accesibilidad',
+  path: '/accesibilidad',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
+  id: '/ingreso',
+  path: '/ingreso',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoRecuperarRoute = PublicoRecuperarRouteImport.update({
+  id: '/recuperar',
+  path: '/recuperar',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoRegistroRoute = PublicoRegistroRouteImport.update({
+  id: '/registro',
+  path: '/registro',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoRestablecerRoute = PublicoRestablecerRouteImport.update({
+  id: '/restablecer',
+  path: '/restablecer',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoSegundoFactorRoute = PublicoSegundoFactorRouteImport.update({
+  id: '/segundo-factor',
+  path: '/segundo-factor',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoVerificarCorreoRoute = PublicoVerificarCorreoRouteImport.update({
+  id: '/verificar-correo',
+  path: '/verificar-correo',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PersonalIndexRoute = PersonalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PublicoErrorCodigoRoute = PublicoErrorCodigoRouteImport.update({
+  id: '/error/$codigo',
+  path: '/error/$codigo',
+  getParentRoute: () => PublicoRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof PublicoIndexRoute
+  '/personal': typeof PersonalRouteRouteWithChildren
+  '/accesibilidad': typeof PublicoAccesibilidadRoute
+  '/ingreso': typeof PublicoIngresoRoute
+  '/recuperar': typeof PublicoRecuperarRoute
+  '/registro': typeof PublicoRegistroRoute
+  '/restablecer': typeof PublicoRestablecerRoute
+  '/segundo-factor': typeof PublicoSegundoFactorRoute
+  '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/': typeof PersonalIndexRoute
+  '/error/$codigo': typeof PublicoErrorCodigoRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/accesibilidad': typeof PublicoAccesibilidadRoute
+  '/ingreso': typeof PublicoIngresoRoute
+  '/recuperar': typeof PublicoRecuperarRoute
+  '/registro': typeof PublicoRegistroRoute
+  '/restablecer': typeof PublicoRestablecerRoute
+  '/segundo-factor': typeof PublicoSegundoFactorRoute
+  '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/': typeof PublicoIndexRoute
+  '/personal': typeof PersonalIndexRoute
+  '/error/$codigo': typeof PublicoErrorCodigoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_publico': typeof PublicoRouteRouteWithChildren
+  '/personal': typeof PersonalRouteRouteWithChildren
+  '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
+  '/_publico/ingreso': typeof PublicoIngresoRoute
+  '/_publico/recuperar': typeof PublicoRecuperarRoute
+  '/_publico/registro': typeof PublicoRegistroRoute
+  '/_publico/restablecer': typeof PublicoRestablecerRoute
+  '/_publico/segundo-factor': typeof PublicoSegundoFactorRoute
+  '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/_publico/': typeof PublicoIndexRoute
+  '/personal/': typeof PersonalIndexRoute
+  '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/personal'
+    | '/accesibilidad'
+    | '/ingreso'
+    | '/recuperar'
+    | '/registro'
+    | '/restablecer'
+    | '/segundo-factor'
+    | '/verificar-correo'
+    | '/personal/'
+    | '/error/$codigo'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/accesibilidad'
+    | '/ingreso'
+    | '/recuperar'
+    | '/registro'
+    | '/restablecer'
+    | '/segundo-factor'
+    | '/verificar-correo'
+    | '/'
+    | '/personal'
+    | '/error/$codigo'
+  id:
+    | '__root__'
+    | '/_publico'
+    | '/personal'
+    | '/_publico/accesibilidad'
+    | '/_publico/ingreso'
+    | '/_publico/recuperar'
+    | '/_publico/registro'
+    | '/_publico/restablecer'
+    | '/_publico/segundo-factor'
+    | '/_publico/verificar-correo'
+    | '/_publico/'
+    | '/personal/'
+    | '/_publico/error/$codigo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  PublicoRouteRoute: typeof PublicoRouteRouteWithChildren
+  PersonalRouteRoute: typeof PersonalRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_publico': {
+      id: '/_publico'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof PublicoRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/personal': {
+      id: '/personal'
+      path: '/personal'
+      fullPath: '/personal'
+      preLoaderRoute: typeof PersonalRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_publico/': {
+      id: '/_publico/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof PublicoIndexRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/accesibilidad': {
+      id: '/_publico/accesibilidad'
+      path: '/accesibilidad'
+      fullPath: '/accesibilidad'
+      preLoaderRoute: typeof PublicoAccesibilidadRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/ingreso': {
+      id: '/_publico/ingreso'
+      path: '/ingreso'
+      fullPath: '/ingreso'
+      preLoaderRoute: typeof PublicoIngresoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/recuperar': {
+      id: '/_publico/recuperar'
+      path: '/recuperar'
+      fullPath: '/recuperar'
+      preLoaderRoute: typeof PublicoRecuperarRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/registro': {
+      id: '/_publico/registro'
+      path: '/registro'
+      fullPath: '/registro'
+      preLoaderRoute: typeof PublicoRegistroRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/restablecer': {
+      id: '/_publico/restablecer'
+      path: '/restablecer'
+      fullPath: '/restablecer'
+      preLoaderRoute: typeof PublicoRestablecerRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/segundo-factor': {
+      id: '/_publico/segundo-factor'
+      path: '/segundo-factor'
+      fullPath: '/segundo-factor'
+      preLoaderRoute: typeof PublicoSegundoFactorRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/verificar-correo': {
+      id: '/_publico/verificar-correo'
+      path: '/verificar-correo'
+      fullPath: '/verificar-correo'
+      preLoaderRoute: typeof PublicoVerificarCorreoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/personal/': {
+      id: '/personal/'
+      path: '/'
+      fullPath: '/personal/'
+      preLoaderRoute: typeof PersonalIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/_publico/error/$codigo': {
+      id: '/_publico/error/$codigo'
+      path: '/error/$codigo'
+      fullPath: '/error/$codigo'
+      preLoaderRoute: typeof PublicoErrorCodigoRouteImport
+      parentRoute: typeof PublicoRouteRoute
     }
   }
 }
 
+interface PublicoRouteRouteChildren {
+  PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
+  PublicoIngresoRoute: typeof PublicoIngresoRoute
+  PublicoRecuperarRoute: typeof PublicoRecuperarRoute
+  PublicoRegistroRoute: typeof PublicoRegistroRoute
+  PublicoRestablecerRoute: typeof PublicoRestablecerRoute
+  PublicoSegundoFactorRoute: typeof PublicoSegundoFactorRoute
+  PublicoVerificarCorreoRoute: typeof PublicoVerificarCorreoRoute
+  PublicoIndexRoute: typeof PublicoIndexRoute
+  PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
+}
+
+const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
+  PublicoAccesibilidadRoute: PublicoAccesibilidadRoute,
+  PublicoIngresoRoute: PublicoIngresoRoute,
+  PublicoRecuperarRoute: PublicoRecuperarRoute,
+  PublicoRegistroRoute: PublicoRegistroRoute,
+  PublicoRestablecerRoute: PublicoRestablecerRoute,
+  PublicoSegundoFactorRoute: PublicoSegundoFactorRoute,
+  PublicoVerificarCorreoRoute: PublicoVerificarCorreoRoute,
+  PublicoIndexRoute: PublicoIndexRoute,
+  PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
+}
+
+const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
+  PublicoRouteRouteChildren,
+)
+
+interface PersonalRouteRouteChildren {
+  PersonalIndexRoute: typeof PersonalIndexRoute
+}
+
+const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
+  PersonalIndexRoute: PersonalIndexRoute,
+}
+
+const PersonalRouteRouteWithChildren = PersonalRouteRoute._addFileChildren(
+  PersonalRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  PublicoRouteRoute: PublicoRouteRouteWithChildren,
+  PersonalRouteRoute: PersonalRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

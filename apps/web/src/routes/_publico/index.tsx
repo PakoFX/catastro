@@ -5,7 +5,7 @@ import { Portada } from '@/components/inicio/Portada'
 import { TarjetaTramite } from '@/components/inicio/TarjetaTramite'
 import { VerificarFolio } from '@/components/inicio/VerificarFolio'
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_publico/')({
   component: Inicio,
 })
 

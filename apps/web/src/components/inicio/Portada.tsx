@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { QrCode } from 'lucide-react'
 
 export function Portada() {
@@ -9,12 +10,12 @@ export function Portada() {
           Consulta tu predio en el mapa, solicita tu cédula catastral o tu constancia de no adeudo y págalas en línea.
         </p>
         <div className="flex flex-wrap gap-3">
-          <a
-            href="/ingreso"
+          <Link
+            to="/registro"
             className="inline-flex h-12 items-center rounded-lg bg-table-header-foreground px-6 text-cta text-table-header hover:opacity-90"
           >
             Crear mi cuenta
-          </a>
+          </Link>
           <a
             href="/verificar"
             className="inline-flex h-12 items-center gap-2 rounded-lg border border-table-header-foreground px-6 text-cta hover:bg-white/10"
