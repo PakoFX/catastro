@@ -12,6 +12,7 @@
 //! predios      estados del predio, exentos, vinculación             (RF-VIN, RF-MAP, RF-MOV)
 //! tramites     máquina de estados, días hábiles, vigencias          (RF-TRA)
 //! documentos   máquina de estados del expediente                    (RF-DOC)
+//! firmas       carga canónica y firma Ed25519 de documentos emitidos (RF-43)
 //! pagos        orden de pago y cargo de Openpay                     (RF-PAG)
 //! trabajos     estados de la cola de trabajos (outbox) para su administración
 //! administracion usuarios, tarifas, catálogos, bitácora, panel       (RF-ADM)
@@ -28,6 +29,7 @@ pub mod catalogos;
 pub mod compartido;
 pub mod cuentas;
 pub mod documentos;
+pub mod firmas;
 pub mod pagos;
 pub mod predios;
 pub mod puertos;

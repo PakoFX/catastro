@@ -61,6 +61,7 @@ async fn envia_y_marca_o_reintenta_despues() {
         pool: pool.clone(),
         correos: CorreoFalso::default(),
         pasarela: PasarelaFalsa::default(),
+        emisor: None,
     };
     while w.una_vez().await.unwrap() {}
     assert!(w.correos.0.lock().unwrap().iter().any(|m| m.asunto == ok));
@@ -72,6 +73,7 @@ async fn envia_y_marca_o_reintenta_despues() {
         pool: pool.clone(),
         correos: CorreoCaido,
         pasarela: PasarelaFalsa::default(),
+        emisor: None,
     };
     while w.una_vez().await.unwrap() {}
     let (intentos, terminado, error) = estado(&pool, &falla).await;

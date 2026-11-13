@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.documento_emitido\n                 (uuid_publico, tipo, folio, tramite_id, predio_id, pdf_storage_key, pdf_sha256, carga_firmada, firma,\n                  llave_id, firmado_por)\n             VALUES ($1, 'recibo_oficial', $2, $3, $4, $5, $6, $7, $8, $9, $10)\n             RETURNING documento_emitido_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "documento_emitido_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text",
+        "Bytea",
+        "Jsonb",
+        "Bytea",
+        "Int2",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a20f6dcabd9b035c1a27242fd6fc0e0590be7f642c2445f337f10993c1e14266"
+}

@@ -10,10 +10,11 @@ use tracing_subscriber::EnvFilter;
 use catastro_api::app::{self, AppState};
 use catastro_api::auditoria::{Auditor, ObservadorBd, ObservadorTracing};
 use catastro_api::config::Config;
+use catastro_api::infra::firma::LlaveLocal;
 use catastro_api::infra::openpay::{Openpay, PasarelaFalsa};
 use catastro_api::infra::resend::{CorreoFalso, Resend};
 use catastro_api::infra::totp::Totp;
-use catastro_api::trabajos::Worker;
+use catastro_api::trabajos::{Emisor, Worker};
 use catastro_core::puertos::{Correos, PasarelaPago};
 
 #[tokio::main]
@@ -36,6 +37,14 @@ async fn main() -> Result<()> {
             );
             let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
             return catastro_api::demo::sembrar(pool).await;
+        }
+        // `catastro-api llave`: crea la llave Ed25519 de desarrollo y registra su clave pública.
+        Some("llave") => {
+            let dueno = sqlx::PgPool::connect(&std::env::var("DATABASE_URL_MIGRACIONES")?).await?;
+            let ruta = std::env::var("FIRMA_LLAVE_PRIVADA_PATH").context("falta FIRMA_LLAVE_PRIVADA_PATH")?;
+            let kid = std::env::var("FIRMA_KID").context("falta FIRMA_KID")?;
+            let titular = std::env::var("FIRMA_TITULAR").unwrap_or_else(|_| "dir@demo.catastro.example".into());
+            return catastro_api::infra::firma::registrar(&dueno, std::path::Path::new(&ruta), &kid, &titular).await;
         }
         _ => {}
     }
@@ -73,11 +82,23 @@ async fn main() -> Result<()> {
         .resend_api_key
         .clone()
         .map(|llave| Resend::nuevo(llave, config.correo_remitente.clone()));
+    let archivos = catastro_api::infra::archivos::Archivos::desde_entorno();
+    let emisor = match LlaveLocal::desde_entorno() {
+        Ok(firmador) => Some(Emisor {
+            firmador,
+            archivos: archivos.clone(),
+            url_publica: config.url_publica.clone(),
+        }),
+        Err(e) => {
+            tracing::warn!(error = %e, "sin llave de firma: los recibos esperan en la cola (make llave)");
+            None
+        }
+    };
     match (correos, pasarela) {
-        (Some(c), Some(p)) => lanzar_worker(pool.clone(), c, p),
-        (Some(c), None) => lanzar_worker(pool.clone(), c, PasarelaFalsa::default()),
-        (None, Some(p)) => lanzar_worker(pool.clone(), CorreoFalso::default(), p),
-        (None, None) => lanzar_worker(pool.clone(), CorreoFalso::default(), PasarelaFalsa::default()),
+        (Some(c), Some(p)) => lanzar_worker(pool.clone(), c, p, emisor),
+        (Some(c), None) => lanzar_worker(pool.clone(), c, PasarelaFalsa::default(), emisor),
+        (None, Some(p)) => lanzar_worker(pool.clone(), CorreoFalso::default(), p, emisor),
+        (None, None) => lanzar_worker(pool.clone(), CorreoFalso::default(), PasarelaFalsa::default(), emisor),
     }
 
     let router = app::construir(
@@ -86,7 +107,7 @@ async fn main() -> Result<()> {
             url_publica: config.url_publica.clone(),
             totp,
             webhook_openpay: config.webhook_openpay.clone(),
-            archivos: catastro_api::infra::archivos::Archivos::desde_entorno(),
+            archivos,
             pasarela: catastro_api::infra::openpay::Pasarela::desde_entorno(),
         },
         auditor,
@@ -105,7 +126,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn lanzar_worker<C, P>(pool: sqlx::PgPool, correos: C, pasarela: P)
+fn lanzar_worker<C, P>(pool: sqlx::PgPool, correos: C, pasarela: P, emisor: Option<Emisor>)
 where
     C: Correos + 'static,
     P: PasarelaPago + 'static,
@@ -115,6 +136,7 @@ where
             pool,
             correos,
             pasarela,
+            emisor,
         }
         .correr(),
     );

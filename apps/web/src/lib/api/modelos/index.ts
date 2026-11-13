@@ -84,6 +84,7 @@ export * from './predioBuscado.zod';
 export * from './problema.zod';
 export * from './propiedadesPredio.zod';
 export * from './publicarTarifaBody.zod';
+export * from './reciboTramite.zod';
 export * from './registrarBody.zod';
 export * from './reporteConciliacion.zod';
 export * from './requisitoTramite.zod';

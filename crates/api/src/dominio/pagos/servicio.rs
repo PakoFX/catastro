@@ -8,13 +8,14 @@
 use catastro_core::compartido::{OrdenPagoId, PagoId, Resultado};
 use catastro_core::pagos::{
     CargoPasarela, CargoResumen, Concepto, CorridaConciliacion, Discrepancia, EstadoCargo, EstadoOrdenPago,
-    EventoOrden, EventoWebhook, MetodoCargo, MetodoPago, OrdenPago, RepoConciliacion, RepoConciliacionDiaria,
-    RepoPagos, SolicitudCargo, monto_orden, order_id_intento,
+    EventoOrden, EventoWebhook, MetodoCargo, MetodoPago, OrdenPago, ReciboEmitido, RepoConciliacion,
+    RepoConciliacionDiaria, RepoPagos, RepoRecibos, SolicitudCargo, monto_orden, order_id_intento,
 };
 use catastro_core::puertos::{Almacen, ColaTrabajo, PasarelaPago, Reloj, Trabajo, Transaccion};
 use catastro_core::tramites::{EstadoTramite, EventoTramite, RepoTramites, Tramite};
 use catastro_core::{Contexto, Dinero, ErrorDominio, Pagina};
 
+use crate::infra::archivos::Archivos;
 use crate::infra::openpay::ErrorOpenpay;
 
 /// Tipo con el que se guarda el ping de registro del webhook.
@@ -95,7 +96,7 @@ pub async fn conciliar_cargo<A, P>(
 ) -> Resultado<Conciliacion>
 where
     A: Almacen,
-    A::Tx: RepoConciliacion + RepoPagos + RepoTramites,
+    A::Tx: RepoConciliacion + RepoPagos + RepoTramites + ColaTrabajo,
     P: PasarelaPago,
 {
     // Antes de llamar a Openpay: un id que no es nuestro (p. ej. el evento de
@@ -124,7 +125,7 @@ where
     } else if pago.estado.puede_pasar_a(cargo.estado) {
         tx.actualizar_pago(pago.id, &cargo).await?;
         if cargo.estado == EstadoCargo::Completed {
-            error = pagar_orden(&mut tx, pago.orden_id, &cargo).await?;
+            error = pagar_orden(&mut tx, pago.id, pago.orden_id, &cargo).await?;
         }
         Conciliacion::Avanzo(cargo.estado)
     } else {
@@ -145,9 +146,10 @@ where
 /// Orden pendiente + cargo que la cubre exacto → pagada, y el trámite pasa a «pagado»
 /// en la misma transacción. Si no, el pago queda completado y el evento con el error
 /// para que Caja lo concilie a mano.
-// TODO(firma): emitir el recibo oficial (RF-PAG-06) en esta misma transacción.
-async fn pagar_orden<T: RepoConciliacion + RepoPagos + RepoTramites>(
+/// El recibo oficial (RF-PAG-06) se encola aquí: PDF, firma y R2 van fuera de la transacción.
+async fn pagar_orden<T: RepoConciliacion + RepoPagos + RepoTramites + ColaTrabajo>(
     tx: &mut T,
+    pago_id: PagoId,
     orden_id: OrdenPagoId,
     cargo: &CargoPasarela,
 ) -> Resultado<Option<String>> {
@@ -168,7 +170,10 @@ async fn pagar_orden<T: RepoConciliacion + RepoPagos + RepoTramites>(
         return Ok(Some("trámite inexistente".into()));
     };
     match t.transicionar(EventoTramite::ConfirmarPago, None, None) {
-        Ok(c) if tx.guardar_estado(&t, &c).await? => Ok(None),
+        Ok(c) if tx.guardar_estado(&t, &c).await? => {
+            tx.encolar(&Trabajo::EmitirRecibo { pago_id }, None).await?;
+            Ok(None)
+        }
         Ok(_) => Err(ErrorDominio::Conflicto("el trámite cambió mientras tanto".into())),
         Err(e) => Ok(Some(format!("pago completado pero el trámite no avanzó: {e}"))),
     }
@@ -186,6 +191,7 @@ pub struct EstadoPago {
     pub monto: Dinero,
     pub orden: Option<OrdenPago>,
     pub cargos: Vec<CargoResumen>,
+    pub recibo: Option<ReciboEmitido>,
 }
 
 /// Horas que vive una orden (y la ficha de tienda).
@@ -200,11 +206,12 @@ async fn tramite_visible<T: RepoTramites>(tx: &mut T, folio: &str) -> Resultado<
 pub async fn estado_pago<A>(almacen: &A, ctx: &Contexto, folio: &str) -> Resultado<EstadoPago>
 where
     A: Almacen,
-    A::Tx: RepoPagos + RepoTramites,
+    A::Tx: RepoPagos + RepoTramites + RepoRecibos,
 {
     let mut tx = almacen.iniciar(ctx).await?;
     let t = tramite_visible(&mut tx, folio).await?;
     let exento = tx.exento(t.id).await?;
+    let recibo = tx.recibo_del_tramite(t.id).await?;
     let conceptos = tx.conceptos_vigentes(t.tipo).await?;
     let orden = tx.orden_del_tramite(t.id).await?;
     let cargos = match &orden {
@@ -222,7 +229,29 @@ where
         monto,
         orden,
         cargos,
+        recibo,
     })
+}
+
+/// PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).
+pub async fn pdf_recibo<A>(
+    almacen: &A,
+    archivos: &Archivos,
+    ctx: &Contexto,
+    folio: &str,
+) -> Resultado<(String, Vec<u8>)>
+where
+    A: Almacen,
+    A::Tx: RepoTramites + RepoRecibos,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let t = tramite_visible(&mut tx, folio).await?;
+    let recibo = tx
+        .recibo_del_tramite(t.id)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("recibo"))?;
+    tx.confirmar().await?;
+    Ok((recibo.folio, archivos.leer(&recibo.pdf_llave).await?))
 }
 
 /// Lo que regresa un intento de pago: el cargo y, con tarjeta, la URL de 3D Secure.
@@ -332,7 +361,7 @@ pub async fn verificar_pago<A, P>(
 ) -> Resultado<Conciliacion>
 where
     A: Almacen,
-    A::Tx: RepoPagos + RepoTramites + RepoConciliacion,
+    A::Tx: RepoPagos + RepoTramites + RepoConciliacion + ColaTrabajo,
     P: PasarelaPago,
 {
     let mut tx = almacen.iniciar(ctx).await?;

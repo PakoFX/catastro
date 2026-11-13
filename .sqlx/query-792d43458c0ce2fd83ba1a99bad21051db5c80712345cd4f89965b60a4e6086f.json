@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pagos.recibo_oficial\n                 (codigo_verificacion, folio, pago_id, tipo_recibo, firma_autoridad, pdf_storage_key, documento_emitido_id)\n             VALUES ($1, $2, $3, 'Derechos catastrales', 'Dirección de Catastro (firma electrónica Ed25519)', $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "792d43458c0ce2fd83ba1a99bad21051db5c80712345cd4f89965b60a4e6086f"
+}

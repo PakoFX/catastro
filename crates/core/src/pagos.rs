@@ -301,6 +301,85 @@ pub trait RepoConciliacionDiaria {
     fn resumen_conciliacion(&mut self) -> impl Future<Output = ResultadoInfra<(i64, Option<DateTime<Utc>>)>> + Send;
 }
 
+/// Lo que lleva el recibo oficial de un cargo completado (RF-PAG-06), ya leído de la BD.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatosRecibo {
+    pub tramite_id: TramiteId,
+    pub tramite_folio: String,
+    pub tipo_tramite: TipoTramite,
+    pub predio_id: Option<crate::compartido::PredioId>,
+    pub clave: Option<String>,
+    pub direccion: Option<String>,
+    pub contribuyente: String,
+    pub curp: Option<String>,
+    /// (descripción, clave de tarifa, importe)
+    pub conceptos: Vec<(String, String, Dinero)>,
+    pub total: Dinero,
+    pub metodo: MetodoPago,
+    pub openpay_id: String,
+    pub autorizacion: Option<String>,
+    pub order_id: String,
+    pub pagado_en: DateTime<Utc>,
+}
+
+impl MetodoPago {
+    /// Forma de pago del catálogo del SAT (c_FormaPago).
+    /// ponytail: Openpay distingue crédito (04) y débito (28) en `card.type`; no lo guardamos aún.
+    pub fn forma_pago_sat(self) -> &'static str {
+        match self {
+            MetodoPago::Tarjeta => "04/28 · Tarjeta bancaria",
+            MetodoPago::Spei => "03 · Transferencia electrónica de fondos (SPEI)",
+            MetodoPago::Tienda => "01 · Efectivo en tienda (Paynet)",
+        }
+    }
+}
+
+/// El documento firmado que se inserta (`tramites.documento_emitido` + `pagos.recibo_oficial`).
+#[derive(Debug, Clone)]
+pub struct NuevoRecibo {
+    pub pago_id: PagoId,
+    pub tramite_id: TramiteId,
+    pub predio_id: Option<crate::compartido::PredioId>,
+    pub uuid: uuid::Uuid,
+    pub folio: String,
+    pub pdf_llave: String,
+    pub pdf_sha256: Vec<u8>,
+    pub carga: serde_json::Value,
+    pub firma: Vec<u8>,
+    pub llave_id: i16,
+    pub firmado_por: crate::compartido::UsuarioId,
+}
+
+/// Recibo ya emitido, para mostrarlo y descargarlo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReciboEmitido {
+    pub folio: String,
+    pub uuid: uuid::Uuid,
+    pub pdf_llave: String,
+    pub cancelado: bool,
+}
+
+/// RF-PAG-06: emisión del recibo oficial firmado.
+pub trait RepoRecibos {
+    fn recibo_de_pago(&mut self, pago: PagoId) -> impl Future<Output = ResultadoInfra<Option<ReciboEmitido>>> + Send;
+    /// El recibo vigente (o cancelado) más reciente del trámite.
+    fn recibo_del_tramite(
+        &mut self,
+        tramite: TramiteId,
+    ) -> impl Future<Output = ResultadoInfra<Option<ReciboEmitido>>> + Send;
+    /// `None` si el pago no existe o no está completado.
+    fn datos_recibo(&mut self, pago: PagoId) -> impl Future<Output = ResultadoInfra<Option<DatosRecibo>>> + Send;
+    /// Siguiente folio `REC-AAAA-nnnnnnn` (una secuencia: un reintento deja hueco).
+    fn reservar_folio_recibo(&mut self) -> impl Future<Output = ResultadoInfra<String>> + Send;
+    /// Llave vigente y no revocada con ese `kid`: (llave_id, titular).
+    fn llave_vigente(
+        &mut self,
+        kid: &str,
+    ) -> impl Future<Output = ResultadoInfra<Option<(i16, crate::compartido::UsuarioId)>>> + Send;
+    /// `false` si ese pago ya tenía recibo (otra corrida ganó): no se inserta nada.
+    fn guardar_recibo(&mut self, r: &NuevoRecibo) -> impl Future<Output = ResultadoInfra<bool>> + Send;
+}
+
 /// Conciliación por webhook (RF-PAG-05): bandeja idempotente y re-consulta del cargo.
 pub trait RepoConciliacion {
     /// Bandeja idempotente: `false` si `(tipo, openpay_id)` ya llegó antes.

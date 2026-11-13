@@ -10,11 +10,21 @@ use catastro_core::puertos::{Correos, PasarelaPago, Trabajo};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::dominio::pagos::recibo::emitir_recibo;
 use crate::dominio::pagos::servicio::{conciliacion_diaria, conciliar_cargo};
+use crate::infra::archivos::Archivos;
+use crate::infra::firma::LlaveLocal;
 use crate::infra::postgres::Pg;
 
 /// Tipos que este worker sabe ejecutar; los demás se quedan en la cola.
 const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo", "conciliar"];
+
+/// Lo que hace falta para emitir documentos firmados. Sin llave, `emitir_recibo` espera en la cola.
+pub struct Emisor {
+    pub firmador: LlaveLocal,
+    pub archivos: Archivos,
+    pub url_publica: String,
+}
 
 /// El sistema actúa sin usuario: la bitácora lo registra con usuario NULL.
 fn sistema() -> Contexto {
@@ -28,12 +38,16 @@ pub struct Worker<C, P> {
     pub pool: PgPool,
     pub correos: C,
     pub pasarela: P,
+    pub emisor: Option<Emisor>,
 }
 
 impl<C: Correos, P: PasarelaPago> Worker<C, P> {
     /// Procesa un trabajo listo. `Ok(false)` si no había ninguno.
     pub async fn una_vez(&self) -> anyhow::Result<bool> {
-        let tipos: Vec<String> = TIPOS.iter().map(|t| (*t).to_owned()).collect();
+        let mut tipos: Vec<String> = TIPOS.iter().map(|t| (*t).to_owned()).collect();
+        if self.emisor.is_some() {
+            tipos.push("emitir_recibo".into());
+        }
         // El candado dura 5 min: si el proceso muere a medio trabajo, otro lo retoma.
         let Some(t) = sqlx::query!(
             "UPDATE auditoria.cola_trabajo
@@ -65,6 +79,20 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
                 .await
                 .map(drop)
                 .map_err(anyhow::Error::from),
+            Ok(Trabajo::EmitirRecibo { pago_id }) => match &self.emisor {
+                Some(e) => emitir_recibo(
+                    &Pg(self.pool.clone()),
+                    &e.firmador,
+                    &e.archivos,
+                    &e.url_publica,
+                    &sistema(),
+                    pago_id,
+                )
+                .await
+                .map(drop)
+                .map_err(anyhow::Error::from),
+                None => Err(anyhow::anyhow!("sin llave de firma")),
+            },
             Ok(otro) => Err(anyhow::anyhow!("sin manejador para {otro:?}")),
             Err(e) => Err(e.into()),
         };

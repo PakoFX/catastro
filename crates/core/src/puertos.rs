@@ -88,6 +88,10 @@ pub enum Trabajo {
     Vencimientos,
     /// Conciliación diaria contra Openpay (RF-PAG-07); se agenda sola cada día.
     Conciliar,
+    /// Recibo oficial firmado de un cargo completado (RF-PAG-06).
+    EmitirRecibo {
+        pago_id: crate::compartido::PagoId,
+    },
 }
 
 // ---------------------------------------------------------------------

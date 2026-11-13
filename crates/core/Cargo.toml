@@ -5,6 +5,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+ed25519-dalek = "2"
 chrono = { version = "0.4.45", default-features = false, features = ["serde", "std"] }
 rust_decimal = { version = "1.43.0", features = ["macros", "serde-with-str"] }
 serde = { version = "1.0.229", features = ["derive"] }
