@@ -14,6 +14,7 @@
 //! documentos   máquina de estados del expediente                    (RF-DOC)
 //! pagos        orden de pago y cargo de Openpay                     (RF-PAG)
 //! trabajos     estados de la cola de trabajos (outbox) para su administración
+//! administracion usuarios, tarifas, catálogos, bitácora, panel       (RF-ADM)
 //! ```
 //!
 //! Cada módulo declara SUS puertos (`Repo…`) con los métodos que necesita;
@@ -22,6 +23,7 @@
 #[macro_use]
 mod macros;
 
+pub mod administracion;
 pub mod compartido;
 pub mod cuentas;
 pub mod documentos;

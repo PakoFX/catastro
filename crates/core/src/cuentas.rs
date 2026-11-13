@@ -44,6 +44,8 @@ impl Usuario {
     pub fn puede_intentar(&self, ahora: DateTime<Utc>) -> Resultado<()> {
         match self.estado {
             EstadoUsuario::Baja => Err(ErrorDominio::Prohibido("cuenta dada de baja")),
+            // RF-ADM-01: bloqueo del administrador, sin vencimiento.
+            EstadoUsuario::Bloqueada => Err(ErrorDominio::Prohibido("cuenta bloqueada por la administración")),
             _ if self.bloqueado_hasta.is_some_and(|h| h > ahora) => {
                 Err(ErrorDominio::Prohibido("cuenta bloqueada temporalmente"))
             }
