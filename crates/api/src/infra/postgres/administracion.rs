@@ -248,6 +248,43 @@ impl RepoAdministracion for PgTx {
             .collect()
     }
 
+    async fn permisos_existentes(&mut self) -> ResultadoInfra<Vec<PermisoDescrito>> {
+        Ok(
+            sqlx::query!("SELECT permiso, descripcion FROM seguridad.permiso ORDER BY permiso")
+                .fetch_all(self.c())
+                .await
+                .map_err(infra)?
+                .into_iter()
+                .map(|p| PermisoDescrito {
+                    permiso: p.permiso,
+                    descripcion: p.descripcion,
+                })
+                .collect(),
+        )
+    }
+
+    async fn fijar_permisos(&mut self, rol: Rol, agregar: &[String], quitar: &[String]) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "DELETE FROM seguridad.rol_permiso
+              WHERE rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = $1) AND permiso = ANY($2)",
+            rol.as_str(),
+            quitar
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        sqlx::query!(
+            "INSERT INTO seguridad.rol_permiso (rol_id, permiso)
+             SELECT rol_id, unnest($2::text[]) FROM seguridad.rol WHERE clave = $1",
+            rol.as_str(),
+            agregar
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+
     async fn registrar_evento(
         &mut self,
         accion: &str,

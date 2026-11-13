@@ -39,6 +39,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(desbloquear))
         .routes(routes!(reiniciar_totp))
         .routes(routes!(listar_roles))
+        .routes(routes!(listar_permisos))
+        .routes(routes!(fijar_permisos))
         .routes(routes!(listar_bitacora))
         .routes(routes!(entidades_bitacora))
         .routes(routes!(listar_solicitudes))
@@ -251,6 +253,46 @@ async fn listar_roles(State(estado): State<AppState>, s: Sesion) -> Resultado<Js
     s.exigir(USUARIOS)?;
     let r = servicio::roles(&pg(&estado), &s.ctx).await?;
     Ok(Json(ListaRoles::todos(r)))
+}
+
+/// Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`.
+#[utoipa::path(
+    get, path = "/permisos", tag = "administracion",
+    responses(
+        (status = 200, body = ListaPermisos),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn listar_permisos(State(estado): State<AppState>, s: Sesion) -> Resultado<Json<ListaPermisos>> {
+    s.exigir(USUARIOS)?;
+    let p = servicio::permisos(&pg(&estado), &s.ctx).await?;
+    Ok(Json(ListaPermisos::todos(p)))
+}
+
+/// Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.
+/// El administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.
+/// Permiso `usuario:administrar:todos`.
+#[utoipa::path(
+    put, path = "/roles/{clave}/permisos", tag = "administracion", request_body = CuerpoPermisosRol,
+    params(("clave" = String, Path, description = "Clave del rol (`VEN`, `ADM`…)")),
+    responses(
+        (status = 204, description = "Permisos guardados"),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Rol o permiso desconocido, o rompe la separación de funciones"),
+    )
+)]
+async fn fijar_permisos(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(clave): Path<String>,
+    Json(c): Json<CuerpoPermisosRol>,
+) -> Resultado<StatusCode> {
+    s.exigir(USUARIOS)?;
+    let rol: Rol = clave.trim().parse().map_err(|e| ErrorDominio::en("rol", e))?;
+    servicio::fijar_permisos(&pg(&estado), &s.ctx, rol, &c.permisos).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------------------------------------------------------------------

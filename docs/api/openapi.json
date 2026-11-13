@@ -918,6 +918,47 @@
         }
       }
     },
+    "/api/v1/permisos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_permisos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaPermisos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios": {
       "get": {
         "tags": [
@@ -1324,6 +1365,71 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{clave}/permisos": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.\nEl administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "fijar_permisos",
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "description": "Clave del rol (`VEN`, `ADM`…)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoPermisosRol"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Permisos guardados"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rol o permiso desconocido, o rompe la separación de funciones",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3600,6 +3706,25 @@
           }
         }
       },
+      "CuerpoPermisosRol": {
+        "type": "object",
+        "description": "Permisos completos del rol: lo que no venga se quita.",
+        "required": [
+          "permisos"
+        ],
+        "properties": {
+          "permisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "tramite:ver:todos",
+              "predio:ver:todos"
+            ]
+          }
+        }
+      },
       "CuerpoRequisito": {
         "type": "object",
         "description": "Requisito de un trámite: alta o cambio.",
@@ -4135,6 +4260,27 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaPermisos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermisoDescrito"
             }
           },
           "total": {

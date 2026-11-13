@@ -777,3 +777,83 @@ async fn rf_adm_01_catalogos_editables() {
     .unwrap();
     assert_eq!(eventos, 4, "alta y baja del día, alta y cambio del tipo");
 }
+
+#[tokio::test]
+async fn rf_adm_01_permisos_por_rol() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let ruta = "/api/v1/roles/ANA/permisos";
+
+    let (e, _) = pedir(&app, "PUT", ruta, Some(&ven), Some(json!({"permisos": []}))).await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let (e, roles) = pedir(&app, "GET", "/api/v1/roles", Some(&c), None).await;
+    assert_eq!(e, StatusCode::OK);
+    let de = |roles: &serde_json::Value, clave: &str| -> Vec<String> {
+        let r = roles["elementos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["clave"] == clave)
+            .unwrap();
+        r["permisos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["permiso"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let originales = de(&roles, "ANA");
+    let (e, catalogo) = pedir(&app, "GET", "/api/v1/permisos", Some(&c), None).await;
+    assert_eq!(e, StatusCode::OK);
+    assert!(catalogo["total"].as_i64().unwrap() >= 10);
+
+    // Separación de funciones y candado del ADM: 422 sin tocar nada.
+    let mut adm_permisos = de(&roles, "ADM");
+    adm_permisos.push("tramite:ver:todos".into());
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/roles/ADM/permisos",
+        Some(&c),
+        Some(json!({"permisos": adm_permisos})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/roles/ADM/permisos",
+        Some(&c),
+        Some(json!({"permisos": ["bitacora:leer:todos"]})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        ruta,
+        Some(&c),
+        Some(json!({"permisos": ["no:existe:nada"]})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen ANA.
+    let mut con_extra = originales.clone();
+    con_extra.push("bitacora:leer:todos".into());
+    let (e, _) = pedir(&app, "PUT", ruta, Some(&c), Some(json!({"permisos": con_extra}))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (_, roles) = pedir(&app, "GET", "/api/v1/roles", Some(&c), None).await;
+    assert!(de(&roles, "ANA").contains(&"bitacora:leer:todos".to_owned()));
+    let (e, _) = pedir(&app, "PUT", ruta, Some(&c), Some(json!({"permisos": originales}))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let evento: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auditoria.bitacora WHERE accion = 'PERMISOS_ROL' AND entidad_id = 'ANA'",
+    )
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert!(evento >= 2);
+}

@@ -370,6 +370,15 @@ pub struct PermisoDescrito {
     pub descripcion: String,
 }
 
+impl From<adm::PermisoDescrito> for PermisoDescrito {
+    fn from(p: adm::PermisoDescrito) -> Self {
+        PermisoDescrito {
+            permiso: p.permiso,
+            descripcion: p.descripcion,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct RolDetalle {
     #[schema(example = "VEN")]
@@ -389,14 +398,7 @@ impl From<adm::RolConPermisos> for RolDetalle {
             nombre: r.nombre,
             descripcion: r.descripcion,
             usuarios: r.usuarios,
-            permisos: r
-                .permisos
-                .into_iter()
-                .map(|p| PermisoDescrito {
-                    permiso: p.permiso,
-                    descripcion: p.descripcion,
-                })
-                .collect(),
+            permisos: r.permisos.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -777,12 +779,20 @@ macro_rules! lista {
 lista! {
     ListaUsuarios => UsuarioFila,
     ListaRoles => RolDetalle,
+    ListaPermisos => PermisoDescrito,
     ListaBitacora => EventoBitacora,
     ListaEntidades => String,
     ListaSolicitudes => SolicitudHttp,
     ListaTarifas => TarifaFila,
     ListaTarifasVigentes => TarifaVigente,
     ListaCatalogos => CatalogoResumen,
+}
+
+/// Permisos completos del rol: lo que no venga se quita.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoPermisosRol {
+    #[schema(example = json!(["tramite:ver:todos", "predio:ver:todos"]))]
+    pub permisos: Vec<String>,
 }
 
 /// Día inhábil nuevo (solo a partir de mañana).

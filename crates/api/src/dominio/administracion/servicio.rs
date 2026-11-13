@@ -125,6 +125,52 @@ where
     Ok(())
 }
 
+/// RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request
+/// (los permisos se leen en cada uno).
+pub async fn fijar_permisos<A>(a: &A, ctx: &Contexto, rol: Rol, permisos: &[String]) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoAdministracion,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let existentes: Vec<String> = tx.permisos_existentes().await?.into_iter().map(|p| p.permiso).collect();
+    let actuales: Vec<String> = tx
+        .roles()
+        .await?
+        .into_iter()
+        .find(|r| r.rol == rol)
+        .ok_or(ErrorDominio::NoEncontrado("rol"))?
+        .permisos
+        .into_iter()
+        .map(|p| p.permiso)
+        .collect();
+    let (agregar, quitar) = adm::cambio_permisos(rol, permisos, &actuales, &existentes)?;
+    if agregar.is_empty() && quitar.is_empty() {
+        return Ok(());
+    }
+    tx.fijar_permisos(rol, &agregar, &quitar).await?;
+    tx.registrar_evento(
+        "PERMISOS_ROL",
+        "seguridad.rol",
+        rol.as_str(),
+        json!({ "agregados": agregar, "quitados": quitar }),
+    )
+    .await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+pub async fn permisos<A>(a: &A, ctx: &Contexto) -> Resultado<Vec<adm::PermisoDescrito>>
+where
+    A: Almacen,
+    A::Tx: RepoAdministracion,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let p = tx.permisos_existentes().await?;
+    tx.confirmar().await?;
+    Ok(p)
+}
+
 pub async fn roles<A>(a: &A, ctx: &Contexto) -> Resultado<Vec<RolConPermisos>>
 where
     A: Almacen,

@@ -28,6 +28,7 @@ import {
   ListaBitacora,
   ListaCatalogos,
   ListaEntidades,
+  ListaPermisos,
   ListaRoles,
   ListaSolicitudes,
   ListaTarifas,
@@ -43,11 +44,13 @@ import type {
   AltaPersonal,
   CambioRol,
   CuerpoDiaInhabil,
+  CuerpoPermisosRol,
   CuerpoRequisito,
   CuerpoTipoDocumento,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
+  ListaPermisosOutput,
   ListaRolesOutput,
   ListaSolicitudesOutput,
   ListaTarifasOutput,
@@ -1578,6 +1581,143 @@ export function useResumenPanel<TData = Awaited<ReturnType<typeof resumenPanel>>
 
 
 
+export type listarPermisosResponse200 = {
+  data: ListaPermisosOutput
+  status: 200
+}
+
+export type listarPermisosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type listarPermisosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type listarPermisosResponseSuccess = (listarPermisosResponse200) & {
+  headers: Headers;
+};
+export type listarPermisosResponseError = (listarPermisosResponse401 | listarPermisosResponse403) & {
+  headers: Headers;
+};
+
+export const getListarPermisosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/permisos`
+}
+
+/**
+ * @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`.
+ */
+export const listarPermisos = async ( options?: RequestInit): Promise<listarPermisosResponseSuccess> => {
+
+  const res = await fetch(getListarPermisosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listarPermisosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listarPermisosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaPermisos.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as listarPermisosResponseSuccess
+}
+
+
+
+
+
+export const getListarPermisosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/permisos`
+    ] as const;
+    }
+
+
+export const getListarPermisosQueryOptions = <TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListarPermisosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listarPermisos>>> = ({ signal }) => listarPermisos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListarPermisosQueryResult = NonNullable<Awaited<ReturnType<typeof listarPermisos>>>
+export type ListarPermisosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarPermisos>>,
+          TError,
+          Awaited<ReturnType<typeof listarPermisos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarPermisos>>,
+          TError,
+          Awaited<ReturnType<typeof listarPermisos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListarPermisosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type listarRolesResponse200 = {
   data: ListaRolesOutput
   status: 200
@@ -1715,7 +1855,140 @@ export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, 
 
 
 
-export type listarSolicitudesResponse200 = {
+export type fijarPermisosResponse204 = {
+  data: void
+  status: 204
+}
+
+export type fijarPermisosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type fijarPermisosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type fijarPermisosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type fijarPermisosResponseSuccess = (fijarPermisosResponse204) & {
+  headers: Headers;
+};
+export type fijarPermisosResponseError = (fijarPermisosResponse401 | fijarPermisosResponse403 | fijarPermisosResponse422) & {
+  headers: Headers;
+};
+
+export const getFijarPermisosUrl = (clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/roles/${clave}/permisos`
+}
+
+/**
+ * @summary Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.
+El administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.
+Permiso `usuario:administrar:todos`.
+ */
+export const fijarPermisos = async (clave: string,
+    cuerpoPermisosRol: CuerpoPermisosRol, options?: RequestInit): Promise<fijarPermisosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getFijarPermisosUrl(clave),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoPermisosRol)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: fijarPermisosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : fijarPermisosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: fijarPermisosResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as fijarPermisosResponseSuccess
+}
+
+
+
+
+
+export const getFijarPermisosMutationKey = () => ['fijarPermisos'] as const;
+
+export const getFijarPermisosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fijarPermisos>>, TError,FijarPermisosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof fijarPermisos>>, TError,FijarPermisosMutationVariables, TContext> => {
+
+const mutationKey = getFijarPermisosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof fijarPermisos>>, FijarPermisosMutationVariables> = (props) => {
+          const {clave,data} = props ?? {};
+
+          return  fijarPermisos(clave,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FijarPermisosMutationResult = NonNullable<Awaited<ReturnType<typeof fijarPermisos>>>
+    export type FijarPermisosMutationBody = CuerpoPermisosRol
+    export type FijarPermisosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type FijarPermisosMutationVariables = {clave: string;data: CuerpoPermisosRol}
+
+    /**
+ * @summary Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.
+El administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.
+Permiso `usuario:administrar:todos`.
+ */
+export const useFijarPermisos = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fijarPermisos>>, TError,FijarPermisosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof fijarPermisos>>,
+        TError,
+        FijarPermisosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFijarPermisosMutationOptions(options), queryClient);
+    }
+    export type listarSolicitudesResponse200 = {
   data: ListaSolicitudesOutput
   status: 200
 }
