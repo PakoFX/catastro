@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { PanelPago } from '@/components/pagos/PanelPago'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { Button } from '@/components/ui/button'
@@ -56,6 +57,9 @@ function MiTramite() {
             return <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
           }}
         >
+          {['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
+            <PanelPago folio={folio} puedePagar={t.estado === 'por_pagar'} onPagado={() => detalle.refetch()} />
+          )}
           {t.estado === 'recibido' && (
             <DialogoMotivo
               disparador={<Button variant="outline">Cancelar trámite</Button>}

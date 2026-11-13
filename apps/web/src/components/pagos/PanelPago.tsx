@@ -1,0 +1,98 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2, RefreshCw, Store } from 'lucide-react'
+import { toast } from 'sonner'
+
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { interpretarError } from '@/lib/api/cliente'
+import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, usePagarTramite, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
+import { formatoPesos } from '@/lib/formato'
+
+import { InstruccionesCargo } from './InstruccionesCargo'
+
+/**
+ * RF-PAG-01/03/04: cuánto cuesta (lo manda la API) y cómo pagar. El pago se confirma
+ * re-consultando a Openpay (webhook o «Ya pagué»), nunca por lo que diga el navegador.
+ */
+export function PanelPago({ folio, puedePagar, onPagado }: { folio: string; puedePagar: boolean; onPagado: () => void }) {
+  const queryClient = useQueryClient()
+  const pago = useQuery(getPagoTramiteQueryOptions(folio))
+  const pagar = usePagarTramite()
+  const verificar = useVerificarPago()
+  const p = pago.data?.data
+  const pagada = p?.orden?.estado === 'pagada'
+  const vivo = p?.cargos.find((c) => c.estado === 'in_progress' || c.estado === 'charge_pending')
+
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: getPagoTramiteQueryKey(folio) })
+
+  async function iniciar(metodo: 'bank_account' | 'store') {
+    try {
+      await pagar.mutateAsync({ folio, data: { metodo } })
+      await refrescar()
+    } catch (e) {
+      toast.error(interpretarError(e).message)
+    }
+  }
+
+  async function yaPague(openpayId: string) {
+    try {
+      const r = await verificar.mutateAsync({ folio, openpayId })
+      queryClient.setQueryData(getPagoTramiteQueryKey(folio), { ...pago.data, data: r.data })
+      if (r.data.orden?.estado === 'pagada') {
+        toast.success('Pago confirmado por Openpay')
+        onPagado()
+      } else {
+        toast.info('Openpay todavía no registra el pago; intenta en unos minutos')
+      }
+    } catch (e) {
+      toast.error(interpretarError(e).message)
+    }
+  }
+
+  if (!p) return <Skeleton className="h-48 w-full" />
+  return (
+    <Panel titulo="Pago">
+      <dl className="flex flex-col gap-1">
+        {p.conceptos.map((c) => (
+          <div key={c.descripcion} className="flex justify-between gap-4 text-sd">
+            <dt>{c.descripcion}</dt>
+            <dd>{formatoPesos(c.monto)}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-4 border-t pt-2 font-semibold">
+          <dt>Total</dt>
+          <dd className="text-h3">{formatoPesos(p.monto)}</dd>
+        </div>
+      </dl>
+
+      {pagada ? (
+        <p role="status" className="rounded-md bg-success-bg p-3 text-success-fg">
+          Pago confirmado. Tu trámite pasa a firma.
+        </p>
+      ) : (
+        puedePagar && (
+          <>
+            {vivo && (
+              <>
+                <InstruccionesCargo cargo={vivo} fechaLimite={p.orden?.fecha_limite} />
+                <Button variant="outline" disabled={verificar.isPending} onClick={() => yaPague(vivo.openpay_id)}>
+                  <RefreshCw aria-hidden /> {verificar.isPending ? 'Consultando…' : 'Ya pagué: verificar'}
+                </Button>
+              </>
+            )}
+            <p className="text-sd text-muted-foreground">{vivo ? '¿Prefieres otro método?' : 'Elige cómo pagar:'}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant={vivo ? 'outline' : 'default'} disabled={pagar.isPending} onClick={() => iniciar('bank_account')}>
+                <Building2 aria-hidden /> Transferencia SPEI
+              </Button>
+              <Button variant="outline" disabled={pagar.isPending} onClick={() => iniciar('store')}>
+                <Store aria-hidden /> Pago en tienda
+              </Button>
+            </div>
+          </>
+        )
+      )}
+    </Panel>
+  )
+}
