@@ -79,10 +79,28 @@ Todo dato que cruza una frontera se valida con Zod. Sin excepción.
 - Estado del servidor solo en TanStack Query, con los hooks generados (`bun run api:generar` corre orval). Nada del API se escribe a mano.
 - La validación del cliente es experiencia de usuario; la regla real vive en la API.
 - Errores del API llegan como `application/problem+json` con `campos`; se pintan por campo.
-- **Formularios sin brincos:** cada campo reserva su fila de ayuda/error (`min-h-[19px]`). El error cambia el borde con `shadow-[inset_…]`, nunca el grosor. Hay prueba de Playwright que mide que el layout no se mueve.
+- **Formularios sin brincos:** ver la sección «Cero brincos». Cada campo reserva su fila de ayuda/error (`min-h-[19px]`).
 - Lo capturado se conserva si el envío falla. Listas de más de 8 opciones se pueden buscar.
 - Montos: los manda el API; el navegador nunca calcula precios. Formato con `Intl.NumberFormat('es-MX', {style:'currency',currency:'MXN'})`.
 - Tarjetas: solo Openpay.js tokeniza; al API va `source_id` + `device_session_id`.
+
+## Cero brincos (toda la UI, no solo formularios)
+
+Nada que ya está en pantalla se mueve porque algo cargó, cambió de estado o apareció. Antes de dar por buena una pantalla, recórrela en TODOS sus estados (cargando, vacío, con datos, error, tras cada acción, al cambiar cada opción) y verifica que lo de arriba y lo de al lado no se desplaza.
+
+| Situación | Cómo se hace | Nunca |
+| --- | --- | --- |
+| Cargando | Esqueleto con el MISMO acomodo y alturas parecidas al contenido final (mismas columnas) | Un `Skeleton` genérico de otra altura |
+| Texto que llega después (título, tipo, folio) | Renglón reservado (`min-h-6`) o texto fijo + dato en su propio renglón | Concatenar el dato al título |
+| Fila que solo existe en un estado («Pagar antes de») | La fila siempre está; cambia solo su valor (texto de reemplazo) | Montarla y desmontarla |
+| Errores y avisos tras una acción | Espacio reservado (`min-h-…`) donde caben 1–2 renglones | `Alert` que aparece encima de los campos |
+| Elegido / foco / error | Borde con `shadow-[inset_0_0_0_1px_…]` o `ring` | `border-2`, cambiar padding o peso de fuente en hover/selección |
+| Opciones con detalle (radio cards, acordeones de método) | Detalle siempre renderizado, atenuado si no está elegido | Mostrar/ocultar bloques en medio de una lista |
+| Resultado de una acción (instrucciones, recibo) | Se agrega DEBAJO de lo que el usuario estaba viendo, o reemplaza algo de la misma altura | Insertarlo arriba y empujar todo |
+| Botón que cambia de texto («Procesando…») | Ancho fijo o `w-full`; mismo alto | Que el botón cambie de tamaño |
+| Placeholder que se vuelve otra pieza (aviso → botón) | Misma altura (`h-12` del botón) | Alturas distintas |
+
+Cómo se prueba (obligatorio en toda pantalla nueva o que cambie): Playwright en `apps/web/e2e/`, con el API simulado por `page.route` (fixtures que pasan el Zod generado; sin base ni Openpay). El helper `sinBrincos(page, {nombre: locator…}, transicion)` mide las cajas antes y después de cada transición (carga, cambio de opción, error, resultado de una acción) y falla si algo se movió. Corre en escritorio y teléfono (`bun run test:e2e`, también dentro de `make check`). Ejemplo: `e2e/pago.spec.ts`.
 
 ## Mapa
 

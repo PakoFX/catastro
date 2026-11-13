@@ -38,6 +38,7 @@ import { Route as PersonalBandejaIndexRouteImport } from './routes/personal/band
 import { Route as PersonalBandejaFolioRouteImport } from './routes/personal/bandeja/$folio'
 import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
 import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
+import { Route as PublicoMisTramitesFolioPagoRouteImport } from './routes/_publico/mis-tramites/$folio_.pago'
 
 const PublicoRouteRoute = PublicoRouteRouteImport.update({
   id: '/_publico',
@@ -183,6 +184,12 @@ const PersonalUsuariosIdRoute = PersonalUsuariosIdRouteImport.update({
   path: '/usuarios/$id',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PublicoMisTramitesFolioPagoRoute =
+  PublicoMisTramitesFolioPagoRouteImport.update({
+    id: '/mis-tramites/$folio_/pago',
+    path: '/mis-tramites/$folio/pago',
+    getParentRoute: () => PublicoRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof PublicoIndexRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/mis-tramites/': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja/': typeof PersonalBandejaIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
+  '/mis-tramites/$folio/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
 export interface FileRoutesByTo {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
@@ -242,6 +250,7 @@ export interface FileRoutesByTo {
   '/mis-tramites': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja': typeof PersonalBandejaIndexRoute
   '/personal/usuarios': typeof PersonalUsuariosIndexRoute
+  '/mis-tramites/$folio/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -274,6 +283,7 @@ export interface FileRoutesById {
   '/_publico/mis-tramites/': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja/': typeof PersonalBandejaIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
+  '/_publico/mis-tramites/$folio_/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/mis-tramites/'
     | '/personal/bandeja/'
     | '/personal/usuarios/'
+    | '/mis-tramites/$folio/pago'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/accesibilidad'
@@ -335,6 +346,7 @@ export interface FileRouteTypes {
     | '/mis-tramites'
     | '/personal/bandeja'
     | '/personal/usuarios'
+    | '/mis-tramites/$folio/pago'
   id:
     | '__root__'
     | '/_publico'
@@ -366,6 +378,7 @@ export interface FileRouteTypes {
     | '/_publico/mis-tramites/'
     | '/personal/bandeja/'
     | '/personal/usuarios/'
+    | '/_publico/mis-tramites/$folio_/pago'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -578,6 +591,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalUsuariosIdRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/_publico/mis-tramites/$folio_/pago': {
+      id: '/_publico/mis-tramites/$folio_/pago'
+      path: '/mis-tramites/$folio/pago'
+      fullPath: '/mis-tramites/$folio/pago'
+      preLoaderRoute: typeof PublicoMisTramitesFolioPagoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
   }
 }
 
@@ -597,6 +617,7 @@ interface PublicoRouteRouteChildren {
   PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
   PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
   PublicoMisTramitesIndexRoute: typeof PublicoMisTramitesIndexRoute
+  PublicoMisTramitesFolioPagoRoute: typeof PublicoMisTramitesFolioPagoRoute
 }
 
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
@@ -615,6 +636,7 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
   PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
   PublicoMisTramitesIndexRoute: PublicoMisTramitesIndexRoute,
+  PublicoMisTramitesFolioPagoRoute: PublicoMisTramitesFolioPagoRoute,
 }
 
 const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
