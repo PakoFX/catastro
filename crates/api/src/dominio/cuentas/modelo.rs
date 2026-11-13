@@ -99,3 +99,20 @@ pub struct SolicitudVerificacion {
     /// El que llegó en el enlace del correo.
     pub token: String,
 }
+
+#[derive(Deserialize, ToSchema)]
+pub struct SolicitudSesion {
+    #[schema(example = "ana@correo.mx")]
+    pub correo: String,
+    pub contrasena: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SesionActual {
+    #[schema(example = "CIU")]
+    pub rol: &'static str,
+    /// Segundo factor reciente (acciones sensibles).
+    pub elevada: bool,
+    #[schema(example = json!(["predio:ver:propios", "tramite:solicitar:propios"]))]
+    pub permisos: Vec<String>,
+}

@@ -41,6 +41,7 @@ impl From<catastro_core::ErrorDominio> for AppError {
         match e {
             D::Validacion { campo, mensaje } => AppError::Validacion(BTreeMap::from([(campo.to_owned(), mensaje)])),
             D::NoEncontrado(_) => AppError::NoEncontrado,
+            D::NoAutenticado => AppError::NoAutenticado,
             D::Prohibido(m) | D::SeparacionFunciones(m) => AppError::Prohibido(m.to_owned()),
             d @ D::TransicionInvalida { .. } => AppError::ConflictoEstado(d.to_string()),
             D::Conflicto(m) => AppError::ConflictoEstado(m),

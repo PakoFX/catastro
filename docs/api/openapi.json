@@ -145,6 +145,103 @@
           }
         }
       }
+    },
+    "/api/v1/sesiones": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Inicia sesión: cookie `HttpOnly` + `SameSite=Strict`. 5 fallos bloquean 15 min.",
+        "operationId": "iniciar_sesion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudSesion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sesión iniciada (cookie `catastro_sesion`)"
+          },
+          "401": {
+            "description": "Correo o contraseña incorrectos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cuenta bloqueada o sin verificar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sesiones/actual": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Rol y permisos de quien está en sesión (la web arma su menú con esto).",
+        "operationId": "sesion_actual",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SesionActual"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Cierra la sesión y borra la cookie.",
+        "operationId": "cerrar_sesion",
+        "responses": {
+          "204": {
+            "description": "Sesión cerrada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -231,6 +328,34 @@
           }
         }
       },
+      "SesionActual": {
+        "type": "object",
+        "required": [
+          "rol",
+          "elevada",
+          "permisos"
+        ],
+        "properties": {
+          "elevada": {
+            "type": "boolean",
+            "description": "Segundo factor reciente (acciones sensibles)."
+          },
+          "permisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "predio:ver:propios",
+              "tramite:solicitar:propios"
+            ]
+          },
+          "rol": {
+            "type": "string",
+            "example": "CIU"
+          }
+        }
+      },
       "SolicitudRegistro": {
         "type": "object",
         "description": "Registro de persona física (RF-CTA-01).",
@@ -280,6 +405,22 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SolicitudSesion": {
+        "type": "object",
+        "required": [
+          "correo",
+          "contrasena"
+        ],
+        "properties": {
+          "contrasena": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string",
+            "example": "ana@correo.mx"
           }
         }
       },

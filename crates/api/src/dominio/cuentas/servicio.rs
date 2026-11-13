@@ -1,11 +1,13 @@
 //! Casos de uso de cuentas. Genéricos sobre los puertos: se prueban con dobles.
 
 use catastro_core::compartido::{Resultado, UsuarioId};
-use catastro_core::cuentas::{NuevaCuenta, PropositoToken, RepoCuentas};
+use catastro_core::cuentas::{EstadoUsuario, NuevaCuenta, PropositoToken, RepoCuentas, RepoSesiones};
 use catastro_core::puertos::{
     Aleatorio, Almacen, ColaTrabajo, HashContrasenas, MensajeCorreo, Reloj, Trabajo, Transaccion,
 };
-use catastro_core::{Contexto, ErrorDominio, Rol};
+use catastro_core::{Contexto, Contrasena, Correo, ErrorDominio, Rol};
+use chrono::Duration;
+use uuid::Uuid;
 
 use super::modelo::Registro;
 use crate::infra::sha256;
@@ -85,6 +87,62 @@ where
             mensaje: "El enlace no es válido o ya venció".into(),
         })?;
     tx.marcar_correo_verificado(id).await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+/// Duración máxima de una sesión; la inactividad la corta antes (30 min).
+pub const HORAS_SESION: i64 = 12;
+
+/// Login (RF-CTA-03/06). Mismo error para "no existe" y "contraseña mala".
+pub async fn iniciar_sesion<A, H, T>(
+    almacen: &A,
+    hash: &H,
+    reloj: &T,
+    ctx: &Contexto,
+    correo: &Correo,
+    contrasena: &Contrasena,
+) -> Resultado<Uuid>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas + RepoSesiones,
+    H: HashContrasenas,
+    T: Reloj,
+{
+    let ahora = reloj.ahora();
+    // ponytail: Argon2 verifica con la transacción abierta (~50 ms en release); separar en dos
+    // transacciones si la carga de login lo pide.
+    let mut tx = almacen.iniciar(ctx).await?;
+    let Some(mut usuario) = tx.por_correo(correo).await? else {
+        // Gasta lo mismo que un intento real para no revelar qué correos existen.
+        hash.hashear(contrasena).await?;
+        return Err(ErrorDominio::NoAutenticado);
+    };
+    usuario.puede_intentar(ahora)?;
+    if !hash.verificar(contrasena, &usuario.password_hash).await? {
+        usuario.registrar_fallo(ahora);
+        tx.guardar_acceso(&usuario).await?;
+        tx.confirmar().await?; // el fallo cuenta aunque se responda error
+        return Err(ErrorDominio::NoAutenticado);
+    }
+    if usuario.estado == EstadoUsuario::Pendiente {
+        return Err(ErrorDominio::Prohibido("verifica tu correo antes de iniciar sesión"));
+    }
+    // ponytail: TOTP del personal (RF-CTA-08) aún no; la sesión nace sin elevar.
+    usuario.registrar_exito();
+    tx.guardar_acceso(&usuario).await?;
+    let sesion = tx.crear(usuario.id, ahora + Duration::hours(HORAS_SESION)).await?;
+    tx.confirmar().await?;
+    Ok(sesion)
+}
+
+pub async fn cerrar_sesion<A>(almacen: &A, ctx: &Contexto, sesion: Uuid) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoSesiones,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    tx.revocar(sesion).await?;
     tx.confirmar().await?;
     Ok(())
 }

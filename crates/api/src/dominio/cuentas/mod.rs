@@ -5,7 +5,8 @@ pub mod servicio;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use catastro_core::{Contrasena, Correo, ErrorDominio};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::app::AppState;
@@ -13,14 +14,16 @@ use crate::error::{AppError, Problema, Resultado};
 use crate::infra::argon::Argon;
 use crate::infra::postgres::Pg;
 use crate::infra::{AleatorioSo, RelojSistema};
-use crate::sesion::RequestId;
-use modelo::{CuentaCreada, SolicitudRegistro, SolicitudVerificacion};
+use crate::sesion::{COOKIE, RequestId, Sesion};
+use modelo::{CuentaCreada, SesionActual, SolicitudRegistro, SolicitudSesion, SolicitudVerificacion};
 use servicio::Puertos;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(registrar))
         .routes(routes!(verificar_correo))
+        .routes(routes!(iniciar_sesion))
+        .routes(routes!(sesion_actual, cerrar_sesion))
 }
 
 /// Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.
@@ -70,4 +73,75 @@ async fn verificar_correo(
 ) -> Resultado<StatusCode> {
     servicio::verificar_correo(&Pg(estado.pool.clone()), &RelojSistema, &ctx, &s.token).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn cookie(valor: &str, max_age: i64) -> HeaderMap {
+    let c = format!("{COOKIE}={valor}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={max_age}");
+    let mut h = HeaderMap::new();
+    if let Ok(v) = HeaderValue::from_str(&c) {
+        h.insert(header::SET_COOKIE, v);
+    }
+    h
+}
+
+/// Inicia sesión: cookie `HttpOnly` + `SameSite=Strict`. 5 fallos bloquean 15 min.
+#[utoipa::path(
+    post, path = "/sesiones", tag = "cuentas", request_body = SolicitudSesion,
+    responses(
+        (status = 204, description = "Sesión iniciada (cookie `catastro_sesion`)"),
+        (status = 401, body = Problema, content_type = "application/problem+json", description = "Correo o contraseña incorrectos"),
+        (status = 403, body = Problema, content_type = "application/problem+json", description = "Cuenta bloqueada o sin verificar"),
+    )
+)]
+async fn iniciar_sesion(
+    State(estado): State<AppState>,
+    RequestId(ctx): RequestId,
+    Json(s): Json<SolicitudSesion>,
+) -> Resultado<(StatusCode, HeaderMap)> {
+    // Un formato inválido es un intento fallido más, sin pistas.
+    let (Ok(correo), Ok(contrasena)) = (Correo::nuevo(&s.correo), Contrasena::nueva(s.contrasena)) else {
+        return Err(ErrorDominio::NoAutenticado.into());
+    };
+    let id = servicio::iniciar_sesion(
+        &Pg(estado.pool.clone()),
+        &Argon,
+        &RelojSistema,
+        &ctx,
+        &correo,
+        &contrasena,
+    )
+    .await?;
+    Ok((
+        StatusCode::NO_CONTENT,
+        cookie(&id.to_string(), servicio::HORAS_SESION * 3600),
+    ))
+}
+
+/// Rol y permisos de quien está en sesión (la web arma su menú con esto).
+#[utoipa::path(
+    get, path = "/sesiones/actual", tag = "cuentas",
+    responses(
+        (status = 200, body = SesionActual),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn sesion_actual(s: Sesion) -> Json<SesionActual> {
+    Json(SesionActual {
+        rol: s.actor().rol.as_str(),
+        elevada: s.elevada,
+        permisos: s.permisos.iter().map(ToString::to_string).collect(),
+    })
+}
+
+/// Cierra la sesión y borra la cookie.
+#[utoipa::path(
+    delete, path = "/sesiones/actual", tag = "cuentas",
+    responses(
+        (status = 204, description = "Sesión cerrada"),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn cerrar_sesion(State(estado): State<AppState>, s: Sesion) -> Resultado<(StatusCode, HeaderMap)> {
+    servicio::cerrar_sesion(&Pg(estado.pool.clone()), &s.ctx, s.id).await?;
+    Ok((StatusCode::NO_CONTENT, cookie("", 0)))
 }

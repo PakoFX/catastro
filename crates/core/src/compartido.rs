@@ -20,7 +20,7 @@ id!(
 );
 
 /// Errores del dominio. La API los traduce a `problem+json`:
-/// Validacion → 422, NoEncontrado → 404, Prohibido/SeparacionFunciones → 403,
+/// Validacion → 422, NoEncontrado → 404, NoAutenticado → 401, Prohibido/SeparacionFunciones → 403,
 /// TransicionInvalida/Conflicto → 409, Infra → 500.
 #[derive(Debug, thiserror::Error)]
 pub enum ErrorDominio {
@@ -34,6 +34,9 @@ pub enum ErrorDominio {
         estado: &'static str,
         evento: &'static str,
     },
+    /// Credenciales malas o sesión ausente: el mismo mensaje para no revelar cuál.
+    #[error("no autenticado")]
+    NoAutenticado,
     #[error("sin permiso: {0}")]
     Prohibido(&'static str),
     /// ERS §4.2: quien captura no autoriza, el editor no autoriza sus trazos…
