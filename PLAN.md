@@ -3,18 +3,28 @@
 Cada fase termina con sus pruebas en verde, su documentación al día (skill `catastro-docs`) y un commit. Pídele a Claude Code: "Haz la fase N de PLAN.md" (sigue la skill `catastro-flujo`).
 
 ## Fase 0 · Repo y entorno local
-- [ ] `git init`, `.gitignore` (target, node_modules, .env, *.key, *.pem), `.env.example`
-- [ ] `docker-compose.yml` en la raíz: `postgis/postgis:17-3.5` (volumen, healthcheck), `ghcr.io/maplibre/martin`, MinIO y Mailpit
-- [ ] Workspace Cargo con `crates/api`, `crates/core`, `crates/datagen`; `apps/web` con Vite + React + TS + Tailwind 4 + shadcn/ui + pnpm
-- [ ] utoipa + Swagger UI en `/api/v1/docs`; `docs/api/openapi.json` generado
-- [ ] Web: Zod, react-hook-form, orval (`pnpm api:generar` → hooks de TanStack Query + esquemas Zod), `lib/entorno.ts` validado con Zod
-- [ ] `sqlx migrate run` aplica 0001–0003 sin errores sobre PostGIS real
-- [ ] Migración 0004: función `uuidv7()` y cambiar todos los `DEFAULT gen_random_uuid()` de 0001–0003 a `uuidv7()` (predio, sesion, cédula, constancia, recibo, documento_emitido…)
-- [ ] Migración 0005: roles de BD `catastro_app` (sin ser dueño) y `catastro_publico` con sus GRANT (los comentados al final de 0002)
-- **Listo cuando:** `docker compose up`, migraciones, `cargo run` y `pnpm dev` arrancan; `/api/v1/salud` responde 200 con versión de PostGIS.
+### Backend ✔
+- [x] `git init`, `.gitignore`, `.env.example` (plantilla de todos los ambientes) y `.env.test`
+- [x] `docker-compose.yml`: `postgis/postgis:17-3.5` (volumen, healthcheck) y Martin (perfil `mapa`, solo capas públicas); archivos en Cloudflare R2 (ADR-0001) y correo con Resend (ADR-0002), sin contenedores
+- [x] `Makefile` con ambientes `local | test | staging | produccion`: up, down, reiniciar, logs, ps, borrar, reconstruir, migrar, psql, dev, test, check, openapi, estres (k6), desplegar
+- [x] Workspace Cargo con `crates/api` y `crates/core` (`crates/datagen` entra en la fase 1)
+- [x] `Dockerfile` de la API (release, SQLX_OFFLINE) y `infra/docker-compose.despliegue.yml`; el binario migra con `catastro-api migrar`
+- [x] utoipa + Swagger UI en `/api/v1/docs`; `docs/api/openapi.json` generado y verificado por prueba
+- [x] `AppError` → `application/problem+json` (RFC 9457) con `campos`; request-id v7, CORS, límite de cuerpo, timeout, tracing
+- [x] UUID v7 en todo el esquema (función `uuidv7()` en 0001; PG17 no la trae)
+- [x] Migración 0004: `auditoria.registro_solicitud` + middleware con patrón observer (`Auditor` → `ObservadorTracing`, `ObservadorBd`); la bitácora guarda `request_id`
+- [x] Migración 0005: GRANT de `catastro_app` (sin ser dueño), `catastro_publico` y `catastro_martin`; roles creados por `infra/postgres/00_roles.sh`
+- [x] Value object `Dinero` en `catastro-core`
+- [x] k6: `tests/k6/catastro.js` con perfiles humo, carga, estrés, pico y resistencia (ERS §10.4)
+
+### Web (pendiente)
+- [ ] `apps/web` con Vite + React + TS + Tailwind 4 + shadcn/ui + pnpm
+- [ ] Zod, react-hook-form, orval (`pnpm api:generar` → hooks de TanStack Query + esquemas Zod), `lib/entorno.ts` validado con Zod
+
+- **Listo cuando:** `make dev` levanta todo y `/api/v1/salud/lista` responde 200 con la versión de PostGIS (✔); `pnpm dev` arranca (pendiente).
 
 ## Fase 1 · Datos de prueba
-- [ ] `crates/datagen` genera datos ficticios: colonias, manzanas y ~5,000 predios de Coatzacoalcos con geometría inventada pero válida, personas, usuarios de cada rol (CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM)
+- [ ] Crate `crates/datagen` genera datos ficticios: colonias, manzanas y ~5,000 predios de Coatzacoalcos con geometría inventada pero válida, personas, usuarios de cada rol (CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM)
 - [ ] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo; historial predial
 - [ ] Llave Ed25519 de desarrollo generada por script (privada a `secrets/`, pública a `seguridad.llave_firma`)
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
@@ -41,7 +51,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 5 · Recibos por vivienda
 - [ ] `GET /api/v1/predios/{uuid}/recibos?servicio=luz|agua|predial` (v_recibos_predio, paginado)
-- [ ] `POST /api/v1/predios/{uuid}/contratos` (vincular servicio) y `POST .../recibos` (subir PDF a MinIO (S3))
+- [ ] `POST /api/v1/predios/{uuid}/contratos` (vincular servicio) y `POST .../recibos` (subir PDF a Cloudflare R2)
 - [ ] Importador de archivo de convenio (CSV) que crea `auditoria.lote_carga` + recibos
 - [ ] Web: pantalla Recibos (selector de vivienda, 3 tarjetas, pestañas, historial) y sección en el panel del mapa
 - **Listo cuando:** se ven luz, agua y predial del predio seleccionado y cada recibo muestra su origen.

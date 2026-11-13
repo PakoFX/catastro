@@ -67,12 +67,9 @@
 \providecommand{\fechadoc}{\today}
 \providecommand{\leyenda}{PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL}
 
-% Logotipo: espacio reservado (CLAUDE.md: sin logotipos oficiales).
-% Para usar un archivo: \renewcommand{\logo}[1]{\includegraphics[height=#1]{assets/logo.pdf}}
-\providecommand{\logo}[1]{%
-  \tikz[baseline=-0.3*#1]\draw[dashed,line width=0.6pt,white,rounded corners=2pt]
-    (0,-0.5*#1) rectangle node[font=\fontsize{5}{6}\selectfont,align=center]
-    {Logotipo del\\Ayuntamiento} (2.8*#1,0.5*#1);}
+% Logotipo del H. Ayuntamiento de Coatzacoalcos (versión para fondo oscuro:
+% va sobre la banda guinda y la portada). \logo{alto}
+\providecommand{\logo}[1]{\includegraphics[height=#1]{assets/logo-coatzacoalcos.png}}
 
 % ---------------------------------------------------------------------
 %  HELPERS
@@ -166,7 +163,7 @@
   \fill[dorado] ([yshift=60mm]current page.south west) rectangle ([yshift=61.5mm]current page.south east);
 \end{tikzpicture}}
 \null\vspace{-1.2cm}
-\logo{26pt}\par\vspace{5.5cm}
+\logo{46pt}\par\vspace{4.8cm}
 {\color{doradoclaro}\tracked{\dependencia}}\par\vspace{10pt}
 {\headfont\fontsize{34}{40}\selectfont\color{white}#1}\par\vspace{14pt}
 {\large\color{guindaclaro}#2}\par\vfill

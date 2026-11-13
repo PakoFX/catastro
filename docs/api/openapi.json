@@ -1,0 +1,157 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API del Catastro Municipal de Coatzacoalcos",
+    "description": "Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).",
+    "license": {
+      "name": "Uso académico"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/salud": {
+      "get": {
+        "tags": [
+          "salud"
+        ],
+        "summary": "El proceso responde. No toca nada.",
+        "operationId": "vivo",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vivo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/salud/lista": {
+      "get": {
+        "tags": [
+          "salud"
+        ],
+        "summary": "La API puede atender: la base de datos y PostGIS responden.",
+        "operationId": "lista",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lista"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La base de datos no responde",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Lista": {
+        "type": "object",
+        "required": [
+          "estado",
+          "postgis"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "example": "lista"
+          },
+          "postgis": {
+            "type": "string",
+            "example": "3.5.2"
+          }
+        }
+      },
+      "Problema": {
+        "type": "object",
+        "description": "Cuerpo de error común a todos los endpoints.",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "campos": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Errores por campo (solo en `validacion-fallida`).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "example": {
+              "curp": "La CURP no es válida"
+            }
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "example": 422,
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "example": "Hay datos por corregir"
+          },
+          "type": {
+            "type": "string",
+            "description": "Identificador estable sobre el que ramifica el cliente.",
+            "example": "validacion-fallida"
+          }
+        }
+      },
+      "Vivo": {
+        "type": "object",
+        "required": [
+          "estado",
+          "version"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "example": "vivo"
+          },
+          "version": {
+            "type": "string",
+            "example": "0.1.0"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "salud",
+      "description": "Estado del servicio"
+    }
+  ]
+}

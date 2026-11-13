@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO auditoria.registro_solicitud\n             (registro_id, request_id, usuario_id, rol, metodo, ruta, estado, duracion_ms, ip, agente_usuario, ocurrido_en)\n           SELECT * FROM UNNEST($1::uuid[], $2::uuid[], $3::int8[], $4::text[], $5::text[], $6::text[],\n                                $7::int2[], $8::int4[], $9::inet[], $10::text[], $11::timestamptz[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "Int8Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int2Array",
+        "Int4Array",
+        "InetArray",
+        "TextArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ee51d2329345a01cefb823ce6e61ad091026c2b1bf37fd496548665ba2ef392a"
+}

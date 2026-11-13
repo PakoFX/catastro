@@ -1,0 +1,83 @@
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use sqlx::postgres::PgPoolOptions;
+use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
+
+use catastro_api::app::{self, AppState};
+use catastro_api::auditoria::{Auditor, ObservadorBd, ObservadorTracing};
+use catastro_api::config::Config;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    dotenvy::dotenv().ok();
+    match std::env::args().nth(1).as_deref() {
+        // `catastro-api openapi`: imprime la especificación (para docs/api/openapi.json).
+        Some("openapi") => {
+            println!("{}", app::openapi().to_pretty_json()?);
+            return Ok(());
+        }
+        // `catastro-api migrar`: aplica db/migrations (embebidas en el binario) con el DUEÑO
+        // de las tablas. La API nunca corre con ese usuario.
+        Some("migrar") => return migrar().await,
+        _ => {}
+    }
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| "catastro_api=info,tower_http=info".into()),
+        )
+        .init();
+
+    let config = Config::desde_entorno()?;
+    let pool = PgPoolOptions::new()
+        .max_connections(20)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&config.database_url)
+        .await
+        .context("no se pudo conectar a la base de datos")?;
+
+    let (observador_bd, escritor) = ObservadorBd::iniciar(pool.clone());
+    let auditor = Arc::new(Auditor::default().suscribir(ObservadorTracing).suscribir(observador_bd));
+
+    let router = app::construir(AppState { pool }, auditor, &config);
+    let listener = TcpListener::bind(config.direccion).await?;
+    tracing::info!(direccion = %config.direccion, "API escuchando; Swagger en /api/v1/docs");
+    axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(senal_de_apagado())
+        .await?;
+
+    // El router (y con él el último ObservadorBd) ya se soltó: el escritor vacía el canal y termina.
+    if tokio::time::timeout(Duration::from_secs(10), escritor).await.is_err() {
+        tracing::warn!("el registro de solicitudes no terminó de guardarse a tiempo");
+    }
+    Ok(())
+}
+
+async fn migrar() -> Result<()> {
+    let url = std::env::var("DATABASE_URL_MIGRACIONES").context("falta DATABASE_URL_MIGRACIONES")?;
+    let pool = sqlx::PgPool::connect(&url)
+        .await
+        .context("no se pudo conectar como dueño")?;
+    sqlx::migrate!("../../db/migrations").run(&pool).await?;
+    println!("migraciones aplicadas");
+    Ok(())
+}
+
+async fn senal_de_apagado() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+    tracing::info!("apagando");
+}

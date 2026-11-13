@@ -9,5 +9,5 @@
 | Identidad gráfica | [identidad/](identidad/) |
 | API (OpenAPI generado) | [api/openapi.json](api/) · Swagger UI en `/api/v1/docs` |
 | Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
-| Decisiones (ADR) | [adr/](adr/) |
+| Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend |
 | Diagramas (skill diagram-design) | [diagramas/](diagramas/) |

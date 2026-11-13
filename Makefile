@@ -1,0 +1,154 @@
+# =====================================================================
+#  Catastro Coatzacoalcos · todo pasa por aquí.   make  (sin nada) = ayuda
+#
+#  AMBIENTE=local (por omisión) | test | staging | produccion
+#    local       servicios en Docker, API en tu terminal (cargo run)    .env
+#    test        base desechable en :5433 para las pruebas              .env.test
+#    staging     todo en Docker con imágenes de release                 .env.staging
+#    produccion  igual que staging, con confirmación en lo peligroso    .env.produccion
+#  Cada ambiente es un proyecto de compose aparte (catastro-<ambiente>):
+#  sus volúmenes y puertos no se mezclan.
+# =====================================================================
+.DEFAULT_GOAL := ayuda
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+
+AMBIENTE ?= local
+AMBIENTES := local test staging produccion
+ifeq ($(filter $(AMBIENTE),$(AMBIENTES)),)
+$(error AMBIENTE debe ser uno de: $(AMBIENTES))
+endif
+
+ENV_FILE := $(if $(filter local,$(AMBIENTE)),.env,.env.$(AMBIENTE))
+CARGA_ENV := set -a; . ./$(ENV_FILE); set +a;
+
+# staging/produccion corren la API en contenedor; local y test la corren con cargo.
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+COMPOSE_ARCHIVOS := -f docker-compose.yml -f infra/docker-compose.despliegue.yml
+else
+COMPOSE_ARCHIVOS := -f docker-compose.yml
+endif
+COMPOSE := docker compose -p catastro-$(AMBIENTE) --env-file $(ENV_FILE) $(COMPOSE_ARCHIVOS)
+
+# Pide escribir el nombre del ambiente antes de destruir algo. En produccion, SIEMPRE.
+define confirmar
+	@if [ "$(AMBIENTE)" = produccion ] || [ "$(SI)" != 1 ]; then \
+	  read -rp "  $(1) en '$(AMBIENTE)'. Escribe '$(AMBIENTE)' para continuar: " ok; \
+	  [ "$$ok" = "$(AMBIENTE)" ] || { echo "  Cancelado."; exit 1; }; \
+	fi
+endef
+
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa
+
+ayuda: ## Muestra esta ayuda
+	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
+	@echo ""
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[1m%-12s\033[0m %s\n", $$1, $$2}'
+	@echo ""
+	@echo "  Ejemplos:  make dev                      make test"
+	@echo "             make up AMBIENTE=staging      make estres PERFIL=carga AMBIENTE=staging"
+
+# ---------------------------------------------------------------------
+#  Ambiente
+# ---------------------------------------------------------------------
+env: ## Crea el .env del ambiente (local/test desde .env.example; staging/produccion a mano)
+	@if [ -f $(ENV_FILE) ]; then echo "  $(ENV_FILE) listo"; \
+	elif [ "$(AMBIENTE)" = local ]; then cp .env.example .env && echo "  .env creado desde .env.example"; \
+	else echo "  Falta $(ENV_FILE): cópialo de .env.example y pon secretos REALES (nunca va a git)."; exit 1; fi
+
+up: env ## Levanta el ambiente (y migra en staging/produccion)
+	$(COMPOSE) up -d --wait --wait-timeout 180
+	@$(CARGA_ENV) echo ""; \
+	echo "  [$(AMBIENTE)]  PostGIS localhost:$${POSTGRES_PUERTO}"; \
+	if [ "$(AMBIENTE)" = local ] || [ "$(AMBIENTE)" = test ]; then \
+	  echo "  Archivos: Cloudflare R2 (bucket $${R2_BUCKET})   Correo: Resend"; \
+	  echo "  La API corre fuera de Docker: make dev"; \
+	else echo "  API     http://localhost:$${API_PUERTO}/api/v1/docs"; fi
+
+down: ## Detiene el ambiente, conservando sus datos
+	$(COMPOSE) down
+
+reiniciar: ## Reinicia los contenedores del ambiente (S=servicio para uno solo)
+	$(COMPOSE) restart $(S)
+
+logs: ## Sigue los logs (S=servicio para uno solo)
+	$(COMPOSE) logs -f --tail 200 $(S)
+
+ps: ## Estado de los contenedores del ambiente
+	$(COMPOSE) ps
+
+borrar: ## BORRA el ambiente: contenedores y volúmenes de la base (el bucket de R2 no se toca). Pide confirmación
+	$(call confirmar,Se borrarán TODOS los datos)
+	$(COMPOSE) --profile mapa down -v --remove-orphans
+	@echo "  Ambiente $(AMBIENTE) borrado."
+
+reconstruir: ## Borra y vuelve a levantar desde cero (migraciones incluidas)
+	$(call confirmar,Se borrarán TODOS los datos y se recreará)
+	$(MAKE) --no-print-directory borrar SI=1 AMBIENTE=$(AMBIENTE)
+	$(MAKE) --no-print-directory up AMBIENTE=$(AMBIENTE)
+	@if [ "$(AMBIENTE)" = local ] || [ "$(AMBIENTE)" = test ]; then $(MAKE) --no-print-directory migrar AMBIENTE=$(AMBIENTE); fi
+
+mapa: ## Levanta Martin (teselas públicas); requiere cartografía cargada
+	$(COMPOSE) --profile mapa up -d martin
+
+# ---------------------------------------------------------------------
+#  Base de datos
+# ---------------------------------------------------------------------
+migrar: ## Aplica las migraciones pendientes (con el dueño de las tablas)
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(COMPOSE) run --rm migraciones
+else
+	@$(CARGA_ENV) cargo run -q -p catastro-api -- migrar
+endif
+
+psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
+	@$(CARGA_ENV) if [ "$(DUENO)" = 1 ]; then u="$$POSTGRES_USER"; p="$$POSTGRES_PASSWORD"; else u=catastro_app; p="$$CATASTRO_APP_PASSWORD"; fi; \
+	$(COMPOSE) exec -e PGPASSWORD="$$p" postgis psql -h localhost -U "$$u" -d catastro
+
+# ---------------------------------------------------------------------
+#  Desarrollo y pruebas
+# ---------------------------------------------------------------------
+dev: up migrar ## Local: levanta servicios, migra y corre la API con logs (Ctrl+C para)
+	@$(CARGA_ENV) cargo run -p catastro-api
+
+test: ## Pruebas completas sobre una base de test desechable (se borra al final)
+	@$(MAKE) --no-print-directory AMBIENTE=test up
+	@$(MAKE) --no-print-directory AMBIENTE=test migrar
+	@set -a; . ./.env.test; set +a; r=0; SQLX_OFFLINE=true cargo test --workspace || r=$$?; \
+	  $(MAKE) --no-print-directory AMBIENTE=test borrar SI=1 >/dev/null; exit $$r
+
+check: ## Lo mismo que CI: formato, clippy y openapi al día (sin base de datos)
+	cargo fmt --check
+	SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings
+	SQLX_OFFLINE=true cargo test --workspace --test fase0 docs_api_openapi_json_esta_al_dia
+
+fmt: ## Formatea el código
+	cargo fmt
+
+openapi: ## Regenera docs/api/openapi.json y la caché offline de sqlx (.sqlx/)
+	cargo run -q -p catastro-api -- openapi > docs/api/openapi.json
+	@$(CARGA_ENV) cargo sqlx prepare --workspace
+
+# ---------------------------------------------------------------------
+#  Carga (k6 en Docker, sin instalar nada)
+# ---------------------------------------------------------------------
+PERFIL ?= humo
+estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §10.4)
+	@if [ "$(AMBIENTE)" = produccion ]; then echo "  No se estresa producción. Usa AMBIENTE=staging."; exit 1; fi
+	@mkdir -p tests/k6/resultados
+	@$(CARGA_ENV) docker run --rm -i --network host -u "$$(id -u):$$(id -g)" \
+	  -e BASE_URL="$${K6_BASE_URL:-http://localhost:$$API_PUERTO}" -e PERFIL=$(PERFIL) \
+	  -v "$$PWD/tests/k6:/k6" grafana/k6:1.3.0 run \
+	  --summary-export /k6/resultados/$(AMBIENTE)-$(PERFIL)-$$(date +%Y%m%d-%H%M%S).json /k6/catastro.js
+
+# ---------------------------------------------------------------------
+#  Despliegue (staging/produccion en este servidor)
+# ---------------------------------------------------------------------
+desplegar: ## Compila la imagen de la API, migra y la (re)levanta. AMBIENTE=staging|produccion
+	@if [ "$(AMBIENTE)" != staging ] && [ "$(AMBIENTE)" != produccion ]; then echo "  desplegar es para staging o produccion"; exit 1; fi
+	@if [ "$(AMBIENTE)" = produccion ]; then $(MAKE) --no-print-directory check; fi
+	$(if $(filter produccion,$(AMBIENTE)),$(call confirmar,Se desplegará a producción))
+	$(COMPOSE) build migraciones
+	$(COMPOSE) up -d --wait --wait-timeout 180 --force-recreate api
+	docker image prune -f >/dev/null
+	$(COMPOSE) ps

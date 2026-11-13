@@ -1,0 +1,40 @@
+# Servicios de apoyo, comunes a todos los ambientes. No se usa a mano: `make up`.
+# Cada ambiente es un proyecto aparte (catastro-local, catastro-test…) con sus
+# volúmenes y puertos propios, así pueden convivir en la misma máquina.
+# staging y produccion agregan la API con infra/docker-compose.despliegue.yml.
+# Archivos: Cloudflare R2. Correo: Resend. Ninguno lleva contenedor.
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: catastro
+      CATASTRO_APP_PASSWORD: ${CATASTRO_APP_PASSWORD}
+      CATASTRO_PUBLICO_PASSWORD: ${CATASTRO_PUBLICO_PASSWORD}
+      CATASTRO_MARTIN_PASSWORD: ${CATASTRO_MARTIN_PASSWORD}
+    ports: ["${POSTGRES_PUERTO:-5432}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d catastro"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  martin:
+    image: ghcr.io/maplibre/martin:v0.18.1
+    command: ["--config", "/config.yaml"]
+    environment:
+      MARTIN_DATABASE_URL: postgres://catastro_martin:${CATASTRO_MARTIN_PASSWORD}@postgis:5432/catastro
+    volumes: ["./infra/martin/config.yaml:/config.yaml:ro"]
+    ports: ["${MARTIN_PUERTO:-3001}:3000"]
+    depends_on: { postgis: { condition: service_healthy } }
+    profiles: [mapa]   # arranca cuando haya cartografía (fase 1)
+    restart: unless-stopped
+
+
+volumes:
+  pgdata:

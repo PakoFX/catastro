@@ -8,6 +8,7 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.test
 secrets/
 *.key
 *.pem
@@ -36,3 +37,4 @@ coverage/
 _sin-clasificar/
 catastro/
 catastro-kit.zip
+tests/k6/resultados/

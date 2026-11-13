@@ -122,7 +122,7 @@ CREATE TABLE seguridad.llave_firma (
 
 CREATE TABLE tramites.documento_emitido (
     documento_emitido_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    uuid_publico   uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,   -- va en el QR
+    uuid_publico   uuid NOT NULL DEFAULT uuidv7() UNIQUE,   -- va en el QR
     tipo           catalogo.tipo_documento_emitido NOT NULL,
     folio          text NOT NULL UNIQUE,
     tramite_id     bigint REFERENCES tramites.tramite,

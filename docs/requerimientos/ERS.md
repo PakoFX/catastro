@@ -65,7 +65,7 @@ El rendimiento del mapa depende de cuántos datos viajan al navegador, no del le
 | Teselas | `ST_AsMVT` desde la API para capas con permisos; [Martin](https://github.com/maplibre/martin) para capas públicas (regiones, colonias, calles) | Mandar al navegador solo lo visible en cada zoom |
 | Datos | PostgreSQL 17 + PostGIS 3.5, `btree_gist`, `pgcrypto`, `citext` | Datos, geometrías, restricciones de no traslape |
 | Trabajos en segundo plano | Worker en el mismo binario Rust, cola en Postgres con `FOR UPDATE SKIP LOCKED` | Vencimientos, conciliación de pagos, validación de documentos |
-| Archivos | Almacenamiento compatible con S3 (MinIO en desarrollo) | Expedientes, PDFs emitidos |
+| Archivos | Cloudflare R2 (API compatible con S3), un bucket por ambiente (ADR-0001) | Expedientes, PDFs emitidos |
 | PDF y QR | Typst embebido en Rust + crate `qrcode` | Cédula DGCV-015, constancia y recibo con QR |
 | Observabilidad | `tracing` + OpenTelemetry, Prometheus, Grafana | Latencias, errores, consultas lentas |
 | Pruebas de carga | k6 | Escenarios de estrés (sección 10) |
@@ -567,9 +567,9 @@ Cada integración va detrás de un *trait* de Rust con un adaptador contra el sa
 | INE contra Lista Nominal | [Verifik](https://docs.verifik.co/identity/mexico-ine/) o [Incode](https://developer.incode.com/api-reference/api-validate-ine/) | Verifik publica *fixtures* de sandbox; Incode tiene ambiente demo | Vigente, no vigente, datos que no coinciden |
 | Acta de nacimiento | Sin proveedor con sandbox público encontrado | — | Se lee el QR o el folio, se valida el CURP del acta contra RENAPO y el resto va a revisión manual |
 | SMS (código de 6 dígitos) | [Twilio](https://www.twilio.com/docs/iam/test-credentials) | Credenciales de prueba + números mágicos: no envían ni cobran | Envío exitoso, número inválido, no enrutable |
-| Correo | Mailpit en desarrollo; sandbox de correo del proveedor en staging | Bandeja local que atrapa todo | Verificación de 24 h, recuperación de 30 min |
+| Correo | Resend (ADR-0002) | Llave de prueba en local; doble falso en pruebas | Verificación de 24 h, recuperación de 30 min |
 | Mapa base y satelital | [MapTiler](https://www.maptiler.com/cloud/terms/) | Plan gratuito: uso no comercial y de I+D | Estilos plano y satélite en MapLibre |
-| Archivos | MinIO (API de S3) | Contenedor local | Subida firmada, descarga firmada, hash |
+| Archivos | Cloudflare R2 (API de S3) | Bucket `catastro-local`; doble falso en pruebas | Subida firmada, descarga firmada, hash |
 
 ### 9.2 Reglas para todas las integraciones
 
@@ -659,7 +659,7 @@ catastro/
 ├── db/migrations/         sqlx migrate, solo hacia adelante
 ├── tests/k6/              escenarios de carga
 ├── tests/fixtures/        respuestas grabadas de sandboxes
-└── docker-compose.yml     postgis, minio, mailpit, martin, api, web
+└── docker-compose.yml     postgis, martin, api (archivos en R2, correo con Resend)
 ```
 
 ### 11.2 Backend (Rust)

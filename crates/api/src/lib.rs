@@ -1,0 +1,7 @@
+//! API del Catastro Municipal de Coatzacoalcos.
+
+pub mod app;
+pub mod auditoria;
+pub mod config;
+pub mod dominio;
+pub mod error;

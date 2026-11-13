@@ -1,0 +1,38 @@
+# Martin publica SOLO capas públicas. auto_publish apagado: si se prendiera,
+# publicaría cartografia.predio sin RLS. Los predios salen por la API.
+postgres:
+  connection_string: ${MARTIN_DATABASE_URL}
+  auto_publish: false
+  tables:
+    regiones:
+      schema: cartografia
+      table: region
+      srid: 4326
+      geometry_column: geom
+      geometry_type: MULTIPOLYGON
+      id_column: region_id
+      properties: { zona: text, numero: text, nombre: text }
+    colonias:
+      schema: cartografia
+      table: colonia
+      srid: 4326
+      geometry_column: geom
+      geometry_type: MULTIPOLYGON
+      id_column: colonia_id
+      properties: { nombre: text, codigo_postal: text }
+    manzanas:
+      schema: cartografia
+      table: manzana
+      srid: 4326
+      geometry_column: geom
+      geometry_type: MULTIPOLYGON
+      id_column: manzana_id
+      properties: { numero: text }
+    tramos_calle:
+      schema: cartografia
+      table: tramo_calle
+      srid: 4326
+      geometry_column: geom
+      geometry_type: LINESTRING
+      id_column: tramo_id
+      properties: { calle_id: int8 }

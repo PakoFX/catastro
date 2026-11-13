@@ -6,7 +6,7 @@
 --   * Esquemas por dominio: catalogo, cartografia, padron, tramites,
 --     pagos, seguridad, auditoria.
 --   * PK: bigint generated always as identity. Para lo que sale al
---     público (QR, enlaces) se usa uuid aparte, nunca la PK.
+--     público (QR, enlaces) se usa uuid v7 aparte (uuidv7()), nunca la PK.
 --   * Geometrías en SRID 4326 (WGS84). Áreas en 32615 (UTM 15N).
 --   * Nada se borra: estados + vigencias. DELETE revocado en tablas
 --     de negocio.
@@ -17,6 +17,19 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS citext;
+
+-- UUID v7 (RFC 9562): ordenable por tiempo, mejor localidad en índices que v4.
+-- PostgreSQL 17 no trae uuidv7() (llega en 18); esta función la sustituye y
+-- se puede borrar al subir a PG18. Todo uuid del esquema usa este DEFAULT.
+CREATE FUNCTION public.uuidv7() RETURNS uuid LANGUAGE sql VOLATILE PARALLEL SAFE AS $$
+    -- 48 bits de milisegundos Unix + versión 7 + variante RFC sobre 80 bits aleatorios
+    SELECT encode(
+        set_bit(set_bit(
+            overlay(uuid_send(gen_random_uuid())
+                    PLACING substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3)
+                    FROM 1 FOR 6),
+            52, 1), 53, 1), 'hex')::uuid;
+$$;
 
 CREATE SCHEMA IF NOT EXISTS catalogo;
 CREATE SCHEMA IF NOT EXISTS cartografia;
@@ -198,7 +211,7 @@ CREATE TABLE cartografia.servicio_tramo (
 -- con el ingeniero (2+3+4+2+3+3+2+2+1 = 22).
 CREATE TABLE cartografia.predio (
     predio_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    uuid_publico     uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    uuid_publico     uuid NOT NULL DEFAULT uuidv7() UNIQUE,
     manzana_id       bigint REFERENCES cartografia.manzana,
     colonia_id       bigint REFERENCES cartografia.colonia,
     tramo_frente_id  bigint REFERENCES cartografia.tramo_calle,   -- calle que toca su frente
@@ -370,7 +383,7 @@ CREATE TABLE seguridad.usuario (
 );
 
 CREATE TABLE seguridad.sesion (
-    sesion_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    sesion_id     uuid PRIMARY KEY DEFAULT uuidv7(),
     usuario_id    bigint NOT NULL REFERENCES seguridad.usuario,
     inicio        timestamptz NOT NULL DEFAULT now(),
     ultimo_uso    timestamptz NOT NULL DEFAULT now(),
@@ -441,7 +454,7 @@ CREATE TABLE tramites.documento (
     documento_id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tramite_id        bigint NOT NULL REFERENCES tramites.tramite,
     tipo_documento_id smallint NOT NULL REFERENCES catalogo.tipo_documento,
-    storage_key       text NOT NULL UNIQUE,                -- ruta en S3/MinIO
+    storage_key       text NOT NULL UNIQUE,                -- llave del objeto en Cloudflare R2
     sha256            bytea NOT NULL,
     mime              text NOT NULL CHECK (mime IN ('application/pdf', 'image/jpeg', 'image/png')),
     bytes             integer NOT NULL CHECK (bytes BETWEEN 1 AND 15728640),   -- 15 MB
@@ -507,7 +520,7 @@ CREATE TABLE tramites.ficha_catastral (
 -- de donde se genera el PDF. Inmutable salvo el campo estado.
 CREATE TABLE tramites.cedula_catastral (
     cedula_id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    codigo_verificacion uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,   -- va en el QR
+    codigo_verificacion uuid NOT NULL DEFAULT uuidv7() UNIQUE,   -- va en el QR
     folio              text NOT NULL UNIQUE,
     tramite_id         bigint NOT NULL UNIQUE REFERENCES tramites.tramite,
     predio_id          bigint NOT NULL REFERENCES cartografia.predio,
@@ -530,7 +543,7 @@ CREATE TABLE tramites.cedula_catastral (
 
 CREATE TABLE tramites.constancia_no_adeudo (
     constancia_id       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    codigo_verificacion uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    codigo_verificacion uuid NOT NULL DEFAULT uuidv7() UNIQUE,
     folio               text NOT NULL UNIQUE,
     tramite_id          bigint NOT NULL UNIQUE REFERENCES tramites.tramite,
     predio_id           bigint NOT NULL REFERENCES cartografia.predio,
@@ -598,7 +611,7 @@ CREATE SEQUENCE pagos.folio_recibo_seq;
 
 CREATE TABLE pagos.recibo_oficial (
     recibo_id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    codigo_verificacion uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    codigo_verificacion uuid NOT NULL DEFAULT uuidv7() UNIQUE,
     folio               text NOT NULL UNIQUE
                         DEFAULT 'REC-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('pagos.folio_recibo_seq')::text, 7, '0'),
     pago_id             bigint NOT NULL UNIQUE REFERENCES pagos.pago,

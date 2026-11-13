@@ -1,0 +1,27 @@
+# staging y produccion: se suma a docker-compose.yml (make up AMBIENTE=staging).
+# La API corre en contenedor; la base no se publica fuera de la red de Docker.
+# ponytail: sin proxy inverso todavía; Caddy con HTTPS entra al publicar en un dominio.
+services:
+  postgis:
+    ports: !reset []
+
+  migraciones:
+    image: catastro-api:${ETIQUETA:-local}
+    build: { context: ., dockerfile: crates/api/Dockerfile }
+    command: ["migrar"]
+    environment:
+      DATABASE_URL_MIGRACIONES: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/catastro
+    depends_on: { postgis: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    image: catastro-api:${ETIQUETA:-local}
+    build: { context: ., dockerfile: crates/api/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://catastro_app:${CATASTRO_APP_PASSWORD}@postgis:5432/catastro
+      API_DIRECCION: 0.0.0.0:8080
+      API_ORIGENES_CORS: ${API_ORIGENES_CORS}
+      RUST_LOG: ${RUST_LOG:-catastro_api=info,tower_http=info}
+    ports: ["${API_PUERTO:-8080}:8080"]
+    depends_on: { migraciones: { condition: service_completed_successfully } }
+    restart: unless-stopped

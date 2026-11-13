@@ -20,22 +20,24 @@ apps/web/              SPA React + TS (shadcn/ui + tema de src/styles/theme.css)
 crates/api/            Axum: rutas, servicios, repos, worker, OpenAPI
 crates/core/           catastro-core: reglas puras (clave, CURP/RFC, valuación, vigencias, firmas). Sin IO
 crates/datagen/        generador de datos sintéticos
-db/migrations/         sqlx migrate. 0001-0003 validadas: NO se editan, se agrega 0004+
+db/migrations/         sqlx migrate. Una migración aplicada no se edita; lo nuevo va en la siguiente (0006+)
 tests/k6/              escenarios de carga
 tests/fixtures/        respuestas grabadas de sandboxes
-docker-compose.yml     postgis, minio, mailpit, martin, api, web
+docker-compose.yml     postgis, martin (+ api en staging/produccion); archivos en R2, correo con Resend
 docs/                  ERS, plantillas LaTeX, ADRs, diagramas, OpenAPI, prototipo, identidad
 ```
 
-## Comandos
+## Comandos (todo por `make`; `make` sin nada muestra la ayuda)
 
 ```
-docker compose up -d                                  # postgis :5432, martin :3001, minio :9000, mailpit :8025
-sqlx migrate run --source db/migrations
-cargo run -p catastro-api                             # :8080, Swagger en /api/v1/docs
-cargo test
-cd apps/web && pnpm dev                               # :5173, proxy /api -> :8080
-k6 run tests/k6/<escenario>.js
+make dev                                   # local: PostGIS en Docker, migra y corre la API (:8080, Swagger en /api/v1/docs)
+make test                                  # pruebas sobre una base desechable en :5433 (se borra al final)
+make check                                 # lo que corre CI: fmt, clippy, openapi al día
+make openapi                               # regenera docs/api/openapi.json y .sqlx/
+make up|down|reiniciar|logs|ps|borrar AMBIENTE=local|test|staging|produccion
+make desplegar AMBIENTE=staging            # imagen release + migraciones + API en Docker
+make estres PERFIL=humo|carga|estres|pico|resistencia AMBIENTE=staging
+cd apps/web && pnpm dev                    # :5173, proxy /api -> :8080
 ```
 
 ## Reglas que no se negocian
@@ -47,7 +49,10 @@ k6 run tests/k6/<escenario>.js
 - Todo dato que cruza una frontera en la web se valida con Zod.
 - Openpay SOLO sandbox; nunca se guardan datos de tarjeta.
 - Secretos solo en `.env` (en `.gitignore`); plantilla en `.env.example`.
-- NO usar logotipos ni escudo oficiales del Gobierno de México. Documentos con "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL".
+- Cada trámite corre completo en UNA transacción; nada externo (Openpay, S3, correo) con la transacción abierta: outbox en `auditoria.cola_trabajo`.
+- Value objects en `catastro-core` (`Dinero`, CURP, RFC, clave catastral…); nunca `f64` para dinero.
+- Auditoría: `auditoria.bitacora` (triggers) + `auditoria.registro_solicitud` (middleware con patrón observer).
+- Logotipo: el del H. Ayuntamiento de Coatzacoalcos. Documentos con "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL".
 
 ## Git
 

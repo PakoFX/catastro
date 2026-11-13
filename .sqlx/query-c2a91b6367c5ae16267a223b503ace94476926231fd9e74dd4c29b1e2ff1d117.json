@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT postgis_lib_version()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "postgis_lib_version",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c2a91b6367c5ae16267a223b503ace94476926231fd9e74dd4c29b1e2ff1d117"
+}

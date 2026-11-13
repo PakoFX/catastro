@@ -29,7 +29,7 @@ Branding SND del Gobierno de México: guinda #9B2247, dorado #A57F2C, Patria en 
 
 Piezas disponibles: `\portada{título}{subtítulo}`, `\separador{etiqueta}{título}{texto}`, `\nota{etiqueta}{texto}` (dorada), `\aviso{etiqueta}{texto}` (guinda), `\cifra{etiqueta}{valor}{texto}`, entorno `codigo{lenguaje}` con `lstlisting[style=plano]`, tablas `xltabular` con `\filasalternas` + `\cabecera` y `\hd{…}`, `\rf{RF-PAG-03}` para citar requisitos, `\fuente{url}{texto}`, entorno `anchapag` para tablas acostadas.
 
-Logotipo: el espacio "Logotipo del Ayuntamiento" es el predeterminado (no se usan logotipos ni escudo oficiales). Se sustituye redefiniendo `\logo` si el equipo tiene uno propio.
+Logotipo: el del H. Ayuntamiento de Coatzacoalcos (`assets/logo-coatzacoalcos.png`, versión para fondo oscuro), en la portada y en la banda guinda.
 
 Tono: registro formal, títulos nominales, sin emojis ni superlativos. Un requisito se cita por su ID, nunca se copia su criterio de aceptación (vive en la ERS).
 

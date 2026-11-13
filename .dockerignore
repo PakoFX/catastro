@@ -1,0 +1,11 @@
+target
+node_modules
+apps
+docs
+catastro
+_sin-clasificar
+.git
+.env
+.env.*
+secrets
+*.zip

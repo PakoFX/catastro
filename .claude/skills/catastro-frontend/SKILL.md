@@ -94,7 +94,7 @@ MapLibre GL JS (+ Terra Draw en el editor). Capas públicas por Martin; capas co
 - `<button>`/`<a>` reales, nunca `onClick` en un `div`. `aria-label` en botones de solo ícono, en español.
 - Foco visible y contraste AA en ambos temas. Encabezados sin saltos.
 - Se revisa a ancho de teléfono.
-- Sin logotipos oficiales del Gobierno de México: espacio "Logotipo del Ayuntamiento". Documentos con "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL".
+- Logotipo: el del H. Ayuntamiento de Coatzacoalcos (`docs/identidad/assets/Logo-26-29-1536x312.png.webp`, versión para fondo oscuro: va sobre la barra guinda/verde). Documentos con "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL".
 
 ## Pruebas
 
@@ -115,3 +115,4 @@ Vitest junto al archivo para lógica que duele si se rompe (formatos, reglas de 
 | `as` para forzar el tipo de una respuesta | Se valida con `.parse()` |
 | Importar `referencia-bundle.css` | Es referencia visual del prototipo |
 | Mezclar guinda y verde en una vista | SND: un tema, una paleta |
+| `number` para dinero o cálculos con montos | El monto llega como texto del API y solo se formatea |

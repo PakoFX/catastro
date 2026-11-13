@@ -1,0 +1,16 @@
+[package]
+name = "catastro-core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+rust_decimal = { version = "1.43.0", features = ["macros", "serde-with-str"] }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1.0.154"
