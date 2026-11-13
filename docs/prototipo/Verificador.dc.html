@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Verificar documento · Catastro</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/catastro/tokens.css">
+<link rel="stylesheet" href="ds/catastro/components/bundle.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&amp;family=Source+Code+Pro:wght@500&amp;display=swap">
+<style>
+@font-face { font-family: "Patria"; src: url("ds/catastro/fonts/Patria-Regular.otf") format("opentype"); font-weight: 400; }
+body { margin: 0; }
+a { color: var(--primary); } a:hover { color: var(--primary-hover); }
+</style>
+</helmet>
+<div class="cat-root" data-theme="{{tema}}" style="min-height: 844px; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font-family: var(--font-sans);">
+<header class="cat-appbar" style="height: 64px; padding: 0 16px; gap: 12px;"><div class="cat-appbar__brand" style="font-family: Patria, var(--font-sans); font-size: 18px;">Catastro Municipal<small style="font-family: var(--font-sans);">Coatzacoalcos, Veracruz</small></div><a href="Main.dc.html" aria-label="Ir al inicio" style="margin-left: auto; color: inherit; display: flex; width: 44px; height: 44px; align-items: center; justify-content: center;"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21H3z"></path><path d="M9 21v-6h6v6"></path></svg></a></header>
+<main style="padding: 24px 16px; display: flex; flex-direction: column; gap: 20px;">
+<h1 style="margin: 0; font-family: Patria, var(--font-sans); font-weight: 400; font-size: 32px; line-height: 38px;">Verificar documento</h1>
+<div class="cat-card" style="padding: 20px; display: flex; flex-direction: column; gap: 16px;">
+<div style="display: flex; align-items: center; gap: 12px;"><div style="width: 48px; height: 48px; border-radius: 50%; background: var(--success-bg); color: var(--success-fg); display: flex; align-items: center; justify-content: center;"><svg class="cat-icon" style="width: 26px; height: 26px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg></div><div><div style="font-size: 20px; font-weight: 700;">Documento auténtico</div><span class="cat-chip cat-chip--chico cat-chip--exito">Vigente</span></div></div>
+<dl class="cat-dl" style="margin: 0; grid-template-columns: 1fr;"><dt>Tipo</dt><dd>Cédula catastral</dd><dt>Folio</dt><dd class="cat-mono">CED-2026-000123</dd><dt>Clave catastral</dt><dd class="cat-mono" style="font-size: 13px;">0104000101001001000007</dd><dt>Emitida</dt><dd>12 nov 2026</dd><dt>Vigente hasta</dt><dd>10 feb 2027</dd></dl>
+</div>
+<div class="cat-alert cat-alert--info"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg><div>Por privacidad no mostramos nombres ni montos. Compara el folio con el documento impreso.</div></div>
+<form style="display: flex; flex-direction: column; gap: 12px;"><div class="cat-field"><label class="cat-label" for="f2">Verificar otro folio</label><input class="cat-input cat-mono" id="f2" placeholder="CED-2026-000000"></div><button class="cat-btn cat-btn--primario" type="submit"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3"></rect><rect width="7" height="7" x="14" y="3"></rect><rect width="7" height="7" x="3" y="14"></rect><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h3v3h-3z"></path></svg>Escanear código QR</button></form>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Tema"}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'light' };
+}
+}
+</script>
+</body>
+</html>

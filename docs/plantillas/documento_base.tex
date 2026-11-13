@@ -1,0 +1,42 @@
+% Plantilla base. Copia este archivo a docs/<tipo>/<nombre>.tex, cambia los datos y escribe.
+% Compila desde docs/plantillas:  ./compilar.sh documento_base.tex
+\input{estilo_catastro.tex}
+
+\renewcommand{\doctag}{Especificación técnica}
+\renewcommand{\versiondoc}{0.1.0}
+\renewcommand{\fechadoc}{12 de noviembre de 2026}
+
+\begin{document}
+
+\portada{Especificación técnica}{Arquitectura, módulos y decisiones del sistema}
+
+\tableofcontents
+\newpage
+
+\section{Propósito}
+Este documento describe cómo se construye el \proyecto. Los requisitos viven en la ERS; aquí solo se citan por su identificador, por ejemplo \rf{RF-PAG-03}.
+
+\nota{Fuente de verdad}{Si este documento y la ERS no coinciden, manda la ERS. La diferencia se corrige en el mismo commit.}
+
+\section{Stack}
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l X@{}}
+\cabecera \hd{Capa} & \hd{Tecnología} \\
+SPA & React, TypeScript, Vite, Tailwind 4, shadcn/ui, Zod \\
+API & Rust, Axum 0.8, SQLx, utoipa \\
+Datos & PostgreSQL 17 + PostGIS 3.5, UUID v7 \\
+Mapa & MapLibre GL JS, Martin \\
+\end{xltabular}
+
+\cifra{Plazo máximo de respuesta}{15 días hábiles}{Ley de Catastro del Estado de Veracruz, Art. 24.}
+
+\aviso{Datos}{Todos los datos son ficticios. Nunca se carga información real de personas o predios.}
+
+\begin{codigo}{bash}
+\begin{lstlisting}[style=plano]
+docker compose up -d
+cargo run -p catastro-api
+\end{lstlisting}
+\end{codigo}
+
+\end{document}

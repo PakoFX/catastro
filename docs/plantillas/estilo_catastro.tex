@@ -1,0 +1,199 @@
+% =====================================================================
+%  ESTILO CATASTRO — preámbulo compartido de los documentos del proyecto
+%  Branding: Sistema Nacional de Diseño (SND) del Gobierno de México
+%    guinda #9B2247 / #611232 · dorado #A57F2C · Patria (títulos) + Noto Sans
+%  Uso:  \input{estilo_catastro.tex}  antes de \begin{document}
+%  Compila: ./compilar.sh <archivo>.tex   (Docker, sin LaTeX instalado)
+% =====================================================================
+\documentclass[11pt]{article}
+\usepackage[table]{xcolor}
+\usepackage[letterpaper,top=3.2cm,bottom=2.8cm,left=2.4cm,right=2.4cm]{geometry}
+\usepackage{eso-pic}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{fontspec}
+\usepackage{tocloft}
+\usepackage{needspace}
+\usepackage{microtype}
+\usepackage{pdflscape}
+\usepackage[hidelinks]{hyperref}
+\usepackage{polyglossia}
+\setdefaultlanguage{spanish}
+
+% ---------------------------------------------------------------------
+%  TIPOGRAFÍA — Noto Sans (cuerpo, la del SND) + Patria (títulos) + mono
+% ---------------------------------------------------------------------
+\setmainfont{NotoSans}[
+  Extension = .ttf, UprightFont = *-Regular, ItalicFont = *-Italic,
+  BoldFont = *-Bold, BoldItalicFont = *-BoldItalic]
+\newfontfamily\headfont{Patria_Regular.otf}[Path = assets/fonts/]
+\setmonofont{SourceCodePro}[
+  Extension = .otf, UprightFont = *-Regular, BoldFont = *-Bold, Scale = 0.88]
+
+% ---------------------------------------------------------------------
+%  PALETA SND — un documento usa guinda; el verde solo para estados
+% ---------------------------------------------------------------------
+\definecolor{guinda}{HTML}{9B2247}
+\definecolor{guindaosc}{HTML}{611232}
+\definecolor{guindaclaro}{HTML}{F3E4E9}
+\definecolor{dorado}{HTML}{A57F2C}
+\definecolor{doradoclaro}{HTML}{F6F2EA}
+\definecolor{tinta}{HTML}{161A1D}
+\definecolor{gris700}{HTML}{434343}
+\definecolor{gris600}{HTML}{767676}
+\definecolor{gris400}{HTML}{DDDDDD}
+\definecolor{gris200}{HTML}{F9F9F9}
+\definecolor{exito}{HTML}{086308}
+\definecolor{error}{HTML}{9B0F15}
+
+% ---------------------------------------------------------------------
+%  DATOS DEL DOCUMENTO — cada documento los sobrescribe con \renewcommand
+% ---------------------------------------------------------------------
+\providecommand{\institucion}{H. Ayuntamiento de Coatzacoalcos}
+\providecommand{\dependencia}{Dirección de Catastro Municipal}
+\providecommand{\proyecto}{Sistema de Catastro Municipal de Coatzacoalcos}
+\providecommand{\proyectocorto}{Catastro Coatzacoalcos}
+\providecommand{\doctag}{Nombre del documento}
+\providecommand{\versiondoc}{1.0.0}
+\providecommand{\fechadoc}{\today}
+\providecommand{\leyenda}{PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL}
+
+% Logotipo: espacio reservado (CLAUDE.md: sin logotipos oficiales).
+% Para usar un archivo: \renewcommand{\logo}[1]{\includegraphics[height=#1]{assets/logo.pdf}}
+\providecommand{\logo}[1]{%
+  \tikz[baseline=-0.3*#1]\draw[dashed,line width=0.6pt,white,rounded corners=2pt]
+    (0,-0.5*#1) rectangle node[font=\fontsize{5}{6}\selectfont,align=center]
+    {Logotipo del\\Ayuntamiento} (2.8*#1,0.5*#1);}
+
+% ---------------------------------------------------------------------
+%  HELPERS
+% ---------------------------------------------------------------------
+\newcommand{\tracked}[1]{{\footnotesize\bfseries\textls[160]{\MakeUppercase{#1}}}}
+\newcommand{\hd}[1]{\textbf{\color{white}#1}}
+\newcommand{\rf}[1]{{\ttfamily\color{guinda}#1}}   % identificador de requisito
+\newcommand{\fuente}[2]{\href{#1}{\color{gris600}\footnotesize\ttfamily #2}}
+
+% ---------------------------------------------------------------------
+%  MEMBRETE — banda guinda con filete dorado, leyenda académica al pie
+% ---------------------------------------------------------------------
+\newif\ifmembrete \membretetrue
+\AddToShipoutPictureBG{\ifmembrete%
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[guinda] (current page.north west) rectangle ([yshift=-18mm]current page.north east);
+  \fill[dorado] ([yshift=-18mm]current page.north west) rectangle ([yshift=-19mm]current page.north east);
+  \node[anchor=west,text=white] at ([xshift=24mm,yshift=-9mm]current page.north west)
+    {\logo{14pt}\hspace{8pt}\parbox[c]{9cm}{{\headfont\small\institucion}\\[-1pt]{\scriptsize\dependencia}}};
+  \node[anchor=east,text=white,font=\scriptsize] at ([xshift=-24mm,yshift=-9mm]current page.north east) {\doctag};
+  \node[anchor=south,font=\fontsize{6.5}{8}\selectfont\bfseries,text=error]
+    at ([yshift=6mm]current page.south) {\leyenda};
+\end{tikzpicture}\fi}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\setlength{\footskip}{22pt}
+\fancyfoot[L]{\footnotesize\color{gris600}\proyectocorto\ · v\versiondoc}
+\fancyfoot[R]{\footnotesize\color{gris600}{\color{guinda}\bfseries\thepage}\,/\,\pageref{LastPage}}
+\fancypagestyle{portada}{\fancyhf{}}
+
+% ---------------------------------------------------------------------
+%  TÍTULOS — Patria guinda con filete dorado
+% ---------------------------------------------------------------------
+\titleformat{\section}{\headfont\LARGE\color{guinda}}{}{0pt}{}[{\color{dorado}\titlerule[0.8pt]}]
+\titleformat{\subsection}{\headfont\large\color{guindaosc}}{}{0pt}{}
+\titleformat{\subsubsection}{\bfseries\color{tinta}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{22pt}{8pt}
+\titlespacing*{\subsection}{0pt}{14pt}{4pt}
+\setcounter{secnumdepth}{0}
+
+% ---------------------------------------------------------------------
+%  TABLAS — cabecera guinda, filas alternas gris muy claro
+% ---------------------------------------------------------------------
+\arrayrulecolor{gris400}
+\setlength{\arrayrulewidth}{0.4pt}
+\renewcommand{\arraystretch}{1.4}
+\newcommand{\cabecera}{\rowcolor{guinda}}
+\newcommand{\filasalternas}{\rowcolors{2}{gris200}{white}}
+
+% ---------------------------------------------------------------------
+%  CAJAS
+% ---------------------------------------------------------------------
+\newtcolorbox{codigo}[1]{enhanced,breakable,colback=tinta,colframe=tinta,boxrule=0pt,arc=2pt,
+  left=6pt,right=6pt,top=2pt,bottom=5pt,before skip=8pt,after skip=12pt,
+  title={\hfill{\color{gris400}\ttfamily\scriptsize #1}},colbacktitle=guindaosc,coltitle=white}
+\lstdefinestyle{plano}{basicstyle=\ttfamily\footnotesize\color{white},backgroundcolor=\color{tinta},
+  showstringspaces=false,breaklines=true,columns=fullflexible,keepspaces=true,upquote=true}
+
+% nota: filete dorado sobre crema
+\newcommand{\nota}[2]{\par\addvspace{6pt}\needspace{5\baselineskip}\noindent
+\begin{tcolorbox}[enhanced,breakable,colback=doradoclaro,colframe=doradoclaro,boxrule=0pt,arc=0pt,
+  leftrule=3pt,colframe=dorado,left=12pt,right=12pt,top=8pt,bottom=8pt]
+{\color{dorado}\tracked{#1}}\par\vspace{3pt}{\small\color{tinta}#2}
+\end{tcolorbox}\par\addvspace{6pt}}
+
+% aviso: guinda pleno
+\newcommand{\aviso}[2]{\par\addvspace{6pt}\needspace{5\baselineskip}\noindent
+\begin{tcolorbox}[enhanced,breakable,colback=guinda,colframe=guinda,boxrule=0pt,arc=0pt,
+  left=12pt,right=12pt,top=8pt,bottom=8pt]
+{\color{guindaclaro}\tracked{#1}}\par\vspace{3pt}{\small\color{white}#2}
+\end{tcolorbox}\par\addvspace{6pt}}
+
+% cifra destacada
+\newcommand{\cifra}[3]{\par\addvspace{6pt}\noindent
+\begin{tcolorbox}[enhanced,colback=guindaclaro,colframe=guindaclaro,boxrule=0pt,arc=0pt,
+  left=16pt,right=16pt,top=12pt,bottom=12pt]
+{\color{guindaosc}\tracked{#1}}\par\vspace{4pt}
+{\headfont\fontsize{30}{34}\selectfont\color{guinda}#2}\par\vspace{4pt}{\color{gris700}#3}
+\end{tcolorbox}\par\addvspace{6pt}}
+
+% ---------------------------------------------------------------------
+%  PORTADA — guinda a sangre con filete dorado
+% ---------------------------------------------------------------------
+\newcommand{\portada}[2]{% {título} {subtítulo}
+\thispagestyle{portada}\global\membretefalse
+\AddToShipoutPictureBG*{\begin{tikzpicture}[remember picture,overlay]
+  \fill[guinda] (current page.south west) rectangle (current page.north east);
+  \fill[guindaosc] (current page.south west) rectangle ([yshift=60mm]current page.south east);
+  \fill[dorado] ([yshift=60mm]current page.south west) rectangle ([yshift=61.5mm]current page.south east);
+\end{tikzpicture}}
+\null\vspace{-1.2cm}
+\logo{26pt}\par\vspace{5.5cm}
+{\color{doradoclaro}\tracked{\dependencia}}\par\vspace{10pt}
+{\headfont\fontsize{34}{40}\selectfont\color{white}#1}\par\vspace{14pt}
+{\large\color{guindaclaro}#2}\par\vfill
+{\color{white}\small\institucion\\\proyecto\\Versión \versiondoc\ · \fechadoc}\par\vspace{18pt}
+{\color{doradoclaro}\scriptsize\bfseries\leyenda}
+\newpage\global\membretetrue}
+
+% separador de parte
+\newcommand{\separador}[3]{\newpage\thispagestyle{portada}\global\membretefalse
+\AddToShipoutPictureBG*{\begin{tikzpicture}[remember picture,overlay]
+  \fill[guindaosc] (current page.south west) rectangle (current page.north east);
+\end{tikzpicture}}
+\null\vspace*{7cm}{\color{dorado}\tracked{#1}}\par\vspace{10pt}
+{\headfont\fontsize{34}{38}\selectfont\color{white}#2}\par\vspace{12pt}{\color{guindaclaro}\large #3}\newpage\global\membretetrue}
+
+% ---------------------------------------------------------------------
+%  ÍNDICE
+% ---------------------------------------------------------------------
+\setcounter{tocdepth}{2}
+\renewcommand{\cfttoctitlefont}{\headfont\LARGE\color{guinda}}
+\renewcommand{\cftsecfont}{\bfseries\color{tinta}}
+\renewcommand{\cftsecpagefont}{\bfseries\color{guinda}}
+\renewcommand{\cftsecleader}{\hfill}
+\renewcommand{\cftsubsecleader}{\hfill}
+\renewcommand{\contentsname}{Contenido}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{3em}
+\newenvironment{anchapag}{\begin{landscape}\footnotesize\renewcommand{\arraystretch}{1.15}}{\end{landscape}}

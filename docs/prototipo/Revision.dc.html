@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Revisión de solicitud · Catastro</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/catastro/tokens.css">
+<link rel="stylesheet" href="ds/catastro/components/bundle.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&amp;family=Source+Code+Pro:wght@500&amp;display=swap">
+<style>
+@font-face { font-family: "Patria"; src: url("ds/catastro/fonts/Patria-Regular.otf") format("opentype"); font-weight: 400; }
+body { margin: 0; }
+a { color: var(--primary); } a:hover { color: var(--primary-hover); }
+</style>
+</helmet>
+<div class="cat-root" data-theme="{{tema}}" style="min-height: 1560px; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font-family: var(--font-sans);">
+<header class="cat-appbar" style="height: 64px; padding: 0 24px; flex-wrap: wrap;">
+<div style="width: 112px; height: 40px; border: 1.5px dashed var(--table-header-foreground); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; font-size: 10px; line-height: 12px; text-align: center; color: var(--table-header-foreground); opacity: 0.9;">Logotipo del Ayuntamiento</div>
+<div class="cat-appbar__brand" style="font-family: Patria, var(--font-sans); font-size: 18px;">Catastro Municipal<small style="font-family: var(--font-sans);">Coatzacoalcos, Veracruz</small></div>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 12px;">
+<div style="text-align: right; line-height: 1.2;"><div style="font-weight: 600; font-size: 14px;">Jorge Hernández</div><div style="font-size: 12px; opacity: 0.9;">Ventanilla</div></div>
+<div style="width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.18); display: flex; align-items: center; justify-content: center;"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg></div>
+<a href="Main.dc.html" aria-label="Cerrar sesión" style="color: inherit; display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: var(--radius-sm);"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg></a>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap;">
+<aside style="flex: 0 0 264px; border-right: 1px solid var(--border); background: var(--card); padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; position: relative;">
+<div style="padding: 0 16px 16px; border-bottom: 1px solid var(--border); margin-bottom: 12px;"><div style="font-family: Patria, var(--font-sans); font-size: 20px; line-height: 26px;">Catastro</div><div style="font-size: 14px; color: var(--muted-foreground);">Ventanilla de trámites</div></div>
+<nav aria-label="Secciones" style="display: flex; flex-direction: column; gap: 4px;"><a href="Bandeja.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-sm); text-decoration: none; font-weight: 600; color: var(--foreground);"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>Mis trámites</a><a href="Revision.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-sm); text-decoration: none; font-weight: 600; background: var(--muted); color: var(--primary);" aria-current="page"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"></path></svg>Documentos</a><a href="Editor.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-sm); text-decoration: none; font-weight: 600; color: var(--foreground);"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3z"></path><path d="M9 3v15M15 6v15"></path></svg>Mapa</a><a href="Estadisticas.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-sm); text-decoration: none; font-weight: 600; color: var(--foreground);"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M7 16v-5M12 16V8M17 16v-9"></path></svg>Estadísticas</a></nav>
+<button type="button" aria-label="Contraer menú" style="position: absolute; right: -16px; top: 32px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); display: grid; place-items: center; cursor: pointer;"><svg class="cat-icon" style="width: 16px; height: 16px;" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+</aside>
+<div style="flex: 999 1 640px; min-width: 0;"><main style="width: 100%; max-width: 1280px; margin: 0 auto; padding: 40px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 32px;">
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<a href="Bandeja.dc.html" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px;"><svg class="cat-icon" style="width: 16px; height: 16px;" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>Salir a la bandeja</a>
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;"><h1 style="margin: 0; font-family: Patria, var(--font-sans); font-weight: 400; font-size: 40px; line-height: 48px;">Revisión de solicitud de cédula catastral</h1><span class="cat-chip cat-chip--advertencia">Por revisar</span></div>
+<p style="margin: 0; color: var(--muted-foreground);">Folio <span class="cat-mono" style="color: var(--foreground); font-weight: 600;">CAT-2026-000123</span> · recibido el 26 nov 2026 · vence el 3 dic 2026</p>
+</div>
+<ol class="cat-steps" aria-label="Etapas de la revisión"><li class="is-done">Datos del solicitante</li><li aria-current="step">Documentos</li><li>Dictamen</li><li>Firma del Director</li></ol>
+<section class="cat-card" style="padding: 32px; display: flex; flex-direction: column; gap: 24px;">
+<h2 style="margin: 0; font-size: 24px; line-height: 32px;">Datos del predio y del solicitante</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px;">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Clave catastral</span><span class="cat-mono" style="font-weight: 600; overflow-wrap: anywhere;">0104000101001001000007</span></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Tipo y uso</span><span style="font-weight: 600; overflow-wrap: anywhere;">Urbano · Habitacional</span></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Colonia</span><span style="font-weight: 600; overflow-wrap: anywhere;">Centro</span></div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Titular</span><span style="font-weight: 600; overflow-wrap: anywhere;">Ana Pérez García</span></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">CURP</span><span class="cat-mono" style="font-weight: 600; overflow-wrap: anywhere;">PEGA900101MVZRRN09</span></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Porcentaje de propiedad</span><span style="font-weight: 600; overflow-wrap: anywhere;">100 %</span></div>
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Superficie de terreno</span><span style="font-weight: 600; overflow-wrap: anywhere;">200.00 m²</span></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Superficie construida</span><span style="font-weight: 600; overflow-wrap: anywhere;">75.00 m²</span></div><div style="display: flex; flex-direction: column; gap: 4px; min-width: 0;"><span style="font-size: 14px; color: var(--muted-foreground);">Valor catastral 2026</span><span style="font-weight: 600; overflow-wrap: anywhere;">$412,500.00</span></div>
+</div>
+</section>
+<section class="cat-card" style="padding: 32px; display: flex; flex-direction: column; gap: 8px;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;"><h2 style="margin: 0; font-size: 24px; line-height: 32px;">Documentos adjuntos</h2><span style="font-size: 14px; color: var(--muted-foreground);">3 archivos · SHA-256 verificado</span></div>
+<div style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 168px auto; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--border);">
+<span style="width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--muted); color: var(--primary); display: grid; place-items: center;"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"></path></svg></span>
+<div style="min-width: 0;"><div style="font-weight: 600;">Identificación oficial</div><div style="font-size: 13px; color: var(--muted-foreground);">INE · PDF · 412 KB · subido 26 nov 2026</div></div>
+<span class="cat-chip cat-chip--exito">Válido</span>
+<a class="cat-btn cat-btn--fantasma cat-btn--chico" href="#"><svg class="cat-icon" style="width: 18px; height: 18px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Ver archivo</a>
+</div>
+<div style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 168px auto; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--border);">
+<span style="width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--muted); color: var(--primary); display: grid; place-items: center;"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"></path></svg></span>
+<div style="min-width: 0;"><div style="font-weight: 600;">Escritura o título de propiedad</div><div style="font-size: 13px; color: var(--muted-foreground);">Escritura 4,512 · Notaría 12 · PDF · 2.1 MB</div></div>
+<span class="cat-chip cat-chip--exito">Válido</span>
+<a class="cat-btn cat-btn--fantasma cat-btn--chico" href="#"><svg class="cat-icon" style="width: 18px; height: 18px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Ver archivo</a>
+</div>
+<div style="display: grid; grid-template-columns: 40px minmax(0, 1fr) 168px auto; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--border);">
+<span style="width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--muted); color: var(--primary); display: grid; place-items: center;"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"></path></svg></span>
+<div style="min-width: 0;"><div style="font-weight: 600;">Croquis de localización</div><div style="font-size: 13px; color: var(--muted-foreground);">JPG · 1.4 MB · subido 26 nov 2026</div></div>
+<span class="cat-chip cat-chip--error">Ilegible</span>
+<a class="cat-btn cat-btn--fantasma cat-btn--chico" href="#"><svg class="cat-icon" style="width: 18px; height: 18px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Ver archivo</a>
+</div>
+</section>
+<section class="cat-card" style="padding: 32px; display: flex; flex-direction: column; gap: 20px;">
+<fieldset class="cat-fieldset" style="flex-direction: row; gap: 32px; flex-wrap: wrap;"><legend style="font-weight: 700; font-size: 18px;">¿La información es correcta?</legend>
+<label class="cat-radio"><input type="radio" name="ok"> Sí, continuar al dictamen</label>
+<label class="cat-radio"><input type="radio" name="ok" defaultChecked="{{ true }}"> No, regresar con observaciones</label></fieldset>
+<div class="cat-field"><label class="cat-label" for="obs">Observaciones para el ciudadano <span class="cat-label__req">*</span></label><textarea class="cat-textarea" id="obs" rows="3" aria-describedby="obs-m" defaultValue="El croquis no permite ubicar el predio. Sube una imagen nítida con calles y referencias."></textarea><span class="cat-help" id="obs-m">El ciudadano verá este texto en su trámite. 104 de 500 caracteres.</span></div>
+<label class="cat-check"><input type="checkbox" defaultChecked="{{ true }}"> Avisar al ciudadano por correo y SMS</label>
+<div><button type="button" class="cat-btn cat-btn--secundario">Aceptar</button></div>
+</section>
+<div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;"><a class="cat-btn cat-btn--fantasma" href="Bandeja.dc.html"><svg class="cat-icon" style="width: 18px; height: 18px;" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>Volver</a><a class="cat-btn cat-btn--primario" href="Bandeja.dc.html">Siguiente</a></div>
+</main></div></div><footer style="margin-top: auto; background: var(--table-header); color: var(--table-header-foreground);">
+<div style="max-width: 1280px; margin: 0 auto; padding: 40px 24px; display: flex; flex-wrap: wrap; gap: 32px; justify-content: space-between; align-items: flex-start;">
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 420px;"><div style="font-family: Patria, var(--font-sans); font-size: 22px;">Catastro Municipal de Coatzacoalcos</div><p style="margin: 0; font-size: 14px; line-height: 20px; opacity: 0.92;">Prototipo académico con datos ficticios. Las reglas siguen la Ley de Catastro del Estado de Veracruz.</p></div>
+<ul class="cat-list cat-list--horizontal" style="color: var(--table-header-foreground); font-size: 14px;"><li>Aviso de privacidad</li><li>Términos de uso</li><li>Accesibilidad</li><li>Contacto</li></ul>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Tema"}, "$preview": {"width": 1440, "height": 1560}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'light' };
+}
+}
+</script>
+</body>
+</html>

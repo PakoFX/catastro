@@ -1,0 +1,215 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Bandeja.dc.html": {
+   "expand": "fill",
+   "h": 1000,
+   "title": "Ventanilla · bandeja",
+   "w": 1440,
+   "x": 0,
+   "y": 2420
+  },
+  "Cedula.dc.html": {
+   "expand": "fill",
+   "h": 1260,
+   "is_interactive": true,
+   "title": "Cédula emitida",
+   "w": 1440,
+   "x": 7600,
+   "y": 0
+  },
+  "Editor.dc.html": {
+   "expand": "fill",
+   "h": 1000,
+   "title": "Editor cartográfico · oscuro verde",
+   "w": 1440,
+   "x": 1520,
+   "y": 2420
+  },
+  "Estadisticas.dc.html": {
+   "expand": "fill",
+   "h": 1240,
+   "title": "Estadísticas · Director",
+   "w": 1440,
+   "x": 3040,
+   "y": 2420
+  },
+  "Ingreso.dc.html": {
+   "expand": "fill",
+   "h": 1240,
+   "is_interactive": true,
+   "title": "Ingreso y registro",
+   "w": 1440,
+   "x": 1520,
+   "y": 0
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 2000,
+   "is_interactive": true,
+   "title": "Inicio público",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "Mapa.dc.html": {
+   "expand": "fill",
+   "h": 1140,
+   "is_interactive": true,
+   "title": "Mapa · mis predios",
+   "w": 1440,
+   "x": 3040,
+   "y": 0
+  },
+  "Pago.dc.html": {
+   "expand": "fill",
+   "h": 1160,
+   "is_interactive": true,
+   "title": "Pago · Openpay",
+   "w": 1440,
+   "x": 6080,
+   "y": 0
+  },
+  "Solicitud.dc.html": {
+   "expand": "fill",
+   "h": 1180,
+   "is_interactive": true,
+   "title": "Solicitud · documentos",
+   "w": 1440,
+   "x": 4560,
+   "y": 0
+  },
+  "Verificador.dc.html": {
+   "h": 844,
+   "title": "Verificador QR · móvil",
+   "w": 390,
+   "x": 9120,
+   "y": 0
+  },
+  "DocCedula.dc.html": {
+   "x": 0,
+   "y": 4080,
+   "w": 816,
+   "h": 1056,
+   "title": "Cédula catastral · DGCV-015"
+  },
+  "DocNoAdeudo.dc.html": {
+   "x": 896,
+   "y": 4080,
+   "w": 816,
+   "h": 1056,
+   "title": "Constancia de no adeudo"
+  },
+  "DocRecibo.dc.html": {
+   "x": 1792,
+   "y": 4080,
+   "w": 816,
+   "h": 1056,
+   "title": "Recibo oficial de pago"
+  },
+  "DocOrdenPago.dc.html": {
+   "x": 2688,
+   "y": 4080,
+   "w": 816,
+   "h": 1056,
+   "title": "Orden de pago"
+  },
+  "Login.dc.html": {
+   "x": 0,
+   "y": 5556,
+   "w": 1440,
+   "h": 1000,
+   "title": "Login · medios de autenticación",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Revision.dc.html": {
+   "x": 1520,
+   "y": 5556,
+   "w": 1440,
+   "h": 1560,
+   "title": "Ventanilla · revisión (back office SND)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Recibos.dc.html": {
+   "x": 3040,
+   "y": 5556,
+   "w": 1440,
+   "h": 1140,
+   "title": "Recibos · luz, agua y predial",
+   "expand": "fill",
+   "is_interactive": true
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-11-13T03:51:37Z",
+  "v": 1
+ },
+ "designSystems": [
+  {
+   "artifact": "https://claude.ai/artifact/7Ywoj4biPk9aWZjA7zEXuw",
+   "copiedAt": "2026-11-13T03:51:37Z",
+   "namespace": "catastro",
+   "title": "Catastro Coatzacoalcos",
+   "version": "1794541542-4acf"
+  }
+ ],
+ "launch": {
+  "view": "canvas"
+ },
+ "notes": {
+  "ciudadano": {
+   "kind": "title1",
+   "maxW": 8000,
+   "text": "Ciudadano · flujo de cédula catastral (tema claro guinda)",
+   "w": 240,
+   "x": 0,
+   "y": -300
+  },
+  "personal": {
+   "kind": "title1",
+   "maxW": 4480,
+   "text": "Personal · ventanilla, editor y Director",
+   "w": 240,
+   "x": 0,
+   "y": 2120
+  },
+  "documentos": {
+   "kind": "title1",
+   "maxW": 3504,
+   "text": "Documentos imprimibles · carta",
+   "x": 0,
+   "y": 3780
+  },
+  "acceso": {
+   "x": 0,
+   "y": 5256,
+   "text": "Acceso, back office y recibos por vivienda (plantillas SND)",
+   "kind": "title1",
+   "maxW": 4480
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Ingreso.dc.html",
+  "Mapa.dc.html",
+  "Solicitud.dc.html",
+  "Pago.dc.html",
+  "Cedula.dc.html",
+  "Verificador.dc.html",
+  "Bandeja.dc.html",
+  "Editor.dc.html",
+  "Estadisticas.dc.html",
+  "DocCedula.dc.html",
+  "DocNoAdeudo.dc.html",
+  "DocRecibo.dc.html",
+  "DocOrdenPago.dc.html",
+  "Login.dc.html",
+  "Revision.dc.html",
+  "Recibos.dc.html"
+ ],
+ "pages": [],
+ "title": "Catastro Coatzacoalcos · Prototipo alta fidelidad"
+}

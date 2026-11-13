@@ -1,0 +1,255 @@
+/* =====================================================================
+   Catastro Coatzacoalcos · componentes (CSS) sobre tokens SND
+   Prefijo .cat-  ·  Cada regla usa SOLO tokens semánticos (var(--primary)…),
+   así el mismo marcado sirve en claro (guinda) y oscuro (verde).
+   Medidas tomadas de snd.gob.mx/componentes; lo que no viene de SND
+   está marcado "propio".
+   ===================================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Source+Code+Pro:wght@500&display=swap');
+
+/* ---------- Base ---------- */
+.cat-root, .cat-root * { box-sizing: border-box; }
+.cat-root {
+  font-family: var(--font-sans); font-size: 16px; line-height: 22px;
+  color: var(--foreground); background: var(--background);
+  -webkit-font-smoothing: antialiased;
+}
+.cat-root :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cat-icon { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.cat-icon--sm { width: 16px; height: 16px; }
+.cat-mono { font-family: var(--font-mono); font-size: 14px; letter-spacing: .02em; }
+.cat-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.cat-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.cat-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Botón (SND: alto 48, padding 8/24, radio 8, 600 16px) ---------- */
+.cat-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 48px; padding: 8px 24px; border-radius: var(--radius-md);
+  border: 1px solid transparent; font: 600 16px/18.4px var(--font-sans);
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+.cat-btn--primario { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.cat-btn--primario:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.cat-btn--primario:active { background: var(--primary-active); border-color: var(--primary-active); color: var(--primary-active-foreground); }
+.cat-btn--secundario { background: var(--card); color: var(--primary); border-color: var(--primary); }
+.cat-btn--secundario:hover { background: var(--secondary); color: var(--secondary-foreground); }
+.cat-btn--secundario:focus-visible { outline: 3px solid var(--primary); }
+.cat-btn--fantasma { background: transparent; color: var(--primary); }
+.cat-btn--fantasma:hover { background: var(--accent); color: var(--accent-foreground); }
+.cat-btn--destructivo { background: var(--destructive); color: var(--destructive-foreground); border-color: var(--destructive); }
+.cat-btn--chico { height: 36px; padding: 6px 16px; font-size: 14px; }                 /* propio: acciones en tablas */
+.cat-btn--icono { width: 48px; padding: 0; }
+.cat-btn:disabled, .cat-btn[aria-disabled="true"] {
+  background: var(--neutro-400); border-color: var(--neutro-400); color: var(--neutro-600); cursor: not-allowed;
+}
+.cat-btn--secundario:disabled, .cat-btn--fantasma:disabled { background: transparent; color: var(--muted-foreground); border-color: var(--border); opacity: .7; }
+
+/* ---------- Campo de formulario (SND .form__*) ---------- */
+.cat-field {                                                        /* 3 renglones fijos: etiqueta, control, mensaje */
+  display: grid; grid-template-rows: auto auto minmax(19px, auto); row-gap: 6px; align-content: start; min-width: 0;
+}
+.cat-label { font-weight: 600; color: var(--foreground); display: flex; gap: 4px; align-items: baseline; }
+.cat-label__req { color: var(--error-fg); }
+.cat-label__opt { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
+.cat-input, .cat-select, .cat-textarea {
+  width: 100%; padding: 6px 12px; line-height: 1.5; font: inherit; color: var(--foreground);
+  background: var(--card); border: 1px solid var(--input); border-radius: var(--radius-sm); outline: none;
+}
+.cat-input::placeholder, .cat-textarea::placeholder { color: var(--muted-foreground); opacity: .85; }
+.cat-input:focus, .cat-select:focus, .cat-textarea:focus { outline: 3px solid var(--ring); outline-offset: 0; }
+.cat-textarea { min-height: 96px; resize: vertical; }
+.cat-select { appearance: none; padding-right: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%), linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%); background-position: calc(100% - 20px) 55%, calc(100% - 15px) 55%; background-size: 5px 5px; background-repeat: no-repeat; }
+.cat-help { font-size: 14px; line-height: 19px; color: var(--muted-foreground); min-height: 19px; }
+.cat-field--error .cat-input, .cat-field--error .cat-select, .cat-field--error .cat-textarea { border-color: var(--error-fg); box-shadow: inset 0 0 0 1px var(--error-fg); } /* el borde visual crece por dentro: nada se mueve */
+.cat-error { display: flex; gap: 6px; align-items: center; font-size: 14px; line-height: 19px; min-height: 19px; color: var(--destructive); font-weight: 600; }
+.cat-error .cat-icon { width: 16px; height: 16px; }
+.cat-field--disabled .cat-label { color: var(--muted-foreground); }
+.cat-input:disabled, .cat-select:disabled, .cat-textarea:disabled { background: var(--muted); color: var(--muted-foreground); cursor: not-allowed; }
+.cat-inset { position: relative; display: flex; align-items: center; }
+.cat-inset > .cat-icon { position: absolute; left: 12px; color: var(--muted-foreground); pointer-events: none; }
+.cat-inset > .cat-input { padding-left: 40px; }
+.cat-inset > .cat-inset__btn { position: absolute; right: 4px; height: 30px; width: 36px; border: 0; background: transparent; color: var(--muted-foreground); border-radius: var(--radius-sm); cursor: pointer; display: grid; place-items: center; }
+
+/* ---------- Barra de búsqueda (SND: variante landing en píldora) ---------- */
+.cat-search { display: flex; align-items: center; gap: 8px; height: 56px; padding: 4px 4px 4px 20px; background: var(--card); border: 1px solid var(--input); border-radius: 5rem; box-shadow: var(--drop-lv1); }
+.cat-search:focus-within { outline: 3px solid var(--ring); }
+.cat-search > .cat-icon { color: var(--muted-foreground); }
+.cat-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; color: var(--foreground); }
+.cat-search .cat-btn { height: 46px; border-radius: 5rem; }
+
+/* ---------- Checkbox (SND: 18px, borde 2px, marcado = borde principal) ---------- */
+.cat-check, .cat-radio, .cat-switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+.cat-check input, .cat-radio input, .cat-switch input { appearance: none; margin: 0; flex: none; cursor: pointer; }
+.cat-check input { width: 18px; height: 18px; border: 2px solid var(--input); border-radius: 2px; background: var(--card); display: grid; place-content: center; }
+.cat-check input::after { content: ""; width: 10px; height: 6px; border: solid var(--primary); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg) translate(1px, -1px) scale(0); transition: transform .1s; }
+.cat-check input:checked { border-color: var(--primary); }
+.cat-check input:checked::after { transform: rotate(-45deg) translate(1px, -1px) scale(1); }
+.cat-check input:indeterminate { border-color: var(--primary); }
+.cat-check input:indeterminate::after { width: 10px; height: 0; border-width: 0 0 2.5px 0; transform: none; }
+.cat-check input:disabled, .cat-radio input:disabled, .cat-switch input:disabled { opacity: .4; cursor: not-allowed; }
+.cat-check:has(input:disabled), .cat-radio:has(input:disabled) { color: var(--muted-foreground); cursor: not-allowed; }
+
+/* ---------- Radio (SND: 16px, borde 2px gris; marcado = principal) ---------- */
+.cat-radio input { width: 18px; height: 18px; border: 2px solid var(--input); border-radius: 50%; background: var(--card); display: grid; place-content: center; }
+.cat-radio input::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); transform: scale(0); transition: transform .1s; }
+.cat-radio input:checked { border-color: var(--primary); }
+.cat-radio input:checked::after { transform: scale(1); }
+.cat-fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.cat-fieldset legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+
+/* ---------- Switch (SND: pista 28×16, botón ~10px) ---------- */
+.cat-switch input { width: 32px; height: 18px; border-radius: 1rem; background: var(--neutro-500); position: relative; transition: background-color .15s; }
+.cat-switch input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.cat-switch input:checked { background: var(--primary); }
+.cat-switch input:checked::before { transform: translateX(14px); background: var(--primary-foreground); }
+
+/* ---------- Chip de estado (SND: píldora, borde y texto -500, fondo -100) ---------- */
+.cat-chip {                                                         /* ancho FIJO: todos los chips miden igual */
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 168px; height: 26px; padding: 0 12px; border-radius: 999px; border: 1px solid currentColor;
+  font-size: 14px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none;
+}
+.cat-chip--chico { width: 112px; font-size: 12px; height: 22px; }   /* propio: tarjetas y paneles angostos; también ancho fijo */
+.cat-chip--exito { background: var(--success-bg); color: var(--success-fg); }
+.cat-chip--error { background: var(--error-bg); color: var(--error-fg); }
+.cat-chip--advertencia { background: var(--warning-bg); color: var(--warning-fg); }
+.cat-chip--info { background: var(--info-bg); color: var(--info-fg); }
+.cat-chip--neutro { background: var(--muted); color: var(--muted-foreground); }
+
+/* ---------- Mensaje informativo (SND: no se cierra, ≤350 caracteres) ---------- */
+.cat-alert { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-radius: var(--radius-sm); font-size: 14px; line-height: 20px; }
+.cat-alert .cat-icon { margin-top: 0; }
+.cat-alert a { color: inherit; font-weight: 600; text-decoration: underline; }
+.cat-alert__title { font-weight: 600; display: block; }
+.cat-alert--exito { background: var(--success-bg); color: var(--success-fg); }
+.cat-alert--error { background: var(--error-bg); color: var(--error-fg); }
+.cat-alert--advertencia { background: var(--warning-bg); color: var(--warning-fg); }
+.cat-alert--info { background: var(--info-bg); color: var(--info-fg); }
+
+/* ---------- Notificación flotante / toast (se cierra; propio: sombra lv2) ---------- */
+.cat-toast { display: flex; gap: 12px; align-items: flex-start; width: min(420px, 100%); padding: 14px 12px 14px 16px; border-radius: var(--radius-md); box-shadow: var(--drop-lv2); border: 1px solid currentColor; font-size: 14px; line-height: 20px; }
+.cat-toast__body { flex: 1; }
+.cat-toast__close { border: 0; background: transparent; color: inherit; cursor: pointer; width: 28px; height: 28px; border-radius: var(--radius-sm); display: grid; place-items: center; margin: -4px 0; }
+.cat-toast__close:hover { background: rgba(0,0,0,.08); }
+.cat-toast--exito { background: var(--success-bg); color: var(--success-fg); }
+.cat-toast--error { background: var(--error-bg); color: var(--error-fg); }
+.cat-toast--advertencia { background: var(--warning-bg); color: var(--warning-fg); }
+.cat-toast--info { background: var(--info-bg); color: var(--info-fg); }
+.cat-toaster { position: fixed; right: 24px; bottom: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+
+/* ---------- Tooltip / mensaje emergente (SND --tt-*) ---------- */
+.cat-tip { position: relative; display: inline-flex; }
+.cat-tip__box { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 18rem; padding: 8px 12px; background: var(--info-bg); color: var(--info-fg); border: 1px solid var(--info-fg); border-radius: var(--radius-sm); box-shadow: 0 .1rem .2rem rgba(0,0,0,.3); font-size: 14px; line-height: 19px; z-index: 20; }
+.cat-tip__box::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 7px solid transparent; border-top-color: var(--info-fg); }
+.cat-tip__box--chico { max-width: 10rem; } .cat-tip__box--grande { max-width: 25rem; }
+.cat-tip:not(:hover):not(:focus-within) .cat-tip__box:not(.is-open) { display: none; }
+
+/* ---------- Indicador de carga (SND .spin) ---------- */
+.cat-spin { display: inline-flex; flex-direction: column; align-items: center; gap: .5rem; }
+.cat-spin--lg { gap: 1rem; }
+.cat-spin__ring { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--muted); border-top-color: var(--primary); animation: cat-spin 0.9s linear infinite; }
+.cat-spin--lg .cat-spin__ring { width: 56px; height: 56px; border-width: 5px; }
+.cat-spin__title { font-size: 16px; font-weight: 600; color: var(--foreground); }
+.cat-spin--lg .cat-spin__title { font-size: 20px; font-weight: 800; }
+.cat-spin__sub { font-size: 14px; color: var(--muted-foreground); }
+@keyframes cat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cat-spin__ring { animation-duration: 3s; } }
+
+/* ---------- Barra de progreso (SND: pasos ≤4 separados; si no, porcentual) ---------- */
+.cat-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.cat-steps li { display: flex; flex-direction: column; gap: 8px; align-items: center; font-size: 14px; color: var(--muted-foreground); }
+.cat-steps li::before { content: ""; width: 100%; height: 4px; border-radius: 2px; background: var(--muted); }
+.cat-steps li[aria-current="step"], .cat-steps li.is-done { color: var(--foreground); font-weight: 600; }
+.cat-steps li[aria-current="step"]::before, .cat-steps li.is-done::before { background: var(--progress); }
+.cat-progress { display: flex; flex-direction: column; gap: 8px; }
+.cat-progress__track { height: 4px; border-radius: 2px; background: var(--muted); overflow: hidden; }
+.cat-progress__fill { height: 100%; background: var(--progress); }
+.cat-progress__meta { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted-foreground); }
+.cat-progress__meta strong { color: var(--foreground); font-weight: 600; }
+
+/* ---------- Listas (SND .listaBasica) ---------- */
+.cat-list { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 8px; color: var(--muted-foreground); }
+.cat-list li::marker { color: var(--ring); }
+.cat-list--secundaria li::marker { color: var(--progress); }
+.cat-list--terciaria li::marker { color: var(--muted-foreground); }
+.cat-list--horizontal { flex-direction: row; flex-wrap: wrap; list-style: none; padding: 0; gap: 0; }
+.cat-list--horizontal li + li::before { content: "·"; margin: 0 10px; color: var(--muted-foreground); }
+
+/* ---------- Pestañas (SND titularTabs: 20px, activo 700 + línea 3px) ---------- */
+.cat-tabs { display: flex; border-bottom: 1px solid var(--border); }
+.cat-tab { flex: 1; text-align: center; padding: 8px 0; font: 500 20px/23px var(--font-sans); color: var(--muted-foreground); background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.cat-tab[aria-selected="true"] { color: var(--primary); font-weight: 700; border-bottom-color: var(--primary); }
+.cat-tab:hover { color: var(--foreground); }
+.cat-tabs--chico .cat-tab { font-size: 16px; line-height: 20px; flex: none; padding: 8px 16px; }
+
+/* ---------- Tabla (SND: encabezado en color principal, chips de estatus, acción "Más") ---------- */
+.cat-table-wrap { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: auto; background: var(--card); }
+.cat-table { width: 100%; border-collapse: collapse; font-size: 16px; color: var(--card-foreground); }
+.cat-table thead th { background: var(--table-header); color: var(--table-header-foreground); font-size: 14px; font-weight: 700; text-align: left; padding: 12px 16px; white-space: nowrap; }
+.cat-table th .cat-sort { display: inline-flex; align-items: center; gap: 6px; color: inherit; background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
+.cat-table td.cat-mono { white-space: nowrap; font-size: 14px; }
+.cat-table td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.cat-table tbody tr:last-child td { border-bottom: 0; }
+.cat-table tbody tr:hover { background: var(--accent); }
+.cat-table tbody tr[aria-selected="true"] { background: var(--secondary); }
+.cat-table .cat-table__check { width: 48px; }
+.cat-table thead .cat-check input { border-color: var(--table-header-foreground); background: transparent; }
+.cat-table thead .cat-check input::after { border-color: var(--table-header-foreground); }
+.cat-table .cat-table__num { text-align: right; font-variant-numeric: tabular-nums; }
+.cat-more { display: inline-flex; flex-direction: column; align-items: center; gap: 0; border: 0; background: none; color: var(--primary); font: 700 12px/14px var(--font-sans); cursor: pointer; padding: 2px 8px; border-radius: var(--radius-sm); }
+.cat-more:hover { background: var(--accent); }
+.cat-table-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted-foreground); gap: 16px; flex-wrap: wrap; }
+
+/* ---------- Paginación (propio, con tokens SND) ---------- */
+.cat-pager { display: flex; gap: 4px; align-items: center; list-style: none; margin: 0; padding: 0; }
+.cat-pager a, .cat-pager button { min-width: 36px; height: 36px; padding: 0 8px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid transparent; background: none; color: var(--foreground); font: 600 14px var(--font-sans); text-decoration: none; cursor: pointer; }
+.cat-pager a:hover, .cat-pager button:hover { background: var(--accent); }
+.cat-pager [aria-current="page"] { background: var(--primary); color: var(--primary-foreground); }
+.cat-pager [aria-disabled="true"] { color: var(--muted-foreground); opacity: .6; pointer-events: none; }
+
+/* ---------- Selector de fecha (calendario) ---------- */
+.cat-cal { width: 320px; padding: 16px; background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--drop-lv2); }
+.cat-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-weight: 700; }
+.cat-cal__nav { width: 32px; height: 32px; display: grid; place-items: center; border: 0; background: none; color: var(--primary); border-radius: var(--radius-sm); cursor: pointer; }
+.cat-cal__nav:hover { background: var(--accent); }
+.cat-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cat-cal__dow { font-size: 12px; font-weight: 700; color: var(--muted-foreground); padding: 6px 0; }
+.cat-cal__day { height: 38px; border: 0; background: none; color: inherit; border-radius: 50%; font: 400 14px var(--font-sans); cursor: pointer; }
+.cat-cal__day:hover { background: var(--accent); }
+.cat-cal__day.is-out { color: var(--muted-foreground); opacity: .55; }
+.cat-cal__day.is-today { box-shadow: inset 0 0 0 1px var(--primary); font-weight: 700; }
+.cat-cal__day[aria-selected="true"] { background: var(--primary); color: var(--primary-foreground); font-weight: 700; }
+.cat-cal__day:disabled { color: var(--muted-foreground); opacity: .4; text-decoration: line-through; cursor: not-allowed; }
+
+/* ---------- Barra lateral (SND menuMain: icono arriba, texto abajo) ---------- */
+.cat-side { width: 88px; background: var(--table-header); color: var(--table-header-foreground); padding: 12px 8px; display: flex; flex-direction: column; gap: 6px; border-radius: var(--radius-md); }
+.cat-side a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: var(--radius-md); color: inherit; text-decoration: none; font-size: 12px; line-height: 14px; text-align: center; }
+.cat-side a:hover { background: rgba(255,255,255,.12); }
+.cat-side a[aria-current="page"] { background: rgba(255,255,255,.2); font-weight: 700; }
+.cat-side a:focus-visible { outline-color: var(--table-header-foreground); }
+
+/* ---------- Encabezado de la aplicación (propio; sin identidad oficial de gob.mx) ---------- */
+.cat-appbar { display: flex; align-items: center; gap: 24px; height: 64px; padding: 0 24px; background: var(--table-header); color: var(--table-header-foreground); }
+.cat-appbar__brand { font-weight: 700; font-size: 18px; display: flex; flex-direction: column; line-height: 1.1; }
+.cat-appbar__brand small { font-weight: 400; font-size: 12px; opacity: .9; }
+.cat-appbar nav { display: flex; gap: 4px; margin-left: auto; }
+.cat-appbar nav a { color: inherit; text-decoration: none; font-weight: 600; font-size: 14px; padding: 8px 12px; border-radius: var(--radius-sm); }
+.cat-appbar nav a:hover, .cat-appbar nav a[aria-current="page"] { background: rgba(255,255,255,.16); }
+
+/* ---------- Diálogo / modal ---------- */
+.cat-overlay { position: fixed; inset: 0; background: var(--overlay); display: grid; place-items: center; padding: 24px; z-index: 40; }
+.cat-overlay--inline { position: relative; inset: auto; min-height: 100%; border-radius: var(--radius-md); }
+.cat-dialog { width: min(520px, 100%); background: var(--card); color: var(--card-foreground); border-radius: var(--radius-md); box-shadow: var(--drop-lv2); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.cat-dialog__title { margin: 0; font-size: 24px; line-height: 33px; font-weight: 700; }
+.cat-dialog__body { color: var(--muted-foreground); margin: 0; }
+.cat-dialog__actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- Tarjeta ---------- */
+.cat-card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 24px; box-shadow: var(--drop-lv1); }
+.cat-card__title { margin: 0 0 4px; font-size: 20px; line-height: 27px; font-weight: 700; }
+.cat-card__meta { color: var(--muted-foreground); font-size: 14px; }
+.cat-dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 16px 0 0; font-size: 14px; }
+.cat-dl dt { color: var(--muted-foreground); }
+.cat-dl dd { margin: 0; font-weight: 600; }

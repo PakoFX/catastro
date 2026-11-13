@@ -1,0 +1,868 @@
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+  Sistema de Catastro Municipal de
+  Coatzacoalcos: descripción del proyecto
+    Nov 10, 2026         ·   ​@Lyn
+
+
+
+
+  Antecedentes
+  El catastro es el registro que identifica, localiza y valora los predios de un municipio con
+  fines fiscales. En Veracruz lo regulan la Ley de Catastro del Estado y su Reglamento
+  (Gaceta Oficial núm. 227, 25 de septiembre de 2006), que atribuyen su aplicación a la
+  Secretaría de Finanzas y Planeación y a los ayuntamientos, por medio de las oficinas
+  municipales de Catastro.
+
+  En el proceso tradicional la persona acude a la oficina, entrega documentos impresos
+  (original y copia), el personal los revisa, captura el formato correspondiente y el pago se
+  hace en Tesorería. El PDF de referencia del ingeniero (CATASTRO_ene16.pdf, trámites de
+  Maltrata, Ver.) describe cada trámite con su departamento, servidor público, horario de
+  atención (lunes a viernes de 9:00 a 15:00 h), costo, requisitos y tiempo estimado de
+  respuesta (1 a 3 días). Sus tres trámites son la cédula catastral (7 salarios mínimos), el
+  certificado de valor catastral (10 salarios mínimos) y la constancia de medidas y
+  colindancias ($200).
+
+  En Coatzacoalcos, el portal del Ayuntamiento lista la constancia catastral en $969.98 con
+  entrega en 15 días hábiles y la constancia de no adeudo en $200.00 con entrega en 7 días
+  hábiles. La Ley de Catastro (Arts. 5 fracc. XXVII, 6 inciso q y 24) fija que las cédulas y
+  certificados se expiden previo pago de derechos, en un plazo máximo de 15 días hábiles, y
+  que tienen vigencia de 90 días desde su expedición.
+
+  El equipo definió el proyecto con el apoyo de un ingeniero civil que trabaja en catastro
+  (reunión del 7 de noviembre de 2026). Acuerdos: datos ficticios pero con reglas reales,
+  cuentas individuales que solo ven su lote, roles separados para consulta general y para
+  edición, mapa base con capa interactiva encima, vista plana y satelital conmutables (sin
+  3D), valor del predio igual a superficie por valor de la calle más construcción, numeración
+  de lotes en espiral horaria y predios de instituciones y ejidos exentos de cobro.
+
+  Escenario de referencia
+
+
+
+
+                                                                                           Page 1 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Dato                                                  Valor
+
+     Municipio                                             Coatzacoalcos, Veracruz (clave 040 en la clave
+                                                           catastral)
+
+     Alcance                                               Un solo municipio, con datos ficticios y reglas
+                                                           reales
+
+     Trámites que se automatizan                           Cédula catastral y constancia de no adeudo
+
+     Vigencias                                             Cédula 90 días naturales; constancia de no adeudo
+                                                           60 días
+
+     Plazo máximo de respuesta                             15 días hábiles (Ley de Catastro, Art. 24)
+
+     Tarifas de referencia                                 $969.98 (constancia catastral) y $200.00 (no
+                                                           adeudo); configurables
+
+     Equipo                                                7 personas
+
+     Stack propuesto                                       React, TypeScript y Tailwind; Java y Spring Boot;
+                                                           PostgreSQL con PostGIS
+
+
+
+
+  Problemática actual
+  El trámite catastral tradicional funciona con papel, revisión manual y ventanilla. Esto
+  genera una serie de problemas que afectan al ciudadano y a la oficina.
+
+  Principales desafíos identificados:
+
+         Trámite presencial y en papel: originales y copias, filas en ventanilla y horario
+         limitado.
+         Validación manual de documentos y cuentas: revisar CURP, RFC, escrituras, planos y
+         cartas poder a mano permite errores y suplantación.
+         Información dispersa: propietario, superficie, valor catastral e historial de pagos viven
+         en lugares distintos; el ciudadano no puede ver su predio en un mapa.
+         Documentos sin control de uso: las cédulas y constancias vencen (90 y 60 días) y
+         nada garantiza que solo amparen lo que se pagó.
+         Altas, bajas y fusiones sin trazabilidad: sin orden previa, sin bitácora y con riesgo de
+         traslapes entre predios y claves duplicadas.
+
+
+
+
+                                                                                                               Page 2 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+         Falta de inteligencia territorial: no hay estadísticas de servicios por calle (luz, agua,
+         drenaje, etc.) que apoyen decisiones.
+
+  En pocas palabras, el problema principal es la dispersión de la información catastral y la
+  validación manual de cada trámite.
+
+
+  La solución: Sistema de Catastro de Coatzacoalcos
+  No es solo un visor de mapas ni un sistema de cobro: es una plataforma integral que une el
+  registro de predios, la cartografía, los trámites con validación automática y los pagos con
+  comprobante. Se organiza en tres pilares.
+
+
+  1. Trámites ciudadanos en línea
+         Cuenta verificada: registro con CURP o RFC, correo y celular; segundo factor en
+         acciones sensibles; recuperación de contraseña segura. Quien no tiene predios puede
+         registrarse.
+         Vinculación de predios: automática por CURP o RFC del propietario, nunca solo por
+         nombre, más un dato que solo el dueño conoce.
+         Solicitud y pago simulado de la cédula catastral y de la constancia de no adeudo, por
+         predio.
+         Recibo oficial y documento con QR, válidos solo para el trámite y el predio pagados.
+         Historial de predial de solo lectura y historial de pagos de los servicios solicitados.
+
+
+  2. Gestión cartográfica y registro de predios
+         Mapa plano y satelital: el ciudadano ve solo sus predios; los roles privilegiados ven
+         todos con su información.
+         Editor cartográfico: asigna predios por coordenadas y solo con una orden de trabajo
+         previa; mapea zonas, manzanas y regiones.
+         Clave catastral de 22 dígitos y registro de altas, cambios de propietario, fusiones,
+         subdivisiones y bajas, cada uno con su ficha y causa.
+
+
+  3. Validación y control
+         Validación automática de documentos con estados Aprobado automático, En
+         revisión manual, Rechazado y Vencido.
+         8 roles con permisos verificados en el servidor y separación de funciones.
+
+
+
+
+                                                                                               Page 3 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+         Bitácora inmutable y estadísticas de servicios por calle para el Director y el rol de
+         consulta general.
+
+  El sistema se construirá como aplicación web: React con TypeScript, Tailwind y MapLibre
+  para la interfaz y el mapa; Java con Spring Boot para la API y los permisos; PostgreSQL con
+  PostGIS para los datos y las geometrías.
+
+
+
+
+                                                                                            Page 4 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+  Roles del sistema
+
+     Rol                                                                   Qué hace
+
+     CIU · Ciudadano                                                       Persona física o moral. Ve solo sus predios
+                                                                           en mapa, sube documentos, solicita y paga
+                                                                           cédula y no adeudo, consulta su historial
+                                                                           predial.
+
+     NOT · Notaría (fedatario público)                                     Tramita por cuenta de otras personas sin ser
+                                                                           dueña, solo de los predios de los
+                                                                           instrumentos públicos en que interviene
+                                                                           (Ley de Catastro, Art. 24). En lugar de carta
+                                                                           poder presenta el instrumento. Ve en el
+                                                                           mapa solo esos predios.
+
+     VEN · Operador de ventanilla                                          Codifica el registro, revisa documentos que
+                                                                           el sistema no aprobó solo, captura y corrige
+                                                                           datos antes de emitir, abre órdenes de
+                                                                           trabajo y atiende altas.
+
+     EDI · Editor cartográfico                                             Traza polígonos y asigna predios por
+                                                                           coordenadas; define zonas, manzanas y
+                                                                           regiones. Solo con orden de trabajo abierta.
+
+     DIR · Jefe de la Oficina Municipal de                                 Autoriza altas, bajas, fusiones y cambios de
+     Catastro (Director)                                                   zona; firma cédulas; resuelve controversias.
+
+     CAJ · Cajero de Tesorería                                             Concilia pagos simulados y cancela recibos
+                                                                           con justificación.
+
+     ANA · Consulta general                                                Ve todos los predios con toda su información
+                                                                           y las estadísticas. Solo lectura.
+
+     ADM · Administrador                                                   Usuarios, roles, catálogos, tarifas y bitácora.
+                                                                           No autoriza trámites catastrales.
+
+
+  Regla de separación de funciones: quien captura no autoriza; el editor no autoriza sus
+  propios trazos; el administrador no autoriza trámites.
+
+
+
+
+                                                                                                                      Page 5 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+  Entidades del modelo de datos (propuesta preliminar)
+  Las entidades y atributos siguientes son una propuesta para iniciar el diseño; se ajustan
+  con el equipo y con el ingeniero. Las relaciones entre entidades están en la sección 5.
+
+
+  1. Entidades del núcleo catastral (predios y cartografía)
+
+     Entidad                              Atributos                               Qué representa
+
+     Predio                               predio_id, clave_catastral (22          Entidad principal: el terreno
+                                          dígitos), zona, municipio, localidad,   registrado, con su clave y su
+                                          region, manzana, lote, nivel,           polígono. Tipo de registro:
+                                          departamento, digito_verificador,       privado, dominio público
+                                          tipo_predio, uso, estado_fisico,        municipal, ejido o institución
+                                          superficie_m2, geometria,
+                                          tipo_registro, estado, fecha_alta
+
+     Construccion                         construccion_id, tipo (tipología),      Bloques de construcción de un
+                                          estado_conservacion (E),                predio, una fila por tipo, como en
+                                          terminacion_obra (T),                   la cédula
+                                          antiguedad_anio (A), area_m2,
+                                          niveles, geometria
+
+     Propietario_Predio                   vinculo_id, tipo_vinculo,               Vínculo entre persona y predio:
+                                          porcentaje, fecha_inicio, fecha_fin,    propietario, copropietario o
+                                          estado                                  poseedor. Conserva el historial
+                                                                                  de propietarios
+
+     Region_Catastral                     region_id, numero (2 dígitos),          Zonas homogéneas de unas 150
+                                          nombre, tipo_zona, geometria,           manzanas; el tipo es urbana,
+                                          vigencia                                suburbana o rural
+
+     Manzana                              manzana_id, numero (3 dígitos),         Manzana dentro de una región
+                                          geometria
+
+     Colonia                              colonia_id, nombre,                     Colonia o fraccionamiento
+                                          tipo_asentamiento, codigo_postal,
+                                          geometria
+
+     Calle                                calle_id, codigo_calle,                 Catálogo de calles con código; el
+                                          tipo_vialidad, nombre, trazo            predio usa una calle que toque
+                                                                                  su frente
+
+
+
+
+                                                                                                                   Page 6 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Entidad                              Atributos                                   Qué representa
+
+     Tramo_Calle                          tramo_id, valor_unitario_suelo,             Valor unitario del suelo por
+                                          vigencia                                    tramo de calle
+
+     Servicio_Calle                       servicio_id, servicio, disponible,          Acceso de un tramo a energía
+                                          fecha                                       eléctrica, alumbrado, agua,
+                                                                                      drenaje, pavimento, banquetas,
+                                                                                      recolección de residuos,
+                                                                                      transporte e internet
+
+
+
+  2. Entidades de trámites y documentos
+
+     Entidad                                       Atributos                             Qué representa
+
+     Tramite                                       tramite_id, folio, tipo, estado,      Solicitud de cédula, no
+                                                   fecha_solicitud, fecha_limite         adeudo, alta, cambio de
+                                                                                         propietario, fusión,
+                                                                                         subdivisión o baja. Estados:
+                                                                                         Recibido, En revisión,
+                                                                                         Observaciones, Pagado,
+                                                                                         Emitido, Rechazado,
+                                                                                         Vencido
+
+     Documento                                     documento_id, archivo,                Cada documento del
+                                                   datos_capturados, estado,             expediente. Estados:
+                                                   motivo_rechazo, fecha_vigencia        Pendiente, Aprobado
+                                                                                         automático, En revisión
+                                                                                         manual, Rechazado, Vencido
+
+     Tipo_Documento                                tipo_documento_id, nombre,            Catálogo de requisitos.
+                                                   aplica_a, requiere_ambos_lados        aplica_a indica si el
+                                                                                         documento se pide a ambos
+                                                                                         tipos de persona
+                                                                                         (documentos comunes),
+                                                                                         solo a persona física o solo a
+                                                                                         persona moral
+
+
+
+
+                                                                                                                     Page 7 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Entidad                                       Atributos                                Qué representa
+
+     Cedula_Catastral                              Todos los campos del formato             Cédula emitida. Estados:
+                                                   DGCV-015 (tabla siguiente), más          Vigente, Vencida, Sustituida;
+                                                   cedula_id, fecha_vencimiento,            la más reciente anula las
+                                                   estado y version                         anteriores. Guarda todos los
+                                                                                            valores porque el PDF
+                                                                                            descargable se genera de
+                                                                                            estos datos
+
+     Constancia_No_Adeudo                          constancia_id, folio,                    Constancia de inexistencia
+                                                   fecha_emision,                           de adeudos municipales
+                                                   fecha_vencimiento,                       sobre el predio
+                                                   periodos_verificados, estado
+
+     Orden_Trabajo                                 ot_id, tipo, estado,                     Orden previa que habilita al
+                                                   fecha_apertura, fecha_cierre             editor a tocar un predio
+
+     Ficha_Catastral                               ficha_id, movimiento, causa,             Registro de cada alta, baja o
+                                                   fecha                                    cambio con su causa
+
+     Acuse_Solicitud                               acuse_id, folio, fecha, sello            Copia para el interesado con
+                                                                                            sello de recibido; los
+                                                                                            documentos recibidos salen
+                                                                                            de la relación del trámite con
+                                                                                            sus documentos
+
+
+  Atributos de Cedula_Catastral, en el orden del formato DGCV-015
+
+
+     Parte del formato                                     Atributos
+
+     Encabezado                                            folio, clave_formato
+
+     Clave catastral                                       zona, municipio, localidad, region, manzana, lote,
+                                                           nivel, departamento, digito_verificador,
+                                                           municipio_nombre, localidad_nombre
+
+     Propietario o poseedor                                apellido_paterno, apellido_materno, nombres (o
+                                                           razon_social)
+
+     Destino                                               destino
+
+
+
+
+                                                                                                                     Page 8 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Parte del formato                                     Atributos
+
+     Se le notifica                                        motivo_notificacion (solicitud de registro catastral,
+                                                           incorporación al sistema catastral o actualización
+                                                           de la información catastral), instancia (propietario
+                                                           o poseedor, o autoridad catastral)
+
+     Del predio ubicado en                                 calle, numero_postal, colonia
+
+     Datos del terreno                                     tipo_predio, tipo_suelo, causas_merito_demerito
+                                                           (multivalor: frente, profundidad, condición física
+                                                           imprevista, exceso de área, topografía, vías de
+                                                           comunicación, infraestructura, agostadero,
+                                                           esquina), tipo_avaluo, superficie_m2
+
+     Datos de las construcciones                           construcciones (multivalor compuesto: tipo,
+                                                           estado_conservacion, terminacion_obra,
+                                                           antiguedad_anio, area_m2)
+
+     Fundamento legal                                      fundamento_legal, fecha_determinacion
+
+     Valor                                                 tipo_valor (catastral o provisional), valor_terreno,
+                                                           valor_construcciones, valor_catastral_total
+
+     Atentamente                                           lugar_expedicion, fecha_emision,
+                                                           autoridad_catastral
+
+     Domicilio para notificaciones                         domicilio_calle, domicilio_codigo_postal,
+                                                           domicilio_colonia, domicilio_ciudad
+
+     Acta de notificación                                  notif_ciudad, notif_fecha_hora, notificador,
+                                                           notificado
+
+     Control del sistema                                   cedula_id, fecha_vencimiento, estado, version
+
+
+
+  3. Entidades de pagos y comprobantes
+
+     Entidad                          Atributos                                        Qué representa
+
+     Orden_Pago                       orden_pago_id, linea_captura,                    Forma de pago referenciada.
+                                      monto, fecha_limite, estado                      Estados: pendiente, pagado,
+                                                                                       rechazado, cancelado, expirado
+
+
+
+
+                                                                                                                   Page 9 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Entidad                          Atributos                               Qué representa
+
+     Pago                             pago_id, monto, fecha_hora,             Transacción simulada contra una
+                                      forma_pago, numero_operacion,           orden de pago
+                                      estado
+
+     Recibo_Oficial                   recibo_id, tipo_recibo, conceptos       Recibo de pago de un trámite:
+                                      (multivalor compuesto: descripcion,     carátula del Ayuntamiento, tipo
+                                      monto), observaciones,                  de recibo, lista de conceptos con
+                                      firma_autoridad                         su monto y, a veces, una
+                                                                              descripción o dato adicional. Es
+                                                                              válido con la firma y el sello de la
+                                                                              directora de Catastro. Solo lleva
+                                                                              los datos descritos; faltan los del
+                                                                              recibo real
+
+     Tarifa                           tarifa_id, tramite, monto,              Costo configurable de cada
+                                      unidad_cobro, vigencia                  trámite
+
+     Historial_Predial                historial_id, ejercicio, periodo,       Pagos de predial por predio, solo
+                                      importe_base, recargos,                 lectura
+                                      descuentos, pagado, saldo,
+                                      fecha_pago, exento
+
+
+
+  4. Entidades de usuarios y configuración
+
+     Entidad               Atributos                                        Qué representa
+
+     Persona               persona_id, tipo_persona, nombres,               Persona física o moral titular de un
+                           apellido_paterno, apellido_materno,              predio o de un trámite. Puede tener
+                           razon_social, curp, rfc                          o no cuenta de usuario. Según su
+                                                                            tipo se piden unos documentos u
+                                                                            otros
+
+     Usuario               usuario_id, correo, celular, contraseña          Cuenta de acceso (ciudadano o
+                           (cifrada), estado, rol_id                        personal). Siempre es una persona
+                                                                            física; una persona moral actúa por
+                                                                            medio de la cuenta de su apoderado
+                                                                            o representante. Estados:
+                                                                            pendiente, verificada, sin predios,
+                                                                            con predios, bloqueada
+
+
+
+
+                                                                                                              Page 10 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Entidad               Atributos                                                  Qué representa
+
+     Rol                   rol_id, nombre, descripcion                                Los 8 roles y sus permisos
+
+     Sesion                sesion_id, inicio, expiracion, ip                          Sesiones con expiración por
+                                                                                      inactividad
+
+     Bitacora              bitacora_id, accion, entidad,                              Registro inmutable de cambios en
+                           valor_anterior, valor_nuevo, fecha_hora                    cédulas, geometrías, pagos y roles
+
+     Catalogos             tipo_predio, uso, estado_fisico,                           Catálogos del sistema (ver abajo)
+                           tipologia_construccion, tipo_suelo,
+                           servicio
+
+
+
+  5. Relaciones del modelo
+  Cada relación se dibuja como un rombo entre las entidades. Las llaves foráneas no se
+  agregan al E-R; salen de estas cardinalidades al pasar al modelo relacional.
+
+
+     Relación                 Entidades                                    Cardinalidad                Atributos de la
+                                                                                                       relación
+
+     contiene                 Region_Catastral y Manzana                   1aN
+
+     contiene                 Manzana y Predio                             1aN
+
+     ubica                    Colonia y Predio                             1aN
+
+     tiene                    Calle y Tramo_Calle                          1aN
+
+     registra                 Tramo_Calle y Servicio_Calle                 1aN
+
+     da frente                Tramo_Calle y Predio                         1aN
+
+     tiene                    Predio y Construccion                        1aN
+
+     es                       Persona y Predio                             N a M, con la entidad
+     propietario                                                           Propietario_Predio
+
+     tiene                    Persona y Usuario                            1 a 0..1
+
+     tiene                    Rol y Usuario                                1aN
+
+     inicia                   Usuario y Sesion                             1aN
+
+     genera                   Usuario y Bitacora                           1aN
+
+
+
+
+                                                                                                                     Page 11 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Relación                 Entidades                                    Cardinalidad           Atributos de la
+                                                                                                  relación
+
+     solicita                 Usuario y Tramite                            1aN
+
+     a nombre                 Tramite y Persona                            Na1
+     de
+
+     atiende                  Usuario (ventanilla) y Tramite               1aN
+
+     afecta                   Tramite y Predio                             NaM                    rol (origen o
+                                                                                                  resultado), para
+                                                                                                  fusión y
+                                                                                                  subdivisión
+
+     adjunta                  Tramite y Documento                          1aN
+
+     clasifica                Tipo_Documento y                             1aN
+                              Documento
+
+     revisa                   Usuario y Documento                          1 a N (opcional)
+
+     genera                   Tramite y Cedula_Catastral                   1 a 0..1
+
+     describe                 Predio y Cedula_Catastral                    1aN
+
+     sustituye                Cedula_Catastral y                           1 a 0..1 (reflexiva)
+                              Cedula_Catastral
+
+     genera                   Tramite y                                    1 a 0..1
+                              Constancia_No_Adeudo
+
+     certifica                Predio y                                     1aN
+                              Constancia_No_Adeudo
+
+     genera                   Tramite y Orden_Pago                         1aN
+
+     aplica                   Tarifa y Orden_Pago                          1aN
+
+     se liquida               Orden_Pago y Pago                            1aN
+     con
+
+     respalda                 Pago y Recibo_Oficial                        1 a 0..1 (solo pagos
+                                                                           pagados)
+
+     ampara                   Recibo_Oficial y                             1 a 0..1
+                              Cedula_Catastral o
+                              Constancia_No_Adeudo
+
+
+
+                                                                                                                Page 12 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Relación                 Entidades                                    Cardinalidad   Atributos de la
+                                                                                          relación
+
+     recibe                   Tramite y Acuse_Solicitud                    1 a 0..1
+
+     ordena                   Tramite y Orden_Trabajo                      1aN
+
+     interviene               Predio y Orden_Trabajo                       1aN
+
+     asigna                   Usuario (editor) y                           1aN
+                              Orden_Trabajo
+
+     registra                 Predio y Ficha_Catastral                     1aN
+
+     origina                  Tramite y Ficha_Catastral                    1aN
+
+     tiene                    Predio y Historial_Predial                   1aN
+
+
+
+
+  Funciones del sistema
+
+  Cuentas y acceso
+         Registro: persona física (nombre, apellidos, CURP, RFC opcional, correo, celular) o
+         moral (razón social, RFC de 12 caracteres, representante legal con CURP). Contraseña
+         de al menos 12 caracteres, cifrada.
+         Validación de identidad: CURP (estructura, dígito verificador y coherencia con fecha
+         y sexo), RFC, identificación oficial (INE, con vigencia), verificación de correo (enlace
+         de 24 h) y celular (código de 6 dígitos). Las dependencias externas son servicios
+         simulados.
+         Inicio de sesión y recuperación: segundo factor para el personal y para acciones
+         sensibles del ciudadano; bloqueo tras 5 intentos; recuperación con enlace de un solo
+         uso de 30 minutos y segundo paso por celular.
+         Vinculación de predios: por CURP o RFC, nunca solo por nombre. Con varios predios,
+         el ciudadano elige uno. Copropiedad: el predio se registra a nombre de quien tiene la
+         mayor porción, seguido de «y copropietario(s)».
+
+
+  Documentos y validación
+  Cada trámite genera un expediente con su lista de requisitos según el tipo de persona. El
+  sistema valida cada documento y solo emite con todos aprobados. Lo que el sistema ya
+  tiene (predial vigente, cédula del año) no se pide, se consulta.
+
+
+                                                                                                        Page 13 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+  Requisitos para la cédula catastral
+
+
+     Requisito                                                     Persona moral     Persona física
+
+     Escritura o documento que                                     ✔                 ✔
+     acredite la propiedad o posesión
+     (original y copia)
+
+     Recibo del impuesto predial al                                ✔                 ✔
+     corriente (original y copia)
+
+     Identificación oficial                                        Del apoderado     Del propietario
+                                                                   legal
+
+     RFC o CURP                                                    RFC               RFC o CURP
+
+     Plano o croquis con medidas de                                ✔                 De todas las construcciones
+     construcciones                                                                  existentes
+
+     Fotografías impresas del exterior                             ✔                 ✔ (deben coincidir con el plano)
+
+     Licencia de construcción                                      Solo              Solo manifestaciones de
+                                                                   manifestaciones   construcción
+
+     Carta poder                                                   Notariada         Solo si no es el propietario; la
+                                                                                     notaría presenta el instrumento
+                                                                                     público en su lugar
+
+     Acta constitutiva                                             ✔                 —
+
+
+  Requisitos para la constancia de no adeudo (persona moral y física)
+
+         Cédula catastral del año en curso, original y copia por ambos lados, si la tiene.
+         Recibo de pago predial del ejercicio vigente (2026), original y copia.
+         Carta poder del contribuyente o apoderado legal.
+         Identificación oficial del propietario y de quien realiza el trámite (copia).
+         Recibo de agua con pago del mes en curso o pago anual (con sello o ticket), o
+         constancia de no adeudo de CMAS (original y copia).
+         Solicitud por escrito de la constancia de no adeudo (original); el sistema la genera.
+
+
+
+
+                                                                                                                   Page 14 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+  Cédula catastral
+  El sistema llena la cédula desde el predio y el expediente, en el orden exacto del formato
+  DGCV-015 del PDF:
+
+     1. Encabezado: dependencia, folio y clave del formato.
+     2. Cédula catastral y clave catastral: Z.CAT, MPIO, LOC, REG, MANZ, LOTE, condominio
+         (nivel y depto) y D.V.; municipio y localidad.
+     3. Propietario o poseedor: apellido paterno, apellido materno y nombre(s).
+     4. Destino.
+     5. «Se le notifica el registro o valor que con motivo de la»: solicitud de registro catastral,
+        incorporación al sistema catastral o actualización de la información catastral; a
+        instancia del propietario o poseedor, o de la autoridad catastral.
+     6. Del predio ubicado en: calle, número postal, colonia o fraccionamiento.
+     7. Datos del terreno: tipo de predio, tipo de suelo, causas de mérito y demérito (frente,
+        profundidad, condición física imprevista, exceso de área, topografía, vías de
+        comunicación, infraestructura, agostadero y esquina), tipo de avalúo y superficie en
+         m².
+     8. Datos de las construcciones: TIPO, E (estado de conservación), T (terminación de
+        obra), A (antigüedad, como año) y ÁREA en m².
+     9. Fundamento legal y fecha desde la que se determina el valor.
+   10. Valor catastral o valor catastral provisional.
+   11. Valor del terreno, valor de la(s) construcción(es) y valor catastral total.
+   12. Atentamente: lugar y fecha, autoridad catastral y Director de Catastro.
+   13. Domicilio para recibir notificaciones: calle, código postal, colonia o fraccionamiento,
+       ciudad o población.
+   14. Acta de notificación: hora, día, mes y año; notificador y notificado.
+         Edición: solo VEN y DIR editan antes de emitir. Emitida, es inmutable: una corrección
+         genera una reexpedición y la anterior queda sustituida.
+         Valuación: valor del terreno = superficie × valor unitario × coeficientes de mérito o
+         demérito; valor de construcciones = suma de (área × valor unitario por tipo ×
+         coeficientes de demérito); valor catastral = terreno + construcciones. Sin valor
+         unitario autorizado se marca provisional.
+         Vigencia: 90 días; la cédula más reciente deja sin efecto las anteriores. Se genera en
+         dos tantos: original para el interesado y copia para la autoridad.
+
+
+
+
+                                                                                              Page 15 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+  Pagos y comprobantes
+         Requerimiento de BD: cada trámite pagable tiene una orden de pago; la orden se
+         liquida con uno o varios pagos (uno a muchos) y cada pago confirmado genera un
+         recibo oficial con folio.
+         Pagos simulados: forma de pago referenciada (línea de captura) con fecha límite;
+         formas de pago del catálogo del SAT (efectivo, transferencia, tarjeta).
+         Recibo oficial: carátula del Ayuntamiento, tipo de recibo, lista de conceptos con el
+         monto de cada uno (cédula catastral, plano de terreno, deslinde, número oficial,
+         alineamiento, etc.), observaciones y firma y sello de la directora de Catastro, que es lo
+         que le da validez. Faltan los datos del recibo real.
+         Documento ligado al pago: la cédula o constancia solo se genera con pago confirmado
+         y expediente aprobado, lleva marca de agua con el trámite y el predio, y un QR abre el
+         verificador público (vigente, vencido o cancelado).
+         Aviso de vigencia antes de descargar: la cédula es válida 90 días y la constancia de no
+         adeudo 60.
+         Historial de pagos del ciudadano con cada servicio solicitado, y historial de predial de
+         solo lectura.
+
+
+  Mapa y editor
+         Mapa base plano y satelital, con capas de manzanas, predios, bloques de
+         construcción, regiones, colonias y calles.
+         Al iniciar sesión se abre el mapa. El ciudadano ve solo sus predios (filtrado en el
+         servidor) y la notaría solo los predios de los trámites en que interviene; VEN, EDI, DIR
+         y ANA ven todos, con búsqueda y filtros. Un botón Agregar predio abre el trámite de
+         alta.
+         Coordenadas guardadas en WGS84 y áreas calculadas en UTM zona 15N; todo debe
+         caer dentro del límite municipal.
+         El editor traza por coordenadas, solo con una orden de trabajo abierta; el trazo queda
+         en borrador hasta que el Director lo autoriza y se asigna la clave. Sin traslapes entre
+         predios.
+
+
+  Altas, cambios y bajas
+         Predio nuevo: se inicia con el botón Agregar predio del mapa. Documentos:
+         documento de propiedad o posesión, identificación oficial, RFC o CURP, plano o
+         croquis con longitud de lados y superficie, croquis de localización en la manzana y, si
+
+
+
+                                                                                            Page 16 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+         hay construcción, plano autorizado y licencia; carta poder si quien tramita no es el
+         propietario. El sistema valida que el propietario del documento coincida con el titular
+         del trámite y que el predio no se traslape con otro, para que nadie pueda agregar
+         predios que no son suyos. El predio queda en trámite, sin verse en el mapa de nadie
+         más, hasta que ventanilla revisa, el editor lo traza con su orden de trabajo y el Director
+         autoriza y asigna la clave.
+         Cambio de propietario: exige documento inscrito o sentencia, predial al corriente e
+         identificación del nuevo dueño; el predio queda en trámite, se conserva el historial y, si
+         hay oposición, pasa a controversia.
+         Bien municipal, ejido o institución: el ciudadano no puede reclamarlo; solo el Director
+         lo registra y queda exento de cobro.
+         Fusión: predios colindantes, mismo propietario y predial al corriente; el predio nuevo
+         conserva la clave del lote de número menor y las demás se dan de baja.
+         Subdivisión: clave nueva para cada lote; la suma de superficies debe igualar la del
+         predio madre.
+         Baja: nunca con adeudo; las bajas no borran registros y cada movimiento genera una
+         ficha con su causa.
+
+
+  Estadísticas de servicios
+  Panel para el Director y el rol de consulta general: porcentaje de predios con cada servicio
+  por colonia y calle, ranking de calles con menos servicios, mapa temático, filtros por zona,
+  uso y tipo, y exportación a CSV y PDF.
+
+
+  Catálogos del sistema
+
+     Catálogo                                                              Valores
+
+     Tipo de predio                                                        Urbano, suburbano, rural
+
+     Uso o destino                                                         Habitacional, comercial, industrial, indefinido
+
+     Estado físico (urbanos y suburbanos)                                  Baldío, construido, en proceso de construcción,
+                                                                           construcción precaria
+
+     Tipo de suelo (rurales)                                               Temporal, riego, humedad, árido, pantanoso
+
+     Tipo de registro                                                      Privado, dominio público municipal, ejido,
+                                                                           institución
+
+
+
+                                                                                                                             Page 17 of 18
+Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto
+
+
+
+
+     Catálogo                                                              Valores
+
+     Estado del predio                                                     Activo, en trámite, en controversia, baja
+
+     Estado del documento                                                  Pendiente, aprobado automático, en revisión
+                                                                           manual, rechazado, vencido
+
+     Estado del pago                                                       Pendiente, pagado, rechazado, cancelado, expirado
+
+     Servicios por calle                                                   Energía eléctrica, alumbrado público, agua potable,
+                                                                           drenaje sanitario, pavimento, banquetas y
+                                                                           guarniciones, recolección de residuos, transporte
+                                                                           público, internet o telefonía
+
+
+
+
+  Pendientes por confirmar con el ingeniero
+         Número de zona catastral (01 a 15) de Coatzacoalcos y su catálogo de códigos de
+         localidad.
+         Algoritmo del dígito verificador de la clave catastral.
+         Códigos válidos de E (estado de conservación) y T (terminación de obra), y el catálogo
+         vigente de tipología de construcción.
+         Formato impreso real del recibo oficial de Tesorería de Coatzacoalcos.
+         Organigrama real de la Dirección de Catastro y quién firma las cédulas.
+         Tarifas vigentes y su unidad de cobro.
+         Videos pendientes de la reunión, para corregir las diapositivas del equipo.
+
+
+
+
+                                                                                                                          Page 18 of 18
+

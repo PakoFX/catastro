@@ -1,0 +1,13 @@
+# Documentación
+
+| Qué | Dónde |
+| --- | --- |
+| ERS (fuente de verdad) | [requerimientos/ERS.md](requerimientos/ERS.md) · original: https://claude.ai/artifact/AL5TwCcAMN6KKEBAAiSWWe |
+| Descripción inicial (antecedente) | [requerimientos/descripcion-proyecto.pdf](requerimientos/descripcion-proyecto.pdf) |
+| Prototipo de alta fidelidad | [prototipo/](prototipo/) · original: https://claude.ai/artifact/AVWN5fa7bf5nLjYh2n6jcY |
+| Design System (SND) | https://claude.ai/artifact/7Ywoj4biPk9aWZjA7zEXuw · tokens en `apps/web/src/styles/theme.css` |
+| Identidad gráfica | [identidad/](identidad/) |
+| API (OpenAPI generado) | [api/openapi.json](api/) · Swagger UI en `/api/v1/docs` |
+| Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
+| Decisiones (ADR) | [adr/](adr/) |
+| Diagramas (skill diagram-design) | [diagramas/](diagramas/) |

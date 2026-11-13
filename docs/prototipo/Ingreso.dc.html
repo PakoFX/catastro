@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Crear cuenta · Catastro</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/catastro/tokens.css">
+<link rel="stylesheet" href="ds/catastro/components/bundle.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&amp;family=Source+Code+Pro:wght@500&amp;display=swap">
+<style>
+@font-face { font-family: "Patria"; src: url("ds/catastro/fonts/Patria-Regular.otf") format("opentype"); font-weight: 400; }
+body { margin: 0; }
+a { color: var(--primary); } a:hover { color: var(--primary-hover); }
+</style>
+</helmet>
+<div class="cat-root" data-theme="{{tema}}" style="min-height: 1240px; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font-family: var(--font-sans);">
+<header class="cat-appbar" style="height: 72px; padding: 0 max(24px, calc((100% - 1280px) / 2)); flex-wrap: wrap;">
+<div style="width: 112px; height: 40px; border: 1.5px dashed var(--table-header-foreground); border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; font-size: 10px; line-height: 12px; text-align: center; color: var(--table-header-foreground); opacity: 0.9;">Logotipo del Ayuntamiento</div>
+<div class="cat-appbar__brand" style="font-family: Patria, var(--font-sans); font-size: 20px;">Catastro Municipal<small style="font-family: var(--font-sans);">Coatzacoalcos, Veracruz</small></div>
+<nav aria-label="Principal" style="align-items: center;"><a href="Main.dc.html">Trámites</a><a href="Verificador.dc.html">Verificar documento</a><a href="Main.dc.html">Ayuda</a><a href="Login.dc.html" style="background: var(--table-header-foreground); color: var(--table-header); margin-left: 8px;">Iniciar sesión</a></nav>
+</header><main style="width: 100%; max-width: 1280px; margin: 0 auto; padding: 48px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 32px;">
+<div style="display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start;">
+<section class="cat-card" style="flex: 1 1 520px; padding: 32px; display: flex; flex-direction: column; gap: 24px;">
+<div class="cat-tabs" role="tablist"><button class="cat-tab" role="tab" aria-selected="false">Iniciar sesión</button><button class="cat-tab" role="tab" aria-selected="true">Crear cuenta</button></div>
+<fieldset class="cat-fieldset" style="flex-direction: row; gap: 24px; flex-wrap: wrap;"><legend>¿Quién realiza el trámite?</legend><label class="cat-radio"><input type="radio" name="tp" defaultChecked="{{ true }}"> Persona física</label><label class="cat-radio"><input type="radio" name="tp"> Persona moral (empresa)</label></fieldset>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;">
+<div class="cat-field" style="grid-column: span 2;"><label class="cat-label" for="curp">CURP <span class="cat-label__req">*</span></label><div class="cat-inset"><svg class="cat-icon" style="width: 20px; height: 20px; color: var(--success-fg);" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg><input class="cat-input cat-mono" id="curp" defaultValue="PEGA900101MVZRRN09" aria-describedby="curp-ok"></div><span class="cat-help" id="curp-ok" style="color: var(--success-fg); font-weight: 600;">CURP validada en RENAPO: Ana Pérez García</span></div>
+<div class="cat-field"><label class="cat-label" for="mail">Correo electrónico <span class="cat-label__req">*</span></label><input class="cat-input" id="mail" type="email" defaultValue="ana.perez@correo.mx"></div>
+<div class="cat-field"><label class="cat-label" for="cel">Celular <span class="cat-label__req">*</span></label><input class="cat-input" id="cel" defaultValue="+52 921 000 0000" aria-describedby="cel-h"><span class="cat-help" id="cel-h">Te enviaremos un código de 6 dígitos.</span></div>
+<div class="cat-field cat-field--error" style="grid-column: span 2;"><label class="cat-label" for="pw">Contraseña <span class="cat-label__req">*</span></label><input class="cat-input" id="pw" type="password" defaultValue="catastro" aria-invalid="true" aria-describedby="pw-e"><span class="cat-error" id="pw-e"><svg class="cat-icon" style="width: 16px; height: 16px;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="m15 9-6 6M9 9l6 6"></path></svg>Usa al menos 12 caracteres. Llevas 8.</span></div>
+<div class="cat-field" style="grid-column: span 2;"><label class="cat-label" for="rfc">RFC <span class="cat-label__opt">(opcional)</span></label><input class="cat-input cat-mono" id="rfc" placeholder="PEGA900101AB1"></div>
+</div>
+<label class="cat-check"><input type="checkbox" defaultChecked="{{ true }}"> Acepto el aviso de privacidad y el uso de mis datos para trámites catastrales</label>
+<div style="display: flex; gap: 12px; flex-wrap: wrap;"><a class="cat-btn cat-btn--primario" href="Mapa.dc.html">Crear cuenta</a><a class="cat-btn cat-btn--fantasma" href="Main.dc.html">Volver al inicio</a></div>
+</section>
+<aside style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 20px; max-width: 440px;">
+<h1 style="margin: 0; font-family: Patria, var(--font-sans); font-weight: 400; font-size: 40px; line-height: 48px;">Tu cuenta catastral</h1>
+<p style="margin: 0; color: var(--muted-foreground);">Con una sola cuenta ves tus predios en el mapa, solicitas documentos y consultas tu historial de pagos.</p>
+<div class="cat-alert cat-alert--info"><svg class="cat-icon" style="width: 20px; height: 20px;" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg><div><span class="cat-alert__title">Solo verás tus predios</span>Los vinculamos por tu CURP o RFC, nunca solo por tu nombre.</div></div>
+<div><div style="font-weight: 600; margin-bottom: 8px;">Ten a la mano</div><ul class="cat-list"><li>Tu CURP</li><li>Un correo y un celular que uses</li><li>El folio de tu último recibo predial, para vincular tu predio</li></ul></div>
+</aside>
+</div></main><footer style="margin-top: auto; background: var(--table-header); color: var(--table-header-foreground);">
+<div style="max-width: 1280px; margin: 0 auto; padding: 40px 24px; display: flex; flex-wrap: wrap; gap: 32px; justify-content: space-between; align-items: flex-start;">
+<div style="display: flex; flex-direction: column; gap: 8px; max-width: 420px;"><div style="font-family: Patria, var(--font-sans); font-size: 22px;">Catastro Municipal de Coatzacoalcos</div><p style="margin: 0; font-size: 14px; line-height: 20px; opacity: 0.92;">Prototipo académico con datos ficticios. Las reglas siguen la Ley de Catastro del Estado de Veracruz.</p></div>
+<ul class="cat-list cat-list--horizontal" style="color: var(--table-header-foreground); font-size: 14px;"><li>Aviso de privacidad</li><li>Términos de uso</li><li>Accesibilidad</li><li>Contacto</li></ul>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tema": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Tema"}, "$preview": {"width": 1440, "height": 1240}}'>
+class Component extends DCLogic {
+renderVals() {
+return { tema: this.props.tema ?? 'light' };
+}
+}
+</script>
+</body>
+</html>

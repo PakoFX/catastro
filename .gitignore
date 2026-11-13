@@ -1,0 +1,38 @@
+# Rust
+target/
+# Node
+node_modules/
+dist/
+.pnpm-store/
+# Secretos
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+*.pem
+*.cer
+# LaTeX: los PDF se generan
+docs/plantillas/*.pdf
+docs/especificacion/*.pdf
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.xdv
+# Pruebas
+playwright-report/
+test-results/
+coverage/
+# Sistema y editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json
+# Fuera del proyecto
+_sin-clasificar/
+catastro/
+catastro-kit.zip
