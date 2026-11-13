@@ -23,7 +23,7 @@ id!(
 
 /// Errores del dominio. La API los traduce a `problem+json`:
 /// Validacion → 422, NoEncontrado → 404, NoAutenticado → 401, Prohibido/SeparacionFunciones → 403,
-/// TransicionInvalida/Conflicto → 409, Infra → 500.
+/// TransicionInvalida/Conflicto → 409, DemasiadosIntentos → 429, Infra → 500.
 #[derive(Debug, thiserror::Error)]
 pub enum ErrorDominio {
     #[error("{campo}: {mensaje}")]
@@ -46,6 +46,9 @@ pub enum ErrorDominio {
     SeparacionFunciones(&'static str),
     #[error("conflicto: {0}")]
     Conflicto(String),
+    /// Límite de intentos (vinculación de predios): 429.
+    #[error("demasiados intentos: {0}")]
+    DemasiadosIntentos(&'static str),
     #[error(transparent)]
     Infra(#[from] ErrorInfra),
 }
