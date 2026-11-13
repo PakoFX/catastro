@@ -37,9 +37,9 @@ GRANT INSERT ON auditoria.verificacion_qr TO catastro_publico;
 -- nuevo (ya lee documento_emitido), solo deja compilar la consulta del verificador.
 GRANT SELECT ON tramites.v_verificador_publico TO catastro_app;
 
--- El worker (sistema, rol '') emite recibos y documentos: necesita leer el predio para
--- imprimir clave y domicilio. Mismo criterio que pagos (0015): '' = sistema. Ojo: registro,
--- login y webhook también corren con '' y no consultan predios; una ruta anónima nueva
--- que lea predios debe usar otro rol.
+-- El worker emite recibos y documentos: necesita leer el predio para imprimir clave y
+-- domicilio. Sin sesión hay dos cosas distintas: el worker y una petición anónima
+-- (registro, login, webhook). Solo el worker marca su transacción con app.sistema = 'si'
+-- (PgSistema), así una ruta anónima sigue sin ver predios.
 CREATE POLICY predio_sistema ON cartografia.predio FOR SELECT
-    USING (coalesce(seguridad.rol_actual(), '') = '');
+    USING (coalesce(seguridad.rol_actual(), '') = '' AND current_setting('app.sistema', true) = 'si');

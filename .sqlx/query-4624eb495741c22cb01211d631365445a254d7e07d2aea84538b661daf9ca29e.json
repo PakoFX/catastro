@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT set_config('app.usuario_id', $1, true) AS u, set_config('app.rol', $2, true) AS r,\n                    set_config('app.request_id', $3, true) AS q",
+  "query": "SELECT set_config('app.usuario_id', $1, true) AS u, set_config('app.rol', $2, true) AS r,\n                set_config('app.request_id', $3, true) AS q, set_config('app.sistema', $4, true) AS s",
   "describe": {
     "columns": [
       {
@@ -17,10 +17,16 @@
         "ordinal": 2,
         "name": "q",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "s",
+        "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Text",
         "Text",
         "Text"
@@ -29,8 +35,9 @@
     "nullable": [
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "acf6c65c2303f0943efefe4746dc8698bd3b174178c4c91fad12f08e5cd70676"
+  "hash": "4624eb495741c22cb01211d631365445a254d7e07d2aea84538b661daf9ca29e"
 }

@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use catastro_api::dominio::pagos::recibo::emitir_recibo;
 use catastro_api::infra::firma::{self, LlaveLocal};
 use catastro_api::infra::openpay::{Pasarela, PasarelaFalsa};
-use catastro_api::infra::postgres::Pg;
+use catastro_api::infra::postgres::PgSistema;
 use catastro_core::compartido::PagoId;
 use catastro_core::firmas::{self as f, CargaFirmada};
 use catastro_core::pagos::EstadoCargo;
@@ -39,7 +39,8 @@ async fn rf_pag_06_recibo_firmado_al_pagar() {
 
     let (a, ca) = comun::sesion_de_rol(&dueno, Rol::Ciudadano).await;
     let (_, cb) = comun::sesion_de_rol(&dueno, Rol::Ciudadano).await;
-    let (_, predio) = comun::predio_de_prueba(&dueno, Some(a.persona_id)).await;
+    let (predio_id, predio) = comun::predio_de_prueba(&dueno, Some(a.persona_id)).await;
+    comun::asignar_clave(&dueno, predio_id).await;
     let (_, t) = pedir(
         &app,
         "POST",
@@ -89,7 +90,7 @@ async fn rf_pag_06_recibo_firmado_al_pagar() {
     .fetch_one(&dueno)
     .await
     .unwrap();
-    let pg = Pg(comun::pool_app().await);
+    let pg = PgSistema(comun::pool_app().await);
     let sistema = Contexto {
         actor: None,
         request_id: Uuid::now_v7(),

@@ -255,3 +255,36 @@ pub async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uu
     }
     (id, uuid)
 }
+
+/// Le da al predio de prueba una clave única y válida (localidad 0099: fuera de las
+/// generadas, que revisa datagen) y lo activa.
+pub async fn asignar_clave(dueno: &PgPool, predio_id: i64) {
+    let (manzana, lote) = (
+        format!("{:03}", predio_id / 1000 % 1000),
+        format!("{:03}", predio_id % 1000),
+    );
+    let clave = catastro_core::ClaveCatastral::componer(&catastro_core::valores::PartesClave {
+        zona: "01".into(),
+        municipio: "040".into(),
+        localidad: "0099".into(),
+        region: "99".into(),
+        manzana: manzana.clone(),
+        lote: lote.clone(),
+        nivel: "00".into(),
+        departamento: "00".into(),
+    })
+    .unwrap();
+    sqlx::query(
+        "UPDATE cartografia.predio
+            SET zona = '01', localidad = '0099', region = '99', manzana = $2, lote = $3,
+                digito_verificador = right($4, 1), estado = 'activo'
+          WHERE predio_id = $1",
+    )
+    .bind(predio_id)
+    .bind(manzana)
+    .bind(lote)
+    .bind(clave.as_str())
+    .execute(dueno)
+    .await
+    .unwrap();
+}
