@@ -44,9 +44,9 @@ export function Encabezado() {
             <a href="/verificar" className={enlace}>
               Verificar documento
             </a>
-            <a href="/ayuda" className={enlace}>
+            <Link to="/ayuda" className={enlace}>
               Ayuda
-            </a>
+            </Link>
             {sesion && esPersonal(sesion.rol) ? (
               <Link to="/personal" className={destacado}>
                 Ir al backoffice

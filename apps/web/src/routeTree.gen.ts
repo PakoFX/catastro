@@ -13,6 +13,7 @@ import { Route as PublicoRouteRouteImport } from './routes/_publico/route'
 import { Route as PersonalRouteRouteImport } from './routes/personal/route'
 import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
 import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
+import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
 import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
@@ -49,6 +50,11 @@ const PublicoIndexRoute = PublicoIndexRouteImport.update({
 const PublicoAccesibilidadRoute = PublicoAccesibilidadRouteImport.update({
   id: '/accesibilidad',
   path: '/accesibilidad',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoAyudaRoute = PublicoAyudaRouteImport.update({
+  id: '/ayuda',
+  path: '/ayuda',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalRouteRouteWithChildren
   '/accesibilidad': typeof PublicoAccesibilidadRoute
+  '/ayuda': typeof PublicoAyudaRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
   '/recuperar': typeof PublicoRecuperarRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
+  '/ayuda': typeof PublicoAyudaRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
   '/recuperar': typeof PublicoRecuperarRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/_publico': typeof PublicoRouteRouteWithChildren
   '/personal': typeof PersonalRouteRouteWithChildren
   '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
+  '/_publico/ayuda': typeof PublicoAyudaRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
   '/_publico/recuperar': typeof PublicoRecuperarRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/'
     | '/personal'
     | '/accesibilidad'
+    | '/ayuda'
     | '/ingreso'
     | '/privacidad'
     | '/recuperar'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/accesibilidad'
+    | '/ayuda'
     | '/ingreso'
     | '/privacidad'
     | '/recuperar'
@@ -263,6 +274,7 @@ export interface FileRouteTypes {
     | '/_publico'
     | '/personal'
     | '/_publico/accesibilidad'
+    | '/_publico/ayuda'
     | '/_publico/ingreso'
     | '/_publico/privacidad'
     | '/_publico/recuperar'
@@ -317,6 +329,13 @@ declare module '@tanstack/react-router' {
       path: '/accesibilidad'
       fullPath: '/accesibilidad'
       preLoaderRoute: typeof PublicoAccesibilidadRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/ayuda': {
+      id: '/_publico/ayuda'
+      path: '/ayuda'
+      fullPath: '/ayuda'
+      preLoaderRoute: typeof PublicoAyudaRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/ingreso': {
@@ -450,6 +469,7 @@ declare module '@tanstack/react-router' {
 
 interface PublicoRouteRouteChildren {
   PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
+  PublicoAyudaRoute: typeof PublicoAyudaRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
   PublicoRecuperarRoute: typeof PublicoRecuperarRoute
@@ -464,6 +484,7 @@ interface PublicoRouteRouteChildren {
 
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoAccesibilidadRoute: PublicoAccesibilidadRoute,
+  PublicoAyudaRoute: PublicoAyudaRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,
   PublicoRecuperarRoute: PublicoRecuperarRoute,
