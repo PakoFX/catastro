@@ -33,6 +33,19 @@ async fn registra_encola_verificacion_y_rechaza_duplicados() {
 
     let (estado, r) = comun::post(&app, "/api/v1/cuentas", cuerpo).await;
     assert_eq!(estado, StatusCode::CONFLICT, "{r}");
+
+    // El enlace verifica una sola vez.
+    let token = html.split("token=").nth(1).unwrap().split('"').next().unwrap();
+    let verificar = |t: &str| comun::post(&app, "/api/v1/cuentas/verificar-correo", json!({ "token": t }));
+    assert_eq!(verificar(token).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(verificar(token).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    let estado_cuenta: String =
+        sqlx::query_scalar("SELECT estado::text FROM seguridad.usuario WHERE correo = $1::citext")
+            .bind(&correo)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(estado_cuenta, "verificada");
 }
 
 #[tokio::test]

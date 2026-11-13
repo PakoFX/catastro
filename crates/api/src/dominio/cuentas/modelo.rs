@@ -93,3 +93,9 @@ pub struct CuentaCreada {
     #[schema(example = "Te enviamos un enlace para verificar tu correo; vence en 24 horas.")]
     pub mensaje: &'static str,
 }
+
+#[derive(Deserialize, ToSchema)]
+pub struct SolicitudVerificacion {
+    /// El que llegó en el enlace del correo.
+    pub token: String,
+}

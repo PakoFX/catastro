@@ -68,3 +68,23 @@ where
     tx.confirmar().await?;
     Ok(id)
 }
+
+/// RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h.
+pub async fn verificar_correo<A, T>(almacen: &A, reloj: &T, ctx: &Contexto, token: &str) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas,
+    T: Reloj,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let id = tx
+        .consumir_token(PropositoToken::VerificarCorreo, sha256(token.trim()), reloj.ahora())
+        .await?
+        .ok_or(ErrorDominio::Validacion {
+            campo: "token",
+            mensaje: "El enlace no es válido o ya venció".into(),
+        })?;
+    tx.marcar_correo_verificado(id).await?;
+    tx.confirmar().await?;
+    Ok(())
+}

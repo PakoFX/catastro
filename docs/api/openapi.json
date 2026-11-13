@@ -60,6 +60,40 @@
         }
       }
     },
+    "/api/v1/cuentas/verificar-correo": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Verifica el correo con el token del enlace (24 h, un solo uso).",
+        "operationId": "verificar_correo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVerificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Correo verificado; ya puede iniciar sesión"
+          },
+          "422": {
+            "description": "Enlace inválido, usado o vencido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/salud": {
       "get": {
         "tags": [
@@ -246,6 +280,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SolicitudVerificacion": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "El que llegó en el enlace del correo."
           }
         }
       },
