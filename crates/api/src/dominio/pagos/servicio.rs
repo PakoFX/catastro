@@ -181,6 +181,7 @@ async fn pagar_orden<T: RepoConciliacion + RepoPagos + RepoTramites>(
 /// Cuánto se paga y qué intentos lleva.
 #[derive(Debug, Clone)]
 pub struct EstadoPago {
+    pub exento: bool,
     pub conceptos: Vec<Concepto>,
     pub monto: Dinero,
     pub orden: Option<OrdenPago>,
@@ -203,6 +204,7 @@ where
 {
     let mut tx = almacen.iniciar(ctx).await?;
     let t = tramite_visible(&mut tx, folio).await?;
+    let exento = tx.exento(t.id).await?;
     let conceptos = tx.conceptos_vigentes(t.tipo).await?;
     let orden = tx.orden_del_tramite(t.id).await?;
     let cargos = match &orden {
@@ -215,6 +217,7 @@ where
         None => monto_orden(&conceptos)?,
     };
     Ok(EstadoPago {
+        exento,
         conceptos,
         monto,
         orden,
@@ -251,6 +254,11 @@ where
     if t.solicitante_id != actor.usuario_id {
         return Err(ErrorDominio::Prohibido(
             "solo quien solicitó el trámite lo paga en línea",
+        ));
+    }
+    if tx.exento(t.id).await? {
+        return Err(ErrorDominio::Conflicto(
+            "Este trámite está exento de pago (bien municipal, ejido o institución)".into(),
         ));
     }
     if t.estado != EstadoTramite::PorPagar {

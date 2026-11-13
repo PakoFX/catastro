@@ -114,6 +114,8 @@ pub struct CargoTramite {
 /// Cuánto cuesta el trámite y cómo van sus intentos de pago.
 #[derive(Serialize, ToSchema)]
 pub struct PagoTramite {
+    /// Bien municipal, ejido o institución: no genera orden de pago (RF-PAG-08).
+    pub exento: bool,
     #[schema(value_type = String, example = "969.98")]
     pub monto: Dinero,
     pub conceptos: Vec<ConceptoPago>,
@@ -125,6 +127,7 @@ pub struct PagoTramite {
 impl From<EstadoPago> for PagoTramite {
     fn from(e: EstadoPago) -> Self {
         PagoTramite {
+            exento: e.exento,
             monto: e.monto,
             conceptos: e
                 .conceptos

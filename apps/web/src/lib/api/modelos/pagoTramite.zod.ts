@@ -21,6 +21,7 @@ export const PagoTramite = zod.object({
   "descripcion": zod.string(),
   "monto": zod.string()
 })),
+  "exento": zod.boolean().describe('Bien municipal, ejido o institución: no genera orden de pago (RF-PAG-08).'),
   "monto": zod.string(),
   "orden": zod.union([zod.null(),zod.object({
   "estado": zod.string().describe('`pendiente`, `pagada`, `expirada` o `cancelada`.'),

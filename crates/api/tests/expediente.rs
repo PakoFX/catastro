@@ -143,3 +143,52 @@ async fn rf_doc_05_expediente_de_punta_a_punta() {
     let (e, _) = subir(&app, &ca, &folio, "CARTA_PODER", PDF).await;
     assert_eq!(e, StatusCode::CONFLICT, "por pagar ya no recibe documentos");
 }
+
+/// RF-PAG-08: un predio exento (aquí, ejido) no genera orden de pago: con el
+/// expediente aprobado el trámite pasa directo a «por autorizar».
+#[tokio::test]
+async fn rf_pag_08_exento_va_directo_a_firma() {
+    let dueno = comun::dueno_con_datos().await;
+    let app = comun::app().await;
+    let (a, ca) = comun::sesion_de_rol(&dueno, Rol::Ciudadano).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let (predio_id, predio) = comun::predio_de_prueba(&dueno, Some(a.persona_id)).await;
+    sqlx::query("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = $1")
+        .bind(predio_id)
+        .execute(&dueno)
+        .await
+        .unwrap();
+    let (_, t) = pedir(
+        &app,
+        "POST",
+        "/api/v1/tramites",
+        Some(&ca),
+        Some(json!({"tipo": "cedula", "predio": predio})),
+    )
+    .await;
+    let folio = t["folio"].as_str().unwrap().to_owned();
+    let mut t = Value::Null;
+    for tipo in ["INE", "ESCRITURA", "PREDIAL"] {
+        t = subir(&app, &ca, &folio, tipo, PDF).await.1;
+    }
+    for clave in ["INE", "ESCRITURA", "PREDIAL"] {
+        let id = documento(&t, clave)["id"].as_i64().unwrap();
+        let ruta = format!("/api/v1/tramites/{folio}/documentos/{id}/revision");
+        let (e, r) = pedir(&app, "POST", &ruta, Some(&ven), Some(json!({"aprobar": true}))).await;
+        assert_eq!(e, StatusCode::OK, "{r}");
+        t = r;
+    }
+    assert_eq!(t["estado"], "por_autorizar", "{t}");
+
+    let (_, p) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}/pago"), Some(&ca), None).await;
+    assert_eq!((&p["exento"], &p["orden"]), (&json!(true), &Value::Null), "{p}");
+    let req = Request::post(format!("/api/v1/tramites/{folio}/pagos"))
+        .header("content-type", "application/json")
+        .header("cookie", &ca)
+        .header("idempotency-key", uuid::Uuid::now_v7().to_string())
+        .body(axum::body::Body::from(json!({"metodo": "store"}).to_string()))
+        .unwrap();
+    let (e, r) = pedir_req(&app, req).await;
+    assert_eq!(e, StatusCode::CONFLICT, "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("exento"), "{r}");
+}

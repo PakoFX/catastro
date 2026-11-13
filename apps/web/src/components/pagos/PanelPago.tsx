@@ -74,6 +74,14 @@ export function PanelPago({
   }, [cargoRetorno])
 
   if (!p) return <Skeleton className="h-48 w-full" />
+  if (p.exento)
+    return (
+      <Panel titulo="Pago">
+        <p role="status" className="rounded-md bg-success-bg p-3 text-success-fg">
+          Exento de pago: el predio es un bien municipal, ejido o de una institución. Tu trámite pasa directo a firma.
+        </p>
+      </Panel>
+    )
   return (
     <Panel titulo="Pago">
       <dl className="flex flex-col gap-1">

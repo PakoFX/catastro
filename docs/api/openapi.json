@@ -5463,6 +5463,7 @@
         "type": "object",
         "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
         "required": [
+          "exento",
           "monto",
           "conceptos",
           "cargos"
@@ -5480,6 +5481,10 @@
             "items": {
               "$ref": "#/components/schemas/ConceptoPago"
             }
+          },
+          "exento": {
+            "type": "boolean",
+            "description": "Bien municipal, ejido o institución: no genera orden de pago (RF-PAG-08)."
           },
           "monto": {
             "type": "string",
