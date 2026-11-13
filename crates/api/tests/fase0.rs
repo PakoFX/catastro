@@ -51,6 +51,7 @@ async fn salud_lista_responde_con_version_de_postgis() {
             totp: totp(),
             webhook_openpay: None,
             archivos: catastro_api::infra::archivos::Archivos::memoria(),
+            pasarela: catastro_api::infra::openpay::Pasarela::Falsa(std::sync::Arc::default()),
         },
         Arc::new(Auditor::default()),
         &config(),

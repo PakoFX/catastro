@@ -32,6 +32,8 @@ pub struct AppState {
     pub webhook_openpay: Option<CredencialesWebhook>,
     /// Documentos subidos (R2 o memoria).
     pub archivos: crate::infra::archivos::Archivos,
+    /// Openpay sandbox o el doble.
+    pub pasarela: crate::infra::openpay::Pasarela,
 }
 
 #[derive(OpenApi)]

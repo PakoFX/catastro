@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite)\n             VALUES ($1, $2, $3, $4) RETURNING orden_pago_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "orden_pago_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Numeric",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "72e8843e275fd1a2e8ba73492ffda8549a81bf70d1770f65b51a1829c999f7ec"
+}

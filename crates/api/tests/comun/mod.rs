@@ -32,11 +32,17 @@ pub async fn estado() -> catastro_api::app::AppState {
             WEBHOOK_CONTRASENA.into(),
         ),
         archivos: catastro_api::infra::archivos::Archivos::memoria(),
+        pasarela: catastro_api::infra::openpay::Pasarela::Falsa(std::sync::Arc::default()),
     }
 }
 
 /// Router completo (capas y rutas) sin auditoría.
 pub async fn app() -> axum::Router {
+    app_con(estado().await)
+}
+
+/// Igual que `app`, con un estado armado por la prueba (p. ej. su propia pasarela falsa).
+pub fn app_con(estado: catastro_api::app::AppState) -> axum::Router {
     let config = catastro_api::config::Config {
         direccion: "127.0.0.1:0".parse().unwrap(),
         database_url: String::new(),
@@ -46,7 +52,7 @@ pub async fn app() -> axum::Router {
         correo_remitente: "Catastro <no@x.mx>".into(),
         webhook_openpay: None,
     };
-    catastro_api::app::construir(estado().await, std::sync::Arc::default(), &config)
+    catastro_api::app::construir(estado, std::sync::Arc::default(), &config)
 }
 
 /// POST JSON y regresa (estado, cuerpo).

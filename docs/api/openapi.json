@@ -3095,6 +3095,220 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/pago": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.\nLo ve quien ve el trámite.",
+        "operationId": "pago_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sin tarifa vigente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/pagos": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Paga un trámite «por pagar» con tarjeta (token de Openpay.js + 3D Secure), SPEI o\ntienda. Solo sandbox; nunca se reciben datos de tarjeta. La confirmación llega por\nwebhook o por «verificar», siempre re-consultando a Openpay. Permiso `pago:pagar:propios`.",
+        "operationId": "pagar_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargoCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está por pagar o ya hay un intento en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Método inválido o tarjeta rechazada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/pagos/{openpay_id}/verificar": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).\nRegresa el estado del pago ya actualizado.",
+        "operationId": "verificar_pago",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "openpay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "get": {
         "tags": [
@@ -3796,6 +4010,94 @@
           }
         }
       },
+      "CargoCreado": {
+        "type": "object",
+        "required": [
+          "openpay_id",
+          "metodo",
+          "estado",
+          "monto"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string"
+          },
+          "metodo": {
+            "type": "string"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "openpay_id": {
+            "type": "string"
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url_3ds": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con tarjeta: a dónde mandar al navegador para 3D Secure."
+          },
+          "url_comprobante": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CargoTramite": {
+        "type": "object",
+        "required": [
+          "openpay_id",
+          "metodo",
+          "estado",
+          "monto",
+          "creado_en"
+        ],
+        "properties": {
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "description": "Estado de Openpay: `in_progress`, `charge_pending`, `completed`, `failed`…"
+          },
+          "metodo": {
+            "type": "string",
+            "description": "`card`, `bank_account` (SPEI) o `store` (tienda)."
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "openpay_id": {
+            "type": "string"
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CLABE (SPEI) o referencia de tienda."
+          },
+          "url_comprobante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código de barras de tienda."
+          }
+        }
+      },
       "CatalogoResumen": {
         "type": "object",
         "required": [
@@ -3889,6 +4191,23 @@
           "nombre": {
             "type": "string",
             "example": "Centro Histórico"
+          }
+        }
+      },
+      "ConceptoPago": {
+        "type": "object",
+        "required": [
+          "descripcion",
+          "monto"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
           }
         }
       },
@@ -4811,6 +5130,23 @@
           }
         }
       },
+      "OrdenTramite": {
+        "type": "object",
+        "required": [
+          "estado",
+          "fecha_limite"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `pagada`, `expirada` o `cancelada`."
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PaginaPredios": {
         "type": "object",
         "required": [
@@ -4889,6 +5225,44 @@
             "type": "integer",
             "format": "int64",
             "example": 54
+          }
+        }
+      },
+      "PagoTramite": {
+        "type": "object",
+        "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
+        "required": [
+          "monto",
+          "conceptos",
+          "cargos"
+        ],
+        "properties": {
+          "cargos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CargoTramite"
+            },
+            "description": "Del más reciente al más viejo."
+          },
+          "conceptos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptoPago"
+            }
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "orden": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrdenTramite"
+              }
+            ]
           }
         }
       },
@@ -5445,6 +5819,32 @@
               {
                 "$ref": "#/components/schemas/UsuarioRef"
               }
+            ]
+          }
+        }
+      },
+      "SolicitudPago": {
+        "type": "object",
+        "description": "Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el `device_session_id`\n(nunca los datos de la tarjeta).",
+        "required": [
+          "metodo"
+        ],
+        "properties": {
+          "device_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metodo": {
+            "type": "string",
+            "description": "`card`, `bank_account` (SPEI) o `store` (tienda).",
+            "example": "bank_account"
+          },
+          "source_id": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         }

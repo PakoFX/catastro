@@ -25,13 +25,18 @@ import type {
 } from '@tanstack/react-query';
 
 import {
-  PaginaWebhooks
+  CargoCreado,
+  PaginaWebhooks,
+  PagoTramite
 } from '../../modelos';
 import type {
+  CargoCreadoOutput,
   EventoOpenpay,
   ListarWebhooksParams,
   PaginaWebhooksOutput,
-  Problema
+  PagoTramiteOutput,
+  Problema,
+  SolicitudPago
 } from '../../modelos';
 
 import {
@@ -187,6 +192,419 @@ export const useWebhookOpenpay = <TError = globalThis.Error & { info?: Problema;
         TContext
       > => {
       return useMutation(getWebhookOpenpayMutationOptions(options), queryClient);
+    }
+    export type pagoTramiteResponse200 = {
+  data: PagoTramiteOutput
+  status: 200
+}
+
+export type pagoTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pagoTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pagoTramiteResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pagoTramiteResponseSuccess = (pagoTramiteResponse200) & {
+  headers: Headers;
+};
+export type pagoTramiteResponseError = (pagoTramiteResponse401 | pagoTramiteResponse404 | pagoTramiteResponse409) & {
+  headers: Headers;
+};
+
+export const getPagoTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pago`
+}
+
+/**
+ * @summary Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.
+Lo ve quien ve el trámite.
+ */
+export const pagoTramite = async (folio: string, options?: RequestInit): Promise<pagoTramiteResponseSuccess> => {
+
+  const res = await fetch(getPagoTramiteUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pagoTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pagoTramiteResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PagoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as pagoTramiteResponseSuccess
+}
+
+
+
+
+
+export const getPagoTramiteQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pago`
+    ] as const;
+    }
+
+
+export const getPagoTramiteQueryOptions = <TData = Awaited<ReturnType<typeof pagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pagoTramite>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPagoTramiteQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof pagoTramite>>> = ({ signal }) => pagoTramite(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof pagoTramite>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PagoTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof pagoTramite>>>
+export type PagoTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.
+Lo ve quien ve el trámite.
+ */
+export function usePagoTramite<TData = Awaited<ReturnType<typeof pagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof pagoTramite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pagoTramite>>,
+          TError,
+          Awaited<ReturnType<typeof pagoTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.
+Lo ve quien ve el trámite.
+ */
+export function usePagoTramite<TData = Awaited<ReturnType<typeof pagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pagoTramite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pagoTramite>>,
+          TError,
+          Awaited<ReturnType<typeof pagoTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.
+Lo ve quien ve el trámite.
+ */
+export function usePagoTramite<TData = Awaited<ReturnType<typeof pagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pagoTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.
+Lo ve quien ve el trámite.
+ */
+export function usePagoTramite<TData = Awaited<ReturnType<typeof pagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pagoTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPagoTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pagarTramiteResponse201 = {
+  data: CargoCreadoOutput
+  status: 201
+}
+
+export type pagarTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pagarTramiteResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type pagarTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pagarTramiteResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pagarTramiteResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type pagarTramiteResponseSuccess = (pagarTramiteResponse201) & {
+  headers: Headers;
+};
+export type pagarTramiteResponseError = (pagarTramiteResponse401 | pagarTramiteResponse403 | pagarTramiteResponse404 | pagarTramiteResponse409 | pagarTramiteResponse422) & {
+  headers: Headers;
+};
+
+export const getPagarTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pagos`
+}
+
+/**
+ * @summary Paga un trámite «por pagar» con tarjeta (token de Openpay.js + 3D Secure), SPEI o
+tienda. Solo sandbox; nunca se reciben datos de tarjeta. La confirmación llega por
+webhook o por «verificar», siempre re-consultando a Openpay. Permiso `pago:pagar:propios`.
+ */
+export const pagarTramite = async (folio: string,
+    solicitudPago: SolicitudPago, options?: RequestInit): Promise<pagarTramiteResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPagarTramiteUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudPago)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pagarTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pagarTramiteResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CargoCreado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as pagarTramiteResponseSuccess
+}
+
+
+
+
+
+export const getPagarTramiteMutationKey = () => ['pagarTramite'] as const;
+
+export const getPagarTramiteMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagarTramite>>, TError,PagarTramiteMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pagarTramite>>, TError,PagarTramiteMutationVariables, TContext> => {
+
+const mutationKey = getPagarTramiteMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pagarTramite>>, PagarTramiteMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  pagarTramite(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PagarTramiteMutationResult = NonNullable<Awaited<ReturnType<typeof pagarTramite>>>
+    export type PagarTramiteMutationBody = SolicitudPago
+    export type PagarTramiteMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type PagarTramiteMutationVariables = {folio: string;data: SolicitudPago}
+
+    /**
+ * @summary Paga un trámite «por pagar» con tarjeta (token de Openpay.js + 3D Secure), SPEI o
+tienda. Solo sandbox; nunca se reciben datos de tarjeta. La confirmación llega por
+webhook o por «verificar», siempre re-consultando a Openpay. Permiso `pago:pagar:propios`.
+ */
+export const usePagarTramite = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagarTramite>>, TError,PagarTramiteMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pagarTramite>>,
+        TError,
+        PagarTramiteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPagarTramiteMutationOptions(options), queryClient);
+    }
+    export type verificarPagoResponse200 = {
+  data: PagoTramiteOutput
+  status: 200
+}
+
+export type verificarPagoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type verificarPagoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type verificarPagoResponseSuccess = (verificarPagoResponse200) & {
+  headers: Headers;
+};
+export type verificarPagoResponseError = (verificarPagoResponse401 | verificarPagoResponse404) & {
+  headers: Headers;
+};
+
+export const getVerificarPagoUrl = (folio: string,
+    openpayId: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/pagos/${openpayId}/verificar`
+}
+
+/**
+ * @summary «Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).
+Regresa el estado del pago ya actualizado.
+ */
+export const verificarPago = async (folio: string,
+    openpayId: string, options?: RequestInit): Promise<verificarPagoResponseSuccess> => {
+
+  const res = await fetch(getVerificarPagoUrl(folio,openpayId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: verificarPagoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : verificarPagoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PagoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as verificarPagoResponseSuccess
+}
+
+
+
+
+
+export const getVerificarPagoMutationKey = () => ['verificarPago'] as const;
+
+export const getVerificarPagoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verificarPago>>, TError,VerificarPagoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof verificarPago>>, TError,VerificarPagoMutationVariables, TContext> => {
+
+const mutationKey = getVerificarPagoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verificarPago>>, VerificarPagoMutationVariables> = (props) => {
+          const {folio,openpayId} = props ?? {};
+
+          return  verificarPago(folio,openpayId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerificarPagoMutationResult = NonNullable<Awaited<ReturnType<typeof verificarPago>>>
+
+    export type VerificarPagoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type VerificarPagoMutationVariables = {folio: string;openpayId: string}
+
+    /**
+ * @summary «Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).
+Regresa el estado del pago ya actualizado.
+ */
+export const useVerificarPago = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verificarPago>>, TError,VerificarPagoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verificarPago>>,
+        TError,
+        VerificarPagoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerificarPagoMutationOptions(options), queryClient);
     }
     export type listarWebhooksResponse200 = {
   data: PaginaWebhooksOutput

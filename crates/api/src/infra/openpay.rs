@@ -800,3 +800,36 @@ mod contrato {
         assert!(o.es_rechazo(), "{o}");
     }
 }
+
+/// La pasarela que usan las rutas: Openpay sandbox si hay llaves; si no, el doble
+/// (pruebas y local sin llaves).
+#[derive(Clone)]
+pub enum Pasarela {
+    Openpay(std::sync::Arc<Openpay>),
+    Falsa(std::sync::Arc<PasarelaFalsa>),
+}
+
+impl Pasarela {
+    pub fn desde_entorno() -> Self {
+        match Openpay::desde_entorno() {
+            Ok(o) => Pasarela::Openpay(std::sync::Arc::new(o)),
+            Err(_) => Pasarela::Falsa(std::sync::Arc::default()),
+        }
+    }
+}
+
+impl PasarelaPago for Pasarela {
+    async fn crear_cargo(&self, s: &SolicitudCargo) -> ResultadoInfra<CargoPasarela> {
+        match self {
+            Pasarela::Openpay(o) => o.crear_cargo(s).await,
+            Pasarela::Falsa(f) => f.crear_cargo(s).await,
+        }
+    }
+
+    async fn consultar_cargo(&self, openpay_id: &str) -> ResultadoInfra<CargoPasarela> {
+        match self {
+            Pasarela::Openpay(o) => o.consultar_cargo(openpay_id).await,
+            Pasarela::Falsa(f) => f.consultar_cargo(openpay_id).await,
+        }
+    }
+}

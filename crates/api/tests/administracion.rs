@@ -874,36 +874,29 @@ async fn rf_adm_02_verificacion_de_la_cadena() {
     assert!(v["total"].as_i64().unwrap() > 0);
 
     // Alguien con acceso directo a la BD altera una fila: la cadena lo delata.
-    let (id, original): (i64, Option<serde_json::Value>) = sqlx::query_as(
-        "SELECT bitacora_id, valor_nuevo FROM auditoria.bitacora ORDER BY bitacora_id DESC LIMIT 1 OFFSET 1",
-    )
-    .fetch_one(&dueno)
-    .await
-    .unwrap();
-    let alterar = |valor: Option<serde_json::Value>| {
+    // Se altera y restaura en SQL: pasar el jsonb por serde cambiaría `200.00` por `200.0`.
+    let id: i64 =
+        sqlx::query_scalar("SELECT bitacora_id FROM auditoria.bitacora ORDER BY bitacora_id DESC LIMIT 1 OFFSET 1")
+            .fetch_one(&dueno)
+            .await
+            .unwrap();
+    let alterar = |sql: &'static str| {
         let dueno = dueno.clone();
         async move {
             let mut tx = dueno.begin().await.unwrap();
-            sqlx::query("ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_append_only")
-                .execute(&mut *tx)
-                .await
-                .unwrap();
-            sqlx::query("UPDATE auditoria.bitacora SET valor_nuevo = $2 WHERE bitacora_id = $1")
-                .bind(id)
-                .bind(valor)
-                .execute(&mut *tx)
-                .await
-                .unwrap();
-            sqlx::query("ALTER TABLE auditoria.bitacora ENABLE TRIGGER bitacora_append_only")
-                .execute(&mut *tx)
-                .await
-                .unwrap();
+            for q in [
+                "ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_append_only",
+                sql,
+                "ALTER TABLE auditoria.bitacora ENABLE TRIGGER bitacora_append_only",
+            ] {
+                sqlx::query(q).bind(id).execute(&mut *tx).await.unwrap();
+            }
             tx.commit().await.unwrap();
         }
     };
-    alterar(Some(json!({"alterado": true}))).await;
+    alterar("UPDATE auditoria.bitacora SET entidad_id = entidad_id || '#' WHERE bitacora_id = $1").await;
     let (_, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
-    alterar(original).await;
+    alterar("UPDATE auditoria.bitacora SET entidad_id = left(entidad_id, -1) WHERE bitacora_id = $1").await;
     assert_eq!(v["integra"], false, "{v}");
     assert_eq!(v["primer_roto"], id);
     let (_, v) = pedir(&app, "GET", ruta, Some(&c), None).await;

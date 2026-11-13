@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, referencia, url_comprobante,\n                                     autorizacion, error_code, completado_en)\n             VALUES ($1, $2, $3::text::catalogo.metodo_pago, $4::text::catalogo.estado_pago, $5, $6, $7, $8, $9,\n                     CASE WHEN $4 = 'completed' THEN now() END)\n             ON CONFLICT (openpay_id) DO UPDATE SET openpay_id = EXCLUDED.openpay_id\n             RETURNING pago_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pago_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Numeric",
+        "Text",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7b9ed628b30e5c3284f8b2c16d435192d9ed11ee7febbb6008041743ff653f66"
+}
