@@ -146,3 +146,73 @@ where
     tx.confirmar().await?;
     Ok(())
 }
+
+/// RF-CTA-07: si el correo existe, manda un enlace de 30 min. La respuesta es
+/// la misma exista o no, para no revelar qué correos tienen cuenta.
+pub async fn solicitar_recuperacion<A, H, R, T>(
+    p: &Puertos<'_, A, H, R, T>,
+    ctx: &Contexto,
+    correo: &Correo,
+) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas + ColaTrabajo,
+    R: Aleatorio,
+    T: Reloj,
+{
+    let mut tx = p.almacen.iniciar(ctx).await?;
+    let Some(usuario) = tx.por_correo(correo).await? else {
+        return Ok(());
+    };
+    let token = p.azar.token();
+    let proposito = PropositoToken::RecuperarPassword;
+    tx.crear_token(
+        usuario.id,
+        proposito,
+        sha256(&token),
+        p.reloj.ahora() + proposito.vigencia(),
+    )
+    .await?;
+    let enlace = format!("{}/restablecer?token={token}", p.url_publica);
+    let mensaje = MensajeCorreo {
+        para: usuario.correo,
+        asunto: "Restablece tu contraseña · Catastro de Coatzacoalcos".into(),
+        html: format!(
+            "<p>Para elegir una contraseña nueva abre este enlace (vence en 30 minutos):</p>\
+             <p><a href=\"{enlace}\">{enlace}</a></p>\
+             <p>Si no lo pediste, ignora este correo: tu contraseña no cambia.</p>\
+             <p><small>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</small></p>"
+        ),
+    };
+    tx.encolar(&Trabajo::EnviarCorreo(mensaje), None).await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+/// Cambia la contraseña con el token, desbloquea y revoca todas las sesiones.
+pub async fn restablecer<A, H, R, T>(
+    p: &Puertos<'_, A, H, R, T>,
+    ctx: &Contexto,
+    token: &str,
+    contrasena: &Contrasena,
+) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas + RepoSesiones,
+    H: HashContrasenas,
+    T: Reloj,
+{
+    let hash = p.hash.hashear(contrasena).await?;
+    let mut tx = p.almacen.iniciar(ctx).await?;
+    let id = tx
+        .consumir_token(PropositoToken::RecuperarPassword, sha256(token.trim()), p.reloj.ahora())
+        .await?
+        .ok_or(ErrorDominio::Validacion {
+            campo: "token",
+            mensaje: "El enlace no es válido o ya venció".into(),
+        })?;
+    tx.cambiar_password(id, &hash).await?;
+    tx.revocar_de_usuario(id).await?;
+    tx.confirmar().await?;
+    Ok(())
+}

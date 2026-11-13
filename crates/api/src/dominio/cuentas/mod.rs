@@ -15,7 +15,10 @@ use crate::infra::argon::Argon;
 use crate::infra::postgres::Pg;
 use crate::infra::{AleatorioSo, RelojSistema};
 use crate::sesion::{COOKIE, RequestId, Sesion};
-use modelo::{CuentaCreada, SesionActual, SolicitudRegistro, SolicitudSesion, SolicitudVerificacion};
+use modelo::{
+    CuentaCreada, SesionActual, SolicitudRecuperacion, SolicitudRegistro, SolicitudRestablecer, SolicitudSesion,
+    SolicitudVerificacion,
+};
 use servicio::Puertos;
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -24,6 +27,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(verificar_correo))
         .routes(routes!(iniciar_sesion))
         .routes(routes!(sesion_actual, cerrar_sesion))
+        .routes(routes!(solicitar_recuperacion))
+        .routes(routes!(restablecer))
 }
 
 /// Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.
@@ -144,4 +149,54 @@ async fn sesion_actual(s: Sesion) -> Json<SesionActual> {
 async fn cerrar_sesion(State(estado): State<AppState>, s: Sesion) -> Resultado<(StatusCode, HeaderMap)> {
     servicio::cerrar_sesion(&Pg(estado.pool.clone()), &s.ctx, s.id).await?;
     Ok((StatusCode::NO_CONTENT, cookie("", 0)))
+}
+
+/// Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe.
+#[utoipa::path(
+    post, path = "/cuentas/recuperar", tag = "cuentas", request_body = SolicitudRecuperacion,
+    responses((status = 202, description = "Si el correo tiene cuenta, se envió un enlace de 30 minutos"))
+)]
+async fn solicitar_recuperacion(
+    State(estado): State<AppState>,
+    RequestId(ctx): RequestId,
+    Json(s): Json<SolicitudRecuperacion>,
+) -> Resultado<StatusCode> {
+    if let Ok(correo) = Correo::nuevo(&s.correo) {
+        let pg = Pg(estado.pool.clone());
+        let puertos = Puertos {
+            almacen: &pg,
+            hash: &Argon,
+            azar: &AleatorioSo,
+            reloj: &RelojSistema,
+            url_publica: &estado.url_publica,
+        };
+        servicio::solicitar_recuperacion(&puertos, &ctx, &correo).await?;
+    }
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Fija la contraseña nueva con el token del enlace y cierra todas las sesiones.
+#[utoipa::path(
+    post, path = "/cuentas/restablecer", tag = "cuentas", request_body = SolicitudRestablecer,
+    responses(
+        (status = 204, description = "Contraseña cambiada; las sesiones anteriores se cerraron"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Enlace inválido o contraseña corta"),
+    )
+)]
+async fn restablecer(
+    State(estado): State<AppState>,
+    RequestId(ctx): RequestId,
+    Json(s): Json<SolicitudRestablecer>,
+) -> Resultado<StatusCode> {
+    let contrasena = Contrasena::nueva(s.contrasena).map_err(|e| ErrorDominio::en("contrasena", e))?;
+    let pg = Pg(estado.pool.clone());
+    let puertos = Puertos {
+        almacen: &pg,
+        hash: &Argon,
+        azar: &AleatorioSo,
+        reloj: &RelojSistema,
+        url_publica: &estado.url_publica,
+    };
+    servicio::restablecer(&puertos, &ctx, &s.token, &contrasena).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

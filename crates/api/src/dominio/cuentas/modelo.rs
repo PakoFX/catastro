@@ -116,3 +116,16 @@ pub struct SesionActual {
     #[schema(example = json!(["predio:ver:propios", "tramite:solicitar:propios"]))]
     pub permisos: Vec<String>,
 }
+
+#[derive(Deserialize, ToSchema)]
+pub struct SolicitudRecuperacion {
+    #[schema(example = "ana@correo.mx")]
+    pub correo: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SolicitudRestablecer {
+    pub token: String,
+    #[schema(min_length = 12, max_length = 128)]
+    pub contrasena: String,
+}

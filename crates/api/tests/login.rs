@@ -88,3 +88,61 @@ async fn cinco_fallos_bloquean_aunque_despues_acierte() {
         "bloqueada 15 min"
     );
 }
+
+#[tokio::test]
+async fn recuperar_cambia_la_clave_y_cierra_sesiones() {
+    let app = comun::app().await;
+    let hash = Argon.hashear(&Contrasena::nueva(CLAVE.into()).unwrap()).await.unwrap();
+    let u = comun::crear_usuario(&comun::pool_dueno().await, Rol::Ciudadano, &hash).await;
+    let (_, cookie) = login(&app, &u.correo, CLAVE).await;
+
+    // Mismo 202 exista o no el correo.
+    let (e, _) = comun::post(
+        &app,
+        "/api/v1/cuentas/recuperar",
+        json!({ "correo": "nadie@correo.mx" }),
+    )
+    .await;
+    assert_eq!(e, StatusCode::ACCEPTED);
+    let (e, _) = comun::post(&app, "/api/v1/cuentas/recuperar", json!({ "correo": u.correo })).await;
+    assert_eq!(e, StatusCode::ACCEPTED);
+
+    let html: String = sqlx::query_scalar(
+        "SELECT payload->>'html' FROM auditoria.cola_trabajo WHERE payload->>'para' = $1 ORDER BY trabajo_id DESC LIMIT 1",
+    )
+    .bind(&u.correo)
+    .fetch_one(&comun::pool_app().await)
+    .await
+    .unwrap();
+    let token = html
+        .split("token=")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    let nueva = "otra-contrasena-nueva";
+    let restablecer = |t: String| {
+        comun::post(
+            &app,
+            "/api/v1/cuentas/restablecer",
+            json!({ "token": t, "contrasena": nueva }),
+        )
+    };
+    assert_eq!(restablecer(token.clone()).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        restablecer(token).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "un solo uso"
+    );
+
+    assert_eq!(
+        con_cookie(&app, "GET", &cookie.unwrap()).await.0,
+        StatusCode::UNAUTHORIZED,
+        "sesión vieja revocada"
+    );
+    assert_eq!(login(&app, &u.correo, CLAVE).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(login(&app, &u.correo, nueva).await.0, StatusCode::NO_CONTENT);
+}

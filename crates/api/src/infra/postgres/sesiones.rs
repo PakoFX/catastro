@@ -91,6 +91,17 @@ impl RepoSesiones for PgTx {
         Ok(())
     }
 
+    async fn revocar_de_usuario(&mut self, usuario_id: UsuarioId) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "UPDATE seguridad.sesion SET revocada_en = now() WHERE usuario_id = $1 AND revocada_en IS NULL",
+            usuario_id.0
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+
     async fn permisos(&mut self, rol: Rol) -> ResultadoInfra<Vec<Permiso>> {
         let filas = sqlx::query_scalar!(
             "SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id) WHERE r.clave = $1",

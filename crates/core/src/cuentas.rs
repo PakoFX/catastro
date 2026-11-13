@@ -216,6 +216,8 @@ pub trait RepoSesiones {
     fn tocar(&mut self, id: Uuid, ahora: DateTime<Utc>) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn elevar(&mut self, id: Uuid, ahora: DateTime<Utc>) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn revocar(&mut self, id: Uuid) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    /// Tras cambiar la contraseña: ninguna sesión vieja sigue viva.
+    fn revocar_de_usuario(&mut self, usuario_id: UsuarioId) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn permisos(&mut self, rol: Rol) -> impl Future<Output = ResultadoInfra<Vec<Permiso>>> + Send;
 }
 

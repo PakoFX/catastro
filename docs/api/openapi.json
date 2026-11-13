@@ -60,6 +60,64 @@
         }
       }
     },
+    "/api/v1/cuentas/recuperar": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe.",
+        "operationId": "solicitar_recuperacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRecuperacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Si el correo tiene cuenta, se envió un enlace de 30 minutos"
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/restablecer": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Fija la contraseña nueva con el token del enlace y cierra todas las sesiones.",
+        "operationId": "restablecer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRestablecer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Contraseña cambiada; las sesiones anteriores se cerraron"
+          },
+          "422": {
+            "description": "Enlace inválido o contraseña corta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas/verificar-correo": {
       "post": {
         "tags": [
@@ -356,6 +414,18 @@
           }
         }
       },
+      "SolicitudRecuperacion": {
+        "type": "object",
+        "required": [
+          "correo"
+        ],
+        "properties": {
+          "correo": {
+            "type": "string",
+            "example": "ana@correo.mx"
+          }
+        }
+      },
       "SolicitudRegistro": {
         "type": "object",
         "description": "Registro de persona física (RF-CTA-01).",
@@ -405,6 +475,23 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SolicitudRestablecer": {
+        "type": "object",
+        "required": [
+          "token",
+          "contrasena"
+        ],
+        "properties": {
+          "contrasena": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 12
+          },
+          "token": {
+            "type": "string"
           }
         }
       },
