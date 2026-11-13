@@ -20,6 +20,8 @@ import { Route as PublicoRestablecerRouteImport } from './routes/_publico/restab
 import { Route as PublicoSegundoFactorRouteImport } from './routes/_publico/segundo-factor'
 import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
+import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
+import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks'
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
 
 const PublicoRouteRoute = PublicoRouteRouteImport.update({
@@ -76,6 +78,16 @@ const PersonalIndexRoute = PersonalIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalTrabajosRoute = PersonalTrabajosRouteImport.update({
+  id: '/trabajos',
+  path: '/trabajos',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalWebhooksRoute = PersonalWebhooksRouteImport.update({
+  id: '/webhooks',
+  path: '/webhooks',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PublicoErrorCodigoRoute = PublicoErrorCodigoRouteImport.update({
   id: '/error/$codigo',
   path: '/error/$codigo',
@@ -92,6 +104,8 @@ export interface FileRoutesByFullPath {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/trabajos': typeof PersonalTrabajosRoute
+  '/personal/webhooks': typeof PersonalWebhooksRoute
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
 }
@@ -103,6 +117,8 @@ export interface FileRoutesByTo {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/trabajos': typeof PersonalTrabajosRoute
+  '/personal/webhooks': typeof PersonalWebhooksRoute
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
@@ -118,6 +134,8 @@ export interface FileRoutesById {
   '/_publico/restablecer': typeof PublicoRestablecerRoute
   '/_publico/segundo-factor': typeof PublicoSegundoFactorRoute
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/trabajos': typeof PersonalTrabajosRoute
+  '/personal/webhooks': typeof PersonalWebhooksRoute
   '/_publico/': typeof PublicoIndexRoute
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
@@ -134,6 +152,8 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/verificar-correo'
+    | '/personal/trabajos'
+    | '/personal/webhooks'
     | '/personal/'
     | '/error/$codigo'
   fileRoutesByTo: FileRoutesByTo
@@ -145,6 +165,8 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/verificar-correo'
+    | '/personal/trabajos'
+    | '/personal/webhooks'
     | '/'
     | '/personal'
     | '/error/$codigo'
@@ -159,6 +181,8 @@ export interface FileRouteTypes {
     | '/_publico/restablecer'
     | '/_publico/segundo-factor'
     | '/_publico/verificar-correo'
+    | '/personal/trabajos'
+    | '/personal/webhooks'
     | '/_publico/'
     | '/personal/'
     | '/_publico/error/$codigo'
@@ -248,6 +272,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalIndexRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/trabajos': {
+      id: '/personal/trabajos'
+      path: '/trabajos'
+      fullPath: '/personal/trabajos'
+      preLoaderRoute: typeof PersonalTrabajosRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/webhooks': {
+      id: '/personal/webhooks'
+      path: '/webhooks'
+      fullPath: '/personal/webhooks'
+      preLoaderRoute: typeof PersonalWebhooksRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/_publico/error/$codigo': {
       id: '/_publico/error/$codigo'
       path: '/error/$codigo'
@@ -287,10 +325,14 @@ const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
 )
 
 interface PersonalRouteRouteChildren {
+  PersonalTrabajosRoute: typeof PersonalTrabajosRoute
+  PersonalWebhooksRoute: typeof PersonalWebhooksRoute
   PersonalIndexRoute: typeof PersonalIndexRoute
 }
 
 const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
+  PersonalTrabajosRoute: PersonalTrabajosRoute,
+  PersonalWebhooksRoute: PersonalWebhooksRoute,
   PersonalIndexRoute: PersonalIndexRoute,
 }
 

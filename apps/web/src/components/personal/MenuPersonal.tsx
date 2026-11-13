@@ -16,8 +16,10 @@ import {
 } from 'lucide-react'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
-const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; lista?: boolean }[] = [
-  { titulo: 'Bandeja', icono: Inbox, lista: true },
+type Ruta = '/personal' | '/personal/trabajos' | '/personal/webhooks'
+
+const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta }[] = [
+  { titulo: 'Bandeja', icono: Inbox, ruta: '/personal' },
   { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos' },
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot' },
@@ -26,8 +28,8 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; lista?: 
   { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos' },
   { titulo: 'Catálogos y tarifas', icono: Settings2, permiso: 'catalogo:administrar:todos' },
   { titulo: 'Bitácora', icono: ScrollText, permiso: 'bitacora:leer:todos' },
-  { titulo: 'Trabajos en cola', icono: ListRestart, permiso: 'trabajo:administrar:todos' },
-  { titulo: 'Webhooks de Openpay', icono: Webhook, permiso: 'trabajo:administrar:todos' },
+  { titulo: 'Trabajos en cola', icono: ListRestart, permiso: 'trabajo:administrar:todos', ruta: '/personal/trabajos' },
+  { titulo: 'Webhooks de Openpay', icono: Webhook, permiso: 'webhook:leer:todos', ruta: '/personal/webhooks' },
 ]
 
 const item = 'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-b1'
@@ -41,7 +43,7 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
     <nav aria-label="Secciones" className="border-b bg-card md:w-64 md:border-b-0 md:border-r">
       <ul className="flex gap-1 overflow-x-auto p-3 md:flex-col">
         {visibles.map((s) => {
-          const { titulo, icono: Icono, lista } = s
+          const { titulo, icono: Icono, ruta } = s
           return (
           <li key={titulo}>
             {!puede(s) ? (
@@ -50,10 +52,10 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
                 {titulo}
                 <span className="sr-only">(sin permiso para tu rol)</span>
               </span>
-            ) : lista ? (
+            ) : ruta ? (
               <Link
-                to="/personal"
-                activeOptions={{ exact: true }}
+                to={ruta}
+                activeOptions={{ exact: ruta === '/personal' }}
                 className={`${item} font-semibold hover:bg-secondary aria-[current=page]:bg-secondary aria-[current=page]:text-primary`}
               >
                 <Icono className="size-5" aria-hidden />
