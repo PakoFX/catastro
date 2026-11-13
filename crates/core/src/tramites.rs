@@ -1,0 +1,399 @@
+//! Trámites: máquina de estados (ERS §8.1), separación de funciones (§4.2),
+//! días hábiles (RF-TRA-04) y vigencias (RF-TRA-08).
+
+use std::collections::HashSet;
+use std::future::Future;
+
+use chrono::{Datelike, NaiveDate, Weekday};
+
+use crate::compartido::{Actor, ErrorDominio, PersonaId, PredioId, Resultado, Rol, TramiteId, UsuarioId};
+use crate::puertos::ResultadoInfra;
+
+enum_bd! {
+    pub enum TipoTramite {
+        Cedula => "cedula",
+        NoAdeudo => "no_adeudo",
+        Alta => "alta",
+        CambioPropietario => "cambio_propietario",
+        Fusion => "fusion",
+        Subdivision => "subdivision",
+        Baja => "baja",
+        CambioZona => "cambio_zona",
+    }
+}
+
+impl TipoTramite {
+    /// Días de vigencia del documento emitido (RF-TRA-08). `None` = no vence.
+    pub fn vigencia_dias(self) -> Option<u32> {
+        match self {
+            TipoTramite::Cedula => Some(90),
+            TipoTramite::NoAdeudo => Some(60),
+            _ => None,
+        }
+    }
+}
+
+enum_bd! {
+    pub enum EstadoTramite {
+        Recibido => "recibido",
+        EnRevision => "en_revision",
+        Observaciones => "observaciones",
+        PorPagar => "por_pagar",
+        Pagado => "pagado",
+        PorAutorizar => "por_autorizar",
+        Emitido => "emitido",
+        Rechazado => "rechazado",
+        Vencido => "vencido",
+        Cancelado => "cancelado",
+    }
+}
+
+impl EstadoTramite {
+    pub fn es_final(self) -> bool {
+        matches!(self, Self::Emitido | Self::Rechazado | Self::Vencido | Self::Cancelado)
+    }
+}
+
+/// Lo que le pasa a un trámite. Cada evento dice quién puede dispararlo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventoTramite {
+    DocumentosCompletos,
+    Observar,
+    Corregir,
+    AprobarExpediente,
+    AprobarExento,
+    ConfirmarPago,
+    ExpirarOrden,
+    PasarAAutorizacion,
+    Firmar,
+    Regresar,
+    Rechazar,
+    Cancelar,
+    VencerPlazo,
+}
+
+/// Quién puede disparar un evento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quien {
+    /// Worker, webhook o la propia transición encadenada.
+    Sistema,
+    /// El que inició el trámite (ciudadano o notaría).
+    Solicitante,
+    Rol(Rol),
+}
+
+impl EventoTramite {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::DocumentosCompletos => "documentos completos",
+            Self::Observar => "observar",
+            Self::Corregir => "corregir",
+            Self::AprobarExpediente => "aprobar expediente",
+            Self::AprobarExento => "aprobar exento",
+            Self::ConfirmarPago => "confirmar pago",
+            Self::ExpirarOrden => "expirar orden",
+            Self::PasarAAutorizacion => "pasar a autorización",
+            Self::Firmar => "firmar",
+            Self::Regresar => "regresar",
+            Self::Rechazar => "rechazar",
+            Self::Cancelar => "cancelar",
+            Self::VencerPlazo => "vencer plazo",
+        }
+    }
+
+    pub fn quien(self) -> Quien {
+        use EventoTramite::*;
+        match self {
+            DocumentosCompletos | ConfirmarPago | ExpirarOrden | PasarAAutorizacion | VencerPlazo => Quien::Sistema,
+            Corregir | Cancelar => Quien::Solicitante,
+            Observar | AprobarExpediente | AprobarExento | Rechazar => Quien::Rol(Rol::Ventanilla),
+            Firmar | Regresar => Quien::Rol(Rol::Director),
+        }
+    }
+
+    pub fn exige_motivo(self) -> bool {
+        matches!(self, Self::Observar | Self::Regresar | Self::Rechazar)
+    }
+}
+
+/// La única tabla de transiciones (ERS §8.1). Lo que no está aquí es 409.
+pub fn aplicar(estado: EstadoTramite, evento: EventoTramite) -> Resultado<EstadoTramite> {
+    use EstadoTramite as E;
+    use EventoTramite as V;
+    let nuevo = match (estado, evento) {
+        (E::Recibido, V::DocumentosCompletos) => E::EnRevision,
+        (E::Recibido, V::Cancelar) => E::Cancelado,
+        (E::EnRevision, V::Observar) => E::Observaciones,
+        (E::EnRevision, V::AprobarExpediente) => E::PorPagar,
+        (E::EnRevision, V::AprobarExento) => E::PorAutorizar,
+        (E::EnRevision, V::Rechazar) => E::Rechazado,
+        (E::Observaciones, V::Corregir) => E::EnRevision,
+        (E::Observaciones, V::VencerPlazo) => E::Vencido,
+        (E::PorPagar, V::ConfirmarPago) => E::Pagado,
+        (E::PorPagar, V::ExpirarOrden) => E::Vencido,
+        (E::Pagado, V::PasarAAutorizacion) => E::PorAutorizar,
+        (E::PorAutorizar, V::Firmar) => E::Emitido,
+        (E::PorAutorizar, V::Regresar) => E::Observaciones,
+        _ => {
+            return Err(ErrorDominio::TransicionInvalida {
+                entidad: "trámite",
+                estado: estado.as_str(),
+                evento: evento.nombre(),
+            });
+        }
+    };
+    Ok(nuevo)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tramite {
+    pub id: TramiteId,
+    pub folio: String,
+    pub tipo: TipoTramite,
+    pub estado: EstadoTramite,
+    pub solicitante_id: UsuarioId,
+    pub titular_id: PersonaId,
+    pub atendido_por: Option<UsuarioId>,
+    pub autorizado_por: Option<UsuarioId>,
+    pub fecha_limite: NaiveDate,
+    /// Bloqueo optimista.
+    pub version: i32,
+}
+
+/// Lo que el repositorio persiste: nuevo estado + renglón de `tramite_evento`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CambioEstado {
+    pub de: EstadoTramite,
+    pub a: EstadoTramite,
+    pub usuario_id: Option<UsuarioId>,
+    pub motivo: Option<String>,
+}
+
+impl Tramite {
+    /// Valida quién, separación de funciones y la transición; muta `self`.
+    /// `actor = None` es el sistema.
+    pub fn transicionar(
+        &mut self,
+        evento: EventoTramite,
+        actor: Option<&Actor>,
+        motivo: Option<String>,
+    ) -> Resultado<CambioEstado> {
+        match (evento.quien(), actor) {
+            (Quien::Sistema, None) => {}
+            (Quien::Solicitante, Some(a)) if a.usuario_id == self.solicitante_id => {}
+            (Quien::Rol(r), Some(a)) if a.rol == r => {}
+            _ => return Err(ErrorDominio::Prohibido("este evento no corresponde a quien lo intenta")),
+        }
+        let motivo = motivo.map(|m| m.trim().to_owned()).filter(|m| !m.is_empty());
+        if evento.exige_motivo() && motivo.is_none() {
+            return Err(ErrorDominio::Validacion {
+                campo: "motivo",
+                mensaje: "El motivo es obligatorio".into(),
+            });
+        }
+        let a = aplicar(self.estado, evento)?;
+        let usuario_id = actor.map(|a| a.usuario_id);
+
+        match evento {
+            EventoTramite::Firmar => {
+                let firmante = usuario_id.ok_or(ErrorDominio::Prohibido("firma sin actor"))?;
+                if Some(firmante) == self.atendido_por || firmante == self.solicitante_id {
+                    return Err(ErrorDominio::SeparacionFunciones(
+                        "quien atiende o solicita no autoriza",
+                    ));
+                }
+                self.autorizado_por = Some(firmante);
+            }
+            EventoTramite::AprobarExpediente | EventoTramite::AprobarExento | EventoTramite::Observar => {
+                if usuario_id == Some(self.solicitante_id) {
+                    return Err(ErrorDominio::SeparacionFunciones("nadie revisa su propio trámite"));
+                }
+                self.atendido_por = usuario_id;
+            }
+            _ => {}
+        }
+
+        let cambio = CambioEstado {
+            de: self.estado,
+            a,
+            usuario_id,
+            motivo,
+        };
+        self.estado = a;
+        Ok(cambio)
+    }
+}
+
+/// Suma días hábiles (sin sábados, domingos ni `dia_inhabil`), RF-TRA-04.
+pub fn sumar_dias_habiles(desde: NaiveDate, dias: u32, inhabiles: &HashSet<NaiveDate>) -> NaiveDate {
+    let mut fecha = desde;
+    let mut faltan = dias;
+    while faltan > 0 {
+        fecha = fecha.succ_opt().unwrap_or(fecha);
+        if !matches!(fecha.weekday(), Weekday::Sat | Weekday::Sun) && !inhabiles.contains(&fecha) {
+            faltan -= 1;
+        }
+    }
+    fecha
+}
+
+pub const PLAZO_DIAS_HABILES: u32 = 15;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NuevoTramite {
+    pub tipo: TipoTramite,
+    pub solicitante_id: UsuarioId,
+    pub titular_id: PersonaId,
+    pub predios: Vec<PredioId>,
+    pub fecha_limite: NaiveDate,
+}
+
+/// Persistencia de trámites. La implementa la transacción (`Almacen::Tx`).
+pub trait RepoTramites {
+    /// Inserta trámite + `tramite_predio` + primer `tramite_evento`. Devuelve id y folio.
+    fn crear(&mut self, nuevo: &NuevoTramite) -> impl Future<Output = ResultadoInfra<(TramiteId, String)>> + Send;
+    /// `SELECT … FOR UPDATE`: nadie más lo cambia hasta el commit.
+    fn obtener_para_actualizar(
+        &mut self,
+        id: TramiteId,
+    ) -> impl Future<Output = ResultadoInfra<Option<Tramite>>> + Send;
+    fn por_folio(&mut self, folio: &str) -> impl Future<Output = ResultadoInfra<Option<Tramite>>> + Send;
+    /// UPDATE con `version` + INSERT en `tramite_evento`. `false` si otro lo cambió antes.
+    fn guardar_estado(
+        &mut self,
+        tramite: &Tramite,
+        cambio: &CambioEstado,
+    ) -> impl Future<Output = ResultadoInfra<bool>> + Send;
+    fn dias_inhabiles(
+        &mut self,
+        desde: NaiveDate,
+        hasta: NaiveDate,
+    ) -> impl Future<Output = ResultadoInfra<HashSet<NaiveDate>>> + Send;
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn actor(id: i64, rol: Rol) -> Actor {
+        Actor {
+            usuario_id: UsuarioId(id),
+            persona_id: PersonaId(id),
+            rol,
+        }
+    }
+
+    fn tramite(estado: EstadoTramite) -> Tramite {
+        Tramite {
+            id: TramiteId(1),
+            folio: "CAT-2026-000001".into(),
+            tipo: TipoTramite::Cedula,
+            estado,
+            solicitante_id: UsuarioId(10),
+            titular_id: PersonaId(10),
+            atendido_por: Some(UsuarioId(20)),
+            autorizado_por: None,
+            fecha_limite: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            version: 1,
+        }
+    }
+
+    #[test]
+    fn solo_las_transiciones_de_la_ers() {
+        use EstadoTramite as E;
+        use EventoTramite as V;
+        let eventos = [
+            V::DocumentosCompletos,
+            V::Observar,
+            V::Corregir,
+            V::AprobarExpediente,
+            V::AprobarExento,
+            V::ConfirmarPago,
+            V::ExpirarOrden,
+            V::PasarAAutorizacion,
+            V::Firmar,
+            V::Regresar,
+            V::Rechazar,
+            V::Cancelar,
+            V::VencerPlazo,
+        ];
+        let validas = E::TODOS
+            .iter()
+            .flat_map(|e| eventos.iter().filter(move |v| aplicar(*e, **v).is_ok()))
+            .count();
+        assert_eq!(validas, 13, "§8.1 tiene 13 flechas entre estados");
+        for e in E::TODOS.iter().filter(|e| e.es_final()) {
+            assert!(eventos.iter().all(|v| aplicar(*e, *v).is_err()), "{e} es final");
+        }
+    }
+
+    #[test]
+    fn camino_feliz_de_cedula() {
+        let mut t = tramite(EstadoTramite::Recibido);
+        let ven = actor(20, Rol::Ventanilla);
+        let dir = actor(30, Rol::Director);
+        t.transicionar(EventoTramite::DocumentosCompletos, None, None).unwrap();
+        t.transicionar(EventoTramite::AprobarExpediente, Some(&ven), None)
+            .unwrap();
+        t.transicionar(EventoTramite::ConfirmarPago, None, None).unwrap();
+        t.transicionar(EventoTramite::PasarAAutorizacion, None, None).unwrap();
+        let c = t.transicionar(EventoTramite::Firmar, Some(&dir), None).unwrap();
+        assert_eq!((c.de, c.a), (EstadoTramite::PorAutorizar, EstadoTramite::Emitido));
+        assert_eq!(t.autorizado_por, Some(UsuarioId(30)));
+    }
+
+    #[test]
+    fn quien_puede_y_separacion_de_funciones() {
+        let mut t = tramite(EstadoTramite::PorAutorizar);
+        // Ventanilla no firma.
+        assert!(matches!(
+            t.transicionar(EventoTramite::Firmar, Some(&actor(20, Rol::Ventanilla)), None),
+            Err(ErrorDominio::Prohibido(_))
+        ));
+        // Director que además atendió el trámite no firma.
+        assert!(matches!(
+            t.transicionar(EventoTramite::Firmar, Some(&actor(20, Rol::Director)), None),
+            Err(ErrorDominio::SeparacionFunciones(_))
+        ));
+        // Regresar sin motivo.
+        assert!(matches!(
+            t.transicionar(
+                EventoTramite::Regresar,
+                Some(&actor(30, Rol::Director)),
+                Some("  ".into())
+            ),
+            Err(ErrorDominio::Validacion { .. })
+        ));
+        // Solo el solicitante cancela.
+        let mut r = tramite(EstadoTramite::Recibido);
+        assert!(
+            r.transicionar(EventoTramite::Cancelar, Some(&actor(11, Rol::Ciudadano)), None)
+                .is_err()
+        );
+        assert!(
+            r.transicionar(EventoTramite::Cancelar, Some(&actor(10, Rol::Ciudadano)), None)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn quince_dias_habiles() {
+        // Lunes 2 de noviembre de 2026; inhábil el lunes 16 (Revolución).
+        let lunes = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+        let inhabiles = HashSet::from([NaiveDate::from_ymd_opt(2026, 11, 16).unwrap()]);
+        assert_eq!(
+            sumar_dias_habiles(lunes, 15, &HashSet::new()),
+            NaiveDate::from_ymd_opt(2026, 11, 23).unwrap()
+        );
+        assert_eq!(
+            sumar_dias_habiles(lunes, 15, &inhabiles),
+            NaiveDate::from_ymd_opt(2026, 11, 24).unwrap()
+        );
+        // Desde viernes, 1 día hábil = lunes.
+        let viernes = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        assert_eq!(
+            sumar_dias_habiles(viernes, 1, &HashSet::new()),
+            NaiveDate::from_ymd_opt(2026, 11, 9).unwrap()
+        );
+    }
+}

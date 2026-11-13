@@ -1,7 +1,34 @@
-//! Reglas puras del Catastro: sin red, sin base de datos, sin reloj.
-//! Lo que debe calcularse igual en la API (y, si un día hace falta, en el
-//! navegador vía WASM) vive aquí, con sus pruebas.
+//! Capa de dominio del Catastro.
+//!
+//! Sin red, sin base de datos, sin reloj del sistema: todo lo que toca el
+//! mundo exterior entra por un **puerto** (trait) que implementa la API
+//! (`crates/api/src/infra/…`) o un doble falso en las pruebas.
+//!
+//! ```text
+//! compartido   errores, roles, permisos, actor, identificadores
+//! valores      value objects: Dinero, Curp, Rfc, ClaveCatastral, Correo, Celular, Contrasena
+//! puertos      unidad de trabajo (una transacción por trámite), reloj, cola, servicios externos
+//! cuentas      usuarios, sesiones, bloqueo por intentos            (RF-CTA)
+//! predios      estados del predio, exentos, vinculación             (RF-VIN, RF-MAP, RF-MOV)
+//! tramites     máquina de estados, días hábiles, vigencias          (RF-TRA)
+//! documentos   máquina de estados del expediente                    (RF-DOC)
+//! pagos        orden de pago y cargo de Openpay                     (RF-PAG)
+//! ```
+//!
+//! Cada módulo declara SUS puertos (`Repo…`) con los métodos que necesita;
+//! las firmas se ajustan cuando se implementa el módulo.
 
-pub mod dinero;
+#[macro_use]
+mod macros;
 
-pub use dinero::{Dinero, ErrorDinero};
+pub mod compartido;
+pub mod cuentas;
+pub mod documentos;
+pub mod pagos;
+pub mod predios;
+pub mod puertos;
+pub mod tramites;
+pub mod valores;
+
+pub use compartido::{Actor, Contexto, ErrorDominio, Permiso, Rol};
+pub use valores::{Celular, ClaveCatastral, Contrasena, Correo, Curp, Dinero, ErrorDinero, ErrorValor, Rfc};

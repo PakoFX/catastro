@@ -98,7 +98,7 @@ migrar: ## Aplica las migraciones pendientes (con el dueño de las tablas)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(COMPOSE) run --rm migraciones
 else
-	@$(CARGA_ENV) cargo run -q -p catastro-api -- migrar
+	@$(CARGA_ENV) SQLX_OFFLINE=true cargo run -q -p catastro-api -- migrar
 endif
 
 psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
@@ -127,7 +127,7 @@ fmt: ## Formatea el código
 
 openapi: ## Regenera docs/api/openapi.json y la caché offline de sqlx (.sqlx/)
 	cargo run -q -p catastro-api -- openapi > docs/api/openapi.json
-	@$(CARGA_ENV) cargo sqlx prepare --workspace
+	@$(CARGA_ENV) cargo sqlx prepare --workspace -- --all-targets
 
 # ---------------------------------------------------------------------
 #  Carga (k6 en Docker, sin instalar nada)

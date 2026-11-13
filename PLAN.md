@@ -23,6 +23,22 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 - **Listo cuando:** `make dev` levanta todo y `/api/v1/salud/lista` responde 200 con la versión de PostGIS (✔); `pnpm dev` arranca (pendiente).
 
+## Capa de dominio y orden de ataque
+
+`catastro-core` ya declara entidades, máquinas de estado y puertos (traits) de cada módulo; la API los implementa uno por uno. Cada módulo se cierra igual: **puertos en core → adaptador Postgres (`infra/postgres`) → servicio → rutas + utoipa → pruebas de integración**, y no se abre el siguiente con el anterior en rojo.
+
+- [x] Dominio base: `compartido`, `valores` (Dinero, Curp, Rfc, ClaveCatastral, Correo, Celular, Contrasena), `puertos`, `cuentas`, `tramites`, `documentos`, `pagos`, `predios` (30 pruebas)
+- [ ] 1. **Núcleo** (Fase 2–3): `Almacen` sobre `PgPool` con `set_config`, `RepoSesiones`, extractor de permisos, `RepoCuentas` + `HashContrasenas` (Argon2) + `Correos` (Resend) + `ValidadorCurp`. Prueba: RLS ciudadano vs VEN, bloqueo al 5.º intento
+- [ ] 2. **Datos sintéticos** (Fase 1): `crates/datagen` usando los value objects de core (claves y CURP válidas)
+- [ ] 3. **Predios y vinculación** (Fase 4): `RepoPredios`, vincular por CURP/RFC + folio, mapa con martin
+- [ ] 4. **Trámites + documentos + worker** (Fase 6): `RepoTramites`, `RepoDocumentos`, `ColaTrabajo` y worker (`FOR UPDATE SKIP LOCKED`), `Almacenamiento` (R2), días hábiles
+- [ ] 5. **Pagos** (Fase 7): `RepoPagos`, `PasarelaPago` (Openpay sandbox + falso), webhook idempotente con re-consulta, recibo oficial
+- [ ] 6. **Emisión** (Fase 8): valuación en core, cédula DGCV-015, `Firmador` (Ed25519), PDF, verificador público
+- [ ] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
+- [ ] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar`
+- [ ] 9. **Estadísticas, administración y bitácora** (Fase 9)
+- [ ] 10. **Estrés y cierre** (Fase 10)
+
 ## Fase 1 · Datos de prueba
 - [ ] Crate `crates/datagen` genera datos ficticios: colonias, manzanas y ~5,000 predios de Coatzacoalcos con geometría inventada pero válida, personas, usuarios de cada rol (CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM)
 - [ ] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo; historial predial

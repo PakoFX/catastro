@@ -1,0 +1,259 @@
+//! Orden de pago y cargo de Openpay (ERS §8.3, RF-PAG).
+
+use std::future::Future;
+
+use chrono::{DateTime, Utc};
+
+use crate::compartido::{Actor, ErrorDominio, OrdenPagoId, PagoId, Resultado, Rol, TramiteId};
+use crate::puertos::ResultadoInfra;
+use crate::tramites::TipoTramite;
+use crate::valores::Dinero;
+
+enum_bd! {
+    pub enum EstadoOrdenPago {
+        Pendiente => "pendiente",
+        Pagada => "pagada",
+        Expirada => "expirada",
+        Cancelada => "cancelada",
+    }
+}
+
+enum_bd! {
+    /// Mismos nombres que Openpay: la conciliación compara sin traducir.
+    pub enum EstadoCargo {
+        InProgress => "in_progress",
+        ChargePending => "charge_pending",
+        Completed => "completed",
+        Failed => "failed",
+        Cancelled => "cancelled",
+        Refunded => "refunded",
+    }
+}
+
+impl EstadoCargo {
+    /// Openpay manda eventos repetidos y fuera de orden: solo se avanza.
+    pub fn puede_pasar_a(self, nuevo: EstadoCargo) -> bool {
+        use EstadoCargo::*;
+        matches!(
+            (self, nuevo),
+            (ChargePending, Completed | Failed) | (InProgress, Completed | Failed | Cancelled) | (Completed, Refunded)
+        )
+    }
+}
+
+enum_bd! {
+    pub enum MetodoPago {
+        Tarjeta => "card",
+        Spei => "bank_account",
+        Tienda => "store",
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EventoOrden {
+    CargoCompletado,
+    Expirar,
+    Cancelar { justificacion: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrdenPago {
+    pub id: OrdenPagoId,
+    pub tramite_id: TramiteId,
+    /// Se manda a Openpay como `order_id` (idempotencia).
+    pub order_id: String,
+    pub monto: Dinero,
+    pub fecha_limite: DateTime<Utc>,
+    pub estado: EstadoOrdenPago,
+}
+
+impl OrdenPago {
+    /// `actor = None` es el sistema (webhook re-consultado, vencimientos).
+    pub fn aplicar(&mut self, evento: &EventoOrden, actor: Option<&Actor>) -> Resultado<()> {
+        use EstadoOrdenPago as E;
+        let nuevo = match (self.estado, evento, actor) {
+            (E::Pendiente, EventoOrden::CargoCompletado, None) => E::Pagada,
+            (E::Pendiente, EventoOrden::Expirar, None) => E::Expirada,
+            (E::Pendiente, EventoOrden::Cancelar { justificacion }, Some(a)) if a.rol == Rol::Cajero => {
+                if justificacion.trim().is_empty() {
+                    return Err(ErrorDominio::Validacion {
+                        campo: "justificacion",
+                        mensaje: "La cancelación requiere justificación".into(),
+                    });
+                }
+                E::Cancelada
+            }
+            (_, EventoOrden::Cancelar { .. }, _) if !actor.is_some_and(|a| a.rol == Rol::Cajero) => {
+                return Err(ErrorDominio::Prohibido("solo caja cancela órdenes"));
+            }
+            (estado, evento, _) => {
+                return Err(ErrorDominio::TransicionInvalida {
+                    entidad: "orden de pago",
+                    estado: estado.as_str(),
+                    evento: match evento {
+                        EventoOrden::CargoCompletado => "cargo completado",
+                        EventoOrden::Expirar => "expirar",
+                        EventoOrden::Cancelar { .. } => "cancelar",
+                    },
+                });
+            }
+        };
+        self.estado = nuevo;
+        Ok(())
+    }
+
+    /// ¿El cargo que reporta Openpay paga ESTA orden? Monto exacto, nunca "aproximado".
+    pub fn cubre(&self, cargo: &CargoPasarela) -> bool {
+        cargo.estado == EstadoCargo::Completed && cargo.monto == self.monto
+    }
+}
+
+/// Cómo paga el ciudadano. La tarjeta llega tokenizada por Openpay.js (RF-PAG-02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MetodoCargo {
+    Tarjeta {
+        source_id: String,
+        device_session_id: String,
+        url_retorno: String,
+    },
+    Spei,
+    Tienda {
+        fecha_limite: DateTime<Utc>,
+    },
+}
+
+impl MetodoCargo {
+    pub fn metodo(&self) -> MetodoPago {
+        match self {
+            MetodoCargo::Tarjeta { .. } => MetodoPago::Tarjeta,
+            MetodoCargo::Spei => MetodoPago::Spei,
+            MetodoCargo::Tienda { .. } => MetodoPago::Tienda,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolicitudCargo {
+    pub order_id: String,
+    pub monto: Dinero,
+    pub descripcion: String,
+    pub metodo: MetodoCargo,
+}
+
+/// Lo que Openpay dice de un cargo (al crearlo o al re-consultarlo).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CargoPasarela {
+    pub openpay_id: String,
+    pub estado: EstadoCargo,
+    pub monto: Dinero,
+    /// Referencia Paynet o CLABE SPEI.
+    pub referencia: Option<String>,
+    pub url_comprobante: Option<String>,
+    /// Redirección de 3D Secure (tarjeta).
+    pub url_3ds: Option<String>,
+    pub autorizacion: Option<String>,
+    pub error_code: Option<i32>,
+}
+
+pub trait RepoPagos {
+    fn crear_orden(
+        &mut self,
+        tramite_id: TramiteId,
+        monto: Dinero,
+        fecha_limite: DateTime<Utc>,
+    ) -> impl Future<Output = ResultadoInfra<OrdenPago>> + Send;
+    fn orden_para_actualizar(
+        &mut self,
+        id: OrdenPagoId,
+    ) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
+    fn orden_por_order_id(&mut self, order_id: &str) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
+    fn guardar_orden(&mut self, orden: &OrdenPago) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    /// Upsert por `openpay_id`: repetirlo no duplica.
+    fn registrar_cargo(
+        &mut self,
+        orden_id: OrdenPagoId,
+        metodo: MetodoPago,
+        cargo: &CargoPasarela,
+    ) -> impl Future<Output = ResultadoInfra<PagoId>> + Send;
+    fn estado_cargo(&mut self, openpay_id: &str) -> impl Future<Output = ResultadoInfra<Option<EstadoCargo>>> + Send;
+    /// Bandeja idempotente: `false` si `(tipo, openpay_id)` ya llegó antes.
+    fn registrar_webhook(
+        &mut self,
+        tipo: &str,
+        openpay_id: &str,
+        cuerpo: &str,
+    ) -> impl Future<Output = ResultadoInfra<bool>> + Send;
+    fn tarifa_vigente(&mut self, tipo: TipoTramite) -> impl Future<Output = ResultadoInfra<Option<Dinero>>> + Send;
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::compartido::{PersonaId, UsuarioId};
+    use rust_decimal::dec;
+
+    fn orden() -> OrdenPago {
+        OrdenPago {
+            id: OrdenPagoId(1),
+            tramite_id: TramiteId(1),
+            order_id: "OP-1".into(),
+            monto: Dinero::nuevo(dec!(350.00)).unwrap(),
+            fecha_limite: DateTime::<Utc>::MIN_UTC,
+            estado: EstadoOrdenPago::Pendiente,
+        }
+    }
+
+    fn actor(rol: Rol) -> Actor {
+        Actor {
+            usuario_id: UsuarioId(1),
+            persona_id: PersonaId(1),
+            rol,
+        }
+    }
+
+    #[test]
+    fn orden_y_cancelacion() {
+        let mut o = orden();
+        assert!(
+            o.aplicar(
+                &EventoOrden::Cancelar {
+                    justificacion: "x".into()
+                },
+                Some(&actor(Rol::Ventanilla))
+            )
+            .is_err()
+        );
+        assert!(
+            o.aplicar(
+                &EventoOrden::Cancelar {
+                    justificacion: " ".into()
+                },
+                Some(&actor(Rol::Cajero))
+            )
+            .is_err()
+        );
+        o.aplicar(&EventoOrden::CargoCompletado, None).unwrap();
+        assert_eq!(o.estado, EstadoOrdenPago::Pagada);
+        assert!(o.aplicar(&EventoOrden::Expirar, None).is_err(), "pagada es final");
+    }
+
+    #[test]
+    fn cargo_solo_avanza_y_monto_exacto() {
+        assert!(EstadoCargo::InProgress.puede_pasar_a(EstadoCargo::Completed));
+        assert!(!EstadoCargo::Completed.puede_pasar_a(EstadoCargo::InProgress));
+        assert!(!EstadoCargo::Failed.puede_pasar_a(EstadoCargo::Completed));
+        let cargo = |monto| CargoPasarela {
+            openpay_id: "tr1".into(),
+            estado: EstadoCargo::Completed,
+            monto: Dinero::nuevo(monto).unwrap(),
+            referencia: None,
+            url_comprobante: None,
+            url_3ds: None,
+            autorizacion: None,
+            error_code: None,
+        };
+        assert!(orden().cubre(&cargo(dec!(350))));
+        assert!(!orden().cubre(&cargo(dec!(349.99))));
+        assert_eq!("bank_account".parse::<MetodoPago>().unwrap(), MetodoPago::Spei);
+    }
+}

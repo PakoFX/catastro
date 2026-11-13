@@ -12,8 +12,13 @@ Reglas accionables. El porqué está en `docs/requerimientos/ERS.md` (secciones 
 Rebanadas verticales: cada módulo de dominio trae sus rutas, lógica, tipos y SQL.
 
 ```
-crates/core/                 catastro-core: value objects (Dinero, ClaveCatastral, Curp, Rfc…),
-                             valuación, vigencias, JSON canónico y firmas Ed25519. SIN IO.
+crates/core/src/             catastro-core: dominio SIN IO
+  compartido.rs              ErrorDominio, Rol, Permiso, Actor, Contexto, ids tipados
+  valores/                   value objects: Dinero, Curp, Rfc, ClaveCatastral, Correo, Celular, Contrasena
+  puertos.rs                 Almacen/Transaccion (una tx por trámite), ColaTrabajo (outbox), Reloj,
+                             Aleatorio, HashContrasenas, ValidadorCurp, Correos, Almacenamiento, PasarelaPago, Firmador
+  <modulo>.rs                entidades, máquina de estados y su trait Repo<Modulo> (cuentas, tramites,
+                             documentos, pagos, predios…)
 crates/api/src/
   main.rs, app.rs            arranque, router, AppState
   config.rs                  variables de entorno (.env)
@@ -26,7 +31,8 @@ crates/api/src/
     servicio.rs              reglas del caso de uso
     repo.rs                  ÚNICO lugar con SQL del módulo (sqlx::query!)
     modelo.rs                DTOs con #[derive(ToSchema)]
-  integraciones/<servicio>/  trait + sandbox + falso (openpay, almacenamiento R2, correo con Resend)
+  infra/postgres/            impl de Almacen y de cada Repo<Modulo> sobre PgTransaction (sqlx::query!)
+  infra/<servicio>.rs        impl de los puertos externos (openpay, r2, resend, renapo, argon2, ed25519)
   trabajos/                  worker: cola en Postgres con FOR UPDATE SKIP LOCKED
   openapi.rs                 ApiDoc de utoipa
 crates/datagen/              generador de datos sintéticos
@@ -38,7 +44,10 @@ Módulos (por grupo de RF de la ERS): `cuentas` (CTA), `vinculacion` (VIN), `doc
 - Capas: ruta → handler → servicio → repo. Los handlers no tocan SQL; los repos no conocen HTTP.
 - Un módulo no importa el `repo` de otro. Lo que cruza dominios va en el servicio que lo orquesta, llamando a servicios.
 - Lógica pura y compartible → `catastro-core`, con pruebas.
-- Traits SOLO en `integraciones/` (Openpay, Cloudflare R2 vía API S3, correo con Resend), donde de verdad hay dos implementaciones (sandbox y falso). Nada de `Repository<T>` genérico.
+- Puertos (traits) los declara el dominio en `catastro-core`; los implementa `crates/api/src/infra/` y un doble falso en pruebas. Firmas con `impl Future<Output = ResultadoInfra<T>> + Send` (RPITIT); quien implementa escribe `async fn`. Nada de `Repository<T>` genérico: cada módulo pide solo los métodos que usa.
+- Los `Repo…` los implementa la TRANSACCIÓN (`Almacen::Tx`), no el pool: así nadie consulta fuera de la tx del trámite. Un servicio es genérico sobre lo que necesita: `async fn caso<A: Almacen>(a: &A, ctx: &Contexto) where A::Tx: RepoTramites + ColaTrabajo`.
+- Cada cambio de estado pasa por la función `aplicar`/`transicionar` del módulo en core (valida quién, separación de funciones y el par estado-evento). El repo solo persiste el resultado.
+- Orden por módulo: puertos en core (con pruebas) → adaptador Postgres → servicio → rutas + utoipa → pruebas de integración.
 
 ## Transacciones: cada trámite, una transacción
 
@@ -145,7 +154,8 @@ Integración contra PostGIS real. `cargo fmt`, `clippy -D warnings` y `cargo tes
 | `f64` para dinero | Descuadres de centavos |
 | `gen_random_uuid()` o `Uuid::new_v4()` | Todo UUID es v7 |
 | Escribir OpenAPI o tipos TS a mano | Se desincronizan; se generan |
-| Traits para cosas con una sola implementación | Solo integraciones externas los llevan |
+| Traits fuera de `catastro-core::puertos`/`Repo…` | El dominio declara los puertos; la API solo los implementa |
+| Cambiar un estado con un `UPDATE` directo | Pasa por `aplicar`/`transicionar` del dominio |
 | Registrar structs con `?var` | Pueden traer datos personales |
 | Health check que llama a Openpay | Una caída del proveedor tumba el contenedor |
 | Cambiar estado por el webhook sin re-consultar | El webhook de Openpay no trae firma |

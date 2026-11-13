@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ruta, metodo, estado, registro_id FROM auditoria.registro_solicitud WHERE request_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ruta",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "metodo",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "estado",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "registro_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b07e90391ab9c77637bf37c1ccf27493a63c56dcfd2cca9259884b5cdefecdea"
+}
