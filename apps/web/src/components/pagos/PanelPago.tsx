@@ -7,12 +7,13 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
-import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, usePagarTramite, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
+import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoPesos } from '@/lib/formato'
 import { tarjetaDisponible } from '@/lib/openpay'
 
 import { DialogoTarjeta } from './DialogoTarjeta'
 import { InstruccionesCargo } from './InstruccionesCargo'
+import { usePagar } from './usePagar'
 
 /**
  * RF-PAG-01/03/04: cuánto cuesta (lo manda la API) y cómo pagar. El pago se confirma
@@ -32,7 +33,7 @@ export function PanelPago({
 }) {
   const queryClient = useQueryClient()
   const pago = useQuery(getPagoTramiteQueryOptions(folio))
-  const pagar = usePagarTramite()
+  const pagar = usePagar(folio)
   const verificar = useVerificarPago()
   const p = pago.data?.data
   const pagada = p?.orden?.estado === 'pagada'
@@ -42,7 +43,7 @@ export function PanelPago({
 
   async function iniciar(metodo: 'bank_account' | 'store') {
     try {
-      await pagar.mutateAsync({ folio, data: { metodo } })
+      await pagar.mutateAsync({ metodo })
       await refrescar()
     } catch (e) {
       toast.error(interpretarError(e).message)

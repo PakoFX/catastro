@@ -9,9 +9,10 @@ import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
-import { usePagarTramite } from '@/lib/api/endpoints/pagos/pagos'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { tokenizar } from '@/lib/openpay'
+
+import { usePagar } from './usePagar'
 
 const digitos = (s: string) => s.replace(/\D/g, '')
 
@@ -34,7 +35,7 @@ const VACIO = { titular: '', numero: '', mes: '', anio: '', cvv: '' }
  */
 export function DialogoTarjeta({ folio, onCargo }: { folio: string; onCargo: () => void }) {
   const [abierto, setAbierto] = useState(false)
-  const pagar = usePagarTramite()
+  const pagar = usePagar(folio)
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: VACIO })
 
   async function enviar(t: z.output<typeof esquema>) {
@@ -46,7 +47,7 @@ export function DialogoTarjeta({ folio, onCargo }: { folio: string; onCargo: () 
         expiration_year: t.anio,
         cvv2: t.cvv,
       })
-      const r = await pagar.mutateAsync({ folio, data: { metodo: 'card', ...token } })
+      const r = await pagar.mutateAsync({ metodo: 'card', ...token })
       form.reset(VACIO)
       if (r.data.url_3ds) {
         window.location.assign(r.data.url_3ds)

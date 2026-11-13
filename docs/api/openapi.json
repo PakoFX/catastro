@@ -3173,6 +3173,15 @@
               "type": "string"
             },
             "example": "CAT-2026-000123"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "8 a 128 de [A-Za-z0-9_-]; un reintento con la misma clave recibe la misma respuesta sin volver a cobrar",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -3227,7 +3236,7 @@
             }
           },
           "409": {
-            "description": "No está por pagar o ya hay un intento en curso",
+            "description": "No está por pagar, ya hay un intento en curso o la misma clave sigue en proceso",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3237,7 +3246,7 @@
             }
           },
           "422": {
-            "description": "Método inválido o tarjeta rechazada",
+            "description": "Método inválido, tarjeta rechazada o clave reusada con otro cuerpo",
             "content": {
               "application/problem+json": {
                 "schema": {

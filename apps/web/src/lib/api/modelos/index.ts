@@ -68,6 +68,7 @@ export * from './misTramitesParams.zod';
 export * from './nuevoTotp.zod';
 export * from './ordenTramite.zod';
 export * from './pagarTramiteBody.zod';
+export * from './pagarTramiteHeaders.zod';
 export * from './paginaPredios.zod';
 export * from './paginaTrabajos.zod';
 export * from './paginaTramites.zod';

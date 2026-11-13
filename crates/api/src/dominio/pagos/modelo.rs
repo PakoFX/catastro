@@ -157,7 +157,7 @@ impl From<EstadoPago> for PagoTramite {
 
 /// Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el `device_session_id`
 /// (nunca los datos de la tarjeta).
-#[derive(Deserialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 pub struct SolicitudPago {
     /// `card`, `bank_account` (SPEI) o `store` (tienda).
     #[schema(example = "bank_account")]
@@ -166,11 +166,11 @@ pub struct SolicitudPago {
     pub device_session_id: Option<String>,
 }
 
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 pub struct CargoCreado {
     pub openpay_id: String,
-    pub metodo: &'static str,
-    pub estado: &'static str,
+    pub metodo: String,
+    pub estado: String,
     #[schema(value_type = String, example = "969.98")]
     pub monto: Dinero,
     pub referencia: Option<String>,

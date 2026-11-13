@@ -16,6 +16,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::app::AppState;
 use crate::error::{AppError, Problema, Resultado};
+use crate::idempotencia::{self, ClaveIdempotencia};
 use crate::infra::RelojSistema;
 use crate::infra::postgres::Pg;
 use crate::sesion::{RequestId, Sesion};
@@ -186,33 +187,50 @@ async fn pago_tramite(
 /// webhook o por «verificar», siempre re-consultando a Openpay. Permiso `pago:pagar:propios`.
 #[utoipa::path(
     post, path = "/tramites/{folio}/pagos", tag = "pagos", request_body = SolicitudPago,
-    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    params(
+        ("folio" = String, Path, example = "CAT-2026-000123"),
+        ("Idempotency-Key" = String, Header, description = "8 a 128 de [A-Za-z0-9_-]; un reintento con la misma clave recibe la misma respuesta sin volver a cobrar"),
+    ),
     responses(
         (status = 201, body = CargoCreado),
         (status = 401, body = Problema, content_type = "application/problem+json"),
         (status = 403, body = Problema, content_type = "application/problem+json", description = "No eres quien lo solicitó"),
         (status = 404, body = Problema, content_type = "application/problem+json"),
-        (status = 409, body = Problema, content_type = "application/problem+json", description = "No está por pagar o ya hay un intento en curso"),
-        (status = 422, body = Problema, content_type = "application/problem+json", description = "Método inválido o tarjeta rechazada"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "No está por pagar, ya hay un intento en curso o la misma clave sigue en proceso"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Método inválido, tarjeta rechazada o clave reusada con otro cuerpo"),
     )
 )]
 async fn pagar_tramite(
     State(estado): State<AppState>,
     s: Sesion,
+    clave: ClaveIdempotencia,
     Path(folio): Path<String>,
     Json(p): Json<SolicitudPago>,
 ) -> Resultado<(StatusCode, Json<CargoCreado>)> {
     s.exigir(PAGAR)?;
+    let pg = Pg(estado.pool.clone());
+    let alcance = format!("POST /tramites/{folio}/pagos");
+    idempotencia::una_vez(&pg, &s.ctx, &clave, &alcance, &p, || cobrar(&estado, &s, &folio, &p)).await
+}
+
+async fn cobrar(
+    estado: &AppState,
+    s: &Sesion,
+    folio: &str,
+    p: &SolicitudPago,
+) -> Resultado<(StatusCode, Json<CargoCreado>)> {
     let metodo = match p.metodo.as_str() {
         "card" => {
             let falta = |c: &'static str| ErrorDominio::en(c, "Falta el dato de Openpay.js");
             MetodoCargo::Tarjeta {
                 source_id: p
                     .source_id
+                    .clone()
                     .filter(|v| !v.is_empty())
                     .ok_or_else(|| falta("source_id"))?,
                 device_session_id: p
                     .device_session_id
+                    .clone()
                     .filter(|v| !v.is_empty())
                     .ok_or_else(|| falta("device_session_id"))?,
                 url_retorno: format!("{}/mis-tramites/{folio}", estado.url_publica),
@@ -230,7 +248,7 @@ async fn pagar_tramite(
         &estado.pasarela,
         &RelojSistema,
         &s.ctx,
-        &folio,
+        folio,
         metodo,
     )
     .await?;
@@ -238,8 +256,8 @@ async fn pagar_tramite(
         StatusCode::CREATED,
         Json(CargoCreado {
             openpay_id: r.cargo.openpay_id,
-            metodo: r.metodo.as_str(),
-            estado: r.cargo.estado.as_str(),
+            metodo: r.metodo.as_str().into(),
+            estado: r.cargo.estado.as_str().into(),
             monto: r.cargo.monto,
             referencia: r.cargo.referencia,
             url_comprobante: r.cargo.url_comprobante,
