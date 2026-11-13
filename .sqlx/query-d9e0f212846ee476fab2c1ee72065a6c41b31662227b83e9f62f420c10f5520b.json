@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT orden_pago_id, tramite_id, order_id, monto, fecha_limite, estado AS \"estado: String\"\n                 FROM pagos.orden_pago WHERE orden_pago_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "orden_pago_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "order_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "monto",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 4,
+        "name": "fecha_limite",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "estado: String",
+        "type_info": {
+          "Custom": {
+            "name": "catalogo.estado_orden_pago",
+            "kind": {
+              "Enum": [
+                "pendiente",
+                "pagada",
+                "expirada",
+                "cancelada"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d9e0f212846ee476fab2c1ee72065a6c41b31662227b83e9f62f420c10f5520b"
+}

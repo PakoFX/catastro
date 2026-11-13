@@ -38,6 +38,7 @@ fn config() -> Config {
         url_publica: "http://localhost:5173".into(),
         resend_api_key: None,
         correo_remitente: "Catastro <no@x.mx>".into(),
+        webhook_openpay: None,
     }
 }
 
@@ -48,6 +49,7 @@ async fn salud_lista_responde_con_version_de_postgis() {
             pool: pool().await,
             url_publica: "http://localhost:5173".into(),
             totp: totp(),
+            webhook_openpay: None,
         },
         Arc::new(Auditor::default()),
         &config(),

@@ -17,7 +17,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::auditoria::{Auditor, auditar};
-use crate::config::Config;
+use crate::config::{Config, CredencialesWebhook};
 use crate::dominio;
 use crate::infra::totp::Totp;
 
@@ -28,6 +28,8 @@ pub struct AppState {
     pub url_publica: String,
     /// Cifrado de secretos TOTP.
     pub totp: Totp,
+    /// Basic Auth del webhook de Openpay; `None` = el webhook rechaza todo.
+    pub webhook_openpay: Option<CredencialesWebhook>,
 }
 
 #[derive(OpenApi)]
@@ -39,17 +41,37 @@ pub struct AppState {
     ),
     tags(
         (name = "salud", description = "Estado del servicio"),
-        (name = "cuentas", description = "Registro, verificación y sesiones (RF-CTA)")
-    )
+        (name = "cuentas", description = "Registro, verificación y sesiones (RF-CTA)"),
+        (name = "pagos", description = "Webhook de Openpay y su bandeja (RF-PAG-05)"),
+        (name = "trabajos", description = "Administración de la cola de trabajos en segundo plano")
+    ),
+    modifiers(&Seguridad)
 )]
 struct ApiDoc;
+
+/// Esquemas de autenticación que no salen de los handlers.
+struct Seguridad;
+
+impl utoipa::Modify for Seguridad {
+    fn modify(&self, api: &mut utoipa::openapi::OpenApi) {
+        use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
+        api.components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme("basic_openpay", SecurityScheme::Http(Http::new(HttpAuthScheme::Basic)));
+    }
+}
 
 const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 
 /// Rutas documentadas, sin estado: sirve para el router y para exportar la especificación.
 fn rutas() -> OpenApiRouter<AppState> {
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .nest("/api/v1", dominio::salud::router().merge(dominio::cuentas::router()))
+    OpenApiRouter::with_openapi(ApiDoc::openapi()).nest(
+        "/api/v1",
+        dominio::salud::router()
+            .merge(dominio::cuentas::router())
+            .merge(dominio::pagos::router())
+            .merge(dominio::trabajos::router()),
+    )
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {

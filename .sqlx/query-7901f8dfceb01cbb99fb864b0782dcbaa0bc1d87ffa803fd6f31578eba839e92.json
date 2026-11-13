@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE auditoria.cola_trabajo\n                SET intentos = intentos + 1, bloqueado_hasta = now() + interval '5 minutes'\n              WHERE trabajo_id = (\n                    SELECT trabajo_id FROM auditoria.cola_trabajo\n                     WHERE terminado_en IS NULL AND tipo = ANY($1) AND intentos < max_intentos\n                       AND ejecutar_en <= now() AND (bloqueado_hasta IS NULL OR bloqueado_hasta < now())\n                     ORDER BY ejecutar_en\n                     LIMIT 1 FOR UPDATE SKIP LOCKED)\n              RETURNING trabajo_id, tipo, payload, intentos, max_intentos",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "trabajo_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "payload",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "intentos",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "max_intentos",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7901f8dfceb01cbb99fb864b0782dcbaa0bc1d87ffa803fd6f31578eba839e92"
+}

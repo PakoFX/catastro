@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE auditoria.cola_trabajo\n                    SET intentos = 0, ejecutar_en = now(), bloqueado_hasta = NULL\n                  WHERE trabajo_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "439ecc738f39dba5816794d570bd543d2e0b207382a97199305556fc86e0bfb2"
+}

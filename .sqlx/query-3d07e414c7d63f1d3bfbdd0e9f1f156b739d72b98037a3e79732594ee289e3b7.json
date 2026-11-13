@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM auditoria.v_trabajo\n                    WHERE ($1::text IS NULL OR estado = $1) AND ($2::text IS NULL OR tipo = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3d07e414c7d63f1d3bfbdd0e9f1f156b739d72b98037a3e79732594ee289e3b7"
+}

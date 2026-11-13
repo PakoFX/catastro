@@ -152,6 +152,56 @@
         }
       }
     },
+    "/api/v1/openpay/webhook": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Webhook de Openpay (RF-PAG-05). Público, autenticado con HTTP Basic.",
+        "description": "- `verification`: registra el código (se ve en `GET /webhooks` y en el registro) y responde 200.\n- Eventos con `transaction.id`: se guardan en la bandeja (idempotente por tipo + id) y se\n  encola la re-consulta del cargo. El cuerpo NUNCA cambia estados.\n- Eventos sin `transaction` (payouts, etc.): 200 y se ignoran.",
+        "operationId": "webhook_openpay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoOpenpay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recibido (también si ya había llegado antes)"
+          },
+          "401": {
+            "description": "Basic Auth incorrecta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cuerpo sin la forma de un evento de Openpay",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "basic_openpay": []
+          }
+        ]
+      }
+    },
     "/api/v1/salud": {
       "get": {
         "tags": [
@@ -417,6 +467,356 @@
           }
         }
       }
+    },
+    "/api/v1/trabajos": {
+      "get": {
+        "tags": [
+          "trabajos"
+        ],
+        "summary": "Trabajos de la cola, más recientes primero. Sin `payload` (datos personales).",
+        "description": "Permiso: `trabajo:administrar:todos`.",
+        "operationId": "listar_trabajos",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoTrabajo"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "Tipo exacto del trabajo (`enviar_correo`, `consultar_cargo`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "enviar_correo"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Desde 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaTrabajos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Falta el permiso o el segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trabajos/resumen": {
+      "get": {
+        "tags": [
+          "trabajos"
+        ],
+        "summary": "Cuántos trabajos hay en cada estado (mosaicos del tablero).",
+        "description": "Permiso: `trabajo:administrar:todos`.",
+        "operationId": "resumen_trabajos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenCola"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trabajos/{id}/descartar": {
+      "post": {
+        "tags": [
+          "trabajos"
+        ],
+        "summary": "Descarta un trabajo `fallido`: se da por terminado sin ejecutarse y queda\ncomo `descartado`, con quién y por qué.",
+        "description": "Permiso: `trabajo:administrar:todos`. Queda en la bitácora.",
+        "operationId": "descartar_trabajo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del trabajo",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDescarte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "El trabajo quedó `descartado`"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trabajo no está fallido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trabajos/{id}/reintentar": {
+      "post": {
+        "tags": [
+          "trabajos"
+        ],
+        "summary": "Reintenta un trabajo `fallido`: `intentos = 0` y se ejecuta en cuanto el worker\npase. `ultimo_error` se conserva como historial hasta el siguiente intento.",
+        "description": "Permiso: `trabajo:administrar:todos`. Queda en la bitácora.",
+        "operationId": "reintentar_trabajo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del trabajo",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "El trabajo volvió a `pendiente`"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trabajo no está fallido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.",
+        "description": "Permiso: `webhook:leer:todos` (ADM y CAJ).",
+        "operationId": "listar_webhooks",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Desde 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaWebhooks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -466,6 +866,94 @@
           }
         }
       },
+      "EstadoTrabajo": {
+        "type": "string",
+        "description": "Estado derivado del trabajo. `fallido` = agotó sus intentos (dead letter).",
+        "enum": [
+          "pendiente",
+          "en_curso",
+          "fallido",
+          "terminado",
+          "descartado"
+        ]
+      },
+      "EventoBandeja": {
+        "type": "object",
+        "description": "Renglón de la bandeja. Sin el cuerpo: puede traer nombre y correo del cliente.",
+        "required": [
+          "id",
+          "tipo",
+          "openpay_id",
+          "recibido_en"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "pago desconocido"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 7
+          },
+          "openpay_id": {
+            "type": "string",
+            "description": "Id del cargo en Openpay; en `verification`, el código de verificación.",
+            "example": "trzjaozcik8msyqshka4"
+          },
+          "procesado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null` mientras el worker no lo concilia."
+          },
+          "recibido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "charge.succeeded"
+          }
+        }
+      },
+      "EventoOpenpay": {
+        "type": "object",
+        "description": "Lo que se lee del cuerpo del webhook. Lo demás se guarda tal cual en la\nbandeja pero NO se cree: el estado del cargo se re-consulta a Openpay.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "transaction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TransaccionOpenpay"
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "`verification` al registrar el webhook; `charge.succeeded`, `charge.failed`,\n`charge.cancelled`, `charge.refunded`, `chargeback.*`… después.",
+            "example": "charge.succeeded"
+          },
+          "verification_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en `verification`: se pega en el panel de Openpay para activar el webhook.",
+            "example": "Y7sVw2ki"
+          }
+        }
+      },
       "Lista": {
         "type": "object",
         "required": [
@@ -497,6 +985,47 @@
           "uri": {
             "type": "string",
             "description": "URI `otpauth://` para mostrar como QR."
+          }
+        }
+      },
+      "PaginaTrabajos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrabajoCola"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (para el paginador).",
+            "example": 137
+          }
+        }
+      },
+      "PaginaWebhooks": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventoBandeja"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 54
           }
         }
       },
@@ -548,6 +1077,44 @@
           }
         }
       },
+      "ResumenCola": {
+        "type": "object",
+        "description": "Conteo por estado para los mosaicos del tablero.",
+        "required": [
+          "pendiente",
+          "en_curso",
+          "fallido",
+          "terminado",
+          "descartado"
+        ],
+        "properties": {
+          "descartado": {
+            "type": "integer",
+            "format": "int64",
+            "example": 4
+          },
+          "en_curso": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "fallido": {
+            "type": "integer",
+            "format": "int64",
+            "example": 2
+          },
+          "pendiente": {
+            "type": "integer",
+            "format": "int64",
+            "example": 3
+          },
+          "terminado": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1520
+          }
+        }
+      },
       "SesionActual": {
         "type": "object",
         "required": [
@@ -578,6 +1145,16 @@
           "segundo_factor": {
             "type": "boolean",
             "description": "TOTP confirmado en esta sesión; sin él el personal no puede operar."
+          }
+        }
+      },
+      "SolicitudDescarte": {
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Obligatorio: queda en la cola y en la bitácora.",
+            "example": "El correo del destinatario no existe"
           }
         }
       },
@@ -690,6 +1267,87 @@
           }
         }
       },
+      "TrabajoCola": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "estado",
+          "intentos",
+          "max_intentos",
+          "ejecutar_en"
+        ],
+        "properties": {
+          "descartado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ejecutar_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Próximo intento (o cuándo se encoló, si ya terminó)."
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoTrabajo"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 42
+          },
+          "intentos": {
+            "type": "integer",
+            "format": "int32",
+            "example": 5
+          },
+          "max_intentos": {
+            "type": "integer",
+            "format": "int32",
+            "example": 5
+          },
+          "motivo_descarte": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "El correo del destinatario no existe"
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "enviar_correo"
+          },
+          "ultimo_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Error del último intento. Se conserva tras reintentar, hasta el siguiente intento.",
+            "example": "falla de infraestructura: resend caído"
+          }
+        }
+      },
+      "TransaccionOpenpay": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "trzjaozcik8msyqshka4"
+          }
+        }
+      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -707,6 +1365,12 @@
           }
         }
       }
+    },
+    "securitySchemes": {
+      "basic_openpay": {
+        "type": "http",
+        "scheme": "basic"
+      }
     }
   },
   "tags": [
@@ -717,6 +1381,14 @@
     {
       "name": "cuentas",
       "description": "Registro, verificación y sesiones (RF-CTA)"
+    },
+    {
+      "name": "pagos",
+      "description": "Webhook de Openpay y su bandeja (RF-PAG-05)"
+    },
+    {
+      "name": "trabajos",
+      "description": "Administración de la cola de trabajos en segundo plano"
     }
   ]
 }

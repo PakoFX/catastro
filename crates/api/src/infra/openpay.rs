@@ -365,6 +365,12 @@ impl PasarelaFalsa {
         }
     }
 
+    /// Pone un cargo tal cual (con el `openpay_id` que se quiera) para pruebas de conciliación.
+    pub fn sembrar(&self, order_id: &str, cargo: CargoPasarela) {
+        let mut cargos = self.cargos.lock().unwrap_or_else(|e| e.into_inner());
+        cargos.insert(cargo.openpay_id.clone(), (order_id.to_owned(), cargo));
+    }
+
     fn error(http_code: u16, error_code: i32, categoria: &str, descripcion: &str) -> ErrorInfra {
         ErrorInfra::de(ErrorOpenpay {
             http_code,

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pagos.orden_pago SET estado = $2::text::catalogo.estado_orden_pago WHERE orden_pago_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b711e5b34c7ba8ef4b797cbd1b4f678a63a6b389ffb3c138f450e7afeac6e2eb"
+}

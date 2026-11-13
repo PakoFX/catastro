@@ -10,9 +10,11 @@ use tracing_subscriber::EnvFilter;
 use catastro_api::app::{self, AppState};
 use catastro_api::auditoria::{Auditor, ObservadorBd, ObservadorTracing};
 use catastro_api::config::Config;
+use catastro_api::infra::openpay::{Openpay, PasarelaFalsa};
 use catastro_api::infra::resend::{CorreoFalso, Resend};
 use catastro_api::infra::totp::Totp;
 use catastro_api::trabajos::Worker;
+use catastro_core::puertos::{Correos, PasarelaPago};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -57,27 +59,25 @@ async fn main() -> Result<()> {
 
     // Worker de la cola en el mismo proceso.
     // ponytail: un solo proceso; separarlo en su propio contenedor si la cola crece.
-    match config.resend_api_key.clone() {
-        Some(llave) => {
-            let correos = Resend::nuevo(llave, config.correo_remitente.clone());
-            tokio::spawn(
-                Worker {
-                    pool: pool.clone(),
-                    correos,
-                }
-                .correr(),
-            );
+    let pasarela = match Openpay::desde_entorno() {
+        Ok(o) => Some(o),
+        Err(e) => {
+            tracing::warn!(error = %e, "sin Openpay sandbox: la re-consulta de cargos va a la pasarela falsa");
+            None
         }
-        None => {
-            tracing::warn!("sin RESEND_API_KEY: los correos van al doble falso");
-            tokio::spawn(
-                Worker {
-                    pool: pool.clone(),
-                    correos: CorreoFalso::default(),
-                }
-                .correr(),
-            );
-        }
+    };
+    if config.resend_api_key.is_none() {
+        tracing::warn!("sin RESEND_API_KEY: los correos van al doble falso");
+    }
+    let correos = config
+        .resend_api_key
+        .clone()
+        .map(|llave| Resend::nuevo(llave, config.correo_remitente.clone()));
+    match (correos, pasarela) {
+        (Some(c), Some(p)) => lanzar_worker(pool.clone(), c, p),
+        (Some(c), None) => lanzar_worker(pool.clone(), c, PasarelaFalsa::default()),
+        (None, Some(p)) => lanzar_worker(pool.clone(), CorreoFalso::default(), p),
+        (None, None) => lanzar_worker(pool.clone(), CorreoFalso::default(), PasarelaFalsa::default()),
     }
 
     let router = app::construir(
@@ -85,6 +85,7 @@ async fn main() -> Result<()> {
             pool,
             url_publica: config.url_publica.clone(),
             totp,
+            webhook_openpay: config.webhook_openpay.clone(),
         },
         auditor,
         &config,
@@ -100,6 +101,21 @@ async fn main() -> Result<()> {
         tracing::warn!("el registro de solicitudes no terminó de guardarse a tiempo");
     }
     Ok(())
+}
+
+fn lanzar_worker<C, P>(pool: sqlx::PgPool, correos: C, pasarela: P)
+where
+    C: Correos + 'static,
+    P: PasarelaPago + 'static,
+{
+    tokio::spawn(
+        Worker {
+            pool,
+            correos,
+            pasarela,
+        }
+        .correr(),
+    );
 }
 
 async fn migrar() -> Result<()> {

@@ -1,22 +1,28 @@
 //! Worker de `auditoria.cola_trabajo` (outbox). Toma un trabajo en una
 //! transacción corta, lo ejecuta SIN transacción abierta y registra el
-//! resultado. Fallas: reintento con backoff exponencial hasta `max_intentos`.
+//! resultado. Fallas: reintento con backoff exponencial hasta `max_intentos`;
+//! al agotarlos queda `fallido` y se administra en `/api/v1/trabajos`.
 
 use std::time::Duration;
 
-use catastro_core::puertos::{Correos, Trabajo};
+use catastro_core::Contexto;
+use catastro_core::puertos::{Correos, PasarelaPago, Trabajo};
 use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::dominio::pagos::servicio::conciliar_cargo;
+use crate::infra::postgres::Pg;
 
 /// Tipos que este worker sabe ejecutar; los demás se quedan en la cola.
-// ponytail: solo correo por ahora; cada módulo agrega su tipo aquí.
-const TIPOS: &[&str] = &["enviar_correo"];
+const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo"];
 
-pub struct Worker<C> {
+pub struct Worker<C, P> {
     pub pool: PgPool,
     pub correos: C,
+    pub pasarela: P,
 }
 
-impl<C: Correos> Worker<C> {
+impl<C: Correos, P: PasarelaPago> Worker<C, P> {
     /// Procesa un trabajo listo. `Ok(false)` si no había ninguno.
     pub async fn una_vez(&self) -> anyhow::Result<bool> {
         let tipos: Vec<String> = TIPOS.iter().map(|t| (*t).to_owned()).collect();
@@ -30,7 +36,7 @@ impl<C: Correos> Worker<C> {
                        AND ejecutar_en <= now() AND (bloqueado_hasta IS NULL OR bloqueado_hasta < now())
                      ORDER BY ejecutar_en
                      LIMIT 1 FOR UPDATE SKIP LOCKED)
-              RETURNING trabajo_id, payload, intentos",
+              RETURNING trabajo_id, tipo, payload, intentos, max_intentos",
             &tipos
         )
         .fetch_optional(&self.pool)
@@ -41,6 +47,17 @@ impl<C: Correos> Worker<C> {
 
         let resultado = match serde_json::from_value::<Trabajo>(t.payload) {
             Ok(Trabajo::EnviarCorreo(m)) => self.correos.enviar(&m).await.map_err(anyhow::Error::from),
+            Ok(Trabajo::ConsultarCargo { openpay_id }) => {
+                // El sistema actúa sin usuario: la bitácora lo registra con usuario NULL.
+                let ctx = Contexto {
+                    actor: None,
+                    request_id: Uuid::now_v7(),
+                };
+                conciliar_cargo(&Pg(self.pool.clone()), &self.pasarela, &ctx, &openpay_id)
+                    .await
+                    .map(drop)
+                    .map_err(anyhow::Error::from)
+            }
             Ok(otro) => Err(anyhow::anyhow!("sin manejador para {otro:?}")),
             Err(e) => Err(e.into()),
         };
@@ -56,7 +73,17 @@ impl<C: Correos> Worker<C> {
                 .await?;
             }
             Err(e) => {
-                tracing::warn!(trabajo_id = t.trabajo_id, intentos = t.intentos, error = %e, "trabajo falló");
+                if t.intentos >= t.max_intentos {
+                    // Dead letter: alguien tiene que verlo. Solo identificadores, nunca el payload.
+                    tracing::error!(
+                        trabajo_id = t.trabajo_id,
+                        tipo = %t.tipo,
+                        intentos = t.intentos,
+                        "trabajo agotó sus intentos: queda fallido hasta que se reintente o descarte"
+                    );
+                } else {
+                    tracing::warn!(trabajo_id = t.trabajo_id, tipo = %t.tipo, intentos = t.intentos, error = %e, "trabajo falló");
+                }
                 sqlx::query!(
                     "UPDATE auditoria.cola_trabajo
                         SET ultimo_error = $2, bloqueado_hasta = NULL,

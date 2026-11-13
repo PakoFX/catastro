@@ -18,11 +18,19 @@ pub fn totp() -> catastro_api::infra::totp::Totp {
     catastro_api::infra::totp::Totp::desde_hex(TOTP_LLAVE).unwrap()
 }
 
+/// Basic Auth del webhook de Openpay en pruebas.
+pub const WEBHOOK_USUARIO: &str = "openpay";
+pub const WEBHOOK_CONTRASENA: &str = "secreto-de-prueba";
+
 pub async fn estado() -> catastro_api::app::AppState {
     catastro_api::app::AppState {
         pool: pool_app().await,
         url_publica: "http://localhost:5173".into(),
         totp: totp(),
+        webhook_openpay: catastro_api::config::CredencialesWebhook::nuevas(
+            WEBHOOK_USUARIO.into(),
+            WEBHOOK_CONTRASENA.into(),
+        ),
     }
 }
 
@@ -35,6 +43,7 @@ pub async fn app() -> axum::Router {
         url_publica: "http://localhost:5173".into(),
         resend_api_key: None,
         correo_remitente: "Catastro <no@x.mx>".into(),
+        webhook_openpay: None,
     };
     catastro_api::app::construir(estado().await, std::sync::Arc::default(), &config)
 }
@@ -45,12 +54,20 @@ pub async fn post(
     ruta: &str,
     cuerpo: serde_json::Value,
 ) -> (axum::http::StatusCode, serde_json::Value) {
-    use http_body_util::BodyExt;
-    use tower::ServiceExt;
     let req = axum::http::Request::post(ruta)
         .header("content-type", "application/json")
         .body(axum::body::Body::from(cuerpo.to_string()))
         .unwrap();
+    pedir(app, req).await
+}
+
+/// Cualquier petición; regresa (estado, cuerpo JSON o `Null`).
+pub async fn pedir(
+    app: &axum::Router,
+    req: axum::http::Request<axum::body::Body>,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
     let r = app.clone().oneshot(req).await.unwrap();
     let estado = r.status();
     let bytes = r.into_body().collect().await.unwrap().to_bytes();
@@ -58,6 +75,20 @@ pub async fn post(
         estado,
         serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
     )
+}
+
+/// Usuario del rol dado con sesión vigente y segundo factor. Regresa el encabezado `Cookie`.
+pub async fn sesion(dueno: &PgPool, rol: Rol) -> (UsuarioPrueba, String) {
+    let u = crear_usuario(dueno, rol, "x").await;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES ($1, now() + interval '1 hour', now())
+         RETURNING sesion_id",
+    )
+    .bind(u.usuario_id)
+    .fetch_one(dueno)
+    .await
+    .unwrap();
+    (u, format!("{}={id}", catastro_api::sesion::COOKIE))
 }
 
 /// Dueño de las tablas: solo para preparar datos (no le aplica RLS).

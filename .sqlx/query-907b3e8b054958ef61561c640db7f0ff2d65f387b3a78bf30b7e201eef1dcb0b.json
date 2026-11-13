@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.estado AS \"estado!\" FROM auditoria.v_trabajo v\n                WHERE v.trabajo_id = (SELECT trabajo_id FROM auditoria.cola_trabajo WHERE trabajo_id = $1 FOR UPDATE)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "estado!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "907b3e8b054958ef61561c640db7f0ff2d65f387b3a78bf30b7e201eef1dcb0b"
+}
