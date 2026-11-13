@@ -1,5 +1,6 @@
 //! Implementaciones de los puertos de `catastro-core`.
 
+pub mod argon;
 pub mod postgres;
 
 use catastro_core::puertos::Reloj;

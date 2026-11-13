@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 anyhow = "1.0.104"
+argon2 = { version = "0.5", features = ["std"] }
 axum = { version = "0.8", features = ["macros"] }
 catastro-core = { version = "0.1.0", path = "../core" }
 chrono = { version = "0.4.45", features = ["serde"] }
