@@ -167,8 +167,8 @@ const PREGUNTAS: Pregunta[] = [
     respuesta: (
       <p>
         En caso de una intermitencia bancaria donde veas reflejado el cargo en tu estado de cuenta pero el trámite no cambie a estado pagado, o si se duplicó el cobro, comunícate inmediatamente a{' '}
-        <a href="mailto:catastro@pako.online" className="text-primary underline font-medium">
-          catastro@pako.online
+        <a href="mailto:catastro@pakofx.online" className="text-primary underline font-medium">
+          catastro@pakofx.online
         </a>{' '}
         o acude a la Tesorería Municipal con tu comprobante bancario (número de autorización o clave de rastreo SPEI) dentro de los 30 días naturales posteriores para realizar la conciliación bancaria.
       </p>
@@ -287,8 +287,8 @@ const PREGUNTAS: Pregunta[] = [
         </li>
         <li>
           <strong>Correo de trámites generales:</strong>{' '}
-          <a href="mailto:catastro@pako.online" className="text-primary underline">
-            catastro@pako.online
+          <a href="mailto:catastro@pakofx.online" className="text-primary underline">
+            catastro@pakofx.online
           </a>
         </li>
         <li>
@@ -452,7 +452,7 @@ function PaginaAyuda() {
           </div>
           <div className="flex flex-wrap gap-3">
             <a
-              href="mailto:catastro@pako.online"
+              href="mailto:catastro@pakofx.online"
               className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sd font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors"
             >
               <Mail className="size-4" /> Enviar Correo

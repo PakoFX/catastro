@@ -35,7 +35,7 @@ function Accesibilidad() {
       </Seccion>
       <Seccion titulo="¿Encontraste una barrera?">
         <p>
-          Escríbenos a <a href="mailto:catastro@pako.online" className="font-semibold text-primary underline">catastro@pako.online</a>{' '}
+          Escríbenos a <a href="mailto:catastro@pakofx.online" className="font-semibold text-primary underline">catastro@pakofx.online</a>{' '}
           o llama al 921 000 0000, ext. 1200. También te atendemos en ventanilla, en el Palacio Municipal.
         </p>
       </Seccion>

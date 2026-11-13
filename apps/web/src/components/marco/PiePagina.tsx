@@ -31,7 +31,7 @@ export function PiePagina() {
           <Dato icono={<MapPin />}>Palacio Municipal, planta baja. Centro, Coatzacoalcos, Ver.</Dato>
           <Dato icono={<Clock />}>Lunes a viernes de 8:00 a 15:00 h</Dato>
           <Dato icono={<Phone />}>921 000 0000, ext. 1200</Dato>
-          <Dato icono={<Mail />}>catastro@pako.online</Dato>
+          <Dato icono={<Mail />}>catastro@pakofx.online</Dato>
         </Columna>
       </div>
       <div className="border-t border-table-header-foreground/25">
