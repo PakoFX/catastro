@@ -8,12 +8,18 @@ import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
-import { DialogoDescartar } from '@/components/trabajos/DialogoDescartar'
+import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableHead, TableHeader, TableRow, TableCell } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { interpretarError } from '@/lib/api/cliente'
-import { getListarTrabajosQueryKey, getListarTrabajosQueryOptions, getResumenTrabajosQueryOptions, useReintentarTrabajo } from '@/lib/api/endpoints/trabajos/trabajos'
+import {
+  getListarTrabajosQueryKey,
+  getListarTrabajosQueryOptions,
+  getResumenTrabajosQueryOptions,
+  useDescartarTrabajo,
+  useReintentarTrabajo,
+} from '@/lib/api/endpoints/trabajos/trabajos'
 import { EstadoTrabajo } from '@/lib/api/modelos'
 import { formatoFecha } from '@/lib/formato'
 
@@ -50,6 +56,7 @@ function Trabajos() {
   const resumen = useQuery(getResumenTrabajosQueryOptions())
   const lista = useQuery(getListarTrabajosQueryOptions({ estado, pagina, por_pagina: POR_PAGINA }, { query: { placeholderData: (p) => p } }))
   const reintentar = useReintentarTrabajo()
+  const descartar = useDescartarTrabajo()
   const base = getListarTrabajosQueryKey()[0]
   // Lista y resumen comparten prefijo de URL: se refrescan juntos.
   const refrescar = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(base) })
@@ -131,7 +138,14 @@ function Trabajos() {
                         <Button size="sm" onClick={() => alReintentar(t.id)} disabled={reintentar.isPending}>
                           Reintentar
                         </Button>
-                        <DialogoDescartar id={t.id} onHecho={refrescar} />
+                        <DialogoMotivo
+                          disparador={<Button variant="outline" size="sm">Descartar</Button>}
+                          titulo={`Descartar el trabajo #${t.id}`}
+                          descripcion="Ya no se reintentará. El motivo y tu usuario quedan en la bitácora."
+                          confirmar="Descartar trabajo"
+                          minimo={10}
+                          accion={(motivo) => descartar.mutateAsync({ id: t.id, data: { motivo } }).then(refrescar)}
+                        />
                       </div>
                     )}
                   </TableCell>

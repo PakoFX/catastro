@@ -1,16 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
 import { PasosTramite } from '@/components/inicio/PasosTramite'
 import { Portada } from '@/components/inicio/Portada'
 import { TarjetaTramite } from '@/components/inicio/TarjetaTramite'
 import { VerificarFolio } from '@/components/inicio/VerificarFolio'
+import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 
 export const Route = createFileRoute('/_publico/')({
   component: Inicio,
 })
 
-// ponytail: montos fijos del prototipo; salen de la tarifa vigente cuando exista GET /api/v1/tarifas.
 function Inicio() {
+  const { data } = useQuery(getTarifasVigentesQueryOptions())
+  const monto = (tipo: string) => data?.data.elementos.find((t) => t.tipo_tramite === tipo)?.monto
   return (
     <>
       <Portada />
@@ -25,13 +28,13 @@ function Inicio() {
             </p>
           </div>
           <div className="flex flex-wrap gap-6">
-            <TarjetaTramite titulo="Cédula catastral" monto="969.98" vigencia="90 días naturales" respuesta="Hasta 15 días hábiles">
+            <TarjetaTramite titulo="Cédula catastral" monto={monto('cedula')} vigencia="90 días naturales" respuesta="Hasta 15 días hábiles">
               <li>Escritura o documento de propiedad</li>
               <li>Identificación oficial vigente</li>
               <li>Plano o croquis con medidas de construcciones</li>
               <li>Fotografías del exterior</li>
             </TarjetaTramite>
-            <TarjetaTramite titulo="Constancia de no adeudo" monto="200.00" vigencia="60 días naturales" respuesta="Hasta 7 días hábiles">
+            <TarjetaTramite titulo="Constancia de no adeudo" monto={monto('no_adeudo')} vigencia="60 días naturales" respuesta="Hasta 7 días hábiles">
               <li>Recibo de agua del mes o constancia de CMAS</li>
               <li>Identificación oficial vigente</li>
               <li>Tu recibo predial lo consultamos nosotros</li>

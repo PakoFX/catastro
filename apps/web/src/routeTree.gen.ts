@@ -20,9 +20,15 @@ import { Route as PublicoRestablecerRouteImport } from './routes/_publico/restab
 import { Route as PublicoSegundoFactorRouteImport } from './routes/_publico/segundo-factor'
 import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
+import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora'
+import { Route as PersonalCatalogosRouteImport } from './routes/personal/catalogos'
+import { Route as PersonalRolesRouteImport } from './routes/personal/roles'
+import { Route as PersonalTarifasRouteImport } from './routes/personal/tarifas'
 import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
 import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks'
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
+import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
+import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
 
 const PublicoRouteRoute = PublicoRouteRouteImport.update({
   id: '/_publico',
@@ -78,6 +84,26 @@ const PersonalIndexRoute = PersonalIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalBitacoraRoute = PersonalBitacoraRouteImport.update({
+  id: '/bitacora',
+  path: '/bitacora',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalCatalogosRoute = PersonalCatalogosRouteImport.update({
+  id: '/catalogos',
+  path: '/catalogos',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalRolesRoute = PersonalRolesRouteImport.update({
+  id: '/roles',
+  path: '/roles',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalTarifasRoute = PersonalTarifasRouteImport.update({
+  id: '/tarifas',
+  path: '/tarifas',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalTrabajosRoute = PersonalTrabajosRouteImport.update({
   id: '/trabajos',
   path: '/trabajos',
@@ -93,6 +119,16 @@ const PublicoErrorCodigoRoute = PublicoErrorCodigoRouteImport.update({
   path: '/error/$codigo',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PersonalUsuariosIndexRoute = PersonalUsuariosIndexRouteImport.update({
+  id: '/usuarios/',
+  path: '/usuarios/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalUsuariosIdRoute = PersonalUsuariosIdRouteImport.update({
+  id: '/usuarios/$id',
+  path: '/usuarios/$id',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof PublicoIndexRoute
@@ -104,10 +140,16 @@ export interface FileRoutesByFullPath {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/bitacora': typeof PersonalBitacoraRoute
+  '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/roles': typeof PersonalRolesRoute
+  '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRoutesByTo {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
@@ -117,11 +159,17 @@ export interface FileRoutesByTo {
   '/restablecer': typeof PublicoRestablecerRoute
   '/segundo-factor': typeof PublicoSegundoFactorRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/bitacora': typeof PersonalBitacoraRoute
+  '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/roles': typeof PersonalRolesRoute
+  '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/personal/usuarios': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -134,11 +182,17 @@ export interface FileRoutesById {
   '/_publico/restablecer': typeof PublicoRestablecerRoute
   '/_publico/segundo-factor': typeof PublicoSegundoFactorRoute
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/bitacora': typeof PersonalBitacoraRoute
+  '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/roles': typeof PersonalRolesRoute
+  '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/_publico/': typeof PublicoIndexRoute
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -152,10 +206,16 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/verificar-correo'
+    | '/personal/bitacora'
+    | '/personal/catalogos'
+    | '/personal/roles'
+    | '/personal/tarifas'
     | '/personal/trabajos'
     | '/personal/webhooks'
     | '/personal/'
     | '/error/$codigo'
+    | '/personal/usuarios/$id'
+    | '/personal/usuarios/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/accesibilidad'
@@ -165,11 +225,17 @@ export interface FileRouteTypes {
     | '/restablecer'
     | '/segundo-factor'
     | '/verificar-correo'
+    | '/personal/bitacora'
+    | '/personal/catalogos'
+    | '/personal/roles'
+    | '/personal/tarifas'
     | '/personal/trabajos'
     | '/personal/webhooks'
     | '/'
     | '/personal'
     | '/error/$codigo'
+    | '/personal/usuarios/$id'
+    | '/personal/usuarios'
   id:
     | '__root__'
     | '/_publico'
@@ -181,11 +247,17 @@ export interface FileRouteTypes {
     | '/_publico/restablecer'
     | '/_publico/segundo-factor'
     | '/_publico/verificar-correo'
+    | '/personal/bitacora'
+    | '/personal/catalogos'
+    | '/personal/roles'
+    | '/personal/tarifas'
     | '/personal/trabajos'
     | '/personal/webhooks'
     | '/_publico/'
     | '/personal/'
     | '/_publico/error/$codigo'
+    | '/personal/usuarios/$id'
+    | '/personal/usuarios/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -272,6 +344,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalIndexRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/bitacora': {
+      id: '/personal/bitacora'
+      path: '/bitacora'
+      fullPath: '/personal/bitacora'
+      preLoaderRoute: typeof PersonalBitacoraRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/catalogos': {
+      id: '/personal/catalogos'
+      path: '/catalogos'
+      fullPath: '/personal/catalogos'
+      preLoaderRoute: typeof PersonalCatalogosRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/roles': {
+      id: '/personal/roles'
+      path: '/roles'
+      fullPath: '/personal/roles'
+      preLoaderRoute: typeof PersonalRolesRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/tarifas': {
+      id: '/personal/tarifas'
+      path: '/tarifas'
+      fullPath: '/personal/tarifas'
+      preLoaderRoute: typeof PersonalTarifasRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/trabajos': {
       id: '/personal/trabajos'
       path: '/trabajos'
@@ -292,6 +392,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/error/$codigo'
       preLoaderRoute: typeof PublicoErrorCodigoRouteImport
       parentRoute: typeof PublicoRouteRoute
+    }
+    '/personal/usuarios/': {
+      id: '/personal/usuarios/'
+      path: '/usuarios'
+      fullPath: '/personal/usuarios/'
+      preLoaderRoute: typeof PersonalUsuariosIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/usuarios/$id': {
+      id: '/personal/usuarios/$id'
+      path: '/usuarios/$id'
+      fullPath: '/personal/usuarios/$id'
+      preLoaderRoute: typeof PersonalUsuariosIdRouteImport
+      parentRoute: typeof PersonalRouteRoute
     }
   }
 }
@@ -325,15 +439,27 @@ const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
 )
 
 interface PersonalRouteRouteChildren {
+  PersonalBitacoraRoute: typeof PersonalBitacoraRoute
+  PersonalCatalogosRoute: typeof PersonalCatalogosRoute
+  PersonalRolesRoute: typeof PersonalRolesRoute
+  PersonalTarifasRoute: typeof PersonalTarifasRoute
   PersonalTrabajosRoute: typeof PersonalTrabajosRoute
   PersonalWebhooksRoute: typeof PersonalWebhooksRoute
   PersonalIndexRoute: typeof PersonalIndexRoute
+  PersonalUsuariosIdRoute: typeof PersonalUsuariosIdRoute
+  PersonalUsuariosIndexRoute: typeof PersonalUsuariosIndexRoute
 }
 
 const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
+  PersonalBitacoraRoute: PersonalBitacoraRoute,
+  PersonalCatalogosRoute: PersonalCatalogosRoute,
+  PersonalRolesRoute: PersonalRolesRoute,
+  PersonalTarifasRoute: PersonalTarifasRoute,
   PersonalTrabajosRoute: PersonalTrabajosRoute,
   PersonalWebhooksRoute: PersonalWebhooksRoute,
   PersonalIndexRoute: PersonalIndexRoute,
+  PersonalUsuariosIdRoute: PersonalUsuariosIdRoute,
+  PersonalUsuariosIndexRoute: PersonalUsuariosIndexRoute,
 }
 
 const PersonalRouteRouteWithChildren = PersonalRouteRoute._addFileChildren(

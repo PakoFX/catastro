@@ -16,18 +16,18 @@ import {
 } from 'lucide-react'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
-type Ruta = '/personal' | '/personal/trabajos' | '/personal/webhooks'
+type Ruta = '/personal' | '/personal/trabajos' | '/personal/webhooks' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora'
 
 const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta }[] = [
-  { titulo: 'Bandeja', icono: Inbox, ruta: '/personal' },
+  { titulo: 'Inicio', icono: Inbox, ruta: '/personal' },
   { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos' },
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot' },
   { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos' },
   { titulo: 'Estadísticas', icono: BarChart3, permiso: 'estadistica:ver:todos' },
-  { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos' },
-  { titulo: 'Catálogos y tarifas', icono: Settings2, permiso: 'catalogo:administrar:todos' },
-  { titulo: 'Bitácora', icono: ScrollText, permiso: 'bitacora:leer:todos' },
+  { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos', ruta: '/personal/usuarios' },
+  { titulo: 'Catálogos y tarifas', icono: Settings2, permiso: 'catalogo:administrar:todos', ruta: '/personal/tarifas' },
+  { titulo: 'Bitácora', icono: ScrollText, permiso: 'bitacora:leer:todos', ruta: '/personal/bitacora' },
   { titulo: 'Trabajos en cola', icono: ListRestart, permiso: 'trabajo:administrar:todos', ruta: '/personal/trabajos' },
   { titulo: 'Webhooks de Openpay', icono: Webhook, permiso: 'webhook:leer:todos', ruta: '/personal/webhooks' },
 ]

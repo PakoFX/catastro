@@ -1,0 +1,156 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { z } from 'zod'
+
+import { Chip } from '@/components/datos/Chip'
+import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  getDetalleUsuarioQueryOptions,
+  getListarUsuariosQueryKey,
+  useBloquear,
+  useCambiarRol,
+  useDesbloquear,
+  useReiniciarTotp,
+} from '@/lib/api/endpoints/administracion/administracion'
+import { formatoFecha } from '@/lib/formato'
+import { OPCIONES_ROL, estadoUsuario } from '@/lib/usuarios'
+
+export const Route = createFileRoute('/personal/usuarios/$id')({
+  params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  head: () => ({ meta: [{ title: 'Usuario · Backoffice Catastro' }] }),
+  component: DetalleUsuario,
+})
+
+function DetalleUsuario() {
+  const { id } = Route.useParams()
+  const queryClient = useQueryClient()
+  const detalle = useQuery(getDetalleUsuarioQueryOptions(id))
+  const refrescar = () =>
+    queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarUsuariosQueryKey()[0]) })
+  const conAviso = (mensaje: string) => async () => {
+    await refrescar()
+    toast.success(mensaje)
+  }
+  const cambiarRol = useCambiarRol()
+  const bloquear = useBloquear()
+  const desbloquear = useDesbloquear()
+  const reiniciarTotp = useReiniciarTotp()
+  const [rol, setRol] = useState<string>()
+
+  if (detalle.isPending) return <Skeleton className="mx-auto h-96 max-w-4xl" />
+  if (detalle.isError) throw detalle.error
+  const d = detalle.data.data
+  const u = d.usuario
+  const estado = estadoUsuario(u.estado)
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <Link to="/personal/usuarios" search={{ pagina: 1 }} className="inline-flex w-fit items-center gap-2 text-sd font-semibold text-primary hover:underline">
+        <ArrowLeft className="size-4" aria-hidden /> Usuarios
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-serif text-h1 font-normal">{u.nombre}</h1>
+          <p className="text-muted-foreground">{u.correo}</p>
+        </div>
+        <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+      </div>
+
+      <Panel titulo="Cuenta">
+        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          <Dato t="Rol">{u.rol.nombre}</Dato>
+          <Dato t="Segundo factor">{u.tiene_totp ? 'Activo' : 'Sin activar'}</Dato>
+          <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
+          <Dato t="Celular verificado">{d.celular_verificado ? 'Sí' : 'No'}</Dato>
+          <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
+          <Dato t="Alta">{formatoFecha(u.creado_en)}</Dato>
+          <Dato t="Sesiones activas">{d.sesiones_activas}</Dato>
+          <Dato t="Intentos fallidos">
+            {d.intentos_fallidos}
+            {d.bloqueado_hasta && ` · bloqueo temporal hasta ${formatoFecha(d.bloqueado_hasta)}`}
+          </Dato>
+        </dl>
+      </Panel>
+
+      <Panel titulo="Acciones">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="grid gap-1.5">
+            <span className="text-sd font-semibold" id="rol-nuevo">Cambiar rol</span>
+            <Select value={rol ?? u.rol.clave} onValueChange={setRol}>
+              <SelectTrigger aria-labelledby="rol-nuevo" className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {OPCIONES_ROL.map((o) => (
+                  <SelectItem key={o.valor} value={o.valor}>{o.etiqueta}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogoMotivo
+            disparador={<Button disabled={!rol || rol === u.rol.clave}>Aplicar rol</Button>}
+            titulo={`Cambiar a ${OPCIONES_ROL.find((o) => o.valor === rol)?.etiqueta}`}
+            descripcion="Se cerrarán todas sus sesiones y entrará con los permisos del rol nuevo."
+            confirmar="Cambiar rol"
+            variante="default"
+            accion={() => cambiarRol.mutateAsync({ id, data: { rol: rol! } }).then(conAviso('Rol actualizado')).then(() => setRol(undefined))}
+          />
+        </div>
+        <div className="flex flex-wrap gap-3 border-t pt-4">
+          {u.estado === 'bloqueado' ? (
+            <DialogoMotivo
+              disparador={<Button variant="outline">Desbloquear</Button>}
+              titulo="Desbloquear la cuenta"
+              descripcion="Podrá iniciar sesión de nuevo; también se limpian los intentos fallidos."
+              confirmar="Desbloquear"
+              variante="default"
+              accion={() => desbloquear.mutateAsync({ id }).then(conAviso('Cuenta desbloqueada'))}
+            />
+          ) : (
+            <DialogoMotivo
+              disparador={<Button variant="destructive">Bloquear cuenta</Button>}
+              titulo="Bloquear la cuenta"
+              descripcion="Se cierran sus sesiones y no podrá entrar hasta que alguien la desbloquee. El motivo queda en la bitácora."
+              confirmar="Bloquear"
+              minimo={5}
+              accion={(motivo) => bloquear.mutateAsync({ id, data: { motivo } }).then(conAviso('Cuenta bloqueada'))}
+            />
+          )}
+          {u.tiene_totp && (
+            <DialogoMotivo
+              disparador={<Button variant="outline">Reiniciar segundo factor</Button>}
+              titulo="Reiniciar el segundo factor"
+              descripcion="Se cierran sus sesiones; la próxima vez que entre dará de alta su app autenticadora de nuevo."
+              confirmar="Reiniciar"
+              accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor reiniciado'))}
+            />
+          )}
+        </div>
+      </Panel>
+
+      <Panel titulo={`Permisos del rol (${d.permisos.length})`}>
+        <ul className="flex flex-wrap gap-2">
+          {d.permisos.map((p) => (
+            <li key={p} className="rounded-sm bg-muted px-2 py-1 font-mono text-sd">{p}</li>
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  )
+}
+
+function Dato({ t, children }: { t: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-sd text-muted-foreground">{t}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}

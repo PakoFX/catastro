@@ -2,8 +2,10 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { formatoPesos } from '@/lib/formato'
 
-/** Tarjeta de un trámite en línea. `monto` llega como texto (del API) y solo se formatea. */
+/** Tarjeta de un trámite en línea. `monto` llega como texto del API (tarifa vigente); sin él, se muestra un esqueleto. */
 export function TarjetaTramite({
   titulo,
   monto,
@@ -12,7 +14,7 @@ export function TarjetaTramite({
   children,
 }: {
   titulo: string
-  monto: `${number}`
+  monto?: string
   vigencia: string
   respuesta: string
   children: ReactNode
@@ -22,7 +24,7 @@ export function TarjetaTramite({
       <div className="flex items-start justify-between gap-4">
         <h3 className="font-serif text-sh0 font-normal">{titulo}</h3>
         <div className="text-right">
-          <div className="text-sh0 text-primary">{pesos.format(monto)}</div>
+          {monto ? <div className="text-sh0 text-primary">{formatoPesos(monto)}</div> : <Skeleton className="h-8 w-28" />}
           <div className="text-sd text-muted-foreground">pago en línea</div>
         </div>
       </div>
@@ -42,5 +44,3 @@ export function TarjetaTramite({
     </article>
   )
 }
-
-const pesos = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
