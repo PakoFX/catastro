@@ -457,6 +457,15 @@ pub struct Solicitud {
     pub fecha: DateTime<Utc>,
 }
 
+/// Resultado de recalcular la cadena de hashes (RF-ADM-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerificacionBitacora {
+    pub total: i64,
+    /// Filas cuyo hash no corresponde a su contenido o no apunta a la anterior.
+    pub rotos: i64,
+    pub primer_roto: Option<i64>,
+}
+
 pub trait RepoBitacora {
     fn listar_bitacora(
         &mut self,
@@ -464,6 +473,7 @@ pub trait RepoBitacora {
         pag: Paginacion,
     ) -> impl Future<Output = ResultadoInfra<Pagina<EventoBitacora>>> + Send;
     fn entidades_bitacora(&mut self) -> impl Future<Output = ResultadoInfra<Vec<String>>> + Send;
+    fn verificar_bitacora(&mut self) -> impl Future<Output = ResultadoInfra<VerificacionBitacora>> + Send;
     fn listar_solicitudes(
         &mut self,
         filtro: &FiltroSolicitudes,

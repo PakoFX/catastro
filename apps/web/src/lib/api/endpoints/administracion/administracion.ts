@@ -38,7 +38,8 @@ import {
   ResumenPanel,
   TablaCatalogo,
   TarifaFila,
-  UsuarioDetalle
+  UsuarioDetalle,
+  Verificacion
 } from '../../modelos';
 import type {
   AltaPersonal,
@@ -68,7 +69,8 @@ import type {
   TablaCatalogoOutput,
   TarifaFilaOutput,
   UsuarioDetalleOutput,
-  VerCatalogoParams
+  VerCatalogoParams,
+  VerificacionOutput
 } from '../../modelos';
 
 import {
@@ -382,6 +384,156 @@ export function useEntidadesBitacora<TData = Awaited<ReturnType<typeof entidades
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getEntidadesBitacoraQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type verificarBitacoraResponse200 = {
+  data: VerificacionOutput
+  status: 200
+}
+
+export type verificarBitacoraResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type verificarBitacoraResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type verificarBitacoraResponseSuccess = (verificarBitacoraResponse200) & {
+  headers: Headers;
+};
+export type verificarBitacoraResponseError = (verificarBitacoraResponse401 | verificarBitacoraResponse403) & {
+  headers: Headers;
+};
+
+export const getVerificarBitacoraUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/bitacora/verificacion`
+}
+
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export const verificarBitacora = async ( options?: RequestInit): Promise<verificarBitacoraResponseSuccess> => {
+
+  const res = await fetch(getVerificarBitacoraUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: verificarBitacoraResponseError['data'], status?: number} = new globalThis.Error();
+    const data : verificarBitacoraResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? Verificacion.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as verificarBitacoraResponseSuccess
+}
+
+
+
+
+
+export const getVerificarBitacoraQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/bitacora/verificacion`
+    ] as const;
+    }
+
+
+export const getVerificarBitacoraQueryOptions = <TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getVerificarBitacoraQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof verificarBitacora>>> = ({ signal }) => verificarBitacora({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type VerificarBitacoraQueryResult = NonNullable<Awaited<ReturnType<typeof verificarBitacora>>>
+export type VerificarBitacoraQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof verificarBitacora>>,
+          TError,
+          Awaited<ReturnType<typeof verificarBitacora>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof verificarBitacora>>,
+          TError,
+          Awaited<ReturnType<typeof verificarBitacora>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getVerificarBitacoraQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

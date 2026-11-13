@@ -857,3 +857,55 @@ async fn rf_adm_01_permisos_por_rol() {
     .unwrap();
     assert!(evento >= 2);
 }
+
+#[tokio::test]
+async fn rf_adm_02_verificacion_de_la_cadena() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let ruta = "/api/v1/bitacora/verificacion";
+
+    let (e, _) = pedir(&app, "GET", ruta, Some(&ven), None).await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let (e, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(v["integra"], true, "{v}");
+    assert!(v["total"].as_i64().unwrap() > 0);
+
+    // Alguien con acceso directo a la BD altera una fila: la cadena lo delata.
+    let (id, original): (i64, Option<serde_json::Value>) = sqlx::query_as(
+        "SELECT bitacora_id, valor_nuevo FROM auditoria.bitacora ORDER BY bitacora_id DESC LIMIT 1 OFFSET 1",
+    )
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    let alterar = |valor: Option<serde_json::Value>| {
+        let dueno = dueno.clone();
+        async move {
+            let mut tx = dueno.begin().await.unwrap();
+            sqlx::query("ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_append_only")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE auditoria.bitacora SET valor_nuevo = $2 WHERE bitacora_id = $1")
+                .bind(id)
+                .bind(valor)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query("ALTER TABLE auditoria.bitacora ENABLE TRIGGER bitacora_append_only")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        }
+    };
+    alterar(Some(json!({"alterado": true}))).await;
+    let (_, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
+    alterar(original).await;
+    assert_eq!(v["integra"], false, "{v}");
+    assert_eq!(v["primer_roto"], id);
+    let (_, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
+    assert_eq!(v["integra"], true, "{v}");
+}

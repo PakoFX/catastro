@@ -193,6 +193,17 @@ where
     Ok(r)
 }
 
+pub async fn verificar_bitacora<A>(a: &A, ctx: &Contexto) -> Resultado<adm::VerificacionBitacora>
+where
+    A: Almacen,
+    A::Tx: RepoBitacora,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let r = tx.verificar_bitacora().await?;
+    tx.confirmar().await?;
+    Ok(r)
+}
+
 pub async fn entidades_bitacora<A>(a: &A, ctx: &Contexto) -> Resultado<Vec<String>>
 where
     A: Almacen,

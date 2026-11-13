@@ -7,7 +7,7 @@ use catastro_core::administracion::{
     Catalogo, ConteoDia, ConteoEntidad, ConteoRolEstado, EstadoCuenta, EventoBitacora, FiltroBitacora,
     FiltroSolicitudes, FiltroUsuarios, NuevaTarifa, Objetivo, Pagina, Paginacion, PermisoDescrito, RepoAdministracion,
     RepoBitacora, RepoPanel, RepoTarifas, ResumenSolicitudes, RolConPermisos, Solicitud, TablaCatalogo, Tarifa,
-    UsuarioDetalle, UsuarioResumen,
+    UsuarioDetalle, UsuarioResumen, VerificacionBitacora,
 };
 use catastro_core::compartido::UsuarioId;
 use catastro_core::cuentas::EstadoUsuario;
@@ -378,6 +378,20 @@ impl RepoBitacora for PgTx {
             .fetch_all(self.c())
             .await
             .map_err(infra)
+    }
+
+    async fn verificar_bitacora(&mut self) -> ResultadoInfra<VerificacionBitacora> {
+        let v = sqlx::query!(
+            r#"SELECT total AS "total!", rotos AS "rotos!", primer_roto FROM auditoria.verificar_bitacora()"#
+        )
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(VerificacionBitacora {
+            total: v.total,
+            rotos: v.rotos,
+            primer_roto: v.primer_roto,
+        })
     }
 
     async fn listar_solicitudes(

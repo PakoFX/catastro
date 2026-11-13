@@ -788,6 +788,18 @@ lista! {
     ListaCatalogos => CatalogoResumen,
 }
 
+/// Resultado de verificar la cadena de hashes de la bitácora.
+#[derive(Serialize, ToSchema)]
+pub struct Verificacion {
+    /// `true` si todas las filas cuadran.
+    pub integra: bool,
+    #[schema(example = 5117)]
+    pub total: i64,
+    pub rotos: i64,
+    /// Id de la primera fila alterada.
+    pub primer_roto: Option<i64>,
+}
+
 /// Permisos completos del rol: lo que no venga se quita.
 #[derive(Deserialize, ToSchema)]
 pub struct CuerpoPermisosRol {

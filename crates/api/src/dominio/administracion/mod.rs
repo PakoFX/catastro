@@ -43,6 +43,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(fijar_permisos))
         .routes(routes!(listar_bitacora))
         .routes(routes!(entidades_bitacora))
+        .routes(routes!(verificar_bitacora))
         .routes(routes!(listar_solicitudes))
         .routes(routes!(listar_tarifas, publicar_tarifa))
         .routes(routes!(tarifas_vigentes))
@@ -334,6 +335,27 @@ async fn entidades_bitacora(State(estado): State<AppState>, s: Sesion) -> Result
     s.exigir(BITACORA)?;
     let r = servicio::entidades_bitacora(&pg(&estado), &s.ctx).await?;
     Ok(Json(ListaEntidades::todos(r)))
+}
+
+/// Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+/// una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+#[utoipa::path(
+    get, path = "/bitacora/verificacion", tag = "administracion",
+    responses(
+        (status = 200, body = Verificacion),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn verificar_bitacora(State(estado): State<AppState>, s: Sesion) -> Resultado<Json<Verificacion>> {
+    s.exigir(BITACORA)?;
+    let v = servicio::verificar_bitacora(&pg(&estado), &s.ctx).await?;
+    Ok(Json(Verificacion {
+        integra: v.rotos == 0,
+        total: v.total,
+        rotos: v.rotos,
+        primer_roto: v.primer_roto,
+    }))
 }
 
 /// Registro de solicitudes HTTP (quién pidió qué y cuándo), del más reciente al más antiguo.

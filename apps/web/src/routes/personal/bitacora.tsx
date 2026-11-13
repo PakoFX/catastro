@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { TablaCambios } from '@/components/bitacora/TablaCambios'
 import { TablaSolicitudes } from '@/components/bitacora/TablaSolicitudes'
+import { VerificarCadena } from '@/components/bitacora/VerificarCadena'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { Input } from '@/components/ui/input'
@@ -73,6 +74,7 @@ function Bitacora() {
         <CampoFecha id="f-desde" etiqueta="Desde" valor={b.desde} onCambiar={(desde) => filtrar({ desde })} />
         <CampoFecha id="f-hasta" etiqueta="Hasta" valor={b.hasta} onCambiar={(hasta) => filtrar({ hasta })} />
       </BarraFiltros>
+      {b.vista === 'cambios' && <VerificarCadena />}
       {b.vista === 'cambios' ? (
         <TablaCambios filtros={{ entidad: b.entidad, desde: b.desde, hasta: b.hasta, pagina: b.pagina }} onPagina={pagina} />
       ) : (
