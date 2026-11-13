@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE seguridad.usuario\n                SET correo_verificado_en = coalesce(correo_verificado_en, now()),\n                    estado = CASE WHEN estado = 'pendiente' THEN 'verificada' ELSE estado END\n              WHERE usuario_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "918a7efe5014fe9ea8b299fe102c392cddcab570dd2a9168699b6fb1ef7e9082"
+}
