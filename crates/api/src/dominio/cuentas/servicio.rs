@@ -3,13 +3,14 @@
 use catastro_core::compartido::{Resultado, UsuarioId};
 use catastro_core::cuentas::{EstadoUsuario, NuevaCuenta, PropositoToken, RepoCuentas, RepoSesiones};
 use catastro_core::puertos::{
-    Aleatorio, Almacen, ColaTrabajo, ErrorInfra, HashContrasenas, MensajeCorreo, Reloj, Trabajo, Transaccion,
+    Aleatorio, Almacen, ColaTrabajo, ErrorInfra, HashContrasenas, Reloj, Trabajo, Transaccion,
 };
 use catastro_core::{Contexto, Contrasena, Correo, ErrorDominio, Rol};
 use chrono::Duration;
 use uuid::Uuid;
 
 use super::modelo::Registro;
+use crate::correos;
 use crate::infra::sha256;
 use crate::infra::totp::Totp;
 
@@ -57,16 +58,7 @@ where
     tx.crear_token(id, proposito, sha256(&token), p.reloj.ahora() + proposito.vigencia())
         .await?;
     let enlace = format!("{}/verificar-correo?token={token}", p.url_publica);
-    let correo = MensajeCorreo {
-        para: r.correo,
-        asunto: "Verifica tu correo · Catastro de Coatzacoalcos".into(),
-        html: format!(
-            "<p>Para activar tu cuenta abre este enlace (vence en 24 horas):</p>\
-             <p><a href=\"{enlace}\">{enlace}</a></p>\
-             <p>Si no creaste esta cuenta, ignora este correo.</p>\
-             <p><small>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</small></p>"
-        ),
-    };
+    let correo = correos::verificacion(r.correo, &enlace);
     tx.encolar(&Trabajo::EnviarCorreo(correo), None).await?;
     tx.confirmar().await?;
     Ok(id)
@@ -175,16 +167,7 @@ where
     )
     .await?;
     let enlace = format!("{}/restablecer?token={token}", p.url_publica);
-    let mensaje = MensajeCorreo {
-        para: usuario.correo,
-        asunto: "Restablece tu contraseña · Catastro de Coatzacoalcos".into(),
-        html: format!(
-            "<p>Para elegir una contraseña nueva abre este enlace (vence en 30 minutos):</p>\
-             <p><a href=\"{enlace}\">{enlace}</a></p>\
-             <p>Si no lo pediste, ignora este correo: tu contraseña no cambia.</p>\
-             <p><small>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</small></p>"
-        ),
-    };
+    let mensaje = correos::recuperacion(usuario.correo, &enlace);
     tx.encolar(&Trabajo::EnviarCorreo(mensaje), None).await?;
     tx.confirmar().await?;
     Ok(())

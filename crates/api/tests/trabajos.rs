@@ -32,6 +32,7 @@ async fn encolar(pg: &Pg, asunto: &str) {
         para: Correo::nuevo("ana@correo.mx").unwrap(),
         asunto: asunto.into(),
         html: String::new(),
+        texto: String::new(),
     };
     tx.encolar(&Trabajo::EnviarCorreo(m), None).await.unwrap();
     tx.confirmar().await.unwrap();

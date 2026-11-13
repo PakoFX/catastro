@@ -59,6 +59,7 @@ Todo caso de uso que escribe (un trámite: solicitar cédula, aprobar documento,
 
 Reglas:
 - La transacción se abre en el **servicio** (que es el dueño del caso de uso) y se pasa a los `repo` como `&mut PgConnection`. Los repos nunca hacen `begin` ni `commit`.
+- **Correos**: siempre con `crate::correos::Plantilla` (identidad SND, logo en línea `cid:logo`, HTML + texto plano, leyenda académica). Un correo nuevo = una función en `correos.rs` que arma la plantilla; nunca HTML suelto en el servicio. Solo enlaces e identificadores, jamás CURP/RFC/datos del predio. Contrato real: `cargo test -p catastro-api contrato_resend -- --ignored`.
 - **Nada externo con la transacción abierta** (Openpay, S3, correo, HTTP): se encola en `auditoria.cola_trabajo` DENTRO de la transacción (outbox) y el worker lo ejecuta después del commit. Así un rollback no deja un cobro hecho ni un correo mandado.
 - Cambios de estado con bloqueo: `SELECT … FOR UPDATE` de la fila del trámite antes de validar la transición (evita dos aprobaciones simultáneas).
 - Lecturas: también en transacción (corta, `READ ONLY`) para que `set_config` y RLS apliquen.
@@ -69,7 +70,7 @@ Reglas:
 Un dato con reglas es un tipo, no un `String` ni un `f64`. Viven en `catastro-core`, con pruebas.
 
 - `Dinero` (hecho): `Decimal` no negativo con máximo 2 decimales; `multiplicar` redondea a centavos; `centavos()` para Openpay; JSON como texto `"969.98"`. **Nunca `f64` para dinero**.
-- Por hacer conforme se necesiten: `ClaveCatastral` (22 dígitos + dígito verificador), `Curp`, `Rfc`, `Correo`, `Telefono`, `Superficie` (m², > 0), `Folio`.
+- Ya existen `Dinero`, `ClaveCatastral`, `Curp`, `Rfc`, `Correo`, `Celular`, `Contrasena`. Por hacer conforme se necesiten: `Superficie` (m², > 0), `Folio`.
 - Constructor que valida y campos privados: si el valor existe, es válido ("parse, don't validate"). Sin setters.
 - Los DTOs de entrada deserializan directo al value object (`#[serde(try_from = "...")]`): un valor inválido nunca llega al servicio y responde `422 validacion-fallida` con su campo.
 - La conversión a tipos de BD (`Decimal`, `String`) ocurre solo en `repo.rs`.

@@ -141,6 +141,9 @@ pub struct MensajeCorreo {
     pub para: Correo,
     pub asunto: String,
     pub html: String,
+    /// Versión en texto plano (clientes sin HTML y mejor entregabilidad).
+    #[serde(default)]
+    pub texto: String,
 }
 
 /// Archivos: Cloudflare R2 vía API S3 (ADR-0001).
