@@ -203,7 +203,8 @@ where
 }
 
 /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último,
-/// el trámite pasa solo: todo aprobado → por pagar; algo rechazado → observaciones.
+/// el trámite pasa solo: todo aprobado → por pagar (o por autorizar si es exento);
+/// algo rechazado → observaciones.
 pub async fn revisar_documento<A>(
     almacen: &A,
     ctx: &Contexto,
@@ -240,7 +241,15 @@ where
     let (requisitos, vigentes) = tx.expediente(folio).await?;
     let s = situacion(&requisitos, &vigentes);
     let cambio = match s.dictamen() {
-        Some(true) => Some(t.transicionar(EventoTramite::AprobarExpediente, Some(&actor), None)?),
+        // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
+        Some(true) => {
+            let evento = if tx.exento(t.id).await? {
+                EventoTramite::AprobarExento
+            } else {
+                EventoTramite::AprobarExpediente
+            };
+            Some(t.transicionar(evento, Some(&actor), None)?)
+        }
         Some(false) => Some(t.transicionar(EventoTramite::Observar, Some(&actor), Some(s.observaciones()))?),
         None => None,
     };

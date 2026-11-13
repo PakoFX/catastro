@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(bool_and(p.exento), false) AS \"exento!\"\n                 FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)\n                WHERE tp.tramite_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exento!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "00c7ce674f3217ba3de83fce859d493db9db4dd5b7bdf39324a11772f615ff51"
+}

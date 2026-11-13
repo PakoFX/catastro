@@ -333,6 +333,8 @@ pub trait RepoTramites {
         hasta: NaiveDate,
     ) -> impl Future<Output = ResultadoInfra<HashSet<NaiveDate>>> + Send;
     /// `None` si el predio no existe o el actor no lo ve (RLS).
+    /// Todos sus predios son exentos (municipal, ejido, institución): no se cobra (RF-PAG-08).
+    fn exento(&mut self, tramite: TramiteId) -> impl Future<Output = ResultadoInfra<bool>> + Send;
     fn predio_para_tramite(
         &mut self,
         uuid: Uuid,

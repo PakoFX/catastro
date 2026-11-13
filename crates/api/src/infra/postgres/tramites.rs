@@ -110,6 +110,18 @@ impl RepoTramites for PgTx {
         }))
     }
 
+    async fn exento(&mut self, tramite: TramiteId) -> ResultadoInfra<bool> {
+        sqlx::query_scalar!(
+            r#"SELECT coalesce(bool_and(p.exento), false) AS "exento!"
+                 FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+                WHERE tp.tramite_id = $1"#,
+            tramite.0
+        )
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)
+    }
+
     async fn guardar_estado(&mut self, t: &Tramite, c: &CambioEstado) -> ResultadoInfra<bool> {
         let hecho = sqlx::query!(
             "UPDATE tramites.tramite

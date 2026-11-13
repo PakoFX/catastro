@@ -12,6 +12,7 @@ import { Form } from '@/components/ui/form'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { tokenizar } from '@/lib/openpay'
 
+import { SelloOpenpay, TarjetasAceptadas } from './LogosPago'
 import { usePagar } from './usePagar'
 
 const digitos = (s: string) => s.replace(/\D/g, '')
@@ -83,6 +84,7 @@ export function DialogoTarjeta({ folio, onCargo }: { folio: string; onCargo: () 
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2" autoComplete="off">
+            <TarjetasAceptadas />
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             <Campo control={form.control} name="titular" etiqueta="Nombre del titular" autoComplete="cc-name" />
             <Campo control={form.control} name="numero" etiqueta="Número de tarjeta" inputMode="numeric" autoComplete="cc-number" />
@@ -91,6 +93,7 @@ export function DialogoTarjeta({ folio, onCargo }: { folio: string; onCargo: () 
               <Campo control={form.control} name="anio" etiqueta="Año" placeholder="AA" inputMode="numeric" maxLength={2} autoComplete="cc-exp-year" />
               <Campo control={form.control} name="cvv" etiqueta="CVV" inputMode="numeric" maxLength={4} autoComplete="cc-csc" type="password" />
             </div>
+            <SelloOpenpay />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

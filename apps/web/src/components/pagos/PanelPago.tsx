@@ -12,6 +12,7 @@ import { formatoPesos } from '@/lib/formato'
 import { tarjetaDisponible } from '@/lib/openpay'
 
 import { DialogoTarjeta } from './DialogoTarjeta'
+import { SelloOpenpay } from './LogosPago'
 import { InstruccionesCargo } from './InstruccionesCargo'
 import { usePagar } from './usePagar'
 
@@ -73,7 +74,23 @@ export function PanelPago({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al regresar del 3DS
   }, [cargoRetorno])
 
+  if (pago.isError)
+    return (
+      <Panel titulo="Pago">
+        <p role="alert" className="text-destructive">
+          {interpretarError(pago.error).message}
+        </p>
+      </Panel>
+    )
   if (!p) return <Skeleton className="h-48 w-full" />
+  if (p.exento)
+    return (
+      <Panel titulo="Pago">
+        <p role="status" className="rounded-md bg-success-bg p-3 text-success-fg">
+          Exento de pago: el predio es un bien municipal, ejido o de una institución. Tu trámite pasa directo a firma.
+        </p>
+      </Panel>
+    )
   return (
     <Panel titulo="Pago">
       <dl className="flex flex-col gap-1">
@@ -114,6 +131,7 @@ export function PanelPago({
                 <Store aria-hidden /> Pago en tienda
               </Button>
             </div>
+            <SelloOpenpay />
           </>
         )
       )}
