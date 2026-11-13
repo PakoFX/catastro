@@ -53,9 +53,13 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** prueba de integración demuestra que un ciudadano NO ve predios ajenos (RLS) y un VEN sí.
 
 ## Fase 3 · Autenticación
-- [ ] Registro (CURP, correo, celular, contraseña ≥12 con Argon2id), verificación de correo con token de un uso
-- [ ] Login correo + contraseña, bloqueo tras intentos fallidos, sesión opaca en cookie HttpOnly + SameSite
-- [ ] Recuperar contraseña; e.firma para personal queda como fase 9
+- [x] Registro (CURP, correo, celular, contraseña ≥12 con Argon2id), verificación de correo con token de un uso
+- [x] Login correo + contraseña, bloqueo tras intentos fallidos, sesión opaca en cookie HttpOnly + SameSite
+- [x] Recuperar contraseña (enlace de 30 min, revoca sesiones); e.firma para personal queda como fase 9
+- [x] TOTP obligatorio para el personal (RF-CTA-08): enrolamiento, segundo factor por sesión, secreto cifrado AES-256-GCM
+- [ ] Celular con código de 6 dígitos (Twilio con credenciales de prueba) y código en la recuperación (RF-CTA-04/07)
+- [ ] Persona moral con representante (RF-CTA-02)
+- [ ] CURP contra RENAPO vía proveedor (RF-CTA-05) — **falta elegir proveedor: Didit o Argos**
 - [ ] Web: pantallas Login (plantilla SND) e Ingreso, con validación sin brincos
 - **Listo cuando:** Playwright hace registro → login → logout, y la prueba de "sin brincos" pasa.
 
