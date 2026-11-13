@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { Building2, RefreshCw, Store } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -8,14 +9,27 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, usePagarTramite, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoPesos } from '@/lib/formato'
+import { tarjetaDisponible } from '@/lib/openpay'
 
+import { DialogoTarjeta } from './DialogoTarjeta'
 import { InstruccionesCargo } from './InstruccionesCargo'
 
 /**
  * RF-PAG-01/03/04: cuánto cuesta (lo manda la API) y cómo pagar. El pago se confirma
  * re-consultando a Openpay (webhook o «Ya pagué»), nunca por lo que diga el navegador.
  */
-export function PanelPago({ folio, puedePagar, onPagado }: { folio: string; puedePagar: boolean; onPagado: () => void }) {
+export function PanelPago({
+  folio,
+  puedePagar,
+  cargoRetorno,
+  onPagado,
+}: {
+  folio: string
+  puedePagar: boolean
+  /** `?id=` con el que Openpay regresa del 3D Secure: se verifica una vez al llegar. */
+  cargoRetorno?: string
+  onPagado: () => void
+}) {
   const queryClient = useQueryClient()
   const pago = useQuery(getPagoTramiteQueryOptions(folio))
   const pagar = usePagarTramite()
@@ -50,6 +64,14 @@ export function PanelPago({ folio, puedePagar, onPagado }: { folio: string; pued
     }
   }
 
+  const verificado = useRef(false)
+  useEffect(() => {
+    if (!cargoRetorno || verificado.current) return
+    verificado.current = true
+    void yaPague(cargoRetorno)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al regresar del 3DS
+  }, [cargoRetorno])
+
   if (!p) return <Skeleton className="h-48 w-full" />
   return (
     <Panel titulo="Pago">
@@ -83,7 +105,8 @@ export function PanelPago({ folio, puedePagar, onPagado }: { folio: string; pued
             )}
             <p className="text-sd text-muted-foreground">{vivo ? '¿Prefieres otro método?' : 'Elige cómo pagar:'}</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant={vivo ? 'outline' : 'default'} disabled={pagar.isPending} onClick={() => iniciar('bank_account')}>
+              {tarjetaDisponible && <DialogoTarjeta folio={folio} onCargo={refrescar} />}
+              <Button variant={vivo || tarjetaDisponible ? 'outline' : 'default'} disabled={pagar.isPending} onClick={() => iniciar('bank_account')}>
                 <Building2 aria-hidden /> Transferencia SPEI
               </Button>
               <Button variant="outline" disabled={pagar.isPending} onClick={() => iniciar('store')}>
