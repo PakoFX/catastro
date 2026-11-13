@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::dominio::pagos::recibo::emitir_recibo;
 use crate::dominio::pagos::servicio::{conciliacion_diaria, conciliar_cargo};
+use crate::dominio::tramites::emision::emitir_documento;
 use crate::infra::archivos::Archivos;
 use crate::infra::firma::LlaveLocal;
 use crate::infra::postgres::PgSistema;
@@ -46,7 +47,7 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
     pub async fn una_vez(&self) -> anyhow::Result<bool> {
         let mut tipos: Vec<String> = TIPOS.iter().map(|t| (*t).to_owned()).collect();
         if self.emisor.is_some() {
-            tipos.push("emitir_recibo".into());
+            tipos.extend(["emitir_recibo".into(), "emitir_documento".into()]);
         }
         // El candado dura 5 min: si el proceso muere a medio trabajo, otro lo retoma.
         let Some(t) = sqlx::query!(
@@ -79,6 +80,20 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
                 .await
                 .map(drop)
                 .map_err(anyhow::Error::from),
+            Ok(Trabajo::EmitirDocumento { tramite_id }) => match &self.emisor {
+                Some(e) => emitir_documento(
+                    &PgSistema(self.pool.clone()),
+                    &e.firmador,
+                    &e.archivos,
+                    &e.url_publica,
+                    &sistema(),
+                    tramite_id,
+                )
+                .await
+                .map(drop)
+                .map_err(anyhow::Error::from),
+                None => Err(anyhow::anyhow!("sin llave de firma")),
+            },
             Ok(Trabajo::EmitirRecibo { pago_id }) => match &self.emisor {
                 Some(e) => emitir_recibo(
                     &PgSistema(self.pool.clone()),

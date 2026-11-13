@@ -19,12 +19,12 @@ use crate::infra::pdf;
 #[error("{0}")]
 struct ErrorEmision(String);
 
-fn infra(e: impl std::fmt::Display) -> ErrorDominio {
+pub(crate) fn infra(e: impl std::fmt::Display) -> ErrorDominio {
     ErrorInfra::de(ErrorEmision(e.to_string())).into()
 }
 
 /// Hora de Coatzacoalcos. ponytail: México dejó el horario de verano en 2022; UTC−6 fijo.
-const HORA_LOCAL: FixedOffset = match FixedOffset::west_opt(6 * 3600) {
+pub(crate) const HORA_LOCAL: FixedOffset = match FixedOffset::west_opt(6 * 3600) {
     Some(h) => h,
     None => panic!("desfase fuera de rango"),
 };

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tc.descripcion || ' (' || tc.clave || ')' AS \"tipologia!\", c.estado_conservacion,\n                      c.terminacion_obra, c.anio_construccion, c.area_m2, v.valor_m2 AS \"valor_m2?\"\n                 FROM cartografia.construccion c\n                 JOIN catalogo.tipologia_construccion tc USING (tipologia_id)\n                 LEFT JOIN catalogo.valor_construccion v\n                        ON v.tipologia_id = c.tipologia_id AND v.vigencia @> current_date\n                WHERE c.predio_id = $1 AND c.vigente ORDER BY c.construccion_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tipologia!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "estado_conservacion",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "terminacion_obra",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "anio_construccion",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 4,
+        "name": "area_m2",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 5,
+        "name": "valor_m2?",
+        "type_info": "Numeric"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "e33d4c3f682d90d9b1b41b68c8b5f059d042f13bb2cca80ae0dff36b57b16fc9"
+}

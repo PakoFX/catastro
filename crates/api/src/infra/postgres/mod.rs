@@ -6,6 +6,7 @@ mod administracion;
 mod catalogos;
 mod cuentas;
 mod documentos;
+mod emision;
 mod pagos;
 mod predios;
 mod recibos;

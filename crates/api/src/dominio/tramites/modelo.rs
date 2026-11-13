@@ -182,3 +182,34 @@ pub struct RevisionDocumento {
     /// Obligatorio al rechazar; lo ve el solicitante.
     pub motivo: Option<String>,
 }
+
+#[derive(Deserialize, ToSchema)]
+pub struct Regreso {
+    /// Lo que debe corregir el solicitante; obligatorio.
+    #[schema(example = "La superficie del título no coincide con la del predio")]
+    pub motivo: String,
+}
+
+/// Cédula o constancia ya emitida y firmada.
+#[derive(Serialize, ToSchema)]
+pub struct DocumentoEmitido {
+    #[schema(example = "CED-2026-000123")]
+    pub folio: String,
+    /// UUID público del QR (`/v/{uuid}`).
+    pub uuid: Uuid,
+    pub vigente_hasta: Option<NaiveDate>,
+    /// Estado efectivo: `vigente`, `vencido`, `sustituido` o `cancelado`.
+    #[schema(example = "vigente")]
+    pub estado: String,
+}
+
+impl From<catastro_core::emision::DocumentoTramite> for DocumentoEmitido {
+    fn from(d: catastro_core::emision::DocumentoTramite) -> Self {
+        DocumentoEmitido {
+            folio: d.folio,
+            uuid: d.uuid,
+            vigente_hasta: d.vigente_hasta,
+            estado: d.estado,
+        }
+    }
+}

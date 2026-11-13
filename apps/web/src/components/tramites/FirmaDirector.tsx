@@ -1,0 +1,54 @@
+import { PenLine, Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
+
+import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { useFirmar, useRegresar } from '@/lib/api/endpoints/tramites/tramites'
+import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { TIPOS_TRAMITE } from '@/lib/tramites'
+
+/** Paso «Firma del Director» (prototipo Revisión): firmar y emitir, o regresar con observaciones. */
+export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramiteOutput; onCambio: (d: DetalleTramiteOutput) => Promise<void> }) {
+  const firmar = useFirmar()
+  const regresar = useRegresar()
+  const documento = (TIPOS_TRAMITE[t.tipo] ?? 'el documento').toLowerCase()
+
+  return (
+    <Panel titulo="Firma del Director">
+      <p className="text-sd text-muted-foreground">Pagado y con expediente aprobado. Al firmar se emite la {documento} con tu llave.</p>
+      <DialogoMotivo
+        disparador={
+          <Button>
+            <PenLine aria-hidden /> Firmar y emitir
+          </Button>
+        }
+        titulo={`Firmar ${t.folio}`}
+        descripcion={`Se emite la ${documento} con tu firma electrónica; no se puede deshacer, solo sustituir con una nueva.`}
+        confirmar="Firmar y emitir"
+        variante="default"
+        accion={async () => {
+          const r = await firmar.mutateAsync({ folio: t.folio })
+          await onCambio(r.data)
+          toast.success(`${t.folio} firmado; el documento se está generando`)
+        }}
+      />
+      <DialogoMotivo
+        disparador={
+          <Button variant="outline">
+            <Undo2 aria-hidden /> Regresar con observaciones
+          </Button>
+        }
+        titulo={`Regresar ${t.folio}`}
+        descripcion="El trámite vuelve a observaciones; el ciudadano verá el motivo."
+        confirmar="Regresar"
+        minimo={10}
+        accion={async (motivo) => {
+          const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo } })
+          await onCambio(r.data)
+          toast.success(`${t.folio} regresado a observaciones`)
+        }}
+      />
+    </Panel>
+  )
+}

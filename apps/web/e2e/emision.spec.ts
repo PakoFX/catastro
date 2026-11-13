@@ -1,0 +1,89 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { sinBrincos } from './sinBrincos'
+
+const FOLIO = 'CAT-2026-000007'
+const UUID = '01a1d405-582f-7a5c-aa4b-0cc1dec0070d'
+const detalle = (estado: string) => ({
+  folio: FOLIO,
+  tipo: 'cedula',
+  estado,
+  fecha_solicitud: '2026-11-13T09:23:35Z',
+  fecha_limite: '2026-12-07',
+  titular: 'DEMO CIU',
+  clave: '0104000010100100200006',
+  direccion: 'Benito Juárez 102',
+  eventos: [{ de: 'pagado', a: 'por_autorizar', motivo: null, creado_en: '2026-11-13T10:00:00Z' }],
+  requisitos: [],
+})
+const pago = {
+  exento: false,
+  monto: '969.98',
+  conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
+  orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
+  cargos: [],
+  recibo: { folio: 'REC-2026-0000001', uuid: UUID, cancelado: false },
+}
+const documento = { folio: 'CED-2026-000001', uuid: UUID, vigente_hasta: '2027-02-11', estado: 'vigente' }
+
+/** `listo`: desde cuándo existe el documento (antes, 404 como mientras el worker lo genera). */
+async function simularApi(page: Page, sesion: object, { estado, listo }: { estado: string; listo: Promise<void> }) {
+  let actual = estado
+  let hay = false
+  void listo.then(() => (hay = true))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle(actual) }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) =>
+    hay
+      ? r.fulfill({ json: documento })
+      : r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No encontrado' } }),
+  )
+  await page.route(`**/api/v1/tramites/${FOLIO}/firmar`, (r) => {
+    actual = 'emitido'
+    return r.fulfill({ json: detalle('emitido') })
+  })
+}
+
+const accion = (page: Page, nombre: RegExp) => page.getByRole('button', { name: nombre }).or(page.getByRole('link', { name: nombre }))
+
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'cedula:firmar:todos'] }
+
+test('RF-TRA-08 · la cédula aparece en su lugar cuando el worker termina', async ({ page }) => {
+  let soltar = () => {}
+  await simularApi(page, ciudadano, { estado: 'emitido', listo: new Promise<void>((r) => (soltar = r)) })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Generando y firmando tu cédula…')).toBeVisible()
+  await sinBrincos(
+    page,
+    {
+      panel: page.getByRole('heading', { name: 'Tu cédula' }),
+      // Botón deshabilitado mientras se genera; enlace cuando ya está.
+      descargar: accion(page, /Descargar cédula/),
+      verificar: accion(page, /Verificar autenticidad/),
+      historial: page.getByRole('heading', { name: 'Historial' }),
+    },
+    async () => {
+      soltar()
+      await expect(page.getByText('CED-2026-000001')).toBeVisible({ timeout: 8000 })
+    },
+  )
+  await expect(page.getByRole('link', { name: /Descargar cédula/ })).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/documento-emitido/pdf`)
+})
+
+test('RF-TRA-09 · firmar no mueve el expediente ni el historial', async ({ page }) => {
+  await simularApi(page, director, { estado: 'por_autorizar', listo: new Promise<void>(() => {}) })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const firmar = page.getByRole('button', { name: 'Firmar y emitir' })
+  await expect(firmar).toBeVisible()
+  await sinBrincos(
+    page,
+    { expediente: page.getByRole('heading', { name: 'Expediente' }), historial: page.getByRole('heading', { name: 'Historial' }) },
+    async () => {
+      await firmar.click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Firmar y emitir' }).click()
+      await expect(page.getByText('Generando y firmando tu cédula…')).toBeVisible()
+    },
+  )
+})

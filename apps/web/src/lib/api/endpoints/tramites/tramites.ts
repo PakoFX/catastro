@@ -26,14 +26,17 @@ import type {
 
 import {
   DetalleTramite,
+  DocumentoEmitido,
   PaginaTramites
 } from '../../modelos';
 import type {
   BandejaParams,
   DetalleTramiteOutput,
+  DocumentoEmitidoOutput,
   MisTramitesParams,
   PaginaTramitesOutput,
   Problema,
+  Regreso,
   RevisionDocumento,
   SolicitudTramite,
   SubidaDocumento
@@ -801,7 +804,293 @@ export const useCancelar = <TError = globalThis.Error & { info?: Problema; statu
       > => {
       return useMutation(getCancelarMutationOptions(options), queryClient);
     }
-    export type subirDocumentoResponse200 = {
+    export type documentoEmitidoResponse200 = {
+  data: DocumentoEmitidoOutput
+  status: 200
+}
+
+export type documentoEmitidoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type documentoEmitidoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type documentoEmitidoResponseSuccess = (documentoEmitidoResponse200) & {
+  headers: Headers;
+};
+export type documentoEmitidoResponseError = (documentoEmitidoResponse401 | documentoEmitidoResponse404) & {
+  headers: Headers;
+};
+
+export const getDocumentoEmitidoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documento-emitido`
+}
+
+/**
+ * @summary La cédula o constancia emitida del trámite (404 mientras no se emite).
+Lo ve quien ve el trámite.
+ */
+export const documentoEmitido = async (folio: string, options?: RequestInit): Promise<documentoEmitidoResponseSuccess> => {
+
+  const res = await fetch(getDocumentoEmitidoUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: documentoEmitidoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : documentoEmitidoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DocumentoEmitido.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as documentoEmitidoResponseSuccess
+}
+
+
+
+
+
+export const getDocumentoEmitidoQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documento-emitido`
+    ] as const;
+    }
+
+
+export const getDocumentoEmitidoQueryOptions = <TData = Awaited<ReturnType<typeof documentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof documentoEmitido>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDocumentoEmitidoQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof documentoEmitido>>> = ({ signal }) => documentoEmitido(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof documentoEmitido>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DocumentoEmitidoQueryResult = NonNullable<Awaited<ReturnType<typeof documentoEmitido>>>
+export type DocumentoEmitidoQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary La cédula o constancia emitida del trámite (404 mientras no se emite).
+Lo ve quien ve el trámite.
+ */
+export function useDocumentoEmitido<TData = Awaited<ReturnType<typeof documentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof documentoEmitido>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof documentoEmitido>>,
+          TError,
+          Awaited<ReturnType<typeof documentoEmitido>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary La cédula o constancia emitida del trámite (404 mientras no se emite).
+Lo ve quien ve el trámite.
+ */
+export function useDocumentoEmitido<TData = Awaited<ReturnType<typeof documentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof documentoEmitido>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof documentoEmitido>>,
+          TError,
+          Awaited<ReturnType<typeof documentoEmitido>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary La cédula o constancia emitida del trámite (404 mientras no se emite).
+Lo ve quien ve el trámite.
+ */
+export function useDocumentoEmitido<TData = Awaited<ReturnType<typeof documentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof documentoEmitido>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary La cédula o constancia emitida del trámite (404 mientras no se emite).
+Lo ve quien ve el trámite.
+ */
+export function useDocumentoEmitido<TData = Awaited<ReturnType<typeof documentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof documentoEmitido>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDocumentoEmitidoQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pdfDocumentoEmitidoResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type pdfDocumentoEmitidoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pdfDocumentoEmitidoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pdfDocumentoEmitidoResponseSuccess = (pdfDocumentoEmitidoResponse200) & {
+  headers: Headers;
+};
+export type pdfDocumentoEmitidoResponseError = (pdfDocumentoEmitidoResponse401 | pdfDocumentoEmitidoResponse404) & {
+  headers: Headers;
+};
+
+export const getPdfDocumentoEmitidoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documento-emitido/pdf`
+}
+
+/**
+ * @summary PDF firmado de la cédula o constancia del trámite.
+ */
+export const pdfDocumentoEmitido = async (folio: string, options?: RequestInit): Promise<pdfDocumentoEmitidoResponseSuccess> => {
+
+  const res = await fetch(getPdfDocumentoEmitidoUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: pdfDocumentoEmitidoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pdfDocumentoEmitidoResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: pdfDocumentoEmitidoResponseSuccess['data'] = body as pdfDocumentoEmitidoResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as pdfDocumentoEmitidoResponseSuccess
+}
+
+
+
+
+
+export const getPdfDocumentoEmitidoQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documento-emitido/pdf`
+    ] as const;
+    }
+
+
+export const getPdfDocumentoEmitidoQueryOptions = <TData = Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPdfDocumentoEmitidoQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof pdfDocumentoEmitido>>> = ({ signal }) => pdfDocumentoEmitido(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PdfDocumentoEmitidoQueryResult = NonNullable<Awaited<ReturnType<typeof pdfDocumentoEmitido>>>
+export type PdfDocumentoEmitidoQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary PDF firmado de la cédula o constancia del trámite. */
+export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pdfDocumentoEmitido>>,
+          TError,
+          Awaited<ReturnType<typeof pdfDocumentoEmitido>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado de la cédula o constancia del trámite. */
+export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pdfDocumentoEmitido>>,
+          TError,
+          Awaited<ReturnType<typeof pdfDocumentoEmitido>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado de la cédula o constancia del trámite. */
+export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado de la cédula o constancia del trámite. */
+export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfDocumentoEmitido>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPdfDocumentoEmitidoQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type subirDocumentoResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }
@@ -1221,4 +1510,270 @@ export const useRevisarDocumento = <TError = globalThis.Error & { info?: Problem
         TContext
       > => {
       return useMutation(getRevisarDocumentoMutationOptions(options), queryClient);
+    }
+    export type firmarResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type firmarResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type firmarResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type firmarResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type firmarResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type firmarResponseSuccess = (firmarResponse200) & {
+  headers: Headers;
+};
+export type firmarResponseError = (firmarResponse401 | firmarResponse403 | firmarResponse404 | firmarResponse409) & {
+  headers: Headers;
+};
+
+export const getFirmarUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/firmar`
+}
+
+/**
+ * @summary El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
+constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
+constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+ */
+export const firmar = async (folio: string, options?: RequestInit): Promise<firmarResponseSuccess> => {
+
+  const res = await fetch(getFirmarUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: firmarResponseError['data'], status?: number} = new globalThis.Error();
+    const data : firmarResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as firmarResponseSuccess
+}
+
+
+
+
+
+export const getFirmarMutationKey = () => ['firmar'] as const;
+
+export const getFirmarMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof firmar>>, TError,FirmarMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof firmar>>, TError,FirmarMutationVariables, TContext> => {
+
+const mutationKey = getFirmarMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof firmar>>, FirmarMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  firmar(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FirmarMutationResult = NonNullable<Awaited<ReturnType<typeof firmar>>>
+
+    export type FirmarMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type FirmarMutationVariables = {folio: string}
+
+    /**
+ * @summary El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
+constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
+constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+ */
+export const useFirmar = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof firmar>>, TError,FirmarMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof firmar>>,
+        TError,
+        FirmarMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFirmarMutationOptions(options), queryClient);
+    }
+    export type regresarResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type regresarResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type regresarResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type regresarResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type regresarResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type regresarResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type regresarResponseSuccess = (regresarResponse200) & {
+  headers: Headers;
+};
+export type regresarResponseError = (regresarResponse401 | regresarResponse403 | regresarResponse404 | regresarResponse409 | regresarResponse422) & {
+  headers: Headers;
+};
+
+export const getRegresarUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/regresar`
+}
+
+/**
+ * @summary El Director regresa un trámite «por autorizar» a observaciones, con motivo.
+Permiso `cedula:firmar:todos` (con segundo factor).
+ */
+export const regresar = async (folio: string,
+    regreso: Regreso, options?: RequestInit): Promise<regresarResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRegresarUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(regreso)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: regresarResponseError['data'], status?: number} = new globalThis.Error();
+    const data : regresarResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as regresarResponseSuccess
+}
+
+
+
+
+
+export const getRegresarMutationKey = () => ['regresar'] as const;
+
+export const getRegresarMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext> => {
+
+const mutationKey = getRegresarMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof regresar>>, RegresarMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  regresar(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegresarMutationResult = NonNullable<Awaited<ReturnType<typeof regresar>>>
+    export type RegresarMutationBody = Regreso
+    export type RegresarMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type RegresarMutationVariables = {folio: string;data: Regreso}
+
+    /**
+ * @summary El Director regresa un trámite «por autorizar» a observaciones, con motivo.
+Permiso `cedula:firmar:todos` (con segundo factor).
+ */
+export const useRegresar = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof regresar>>,
+        TError,
+        RegresarMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegresarMutationOptions(options), queryClient);
     }

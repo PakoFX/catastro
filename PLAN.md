@@ -94,15 +94,15 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 ## Fase 7 · Pagos con Openpay sandbox
 - [ ] Orden de pago con vigencia; cargo con tarjeta (Openpay.js + device session), SPEI y tienda
 - [x] Webhook `POST /api/v1/openpay/webhook`: Basic Auth, re-consulta del cargo, idempotencia, `charge_pending` / 3DS (bandeja en `GET /api/v1/webhooks`; el worker re-consulta con `PasarelaPago` y el pago solo avanza; la orden pasa a pagada si el cargo la cubre exacto)
-- [ ] TODO: al conciliar un cargo `completed`, marcar el trámite como pagado y emitir el recibo oficial en la misma transacción (`dominio/pagos/servicio.rs::pagar_orden`); hoy solo avanzan `pagos.pago` y `pagos.orden_pago`
-- [ ] Recibo oficial al confirmarse el pago
+- [x] Al conciliar un cargo `completed` el trámite pasa a pagado y de ahí a «por autorizar»; el recibo oficial se encola en la misma transacción (`dominio/pagos/servicio.rs::pagar_orden`)
+- [x] Recibo oficial al confirmarse el pago
 - **Listo cuando:** pagos de prueba con las tarjetas sandbox de Openpay (aprobada, rechazada, 3DS) dejan estados correctos; reenviar el mismo webhook no duplica nada.
 
 ## Fase 8 · Documentos firmados y verificador
-- [ ] Generar PDF (cédula, no adeudo, recibo, orden de pago) con el formato del prototipo, marca de agua y QR
-- [ ] Insertar en `tramites.documento_emitido` con firma; el Director firma cédulas y constancias
-- [ ] `GET /v/{uuid}?s=` público (rol `catastro_publico`): verifica firma y muestra estado efectivo; registra la consulta
-- [ ] Web: verificador móvil
+- [ ] Generar PDF (cédula, no adeudo, recibo, orden de pago) con el formato del prototipo, marca de agua y QR (hechos cédula DGCV-015, no adeudo y recibo; falta la orden de pago)
+- [x] Insertar en `tramites.documento_emitido` con firma; el Director firma cédulas y constancias (`POST /tramites/{folio}/firmar`, valuación RF-TRA-06 en `catastro-core::emision`)
+- [x] `GET /api/v1/verificar/{uuid}` público (rol `catastro_publico`): verifica firma y muestra estado efectivo; registra la consulta
+- [x] Web: verificador móvil (`/verificar`, `/v/$uuid`)
 - **Listo cuando:** un QR alterado se rechaza, uno vencido se marca vencido y uno sustituido lo indica.
 
 ## Fase 9 · Personal y extras

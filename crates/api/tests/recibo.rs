@@ -77,6 +77,8 @@ async fn rf_pag_06_recibo_firmado_al_pagar() {
     )
     .await;
     assert_eq!(p["orden"]["estado"], "pagada", "{p}");
+    let (_, t) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}"), Some(&ca), None).await;
+    assert_eq!(t["estado"], "por_autorizar", "pagado pasa solo a la firma del Director");
     assert!(p["recibo"].is_null(), "el recibo lo emite el worker");
 
     // Quedó encolado en la misma transacción del pago. Se emite llamando al servicio

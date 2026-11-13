@@ -1,6 +1,7 @@
 //! Trámites en línea (RF-TRA-01/02/04): solicitar, mis trámites, bandeja,
 //! detalle y cancelar. RLS (0010) decide qué ve cada quien; un trámite ajeno es 404.
 
+pub mod emision;
 pub mod modelo;
 pub mod servicio;
 
@@ -8,7 +9,7 @@ use axum::Json;
 use axum::extract::{Multipart, Path, State};
 use axum::http::StatusCode;
 use axum::http::header;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use catastro_core::ErrorDominio;
 use catastro_core::administracion::Paginacion;
 use catastro_core::compartido::DocumentoId;
@@ -22,7 +23,10 @@ use crate::error::{Problema, Resultado};
 use crate::infra::RelojSistema;
 use crate::infra::postgres::Pg;
 use crate::sesion::Sesion;
-use modelo::{ConsultaTramites, DetalleTramite, PaginaTramites, RevisionDocumento, SolicitudTramite, SubidaDocumento};
+use modelo::{
+    ConsultaTramites, DetalleTramite, DocumentoEmitido, PaginaTramites, Regreso, RevisionDocumento, SolicitudTramite,
+    SubidaDocumento,
+};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -34,6 +38,10 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(subir_documento))
         .routes(routes!(revisar_documento))
         .routes(routes!(archivo_documento))
+        .routes(routes!(firmar))
+        .routes(routes!(regresar))
+        .routes(routes!(documento_emitido))
+        .routes(routes!(pdf_documento_emitido))
 }
 
 const SOLICITAR: [&str; 2] = ["tramite:solicitar:propios", "tramite:solicitar:instrumento"];
@@ -295,4 +303,113 @@ async fn archivo_documento(
         ],
         datos,
     ))
+}
+
+const FIRMAR: &str = "cedula:firmar:todos";
+
+/// El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
+/// constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
+/// constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+#[utoipa::path(
+    post, path = "/tramites/{folio}/firmar", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json", description = "Sin permiso, sin segundo factor o quien atendió el trámite"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "No está «por autorizar», sin llave vigente o predio con adeudo"),
+    )
+)]
+async fn firmar(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+) -> Resultado<Json<DetalleTramite>> {
+    s.exigir(FIRMAR)?;
+    Ok(Json(
+        emision::firmar(&Pg(estado.pool.clone()), &s.ctx, &folio).await?.into(),
+    ))
+}
+
+/// El Director regresa un trámite «por autorizar» a observaciones, con motivo.
+/// Permiso `cedula:firmar:todos` (con segundo factor).
+#[utoipa::path(
+    post, path = "/tramites/{folio}/regresar", tag = "tramites", request_body = Regreso,
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "No está «por autorizar»"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Falta el motivo"),
+    )
+)]
+async fn regresar(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+    Json(r): Json<Regreso>,
+) -> Resultado<Json<DetalleTramite>> {
+    s.exigir(FIRMAR)?;
+    Ok(Json(
+        emision::regresar(&Pg(estado.pool.clone()), &s.ctx, &folio, r.motivo)
+            .await?
+            .into(),
+    ))
+}
+
+/// La cédula o constancia emitida del trámite (404 mientras no se emite).
+/// Lo ve quien ve el trámite.
+#[utoipa::path(
+    get, path = "/tramites/{folio}/documento-emitido", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, body = DocumentoEmitido),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "Sin trámite o aún sin documento"),
+    )
+)]
+async fn documento_emitido(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+) -> Resultado<Json<DocumentoEmitido>> {
+    exigir_alguno(&s, &VER)?;
+    emision::documento(&Pg(estado.pool.clone()), &s.ctx, &folio)
+        .await?
+        .map(|d| Json(d.into()))
+        .ok_or(ErrorDominio::NoEncontrado("documento emitido").into())
+}
+
+/// PDF firmado de la cédula o constancia del trámite.
+#[utoipa::path(
+    get, path = "/tramites/{folio}/documento-emitido/pdf", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, content_type = "application/pdf", body = Vec<u8>),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "Sin trámite o aún sin documento"),
+    )
+)]
+async fn pdf_documento_emitido(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+) -> Resultado<Response> {
+    exigir_alguno(&s, &VER)?;
+    let (nombre, pdf) = emision::pdf_documento(&Pg(estado.pool.clone()), &estado.archivos, &s.ctx, &folio).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("inline; filename=\"{nombre}.pdf\""),
+            ),
+            (header::CACHE_CONTROL, "private, no-store".to_owned()),
+        ],
+        pdf,
+    )
+        .into_response())
 }

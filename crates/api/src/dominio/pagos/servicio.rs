@@ -171,6 +171,12 @@ async fn pagar_orden<T: RepoConciliacion + RepoPagos + RepoTramites + ColaTrabaj
     };
     match t.transicionar(EventoTramite::ConfirmarPago, None, None) {
         Ok(c) if tx.guardar_estado(&t, &c).await? => {
+            // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1).
+            t.version += 1;
+            let c = t.transicionar(EventoTramite::PasarAAutorizacion, None, None)?;
+            if !tx.guardar_estado(&t, &c).await? {
+                return Err(ErrorDominio::Conflicto("el trámite cambió mientras tanto".into()));
+            }
             tx.encolar(&Trabajo::EmitirRecibo { pago_id }, None).await?;
             Ok(None)
         }
