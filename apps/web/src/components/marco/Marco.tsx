@@ -1,18 +1,23 @@
 import type { ReactNode } from 'react'
 
-import logo from '@/assets/logo-coatzacoalcos.webp'
+import { Encabezado } from './Encabezado'
+import { PiePagina } from './PiePagina'
 
-/** Marco institucional: banda guinda con filete dorado y leyenda académica al pie. */
+/** Marco institucional. Cada pantalla decide su ancho (Inicio usa franjas a todo lo ancho). */
 export function Marco({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <header className="border-b-4 border-progress bg-primary px-4 py-3">
-        <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-auto" />
-      </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">{children}</main>
-      <footer className="bg-primary px-4 py-2 text-center text-sd font-semibold text-primary-foreground">
-        PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL
-      </footer>
+    <div className="flex min-h-dvh flex-col bg-background font-sans text-foreground">
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-sm focus:bg-background focus:px-4 focus:py-2 focus:text-primary"
+      >
+        Saltar al contenido
+      </a>
+      <Encabezado />
+      <main id="contenido" className="flex-1">
+        {children}
+      </main>
+      <PiePagina />
     </div>
   )
 }
