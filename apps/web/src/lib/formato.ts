@@ -6,3 +6,15 @@ export const formatoFecha = (iso?: string | null) => (iso ? fecha.format(new Dat
 
 /** Monto decimal en texto del API ("969.98") → "$969.98". Intl formatea el texto exacto: sin pasar por number. */
 export const formatoPesos = (monto: string) => pesos.format(monto as Intl.StringNumericLiteral)
+
+const dia = new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'UTC' })
+/** Fecha sin hora del API ("2026-10-03") → "3 de octubre de 2026". En UTC para que no se corra un día. */
+export const formatoDia = (iso?: string | null) => (iso ? dia.format(new Date(iso)) : '—')
+
+const metros = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** Superficie decimal en texto ("1250.5") → "1,250.50 m²". */
+export const formatoSuperficie = (m2?: string | null) => (m2 ? `${metros.format(m2 as Intl.StringNumericLiteral)} m²` : '—')
+
+/** Clave catastral de 22 dígitos agrupada por nivel (estado, municipio, zona, región, manzana, lote, edificio, depto., verificador). */
+export const formatoClave = (clave?: string | null) =>
+  clave?.replace(/^(\d{2})(\d{3})(\d{4})(\d{2})(\d{3})(\d{3})(\d{2})(\d{2})(\d)$/, '$1 $2 $3 $4 $5 $6 $7 $8 $9') ?? '—'
