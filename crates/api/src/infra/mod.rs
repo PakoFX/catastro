@@ -2,6 +2,7 @@
 
 pub mod archivos;
 pub mod argon;
+pub mod firma;
 pub mod openpay;
 pub mod postgres;
 pub mod r2;

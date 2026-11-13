@@ -38,7 +38,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa demo datos
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa demo datos llave
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -119,6 +119,12 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error demo no corre en $(AMBIENTE))
 endif
 	@$(CARGA_ENV) PERMITIR_DEMO=1 cargo run -q -p catastro-api -- demo
+
+llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) registrada a nombre del Director demo
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(error llave no corre en $(AMBIENTE): en producción la llave vive en un KMS)
+endif
+	@$(CARGA_ENV) cargo run -q -p catastro-api -- llave
 
 datos: demo ## Datos sintéticos: ~5,000 predios, padrón e historial (solo local/test). Si ya hay, no regenera
 ifneq ($(filter staging produccion,$(AMBIENTE)),)

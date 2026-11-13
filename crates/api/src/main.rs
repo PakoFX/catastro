@@ -37,6 +37,14 @@ async fn main() -> Result<()> {
             let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
             return catastro_api::demo::sembrar(pool).await;
         }
+        // `catastro-api llave`: crea la llave Ed25519 de desarrollo y registra su clave pública.
+        Some("llave") => {
+            let dueno = sqlx::PgPool::connect(&std::env::var("DATABASE_URL_MIGRACIONES")?).await?;
+            let ruta = std::env::var("FIRMA_LLAVE_PRIVADA_PATH").context("falta FIRMA_LLAVE_PRIVADA_PATH")?;
+            let kid = std::env::var("FIRMA_KID").context("falta FIRMA_KID")?;
+            let titular = std::env::var("FIRMA_TITULAR").unwrap_or_else(|_| "dir@demo.catastro.example".into());
+            return catastro_api::infra::firma::registrar(&dueno, std::path::Path::new(&ruta), &kid, &titular).await;
+        }
         _ => {}
     }
     tracing_subscriber::fmt()
