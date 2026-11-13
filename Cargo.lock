@@ -291,6 +291,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "catastro-core",
+ "catastro-datagen",
  "chrono",
  "dotenvy",
  "http-body-util",

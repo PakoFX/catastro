@@ -323,6 +323,30 @@
         }
       }
     },
+    "/api/v1/colonias": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.",
+        "operationId": "colonias",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ColoniaMapa"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas": {
       "post": {
         "tags": [
@@ -546,6 +570,382 @@
           },
           "403": {
             "description": "No es personal o falta su segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).\nPermiso: `predio:ver:todos`.",
+        "operationId": "buscar",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Clave (prefijo, solo dígitos), titular, calle o colonia.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "colonia",
+            "in": "query",
+            "description": "`id` de `GET /colonias`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Desde 1 (por omisión 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "description": "1 a 100 (por omisión 20).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaPredios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Página o tamaño fuera de rango",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/mios": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Predios propios o vinculados (ciudadano) o del instrumento (notaría).\nPermiso: `predio:ver:propios` o `predio:ver:instrumento`.",
+        "operationId": "mis_predios",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MiPredio"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (el personal usa la búsqueda)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/mios/geometria": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y\nnotaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.",
+        "operationId": "mis_geometrias",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColeccionPredios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vincular": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Vincula un predio con la CURP o RFC del propietario y el folio del último\nrecibo predial (RF-VIN-01/02). 5 intentos fallidos en una hora bloquean.\nPermiso: `predio:vincular:propios`.",
+        "operationId": "vincular",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVinculacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Predio vinculado (repetir no duplica)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CURP/RFC inválido o los datos no coinciden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos fallidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Ficha del predio. Un predio que el actor no puede ver responde 404.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "operationId": "ficha",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Identificador público del predio",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es visible para el actor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/geometria": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Geometría GeoJSON de un predio (para acercar y resaltar).\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "operationId": "geometria",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Identificador público del predio",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeoPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1162,6 +1562,105 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListaTarifasVigentes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tiles/predios/{z}/{x}/{y}": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "operationId": "tesela",
+        "parameters": [
+          {
+            "name": "z",
+            "in": "path",
+            "description": "Zoom (0-22)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "description": "Columna",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "description": "Fila, con o sin `.mvt` (`14373.mvt`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "ETag de una respuesta anterior",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tesela MVT (vacía si no hay predios visibles)",
+            "content": {
+              "application/vnd.mapbox-vector-tile": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeselaMvt"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Sin cambios respecto al ETag"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tesela inexistente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
                 }
               }
             }
@@ -2066,6 +2565,68 @@
           }
         }
       },
+      "ColeccionPredios": {
+        "type": "object",
+        "description": "GeoJSON `FeatureCollection` con la caja que envuelve a todos.",
+        "required": [
+          "type",
+          "features"
+        ],
+        "properties": {
+          "bbox": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`null` si no hay predios."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeoPredio"
+            }
+          },
+          "type": {
+            "type": "string",
+            "example": "FeatureCollection"
+          }
+        }
+      },
+      "ColoniaMapa": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "codigo_postal",
+          "bbox"
+        ],
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[oeste, sur, este, norte]` (WGS84)."
+          },
+          "codigo_postal": {
+            "type": "string",
+            "example": "96400"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Centro Histórico"
+          }
+        }
+      },
       "ConfirmarTotp": {
         "type": "object",
         "required": [
@@ -2302,6 +2863,178 @@
           }
         }
       },
+      "FichaPredio": {
+        "type": "object",
+        "description": "Ficha del predio para el panel lateral del mapa.",
+        "required": [
+          "uuid",
+          "estado",
+          "tipo_predio",
+          "uso",
+          "tipo_registro",
+          "exento",
+          "superficie_m2",
+          "valor_autorizado",
+          "saldo_predial",
+          "al_corriente"
+        ],
+        "properties": {
+          "al_corriente": {
+            "type": "boolean"
+          },
+          "calle_frente": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000010100100100008"
+          },
+          "codigo_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "exento": {
+            "type": "boolean",
+            "description": "Exento de pago (dominio público, ejido, institución)."
+          },
+          "manzana": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "numero_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saldo_predial": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "superficie_calc_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie calculada en UTM 15N.",
+            "example": "212.50"
+          },
+          "superficie_m2": {
+            "type": "string",
+            "description": "Superficie legal (documento).",
+            "example": "212.50"
+          },
+          "tipo_predio": {
+            "type": "string",
+            "example": "urbano"
+          },
+          "tipo_registro": {
+            "type": "string",
+            "example": "privado"
+          },
+          "titular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).",
+            "example": "María López Pérez y copropietario"
+          },
+          "uso": {
+            "type": "string",
+            "example": "habitacional"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "valor_autorizado": {
+            "type": "boolean",
+            "description": "Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06)."
+          },
+          "valor_suelo_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "1850.00"
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "GeoPredio": {
+        "type": "object",
+        "description": "GeoJSON `Feature` de un predio (WGS84, EPSG:4326).",
+        "required": [
+          "type",
+          "id",
+          "geometry",
+          "properties",
+          "bbox"
+        ],
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[oeste, sur, este, norte]` para `fitBounds`.",
+            "example": [
+              -94.4679,
+              18.133,
+              -94.4677,
+              18.1332
+            ]
+          },
+          "geometry": {
+            "type": "object",
+            "description": "Geometría GeoJSON (`MultiPolygon`)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/PropiedadesPredio"
+          },
+          "type": {
+            "type": "string",
+            "example": "Feature"
+          }
+        }
+      },
       "Lista": {
         "type": "object",
         "required": [
@@ -2487,6 +3220,73 @@
           }
         }
       },
+      "MiPredio": {
+        "type": "object",
+        "description": "Fila de «mis predios».",
+        "required": [
+          "uuid",
+          "superficie_m2",
+          "estado",
+          "al_corriente"
+        ],
+        "properties": {
+          "al_corriente": {
+            "type": "boolean",
+            "description": "Sin adeudo predial."
+          },
+          "calle_frente": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cedula_folio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cedula_vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000010100100100008"
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Centro Histórico"
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "numero_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "superficie_m2": {
+            "type": "string",
+            "example": "212.50"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "NuevoTotp": {
         "type": "object",
         "required": [
@@ -2501,6 +3301,27 @@
           "uri": {
             "type": "string",
             "description": "URI `otpauth://` para mostrar como QR."
+          }
+        }
+      },
+      "PaginaPredios": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioBuscado"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total de coincidencias (todas las páginas).",
+            "example": 5000
           }
         }
       },
@@ -2609,6 +3430,59 @@
           }
         }
       },
+      "PredioBuscado": {
+        "type": "object",
+        "description": "Resultado de búsqueda.",
+        "required": [
+          "uuid",
+          "uso",
+          "estado"
+        ],
+        "properties": {
+          "calle_frente": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "numero_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titular": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uso": {
+            "type": "string",
+            "example": "habitacional"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -2654,6 +3528,24 @@
             "type": "string",
             "description": "Identificador estable sobre el que ramifica el cliente.",
             "example": "validacion-fallida"
+          }
+        }
+      },
+      "PropiedadesPredio": {
+        "type": "object",
+        "required": [
+          "uso"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uso": {
+            "type": "string",
+            "example": "habitacional"
           }
         }
       },
@@ -3052,6 +3944,32 @@
           }
         }
       },
+      "SolicitudVinculacion": {
+        "type": "object",
+        "description": "RF-VIN-01/02: CURP **o** RFC del propietario + folio del último recibo predial.",
+        "required": [
+          "folio_recibo"
+        ],
+        "properties": {
+          "curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "LOOA531113HTCPBN07"
+          },
+          "folio_recibo": {
+            "type": "string",
+            "example": "TES-2026-0000123"
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "TablaCatalogo": {
         "type": "object",
         "description": "Contenido de un catálogo como tabla genérica (celdas en texto, `null` = vacío).",
@@ -3193,6 +4111,11 @@
             "format": "date"
           }
         }
+      },
+      "TeselaMvt": {
+        "type": "string",
+        "format": "binary",
+        "description": "Tesela Mapbox Vector Tile (protobuf binario). Solo documenta la respuesta."
       },
       "TrabajoCola": {
         "type": "object",
@@ -3442,6 +4365,14 @@
     {
       "name": "administracion",
       "description": "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)"
+    },
+    {
+      "name": "predios",
+      "description": "Mis predios, ficha, búsqueda y vinculación (RF-VIN, RF-MAP-04)"
+    },
+    {
+      "name": "mapa",
+      "description": "Teselas de predios con RLS, geometrías y colonias (RF-MAP)"
     }
   ]
 }

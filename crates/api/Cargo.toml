@@ -37,4 +37,5 @@ uuid = { version = "1.29.2", features = ["v7", "serde"] }
 workspace = true
 
 [dev-dependencies]
+catastro-datagen = { version = "0.1.0", path = "../datagen" }
 http-body-util = "0.1.5"

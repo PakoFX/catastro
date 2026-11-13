@@ -44,7 +44,9 @@ pub struct AppState {
         (name = "cuentas", description = "Registro, verificación y sesiones (RF-CTA)"),
         (name = "pagos", description = "Webhook de Openpay y su bandeja (RF-PAG-05)"),
         (name = "trabajos", description = "Administración de la cola de trabajos en segundo plano"),
-        (name = "administracion", description = "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)")
+        (name = "administracion", description = "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)"),
+        (name = "predios", description = "Mis predios, ficha, búsqueda y vinculación (RF-VIN, RF-MAP-04)"),
+        (name = "mapa", description = "Teselas de predios con RLS, geometrías y colonias (RF-MAP)")
     ),
     modifiers(&Seguridad)
 )]
@@ -72,7 +74,8 @@ fn rutas() -> OpenApiRouter<AppState> {
             .merge(dominio::cuentas::router())
             .merge(dominio::pagos::router())
             .merge(dominio::trabajos::router())
-            .merge(dominio::administracion::router()),
+            .merge(dominio::administracion::router())
+            .merge(dominio::predios::router()),
     )
 }
 

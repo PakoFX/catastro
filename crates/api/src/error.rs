@@ -22,6 +22,8 @@ pub enum AppError {
     ConflictoEstado(String),
     #[error("servicio no disponible")]
     NoDisponible,
+    #[error("demasiadas solicitudes: {0}")]
+    DemasiadasSolicitudes(String),
     #[error(transparent)]
     Interno(#[from] anyhow::Error),
 }
@@ -45,6 +47,7 @@ impl From<catastro_core::ErrorDominio> for AppError {
             D::Prohibido(m) | D::SeparacionFunciones(m) => AppError::Prohibido(m.to_owned()),
             d @ D::TransicionInvalida { .. } => AppError::ConflictoEstado(d.to_string()),
             D::Conflicto(m) => AppError::ConflictoEstado(m),
+            D::DemasiadosIntentos(m) => AppError::DemasiadasSolicitudes(m.to_owned()),
             D::Infra(i) => AppError::Interno(i.into()),
         }
     }
@@ -110,6 +113,13 @@ impl IntoResponse for AppError {
                 StatusCode::CONFLICT,
                 "conflicto-estado",
                 "La operación no es posible en el estado actual",
+                Some(d),
+                None,
+            ),
+            AppError::DemasiadasSolicitudes(d) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "demasiadas-solicitudes",
+                "Demasiados intentos",
                 Some(d),
                 None,
             ),
