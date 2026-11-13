@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.clave, d.nombre, r.obligatorio, r.condicion\n                 FROM catalogo.requisito_tramite r\n                 JOIN catalogo.tipo_documento d USING (tipo_documento_id)\n                WHERE r.tipo_tramite::text = $1 AND (r.tipo_persona IS NULL OR r.tipo_persona::text = $2)\n                ORDER BY r.obligatorio DESC, d.tipo_documento_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "nombre",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "obligatorio",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "condicion",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5c248da99fc5f4f84d5fb2fda41a262754817721c057904505dfcc7141411451"
+}

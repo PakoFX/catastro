@@ -8,6 +8,7 @@ mod pagos;
 mod predios;
 mod sesiones;
 mod trabajos;
+mod tramites;
 
 use catastro_core::Contexto;
 use catastro_core::puertos::{Almacen, ColaTrabajo, ErrorInfra, ResultadoInfra, Trabajo, Transaccion};

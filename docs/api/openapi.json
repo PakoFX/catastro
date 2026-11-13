@@ -1950,6 +1950,415 @@
         }
       }
     },
+    "/api/v1/tramites": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Bandeja de ventanilla y dirección: por omisión solo los abiertos.\nPermiso: `tramite:ver:todos`.",
+        "operationId": "bandeja",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Estado exacto (`recibido`, `en_revision`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "`cedula`, `no_adeudo`…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "abiertos",
+            "in": "query",
+            "description": "Solo los que no han terminado.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaTramites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Solicita una cédula catastral o una constancia de no adeudo sobre un\npredio propio o del instrumento. Devuelve folio, fecha límite y requisitos.\nPermiso: `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "solicitar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudTramite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El predio no existe o no es tuyo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay uno abierto del mismo tipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/mios": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Trámites que yo solicité, del más reciente al más viejo (incluye los terminados).\nPermiso: `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "mis_tramites",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Estado exacto (`recibido`, `en_revision`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "`cedula`, `no_adeudo`…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "abiertos",
+            "in": "query",
+            "description": "Solo los que no han terminado.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaTramites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Detalle con historial y requisitos. Uno ajeno responde 404.\nPermiso: `tramite:ver:todos` o ser quien lo solicitó.",
+        "operationId": "detalle",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/cancelar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El solicitante cancela un trámite que sigue en «recibido».\nPermiso: ser quien lo solicitó.",
+        "operationId": "cancelar",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no está en «recibido»",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "get": {
         "tags": [
@@ -2716,6 +3125,42 @@
           }
         }
       },
+      "DetalleTramite": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResumenTramite"
+          },
+          {
+            "type": "object",
+            "required": [
+              "eventos",
+              "requisitos"
+            ],
+            "properties": {
+              "eventos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EventoTramite"
+                },
+                "description": "Historial de estados, del más viejo al más nuevo."
+              },
+              "observaciones": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requisitos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequisitoTramite"
+                },
+                "description": "Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01)."
+              }
+            }
+          }
+        ]
+      },
       "EstadoTrabajo": {
         "type": "string",
         "description": "Estado derivado del trabajo. `fallido` = agotó sus intentos (dead letter).",
@@ -2860,6 +3305,34 @@
             ],
             "description": "Solo en `verification`: se pega en el panel de Openpay para activar el webhook.",
             "example": "Y7sVw2ki"
+          }
+        }
+      },
+      "EventoTramite": {
+        "type": "object",
+        "required": [
+          "a",
+          "creado_en"
+        ],
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "de": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3346,6 +3819,25 @@
           }
         }
       },
+      "PaginaTramites": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResumenTramite"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PaginaWebhooks": {
         "type": "object",
         "required": [
@@ -3549,6 +4041,32 @@
           }
         }
       },
+      "RequisitoTramite": {
+        "type": "object",
+        "required": [
+          "clave",
+          "nombre",
+          "obligatorio"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "example": "INE"
+          },
+          "condicion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "obligatorio": {
+            "type": "boolean"
+          }
+        }
+      },
       "ResumenCola": {
         "type": "object",
         "description": "Conteo por estado para los mosaicos del tablero.",
@@ -3622,6 +4140,64 @@
                 "description": "Con `usuario:administrar:todos`."
               }
             ]
+          }
+        }
+      },
+      "ResumenTramite": {
+        "type": "object",
+        "required": [
+          "folio",
+          "tipo",
+          "estado",
+          "fecha_solicitud",
+          "fecha_limite",
+          "titular"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000010100100100008"
+          },
+          "direccion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Benito Juárez 100"
+          },
+          "estado": {
+            "type": "string",
+            "example": "recibido"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date",
+            "description": "15 días hábiles desde la solicitud (RF-TRA-04)."
+          },
+          "fecha_solicitud": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "folio": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          },
+          "predio_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "titular": {
+            "type": "string"
           }
         }
       },
@@ -3929,6 +4505,25 @@
             "type": "string",
             "format": "date",
             "description": "Desde hoy en adelante."
+          }
+        }
+      },
+      "SolicitudTramite": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "predio"
+        ],
+        "properties": {
+          "predio": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Predio sobre el que se pide."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`cedula` o `no_adeudo`.",
+            "example": "cedula"
           }
         }
       },
@@ -4373,6 +4968,10 @@
     {
       "name": "mapa",
       "description": "Teselas de predios con RLS, geometrías y colonias (RF-MAP)"
+    },
+    {
+      "name": "tramites",
+      "description": "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"
     }
   ]
 }

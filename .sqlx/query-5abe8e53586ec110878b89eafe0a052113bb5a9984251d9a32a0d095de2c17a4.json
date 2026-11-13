@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.tramite_predio (tramite_id, predio_id) SELECT $1, unnest($2::bigint[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5abe8e53586ec110878b89eafe0a052113bb5a9984251d9a32a0d095de2c17a4"
+}

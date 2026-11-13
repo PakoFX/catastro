@@ -61,15 +61,6 @@ async fn pedir_con(
     }
 }
 
-/// Dueño con los datos sintéticos cargados (idempotente).
-async fn dueno() -> PgPool {
-    let dueno = comun::pool_dueno().await;
-    catastro_datagen::asegurar(&dueno, &catastro_datagen::Opciones::default())
-        .await
-        .unwrap();
-    dueno
-}
-
 /// Usuario con sesión vigente y segundo factor.
 async fn con_sesion(dueno: &PgPool, rol: Rol) -> (comun::UsuarioPrueba, Uuid) {
     let u = comun::crear_usuario(dueno, rol, "x").await;
@@ -82,42 +73,6 @@ async fn con_sesion(dueno: &PgPool, rol: Rol) -> (comun::UsuarioPrueba, Uuid) {
     .await
     .unwrap();
     (u, s)
-}
-
-/// Predio de prueba de 8×8 m en la franja libre del suroeste del municipio
-/// (la posición sale del id: nunca se traslapan entre sí ni con los generados).
-async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uuid) {
-    let (id, uuid): (i64, Uuid) = sqlx::query_as(
-        "INSERT INTO cartografia.predio (tipo_predio, superficie_m2) VALUES ('urbano', 64)
-         RETURNING predio_id, uuid_publico",
-    )
-    .fetch_one(dueno)
-    .await
-    .unwrap();
-    sqlx::query(
-        "UPDATE cartografia.predio p
-            SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(o.x, o.y, o.x + 8, o.y + 8, 32615), 4326))
-           FROM (SELECT ST_XMin(b) + 100 + ($1 % 200) * 10 AS x, ST_YMin(b) + 100 + (($1 / 200) % 200) * 10 AS y
-                   FROM (SELECT ST_Transform(geom, 32615) AS b FROM cartografia.municipio
-                          WHERE municipio_id = '040') m) o
-          WHERE p.predio_id = $1",
-    )
-    .bind(id)
-    .execute(dueno)
-    .await
-    .unwrap();
-    if let Some(persona) = dueno_de {
-        sqlx::query(
-            "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje)
-             VALUES ($1, $2, 'propietario', 100)",
-        )
-        .bind(persona)
-        .bind(id)
-        .execute(dueno)
-        .await
-        .unwrap();
-    }
-    (id, uuid)
 }
 
 /// Tesela XYZ que contiene el centroide del predio.
@@ -144,12 +99,12 @@ fn contiene(bytes: &[u8], uuid: Uuid) -> bool {
 /// RF-VIN-03 / RF-MAP-03: el ciudadano solo ve lo suyo; lo ajeno es 404.
 #[tokio::test]
 async fn rf_vin_03_ciudadano_ve_solo_sus_predios() {
-    let dueno = dueno().await;
+    let dueno = comun::dueno_con_datos().await;
     let app = comun::app().await;
     let (a, sa) = con_sesion(&dueno, Rol::Ciudadano).await;
     let (b, _) = con_sesion(&dueno, Rol::Ciudadano).await;
-    let (_, pa) = predio_de_prueba(&dueno, Some(a.persona_id)).await;
-    let (_, pb) = predio_de_prueba(&dueno, Some(b.persona_id)).await;
+    let (_, pa) = comun::predio_de_prueba(&dueno, Some(a.persona_id)).await;
+    let (_, pb) = comun::predio_de_prueba(&dueno, Some(b.persona_id)).await;
 
     let r = pedir(&app, "GET", "/api/v1/predios/mios", Some(sa), None).await;
     assert_eq!(r.estado, StatusCode::OK);
@@ -193,13 +148,13 @@ async fn rf_vin_03_ciudadano_ve_solo_sus_predios() {
 /// RF-MAP-03: la tesela del ciudadano no trae predios ajenos; la del personal sí.
 #[tokio::test]
 async fn rf_map_03_tesela_filtrada_por_rol_con_cache() {
-    let dueno = dueno().await;
+    let dueno = comun::dueno_con_datos().await;
     let app = comun::app().await;
     let (a, sa) = con_sesion(&dueno, Rol::Ciudadano).await;
     let (b, sb) = con_sesion(&dueno, Rol::Ciudadano).await;
     let (_, sv) = con_sesion(&dueno, Rol::Ventanilla).await;
-    let (ia, pa) = predio_de_prueba(&dueno, Some(a.persona_id)).await;
-    let (ib, pb) = predio_de_prueba(&dueno, Some(b.persona_id)).await;
+    let (ia, pa) = comun::predio_de_prueba(&dueno, Some(a.persona_id)).await;
+    let (ib, pb) = comun::predio_de_prueba(&dueno, Some(b.persona_id)).await;
     // Predios contiguos: casi siempre en la misma tesela, a veces en la vecina.
     let (ruta, ruta_b) = (tesela_de(&dueno, ia, 17).await, tesela_de(&dueno, ib, 17).await);
     let ve = |cuerpo: &[u8], p| contiene(cuerpo, p);
@@ -241,7 +196,7 @@ async fn rf_map_03_tesela_filtrada_por_rol_con_cache() {
 /// RF-MAP-04: búsqueda del personal paginada, por clave y por colonia.
 #[tokio::test]
 async fn rf_map_04_busqueda_paginada_del_personal() {
-    let dueno = dueno().await;
+    let dueno = comun::dueno_con_datos().await;
     let app = comun::app().await;
     let (_, sv) = con_sesion(&dueno, Rol::Ventanilla).await;
 
@@ -298,11 +253,11 @@ async fn rf_map_04_busqueda_paginada_del_personal() {
 /// La notaría ve los predios de sus instrumentos y nada más.
 #[tokio::test]
 async fn notaria_ve_predios_de_su_instrumento() {
-    let dueno = dueno().await;
+    let dueno = comun::dueno_con_datos().await;
     let app = comun::app().await;
     let (n, sn) = con_sesion(&dueno, Rol::Notaria).await;
-    let (dentro_id, dentro) = predio_de_prueba(&dueno, None).await;
-    let (_, fuera) = predio_de_prueba(&dueno, None).await;
+    let (dentro_id, dentro) = comun::predio_de_prueba(&dueno, None).await;
+    let (_, fuera) = comun::predio_de_prueba(&dueno, None).await;
     let numero = i32::try_from(dentro_id).unwrap() + 1000;
     sqlx::query(
         "WITH n AS (INSERT INTO padron.notaria (numero, entidad, titular_id) VALUES ($1, 'Pruebas', $2)
@@ -351,7 +306,7 @@ async fn predio_vinculable(dueno: &PgPool, salto: i64) -> (String, String, Strin
 /// RF-VIN-01/02: vincular exige CURP/RFC del propietario + folio; 5 fallos bloquean.
 #[tokio::test]
 async fn rf_vin_02_vincular_con_curp_y_folio() {
-    let dueno = dueno().await;
+    let dueno = comun::dueno_con_datos().await;
     let app = comun::app().await;
     let (_, sc) = con_sesion(&dueno, Rol::Ciudadano).await;
     let (curp, folio, uuid) = predio_vinculable(&dueno, 100).await;
@@ -405,7 +360,7 @@ async fn rf_vin_02_vincular_con_curp_y_folio() {
 /// RF-VIN-02: el folio es corto; 5 intentos fallidos en una hora bloquean (429).
 #[tokio::test]
 async fn rf_vin_02_bloqueo_tras_cinco_intentos() {
-    let dueno = dueno().await;
+    let dueno = comun::dueno_con_datos().await;
     let app = comun::app().await;
     let (_, sc) = con_sesion(&dueno, Rol::Ciudadano).await;
     let (curp, folio, _) = predio_vinculable(&dueno, 200).await;

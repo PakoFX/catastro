@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.tramite_id, t.folio, t.tipo::text AS \"tipo!\", t.estado::text AS \"estado!\", t.fecha_solicitud,\n                      t.fecha_limite, t.observaciones, pe.tipo_persona::text AS \"tipo_persona!\",\n                      coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS \"titular!\",\n                      pf.uuid_publico AS \"predio_uuid?\", pf.clave_catastral::text AS clave,\n                      concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion\n                 FROM tramites.tramite t\n                 JOIN padron.persona pe ON pe.persona_id = t.titular_id\n                 LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio\n                                     WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true\n                 LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id\n                WHERE t.folio = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "tipo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fecha_solicitud",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "fecha_limite",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "observaciones",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "tipo_persona!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "titular!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "predio_uuid?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 10,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "direccion",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      true,
+      null,
+      null,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "6b3f6db573524df098638b7a960578f513e1a73f217901d59cc8167c43ad8939"
+}

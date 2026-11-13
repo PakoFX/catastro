@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, usuario_id, motivo)\n                 VALUES ($1, $2::text::catalogo.estado_tramite, $3::text::catalogo.estado_tramite, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd11975bd41b9a1f2cd67f32170178496c8583065fbac800adcf587e36a1c905"
+}

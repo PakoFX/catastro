@@ -46,7 +46,8 @@ pub struct AppState {
         (name = "trabajos", description = "Administración de la cola de trabajos en segundo plano"),
         (name = "administracion", description = "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)"),
         (name = "predios", description = "Mis predios, ficha, búsqueda y vinculación (RF-VIN, RF-MAP-04)"),
-        (name = "mapa", description = "Teselas de predios con RLS, geometrías y colonias (RF-MAP)")
+        (name = "mapa", description = "Teselas de predios con RLS, geometrías y colonias (RF-MAP)"),
+        (name = "tramites", description = "Solicitud, seguimiento y bandeja de trámites (RF-TRA)")
     ),
     modifiers(&Seguridad)
 )]
@@ -75,7 +76,8 @@ fn rutas() -> OpenApiRouter<AppState> {
             .merge(dominio::pagos::router())
             .merge(dominio::trabajos::router())
             .merge(dominio::administracion::router())
-            .merge(dominio::predios::router()),
+            .merge(dominio::predios::router())
+            .merge(dominio::tramites::router()),
     )
 }
 

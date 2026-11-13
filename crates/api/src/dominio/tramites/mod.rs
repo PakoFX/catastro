@@ -1,0 +1,176 @@
+//! Trámites en línea (RF-TRA-01/02/04): solicitar, mis trámites, bandeja,
+//! detalle y cancelar. RLS (0010) decide qué ve cada quien; un trámite ajeno es 404.
+
+pub mod modelo;
+pub mod servicio;
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use catastro_core::administracion::Paginacion;
+use catastro_core::tramites::FiltroTramites;
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+use crate::app::AppState;
+use crate::consulta::Consulta;
+use crate::error::{Problema, Resultado};
+use crate::infra::RelojSistema;
+use crate::infra::postgres::Pg;
+use crate::sesion::Sesion;
+use modelo::{ConsultaTramites, DetalleTramite, PaginaTramites, SolicitudTramite};
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(solicitar))
+        .routes(routes!(mis_tramites))
+        .routes(routes!(bandeja))
+        .routes(routes!(detalle))
+        .routes(routes!(cancelar))
+}
+
+const SOLICITAR: [&str; 2] = ["tramite:solicitar:propios", "tramite:solicitar:instrumento"];
+const VER: [&str; 3] = [
+    "tramite:ver:todos",
+    "tramite:solicitar:propios",
+    "tramite:solicitar:instrumento",
+];
+
+fn exigir_alguno(s: &Sesion, permisos: &[&str]) -> Resultado<()> {
+    let elegido = permisos
+        .iter()
+        .find(|p| s.permisos.iter().any(|x| x.to_string() == **p))
+        .unwrap_or(&permisos[0]);
+    s.exigir(elegido).map(|_| ())
+}
+
+fn filtro(c: ConsultaTramites, abiertos: bool) -> Resultado<FiltroTramites> {
+    Ok(FiltroTramites {
+        estado: c.estado.as_deref().map(modelo::estado).transpose()?,
+        tipo: c.tipo.as_deref().map(modelo::tipo).transpose()?,
+        abiertos: c.abiertos.unwrap_or(abiertos),
+        paginacion: Paginacion::nueva(c.pagina, c.por_pagina)?,
+    })
+}
+
+/// Solicita una cédula catastral o una constancia de no adeudo sobre un
+/// predio propio o del instrumento. Devuelve folio, fecha límite y requisitos.
+/// Permiso: `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.
+#[utoipa::path(
+    post, path = "/tramites", tag = "tramites", request_body = SolicitudTramite,
+    responses(
+        (status = 201, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "El predio no existe o no es tuyo"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Ya hay uno abierto del mismo tipo"),
+        (status = 422, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn solicitar(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Json(cuerpo): Json<SolicitudTramite>,
+) -> Resultado<(StatusCode, Json<DetalleTramite>)> {
+    exigir_alguno(&s, &SOLICITAR)?;
+    let tipo = modelo::tipo(&cuerpo.tipo)?;
+    let d = servicio::solicitar(&Pg(estado.pool.clone()), &RelojSistema, &s.ctx, tipo, cuerpo.predio).await?;
+    Ok((StatusCode::CREATED, Json(d.into())))
+}
+
+/// Trámites que yo solicité, del más reciente al más viejo (incluye los terminados).
+/// Permiso: `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.
+#[utoipa::path(
+    get, path = "/tramites/mios", tag = "tramites", params(ConsultaTramites),
+    responses(
+        (status = 200, body = PaginaTramites),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn mis_tramites(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Consulta(c): Consulta<ConsultaTramites>,
+) -> Resultado<Json<PaginaTramites>> {
+    exigir_alguno(&s, &SOLICITAR)?;
+    let p = servicio::listar(&Pg(estado.pool.clone()), &s.ctx, &filtro(c, false)?).await?;
+    Ok(Json(PaginaTramites {
+        elementos: p.elementos.into_iter().map(Into::into).collect(),
+        total: p.total,
+    }))
+}
+
+/// Bandeja de ventanilla y dirección: por omisión solo los abiertos.
+/// Permiso: `tramite:ver:todos`.
+#[utoipa::path(
+    get, path = "/tramites", tag = "tramites", params(ConsultaTramites),
+    responses(
+        (status = 200, body = PaginaTramites),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 422, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn bandeja(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Consulta(c): Consulta<ConsultaTramites>,
+) -> Resultado<Json<PaginaTramites>> {
+    s.exigir("tramite:ver:todos")?;
+    let p = servicio::listar(&Pg(estado.pool.clone()), &s.ctx, &filtro(c, true)?).await?;
+    Ok(Json(PaginaTramites {
+        elementos: p.elementos.into_iter().map(Into::into).collect(),
+        total: p.total,
+    }))
+}
+
+/// Detalle con historial y requisitos. Uno ajeno responde 404.
+/// Permiso: `tramite:ver:todos` o ser quien lo solicitó.
+#[utoipa::path(
+    get, path = "/tramites/{folio}", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn detalle(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+) -> Resultado<Json<DetalleTramite>> {
+    exigir_alguno(&s, &VER)?;
+    Ok(Json(
+        servicio::detalle(&Pg(estado.pool.clone()), &s.ctx, &folio)
+            .await?
+            .into(),
+    ))
+}
+
+/// El solicitante cancela un trámite que sigue en «recibido».
+/// Permiso: ser quien lo solicitó.
+#[utoipa::path(
+    post, path = "/tramites/{folio}/cancelar", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json", description = "No eres quien lo solicitó"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Ya no está en «recibido»"),
+    )
+)]
+async fn cancelar(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+) -> Resultado<Json<DetalleTramite>> {
+    exigir_alguno(&s, &SOLICITAR)?;
+    Ok(Json(
+        servicio::cancelar(&Pg(estado.pool.clone()), &s.ctx, &folio)
+            .await?
+            .into(),
+    ))
+}
