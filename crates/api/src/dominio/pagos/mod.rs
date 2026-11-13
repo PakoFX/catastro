@@ -266,7 +266,7 @@ async fn cobrar(
                     .clone()
                     .filter(|v| !v.is_empty())
                     .ok_or_else(|| falta("device_session_id"))?,
-                url_retorno: format!("{}/mis-tramites/{folio}", estado.url_publica),
+                url_retorno: format!("{}/mis-tramites/{folio}/pago", estado.url_publica),
             }
         }
         "bank_account" => MetodoCargo::Spei,

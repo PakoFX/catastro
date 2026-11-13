@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { PanelPago } from '@/components/pagos/PanelPago'
@@ -17,14 +16,12 @@ import { exigirSesion } from '@/lib/sesion-guardia'
 export const Route = createFileRoute('/_publico/mis-tramites/$folio')({
   beforeLoad: ({ context, location }) =>
     exigirSesion(context.queryClient, location.href, ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']),
-  validateSearch: z.object({ id: z.string().regex(/^[a-z0-9]{1,40}$/).optional().catch(undefined) }),
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Catastro Coatzacoalcos` }] }),
   component: MiTramite,
 })
 
 function MiTramite() {
   const { folio } = Route.useParams()
-  const { id } = Route.useSearch()
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleQueryOptions(folio))
   const cancelar = useCancelar()
@@ -61,7 +58,7 @@ function MiTramite() {
           }}
         >
           {['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
-            <PanelPago folio={folio} puedePagar={t.estado === 'por_pagar'} cargoRetorno={id} onPagado={() => detalle.refetch()} />
+            <PanelPago folio={folio} puedePagar={t.estado === 'por_pagar'} />
           )}
           {t.estado === 'recibido' && (
             <DialogoMotivo
