@@ -3,7 +3,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-import { DialogoTarifa, TRAMITES } from '@/components/catalogos/DialogoTarifa'
+import { DialogoTarifa } from '@/components/catalogos/DialogoTarifa'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarTarifasQueryKey, getListarTarifasQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoPesos } from '@/lib/formato'
+import { TIPOS_TRAMITE as TRAMITES } from '@/lib/tramites'
 
 const POR_PAGINA = 20
 

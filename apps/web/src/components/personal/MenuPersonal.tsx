@@ -4,6 +4,7 @@ import {
   BookOpenCheck,
   FileSearch,
   Inbox,
+  LayoutDashboard,
   ListRestart,
   Lock,
   type LucideIcon,
@@ -16,10 +17,11 @@ import {
 } from 'lucide-react'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
-type Ruta = '/personal' | '/personal/trabajos' | '/personal/webhooks' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora'
+type Ruta = '/personal' | '/personal/bandeja' | '/personal/trabajos' | '/personal/webhooks' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora'
 
 const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta }[] = [
-  { titulo: 'Inicio', icono: Inbox, ruta: '/personal' },
+  { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
+  { titulo: 'Bandeja de trámites', icono: Inbox, permiso: 'tramite:ver:todos', ruta: '/personal/bandeja' },
   { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos' },
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot' },

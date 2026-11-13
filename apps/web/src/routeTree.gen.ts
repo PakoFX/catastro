@@ -30,6 +30,10 @@ import { Route as PersonalTarifasRouteImport } from './routes/personal/tarifas'
 import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
 import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks'
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
+import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
+import { Route as PublicoMisTramitesFolioRouteImport } from './routes/_publico/mis-tramites/$folio'
+import { Route as PersonalBandejaIndexRouteImport } from './routes/personal/bandeja/index'
+import { Route as PersonalBandejaFolioRouteImport } from './routes/personal/bandeja/$folio'
 import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
 import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
 
@@ -137,6 +141,26 @@ const PublicoErrorCodigoRoute = PublicoErrorCodigoRouteImport.update({
   path: '/error/$codigo',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoMisTramitesIndexRoute = PublicoMisTramitesIndexRouteImport.update({
+  id: '/mis-tramites/',
+  path: '/mis-tramites/',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoMisTramitesFolioRoute = PublicoMisTramitesFolioRouteImport.update({
+  id: '/mis-tramites/$folio',
+  path: '/mis-tramites/$folio',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PersonalBandejaIndexRoute = PersonalBandejaIndexRouteImport.update({
+  id: '/bandeja/',
+  path: '/bandeja/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalBandejaFolioRoute = PersonalBandejaFolioRouteImport.update({
+  id: '/bandeja/$folio',
+  path: '/bandeja/$folio',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalUsuariosIndexRoute = PersonalUsuariosIndexRouteImport.update({
   id: '/usuarios/',
   path: '/usuarios/',
@@ -169,7 +193,11 @@ export interface FileRoutesByFullPath {
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/mis-tramites/': typeof PublicoMisTramitesIndexRoute
+  '/personal/bandeja/': typeof PersonalBandejaIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRoutesByTo {
@@ -192,7 +220,11 @@ export interface FileRoutesByTo {
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/mis-tramites': typeof PublicoMisTramitesIndexRoute
+  '/personal/bandeja': typeof PersonalBandejaIndexRoute
   '/personal/usuarios': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRoutesById {
@@ -218,7 +250,11 @@ export interface FileRoutesById {
   '/_publico/': typeof PublicoIndexRoute
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/_publico/mis-tramites/': typeof PublicoMisTramitesIndexRoute
+  '/personal/bandeja/': typeof PersonalBandejaIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRouteTypes {
@@ -244,7 +280,11 @@ export interface FileRouteTypes {
     | '/personal/webhooks'
     | '/personal/'
     | '/error/$codigo'
+    | '/mis-tramites/$folio'
+    | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
+    | '/mis-tramites/'
+    | '/personal/bandeja/'
     | '/personal/usuarios/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -267,7 +307,11 @@ export interface FileRouteTypes {
     | '/'
     | '/personal'
     | '/error/$codigo'
+    | '/mis-tramites/$folio'
+    | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
+    | '/mis-tramites'
+    | '/personal/bandeja'
     | '/personal/usuarios'
   id:
     | '__root__'
@@ -292,7 +336,11 @@ export interface FileRouteTypes {
     | '/_publico/'
     | '/personal/'
     | '/_publico/error/$codigo'
+    | '/_publico/mis-tramites/$folio'
+    | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
+    | '/_publico/mis-tramites/'
+    | '/personal/bandeja/'
     | '/personal/usuarios/'
   fileRoutesById: FileRoutesById
 }
@@ -450,6 +498,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoErrorCodigoRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/mis-tramites/': {
+      id: '/_publico/mis-tramites/'
+      path: '/mis-tramites'
+      fullPath: '/mis-tramites/'
+      preLoaderRoute: typeof PublicoMisTramitesIndexRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/mis-tramites/$folio': {
+      id: '/_publico/mis-tramites/$folio'
+      path: '/mis-tramites/$folio'
+      fullPath: '/mis-tramites/$folio'
+      preLoaderRoute: typeof PublicoMisTramitesFolioRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/personal/bandeja/': {
+      id: '/personal/bandeja/'
+      path: '/bandeja'
+      fullPath: '/personal/bandeja/'
+      preLoaderRoute: typeof PersonalBandejaIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/bandeja/$folio': {
+      id: '/personal/bandeja/$folio'
+      path: '/bandeja/$folio'
+      fullPath: '/personal/bandeja/$folio'
+      preLoaderRoute: typeof PersonalBandejaFolioRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/usuarios/': {
       id: '/personal/usuarios/'
       path: '/usuarios'
@@ -480,6 +556,8 @@ interface PublicoRouteRouteChildren {
   PublicoVerificarCorreoRoute: typeof PublicoVerificarCorreoRoute
   PublicoIndexRoute: typeof PublicoIndexRoute
   PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
+  PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
+  PublicoMisTramitesIndexRoute: typeof PublicoMisTramitesIndexRoute
 }
 
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
@@ -495,6 +573,8 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoVerificarCorreoRoute: PublicoVerificarCorreoRoute,
   PublicoIndexRoute: PublicoIndexRoute,
   PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
+  PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
+  PublicoMisTramitesIndexRoute: PublicoMisTramitesIndexRoute,
 }
 
 const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
@@ -509,7 +589,9 @@ interface PersonalRouteRouteChildren {
   PersonalTrabajosRoute: typeof PersonalTrabajosRoute
   PersonalWebhooksRoute: typeof PersonalWebhooksRoute
   PersonalIndexRoute: typeof PersonalIndexRoute
+  PersonalBandejaFolioRoute: typeof PersonalBandejaFolioRoute
   PersonalUsuariosIdRoute: typeof PersonalUsuariosIdRoute
+  PersonalBandejaIndexRoute: typeof PersonalBandejaIndexRoute
   PersonalUsuariosIndexRoute: typeof PersonalUsuariosIndexRoute
 }
 
@@ -521,7 +603,9 @@ const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalTrabajosRoute: PersonalTrabajosRoute,
   PersonalWebhooksRoute: PersonalWebhooksRoute,
   PersonalIndexRoute: PersonalIndexRoute,
+  PersonalBandejaFolioRoute: PersonalBandejaFolioRoute,
   PersonalUsuariosIdRoute: PersonalUsuariosIdRoute,
+  PersonalBandejaIndexRoute: PersonalBandejaIndexRoute,
   PersonalUsuariosIndexRoute: PersonalUsuariosIndexRoute,
 }
 

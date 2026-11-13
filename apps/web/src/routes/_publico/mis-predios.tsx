@@ -9,6 +9,8 @@ import { FichaPredio } from '@/components/predios/FichaPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { Button } from '@/components/ui/button'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
+import { interpretarError } from '@/lib/api/cliente'
+import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
@@ -32,6 +34,18 @@ function MisPredios() {
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
   const seleccionar = (uuid: string) => navegar({ search: { predio: uuid }, replace: true })
   const puedeVincular = sesion.permisos.includes('predio:vincular:propios')
+  const solicitar = useSolicitar()
+
+  async function pedir(tipo: 'cedula' | 'no_adeudo') {
+    if (!seleccionado) return
+    try {
+      const { data } = await solicitar.mutateAsync({ data: { tipo, predio: seleccionado } })
+      toast.success(`Trámite ${data.folio} recibido`)
+      navegar({ to: '/mis-tramites/$folio', params: { folio: data.folio } })
+    } catch (e) {
+      toast.error(interpretarError(e).detalle ?? 'No se pudo iniciar el trámite')
+    }
+  }
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">
@@ -61,9 +75,10 @@ function MisPredios() {
           <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
           {seleccionado && (
             <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)}>
-              {/* ponytail: se enlazan al flujo de trámites cuando exista (sección 2). */}
-              <Button disabled>Solicitar cédula catastral</Button>
-              <Button variant="outline" disabled>
+              <Button onClick={() => pedir('cedula')} disabled={solicitar.isPending}>
+                Solicitar cédula catastral
+              </Button>
+              <Button variant="outline" onClick={() => pedir('no_adeudo')} disabled={solicitar.isPending}>
                 Constancia de no adeudo
               </Button>
             </FichaPredio>

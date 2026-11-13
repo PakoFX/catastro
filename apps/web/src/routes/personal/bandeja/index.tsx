@@ -1,0 +1,119 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
+
+import { Chip } from '@/components/datos/Chip'
+import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
+import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
+import { MarcoTabla } from '@/components/datos/MarcoTabla'
+import { Paginacion } from '@/components/datos/Paginacion'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { interpretarError } from '@/lib/api/cliente'
+import { getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
+import { ESTADOS_TRAMITE, TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+
+const POR_PAGINA = 20
+
+export const Route = createFileRoute('/personal/bandeja/')({
+  validateSearch: z.object({
+    pagina: z.coerce.number().int().min(1).optional().catch(undefined),
+    estado: z.string().optional().catch(undefined),
+    tipo: z.string().optional().catch(undefined),
+  }),
+  head: () => ({ meta: [{ title: 'Bandeja de trámites · Backoffice Catastro' }] }),
+  component: Bandeja,
+})
+
+// Días hábiles los cuenta la API; aquí basta avisar lo que vence esta semana.
+const diasPara = (fecha: string) => Math.ceil((Date.parse(fecha) - Date.now()) / 86_400_000)
+
+function Bandeja() {
+  const { pagina = 1, estado, tipo } = Route.useSearch()
+  const navegar = Route.useNavigate()
+  const lista = useQuery(
+    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo }, { query: { placeholderData: (p) => p } }),
+  )
+  const datos = lista.data?.data
+
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <EncabezadoPagina titulo="Bandeja de trámites" descripcion="Trámites abiertos, del más reciente al más viejo. Con filtro de estado se incluyen los cerrados." />
+      <BarraFiltros>
+        <FiltroOpciones
+          id="estado"
+          etiqueta="Estado"
+          valor={estado}
+          opciones={Object.entries(ESTADOS_TRAMITE).map(([valor, e]) => ({ valor, etiqueta: e.etiqueta }))}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, estado: v, pagina: 1 }) })}
+        />
+        <FiltroOpciones
+          id="tipo"
+          etiqueta="Trámite"
+          valor={tipo}
+          opciones={Object.entries(TIPOS_TRAMITE).map(([valor, etiqueta]) => ({ valor, etiqueta }))}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, tipo: v, pagina: 1 }) })}
+        />
+      </BarraFiltros>
+      <MarcoTabla>
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Trámite</TableHead>
+              <TableHead>Titular</TableHead>
+              <TableHead>Predio</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead>Recibido</TableHead>
+              <TableHead>Vence</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lista.isPending ? (
+              <FilasCargando columnas={6} />
+            ) : lista.isError ? (
+              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+            ) : datos?.elementos.length === 0 ? (
+              <FilaMensaje columnas={6}>No hay trámites con estos filtros.</FilaMensaje>
+            ) : (
+              datos?.elementos.map((t) => {
+                const e = estadoTramite(t.estado)
+                const urge = !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && diasPara(t.fecha_limite) <= 5
+                return (
+                  <TableRow key={t.folio}>
+                    <TableCell>
+                      <Link to="/personal/bandeja/$folio" params={{ folio: t.folio }} className="font-mono font-semibold text-primary underline">
+                        {t.folio}
+                      </Link>
+                      <span className="block text-sd text-muted-foreground">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</span>
+                    </TableCell>
+                    <TableCell>{t.titular}</TableCell>
+                    <TableCell>
+                      <span className="block">{t.direccion ?? '—'}</span>
+                      <span className="font-mono text-sd text-muted-foreground">{formatoClave(t.clave)}</span>
+                    </TableCell>
+                    <TableCell>
+                      <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
+                    </TableCell>
+                    <TableCell>{formatoFecha(t.fecha_solicitud)}</TableCell>
+                    <TableCell className={urge ? 'font-semibold text-destructive' : undefined}>
+                      {formatoDia(t.fecha_limite)}
+                      {urge && <span className="sr-only"> (vence pronto)</span>}
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+        <Paginacion
+          pagina={pagina}
+          porPagina={POR_PAGINA}
+          total={datos?.total ?? 0}
+          nombre="trámites"
+          onCambiar={(p) => navegar({ search: (s) => ({ ...s, pagina: p }) })}
+        />
+      </MarcoTabla>
+    </div>
+  )
+}
