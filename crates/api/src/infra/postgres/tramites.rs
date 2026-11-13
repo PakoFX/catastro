@@ -5,10 +5,11 @@ use std::collections::HashSet;
 
 use catastro_core::administracion::Pagina;
 use catastro_core::compartido::{PersonaId, PredioId, TramiteId, UsuarioId};
+use catastro_core::documentos::RepoDocumentos;
 use catastro_core::puertos::{ErrorInfra, ResultadoInfra};
 use catastro_core::tramites::{
     CambioEstado, DetalleTramite, EventoHistorial, FiltroTramites, NuevoTramite, PredioParaTramite, RepoTramites,
-    Requisito, ResumenTramite, TipoTramite, Tramite,
+    ResumenTramite, TipoTramite, Tramite,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
@@ -270,19 +271,7 @@ impl RepoTramites for PgTx {
             })
         })
         .collect::<ResultadoInfra<_>>()?;
-        let requisitos = sqlx::query_as!(
-            Requisito,
-            r#"SELECT d.clave, d.nombre, r.obligatorio, r.condicion
-                 FROM catalogo.requisito_tramite r
-                 JOIN catalogo.tipo_documento d USING (tipo_documento_id)
-                WHERE r.tipo_tramite::text = $1 AND (r.tipo_persona IS NULL OR r.tipo_persona::text = $2)
-                ORDER BY r.obligatorio DESC, d.tipo_documento_id"#,
-            f.tipo,
-            f.tipo_persona
-        )
-        .fetch_all(self.c())
-        .await
-        .map_err(infra)?;
+        let (requisitos, documentos) = RepoDocumentos::expediente(self, folio).await?;
         Ok(Some(DetalleTramite {
             resumen: ResumenTramite::try_from(FilaResumen {
                 folio: f.folio,
@@ -298,6 +287,7 @@ impl RepoTramites for PgTx {
             observaciones: f.observaciones,
             eventos,
             requisitos,
+            documentos,
         }))
     }
 }

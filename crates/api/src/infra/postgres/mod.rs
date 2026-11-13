@@ -5,6 +5,7 @@
 mod administracion;
 mod catalogos;
 mod cuentas;
+mod documentos;
 mod pagos;
 mod predios;
 mod sesiones;

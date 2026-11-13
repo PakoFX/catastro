@@ -302,6 +302,8 @@ pub struct DetalleTramite {
     pub observaciones: Option<String>,
     pub eventos: Vec<EventoHistorial>,
     pub requisitos: Vec<Requisito>,
+    /// Documento vigente de cada tipo (RF-DOC-01).
+    pub documentos: Vec<crate::documentos::DocumentoExpediente>,
 }
 
 /// Filtro de listados. Quién ve qué lo decide RLS; `abiertos` deja fuera los finales.

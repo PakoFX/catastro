@@ -2,11 +2,11 @@
 
 use std::future::Future;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 
 use crate::compartido::{Actor, DocumentoId, ErrorDominio, Resultado, Rol, TramiteId, UsuarioId};
 use crate::puertos::ResultadoInfra;
-use crate::tramites::TipoTramite;
+use crate::tramites::Requisito;
 
 enum_bd! {
     pub enum EstadoDocumento {
@@ -23,6 +23,11 @@ enum_bd! {
 impl EstadoDocumento {
     pub fn aprobado(self) -> bool {
         matches!(self, Self::AprobadoAutomatico | Self::AprobadoManual)
+    }
+
+    /// Cuenta como entregado: no hay que volver a subirlo.
+    pub fn entregado(self) -> bool {
+        !matches!(self, Self::Rechazado | Self::Vencido)
     }
 }
 
@@ -120,6 +125,29 @@ pub fn validar_archivo(mime: &str, bytes: u32) -> Resultado<()> {
     Ok(())
 }
 
+/// Tipo real por los primeros bytes: el nombre y el `content-type` del navegador no se creen.
+pub fn tipo_archivo(datos: &[u8]) -> Resultado<&'static str> {
+    let mime = if datos.starts_with(b"%PDF-") {
+        "application/pdf"
+    } else if datos.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if datos.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else {
+        "application/octet-stream"
+    };
+    validar_archivo(mime, u32::try_from(datos.len()).unwrap_or(u32::MAX))?;
+    Ok(mime)
+}
+
+pub fn extension(mime: &str) -> &'static str {
+    match mime {
+        "application/pdf" => "pdf",
+        "image/jpeg" => "jpg",
+        _ => "png",
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Documento {
     pub id: DocumentoId,
@@ -132,48 +160,120 @@ pub struct Documento {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NuevoDocumento {
     pub tramite_id: TramiteId,
-    pub tipo_documento_id: i16,
+    /// Ya pasado por la validación del sistema (`aplicar`).
+    pub estado: EstadoDocumento,
+    /// Clave del tipo de documento.
+    pub clave: String,
     pub storage_key: String,
     pub sha256: [u8; 32],
     pub mime: String,
     pub bytes: u32,
 }
 
-/// Un requisito del catálogo para un tipo de trámite (RF-DOC-01).
+/// Documento vigente de cada tipo (el último que se subió), como lo ve el expediente.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Requisito {
-    pub tipo_documento_id: i16,
-    pub nombre: String,
-    pub obligatorio: bool,
+pub struct DocumentoExpediente {
+    pub id: DocumentoId,
+    /// Clave del tipo de documento.
+    pub clave: String,
+    pub estado: EstadoDocumento,
+    pub mime: String,
+    pub bytes: i32,
+    pub motivo_rechazo: Option<String>,
+    pub subido_en: DateTime<Utc>,
 }
 
-/// ¿Cada requisito obligatorio tiene un documento aprobado?
-pub fn expediente_completo(requisitos: &[Requisito], documentos: &[Documento]) -> bool {
-    requisitos.iter().filter(|r| r.obligatorio).all(|r| {
-        documentos
+/// Cómo va el expediente (RF-DOC-01): decide qué se puede subir y cuándo avanza el trámite.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Situacion {
+    /// Obligatorios sin documento entregado.
+    pub faltan: Vec<String>,
+    pub por_revisar: usize,
+    /// Claves rechazadas con su motivo.
+    pub rechazados: Vec<(String, String)>,
+}
+
+pub fn situacion(requisitos: &[Requisito], vigentes: &[DocumentoExpediente]) -> Situacion {
+    let de = |clave: &str| vigentes.iter().find(|d| d.clave == clave);
+    Situacion {
+        faltan: requisitos
             .iter()
-            .any(|d| d.tipo_documento_id == r.tipo_documento_id && d.estado.aprobado())
-    })
+            .filter(|r| r.obligatorio && !de(&r.clave).is_some_and(|d| d.estado.entregado()))
+            .map(|r| r.clave.clone())
+            .collect(),
+        por_revisar: vigentes
+            .iter()
+            .filter(|d| {
+                matches!(
+                    d.estado,
+                    EstadoDocumento::Pendiente | EstadoDocumento::Validando | EstadoDocumento::EnRevisionManual
+                )
+            })
+            .count(),
+        rechazados: vigentes
+            .iter()
+            .filter(|d| d.estado == EstadoDocumento::Rechazado)
+            .map(|d| (d.clave.clone(), d.motivo_rechazo.clone().unwrap_or_default()))
+            .collect(),
+    }
+}
+
+impl Situacion {
+    /// Todo lo obligatorio entregado y nada rechazado: listo para revisión.
+    pub fn completo(&self) -> bool {
+        self.faltan.is_empty() && self.rechazados.is_empty()
+    }
+
+    /// Ventanilla ya revisó todo: `Some(true)` aprobado, `Some(false)` con observaciones.
+    pub fn dictamen(&self) -> Option<bool> {
+        (self.por_revisar == 0).then(|| self.completo())
+    }
+
+    pub fn observaciones(&self) -> String {
+        self.rechazados
+            .iter()
+            .map(|(c, m)| format!("{c}: {m}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// Se sube un tipo que el trámite pide y que no esté ya aprobado o en revisión.
+pub fn puede_subir(requisitos: &[Requisito], vigentes: &[DocumentoExpediente], clave: &str) -> Resultado<()> {
+    if !requisitos.iter().any(|r| r.clave == clave) {
+        return Err(ErrorDominio::en("tipo", "Este trámite no pide ese documento"));
+    }
+    match vigentes.iter().find(|d| d.clave == clave) {
+        Some(d) if d.estado.aprobado() => Err(ErrorDominio::Conflicto("Ese documento ya fue aprobado".into())),
+        Some(d) if d.estado.entregado() => Err(ErrorDominio::Conflicto("Ese documento ya está en revisión".into())),
+        _ => Ok(()),
+    }
 }
 
 pub trait RepoDocumentos {
+    /// Requisitos (según tipo de persona del titular) y el documento vigente de cada tipo.
+    fn expediente(
+        &mut self,
+        folio: &str,
+    ) -> impl Future<Output = ResultadoInfra<(Vec<Requisito>, Vec<DocumentoExpediente>)>> + Send;
     fn registrar(&mut self, nuevo: &NuevoDocumento) -> impl Future<Output = ResultadoInfra<DocumentoId>> + Send;
+    /// Solo si es de ese trámite (bloquea la fila).
     fn obtener_para_actualizar(
         &mut self,
+        tramite: TramiteId,
         id: DocumentoId,
     ) -> impl Future<Output = ResultadoInfra<Option<Documento>>> + Send;
-    fn guardar_estado(
+    fn guardar_estado_documento(
         &mut self,
         id: DocumentoId,
         cambio: &CambioDocumento,
     ) -> impl Future<Output = ResultadoInfra<()>> + Send;
-    fn del_tramite(&mut self, tramite_id: TramiteId) -> impl Future<Output = ResultadoInfra<Vec<Documento>>> + Send;
-    /// Requisitos según tipo de trámite y tipo de persona del titular.
-    fn requisitos(
+    /// Llave y tipo del archivo, si es de ese trámite.
+    fn archivo(
         &mut self,
-        tipo: TipoTramite,
-        persona_moral: bool,
-    ) -> impl Future<Output = ResultadoInfra<Vec<Requisito>>> + Send;
+        folio: &str,
+        id: DocumentoId,
+    ) -> impl Future<Output = ResultadoInfra<Option<(String, String)>>> + Send;
 }
 
 #[cfg(test)]
@@ -216,31 +316,53 @@ mod pruebas {
     }
 
     #[test]
-    fn archivo_y_expediente() {
-        assert!(validar_archivo("application/pdf", 1024).is_ok());
+    fn archivo_por_contenido() {
         assert!(validar_archivo("image/gif", 1024).is_err());
         assert!(validar_archivo("image/png", BYTES_MAXIMO + 1).is_err());
+        assert_eq!(tipo_archivo(b"%PDF-1.7 ...").unwrap(), "application/pdf");
+        assert_eq!(tipo_archivo(&[0xFF, 0xD8, 0xFF, 0xE0]).unwrap(), "image/jpeg");
+        assert!(tipo_archivo(b"MZ\x90\x00 ejecutable").is_err());
+        assert!(tipo_archivo(b"").is_err());
+    }
 
-        let req = |id, obligatorio| Requisito {
-            tipo_documento_id: id,
-            nombre: String::new(),
+    #[test]
+    fn expediente_de_punta_a_punta() {
+        use EstadoDocumento as E;
+        let req = |clave: &str, obligatorio| Requisito {
+            clave: clave.into(),
+            nombre: clave.into(),
             obligatorio,
+            condicion: None,
         };
-        let doc = |id, estado| Documento {
+        let doc = |clave: &str, estado| DocumentoExpediente {
             id: DocumentoId(1),
-            tramite_id: TramiteId(1),
-            tipo_documento_id: id,
+            clave: clave.into(),
             estado,
-            fecha_vigencia: None,
+            mime: "application/pdf".into(),
+            bytes: 10,
+            motivo_rechazo: (estado == E::Rechazado).then(|| "Ilegible".into()),
+            subido_en: DateTime::<Utc>::MIN_UTC,
         };
-        let requisitos = [req(1, true), req(2, false)];
-        assert!(!expediente_completo(
-            &requisitos,
-            &[doc(1, EstadoDocumento::EnRevisionManual)]
-        ));
-        assert!(expediente_completo(
-            &requisitos,
-            &[doc(1, EstadoDocumento::AprobadoManual)]
-        ));
+        let r = [req("INE", true), req("PREDIAL", true), req("CARTA_PODER", false)];
+        let s = situacion(&r, &[doc("INE", E::EnRevisionManual)]);
+        assert_eq!(s.faltan, ["PREDIAL"]);
+        assert!(!s.completo());
+        assert!(puede_subir(&r, &[], "ACTA").is_err());
+        assert!(puede_subir(&r, &[doc("INE", E::EnRevisionManual)], "INE").is_err());
+
+        let s = situacion(
+            &r,
+            &[doc("INE", E::EnRevisionManual), doc("PREDIAL", E::EnRevisionManual)],
+        );
+        assert!(s.completo());
+        assert_eq!(s.dictamen(), None);
+
+        let s = situacion(&r, &[doc("INE", E::AprobadoManual), doc("PREDIAL", E::Rechazado)]);
+        assert_eq!(s.dictamen(), Some(false));
+        assert_eq!(s.observaciones(), "PREDIAL: Ilegible");
+        assert!(puede_subir(&r, &[doc("PREDIAL", E::Rechazado)], "PREDIAL").is_ok());
+
+        let s = situacion(&r, &[doc("INE", E::AprobadoManual), doc("PREDIAL", E::AprobadoManual)]);
+        assert_eq!(s.dictamen(), Some(true));
     }
 }

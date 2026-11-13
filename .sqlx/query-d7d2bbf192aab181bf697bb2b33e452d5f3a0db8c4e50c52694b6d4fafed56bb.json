@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT documento_id, tramite_id, tipo_documento_id, estado::text AS \"estado!\", fecha_vigencia\n                 FROM tramites.documento WHERE documento_id = $1 AND tramite_id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "documento_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "tipo_documento_id",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 3,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fecha_vigencia",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "d7d2bbf192aab181bf697bb2b33e452d5f3a0db8c4e50c52694b6d4fafed56bb"
+}

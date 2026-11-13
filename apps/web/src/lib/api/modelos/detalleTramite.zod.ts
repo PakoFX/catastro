@@ -28,6 +28,14 @@ export const DetalleTramite = zod.object({
   "requisitos": zod.array(zod.object({
   "clave": zod.string(),
   "condicion": zod.string().nullish(),
+  "documento": zod.union([zod.null(),zod.object({
+  "bytes": zod.int(),
+  "estado": zod.string().describe('`en_revision_manual`, `aprobado_manual`, `rechazado`…'),
+  "id": zod.int(),
+  "mime": zod.string(),
+  "motivo_rechazo": zod.string().nullish(),
+  "subido_en": zod.iso.datetime({"offset":true})
+}).describe('El último que se subió de este tipo; `null` si falta.')]).optional(),
   "nombre": zod.string(),
   "obligatorio": zod.boolean()
 })).describe('Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01).')

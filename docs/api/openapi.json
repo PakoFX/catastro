@@ -2843,6 +2843,258 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/documentos": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y\n`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo\nobligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.",
+        "operationId": "subir_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SubidaDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no recibe documentos o ese ya está en revisión/aprobado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tipo que no se pide o archivo no válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/archivo": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.",
+        "operationId": "archivo_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo (PDF, JPG o PNG)",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/revision": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar\nel último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.",
+        "operationId": "revisar_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o es tu propio trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trámite o el documento no está en revisión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rechazo sin motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "get": {
         "tags": [
@@ -3884,6 +4136,44 @@
           }
         ]
       },
+      "DocumentoTramite": {
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "mime",
+          "bytes",
+          "subido_en"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`en_revision_manual`, `aprobado_manual`, `rechazado`…",
+            "example": "en_revision_manual"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "motivo_rechazo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "EstadoTrabajo": {
         "type": "string",
         "description": "Estado derivado del trabajo. `fallido` = agotó sus intentos (dead letter).",
@@ -4815,6 +5105,17 @@
               "null"
             ]
           },
+          "documento": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentoTramite",
+                "description": "El último que se subió de este tipo; `null` si falta."
+              }
+            ]
+          },
           "nombre": {
             "type": "string"
           },
@@ -4954,6 +5255,25 @@
           },
           "titular": {
             "type": "string"
+          }
+        }
+      },
+      "RevisionDocumento": {
+        "type": "object",
+        "description": "Dictamen de ventanilla sobre un documento.",
+        "required": [
+          "aprobar"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; lo ve el solicitante."
           }
         }
       },
@@ -5318,6 +5638,25 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SubidaDocumento": {
+        "type": "object",
+        "description": "Documento para el expediente.",
+        "required": [
+          "tipo",
+          "archivo"
+        ],
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "format": "binary"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
+            "example": "INE"
           }
         }
       },

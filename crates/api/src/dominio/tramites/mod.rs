@@ -5,9 +5,14 @@ pub mod modelo;
 pub mod servicio;
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Multipart, Path, State};
 use axum::http::StatusCode;
+use axum::http::header;
+use axum::response::IntoResponse;
+use catastro_core::ErrorDominio;
 use catastro_core::administracion::Paginacion;
+use catastro_core::compartido::DocumentoId;
+use catastro_core::documentos::EventoDocumento;
 use catastro_core::tramites::FiltroTramites;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -17,7 +22,7 @@ use crate::error::{Problema, Resultado};
 use crate::infra::RelojSistema;
 use crate::infra::postgres::Pg;
 use crate::sesion::Sesion;
-use modelo::{ConsultaTramites, DetalleTramite, PaginaTramites, SolicitudTramite};
+use modelo::{ConsultaTramites, DetalleTramite, PaginaTramites, RevisionDocumento, SolicitudTramite, SubidaDocumento};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -26,6 +31,9 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(bandeja))
         .routes(routes!(detalle))
         .routes(routes!(cancelar))
+        .routes(routes!(subir_documento))
+        .routes(routes!(revisar_documento))
+        .routes(routes!(archivo_documento))
 }
 
 const SOLICITAR: [&str; 2] = ["tramite:solicitar:propios", "tramite:solicitar:instrumento"];
@@ -172,5 +180,119 @@ async fn cancelar(
         servicio::cancelar(&Pg(estado.pool.clone()), &s.ctx, &folio)
             .await?
             .into(),
+    ))
+}
+
+const SUBIR: &str = "documento:subir:propios";
+const REVISAR: &str = "documento:revisar:todos";
+
+/// El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
+/// `archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
+/// obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+#[utoipa::path(
+    post, path = "/tramites/{folio}/documentos", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    request_body(content = SubidaDocumento, content_type = "multipart/form-data"),
+    responses(
+        (status = 200, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json", description = "No eres quien lo solicitó"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Ya no recibe documentos o ese ya está en revisión/aprobado"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Tipo que no se pide o archivo no válido"),
+    )
+)]
+async fn subir_documento(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+    mut partes: Multipart,
+) -> Resultado<Json<DetalleTramite>> {
+    s.exigir(SUBIR)?;
+    let (mut tipo, mut datos) = (None, None);
+    let invalido = |_| ErrorDominio::en("archivo", "No se pudo leer el envío");
+    while let Some(campo) = partes.next_field().await.map_err(invalido)? {
+        match campo.name() {
+            Some("tipo") => tipo = Some(campo.text().await.map_err(invalido)?),
+            Some("archivo") => datos = Some(campo.bytes().await.map_err(invalido)?.to_vec()),
+            _ => {}
+        }
+    }
+    let tipo = tipo.ok_or(ErrorDominio::en("tipo", "Elige el tipo de documento"))?;
+    let datos = datos.ok_or(ErrorDominio::en("archivo", "Adjunta el archivo"))?;
+    Ok(Json(
+        servicio::subir_documento(&Pg(estado.pool.clone()), &estado.archivos, &s.ctx, &folio, &tipo, datos)
+            .await?
+            .into(),
+    ))
+}
+
+/// Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
+/// el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+#[utoipa::path(
+    post, path = "/tramites/{folio}/documentos/{id}/revision", tag = "tramites", request_body = RevisionDocumento,
+    params(("folio" = String, Path, example = "CAT-2026-000123"), ("id" = i64, Path, description = "Id del documento")),
+    responses(
+        (status = 200, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json", description = "Sin permiso o es tu propio trámite"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "El trámite o el documento no está en revisión"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Rechazo sin motivo"),
+    )
+)]
+async fn revisar_documento(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path((folio, id)): Path<(String, i64)>,
+    Json(r): Json<RevisionDocumento>,
+) -> Resultado<Json<DetalleTramite>> {
+    s.exigir(REVISAR)?;
+    let evento = if r.aprobar {
+        EventoDocumento::AprobarManual
+    } else {
+        EventoDocumento::Rechazar {
+            motivo: r.motivo.unwrap_or_default(),
+        }
+    };
+    Ok(Json(
+        servicio::revisar_documento(&Pg(estado.pool.clone()), &s.ctx, &folio, DocumentoId(id), evento)
+            .await?
+            .into(),
+    ))
+}
+
+/// El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.
+#[utoipa::path(
+    get, path = "/tramites/{folio}/documentos/{id}/archivo", tag = "tramites",
+    params(("folio" = String, Path, example = "CAT-2026-000123"), ("id" = i64, Path, description = "Id del documento")),
+    responses(
+        (status = 200, description = "El archivo (PDF, JPG o PNG)", content_type = "application/octet-stream"),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json"),
+    )
+)]
+async fn archivo_documento(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path((folio, id)): Path<(String, i64)>,
+) -> Resultado<impl IntoResponse> {
+    exigir_alguno(&s, &VER)?;
+    let (datos, mime) = servicio::archivo_documento(
+        &Pg(estado.pool.clone()),
+        &estado.archivos,
+        &s.ctx,
+        &folio,
+        DocumentoId(id),
+    )
+    .await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime),
+            (header::CONTENT_DISPOSITION, "inline".to_owned()),
+            (header::CACHE_CONTROL, "private, no-store".to_owned()),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+        ],
+        datos,
     ))
 }

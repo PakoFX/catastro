@@ -31,6 +31,7 @@ pub async fn estado() -> catastro_api::app::AppState {
             WEBHOOK_USUARIO.into(),
             WEBHOOK_CONTRASENA.into(),
         ),
+        archivos: catastro_api::infra::archivos::Archivos::memoria(),
     }
 }
 

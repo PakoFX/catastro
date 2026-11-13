@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.storage_key, d.mime FROM tramites.documento d JOIN tramites.tramite t USING (tramite_id)\n              WHERE d.documento_id = $1 AND t.folio = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "storage_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "mime",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7f8d907cbeeb1cd04dccfc303bdaa32f8a1e0523074b87bc8dd157ca389c90e9"
+}

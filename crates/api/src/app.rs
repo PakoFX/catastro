@@ -30,6 +30,8 @@ pub struct AppState {
     pub totp: Totp,
     /// Basic Auth del webhook de Openpay; `None` = el webhook rechaza todo.
     pub webhook_openpay: Option<CredencialesWebhook>,
+    /// Documentos subidos (R2 o memoria).
+    pub archivos: crate::infra::archivos::Archivos,
 }
 
 #[derive(OpenApi)]
@@ -111,8 +113,9 @@ pub fn construir(estado: AppState, auditor: Arc<Auditor>, config: &Config) -> Ro
     router
         .layer(PropagateRequestIdLayer::new(X_REQUEST_ID))
         .layer(cors)
-        // ponytail: 15 MiB global; ajustar por ruta cuando haya carga de expedientes.
-        .layer(RequestBodyLimitLayer::new(15 * 1024 * 1024))
+        // 15 MiB por archivo + el sobre del multipart.
+        .layer(RequestBodyLimitLayer::new(16 * 1024 * 1024))
+        .layer(axum::extract::DefaultBodyLimit::disable())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),

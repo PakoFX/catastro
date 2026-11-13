@@ -56,6 +56,16 @@ impl R2 {
         self.ejecutar(self.http.delete(url)).await
     }
 
+    /// Descarga el objeto (los documentos se sirven a través de la API, con RLS).
+    pub async fn leer(&self, llave: &str) -> ResultadoInfra<Vec<u8>> {
+        let url = GetObject::new(&self.bucket, Some(&self.credenciales), llave).sign(Duration::from_secs(60));
+        let r = self.http.get(url).send().await.map_err(ErrorInfra::de)?;
+        if !r.status().is_success() {
+            return Err(ErrorInfra::de(ErrorR2(format!("estado {}", r.status()))));
+        }
+        Ok(r.bytes().await.map_err(ErrorInfra::de)?.to_vec())
+    }
+
     async fn ejecutar(&self, req: reqwest::RequestBuilder) -> ResultadoInfra<()> {
         let r = req.send().await.map_err(ErrorInfra::de)?;
         if r.status().is_success() {

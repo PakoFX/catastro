@@ -65,6 +65,20 @@ pub struct RequisitoTramite {
     pub nombre: String,
     pub obligatorio: bool,
     pub condicion: Option<String>,
+    /// El último que se subió de este tipo; `null` si falta.
+    pub documento: Option<DocumentoTramite>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DocumentoTramite {
+    pub id: i64,
+    /// `en_revision_manual`, `aprobado_manual`, `rechazado`…
+    #[schema(example = "en_revision_manual")]
+    pub estado: &'static str,
+    pub mime: String,
+    pub bytes: i32,
+    pub motivo_rechazo: Option<String>,
+    pub subido_en: DateTime<Utc>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -97,6 +111,18 @@ impl From<tramites::DetalleTramite> for DetalleTramite {
                 .requisitos
                 .into_iter()
                 .map(|r| RequisitoTramite {
+                    documento: d
+                        .documentos
+                        .iter()
+                        .find(|x| x.clave == r.clave)
+                        .map(|x| DocumentoTramite {
+                            id: x.id.0,
+                            estado: x.estado.as_str(),
+                            mime: x.mime.clone(),
+                            bytes: x.bytes,
+                            motivo_rechazo: x.motivo_rechazo.clone(),
+                            subido_en: x.subido_en,
+                        }),
                     clave: r.clave,
                     nombre: r.nombre,
                     obligatorio: r.obligatorio,
@@ -136,4 +162,23 @@ pub fn tipo(s: &str) -> Result<TipoTramite, catastro_core::ErrorDominio> {
 pub fn estado(s: &str) -> Result<EstadoTramite, catastro_core::ErrorDominio> {
     s.parse()
         .map_err(|_| catastro_core::ErrorDominio::en("estado", "Estado de trámite desconocido"))
+}
+
+/// Documento para el expediente.
+#[derive(ToSchema)]
+#[allow(dead_code)] // solo describe el multipart en OpenAPI
+pub struct SubidaDocumento {
+    /// Clave del tipo de documento (`INE`, `PREDIAL`…).
+    #[schema(example = "INE")]
+    pub tipo: String,
+    #[schema(value_type = String, format = Binary)]
+    pub archivo: Vec<u8>,
+}
+
+/// Dictamen de ventanilla sobre un documento.
+#[derive(Deserialize, ToSchema)]
+pub struct RevisionDocumento {
+    pub aprobar: bool,
+    /// Obligatorio al rechazar; lo ve el solicitante.
+    pub motivo: Option<String>,
 }

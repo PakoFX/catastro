@@ -50,6 +50,7 @@ async fn salud_lista_responde_con_version_de_postgis() {
             url_publica: "http://localhost:5173".into(),
             totp: totp(),
             webhook_openpay: None,
+            archivos: catastro_api::infra::archivos::Archivos::memoria(),
         },
         Arc::new(Auditor::default()),
         &config(),

@@ -86,6 +86,7 @@ async fn main() -> Result<()> {
             url_publica: config.url_publica.clone(),
             totp,
             webhook_openpay: config.webhook_openpay.clone(),
+            archivos: catastro_api::infra::archivos::Archivos::desde_entorno(),
         },
         auditor,
         &config,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.clave, d.nombre, r.obligatorio, r.condicion\n                 FROM catalogo.requisito_tramite r\n                 JOIN catalogo.tipo_documento d USING (tipo_documento_id)\n                WHERE r.tipo_tramite::text = $1 AND (r.tipo_persona IS NULL OR r.tipo_persona::text = $2)\n                ORDER BY r.obligatorio DESC, d.tipo_documento_id",
+  "query": "SELECT d.clave, d.nombre, r.obligatorio, r.condicion\n                 FROM tramites.tramite t\n                 JOIN padron.persona pe ON pe.persona_id = t.titular_id\n                 JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo\n                 JOIN catalogo.tipo_documento d USING (tipo_documento_id)\n                WHERE t.folio = $1 AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)\n                ORDER BY r.obligatorio DESC, d.tipo_documento_id",
   "describe": {
     "columns": [
       {
@@ -26,7 +26,6 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Text"
       ]
     },
@@ -37,5 +36,5 @@
       true
     ]
   },
-  "hash": "5c248da99fc5f4f84d5fb2fda41a262754817721c057904505dfcc7141411451"
+  "hash": "d168415610cfdc5f5e499c990e2a527969c594031ec5389440ce68d80b5db570"
 }

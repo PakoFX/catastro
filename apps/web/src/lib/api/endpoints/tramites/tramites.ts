@@ -34,7 +34,9 @@ import type {
   MisTramitesParams,
   PaginaTramitesOutput,
   Problema,
-  SolicitudTramite
+  RevisionDocumento,
+  SolicitudTramite,
+  SubidaDocumento
 } from '../../modelos';
 
 import {
@@ -798,4 +800,425 @@ export const useCancelar = <TError = globalThis.Error & { info?: Problema; statu
         TContext
       > => {
       return useMutation(getCancelarMutationOptions(options), queryClient);
+    }
+    export type subirDocumentoResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type subirDocumentoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type subirDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type subirDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type subirDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type subirDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type subirDocumentoResponseSuccess = (subirDocumentoResponse200) & {
+  headers: Headers;
+};
+export type subirDocumentoResponseError = (subirDocumentoResponse401 | subirDocumentoResponse403 | subirDocumentoResponse404 | subirDocumentoResponse409 | subirDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getSubirDocumentoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos`
+}
+
+/**
+ * @summary El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
+`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
+obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+ */
+export const subirDocumento = async (folio: string,
+    subidaDocumento: SubidaDocumento, options?: RequestInit): Promise<subirDocumentoResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`archivo`, subidaDocumento.archivo);
+formData.append(`tipo`, subidaDocumento.tipo);
+
+  const res = await fetch(getSubirDocumentoUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: subirDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : subirDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as subirDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getSubirDocumentoMutationKey = () => ['subirDocumento'] as const;
+
+export const getSubirDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirDocumento>>, TError,SubirDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof subirDocumento>>, TError,SubirDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getSubirDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof subirDocumento>>, SubirDocumentoMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  subirDocumento(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubirDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof subirDocumento>>>
+    export type SubirDocumentoMutationBody = SubidaDocumento
+    export type SubirDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SubirDocumentoMutationVariables = {folio: string;data: SubidaDocumento}
+
+    /**
+ * @summary El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
+`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
+obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+ */
+export const useSubirDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirDocumento>>, TError,SubirDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof subirDocumento>>,
+        TError,
+        SubirDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubirDocumentoMutationOptions(options), queryClient);
+    }
+    export type archivoDocumentoResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type archivoDocumentoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type archivoDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type archivoDocumentoResponseSuccess = (archivoDocumentoResponse200) & {
+  headers: Headers;
+};
+export type archivoDocumentoResponseError = (archivoDocumentoResponse401 | archivoDocumentoResponse404) & {
+  headers: Headers;
+};
+
+export const getArchivoDocumentoUrl = (folio: string,
+    id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}/archivo`
+}
+
+/**
+ * @summary El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.
+ */
+export const archivoDocumento = async (folio: string,
+    id: number, options?: RequestInit): Promise<archivoDocumentoResponseSuccess> => {
+
+  const res = await fetch(getArchivoDocumentoUrl(folio,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: archivoDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : archivoDocumentoResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: archivoDocumentoResponseSuccess['data'] = body as archivoDocumentoResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as archivoDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getArchivoDocumentoQueryKey = (folio: string,
+    id: number,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}/archivo`
+    ] as const;
+    }
+
+
+export const getArchivoDocumentoQueryOptions = <TData = Awaited<ReturnType<typeof archivoDocumento>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string,
+    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoDocumento>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getArchivoDocumentoQueryKey(folio,id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof archivoDocumento>>> = ({ signal }) => archivoDocumento(folio,id, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined && id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof archivoDocumento>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ArchivoDocumentoQueryResult = NonNullable<Awaited<ReturnType<typeof archivoDocumento>>>
+export type ArchivoDocumentoQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite. */
+export function useArchivoDocumento<TData = Awaited<ReturnType<typeof archivoDocumento>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoDocumento>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof archivoDocumento>>,
+          TError,
+          Awaited<ReturnType<typeof archivoDocumento>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite. */
+export function useArchivoDocumento<TData = Awaited<ReturnType<typeof archivoDocumento>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoDocumento>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof archivoDocumento>>,
+          TError,
+          Awaited<ReturnType<typeof archivoDocumento>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite. */
+export function useArchivoDocumento<TData = Awaited<ReturnType<typeof archivoDocumento>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoDocumento>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite. */
+export function useArchivoDocumento<TData = Awaited<ReturnType<typeof archivoDocumento>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoDocumento>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getArchivoDocumentoQueryOptions(folio,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type revisarDocumentoResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type revisarDocumentoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type revisarDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type revisarDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type revisarDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type revisarDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type revisarDocumentoResponseSuccess = (revisarDocumentoResponse200) & {
+  headers: Headers;
+};
+export type revisarDocumentoResponseError = (revisarDocumentoResponse401 | revisarDocumentoResponse403 | revisarDocumentoResponse404 | revisarDocumentoResponse409 | revisarDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getRevisarDocumentoUrl = (folio: string,
+    id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}/revision`
+}
+
+/**
+ * @summary Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
+el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+ */
+export const revisarDocumento = async (folio: string,
+    id: number,
+    revisionDocumento: RevisionDocumento, options?: RequestInit): Promise<revisarDocumentoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRevisarDocumentoUrl(folio,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(revisionDocumento)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: revisarDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : revisarDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as revisarDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getRevisarDocumentoMutationKey = () => ['revisarDocumento'] as const;
+
+export const getRevisarDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revisarDocumento>>, TError,RevisarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof revisarDocumento>>, TError,RevisarDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getRevisarDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revisarDocumento>>, RevisarDocumentoMutationVariables> = (props) => {
+          const {folio,id,data} = props ?? {};
+
+          return  revisarDocumento(folio,id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevisarDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof revisarDocumento>>>
+    export type RevisarDocumentoMutationBody = RevisionDocumento
+    export type RevisarDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type RevisarDocumentoMutationVariables = {folio: string;id: number;data: RevisionDocumento}
+
+    /**
+ * @summary Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar
+el último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.
+ */
+export const useRevisarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revisarDocumento>>, TError,RevisarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revisarDocumento>>,
+        TError,
+        RevisarDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevisarDocumentoMutationOptions(options), queryClient);
     }
