@@ -28,7 +28,28 @@ export function PiePagina() {
           <Enlace href="/accesibilidad">Accesibilidad</Enlace>
         </Columna>
         <Columna titulo="Atención">
-          <Dato icono={<MapPin />}>Palacio Municipal, planta baja. Centro, Coatzacoalcos, Ver.</Dato>
+          <Dato icono={<MapPin />}>
+            <div className="flex flex-col gap-0.5">
+              <span>Palacio Municipal, planta baja. Centro, Coatzacoalcos, Ver.</span>
+              <a
+                href="https://maps.google.com/?q=Palacio+Municipal+de+Coatzacoalcos,+Av.+Ignacio+Zaragoza+404,+Centro,+Coatzacoalcos,+Veracruz"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sd underline opacity-85 hover:opacity-100"
+              >
+                Abrir en Google Maps
+              </a>
+            </div>
+          </Dato>
+          <div className="my-1 overflow-hidden rounded-md border border-table-header-foreground/20 shadow-sm">
+            <iframe
+              title="Ubicación de la Dirección de Catastro - Palacio Municipal de Coatzacoalcos"
+              src="https://maps.google.com/maps?q=Palacio+Municipal+de+Coatzacoalcos,+Av.+Ignacio+Zaragoza+404,+Centro,+Coatzacoalcos,+Veracruz&t=&z=16&ie=UTF8&iwloc=&output=embed"
+              className="h-28 w-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
           <Dato icono={<Clock />}>Lunes a viernes de 8:00 a 15:00 h</Dato>
           <Dato icono={<Phone />}>921 000 0000, ext. 1200</Dato>
           <Dato icono={<Mail />}>catastro@pakofx.online</Dato>
