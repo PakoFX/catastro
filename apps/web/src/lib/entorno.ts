@@ -5,8 +5,8 @@ import { z } from 'zod'
  * llegan al navegador: aquí nunca va un secreto.
  */
 const esquema = z.object({
-  /** Base de la API. En local el proxy de Vite manda `/api` a :8080. */
-  VITE_API_URL: z.string().default('/api/v1'),
+  /** Origen de la API; las rutas generadas ya traen `/api/v1`. Vacío = mismo origen (en local, proxy de Vite a :8080). */
+  VITE_API_URL: z.string().default(''),
   MODE: z.enum(['development', 'production', 'test']),
 })
 
