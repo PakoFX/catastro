@@ -27,10 +27,10 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] Verificar el dominio `pako.online` en Resend (registros DNS) para que salgan los correos
 
 ### Web (pendiente)
-- [ ] `apps/web` con Vite + React + TS + Tailwind 4 + shadcn/ui + bun
-- [ ] Zod, react-hook-form, orval (`bun run api:generar` → hooks de TanStack Query + esquemas Zod), `lib/entorno.ts` validado con Zod
+- [x] `apps/web` con Vite + React + TS + Tailwind 4 + shadcn/ui + bun
+- [x] Zod, react-hook-form, orval (`bun run api:generar` → hooks de TanStack Query + esquemas Zod), `lib/entorno.ts` validado con Zod
 
-- **Listo cuando:** `make dev` levanta todo y `/api/v1/salud/lista` responde 200 con la versión de PostGIS (✔); `bun dev` arranca (pendiente).
+- **Listo cuando:** `make dev` levanta todo y `/api/v1/salud/lista` responde 200 con la versión de PostGIS (✔); `bun dev` arranca (✔); `make check` corre además typecheck, `bun test`, build y verifica que el cliente de orval esté al día.
 
 ## Capa de dominio y orden de ataque
 

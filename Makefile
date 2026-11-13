@@ -127,6 +127,8 @@ check: ## Lo mismo que CI: formato, clippy y openapi al día (sin base de datos)
 	cargo fmt --check
 	SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings
 	SQLX_OFFLINE=true cargo test --workspace --test fase0 docs_api_openapi_json_esta_al_dia
+	cd apps/web && bun run api:generar >/dev/null && git diff --exit-code --stat -- src/lib/api
+	cd apps/web && bun run typecheck && bun run test && bun run build
 
 fmt: ## Formatea el código
 	cargo fmt
