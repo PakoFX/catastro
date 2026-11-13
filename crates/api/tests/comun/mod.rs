@@ -20,23 +20,24 @@ pub async fn pool_dueno() -> PgPool {
         .expect("PostGIS arriba")
 }
 
-/// CURP con estructura válida y única (la BD solo revisa el formato).
+/// CURP válida (con dígito verificador) y prácticamente única por corrida.
 pub fn curp_unica() -> String {
     let b = Uuid::now_v7().into_bytes();
     let l = |i: usize| char::from(b'A' + b[i] % 26);
-    let d: String = b[10..16].iter().map(|x| char::from(b'0' + x % 10)).collect();
-    format!(
-        "{}A{}{}{d}H{}{}{}{}{}0{}",
+    let (aa, mm, dd) = (b[10] % 100, 1 + b[11] % 12, 1 + b[12] % 28);
+    let base = format!(
+        "{}A{}{}{aa:02}{mm:02}{dd:02}HVZ{}{}{}0",
         l(15),
         l(14),
         l(13),
-        l(12),
-        l(11),
-        l(10),
         l(9),
         l(8),
-        b[7] % 10
-    )
+        l(7)
+    );
+    catastro_core::Curp::completar(&base)
+        .expect("CURP sintética")
+        .as_str()
+        .to_owned()
 }
 
 pub struct UsuarioPrueba {

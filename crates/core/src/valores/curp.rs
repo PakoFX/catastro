@@ -77,6 +77,15 @@ impl Curp {
         }
     }
 
+    /// Agrega el dígito verificador a los primeros 17 caracteres (datos sintéticos).
+    pub fn completar(primeros17: &str) -> Result<Self, ErrorValor> {
+        let base = primeros17.trim().to_uppercase();
+        if base.len() != 17 {
+            return Err(ErrorValor("Se esperan los primeros 17 caracteres de la CURP"));
+        }
+        Curp::nueva(&format!("{base}{}", digito_verificador(&base)))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -132,5 +141,14 @@ mod pruebas {
         assert!(Curp::nueva("LOOA531131HTCPBN07").is_err(), "fecha inexistente");
         assert!(Curp::nueva("LOOA531113HZZPBN07").is_err(), "entidad inexistente");
         assert!(Curp::nueva("LOOA531113").is_err(), "longitud");
+    }
+
+    #[test]
+    fn completar_calcula_el_digito() {
+        assert_eq!(
+            Curp::completar("looa531113htcpbn0").unwrap().as_str(),
+            "LOOA531113HTCPBN07"
+        );
+        assert!(Curp::completar("LOOA531113HTCPBN").is_err());
     }
 }
