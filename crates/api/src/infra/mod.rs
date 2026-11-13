@@ -2,6 +2,7 @@
 
 pub mod argon;
 pub mod postgres;
+pub mod r2;
 pub mod resend;
 pub mod totp;
 
