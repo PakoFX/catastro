@@ -1,6 +1,7 @@
 //! Implementaciones de los puertos de `catastro-core`.
 
 pub mod argon;
+pub mod openpay;
 pub mod postgres;
 pub mod r2;
 pub mod resend;
