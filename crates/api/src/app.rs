@@ -43,7 +43,8 @@ pub struct AppState {
         (name = "salud", description = "Estado del servicio"),
         (name = "cuentas", description = "Registro, verificación y sesiones (RF-CTA)"),
         (name = "pagos", description = "Webhook de Openpay y su bandeja (RF-PAG-05)"),
-        (name = "trabajos", description = "Administración de la cola de trabajos en segundo plano")
+        (name = "trabajos", description = "Administración de la cola de trabajos en segundo plano"),
+        (name = "administracion", description = "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)")
     ),
     modifiers(&Seguridad)
 )]
@@ -70,7 +71,8 @@ fn rutas() -> OpenApiRouter<AppState> {
         dominio::salud::router()
             .merge(dominio::cuentas::router())
             .merge(dominio::pagos::router())
-            .merge(dominio::trabajos::router()),
+            .merge(dominio::trabajos::router())
+            .merge(dominio::administracion::router()),
     )
 }
 

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.usuario_id, r.clave::text AS \"rol!\", u.estado::text AS \"estado!\", u.bloqueado_hasta,\n                      u.totp_secreto_cifrado IS NOT NULL AS \"tiene_totp!\", u.notaria_id IS NOT NULL AS \"tiene_notaria!\"\n                 FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)\n                WHERE u.usuario_id = $1\n                  FOR UPDATE OF u",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "usuario_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "rol!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "bloqueado_hasta",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "tiene_totp!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "tiene_notaria!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "2cafa4887a27a109c6cb56457185b1a0c8c461a3c78cb60962441204eeb37e8f"
+}

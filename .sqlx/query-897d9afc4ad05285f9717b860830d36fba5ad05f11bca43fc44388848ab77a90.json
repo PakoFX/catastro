@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.tarifa_id, t.tipo_tramite::text AS \"tipo_tramite!\", t.concepto, t.monto, t.unidad_cobro,\n                      lower(t.vigencia) AS \"desde!\", upper(t.vigencia) AS hasta\n                 FROM catalogo.tarifa t\n                WHERE t.vigencia @> $1::date\n                ORDER BY t.tipo_tramite, t.concepto",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tarifa_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo_tramite!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "concepto",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "monto",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 4,
+        "name": "unidad_cobro",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "desde!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "hasta",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "897d9afc4ad05285f9717b860830d36fba5ad05f11bca43fc44388848ab77a90"
+}

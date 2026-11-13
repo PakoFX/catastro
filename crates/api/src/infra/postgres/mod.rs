@@ -2,6 +2,7 @@
 //! trabajo de un trámite. Los `Repo…` del dominio se implementan sobre `PgTx`
 //! (un archivo por módulo), así ninguna consulta corre fuera de la transacción.
 
+mod administracion;
 mod cuentas;
 mod pagos;
 mod sesiones;

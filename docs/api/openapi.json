@@ -9,6 +9,320 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/bitacora": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Bitácora de cambios (RF-ADM-02), del más reciente al más antiguo. Hashes,\nsecretos y tokens salen como `[protegido]`. Permiso `bitacora:leer:todos`.",
+        "operationId": "listar_bitacora",
+        "parameters": [
+          {
+            "name": "entidad",
+            "in": "query",
+            "description": "Tabla afectada (`esquema.tabla`), de `GET /bitacora/entidades`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "seguridad.usuario"
+          },
+          {
+            "name": "entidad_id",
+            "in": "query",
+            "description": "Id del registro afectado (para ver la historia de uno, junto con `entidad`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "42"
+          },
+          {
+            "name": "accion",
+            "in": "query",
+            "description": "INSERT, UPDATE, DELETE o evento de dominio (BLOQUEAR, CAMBIAR_ROL…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "UPDATE"
+          },
+          {
+            "name": "usuario",
+            "in": "query",
+            "description": "Id del usuario que hizo el cambio.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Día inicial (inclusive, hora de Coatzacoalcos).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Día final (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaBitacora"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bitacora/entidades": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Entidades (`esquema.tabla`) presentes en la bitácora, para el filtro. Permiso `bitacora:leer:todos`.",
+        "operationId": "entidades_bitacora",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaEntidades"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Catálogos administrables con su número de registros. Permiso `catalogo:administrar:todos`.",
+        "operationId": "listar_catalogos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaCatalogos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/{clave}": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Registros de un catálogo como tabla genérica (solo lectura). Permiso `catalogo:administrar:todos`.",
+        "operationId": "ver_catalogo",
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "description": "Clave de `GET /catalogos`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "tipo_documento"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página, desde 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "description": "Elementos por página (1 a 100; 20 si no viene).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TablaCatalogo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe ese catálogo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Paginación inválida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas": {
       "post": {
         "tags": [
@@ -200,6 +514,88 @@
             "basic_openpay": []
           }
         ]
+      }
+    },
+    "/api/v1/panel/resumen": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Cifras del panel del personal. Cada bloque llega solo si el rol tiene su\npermiso (`usuario:administrar:todos` para usuarios; `bitacora:leer:todos`\npara solicitudes y bitácora); los demás vienen en `null`.",
+        "operationId": "resumen_panel",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenPanel"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No es personal o falta su segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_roles",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaRoles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/salud": {
@@ -461,6 +857,311 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/solicitudes": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Registro de solicitudes HTTP (quién pidió qué y cuándo), del más reciente al más antiguo.\nSin cuerpos, query string, IP ni agente. Permiso `bitacora:leer:todos`.",
+        "operationId": "listar_solicitudes",
+        "parameters": [
+          {
+            "name": "metodo",
+            "in": "query",
+            "description": "GET, POST, PUT, PATCH, DELETE.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "POST"
+          },
+          {
+            "name": "estado_http",
+            "in": "query",
+            "description": "Código exacto (`404`) o clase (`5xx`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "5xx"
+          },
+          {
+            "name": "usuario",
+            "in": "query",
+            "description": "Id del usuario que hizo la solicitud.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaSolicitudes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Tarifas con su historial de versiones (concepto, vigencia más reciente primero).\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "listar_tarifas",
+        "parameters": [
+          {
+            "name": "tipo_tramite",
+            "in": "query",
+            "description": "cedula, no_adeudo, alta…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          },
+          {
+            "name": "vigentes",
+            "in": "query",
+            "description": "`true` = solo las vigentes hoy.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaTarifas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Publica una versión nueva de una tarifa (RF-ADM-01). La versión vigente del\nmismo concepto se cierra un día antes; su monto nunca se edita.\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "publicar_tarifa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudTarifa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarifaFila"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una versión que inicia en esa fecha o después",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos por corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas/vigentes": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Tarifas vigentes hoy, una por concepto. Público (página de inicio).",
+        "operationId": "tarifas_vigentes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaTarifasVigentes"
                 }
               }
             }
@@ -750,6 +1451,476 @@
         }
       }
     },
+    "/api/v1/usuarios": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Usuarios con filtro y paginación, del más reciente al más antiguo. Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_usuarios",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Texto a buscar en nombre o correo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rol",
+            "in": "query",
+            "description": "Clave del rol: CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "VEN"
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "activo | bloqueado | sin_verificar | baja",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "activo"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaUsuarios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Detalle de una cuenta (sin secretos). Permiso `usuario:administrar:todos`.",
+        "operationId": "detalle_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioDetalle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/bloquear": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Bloquea una cuenta (no puede iniciar sesión) y cierra sus sesiones. El motivo va a la bitácora.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "bloquear",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudBloqueo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta bloqueada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o ya está bloqueada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/desbloquear": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita el bloqueo administrativo y el temporal por intentos fallidos.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "desbloquear",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cuenta desbloqueada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta no está bloqueada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/rol": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Cambia el rol de una cuenta y cierra sus sesiones. Nadie cambia su propio rol.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "cambiar_rol",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioRol"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Rol cambiado; las sesiones de la cuenta se cerraron"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta, ya tiene ese rol o está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rol desconocido o notaría sin asignar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/totp": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita el segundo factor (TOTP) para que la persona lo vuelva a enrolar; cierra sus sesiones.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "reiniciar_totp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Segundo factor eliminado"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No tiene segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/webhooks": {
       "get": {
         "tags": [
@@ -821,6 +1992,68 @@
   },
   "components": {
     "schemas": {
+      "CambioCampo": {
+        "type": "object",
+        "description": "Un campo cambiado. Hashes, secretos y tokens salen como `[protegido]`.",
+        "required": [
+          "campo"
+        ],
+        "properties": {
+          "anterior": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "verificada"
+          },
+          "campo": {
+            "type": "string",
+            "example": "estado"
+          },
+          "nuevo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "bloqueada"
+          }
+        }
+      },
+      "CambioRol": {
+        "type": "object",
+        "required": [
+          "rol"
+        ],
+        "properties": {
+          "rol": {
+            "type": "string",
+            "description": "Clave del rol nuevo.",
+            "example": "DIR"
+          }
+        }
+      },
+      "CatalogoResumen": {
+        "type": "object",
+        "required": [
+          "clave",
+          "nombre",
+          "registros"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "example": "tipo_documento"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Tipos de documento"
+          },
+          "registros": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CodigoTotp": {
         "type": "object",
         "required": [
@@ -846,6 +2079,62 @@
           },
           "secreto": {
             "type": "string"
+          }
+        }
+      },
+      "ConteoDia": {
+        "type": "object",
+        "required": [
+          "fecha",
+          "total"
+        ],
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ConteoEntidad": {
+        "type": "object",
+        "required": [
+          "entidad",
+          "total"
+        ],
+        "properties": {
+          "entidad": {
+            "type": "string",
+            "example": "seguridad.usuario"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ConteoRolEstado": {
+        "type": "object",
+        "required": [
+          "rol",
+          "estado",
+          "total"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "rol": {
+            "type": "string",
+            "example": "VEN"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -922,6 +2211,65 @@
           }
         }
       },
+      "EventoBitacora": {
+        "type": "object",
+        "required": [
+          "id",
+          "fecha",
+          "accion",
+          "entidad",
+          "entidad_id",
+          "cambios"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "example": "UPDATE"
+          },
+          "cambios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CambioCampo"
+            }
+          },
+          "entidad": {
+            "type": "string",
+            "example": "seguridad.usuario"
+          },
+          "entidad_id": {
+            "type": "string",
+            "example": "42"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1024
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Une el cambio con su solicitud en `GET /solicitudes`."
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsuarioRef",
+                "description": "Quién hizo el cambio; `null` = el sistema."
+              }
+            ]
+          }
+        }
+      },
       "EventoOpenpay": {
         "type": "object",
         "description": "Lo que se lee del cuerpo del webhook. Lo demás se guarda tal cual en la\nbandeja pero NO se cree: el estado del cargo se re-consulta a Openpay.",
@@ -968,6 +2316,174 @@
           "postgis": {
             "type": "string",
             "example": "3.5.2"
+          }
+        }
+      },
+      "ListaBitacora": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventoBitacora"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaCatalogos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogoResumen"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaEntidades": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaRoles": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RolDetalle"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaSolicitudes": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolicitudHttp"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaTarifas": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TarifaFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaTarifasVigentes": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TarifaVigente"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaUsuarios": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsuarioFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
           }
         }
       },
@@ -1026,6 +2542,70 @@
             "type": "integer",
             "format": "int64",
             "example": 54
+          }
+        }
+      },
+      "PanelSolicitudes": {
+        "type": "object",
+        "required": [
+          "total",
+          "errores_5xx"
+        ],
+        "properties": {
+          "errores_5xx": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "p95_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Percentil 95 de la duración; `null` si no hubo solicitudes."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PanelUsuarios": {
+        "type": "object",
+        "required": [
+          "por_rol_estado",
+          "altas_30_dias"
+        ],
+        "properties": {
+          "altas_30_dias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConteoDia"
+            },
+            "description": "Una entrada por día (con ceros), del más antiguo a hoy."
+          },
+          "por_rol_estado": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConteoRolEstado"
+            }
+          }
+        }
+      },
+      "PermisoDescrito": {
+        "type": "object",
+        "required": [
+          "permiso",
+          "descripcion"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "example": "Ver todos los predios"
+          },
+          "permiso": {
+            "type": "string",
+            "example": "predio:ver:todos"
           }
         }
       },
@@ -1115,6 +2695,97 @@
           }
         }
       },
+      "ResumenPanel": {
+        "type": "object",
+        "description": "Bloques del panel; cada uno es `null` si el rol no tiene el permiso que lo muestra.",
+        "properties": {
+          "bitacora_7_dias": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ConteoEntidad"
+            },
+            "description": "Eventos de los últimos 7 días por entidad. Con `bitacora:leer:todos`."
+          },
+          "solicitudes_24h": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PanelSolicitudes",
+                "description": "Últimas 24 h. Con `bitacora:leer:todos`."
+              }
+            ]
+          },
+          "usuarios": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PanelUsuarios",
+                "description": "Con `usuario:administrar:todos`."
+              }
+            ]
+          }
+        }
+      },
+      "RolDetalle": {
+        "type": "object",
+        "required": [
+          "clave",
+          "nombre",
+          "usuarios",
+          "permisos"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "example": "VEN"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ventanilla"
+          },
+          "permisos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermisoDescrito"
+            }
+          },
+          "usuarios": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuántas cuentas tienen este rol."
+          }
+        }
+      },
+      "RolRef": {
+        "type": "object",
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "example": "VEN"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ventanilla"
+          }
+        }
+      },
       "SesionActual": {
         "type": "object",
         "required": [
@@ -1148,6 +2819,19 @@
           }
         }
       },
+      "SolicitudBloqueo": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Justificación (5 a 500 caracteres); queda en la bitácora.",
+            "example": "Uso indebido de la cuenta reportado por la Dirección"
+          }
+        }
+      },
       "SolicitudDescarte": {
         "type": "object",
         "properties": {
@@ -1155,6 +2839,69 @@
             "type": "string",
             "description": "Obligatorio: queda en la cola y en la bitácora.",
             "example": "El correo del destinatario no existe"
+          }
+        }
+      },
+      "SolicitudHttp": {
+        "type": "object",
+        "description": "Renglón del registro de solicitudes HTTP: sin cuerpo, query string, IP ni agente.",
+        "required": [
+          "id",
+          "request_id",
+          "metodo",
+          "ruta",
+          "estado_http",
+          "duracion_ms",
+          "fecha"
+        ],
+        "properties": {
+          "duracion_ms": {
+            "type": "integer",
+            "format": "int32",
+            "example": 12
+          },
+          "estado_http": {
+            "type": "integer",
+            "format": "int32",
+            "example": 204
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "metodo": {
+            "type": "string",
+            "example": "POST"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "ADM"
+          },
+          "ruta": {
+            "type": "string",
+            "description": "Patrón de la ruta, no la URL real.",
+            "example": "/api/v1/usuarios/{id}/rol"
+          },
+          "usuario": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsuarioRef"
+              }
+            ]
           }
         }
       },
@@ -1255,6 +3002,44 @@
           }
         }
       },
+      "SolicitudTarifa": {
+        "type": "object",
+        "description": "Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se\ncierra el día anterior a `vigente_desde`; nunca se edita su monto.",
+        "required": [
+          "tipo_tramite",
+          "concepto",
+          "monto",
+          "vigente_desde"
+        ],
+        "properties": {
+          "concepto": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "monto": {
+            "type": "string",
+            "description": "Texto decimal con hasta dos decimales.",
+            "example": "1015.50"
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "unidad_cobro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MXN (por omisión) o UMA.",
+            "example": "MXN"
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Desde hoy en adelante."
+          }
+        }
+      },
       "SolicitudVerificacion": {
         "type": "object",
         "required": [
@@ -1264,6 +3049,148 @@
           "token": {
             "type": "string",
             "description": "El que llegó en el enlace del correo."
+          }
+        }
+      },
+      "TablaCatalogo": {
+        "type": "object",
+        "description": "Contenido de un catálogo como tabla genérica (celdas en texto, `null` = vacío).",
+        "required": [
+          "clave",
+          "nombre",
+          "columnas",
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "example": "tipo_documento"
+          },
+          "columnas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "tipo_documento_id",
+              "clave",
+              "nombre"
+            ]
+          },
+          "elementos": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "example": [
+              [
+                "1",
+                "INE",
+                "Credencial para votar"
+              ]
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Tipos de documento"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TarifaFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo_tramite",
+          "concepto",
+          "monto",
+          "unidad_cobro",
+          "vigencia_desde",
+          "vigente"
+        ],
+        "properties": {
+          "concepto": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "monto": {
+            "type": "string",
+            "description": "Importe exacto como texto decimal (nunca flotante).",
+            "example": "969.98"
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "unidad_cobro": {
+            "type": "string",
+            "description": "MXN | UMA",
+            "example": "MXN"
+          },
+          "vigencia_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Primer día de vigencia."
+          },
+          "vigencia_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Último día de vigencia (inclusive); `null` = sin fin."
+          },
+          "vigente": {
+            "type": "boolean",
+            "description": "Rige hoy (hora de Coatzacoalcos)."
+          }
+        }
+      },
+      "TarifaVigente": {
+        "type": "object",
+        "description": "Tarifa vigente para la página pública.",
+        "required": [
+          "tipo_tramite",
+          "concepto",
+          "monto",
+          "unidad_cobro",
+          "vigencia_desde"
+        ],
+        "properties": {
+          "concepto": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "unidad_cobro": {
+            "type": "string",
+            "example": "MXN"
+          },
+          "vigencia_desde": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -1348,6 +3275,128 @@
           }
         }
       },
+      "UsuarioDetalle": {
+        "type": "object",
+        "required": [
+          "usuario",
+          "correo_verificado",
+          "celular_verificado",
+          "intentos_fallidos",
+          "sesiones_activas",
+          "permisos"
+        ],
+        "properties": {
+          "bloqueado_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Fin del bloqueo temporal por intentos, si lo hay."
+          },
+          "celular_verificado": {
+            "type": "boolean"
+          },
+          "correo_verificado": {
+            "type": "boolean"
+          },
+          "intentos_fallidos": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "permisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permisos de su rol.",
+            "example": [
+              "predio:ver:todos",
+              "documento:revisar:todos"
+            ]
+          },
+          "sesiones_activas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min)."
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioFila"
+          }
+        }
+      },
+      "UsuarioFila": {
+        "type": "object",
+        "description": "Renglón de la tabla de usuarios. Sin contraseñas, secretos ni CURP.",
+        "required": [
+          "id",
+          "nombre",
+          "correo",
+          "rol",
+          "estado",
+          "tiene_totp",
+          "creado_en"
+        ],
+        "properties": {
+          "correo": {
+            "type": "string",
+            "example": "ana@correo.mx"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "description": "activo | bloqueado | sin_verificar | baja",
+            "example": "activo"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 42
+          },
+          "nombre": {
+            "type": "string",
+            "example": "ANA PÉREZ LÓPEZ"
+          },
+          "rol": {
+            "$ref": "#/components/schemas/RolRef"
+          },
+          "tiene_totp": {
+            "type": "boolean"
+          },
+          "ultimo_acceso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Último uso de alguna de sus sesiones."
+          }
+        }
+      },
+      "UsuarioRef": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "correo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` si la cuenta ya no existe.",
+            "example": "adm@catastro.example"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 42
+          }
+        }
+      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -1389,6 +3438,10 @@
     {
       "name": "trabajos",
       "description": "Administración de la cola de trabajos en segundo plano"
+    },
+    {
+      "name": "administracion",
+      "description": "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)"
     }
   ]
 }

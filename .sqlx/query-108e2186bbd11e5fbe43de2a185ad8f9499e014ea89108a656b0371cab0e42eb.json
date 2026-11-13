@@ -1,0 +1,106 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.usuario_id AS \"usuario_id!\", v.nombre AS \"nombre!\", v.correo AS \"correo!\", v.rol AS \"rol!\",\n                      v.rol_nombre AS \"rol_nombre!\", v.estado AS \"estado!\", v.tiene_totp AS \"tiene_totp!\",\n                      v.ultimo_acceso, v.creado_en AS \"creado_en!\", v.correo_verificado AS \"correo_verificado!\",\n                      v.celular_verificado AS \"celular_verificado!\", v.intentos_fallidos AS \"intentos_fallidos!\",\n                      v.bloqueado_hasta,\n                      (SELECT count(*) FROM seguridad.sesion s\n                        WHERE s.usuario_id = v.usuario_id AND s.revocada_en IS NULL AND s.expira > now()\n                          AND s.ultimo_uso > now() - interval '30 minutes') AS \"sesiones_activas!\",\n                      ARRAY(SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id)\n                             WHERE r.clave = v.rol ORDER BY rp.permiso) AS \"permisos!\"\n                 FROM seguridad.v_usuario_admin v WHERE v.usuario_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "usuario_id!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "nombre!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "correo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "rol!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "rol_nombre!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "tiene_totp!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "ultimo_acceso",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "creado_en!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "correo_verificado!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "celular_verificado!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "intentos_fallidos!",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 12,
+        "name": "bloqueado_hasta",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "sesiones_activas!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "permisos!",
+        "type_info": "TextArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "108e2186bbd11e5fbe43de2a185ad8f9499e014ea89108a656b0371cab0e42eb"
+}

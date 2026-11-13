@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE seguridad.usuario\n                SET estado = CASE WHEN $2 THEN 'bloqueada'\n                                  WHEN correo_verificado_en IS NOT NULL THEN 'verificada'\n                                  ELSE 'pendiente' END::catalogo.estado_usuario,\n                    intentos_fallidos = CASE WHEN $2 THEN intentos_fallidos ELSE 0 END,\n                    bloqueado_hasta = CASE WHEN $2 THEN bloqueado_hasta END\n              WHERE usuario_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5a024e5d27b96a15b93540c3078f273f87a1e578b07b62c2e5970004cd786fde"
+}

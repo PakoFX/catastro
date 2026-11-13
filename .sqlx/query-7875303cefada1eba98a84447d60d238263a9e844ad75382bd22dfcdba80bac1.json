@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, unidad_cobro, vigencia)\n               VALUES ($1::text::catalogo.tipo_tramite, $2, $3, $4, daterange($5::date, NULL))\n               RETURNING tarifa_id, tipo_tramite::text AS \"tipo_tramite!\", concepto, monto, unidad_cobro,\n                         lower(vigencia) AS \"desde!\", upper(vigencia) AS hasta",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tarifa_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo_tramite!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "concepto",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "monto",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 4,
+        "name": "unidad_cobro",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "desde!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 6,
+        "name": "hasta",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Numeric",
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "7875303cefada1eba98a84447d60d238263a9e844ad75382bd22dfcdba80bac1"
+}

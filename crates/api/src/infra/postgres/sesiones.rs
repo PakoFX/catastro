@@ -28,7 +28,7 @@ impl RepoSesiones for PgTx {
                  FROM seguridad.sesion s
                  JOIN seguridad.usuario u USING (usuario_id)
                  JOIN seguridad.rol r USING (rol_id)
-                WHERE s.sesion_id = $1 AND u.estado <> 'baja'"#,
+                WHERE s.sesion_id = $1 AND u.estado NOT IN ('baja', 'bloqueada')"#,
             id
         )
         .fetch_optional(self.c())

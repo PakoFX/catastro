@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM seguridad.v_usuario_admin v\n                WHERE ($1::text IS NULL OR strpos(lower(v.nombre || ' ' || v.correo), lower($1)) > 0)\n                  AND ($2::text IS NULL OR v.rol = $2) AND ($3::text IS NULL OR v.estado = $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3affb0b6ae60ba14a91b6597865eb02d8f0221a2d1bc7bea65b9451f849dce9f"
+}

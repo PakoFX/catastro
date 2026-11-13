@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM auditoria.registro_solicitud r\n                WHERE ($1::text IS NULL OR r.metodo = $1)\n                  AND ($2::smallint IS NULL OR r.estado BETWEEN $2 AND $3)\n                  AND ($4::bigint IS NULL OR r.usuario_id = $4)\n                  AND ($5::date IS NULL OR r.ocurrido_en >= $5::date::timestamp AT TIME ZONE 'America/Mexico_City')\n                  AND ($6::date IS NULL OR r.ocurrido_en < ($6::date + 1)::timestamp AT TIME ZONE 'America/Mexico_City')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int2",
+        "Int2",
+        "Int8",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "79817a45c9d0705f5f9ed2694ecac94b3a5bf9b5c85750c8f6084eaa17a89bc1"
+}

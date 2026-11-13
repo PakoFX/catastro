@@ -1,0 +1,582 @@
+//! RF-ADM-01/02: backoffice de usuarios, roles, tarifas, catálogos, bitácora y panel.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod comun;
+
+use axum::http::StatusCode;
+use catastro_api::infra::argon::Argon;
+use catastro_core::puertos::HashContrasenas;
+use catastro_core::{Contrasena, Rol};
+use chrono::{Duration, Utc};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use comun::{UsuarioPrueba, crear_usuario, pedir, sesion};
+
+const CLAVE: &str = "una-contrasena-larga";
+
+/// Administrador con sesión y segundo factor.
+async fn adm(dueno: &PgPool) -> (UsuarioPrueba, String) {
+    let u = crear_usuario(dueno, Rol::Administrador, "x").await;
+    let c = sesion(dueno, u.usuario_id, true).await;
+    (u, c)
+}
+
+async fn login(app: &axum::Router, correo: &str) -> StatusCode {
+    pedir(
+        app,
+        "POST",
+        "/api/v1/sesiones",
+        None,
+        Some(json!({ "correo": correo, "contrasena": CLAVE })),
+    )
+    .await
+    .0
+}
+
+async fn get(app: &axum::Router, ruta: &str, cookie: &str) -> (StatusCode, Value) {
+    pedir(app, "GET", ruta, Some(cookie), None).await
+}
+
+/// Lo que el trigger de la bitácora guarda tal cual (hashes, secretos) jamás sale por la API.
+fn sin_secretos(cuerpo: &Value, secretos: &[&str]) {
+    let texto = cuerpo.to_string();
+    for s in secretos {
+        assert!(!texto.contains(s), "se filtró {s}");
+    }
+}
+
+/// RF-ADM-01: el ciudadano no entra a nada del backoffice; el personal sin TOTP tampoco.
+#[tokio::test]
+async fn rf_adm_01_ciudadano_recibe_403_en_cada_endpoint() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let ciu = crear_usuario(&dueno, Rol::Ciudadano, "x").await;
+    let cookie = sesion(&dueno, ciu.usuario_id, true).await;
+    let id = ciu.usuario_id;
+    let cuerpo_rol = json!({ "rol": "DIR" });
+    let cuerpo_motivo = json!({ "motivo": "prueba de permisos" });
+    let cuerpo_tarifa =
+        json!({ "tipo_tramite": "cedula", "concepto": "x", "monto": "1.00", "vigente_desde": "2099-01-01" });
+    let casos: Vec<(&str, String, Option<Value>)> = vec![
+        ("GET", "/api/v1/usuarios".into(), None),
+        ("GET", format!("/api/v1/usuarios/{id}"), None),
+        ("PUT", format!("/api/v1/usuarios/{id}/rol"), Some(cuerpo_rol)),
+        ("POST", format!("/api/v1/usuarios/{id}/bloquear"), Some(cuerpo_motivo)),
+        ("POST", format!("/api/v1/usuarios/{id}/desbloquear"), None),
+        ("DELETE", format!("/api/v1/usuarios/{id}/totp"), None),
+        ("GET", "/api/v1/roles".into(), None),
+        ("GET", "/api/v1/bitacora".into(), None),
+        ("GET", "/api/v1/bitacora/entidades".into(), None),
+        ("GET", "/api/v1/solicitudes".into(), None),
+        ("GET", "/api/v1/tarifas".into(), None),
+        ("POST", "/api/v1/tarifas".into(), Some(cuerpo_tarifa)),
+        ("GET", "/api/v1/catalogos".into(), None),
+        ("GET", "/api/v1/catalogos/tarifa".into(), None),
+        ("GET", "/api/v1/panel/resumen".into(), None),
+    ];
+    for (metodo, ruta, cuerpo) in &casos {
+        let (e, p) = pedir(&app, metodo, ruta, Some(&cookie), cuerpo.clone()).await;
+        assert_eq!(e, StatusCode::FORBIDDEN, "{metodo} {ruta}");
+        assert_eq!(p["type"], "prohibido");
+        let (e, _) = pedir(&app, metodo, ruta, None, cuerpo.clone()).await;
+        assert_eq!(e, StatusCode::UNAUTHORIZED, "{metodo} {ruta} sin sesión");
+    }
+
+    // Un administrador sin segundo factor en la sesión tampoco opera.
+    let a = crear_usuario(&dueno, Rol::Administrador, "x").await;
+    let sin_mfa = sesion(&dueno, a.usuario_id, false).await;
+    assert_eq!(get(&app, "/api/v1/usuarios", &sin_mfa).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        get(&app, "/api/v1/panel/resumen", &sin_mfa).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Ventanilla: personal sin permisos de administración.
+    let v = crear_usuario(&dueno, Rol::Ventanilla, "x").await;
+    let ven = sesion(&dueno, v.usuario_id, true).await;
+    assert_eq!(get(&app, "/api/v1/bitacora", &ven).await.0, StatusCode::FORBIDDEN);
+    let (e, panel) = get(&app, "/api/v1/panel/resumen", &ven).await;
+    assert_eq!(e, StatusCode::OK);
+    assert!(panel["usuarios"].is_null() && panel["solicitudes_24h"].is_null() && panel["bitacora_7_dias"].is_null());
+}
+
+/// RF-ADM-01: lista de usuarios con búsqueda, filtros y paginación estable, sin secretos.
+#[tokio::test]
+async fn rf_adm_01_lista_filtra_y_pagina_usuarios() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let (_, cookie) = adm(&dueno).await;
+    let marca = format!("MARCA{}", Uuid::now_v7().simple());
+    let mut ids = vec![];
+    for rol in [Rol::Ventanilla, Rol::Ventanilla, Rol::Cajero] {
+        let u = crear_usuario(&dueno, rol, "hash-que-no-debe-salir").await;
+        sqlx::query("UPDATE padron.persona SET nombres = $1 WHERE persona_id = $2")
+            .bind(&marca)
+            .bind(u.persona_id)
+            .execute(&dueno)
+            .await
+            .unwrap();
+        ids.push(u.usuario_id);
+    }
+
+    let (e, todos) = get(&app, &format!("/api/v1/usuarios?q={}", marca.to_lowercase()), &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(todos["total"], 3);
+    // Del más reciente al más antiguo.
+    let orden: Vec<i64> = todos["elementos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(orden, ids.iter().rev().copied().collect::<Vec<_>>());
+    let primero = &todos["elementos"][0];
+    assert_eq!(primero["rol"]["clave"], "CAJ");
+    assert_eq!(primero["estado"], "activo");
+    assert_eq!(primero["tiene_totp"], false);
+    assert!(primero["nombre"].as_str().unwrap().starts_with(&marca));
+    sin_secretos(&todos, &["hash-que-no-debe-salir", "password", "totp_secreto"]);
+
+    let (_, p1) = get(&app, &format!("/api/v1/usuarios?q={marca}&por_pagina=2"), &cookie).await;
+    let (_, p2) = get(
+        &app,
+        &format!("/api/v1/usuarios?q={marca}&por_pagina=2&pagina=2"),
+        &cookie,
+    )
+    .await;
+    assert_eq!(
+        (p1["elementos"].as_array().unwrap().len(), p1["total"].as_i64()),
+        (2, Some(3))
+    );
+    assert_eq!(p2["elementos"].as_array().unwrap().len(), 1);
+    assert_eq!(p2["elementos"][0]["id"], ids[0]);
+
+    let (_, ven) = get(&app, &format!("/api/v1/usuarios?q={marca}&rol=VEN"), &cookie).await;
+    assert_eq!(ven["total"], 2);
+    let (_, bloq) = get(&app, &format!("/api/v1/usuarios?q={marca}&estado=bloqueado"), &cookie).await;
+    assert_eq!(bloq["total"], 0);
+
+    let (e, err) = get(&app, "/api/v1/usuarios?rol=XYZ&estado=raro&por_pagina=500", &cookie).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(err["campos"]["rol"].is_string() && err["campos"]["estado"].is_string());
+    assert!(err["campos"]["por_pagina"].is_string());
+    assert_eq!(
+        get(&app, "/api/v1/usuarios?pagina=abc", &cookie).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    let (e, detalle) = get(&app, &format!("/api/v1/usuarios/{}", ids[0]), &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(detalle["usuario"]["rol"]["clave"], "VEN");
+    assert!(
+        detalle["permisos"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("documento:revisar:todos"))
+    );
+    sin_secretos(&detalle, &["hash-que-no-debe-salir"]);
+    assert_eq!(
+        get(&app, "/api/v1/usuarios/999999999", &cookie).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (e, roles) = get(&app, "/api/v1/roles", &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(roles["total"], 8);
+    let adm_rol = roles["elementos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["clave"] == "ADM")
+        .unwrap();
+    assert!(adm_rol["usuarios"].as_i64().unwrap() >= 1);
+    assert!(
+        adm_rol["permisos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| !p["permiso"].as_str().unwrap().starts_with("tramite:"))
+    );
+}
+
+/// RF-ADM-01: cambiar el rol cierra las sesiones de la cuenta; nadie se cambia el suyo.
+#[tokio::test]
+async fn rf_adm_01_cambio_de_rol_revoca_sesiones() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let (yo, cookie) = adm(&dueno).await;
+    let otro = crear_usuario(&dueno, Rol::Ventanilla, "x").await;
+    let su_sesion = sesion(&dueno, otro.usuario_id, true).await;
+    assert_eq!(get(&app, "/api/v1/sesiones/actual", &su_sesion).await.0, StatusCode::OK);
+
+    let ruta = format!("/api/v1/usuarios/{}/rol", otro.usuario_id);
+    let (e, _) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({ "rol": "DIR" }))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    assert_eq!(
+        get(&app, "/api/v1/sesiones/actual", &su_sesion).await.0,
+        StatusCode::UNAUTHORIZED,
+        "la sesión con permisos viejos se cerró"
+    );
+    let (_, d) = get(&app, &format!("/api/v1/usuarios/{}", otro.usuario_id), &cookie).await;
+    assert_eq!(d["usuario"]["rol"]["clave"], "DIR");
+    assert_eq!(d["sesiones_activas"], 0);
+
+    let (e, p) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({ "rol": "DIR" }))).await;
+    assert_eq!(
+        (e, p["type"].as_str()),
+        (StatusCode::CONFLICT, Some("conflicto-estado"))
+    );
+    let (e, p) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({ "rol": "JEFE" }))).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(p["campos"]["rol"].is_string());
+    let (e, p) = pedir(&app, "PUT", &ruta, Some(&cookie), Some(json!({ "rol": "NOT" }))).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY, "notaría sin notaría asignada");
+    assert!(p["campos"]["rol"].is_string());
+
+    let propia = format!("/api/v1/usuarios/{}/rol", yo.usuario_id);
+    let (e, _) = pedir(&app, "PUT", &propia, Some(&cookie), Some(json!({ "rol": "DIR" }))).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/usuarios/999999999/rol",
+        Some(&cookie),
+        Some(json!({ "rol": "DIR" })),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NOT_FOUND);
+}
+
+/// RF-ADM-01: el bloqueo impide entrar y cierra sesiones; nadie se bloquea a sí mismo.
+#[tokio::test]
+async fn rf_adm_01_bloqueo_impide_login_y_no_aplica_a_si_mismo() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let (yo, cookie) = adm(&dueno).await;
+    let hash = Argon.hashear(&Contrasena::nueva(CLAVE.into()).unwrap()).await.unwrap();
+    let otro = crear_usuario(&dueno, Rol::Ciudadano, &hash).await;
+    assert_eq!(login(&app, &otro.correo).await, StatusCode::NO_CONTENT);
+    let su_sesion = sesion(&dueno, otro.usuario_id, false).await;
+
+    let (e, p) = pedir(
+        &app,
+        "POST",
+        &format!("/api/v1/usuarios/{}/bloquear", yo.usuario_id),
+        Some(&cookie),
+        Some(json!({ "motivo": "probar el autobloqueo" })),
+    )
+    .await;
+    assert_eq!(e, StatusCode::CONFLICT, "{p}");
+
+    let bloquear = format!("/api/v1/usuarios/{}/bloquear", otro.usuario_id);
+    let (e, p) = pedir(&app, "POST", &bloquear, Some(&cookie), Some(json!({ "motivo": " x " }))).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(p["campos"]["motivo"].is_string());
+    let motivo = format!("Suplantación reportada {}", Uuid::now_v7().simple());
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        &bloquear,
+        Some(&cookie),
+        Some(json!({ "motivo": motivo })),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    assert_eq!(
+        pedir(
+            &app,
+            "POST",
+            &bloquear,
+            Some(&cookie),
+            Some(json!({ "motivo": motivo }))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    assert_eq!(login(&app, &otro.correo).await, StatusCode::FORBIDDEN);
+    assert_eq!(
+        get(&app, "/api/v1/sesiones/actual", &su_sesion).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (_, d) = get(&app, &format!("/api/v1/usuarios/{}", otro.usuario_id), &cookie).await;
+    assert_eq!(d["usuario"]["estado"], "bloqueado");
+
+    // El motivo queda en la bitácora como evento de dominio.
+    let (_, b) = get(
+        &app,
+        &format!(
+            "/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={}&accion=bloquear",
+            otro.usuario_id
+        ),
+        &cookie,
+    )
+    .await;
+    assert_eq!(b["total"], 1);
+    assert_eq!(b["elementos"][0]["usuario"]["id"], yo.usuario_id);
+    assert_eq!(b["elementos"][0]["cambios"][0]["nuevo"], motivo.as_str());
+
+    let desbloquear = format!("/api/v1/usuarios/{}/desbloquear", otro.usuario_id);
+    assert_eq!(
+        pedir(&app, "POST", &desbloquear, Some(&cookie), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        pedir(&app, "POST", &desbloquear, Some(&cookie), None).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(login(&app, &otro.correo).await, StatusCode::NO_CONTENT);
+}
+
+/// RF-ADM-02: la bitácora resume los cambios sin mostrar hashes ni secretos TOTP.
+#[tokio::test]
+async fn rf_adm_02_bitacora_oculta_secretos() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let (yo, cookie) = adm(&dueno).await;
+    let hash = format!("$argon2id$v=19$prueba{}", Uuid::now_v7().simple());
+    let otro = crear_usuario(&dueno, Rol::Director, &hash).await;
+    sqlx::query(
+        "UPDATE seguridad.usuario SET totp_secreto_cifrado = decode('cafebabe0123', 'hex') WHERE usuario_id = $1",
+    )
+    .bind(otro.usuario_id)
+    .execute(&dueno)
+    .await
+    .unwrap();
+    let su_sesion = sesion(&dueno, otro.usuario_id, true).await;
+
+    let totp = format!("/api/v1/usuarios/{}/totp", otro.usuario_id);
+    assert_eq!(
+        pedir(&app, "DELETE", &totp, Some(&cookie), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        pedir(&app, "DELETE", &totp, Some(&cookie), None).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        get(&app, "/api/v1/sesiones/actual", &su_sesion).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (e, b) = get(
+        &app,
+        &format!(
+            "/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={}&por_pagina=100",
+            otro.usuario_id
+        ),
+        &cookie,
+    )
+    .await;
+    assert_eq!(e, StatusCode::OK);
+    sin_secretos(&b, &[&hash, "cafebabe", "argon2"]);
+    let eventos = b["elementos"].as_array().unwrap();
+    let accion = |a: &str| eventos.iter().find(|e| e["accion"] == a).unwrap();
+    let alta = accion("INSERT");
+    let campo = |ev: &Value, c: &str| {
+        ev["cambios"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["campo"] == c)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(campo(alta, "password_hash")["nuevo"], "[protegido]");
+    let reinicio = eventos
+        .iter()
+        .find(|e| e["accion"] == "UPDATE" && e["usuario"]["id"] == yo.usuario_id)
+        .unwrap();
+    let t = campo(reinicio, "totp_secreto_cifrado");
+    assert_eq!(
+        (t["anterior"].as_str(), t["nuevo"].is_null()),
+        (Some("[protegido]"), true)
+    );
+    assert!(reinicio["request_id"].is_string());
+    assert!(reinicio["cambios"].as_array().unwrap().len() == 1, "solo lo que cambió");
+    assert!(eventos.iter().any(|e| e["accion"] == "REINICIAR_TOTP"));
+
+    let (_, ent) = get(&app, "/api/v1/bitacora/entidades", &cookie).await;
+    assert!(
+        ent["elementos"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("seguridad.usuario"))
+    );
+    let (e, _) = get(&app, "/api/v1/bitacora?desde=2026-02-01&hasta=2026-01-01", &cookie).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// Registro de solicitudes: filtros por método y clase de código, sin IP ni agente.
+#[tokio::test]
+async fn registro_de_solicitudes_filtra_por_metodo_y_clase() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let (yo, cookie) = adm(&dueno).await;
+    let ruta = format!("/api/v1/prueba/{}", Uuid::now_v7().simple());
+    for (metodo, estado) in [("PATCH", 503), ("PATCH", 200)] {
+        sqlx::query(
+            "INSERT INTO auditoria.registro_solicitud
+               (request_id, usuario_id, rol, metodo, ruta, estado, duracion_ms, ip, agente_usuario, ocurrido_en)
+             VALUES ($1, $2, 'ADM', $3, $4, $5, 15, '10.1.2.3', 'agente-secreto', now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(yo.usuario_id)
+        .bind(metodo)
+        .bind(&ruta)
+        .bind(estado as i16)
+        .execute(&dueno)
+        .await
+        .unwrap();
+    }
+    let (e, r) = get(
+        &app,
+        &format!(
+            "/api/v1/solicitudes?metodo=patch&estado_http=5xx&usuario={}",
+            yo.usuario_id
+        ),
+        &cookie,
+    )
+    .await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(r["total"], 1);
+    let s = &r["elementos"][0];
+    assert_eq!(
+        (s["ruta"].as_str(), s["estado_http"].as_i64()),
+        (Some(ruta.as_str()), Some(503))
+    );
+    assert_eq!(s["usuario"]["correo"], yo.correo.as_str());
+    sin_secretos(&r, &["10.1.2.3", "agente-secreto"]);
+    let (e, p) = get(&app, "/api/v1/solicitudes?estado_http=9xx", &cookie).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(p["campos"]["estado_http"].is_string());
+
+    // El panel del administrador trae todos los bloques.
+    let (e, panel) = get(&app, "/api/v1/panel/resumen", &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(panel["usuarios"]["altas_30_dias"].as_array().unwrap().len(), 30);
+    assert!(
+        panel["usuarios"]["por_rol_estado"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["rol"] == "ADM")
+    );
+    assert!(panel["solicitudes_24h"]["errores_5xx"].as_i64().unwrap() >= 1);
+    assert!(panel["solicitudes_24h"]["p95_ms"].is_number());
+    assert!(panel["bitacora_7_dias"].is_array());
+}
+
+/// RF-ADM-01: una tarifa nueva cierra la anterior sin tocar su monto; la página
+/// pública lee la vigente.
+#[tokio::test]
+async fn rf_adm_01_tarifa_nueva_conserva_historial() {
+    let app = comun::app().await;
+    let dueno = comun::pool_dueno().await;
+    let (_, cookie) = adm(&dueno).await;
+    let concepto = format!("Alta de predio {}", Uuid::now_v7().simple());
+    let anterior: i64 = sqlx::query_scalar(
+        "INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
+         VALUES ('alta', $1, 100.00, daterange('2026-01-01', NULL)) RETURNING tarifa_id",
+    )
+    .bind(&concepto)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    // Misma fecha legal que usa la API (UTC−6).
+    let hoy = (Utc::now() - Duration::hours(6)).date_naive();
+
+    let nueva = |monto: &str, desde: String| json!({ "tipo_tramite": "alta", "concepto": concepto, "monto": monto, "vigente_desde": desde });
+    let (e, creada) = pedir(
+        &app,
+        "POST",
+        "/api/v1/tarifas",
+        Some(&cookie),
+        Some(nueva("150.50", hoy.to_string())),
+    )
+    .await;
+    assert_eq!(e, StatusCode::CREATED, "{creada}");
+    assert_eq!(creada["monto"], "150.50");
+    assert_eq!(creada["vigente"], true);
+    assert!(creada["vigencia_hasta"].is_null());
+
+    let (_, lista) = get(&app, "/api/v1/tarifas?tipo_tramite=alta&por_pagina=100", &cookie).await;
+    let versiones: Vec<&Value> = lista["elementos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["concepto"] == concepto.as_str())
+        .collect();
+    assert_eq!(versiones.len(), 2, "el historial se conserva");
+    assert_eq!(versiones[0]["monto"], "150.50");
+    assert_eq!(versiones[1]["id"], anterior);
+    assert_eq!(versiones[1]["monto"], "100.00", "el monto anterior no se toca");
+    assert_eq!(versiones[1]["vigencia_hasta"], (hoy - Duration::days(1)).to_string());
+    assert_eq!(versiones[1]["vigente"], false);
+
+    let (e, publicas) = pedir(&app, "GET", "/api/v1/tarifas/vigentes", None, None).await;
+    assert_eq!(e, StatusCode::OK);
+    let vigentes = publicas["elementos"].as_array().unwrap();
+    let mia: Vec<_> = vigentes.iter().filter(|t| t["concepto"] == concepto.as_str()).collect();
+    assert_eq!(mia.len(), 1);
+    assert_eq!(mia[0]["monto"], "150.50");
+    assert!(
+        vigentes
+            .iter()
+            .any(|t| t["tipo_tramite"] == "cedula" && t["monto"] == "969.98")
+    );
+
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/tarifas",
+        Some(&cookie),
+        Some(nueva("160.00", hoy.to_string())),
+    )
+    .await;
+    assert_eq!(e, StatusCode::CONFLICT, "dos versiones el mismo día");
+    let (e, p) = pedir(
+        &app,
+        "POST",
+        "/api/v1/tarifas",
+        Some(&cookie),
+        Some(json!({ "tipo_tramite": "nada", "concepto": " ", "monto": "1.005", "vigente_desde": "2020-01-01" })),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(p["campos"]["tipo_tramite"].is_string() && p["campos"]["monto"].is_string());
+    let (e, p) = pedir(
+        &app,
+        "POST",
+        "/api/v1/tarifas",
+        Some(&cookie),
+        Some(nueva("1.00", (hoy - Duration::days(1)).to_string())),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(p["campos"]["vigente_desde"].is_string());
+
+    // Ni siquiera el dueño de las tablas edita un monto publicado.
+    let r = sqlx::query("UPDATE catalogo.tarifa SET monto = 1 WHERE tarifa_id = $1")
+        .bind(anterior)
+        .execute(&dueno)
+        .await;
+    assert!(r.is_err());
+
+    // Catálogos: lista con conteos y tabla genérica.
+    let (e, cats) = get(&app, "/api/v1/catalogos", &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(cats["total"], 8);
+    let (e, tabla) = get(&app, "/api/v1/catalogos/tarifa?por_pagina=1", &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(tabla["columnas"][0], "tarifa_id");
+    assert_eq!(tabla["elementos"].as_array().unwrap().len(), 1);
+    assert!(tabla["total"].as_i64().unwrap() >= 3);
+    assert_eq!(
+        get(&app, "/api/v1/catalogos/usuario", &cookie).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 'tarifa' AS \"clave!\", count(*) AS \"n!\" FROM catalogo.tarifa\n               UNION ALL SELECT 'tipo_documento', count(*) FROM catalogo.tipo_documento\n               UNION ALL SELECT 'requisito_tramite', count(*) FROM catalogo.requisito_tramite\n               UNION ALL SELECT 'tipologia_construccion', count(*) FROM catalogo.tipologia_construccion\n               UNION ALL SELECT 'valor_construccion', count(*) FROM catalogo.valor_construccion\n               UNION ALL SELECT 'coeficiente', count(*) FROM catalogo.coeficiente\n               UNION ALL SELECT 'dia_inhabil', count(*) FROM catalogo.dia_inhabil\n               UNION ALL SELECT 'proveedor_servicio', count(*) FROM catalogo.proveedor_servicio",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "clave!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "0fc9d8d667a8f32265023e379b9e668c2a96dc89daec2adf9107fd4b33bd83e7"
+}

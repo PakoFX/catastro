@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rp.rol_id, p.permiso, p.descripcion\n               FROM seguridad.rol_permiso rp JOIN seguridad.permiso p USING (permiso)\n              ORDER BY rp.rol_id, p.permiso",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rol_id",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 1,
+        "name": "permiso",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "descripcion",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1d9fe6d05103bf02efab4e695d064f4ce9d8ff4e65a5cd6ea35f73465e204aa7"
+}

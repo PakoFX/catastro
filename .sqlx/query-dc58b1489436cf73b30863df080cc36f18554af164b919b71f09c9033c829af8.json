@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE catalogo.tarifa SET vigencia = daterange(lower(vigencia), $2::date) WHERE tarifa_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc58b1489436cf73b30863df080cc36f18554af164b919b71f09c9033c829af8"
+}

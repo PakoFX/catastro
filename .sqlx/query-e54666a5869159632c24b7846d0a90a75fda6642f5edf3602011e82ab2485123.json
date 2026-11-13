@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH hoy AS (SELECT (now() AT TIME ZONE 'America/Mexico_City')::date AS d)\n               SELECT dia::date AS \"fecha!\", count(u.usuario_id) AS \"total!\"\n                 FROM hoy, generate_series(hoy.d - ($1::int - 1), hoy.d, interval '1 day') AS dia\n                 LEFT JOIN seguridad.usuario u\n                   ON u.creado_en >= dia AT TIME ZONE 'America/Mexico_City'\n                  AND u.creado_en < (dia + interval '1 day') AT TIME ZONE 'America/Mexico_City'\n                GROUP BY dia ORDER BY dia",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fecha!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 1,
+        "name": "total!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e54666a5869159632c24b7846d0a90a75fda6642f5edf3602011e82ab2485123"
+}

@@ -295,6 +295,7 @@ dependencies = [
  "dotenvy",
  "http-body-util",
  "reqwest",
+ "rust_decimal",
  "rusty-s3",
  "serde",
  "serde_json",

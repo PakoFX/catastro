@@ -41,11 +41,29 @@ impl Sesion {
                 "confirma tu segundo factor (TOTP) para continuar".into(),
             ));
         }
-        if self.permisos.iter().any(|p| p.to_string() == permiso) {
+        if self.tiene(permiso) {
             Ok(self.actor())
         } else {
             Err(AppError::Prohibido(format!("falta el permiso {permiso}")))
         }
+    }
+
+    /// ¿El rol trae este permiso? Para respuestas que muestran más o menos según el rol.
+    pub fn tiene(&self, permiso: &str) -> bool {
+        self.permisos.iter().any(|p| p.to_string() == permiso)
+    }
+
+    /// Solo personal del Ayuntamiento, con su segundo factor confirmado (RF-CTA-08).
+    pub fn exigir_personal(&self) -> Result<&Actor, AppError> {
+        if !self.actor().rol.es_personal() {
+            return Err(AppError::Prohibido("solo para personal del Ayuntamiento".into()));
+        }
+        if !self.segundo_factor {
+            return Err(AppError::Prohibido(
+                "confirma tu segundo factor (TOTP) para continuar".into(),
+            ));
+        }
+        Ok(self.actor())
     }
 }
 

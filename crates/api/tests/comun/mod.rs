@@ -154,3 +154,48 @@ pub async fn crear_usuario(dueno: &PgPool, rol: Rol, password_hash: &str) -> Usu
         correo,
     }
 }
+
+/// Sesión vigente creada directo en la base. `con_mfa` = segundo factor ya confirmado
+/// (el personal lo necesita para operar). Regresa el encabezado `cookie`.
+pub async fn sesion(dueno: &PgPool, usuario_id: i64, con_mfa: bool) -> String {
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en)
+         VALUES ($1, now() + interval '1 hour', CASE WHEN $2 THEN now() END) RETURNING sesion_id",
+    )
+    .bind(usuario_id)
+    .bind(con_mfa)
+    .fetch_one(dueno)
+    .await
+    .unwrap();
+    format!("{}={id}", catastro_api::sesion::COOKIE)
+}
+
+/// Petición con cookie (opcional) y cuerpo JSON; regresa (estado, cuerpo).
+pub async fn pedir(
+    app: &axum::Router,
+    metodo: &str,
+    ruta: &str,
+    cookie: Option<&str>,
+    cuerpo: Option<serde_json::Value>,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let mut req = axum::http::Request::builder().method(metodo).uri(ruta);
+    if let Some(c) = cookie {
+        req = req.header("cookie", c);
+    }
+    let req = match cuerpo {
+        Some(c) => req
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(c.to_string())),
+        None => req.body(axum::body::Body::empty()),
+    }
+    .unwrap();
+    let r = app.clone().oneshot(req).await.unwrap();
+    let estado = r.status();
+    let bytes = r.into_body().collect().await.unwrap().to_bytes();
+    (
+        estado,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}

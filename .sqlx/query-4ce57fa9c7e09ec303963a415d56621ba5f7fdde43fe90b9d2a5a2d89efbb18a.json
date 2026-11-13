@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT column_name::text AS \"c!\" FROM information_schema.columns\n                WHERE table_schema = 'catalogo' AND table_name = $1 ORDER BY ordinal_position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "c!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Name"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4ce57fa9c7e09ec303963a415d56621ba5f7fdde43fe90b9d2a5a2d89efbb18a"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.sesion_id, s.usuario_id, s.ultimo_uso, s.expira, s.mfa_en,\n                      s.revocada_en IS NOT NULL AS \"revocada!\", u.persona_id, r.clave AS \"rol: String\"\n                 FROM seguridad.sesion s\n                 JOIN seguridad.usuario u USING (usuario_id)\n                 JOIN seguridad.rol r USING (rol_id)\n                WHERE s.sesion_id = $1 AND u.estado <> 'baja'",
+  "query": "SELECT s.sesion_id, s.usuario_id, s.ultimo_uso, s.expira, s.mfa_en,\n                      s.revocada_en IS NOT NULL AS \"revocada!\", u.persona_id, r.clave AS \"rol: String\"\n                 FROM seguridad.sesion s\n                 JOIN seguridad.usuario u USING (usuario_id)\n                 JOIN seguridad.rol r USING (rol_id)\n                WHERE s.sesion_id = $1 AND u.estado NOT IN ('baja', 'bloqueada')",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "5d28d0971b5dfa531eb06396ec3e87544b03d778ebc8606e4646fd125d41edce"
+  "hash": "ec1203554d43df121c19290a5bd0a5eb75a2e562b4afa750faacf819f3667ec0"
 }
