@@ -111,6 +111,9 @@ psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
 dev: up migrar ## Local: levanta servicios, migra y corre la API con logs (Ctrl+C para)
 	@$(CARGA_ENV) cargo run -p catastro-api
 
+totp: ## Código TOTP actual para pruebas, sin app autenticadora: make totp CLAVE="ABCD EFGH ..."
+	@python3 -c 'import base64,hmac,hashlib,struct,sys,time; k=base64.b32decode(sys.argv[1].replace(" ","").upper()); h=hmac.new(k,struct.pack(">Q",int(time.time())//30),hashlib.sha1).digest(); o=h[-1]&15; print("%06d  (vence en %ds)"%((struct.unpack(">I",h[o:o+4])[0]&0x7fffffff)%10**6,30-int(time.time())%30))' "$(CLAVE)"
+
 demo: ## Crea un usuario de demostración por rol (solo local/test)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error demo no corre en $(AMBIENTE))
