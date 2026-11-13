@@ -38,7 +38,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa demo datos
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -119,6 +119,12 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error demo no corre en $(AMBIENTE))
 endif
 	@$(CARGA_ENV) PERMITIR_DEMO=1 cargo run -q -p catastro-api -- demo
+
+datos: demo ## Datos sintéticos: ~5,000 predios, padrón e historial (solo local/test). Si ya hay, no regenera
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(error datos no corre en $(AMBIENTE))
+endif
+	@$(CARGA_ENV) PERMITIR_DATOS=1 cargo run -q -p catastro-datagen
 
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@$(MAKE) --no-print-directory AMBIENTE=test up
