@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)\n             SELECT titular_id, $1, 'propietario', 100, tramite_id FROM tramites.tramite WHERE tramite_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e3e980b6cbf9f24f73c5377b0e33ecea83c8511d37fb4f1f841b8cffc9ffc1f6"
+}

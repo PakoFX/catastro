@@ -9,12 +9,12 @@ import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
 // Centro de Coatzacoalcos (datos sintéticos, ERS §9). Sin predios, el mapa abre aquí.
-const CENTRO: [number, number] = [-94.45, 18.14]
-const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${capa}/{z}/{x}/{y}`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
+export const CENTRO: [number, number] = [-94.45, 18.14]
+export const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${capa}/{z}/{x}/{y}`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 
 // Plano = cartografía propia (Martin) sobre un fondo liso: sin llaves de terceros y sin calles reales
 // que contradigan a las sintéticas. Satelital = Esri World Imagery (público, solo referencia visual).
-const ESTILO: StyleSpecification = {
+export const ESTILO: StyleSpecification = {
   version: 8,
   glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
   sources: {
@@ -107,7 +107,7 @@ export function MapaPredios({
   useEffect(() => {
     if (!mapa || !predios) return
     const features = predios.features.map((f) => ({ ...f, properties: { ...f.properties, uuid: f.id } }))
-    ;(mapa.getSource('predios') as GeoJSONSource).setData({ type: 'FeatureCollection', features } as GeoJSONSourceSpecification['data'])
+    ;(mapa.getSource('predios') as GeoJSONSource).setData({ type: 'FeatureCollection', features } as unknown as GeoJSONSourceSpecification['data'])
     if (predios.bbox) mapa.fitBounds(predios.bbox as LngLatBoundsLike, { padding: 60, maxZoom: 18, duration: 0 })
   }, [mapa, predios])
 

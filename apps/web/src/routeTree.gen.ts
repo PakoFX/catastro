@@ -38,6 +38,8 @@ import { Route as PublicoMisTramitesFolioRouteImport } from './routes/_publico/m
 import { Route as PublicoVUuidRouteImport } from './routes/_publico/v.$uuid'
 import { Route as PersonalBandejaIndexRouteImport } from './routes/personal/bandeja/index'
 import { Route as PersonalBandejaFolioRouteImport } from './routes/personal/bandeja/$folio'
+import { Route as PersonalOrdenesIndexRouteImport } from './routes/personal/ordenes/index'
+import { Route as PersonalOrdenesIdRouteImport } from './routes/personal/ordenes/$id'
 import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
 import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
 import { Route as PublicoMisTramitesFolioPagoRouteImport } from './routes/_publico/mis-tramites/$folio_.pago'
@@ -186,6 +188,16 @@ const PersonalBandejaFolioRoute = PersonalBandejaFolioRouteImport.update({
   path: '/bandeja/$folio',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalOrdenesIndexRoute = PersonalOrdenesIndexRouteImport.update({
+  id: '/ordenes/',
+  path: '/ordenes/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalOrdenesIdRoute = PersonalOrdenesIdRouteImport.update({
+  id: '/ordenes/$id',
+  path: '/ordenes/$id',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalUsuariosIndexRoute = PersonalUsuariosIndexRouteImport.update({
   id: '/usuarios/',
   path: '/usuarios/',
@@ -230,9 +242,11 @@ export interface FileRoutesByFullPath {
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
   '/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
+  '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/mis-tramites/': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja/': typeof PersonalBandejaIndexRoute
+  '/personal/ordenes/': typeof PersonalOrdenesIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
   '/mis-tramites/$folio/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
@@ -262,9 +276,11 @@ export interface FileRoutesByTo {
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
   '/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
+  '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/mis-tramites': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja': typeof PersonalBandejaIndexRoute
+  '/personal/ordenes': typeof PersonalOrdenesIndexRoute
   '/personal/usuarios': typeof PersonalUsuariosIndexRoute
   '/mis-tramites/$folio/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
@@ -297,9 +313,11 @@ export interface FileRoutesById {
   '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
   '/_publico/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
+  '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
   '/_publico/mis-tramites/': typeof PublicoMisTramitesIndexRoute
   '/personal/bandeja/': typeof PersonalBandejaIndexRoute
+  '/personal/ordenes/': typeof PersonalOrdenesIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
   '/_publico/mis-tramites/$folio_/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
@@ -332,9 +350,11 @@ export interface FileRouteTypes {
     | '/mis-tramites/$folio'
     | '/v/$uuid'
     | '/personal/bandeja/$folio'
+    | '/personal/ordenes/$id'
     | '/personal/usuarios/$id'
     | '/mis-tramites/'
     | '/personal/bandeja/'
+    | '/personal/ordenes/'
     | '/personal/usuarios/'
     | '/mis-tramites/$folio/pago'
   fileRoutesByTo: FileRoutesByTo
@@ -364,9 +384,11 @@ export interface FileRouteTypes {
     | '/mis-tramites/$folio'
     | '/v/$uuid'
     | '/personal/bandeja/$folio'
+    | '/personal/ordenes/$id'
     | '/personal/usuarios/$id'
     | '/mis-tramites'
     | '/personal/bandeja'
+    | '/personal/ordenes'
     | '/personal/usuarios'
     | '/mis-tramites/$folio/pago'
   id:
@@ -398,9 +420,11 @@ export interface FileRouteTypes {
     | '/_publico/mis-tramites/$folio'
     | '/_publico/v/$uuid'
     | '/personal/bandeja/$folio'
+    | '/personal/ordenes/$id'
     | '/personal/usuarios/$id'
     | '/_publico/mis-tramites/'
     | '/personal/bandeja/'
+    | '/personal/ordenes/'
     | '/personal/usuarios/'
     | '/_publico/mis-tramites/$folio_/pago'
   fileRoutesById: FileRoutesById
@@ -615,6 +639,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalBandejaFolioRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/ordenes/': {
+      id: '/personal/ordenes/'
+      path: '/ordenes'
+      fullPath: '/personal/ordenes/'
+      preLoaderRoute: typeof PersonalOrdenesIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/ordenes/$id': {
+      id: '/personal/ordenes/$id'
+      path: '/ordenes/$id'
+      fullPath: '/personal/ordenes/$id'
+      preLoaderRoute: typeof PersonalOrdenesIdRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/usuarios/': {
       id: '/personal/usuarios/'
       path: '/usuarios'
@@ -695,8 +733,10 @@ interface PersonalRouteRouteChildren {
   PersonalWebhooksRoute: typeof PersonalWebhooksRoute
   PersonalIndexRoute: typeof PersonalIndexRoute
   PersonalBandejaFolioRoute: typeof PersonalBandejaFolioRoute
+  PersonalOrdenesIdRoute: typeof PersonalOrdenesIdRoute
   PersonalUsuariosIdRoute: typeof PersonalUsuariosIdRoute
   PersonalBandejaIndexRoute: typeof PersonalBandejaIndexRoute
+  PersonalOrdenesIndexRoute: typeof PersonalOrdenesIndexRoute
   PersonalUsuariosIndexRoute: typeof PersonalUsuariosIndexRoute
 }
 
@@ -710,8 +750,10 @@ const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalWebhooksRoute: PersonalWebhooksRoute,
   PersonalIndexRoute: PersonalIndexRoute,
   PersonalBandejaFolioRoute: PersonalBandejaFolioRoute,
+  PersonalOrdenesIdRoute: PersonalOrdenesIdRoute,
   PersonalUsuariosIdRoute: PersonalUsuariosIdRoute,
   PersonalBandejaIndexRoute: PersonalBandejaIndexRoute,
+  PersonalOrdenesIndexRoute: PersonalOrdenesIndexRoute,
   PersonalUsuariosIndexRoute: PersonalUsuariosIndexRoute,
 }
 

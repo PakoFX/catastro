@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
+import { DialogoAlta } from '@/components/predios/DialogoAlta'
 import { DialogoVincular } from '@/components/predios/DialogoVincular'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
@@ -34,6 +35,7 @@ function MisPredios() {
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
   const seleccionar = (uuid: string) => navegar({ search: { predio: uuid }, replace: true })
   const puedeVincular = sesion.permisos.includes('predio:vincular:propios')
+  const puedeAlta = sesion.permisos.includes('tramite:solicitar:propios')
   const solicitar = useSolicitar()
 
   async function pedir(tipo: 'cedula' | 'no_adeudo') {
@@ -54,17 +56,27 @@ function MisPredios() {
           <h1 className="font-serif text-h1">Mis predios</h1>
           <p className="text-b1 text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
         </div>
-        {puedeVincular && (
-          <DialogoVincular
-            onVinculado={async (p) => {
-              await Promise.all(
-                [getMisPrediosQueryKey(), getMisGeometriasQueryKey()].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-              )
-              seleccionar(p.uuid)
-              toast.success('Predio vinculado')
-            }}
-          />
-        )}
+        <div className="flex flex-wrap gap-3">
+          {puedeAlta && (
+            <DialogoAlta
+              onSolicitado={(t) => {
+                toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
+                navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
+              }}
+            />
+          )}
+          {puedeVincular && (
+            <DialogoVincular
+              onVinculado={async (p) => {
+                await Promise.all(
+                  [getMisPrediosQueryKey(), getMisGeometriasQueryKey()].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+                )
+                seleccionar(p.uuid)
+                toast.success('Predio vinculado')
+              }}
+            />
+          )}
+        </div>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">

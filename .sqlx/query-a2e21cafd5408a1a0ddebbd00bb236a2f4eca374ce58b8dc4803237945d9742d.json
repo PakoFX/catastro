@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.ot_predio (ot_id, predio_id)\n             SELECT $1, predio_id FROM tramites.tramite_predio WHERE tramite_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2e21cafd5408a1a0ddebbd00bb236a2f4eca374ce58b8dc4803237945d9742d"
+}

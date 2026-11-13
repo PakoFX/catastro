@@ -1,0 +1,88 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
+
+import { Chip } from '@/components/datos/Chip'
+import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
+import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
+import { MarcoTabla } from '@/components/datos/MarcoTabla'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { interpretarError } from '@/lib/api/cliente'
+import { getListarOrdenesQueryOptions } from '@/lib/api/endpoints/ordenes/ordenes'
+import { formatoFecha } from '@/lib/formato'
+import { ESTADOS_OT, estadoOt, folioOt } from '@/lib/ordenes'
+import { TIPOS_TRAMITE } from '@/lib/tramites'
+
+export const Route = createFileRoute('/personal/ordenes/')({
+  validateSearch: z.object({ estado: z.string().optional().catch(undefined) }),
+  head: () => ({ meta: [{ title: 'Órdenes de trabajo · Backoffice Catastro' }] }),
+  component: Ordenes,
+})
+
+// ponytail: sin paginación; las OT abiertas son pocas. Paginar si el histórico (cerradas) crece.
+function Ordenes() {
+  const { estado } = Route.useSearch()
+  const navegar = Route.useNavigate()
+  const lista = useQuery(getListarOrdenesQueryOptions({ estado }, { query: { placeholderData: (p) => p } }))
+  const ordenes = lista.data?.data
+
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <EncabezadoPagina titulo="Órdenes de trabajo" descripcion="Altas por trazar y trazos por autorizar, de la más vieja a la más nueva." />
+      <BarraFiltros>
+        <FiltroOpciones
+          id="estado"
+          etiqueta="Estado"
+          valor={estado}
+          opciones={Object.entries(ESTADOS_OT).map(([valor, e]) => ({ valor, etiqueta: e.etiqueta }))}
+          onCambiar={(v) => navegar({ search: { estado: v } })}
+        />
+      </BarraFiltros>
+      <MarcoTabla>
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Orden</TableHead>
+              <TableHead>Trámite</TableHead>
+              <TableHead>Titular</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead>Abierta</TableHead>
+              <TableHead>Editor</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {lista.isPending ? (
+              <FilasCargando columnas={6} />
+            ) : lista.isError ? (
+              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+            ) : ordenes?.length === 0 ? (
+              <FilaMensaje columnas={6}>No hay órdenes con este filtro.</FilaMensaje>
+            ) : (
+              ordenes?.map((o) => {
+                const e = estadoOt(o.estado)
+                return (
+                  <TableRow key={o.id}>
+                    <TableCell>
+                      <Link to="/personal/ordenes/$id" params={{ id: o.id }} className="font-mono font-semibold text-primary underline">
+                        {folioOt(o.id, o.abierta_en)}
+                      </Link>
+                      <span className="block text-sd text-muted-foreground">{TIPOS_TRAMITE[o.tipo] ?? o.tipo}</span>
+                    </TableCell>
+                    <TableCell className="font-mono">{o.tramite_folio}</TableCell>
+                    <TableCell>{o.titular}</TableCell>
+                    <TableCell>
+                      <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
+                    </TableCell>
+                    <TableCell>{formatoFecha(o.abierta_en)}</TableCell>
+                    <TableCell>{o.editor ?? '—'}</TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </MarcoTabla>
+    </div>
+  )
+}

@@ -6,6 +6,7 @@ use catastro_core::documentos::{
     self as docs, EstadoDocumento, EventoDocumento, NuevoDocumento, RepoDocumentos, extension, puede_subir, situacion,
     tipo_archivo,
 };
+use catastro_core::ordenes::RepoOrdenes;
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
 use catastro_core::tramites::{
     DetalleTramite, EstadoTramite, EventoTramite, FiltroTramites, NuevoTramite, PLAZO_DIAS_HABILES, RepoTramites,
@@ -214,7 +215,7 @@ pub async fn revisar_documento<A>(
 ) -> Resultado<DetalleTramite>
 where
     A: Almacen,
-    A::Tx: RepoTramites + RepoDocumentos,
+    A::Tx: RepoTramites + RepoDocumentos + RepoOrdenes,
 {
     let actor = ctx.actor()?.clone();
     let mut tx = almacen.iniciar(ctx).await?;
@@ -242,6 +243,11 @@ where
     let s = situacion(&requisitos, &vigentes);
     let cambio = match s.dictamen() {
         // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
+        // RF-MOV-01: el alta no lleva orden de pago aquí; pasa a la orden de trabajo del editor.
+        Some(true) if t.tipo == TipoTramite::Alta => {
+            tx.abrir_ot(t.id, t.tipo, actor.usuario_id).await?;
+            Some(t.transicionar(EventoTramite::AprobarExento, Some(&actor), None)?)
+        }
         Some(true) => {
             let evento = if tx.exento(t.id).await? {
                 EventoTramite::AprobarExento

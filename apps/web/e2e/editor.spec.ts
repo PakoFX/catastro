@@ -1,0 +1,89 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { sinBrincos } from './sinBrincos'
+
+const anillo = [
+  [-94.4587, 18.1451],
+  [-94.4586, 18.1451],
+  [-94.4586, 18.145],
+  [-94.4587, 18.145],
+]
+const orden = (estado: string, extra: object = {}) => ({
+  id: 42,
+  estado,
+  tipo: 'alta',
+  tramite_folio: 'CAT-2026-000119',
+  titular: 'DEMO CIU',
+  colonia: null,
+  abierta_en: '2026-11-13T09:00:00Z',
+  editor: 'Demo Editor',
+  abierta_por: 3,
+  editor_id: 5,
+  observaciones: null,
+  predio_uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d',
+  superficie_escritura: '200.00',
+  domicilio: 'Calle Prueba 12',
+  caja_colonia: null,
+  borrador: { type: 'MultiPolygon', coordinates: [[[...anillo, anillo[0]]]] },
+  validacion: null,
+  clave: null,
+  ...extra,
+})
+const valida = { valida: true, area_m2: '198.40', dentro_municipio: true, manzana: '001', traslape: null, problema: null }
+
+const editor = { rol: 'EDI', elevada: true, segundo_factor: true, permisos: ['predio:trazar:ot'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:todos'] }
+
+async function simularApi(page: Page, sesion: object, detalle: object, validacion: Promise<void> = Promise.resolve()) {
+  let actual = detalle
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', async (r) => {
+    await validacion
+    await r.fulfill({ json: valida })
+  })
+  await page.route('**/api/v1/ordenes-trabajo/42/autorizar', (r) => {
+    actual = orden('cerrada', { validacion: valida, clave: '0104000010100100700001' })
+    return r.fulfill({ json: actual })
+  })
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+}
+
+test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ page }) => {
+  let soltar = () => {}
+  await simularApi(page, editor, orden('en_trazo'), new Promise<void>((r) => (soltar = r)))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('heading', { name: 'OT-2026-0042' })).toBeVisible()
+  await expect(page.getByLabel('Latitud del vértice 4')).toHaveValue('18.145000')
+  await expect(page.getByText('Sin manzana todavía')).toBeVisible()
+  const enviar = page.getByRole('button', { name: 'Enviar a autorización' })
+  await expect(enviar).toBeDisabled()
+  await sinBrincos(
+    page,
+    {
+      vertices: page.getByRole('heading', { name: 'Vértices (WGS84)' }),
+      area: page.getByText('Área calculada (UTM 15N)'),
+      municipio: page.getByText('Dentro del límite municipal'),
+      aviso: page.getByRole('status').filter({ hasText: 'Director' }),
+      enviar,
+    },
+    async () => {
+      soltar()
+      await expect(page.getByText('Dentro de la manzana 001')).toBeVisible()
+      await expect(page.getByText('198.40 m²')).toBeVisible()
+    },
+  )
+  await expect(enviar).toBeEnabled()
+  await expect(page.getByText('0.8 %')).toBeVisible()
+})
+
+test('RF-EDI-04 · el Director autoriza y aparece la clave', async ({ page }) => {
+  await simularApi(page, director, orden('por_autorizar', { validacion: valida }))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toHaveCount(0)
+  await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Autorizar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Autorizar' }).click()
+  await expect(page.getByText('Clave 0104000010100100700001', { exact: true })).toBeVisible()
+  await expect(page.getByText('Autorizada').first()).toBeVisible()
+})
