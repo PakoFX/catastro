@@ -110,6 +110,20 @@ impl Rol {
     pub fn es_personal(self) -> bool {
         !matches!(self, Rol::Ciudadano | Rol::Notaria)
     }
+
+    /// Nombre para personas (correos, pantallas).
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Rol::Ciudadano => "Ciudadano",
+            Rol::Notaria => "Notaría",
+            Rol::Ventanilla => "Ventanilla",
+            Rol::Editor => "Editor cartográfico",
+            Rol::Director => "Director",
+            Rol::Cajero => "Caja",
+            Rol::Analista => "Analista",
+            Rol::Administrador => "Administrador",
+        }
+    }
 }
 
 /// Permiso `recurso:accion:alcance` (ERS §4.3), p. ej. `predio:leer:propios`.

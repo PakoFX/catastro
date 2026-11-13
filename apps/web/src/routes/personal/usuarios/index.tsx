@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
+import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
@@ -11,8 +12,9 @@ import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DialogoAltaPersonal } from '@/components/usuarios/DialogoAltaPersonal'
 import { interpretarError } from '@/lib/api/cliente'
-import { getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
+import { getListarUsuariosQueryKey, getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
 import { OPCIONES_ESTADO, OPCIONES_ROL, estadoUsuario } from '@/lib/usuarios'
 
@@ -32,6 +34,7 @@ export const Route = createFileRoute('/personal/usuarios/')({
 function Usuarios() {
   const busqueda = Route.useSearch()
   const navegar = useNavigate({ from: Route.fullPath })
+  const queryClient = useQueryClient()
   const filtrar = (cambio: Partial<typeof busqueda>) => navegar({ search: (s) => ({ ...s, ...cambio, pagina: 1 }) })
   const lista = useQuery(
     getListarUsuariosQueryOptions({ ...busqueda, por_pagina: POR_PAGINA }, { query: { placeholderData: (p) => p } }),
@@ -44,6 +47,13 @@ function Usuarios() {
         <Button asChild variant="outline">
           <Link to="/personal/roles">Roles y permisos</Link>
         </Button>
+        <DialogoAltaPersonal
+          onCreada={async (id, correo) => {
+            await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarUsuariosQueryKey()[0]) })
+            toast.success(`Cuenta creada; enviamos la invitación a ${correo}`)
+            navegar({ to: '/personal/usuarios/$id', params: { id } })
+          }}
+        />
       </EncabezadoPagina>
 
       <BarraFiltros>

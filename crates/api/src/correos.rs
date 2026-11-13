@@ -137,6 +137,19 @@ pub fn recuperacion(para: Correo, enlace: &str) -> MensajeCorreo {
     .mensaje(para)
 }
 
+/// Invitación a una cuenta del personal: elige su contraseña con el mismo flujo de restablecer.
+pub fn invitacion(para: Correo, rol: &str, enlace: &str) -> MensajeCorreo {
+    let parrafo = format!("La Dirección de Catastro te dio de alta en el sistema con el rol de {rol}.");
+    Plantilla {
+        asunto: "Tu cuenta del Catastro de Coatzacoalcos",
+        titulo: "Activa tu cuenta",
+        parrafos: &[&parrafo, "Elige tu contraseña para entrar. Después activarás el segundo factor (TOTP)."],
+        boton: Some(("Elegir contraseña", enlace)),
+        nota: "El enlace vence en 72 horas y sirve una sola vez. Si vence, usa «¿Olvidaste tu contraseña?» en la página de ingreso.",
+    }
+    .mensaje(para)
+}
+
 #[cfg(test)]
 mod pruebas {
     #![allow(clippy::unwrap_used)]

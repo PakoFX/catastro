@@ -33,12 +33,14 @@ import {
   ListaTarifas,
   ListaTarifasVigentes,
   ListaUsuarios,
+  PersonalCreado,
   ResumenPanel,
   TablaCatalogo,
   TarifaFila,
   UsuarioDetalle
 } from '../../modelos';
 import type {
+  AltaPersonal,
   CambioRol,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
@@ -52,6 +54,7 @@ import type {
   ListarSolicitudesParams,
   ListarTarifasParams,
   ListarUsuariosParams,
+  PersonalCreadoOutput,
   Problema,
   ResumenPanelOutput,
   SolicitudBloqueo,
@@ -1711,7 +1714,143 @@ export function useListarUsuarios<TData = Awaited<ReturnType<typeof listarUsuari
 
 
 
-export type detalleUsuarioResponse200 = {
+export type altaPersonalResponse201 = {
+  data: PersonalCreadoOutput
+  status: 201
+}
+
+export type altaPersonalResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type altaPersonalResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type altaPersonalResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type altaPersonalResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type altaPersonalResponseSuccess = (altaPersonalResponse201) & {
+  headers: Headers;
+};
+export type altaPersonalResponseError = (altaPersonalResponse401 | altaPersonalResponse403 | altaPersonalResponse409 | altaPersonalResponse422) & {
+  headers: Headers;
+};
+
+export const getAltaPersonalUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios`
+}
+
+/**
+ * @summary Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h
+para elegir su contraseña. Permiso `usuario:administrar:todos`.
+ */
+export const altaPersonal = async (altaPersonalBody: AltaPersonal, options?: RequestInit): Promise<altaPersonalResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAltaPersonalUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(altaPersonalBody)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: altaPersonalResponseError['data'], status?: number} = new globalThis.Error();
+    const data : altaPersonalResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PersonalCreado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as altaPersonalResponseSuccess
+}
+
+
+
+
+
+export const getAltaPersonalMutationKey = () => ['altaPersonal'] as const;
+
+export const getAltaPersonalMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof altaPersonal>>, TError,AltaPersonalMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof altaPersonal>>, TError,AltaPersonalMutationVariables, TContext> => {
+
+const mutationKey = getAltaPersonalMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof altaPersonal>>, AltaPersonalMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  altaPersonal(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AltaPersonalMutationResult = NonNullable<Awaited<ReturnType<typeof altaPersonal>>>
+    export type AltaPersonalMutationBody = AltaPersonal
+    export type AltaPersonalMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AltaPersonalMutationVariables = {data: AltaPersonal}
+
+    /**
+ * @summary Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h
+para elegir su contraseña. Permiso `usuario:administrar:todos`.
+ */
+export const useAltaPersonal = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof altaPersonal>>, TError,AltaPersonalMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof altaPersonal>>,
+        TError,
+        AltaPersonalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAltaPersonalMutationOptions(options), queryClient);
+    }
+    export type detalleUsuarioResponse200 = {
   data: UsuarioDetalleOutput
   status: 200
 }

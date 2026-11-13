@@ -323,6 +323,31 @@ impl From<adm::UsuarioDetalle> for UsuarioDetalle {
     }
 }
 
+/// Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.
+#[derive(Deserialize, ToSchema)]
+pub struct AltaPersonal {
+    #[schema(example = "Luis")]
+    pub nombre: String,
+    #[schema(example = "Ramírez")]
+    pub primer_apellido: String,
+    pub segundo_apellido: Option<String>,
+    #[schema(example = "RALL850315HVZMSS09")]
+    pub curp: String,
+    pub rfc: Option<String>,
+    #[schema(example = "luis.ramirez@coatzacoalcos.gob.mx")]
+    pub correo: String,
+    #[schema(example = "921 123 4567")]
+    pub celular: String,
+    /// Clave del rol: VEN, EDI, DIR, CAJ, ANA o ADM.
+    #[schema(example = "VEN")]
+    pub rol: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PersonalCreado {
+    pub id: i64,
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct CambioRol {
     /// Clave del rol nuevo.

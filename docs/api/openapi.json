@@ -2460,6 +2460,75 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h\npara elegir su contraseña. Permiso `usuario:administrar:todos`.",
+        "operationId": "alta_personal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AltaPersonal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CURP o correo ya registrados",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos o rol que no es del personal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/usuarios/{id}": {
@@ -2900,6 +2969,57 @@
   },
   "components": {
     "schemas": {
+      "AltaPersonal": {
+        "type": "object",
+        "description": "Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.",
+        "required": [
+          "nombre",
+          "primer_apellido",
+          "curp",
+          "correo",
+          "celular",
+          "rol"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "921 123 4567"
+          },
+          "correo": {
+            "type": "string",
+            "example": "luis.ramirez@coatzacoalcos.gob.mx"
+          },
+          "curp": {
+            "type": "string",
+            "example": "RALL850315HVZMSS09"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Luis"
+          },
+          "primer_apellido": {
+            "type": "string",
+            "example": "Ramírez"
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rol": {
+            "type": "string",
+            "description": "Clave del rol: VEN, EDI, DIR, CAJ, ANA o ADM.",
+            "example": "VEN"
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CambioCampo": {
         "type": "object",
         "description": "Un campo cambiado. Hashes, secretos y tokens salen como `[protegido]`.",
@@ -3919,6 +4039,18 @@
           "permiso": {
             "type": "string",
             "example": "predio:ver:todos"
+          }
+        }
+      },
+      "PersonalCreado": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

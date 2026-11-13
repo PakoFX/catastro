@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './altaPersonal.zod';
+export * from './altaPersonalBody.zod';
 export * from './bandejaParams.zod';
 export * from './bloquearBody.zod';
 export * from './buscarParams.zod';
@@ -57,6 +59,7 @@ export * from './paginaWebhooks.zod';
 export * from './panelSolicitudes.zod';
 export * from './panelUsuarios.zod';
 export * from './permisoDescrito.zod';
+export * from './personalCreado.zod';
 export * from './predioBuscado.zod';
 export * from './problema.zod';
 export * from './propiedadesPredio.zod';

@@ -580,3 +580,64 @@ async fn rf_adm_01_tarifa_nueva_conserva_historial() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// RF-ADM-01: alta de personal sin contraseña utilizable; el enlace del correo la fija.
+#[tokio::test]
+async fn rf_adm_01_alta_de_personal_con_invitacion() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let correo = format!("{}@coatzacoalcos.gob.mx", Uuid::now_v7().simple());
+    let cuerpo = |rol: &str, curp: &str| {
+        json!({"nombre": "Luis", "primer_apellido": "Ramírez", "curp": curp, "correo": correo,
+               "celular": "921 123 4567", "rol": rol})
+    };
+    let curp = comun::curp_unica();
+
+    let (e, _) = pedir(&app, "POST", "/api/v1/usuarios", Some(&ven), Some(cuerpo("CAJ", &curp))).await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let (e, j) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CIU", &curp))).await;
+    assert_eq!(
+        (e, j["campos"]["rol"].is_string()),
+        (StatusCode::UNPROCESSABLE_ENTITY, true)
+    );
+    let (e, j) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CAJ", "MAL"))).await;
+    assert_eq!(
+        (e, j["campos"]["curp"].is_string()),
+        (StatusCode::UNPROCESSABLE_ENTITY, true)
+    );
+
+    let (e, j) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CAJ", &curp))).await;
+    assert_eq!(e, StatusCode::CREATED, "{j}");
+    let id = j["id"].as_i64().unwrap();
+    let (e, _) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CAJ", &curp))).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+
+    let (rol, estado, verificado): (String, String, bool) = sqlx::query_as(
+        "SELECT r.clave, u.estado::text, u.correo_verificado_en IS NOT NULL
+           FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!((rol.as_str(), estado.as_str(), verificado), ("CAJ", "verificada", true));
+    // Invitación: token de 72 h y correo en la cola.
+    let horas: f64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM expira - now()) / 3600)::float8 FROM seguridad.token_un_uso WHERE usuario_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert!(horas > 71.0, "{horas}");
+    let correos: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = $1",
+    )
+    .bind(&correo)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!(correos, 1);
+}

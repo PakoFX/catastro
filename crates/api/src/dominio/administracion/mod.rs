@@ -11,15 +11,17 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use catastro_core::administracion::{Catalogo, Motivo};
 use catastro_core::compartido::UsuarioId;
-use catastro_core::puertos::Reloj;
+use catastro_core::puertos::{Aleatorio, Reloj};
 use catastro_core::{ErrorDominio, Rol};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::app::AppState;
 use crate::consulta::Consulta;
+use crate::dominio::cuentas::{modelo::SolicitudRegistro, servicio as cuentas};
 use crate::error::{AppError, Problema, Resultado};
-use crate::infra::RelojSistema;
+use crate::infra::argon::Argon;
 use crate::infra::postgres::Pg;
+use crate::infra::{AleatorioSo, RelojSistema};
 use crate::sesion::{RequestId, Sesion};
 use modelo::*;
 
@@ -29,7 +31,7 @@ const CATALOGOS: &str = "catalogo:administrar:todos";
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(listar_usuarios))
+        .routes(routes!(listar_usuarios, alta_personal))
         .routes(routes!(detalle_usuario))
         .routes(routes!(cambiar_rol))
         .routes(routes!(bloquear))
@@ -94,6 +96,49 @@ async fn detalle_usuario(
     s.exigir(USUARIOS)?;
     let d = servicio::detalle_usuario(&pg(&estado), &s.ctx, UsuarioId(id)).await?;
     Ok(Json(d.into()))
+}
+
+/// Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h
+/// para elegir su contraseña. Permiso `usuario:administrar:todos`.
+#[utoipa::path(
+    post, path = "/usuarios", tag = "administracion", request_body = AltaPersonal,
+    responses(
+        (status = 201, body = PersonalCreado),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "CURP o correo ya registrados"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Datos inválidos o rol que no es del personal"),
+    )
+)]
+async fn alta_personal(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Json(a): Json<AltaPersonal>,
+) -> Resultado<(StatusCode, Json<PersonalCreado>)> {
+    s.exigir(USUARIOS)?;
+    let rol: Rol = a.rol.parse().map_err(|_| ErrorDominio::en("rol", "Rol desconocido"))?;
+    // Misma validación que el registro; la contraseña es aleatoria y nadie la conoce.
+    let registro = SolicitudRegistro {
+        nombre: a.nombre,
+        primer_apellido: a.primer_apellido,
+        segundo_apellido: a.segundo_apellido,
+        curp: a.curp,
+        rfc: a.rfc,
+        correo: a.correo,
+        celular: a.celular,
+        contrasena: AleatorioSo.token(),
+    }
+    .validar()
+    .map_err(AppError::Validacion)?;
+    let puertos = cuentas::Puertos {
+        almacen: &pg(&estado),
+        hash: &Argon,
+        azar: &AleatorioSo,
+        reloj: &RelojSistema,
+        url_publica: &estado.url_publica,
+    };
+    let id = cuentas::alta_personal(&puertos, &s.ctx, registro, rol).await?;
+    Ok((StatusCode::CREATED, Json(PersonalCreado { id: id.0 })))
 }
 
 /// Cambia el rol de una cuenta y cierra sus sesiones. Nadie cambia su propio rol.
