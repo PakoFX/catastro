@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tramite_id, folio, tipo::text AS \"tipo!\", estado::text AS \"estado!\", solicitante_id, titular_id,\n                      atendido_por, autorizado_por, fecha_limite, version\n                 FROM tramites.tramite WHERE folio = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "tipo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "solicitante_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "titular_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "atendido_por",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "autorizado_por",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "fecha_limite",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 9,
+        "name": "version",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "bd028d633e828ca936c6351983a414a1fd2bd5d41bdccfa5d5c1850e8525f80c"
+}

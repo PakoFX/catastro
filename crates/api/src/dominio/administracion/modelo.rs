@@ -323,6 +323,31 @@ impl From<adm::UsuarioDetalle> for UsuarioDetalle {
     }
 }
 
+/// Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.
+#[derive(Deserialize, ToSchema)]
+pub struct AltaPersonal {
+    #[schema(example = "Luis")]
+    pub nombre: String,
+    #[schema(example = "Ramírez")]
+    pub primer_apellido: String,
+    pub segundo_apellido: Option<String>,
+    #[schema(example = "RALL850315HVZMSS09")]
+    pub curp: String,
+    pub rfc: Option<String>,
+    #[schema(example = "luis.ramirez@coatzacoalcos.gob.mx")]
+    pub correo: String,
+    #[schema(example = "921 123 4567")]
+    pub celular: String,
+    /// Clave del rol: VEN, EDI, DIR, CAJ, ANA o ADM.
+    #[schema(example = "VEN")]
+    pub rol: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PersonalCreado {
+    pub id: i64,
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct CambioRol {
     /// Clave del rol nuevo.
@@ -345,6 +370,15 @@ pub struct PermisoDescrito {
     pub descripcion: String,
 }
 
+impl From<adm::PermisoDescrito> for PermisoDescrito {
+    fn from(p: adm::PermisoDescrito) -> Self {
+        PermisoDescrito {
+            permiso: p.permiso,
+            descripcion: p.descripcion,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct RolDetalle {
     #[schema(example = "VEN")]
@@ -364,14 +398,7 @@ impl From<adm::RolConPermisos> for RolDetalle {
             nombre: r.nombre,
             descripcion: r.descripcion,
             usuarios: r.usuarios,
-            permisos: r
-                .permisos
-                .into_iter()
-                .map(|p| PermisoDescrito {
-                    permiso: p.permiso,
-                    descripcion: p.descripcion,
-                })
-                .collect(),
+            permisos: r.permisos.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -752,10 +779,70 @@ macro_rules! lista {
 lista! {
     ListaUsuarios => UsuarioFila,
     ListaRoles => RolDetalle,
+    ListaPermisos => PermisoDescrito,
     ListaBitacora => EventoBitacora,
     ListaEntidades => String,
     ListaSolicitudes => SolicitudHttp,
     ListaTarifas => TarifaFila,
     ListaTarifasVigentes => TarifaVigente,
     ListaCatalogos => CatalogoResumen,
+}
+
+/// Resultado de verificar la cadena de hashes de la bitácora.
+#[derive(Serialize, ToSchema)]
+pub struct Verificacion {
+    /// `true` si todas las filas cuadran.
+    pub integra: bool,
+    #[schema(example = 5117)]
+    pub total: i64,
+    pub rotos: i64,
+    /// Id de la primera fila alterada.
+    pub primer_roto: Option<i64>,
+}
+
+/// Permisos completos del rol: lo que no venga se quita.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoPermisosRol {
+    #[schema(example = json!(["tramite:ver:todos", "predio:ver:todos"]))]
+    pub permisos: Vec<String>,
+}
+
+/// Día inhábil nuevo (solo a partir de mañana).
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoDiaInhabil {
+    pub fecha: chrono::NaiveDate,
+    #[schema(example = "Fiesta de la Virgen de Guadalupe")]
+    pub motivo: String,
+}
+
+/// Tipo de documento. La clave (`INE`, `ESCRITURA`…) va en la ruta al editar y no cambia.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoTipoDocumento {
+    /// Solo al crear.
+    #[schema(example = "COMPROBANTE_DOMICILIO")]
+    pub clave: Option<String>,
+    #[schema(example = "Comprobante de domicilio")]
+    pub nombre: String,
+    /// `ambas`, `fisica` o `moral`.
+    #[schema(example = "ambas")]
+    pub aplica_a: String,
+    pub requiere_ambos_lados: bool,
+    /// `ine`, `predial` o nada (revisión manual).
+    pub validador: Option<String>,
+    /// Antigüedad máxima aceptada, en días.
+    pub vigencia_dias: Option<i32>,
+}
+
+/// Requisito de un trámite: alta o cambio.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoRequisito {
+    #[schema(example = "cedula")]
+    pub tipo_tramite: String,
+    /// Clave del tipo de documento.
+    #[schema(example = "INE")]
+    pub documento: String,
+    /// `fisica`, `moral` o nada (ambas).
+    pub tipo_persona: Option<String>,
+    pub obligatorio: bool,
+    pub condicion: Option<String>,
 }

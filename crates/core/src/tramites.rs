@@ -4,8 +4,10 @@
 use std::collections::HashSet;
 use std::future::Future;
 
-use chrono::{Datelike, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, NaiveDate, Utc, Weekday};
+use uuid::Uuid;
 
+use crate::administracion::{Pagina, Paginacion};
 use crate::compartido::{Actor, ErrorDominio, PersonaId, PredioId, Resultado, Rol, TramiteId, UsuarioId};
 use crate::puertos::ResultadoInfra;
 
@@ -248,16 +250,77 @@ pub struct NuevoTramite {
     pub fecha_limite: NaiveDate,
 }
 
+impl TipoTramite {
+    /// RF-TRA-01/02: lo que el ciudadano o la notaría piden en línea; lo demás es de ventanilla.
+    pub fn se_solicita_en_linea(self) -> bool {
+        matches!(self, Self::Cedula | Self::NoAdeudo)
+    }
+}
+
+/// Predio visible para el actor (RLS) y la persona a cuyo nombre sale el trámite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PredioParaTramite {
+    pub predio_id: PredioId,
+    pub titular_id: PersonaId,
+}
+
+/// Documento que pide un trámite (RF-DOC-01), ya filtrado por tipo de persona del titular.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Requisito {
+    pub clave: String,
+    pub nombre: String,
+    pub obligatorio: bool,
+    pub condicion: Option<String>,
+}
+
+/// Renglón de «mis trámites» y de la bandeja.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumenTramite {
+    pub folio: String,
+    pub tipo: TipoTramite,
+    pub estado: EstadoTramite,
+    pub fecha_solicitud: DateTime<Utc>,
+    pub fecha_limite: NaiveDate,
+    pub titular: String,
+    pub predio_uuid: Option<Uuid>,
+    pub clave: Option<String>,
+    pub direccion: Option<String>,
+}
+
+/// Un cambio de estado tal como lo ve el historial.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventoHistorial {
+    pub de: Option<EstadoTramite>,
+    pub a: EstadoTramite,
+    pub motivo: Option<String>,
+    pub creado_en: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetalleTramite {
+    pub resumen: ResumenTramite,
+    pub observaciones: Option<String>,
+    pub eventos: Vec<EventoHistorial>,
+    pub requisitos: Vec<Requisito>,
+    /// Documento vigente de cada tipo (RF-DOC-01).
+    pub documentos: Vec<crate::documentos::DocumentoExpediente>,
+}
+
+/// Filtro de listados. Quién ve qué lo decide RLS; `abiertos` deja fuera los finales.
+#[derive(Debug, Clone, Default)]
+pub struct FiltroTramites {
+    pub estado: Option<EstadoTramite>,
+    pub tipo: Option<TipoTramite>,
+    pub abiertos: bool,
+    pub paginacion: Paginacion,
+}
+
 /// Persistencia de trámites. La implementa la transacción (`Almacen::Tx`).
 pub trait RepoTramites {
     /// Inserta trámite + `tramite_predio` + primer `tramite_evento`. Devuelve id y folio.
     fn crear(&mut self, nuevo: &NuevoTramite) -> impl Future<Output = ResultadoInfra<(TramiteId, String)>> + Send;
-    /// `SELECT … FOR UPDATE`: nadie más lo cambia hasta el commit.
-    fn obtener_para_actualizar(
-        &mut self,
-        id: TramiteId,
-    ) -> impl Future<Output = ResultadoInfra<Option<Tramite>>> + Send;
-    fn por_folio(&mut self, folio: &str) -> impl Future<Output = ResultadoInfra<Option<Tramite>>> + Send;
+    /// `SELECT … FOR UPDATE` por folio: nadie más lo cambia hasta el commit.
+    fn para_actualizar(&mut self, folio: &str) -> impl Future<Output = ResultadoInfra<Option<Tramite>>> + Send;
     /// UPDATE con `version` + INSERT en `tramite_evento`. `false` si otro lo cambió antes.
     fn guardar_estado(
         &mut self,
@@ -269,6 +332,23 @@ pub trait RepoTramites {
         desde: NaiveDate,
         hasta: NaiveDate,
     ) -> impl Future<Output = ResultadoInfra<HashSet<NaiveDate>>> + Send;
+    /// `None` si el predio no existe o el actor no lo ve (RLS).
+    fn predio_para_tramite(
+        &mut self,
+        uuid: Uuid,
+    ) -> impl Future<Output = ResultadoInfra<Option<PredioParaTramite>>> + Send;
+    /// Folio de un trámite abierto del mismo tipo sobre el predio.
+    fn abierto(
+        &mut self,
+        predio: PredioId,
+        tipo: TipoTramite,
+    ) -> impl Future<Output = ResultadoInfra<Option<String>>> + Send;
+    fn listar(
+        &mut self,
+        filtro: &FiltroTramites,
+    ) -> impl Future<Output = ResultadoInfra<Pagina<ResumenTramite>>> + Send;
+    /// `None` si no existe o el actor no lo ve.
+    fn detalle(&mut self, folio: &str) -> impl Future<Output = ResultadoInfra<Option<DetalleTramite>>> + Send;
 }
 
 #[cfg(test)]

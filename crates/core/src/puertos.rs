@@ -86,6 +86,8 @@ pub enum Trabajo {
     },
     /// Vencimientos diarios: órdenes, documentos, plazos de observaciones.
     Vencimientos,
+    /// Conciliación diaria contra Openpay (RF-PAG-07); se agenda sola cada día.
+    Conciliar,
 }
 
 // ---------------------------------------------------------------------

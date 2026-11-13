@@ -1,0 +1,79 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+
+import { Campo } from '@/components/acceso/Campo'
+import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Form } from '@/components/ui/form'
+import { useVincular } from '@/lib/api/endpoints/predios/predios'
+import type { MiPredioOutput } from '@/lib/api/modelos'
+import { curp, rfc } from '@/lib/esquemas/comunes'
+import { aplicarErrorApi } from '@/lib/formulario'
+
+const esquema = z.object({
+  identificador: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((v) => curp.safeParse(v).success || rfc.safeParse(v).success, 'Escribe la CURP (18 caracteres) o el RFC (12 o 13) del propietario'),
+  folio_recibo: z.string().trim().toUpperCase().min(5, 'Escribe el folio tal como aparece en el recibo'),
+})
+
+/** RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. */
+export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredioOutput) => void }) {
+  const [abierto, setAbierto] = useState(false)
+  const vincular = useVincular()
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: '', folio_recibo: '' } })
+
+  async function enviar({ identificador, folio_recibo }: z.output<typeof esquema>) {
+    const persona = identificador.length === 18 ? { curp: identificador } : { rfc: identificador }
+    try {
+      const { data } = await vincular.mutateAsync({ data: { ...persona, folio_recibo } })
+      setAbierto(false)
+      form.reset()
+      onVinculado(data)
+    } catch (e) {
+      const error = aplicarErrorApi(form, e)
+      if (error.status === 429) form.setError('root', { message: 'Demasiados intentos. Espera una hora antes de volver a intentar.' })
+    }
+  }
+
+  return (
+    <Dialog open={abierto} onOpenChange={setAbierto}>
+      <DialogTrigger asChild>
+        <Button>Vincular predio</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Vincular un predio</DialogTitle>
+          <DialogDescription>Usa los datos del propietario como aparecen en el padrón y el folio de su último recibo predial.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+            <Campo control={form.control} name="identificador" etiqueta="CURP o RFC del propietario" autoComplete="off" className="uppercase" />
+            <Campo
+              control={form.control}
+              name="folio_recibo"
+              etiqueta="Folio del último recibo predial"
+              ayuda="Viene en la esquina superior del recibo, por ejemplo TES-2026-0001234."
+              autoComplete="off"
+              className="font-mono uppercase"
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                Vincular
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}

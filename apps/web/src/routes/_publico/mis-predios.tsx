@@ -1,0 +1,96 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute } from '@tanstack/react-router'
+import { toast } from 'sonner'
+import { z } from 'zod'
+
+import { MapaPredios } from '@/components/mapa/MapaPredios'
+import { DialogoVincular } from '@/components/predios/DialogoVincular'
+import { FichaPredio } from '@/components/predios/FichaPredio'
+import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
+import { Button } from '@/components/ui/button'
+import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
+import { interpretarError } from '@/lib/api/cliente'
+import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
+import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import { exigirSesion } from '@/lib/sesion-guardia'
+
+export const Route = createFileRoute('/_publico/mis-predios')({
+  validateSearch: z.object({ predio: z.uuid().optional().catch(undefined) }),
+  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
+  head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
+  component: MisPredios,
+})
+
+function MisPredios() {
+  const { predio } = Route.useSearch()
+  const navegar = Route.useNavigate()
+  const queryClient = useQueryClient()
+  const { sesion } = Route.useRouteContext()
+  const lista = useQuery(getMisPrediosQueryOptions())
+  const geometrias = useQuery(getMisGeometriasQueryOptions())
+  const predios = lista.data?.data
+  // Sin selección en la URL, se muestra el primero.
+  const seleccionado = predio ?? predios?.[0]?.uuid
+  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
+  const seleccionar = (uuid: string) => navegar({ search: { predio: uuid }, replace: true })
+  const puedeVincular = sesion.permisos.includes('predio:vincular:propios')
+  const solicitar = useSolicitar()
+
+  async function pedir(tipo: 'cedula' | 'no_adeudo') {
+    if (!seleccionado) return
+    try {
+      const { data } = await solicitar.mutateAsync({ data: { tipo, predio: seleccionado } })
+      toast.success(`Trámite ${data.folio} recibido`)
+      navegar({ to: '/mis-tramites/$folio', params: { folio: data.folio } })
+    } catch (e) {
+      toast.error(interpretarError(e).detalle ?? 'No se pudo iniciar el trámite')
+    }
+  }
+
+  return (
+    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-h1">Mis predios</h1>
+          <p className="text-b1 text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
+        </div>
+        {puedeVincular && (
+          <DialogoVincular
+            onVinculado={async (p) => {
+              await Promise.all(
+                [getMisPrediosQueryKey(), getMisGeometriasQueryKey()].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+              )
+              seleccionar(p.uuid)
+              toast.success('Predio vinculado')
+            }}
+          />
+        )}
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">
+        <div className="flex flex-col gap-4 lg:order-none">
+          <h2 className="text-sh1 font-semibold">
+            Predios {predios && <span className="text-muted-foreground">({predios.length})</span>}
+          </h2>
+          <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
+          {seleccionado && (
+            <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)}>
+              <Button onClick={() => pedir('cedula')} disabled={solicitar.isPending}>
+                Solicitar cédula catastral
+              </Button>
+              <Button variant="outline" onClick={() => pedir('no_adeudo')} disabled={solicitar.isPending}>
+                Constancia de no adeudo
+              </Button>
+            </FichaPredio>
+          )}
+        </div>
+        <MapaPredios
+          predios={geometrias.data?.data}
+          seleccionado={seleccionado}
+          onSeleccionar={seleccionar}
+          className="h-[60vh] min-h-96 lg:sticky lg:top-4 lg:h-[calc(100dvh-8rem)]"
+        />
+      </div>
+    </div>
+  )
+}

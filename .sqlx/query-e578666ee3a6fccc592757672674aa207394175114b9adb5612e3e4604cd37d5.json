@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.folio FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE o.orden_pago_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folio",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e578666ee3a6fccc592757672674aa207394175114b9adb5612e3e4604cd37d5"
+}

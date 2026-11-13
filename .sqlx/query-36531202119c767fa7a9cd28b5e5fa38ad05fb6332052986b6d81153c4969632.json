@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM pagos.pago WHERE estado IN ('in_progress', 'charge_pending')) AS \"abiertos!\",\n                      (SELECT min(ejecutar_en) FROM auditoria.cola_trabajo\n                        WHERE tipo = 'conciliar' AND terminado_en IS NULL) AS siguiente",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "abiertos!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "siguiente",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "36531202119c767fa7a9cd28b5e5fa38ad05fb6332052986b6d81153c4969632"
+}

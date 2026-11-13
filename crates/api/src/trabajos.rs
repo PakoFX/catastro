@@ -10,11 +10,19 @@ use catastro_core::puertos::{Correos, PasarelaPago, Trabajo};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::dominio::pagos::servicio::conciliar_cargo;
+use crate::dominio::pagos::servicio::{conciliacion_diaria, conciliar_cargo};
 use crate::infra::postgres::Pg;
 
 /// Tipos que este worker sabe ejecutar; los demás se quedan en la cola.
-const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo"];
+const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo", "conciliar"];
+
+/// El sistema actúa sin usuario: la bitácora lo registra con usuario NULL.
+fn sistema() -> Contexto {
+    Contexto {
+        actor: None,
+        request_id: Uuid::now_v7(),
+    }
+}
 
 pub struct Worker<C, P> {
     pub pool: PgPool,
@@ -48,16 +56,15 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
         let resultado = match serde_json::from_value::<Trabajo>(t.payload) {
             Ok(Trabajo::EnviarCorreo(m)) => self.correos.enviar(&m).await.map_err(anyhow::Error::from),
             Ok(Trabajo::ConsultarCargo { openpay_id }) => {
-                // El sistema actúa sin usuario: la bitácora lo registra con usuario NULL.
-                let ctx = Contexto {
-                    actor: None,
-                    request_id: Uuid::now_v7(),
-                };
-                conciliar_cargo(&Pg(self.pool.clone()), &self.pasarela, &ctx, &openpay_id)
+                conciliar_cargo(&Pg(self.pool.clone()), &self.pasarela, &sistema(), &openpay_id)
                     .await
                     .map(drop)
                     .map_err(anyhow::Error::from)
             }
+            Ok(Trabajo::Conciliar) => conciliacion_diaria(&Pg(self.pool.clone()), &sistema())
+                .await
+                .map(drop)
+                .map_err(anyhow::Error::from),
             Ok(otro) => Err(anyhow::anyhow!("sin manejador para {otro:?}")),
             Err(e) => Err(e.into()),
         };

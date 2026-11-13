@@ -1,0 +1,40 @@
+/** Nombres de los tipos de trámite (catalogo.tipo_tramite). */
+export const TIPOS_TRAMITE: Record<string, string> = {
+  cedula: 'Cédula catastral',
+  no_adeudo: 'Constancia de no adeudo',
+  alta: 'Alta de predio',
+  cambio_propietario: 'Cambio de propietario',
+  fusion: 'Fusión',
+  subdivision: 'Subdivisión',
+  baja: 'Baja',
+  cambio_zona: 'Cambio de zona',
+}
+
+type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro'
+
+/** Estados de la máquina del trámite (ERS §8.1), en el orden del camino feliz. */
+export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayuda: string }> = {
+  recibido: { etiqueta: 'Recibido', tono: 'info', ayuda: 'Sube los documentos que se piden abajo.' },
+  en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'Ventanilla revisa tu expediente.' },
+  observaciones: { etiqueta: 'Con observaciones', tono: 'aviso', ayuda: 'Corrige lo que se indica y vuelve a enviar.' },
+  por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Tu expediente fue aprobado; falta el pago.' },
+  pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'Pago confirmado; pasa a firma.' },
+  por_autorizar: { etiqueta: 'Por autorizar', tono: 'info', ayuda: 'Dirección revisa y firma el documento.' },
+  emitido: { etiqueta: 'Emitido', tono: 'exito', ayuda: 'Tu documento está listo para descargar.' },
+  rechazado: { etiqueta: 'Rechazado', tono: 'error', ayuda: 'El trámite no procede; revisa el motivo.' },
+  vencido: { etiqueta: 'Vencido', tono: 'neutro', ayuda: 'Se agotó el plazo.' },
+  cancelado: { etiqueta: 'Cancelado', tono: 'neutro', ayuda: 'Lo cancelaste.' },
+}
+
+export const estadoTramite = (e: string) => ESTADOS_TRAMITE[e] ?? { etiqueta: e, tono: 'neutro' as const, ayuda: '' }
+
+/** Estados del documento (RF-DOC-02), como los ve quien consulta el expediente. */
+export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }> = {
+  pendiente: { etiqueta: 'Recibido', tono: 'info' },
+  validando: { etiqueta: 'Validando', tono: 'info' },
+  en_revision_manual: { etiqueta: 'En revisión', tono: 'info' },
+  aprobado_automatico: { etiqueta: 'Aprobado', tono: 'exito' },
+  aprobado_manual: { etiqueta: 'Aprobado', tono: 'exito' },
+  rechazado: { etiqueta: 'Rechazado', tono: 'error' },
+  vencido: { etiqueta: 'Vencido', tono: 'error' },
+}

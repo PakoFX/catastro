@@ -38,8 +38,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 - [x] Dominio base: `compartido`, `valores` (Dinero, Curp, Rfc, ClaveCatastral, Correo, Celular, Contrasena), `puertos`, `cuentas`, `tramites`, `documentos`, `pagos`, `predios` (30 pruebas)
 - [ ] 1. **Núcleo** (Fase 2–3): `Almacen` sobre `PgPool` con `set_config`, `RepoSesiones`, extractor de permisos, `RepoCuentas` + `HashContrasenas` (Argon2) + `Correos` (Resend) + `ValidadorCurp`. Prueba: RLS ciudadano vs VEN, bloqueo al 5.º intento
-- [ ] 2. **Datos sintéticos** (Fase 1): `crates/datagen` usando los value objects de core (claves y CURP válidas)
-- [ ] 3. **Predios y vinculación** (Fase 4): `RepoPredios`, vincular por CURP/RFC + folio, mapa con martin
+- [x] 2. **Datos sintéticos** (Fase 1): `crates/datagen` usando los value objects de core (claves y CURP válidas)
+- [x] 3. **Predios y vinculación** (Fase 4): `RepoPredios`, vincular por CURP/RFC + folio, mapa con martin (falta la web)
 - [ ] 4. **Trámites + documentos + worker** (Fase 6): `RepoTramites`, `RepoDocumentos`, `ColaTrabajo` y worker (`FOR UPDATE SKIP LOCKED`), `Almacenamiento` (R2), días hábiles
 - [ ] 5. **Pagos** (Fase 7): `RepoPagos`, `PasarelaPago` (Openpay sandbox + falso), webhook idempotente con re-consulta, recibo oficial
 - [ ] 6. **Emisión** (Fase 8): valuación en core, cédula DGCV-015, `Firmador` (Ed25519), PDF, verificador público
@@ -49,8 +49,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] 10. **Estrés y cierre** (Fase 10)
 
 ## Fase 1 · Datos de prueba
-- [ ] Crate `crates/datagen` genera datos ficticios: colonias, manzanas y ~5,000 predios de Coatzacoalcos con geometría inventada pero válida, personas, usuarios de cada rol (CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM)
-- [ ] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo; historial predial
+- [x] Crate `crates/datagen` (`make datos`, idempotente, semilla 2026): 30 colonias, 360 manzanas, 5,000 predios sin traslapes, construcciones, 3,850 personas, propietarios; los usuarios por rol salen de `make demo` (ciu@demo con 3 predios, not@demo con la notaría 7)
+- [ ] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo (falta; el historial predial de 12 bimestres ya está)
 - [ ] Llave Ed25519 de desarrollo generada por script (privada a `secrets/`, pública a `seguridad.llave_firma`)
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
 
@@ -73,8 +73,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** Playwright hace registro → login → logout, y la prueba de "sin brincos" pasa.
 
 ## Fase 4 · Mapa y mis predios
-- [ ] `GET /api/v1/tiles/predios/{z}/{x}/{y}.mvt` con caché HTTP; Martin para capas públicas (colonias, calles)
-- [ ] `GET /api/v1/predios/mios` (v_mis_predios), `GET /api/v1/predios/{uuid}` (v_predio_ficha)
+- [x] `GET /api/v1/tiles/predios/{z}/{x}/{y}.mvt` con caché HTTP; Martin para capas públicas (colonias, calles)
+- [x] `GET /api/v1/predios/mios` (v_mis_predios), `GET /api/v1/predios/{uuid}` (v_predio_ficha)
 - [ ] Web: MapLibre, selección de predio, panel de ficha
 - **Listo cuando:** el ciudadano demo ve solo sus predios en el mapa y la ficha carga en < 150 ms p95 local.
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO seguridad.intento_vinculacion (usuario_id, exito) VALUES ($1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "897e1be68875a6440d4b9298c3e7a9cfa506e9a3bef89cb489d0c663f61df92a"
+}

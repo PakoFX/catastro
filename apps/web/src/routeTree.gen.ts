@@ -15,6 +15,7 @@ import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
 import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
 import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
+import { Route as PublicoMisPrediosRouteImport } from './routes/_publico/mis-predios'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
 import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
 import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
@@ -25,11 +26,16 @@ import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/ve
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
 import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora'
 import { Route as PersonalCatalogosRouteImport } from './routes/personal/catalogos'
+import { Route as PersonalConciliacionRouteImport } from './routes/personal/conciliacion'
 import { Route as PersonalRolesRouteImport } from './routes/personal/roles'
 import { Route as PersonalTarifasRouteImport } from './routes/personal/tarifas'
 import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
 import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks'
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
+import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
+import { Route as PublicoMisTramitesFolioRouteImport } from './routes/_publico/mis-tramites/$folio'
+import { Route as PersonalBandejaIndexRouteImport } from './routes/personal/bandeja/index'
+import { Route as PersonalBandejaFolioRouteImport } from './routes/personal/bandeja/$folio'
 import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usuarios/index'
 import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
 
@@ -60,6 +66,11 @@ const PublicoAyudaRoute = PublicoAyudaRouteImport.update({
 const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
   id: '/ingreso',
   path: '/ingreso',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoMisPrediosRoute = PublicoMisPrediosRouteImport.update({
+  id: '/mis-predios',
+  path: '/mis-predios',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoPrivacidadRoute = PublicoPrivacidadRouteImport.update({
@@ -112,6 +123,11 @@ const PersonalCatalogosRoute = PersonalCatalogosRouteImport.update({
   path: '/catalogos',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalConciliacionRoute = PersonalConciliacionRouteImport.update({
+  id: '/conciliacion',
+  path: '/conciliacion',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalRolesRoute = PersonalRolesRouteImport.update({
   id: '/roles',
   path: '/roles',
@@ -137,6 +153,26 @@ const PublicoErrorCodigoRoute = PublicoErrorCodigoRouteImport.update({
   path: '/error/$codigo',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoMisTramitesIndexRoute = PublicoMisTramitesIndexRouteImport.update({
+  id: '/mis-tramites/',
+  path: '/mis-tramites/',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoMisTramitesFolioRoute = PublicoMisTramitesFolioRouteImport.update({
+  id: '/mis-tramites/$folio',
+  path: '/mis-tramites/$folio',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PersonalBandejaIndexRoute = PersonalBandejaIndexRouteImport.update({
+  id: '/bandeja/',
+  path: '/bandeja/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalBandejaFolioRoute = PersonalBandejaFolioRouteImport.update({
+  id: '/bandeja/$folio',
+  path: '/bandeja/$folio',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalUsuariosIndexRoute = PersonalUsuariosIndexRouteImport.update({
   id: '/usuarios/',
   path: '/usuarios/',
@@ -154,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
   '/ingreso': typeof PublicoIngresoRoute
+  '/mis-predios': typeof PublicoMisPrediosRoute
   '/privacidad': typeof PublicoPrivacidadRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
@@ -163,19 +200,25 @@ export interface FileRoutesByFullPath {
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/mis-tramites/': typeof PublicoMisTramitesIndexRoute
+  '/personal/bandeja/': typeof PersonalBandejaIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRoutesByTo {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
   '/ingreso': typeof PublicoIngresoRoute
+  '/mis-predios': typeof PublicoMisPrediosRoute
   '/privacidad': typeof PublicoPrivacidadRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
@@ -185,6 +228,7 @@ export interface FileRoutesByTo {
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -192,7 +236,11 @@ export interface FileRoutesByTo {
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/mis-tramites': typeof PublicoMisTramitesIndexRoute
+  '/personal/bandeja': typeof PersonalBandejaIndexRoute
   '/personal/usuarios': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRoutesById {
@@ -202,6 +250,7 @@ export interface FileRoutesById {
   '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
   '/_publico/ayuda': typeof PublicoAyudaRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
+  '/_publico/mis-predios': typeof PublicoMisPrediosRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
   '/_publico/recuperar': typeof PublicoRecuperarRoute
   '/_publico/registro': typeof PublicoRegistroRoute
@@ -211,6 +260,7 @@ export interface FileRoutesById {
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
+  '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -218,7 +268,11 @@ export interface FileRoutesById {
   '/_publico/': typeof PublicoIndexRoute
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
+  '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/usuarios/$id': typeof PersonalUsuariosIdRoute
+  '/_publico/mis-tramites/': typeof PublicoMisTramitesIndexRoute
+  '/personal/bandeja/': typeof PersonalBandejaIndexRoute
   '/personal/usuarios/': typeof PersonalUsuariosIndexRoute
 }
 export interface FileRouteTypes {
@@ -229,6 +283,7 @@ export interface FileRouteTypes {
     | '/accesibilidad'
     | '/ayuda'
     | '/ingreso'
+    | '/mis-predios'
     | '/privacidad'
     | '/recuperar'
     | '/registro'
@@ -238,19 +293,25 @@ export interface FileRouteTypes {
     | '/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
+    | '/personal/conciliacion'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
     | '/personal/webhooks'
     | '/personal/'
     | '/error/$codigo'
+    | '/mis-tramites/$folio'
+    | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
+    | '/mis-tramites/'
+    | '/personal/bandeja/'
     | '/personal/usuarios/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/accesibilidad'
     | '/ayuda'
     | '/ingreso'
+    | '/mis-predios'
     | '/privacidad'
     | '/recuperar'
     | '/registro'
@@ -260,6 +321,7 @@ export interface FileRouteTypes {
     | '/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
+    | '/personal/conciliacion'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -267,7 +329,11 @@ export interface FileRouteTypes {
     | '/'
     | '/personal'
     | '/error/$codigo'
+    | '/mis-tramites/$folio'
+    | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
+    | '/mis-tramites'
+    | '/personal/bandeja'
     | '/personal/usuarios'
   id:
     | '__root__'
@@ -276,6 +342,7 @@ export interface FileRouteTypes {
     | '/_publico/accesibilidad'
     | '/_publico/ayuda'
     | '/_publico/ingreso'
+    | '/_publico/mis-predios'
     | '/_publico/privacidad'
     | '/_publico/recuperar'
     | '/_publico/registro'
@@ -285,6 +352,7 @@ export interface FileRouteTypes {
     | '/_publico/verificar-correo'
     | '/personal/bitacora'
     | '/personal/catalogos'
+    | '/personal/conciliacion'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -292,7 +360,11 @@ export interface FileRouteTypes {
     | '/_publico/'
     | '/personal/'
     | '/_publico/error/$codigo'
+    | '/_publico/mis-tramites/$folio'
+    | '/personal/bandeja/$folio'
     | '/personal/usuarios/$id'
+    | '/_publico/mis-tramites/'
+    | '/personal/bandeja/'
     | '/personal/usuarios/'
   fileRoutesById: FileRoutesById
 }
@@ -343,6 +415,13 @@ declare module '@tanstack/react-router' {
       path: '/ingreso'
       fullPath: '/ingreso'
       preLoaderRoute: typeof PublicoIngresoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/mis-predios': {
+      id: '/_publico/mis-predios'
+      path: '/mis-predios'
+      fullPath: '/mis-predios'
+      preLoaderRoute: typeof PublicoMisPrediosRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/privacidad': {
@@ -415,6 +494,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalCatalogosRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/conciliacion': {
+      id: '/personal/conciliacion'
+      path: '/conciliacion'
+      fullPath: '/personal/conciliacion'
+      preLoaderRoute: typeof PersonalConciliacionRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/roles': {
       id: '/personal/roles'
       path: '/roles'
@@ -450,6 +536,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoErrorCodigoRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/mis-tramites/': {
+      id: '/_publico/mis-tramites/'
+      path: '/mis-tramites'
+      fullPath: '/mis-tramites/'
+      preLoaderRoute: typeof PublicoMisTramitesIndexRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/mis-tramites/$folio': {
+      id: '/_publico/mis-tramites/$folio'
+      path: '/mis-tramites/$folio'
+      fullPath: '/mis-tramites/$folio'
+      preLoaderRoute: typeof PublicoMisTramitesFolioRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/personal/bandeja/': {
+      id: '/personal/bandeja/'
+      path: '/bandeja'
+      fullPath: '/personal/bandeja/'
+      preLoaderRoute: typeof PersonalBandejaIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/bandeja/$folio': {
+      id: '/personal/bandeja/$folio'
+      path: '/bandeja/$folio'
+      fullPath: '/personal/bandeja/$folio'
+      preLoaderRoute: typeof PersonalBandejaFolioRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/usuarios/': {
       id: '/personal/usuarios/'
       path: '/usuarios'
@@ -471,6 +585,7 @@ interface PublicoRouteRouteChildren {
   PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
   PublicoAyudaRoute: typeof PublicoAyudaRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
+  PublicoMisPrediosRoute: typeof PublicoMisPrediosRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
   PublicoRecuperarRoute: typeof PublicoRecuperarRoute
   PublicoRegistroRoute: typeof PublicoRegistroRoute
@@ -480,12 +595,15 @@ interface PublicoRouteRouteChildren {
   PublicoVerificarCorreoRoute: typeof PublicoVerificarCorreoRoute
   PublicoIndexRoute: typeof PublicoIndexRoute
   PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
+  PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
+  PublicoMisTramitesIndexRoute: typeof PublicoMisTramitesIndexRoute
 }
 
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoAccesibilidadRoute: PublicoAccesibilidadRoute,
   PublicoAyudaRoute: PublicoAyudaRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
+  PublicoMisPrediosRoute: PublicoMisPrediosRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,
   PublicoRecuperarRoute: PublicoRecuperarRoute,
   PublicoRegistroRoute: PublicoRegistroRoute,
@@ -495,6 +613,8 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoVerificarCorreoRoute: PublicoVerificarCorreoRoute,
   PublicoIndexRoute: PublicoIndexRoute,
   PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
+  PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
+  PublicoMisTramitesIndexRoute: PublicoMisTramitesIndexRoute,
 }
 
 const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
@@ -504,24 +624,30 @@ const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
 interface PersonalRouteRouteChildren {
   PersonalBitacoraRoute: typeof PersonalBitacoraRoute
   PersonalCatalogosRoute: typeof PersonalCatalogosRoute
+  PersonalConciliacionRoute: typeof PersonalConciliacionRoute
   PersonalRolesRoute: typeof PersonalRolesRoute
   PersonalTarifasRoute: typeof PersonalTarifasRoute
   PersonalTrabajosRoute: typeof PersonalTrabajosRoute
   PersonalWebhooksRoute: typeof PersonalWebhooksRoute
   PersonalIndexRoute: typeof PersonalIndexRoute
+  PersonalBandejaFolioRoute: typeof PersonalBandejaFolioRoute
   PersonalUsuariosIdRoute: typeof PersonalUsuariosIdRoute
+  PersonalBandejaIndexRoute: typeof PersonalBandejaIndexRoute
   PersonalUsuariosIndexRoute: typeof PersonalUsuariosIndexRoute
 }
 
 const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalBitacoraRoute: PersonalBitacoraRoute,
   PersonalCatalogosRoute: PersonalCatalogosRoute,
+  PersonalConciliacionRoute: PersonalConciliacionRoute,
   PersonalRolesRoute: PersonalRolesRoute,
   PersonalTarifasRoute: PersonalTarifasRoute,
   PersonalTrabajosRoute: PersonalTrabajosRoute,
   PersonalWebhooksRoute: PersonalWebhooksRoute,
   PersonalIndexRoute: PersonalIndexRoute,
+  PersonalBandejaFolioRoute: PersonalBandejaFolioRoute,
   PersonalUsuariosIdRoute: PersonalUsuariosIdRoute,
+  PersonalBandejaIndexRoute: PersonalBandejaIndexRoute,
   PersonalUsuariosIndexRoute: PersonalUsuariosIndexRoute,
 }
 

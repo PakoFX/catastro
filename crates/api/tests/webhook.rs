@@ -137,8 +137,8 @@ async fn rf_pag_05_evento_repetido_no_duplica() {
 async fn sembrar_pago(dueno: &PgPool, openpay_id: &str) -> (i64, i64) {
     let u = comun::crear_usuario(dueno, Rol::Ciudadano, "x").await;
     let tramite_id: i64 = sqlx::query_scalar(
-        "INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)
-         VALUES ('cedula', $1, $2, current_date + 21) RETURNING tramite_id",
+        "INSERT INTO tramites.tramite (tipo, estado, solicitante_id, titular_id, fecha_limite)
+         VALUES ('cedula', 'por_pagar', $1, $2, current_date + 21) RETURNING tramite_id",
     )
     .bind(u.usuario_id)
     .bind(u.persona_id)
@@ -247,6 +247,14 @@ async fn rf_pag_05_conciliacion_avanza_y_nunca_retrocede() {
         .await
         .unwrap();
     assert_eq!(orden, "pagada");
+    let tramite: String = sqlx::query_scalar(
+        "SELECT t.estado::text FROM tramites.tramite t JOIN pagos.orden_pago o USING (tramite_id) WHERE o.orden_pago_id = $1",
+    )
+    .bind(orden_id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!(tramite, "pagado", "el pago confirmado avanza el trámite");
     assert_eq!(bandeja(&dueno, &id, "charge.updated").await, (true, None));
 
     // Un evento que llega tarde y Openpay que (por lo que sea) reporta un estado anterior.

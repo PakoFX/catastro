@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM seguridad.rol_permiso\n              WHERE rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = $1) AND permiso = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bpchar",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc94268a150ed356588118ded3431302a40ef3f6a3cebbdd05211da4c529c703"
+}

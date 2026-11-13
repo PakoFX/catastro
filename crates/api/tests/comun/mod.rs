@@ -31,11 +31,18 @@ pub async fn estado() -> catastro_api::app::AppState {
             WEBHOOK_USUARIO.into(),
             WEBHOOK_CONTRASENA.into(),
         ),
+        archivos: catastro_api::infra::archivos::Archivos::memoria(),
+        pasarela: catastro_api::infra::openpay::Pasarela::Falsa(std::sync::Arc::default()),
     }
 }
 
 /// Router completo (capas y rutas) sin auditoría.
 pub async fn app() -> axum::Router {
+    app_con(estado().await)
+}
+
+/// Igual que `app`, con un estado armado por la prueba (p. ej. su propia pasarela falsa).
+pub fn app_con(estado: catastro_api::app::AppState) -> axum::Router {
     let config = catastro_api::config::Config {
         direccion: "127.0.0.1:0".parse().unwrap(),
         database_url: String::new(),
@@ -45,7 +52,7 @@ pub async fn app() -> axum::Router {
         correo_remitente: "Catastro <no@x.mx>".into(),
         webhook_openpay: None,
     };
-    catastro_api::app::construir(estado().await, std::sync::Arc::default(), &config)
+    catastro_api::app::construir(estado, std::sync::Arc::default(), &config)
 }
 
 /// POST JSON y regresa (estado, cuerpo).
@@ -198,4 +205,49 @@ pub async fn pedir(
         estado,
         serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
     )
+}
+
+/// Dueño con los datos sintéticos cargados (idempotente).
+pub async fn dueno_con_datos() -> PgPool {
+    let dueno = pool_dueno().await;
+    catastro_datagen::asegurar(&dueno, &catastro_datagen::Opciones::default())
+        .await
+        .unwrap();
+    dueno
+}
+
+/// Predio de prueba de 8×8 m en la franja libre del suroeste del municipio
+/// (la posición sale del id: nunca se traslapan entre sí ni con los generados).
+pub async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uuid) {
+    let (id, uuid): (i64, Uuid) = sqlx::query_as(
+        "INSERT INTO cartografia.predio (tipo_predio, superficie_m2) VALUES ('urbano', 64)
+         RETURNING predio_id, uuid_publico",
+    )
+    .fetch_one(dueno)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE cartografia.predio p
+            SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(o.x, o.y, o.x + 8, o.y + 8, 32615), 4326))
+           FROM (SELECT ST_XMin(b) + 100 + ($1 % 200) * 10 AS x, ST_YMin(b) + 100 + (($1 / 200) % 200) * 10 AS y
+                   FROM (SELECT ST_Transform(geom, 32615) AS b FROM cartografia.municipio
+                          WHERE municipio_id = '040') m) o
+          WHERE p.predio_id = $1",
+    )
+    .bind(id)
+    .execute(dueno)
+    .await
+    .unwrap();
+    if let Some(persona) = dueno_de {
+        sqlx::query(
+            "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje)
+             VALUES ($1, $2, 'propietario', 100)",
+        )
+        .bind(persona)
+        .bind(id)
+        .execute(dueno)
+        .await
+        .unwrap();
+    }
+    (id, uuid)
 }

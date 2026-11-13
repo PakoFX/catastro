@@ -5,10 +5,17 @@
 //! MISMA transacción y se responde 200 de inmediato. El worker re-consulta el
 //! cargo a Openpay y solo entonces avanza el pago (nunca retrocede).
 
-use catastro_core::compartido::{OrdenPagoId, Resultado};
-use catastro_core::pagos::{CargoPasarela, EstadoCargo, EventoOrden, EventoWebhook, RepoConciliacion};
-use catastro_core::puertos::{Almacen, ColaTrabajo, PasarelaPago, Trabajo, Transaccion};
-use catastro_core::{Contexto, Pagina};
+use catastro_core::compartido::{OrdenPagoId, PagoId, Resultado};
+use catastro_core::pagos::{
+    CargoPasarela, CargoResumen, Concepto, CorridaConciliacion, Discrepancia, EstadoCargo, EstadoOrdenPago,
+    EventoOrden, EventoWebhook, MetodoCargo, MetodoPago, OrdenPago, RepoConciliacion, RepoConciliacionDiaria,
+    RepoPagos, SolicitudCargo, monto_orden, order_id_intento,
+};
+use catastro_core::puertos::{Almacen, ColaTrabajo, PasarelaPago, Reloj, Trabajo, Transaccion};
+use catastro_core::tramites::{EstadoTramite, EventoTramite, RepoTramites, Tramite};
+use catastro_core::{Contexto, Dinero, ErrorDominio, Pagina};
+
+use crate::infra::openpay::ErrorOpenpay;
 
 /// Tipo con el que se guarda el ping de registro del webhook.
 pub const VERIFICACION: &str = "verification";
@@ -88,7 +95,7 @@ pub async fn conciliar_cargo<A, P>(
 ) -> Resultado<Conciliacion>
 where
     A: Almacen,
-    A::Tx: RepoConciliacion,
+    A::Tx: RepoConciliacion + RepoPagos + RepoTramites,
     P: PasarelaPago,
 {
     // Antes de llamar a Openpay: un id que no es nuestro (p. ej. el evento de
@@ -135,10 +142,11 @@ where
     Ok(resultado)
 }
 
-/// Orden pendiente + cargo que la cubre exacto → pagada. Si no, el pago queda
-/// completado y el evento con el error para que Caja lo concilie a mano.
-// TODO(Fase 7): marcar el trámite como pagado y emitir el recibo oficial en esta misma transacción.
-async fn pagar_orden<T: RepoConciliacion>(
+/// Orden pendiente + cargo que la cubre exacto → pagada, y el trámite pasa a «pagado»
+/// en la misma transacción. Si no, el pago queda completado y el evento con el error
+/// para que Caja lo concilie a mano.
+// TODO(firma): emitir el recibo oficial (RF-PAG-06) en esta misma transacción.
+async fn pagar_orden<T: RepoConciliacion + RepoPagos + RepoTramites>(
     tx: &mut T,
     orden_id: OrdenPagoId,
     cargo: &CargoPasarela,
@@ -153,5 +161,251 @@ async fn pagar_orden<T: RepoConciliacion>(
         return Ok(Some(e.to_string()));
     }
     tx.guardar_orden(&orden).await?;
-    Ok(None)
+    let Some(folio) = tx.folio_de_orden(orden_id).await? else {
+        return Ok(Some("trámite inexistente".into()));
+    };
+    let Some(mut t) = tx.para_actualizar(&folio).await? else {
+        return Ok(Some("trámite inexistente".into()));
+    };
+    match t.transicionar(EventoTramite::ConfirmarPago, None, None) {
+        Ok(c) if tx.guardar_estado(&t, &c).await? => Ok(None),
+        Ok(_) => Err(ErrorDominio::Conflicto("el trámite cambió mientras tanto".into())),
+        Err(e) => Ok(Some(format!("pago completado pero el trámite no avanzó: {e}"))),
+    }
+}
+
+// ---------------------------------------------------------------------
+// Pago en línea del trámite (RF-PAG-01..04)
+// ---------------------------------------------------------------------
+
+/// Cuánto se paga y qué intentos lleva.
+#[derive(Debug, Clone)]
+pub struct EstadoPago {
+    pub conceptos: Vec<Concepto>,
+    pub monto: Dinero,
+    pub orden: Option<OrdenPago>,
+    pub cargos: Vec<CargoResumen>,
+}
+
+/// Horas que vive una orden (y la ficha de tienda).
+pub const VIGENCIA_ORDEN_HORAS: i64 = 72;
+
+async fn tramite_visible<T: RepoTramites>(tx: &mut T, folio: &str) -> Resultado<Tramite> {
+    tx.para_actualizar(folio)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("trámite"))
+}
+
+pub async fn estado_pago<A>(almacen: &A, ctx: &Contexto, folio: &str) -> Resultado<EstadoPago>
+where
+    A: Almacen,
+    A::Tx: RepoPagos + RepoTramites,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let t = tramite_visible(&mut tx, folio).await?;
+    let conceptos = tx.conceptos_vigentes(t.tipo).await?;
+    let orden = tx.orden_del_tramite(t.id).await?;
+    let cargos = match &orden {
+        Some(o) => tx.cargos(o.id).await?,
+        None => vec![],
+    };
+    tx.confirmar().await?;
+    let monto = match &orden {
+        Some(o) => o.monto,
+        None => monto_orden(&conceptos)?,
+    };
+    Ok(EstadoPago {
+        conceptos,
+        monto,
+        orden,
+        cargos,
+    })
+}
+
+/// Lo que regresa un intento de pago: el cargo y, con tarjeta, la URL de 3D Secure.
+#[derive(Debug, Clone)]
+pub struct IntentoPago {
+    pub cargo: CargoPasarela,
+    pub metodo: MetodoPago,
+}
+
+/// El solicitante paga un trámite «por pagar». La orden se crea (o reusa) con la
+/// transacción abierta; Openpay se llama con ella cerrada; el cargo se registra después.
+pub async fn pagar<A, P, R>(
+    almacen: &A,
+    pasarela: &P,
+    reloj: &R,
+    ctx: &Contexto,
+    folio: &str,
+    metodo: MetodoCargo,
+) -> Resultado<IntentoPago>
+where
+    A: Almacen,
+    A::Tx: RepoPagos + RepoTramites + RepoConciliacion,
+    P: PasarelaPago,
+    R: Reloj,
+{
+    let actor = ctx.actor()?.clone();
+    let mut tx = almacen.iniciar(ctx).await?;
+    let t = tramite_visible(&mut tx, folio).await?;
+    if t.solicitante_id != actor.usuario_id {
+        return Err(ErrorDominio::Prohibido(
+            "solo quien solicitó el trámite lo paga en línea",
+        ));
+    }
+    if t.estado != EstadoTramite::PorPagar {
+        return Err(ErrorDominio::Conflicto(format!(
+            "El trámite está en «{}»; no hay nada por pagar",
+            t.estado.as_str()
+        )));
+    }
+    let orden = match tx.orden_del_tramite(t.id).await? {
+        Some(o) if o.estado == EstadoOrdenPago::Pendiente && o.fecha_limite > reloj.ahora() => o,
+        Some(o) if o.estado == EstadoOrdenPago::Pagada => {
+            return Err(ErrorDominio::Conflicto("Este trámite ya está pagado".into()));
+        }
+        // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy.
+        // ponytail: la vencida se queda «pendiente» hasta que el worker la expire.
+        otra => {
+            if let Some(mut vieja) = otra.filter(|o| o.estado == EstadoOrdenPago::Pendiente) {
+                vieja.aplicar(&EventoOrden::Expirar, None)?;
+                tx.guardar_orden(&vieja).await?;
+            }
+            let conceptos = tx.conceptos_vigentes(t.tipo).await?;
+            let monto = monto_orden(&conceptos)?;
+            let limite = reloj.ahora() + chrono::Duration::hours(VIGENCIA_ORDEN_HORAS);
+            tx.crear_orden(t.id, &conceptos, monto, limite).await?
+        }
+    };
+    let intentos = i64::try_from(tx.cargos(orden.id).await?.len()).unwrap_or(i64::MAX);
+    let cliente = tx
+        .cliente(actor.usuario_id)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("usuario"))?;
+    tx.confirmar().await?;
+
+    let metodo = match metodo {
+        MetodoCargo::Tienda { .. } => MetodoCargo::Tienda {
+            fecha_limite: orden.fecha_limite,
+        },
+        m => m,
+    };
+    let tipo = metodo.metodo();
+    let solicitud = SolicitudCargo {
+        order_id: order_id_intento(&orden, intentos),
+        monto: orden.monto,
+        descripcion: format!("Trámite {folio}"),
+        metodo,
+        cliente,
+    };
+    let cargo = pasarela
+        .crear_cargo(&solicitud)
+        .await
+        .map_err(|e| match ErrorOpenpay::de(&e) {
+            Some(o) if o.es_rechazo() => ErrorDominio::en("tarjeta", "El banco rechazó la tarjeta; intenta con otra"),
+            Some(o) if o.es_orden_repetida() => ErrorDominio::Conflicto("Ya hay un intento de pago en curso".into()),
+            _ => ErrorDominio::from(e),
+        })?;
+
+    let mut tx = almacen.iniciar(ctx).await?;
+    tx.registrar_cargo(orden.id, tipo, &cargo).await?;
+    tx.confirmar().await?;
+    Ok(IntentoPago { cargo, metodo: tipo })
+}
+
+/// «Ya pagué»: re-consulta el cargo a Openpay (nunca se le cree al navegador) y
+/// aplica lo que diga, igual que el webhook. Sirve en local, donde el webhook no llega.
+pub async fn verificar_pago<A, P>(
+    almacen: &A,
+    pasarela: &P,
+    ctx: &Contexto,
+    folio: &str,
+    openpay_id: &str,
+) -> Resultado<Conciliacion>
+where
+    A: Almacen,
+    A::Tx: RepoPagos + RepoTramites + RepoConciliacion,
+    P: PasarelaPago,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let t = tramite_visible(&mut tx, folio).await?;
+    let orden = tx
+        .orden_del_tramite(t.id)
+        .await?
+        .ok_or(ErrorDominio::NoEncontrado("pago"))?;
+    if !tx.cargos(orden.id).await?.iter().any(|c| c.openpay_id == openpay_id) {
+        return Err(ErrorDominio::NoEncontrado("pago"));
+    }
+    tx.confirmar().await?;
+    // Quien pregunta ya probó que ve el pago; la conciliación corre como sistema.
+    let sistema = Contexto {
+        actor: None,
+        request_id: ctx.request_id,
+    };
+    conciliar_cargo(almacen, pasarela, &sistema, openpay_id).await
+}
+
+// ---------------------------------------------------------------------
+// Conciliación diaria (RF-PAG-07)
+// ---------------------------------------------------------------------
+
+/// Expira órdenes vencidas y encola la re-consulta de cada cargo abierto. La corre el
+/// worker cada día (como sistema) o Caja a mano; las consultas las hace el worker.
+pub async fn conciliacion_diaria<A>(almacen: &A, ctx: &Contexto) -> Resultado<CorridaConciliacion>
+where
+    A: Almacen,
+    A::Tx: RepoConciliacionDiaria,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let r = tx.conciliacion_diaria().await?;
+    tx.confirmar().await?;
+    tracing::info!(
+        ordenes_expiradas = r.ordenes_expiradas,
+        cargos_por_consultar = r.cargos_por_consultar,
+        "conciliación diaria"
+    );
+    Ok(r)
+}
+
+/// Lo que Caja ve: cobros que no cuadran, cargos esperando a Openpay y la siguiente corrida.
+#[derive(Debug, Clone)]
+pub struct ReporteConciliacion {
+    pub discrepancias: Vec<Discrepancia>,
+    pub cargos_abiertos: i64,
+    pub siguiente: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+pub async fn reporte_conciliacion<A>(almacen: &A, ctx: &Contexto) -> Resultado<ReporteConciliacion>
+where
+    A: Almacen,
+    A::Tx: RepoConciliacionDiaria,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let discrepancias = tx.discrepancias().await?;
+    let (cargos_abiertos, siguiente) = tx.resumen_conciliacion().await?;
+    tx.confirmar().await?;
+    Ok(ReporteConciliacion {
+        discrepancias,
+        cargos_abiertos,
+        siguiente,
+    })
+}
+
+/// Caja marca resuelta una discrepancia (p. ej. ya devolvió en el panel de Openpay).
+pub async fn resolver_discrepancia<A>(almacen: &A, ctx: &Contexto, pago: PagoId, nota: &str) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoConciliacionDiaria,
+{
+    let nota = nota.trim();
+    if nota.chars().count() < 5 {
+        return Err(ErrorDominio::en("nota", "Explica qué se hizo (mínimo 5 caracteres)"));
+    }
+    let actor = ctx.actor()?.clone();
+    let mut tx = almacen.iniciar(ctx).await?;
+    if !tx.resolver_discrepancia(pago, actor.usuario_id, nota).await? {
+        return Err(ErrorDominio::NoEncontrado("discrepancia"));
+    }
+    tx.confirmar().await?;
+    Ok(())
 }

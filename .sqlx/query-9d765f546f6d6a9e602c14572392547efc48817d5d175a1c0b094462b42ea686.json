@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT total AS \"total!\", rotos AS \"rotos!\", primer_roto FROM auditoria.verificar_bitacora()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "rotos!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "primer_roto",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9d765f546f6d6a9e602c14572392547efc48817d5d175a1c0b094462b42ea686"
+}

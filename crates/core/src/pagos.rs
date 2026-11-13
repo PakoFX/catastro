@@ -166,14 +166,70 @@ pub struct CargoPasarela {
 }
 
 /// Cobro: crear órdenes y registrar cargos (Fase 7, aún sin adaptador).
+/// Renglón de la orden: una tarifa vigente del tipo de trámite (RF-PAG-01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Concepto {
+    pub tarifa_id: i64,
+    pub descripcion: String,
+    pub monto: Dinero,
+    /// `MXN` o `UMA`.
+    pub unidad: String,
+}
+
+/// Total de la orden. El navegador nunca calcula montos: sale de aquí.
+/// ponytail: solo tarifas en MXN; las de UMA piden el valor de la UMA del año.
+pub fn monto_orden(conceptos: &[Concepto]) -> Resultado<Dinero> {
+    if conceptos.is_empty() {
+        return Err(ErrorDominio::Conflicto(
+            "No hay tarifa vigente para este trámite".into(),
+        ));
+    }
+    if conceptos.iter().any(|c| c.unidad != "MXN") {
+        return Err(ErrorDominio::Conflicto(
+            "Hay tarifas en UMA; todavía no se cobran en línea".into(),
+        ));
+    }
+    let total: Dinero = conceptos.iter().map(|c| c.monto).sum();
+    if total == Dinero::CERO {
+        return Err(ErrorDominio::Conflicto("El trámite no tiene costo".into()));
+    }
+    Ok(total)
+}
+
+/// `order_id` que va a Openpay en cada intento: Openpay no acepta repetirlo, y eso
+/// mismo frena el doble clic (dos intentos simultáneos piden el mismo número).
+pub fn order_id_intento(orden: &OrdenPago, intentos_previos: i64) -> String {
+    format!("{}-{}", orden.order_id, intentos_previos + 1)
+}
+
+/// Un cargo de la orden, para mostrarlo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CargoResumen {
+    pub openpay_id: String,
+    pub metodo: MetodoPago,
+    pub estado: EstadoCargo,
+    pub monto: Dinero,
+    pub referencia: Option<String>,
+    pub url_comprobante: Option<String>,
+    pub creado_en: DateTime<Utc>,
+}
+
 pub trait RepoPagos {
+    fn conceptos_vigentes(&mut self, tipo: TipoTramite) -> impl Future<Output = ResultadoInfra<Vec<Concepto>>> + Send;
+    /// La orden más reciente del trámite (cualquier estado), bloqueada.
+    fn orden_del_tramite(
+        &mut self,
+        tramite_id: TramiteId,
+    ) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
     fn crear_orden(
         &mut self,
         tramite_id: TramiteId,
+        conceptos: &[Concepto],
         monto: Dinero,
         fecha_limite: DateTime<Utc>,
     ) -> impl Future<Output = ResultadoInfra<OrdenPago>> + Send;
-    fn orden_por_order_id(&mut self, order_id: &str) -> impl Future<Output = ResultadoInfra<Option<OrdenPago>>> + Send;
+    /// Del más reciente al más viejo.
+    fn cargos(&mut self, orden_id: OrdenPagoId) -> impl Future<Output = ResultadoInfra<Vec<CargoResumen>>> + Send;
     /// Upsert por `openpay_id`: repetirlo no duplica.
     fn registrar_cargo(
         &mut self,
@@ -181,7 +237,13 @@ pub trait RepoPagos {
         metodo: MetodoPago,
         cargo: &CargoPasarela,
     ) -> impl Future<Output = ResultadoInfra<PagoId>> + Send;
-    fn tarifa_vigente(&mut self, tipo: TipoTramite) -> impl Future<Output = ResultadoInfra<Option<Dinero>>> + Send;
+    /// Nombre y correo de quien paga (Openpay los pide en el cargo).
+    fn cliente(
+        &mut self,
+        usuario: crate::compartido::UsuarioId,
+    ) -> impl Future<Output = ResultadoInfra<Option<ClienteCargo>>> + Send;
+    /// Folio del trámite de la orden (para avanzarlo al confirmarse el pago).
+    fn folio_de_orden(&mut self, orden_id: OrdenPagoId) -> impl Future<Output = ResultadoInfra<Option<String>>> + Send;
 }
 
 /// Un cargo ya registrado, tal como lo tenemos (no como lo cuenta el webhook).
@@ -201,6 +263,42 @@ pub struct EventoWebhook {
     pub recibido_en: DateTime<Utc>,
     pub procesado_en: Option<DateTime<Utc>>,
     pub error: Option<String>,
+}
+
+/// Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula `pagos.v_discrepancia`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Discrepancia {
+    pub pago_id: PagoId,
+    pub openpay_id: String,
+    pub folio: String,
+    pub metodo: String,
+    pub monto: Dinero,
+    pub monto_orden: Dinero,
+    pub completado_en: Option<DateTime<Utc>>,
+    pub motivo: String,
+}
+
+/// Lo que hizo una corrida de la conciliación diaria.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CorridaConciliacion {
+    pub ordenes_expiradas: i32,
+    pub cargos_por_consultar: i32,
+}
+
+/// RF-PAG-07: conciliación diaria y su reporte para Caja.
+pub trait RepoConciliacionDiaria {
+    /// Expira órdenes vencidas, encola la re-consulta de cada cargo abierto y agenda la siguiente.
+    fn conciliacion_diaria(&mut self) -> impl Future<Output = ResultadoInfra<CorridaConciliacion>> + Send;
+    fn discrepancias(&mut self) -> impl Future<Output = ResultadoInfra<Vec<Discrepancia>>> + Send;
+    /// `false` si ya no estaba entre las discrepancias.
+    fn resolver_discrepancia(
+        &mut self,
+        pago: PagoId,
+        por: crate::compartido::UsuarioId,
+        nota: &str,
+    ) -> impl Future<Output = ResultadoInfra<bool>> + Send;
+    /// Cargos que esperan a Openpay y cuándo corre la siguiente conciliación.
+    fn resumen_conciliacion(&mut self) -> impl Future<Output = ResultadoInfra<(i64, Option<DateTime<Utc>>)>> + Send;
 }
 
 /// Conciliación por webhook (RF-PAG-05): bandeja idempotente y re-consulta del cargo.
@@ -306,5 +404,23 @@ mod pruebas {
         assert!(orden().cubre(&cargo(dec!(350))));
         assert!(!orden().cubre(&cargo(dec!(349.99))));
         assert_eq!("bank_account".parse::<MetodoPago>().unwrap(), MetodoPago::Spei);
+    }
+
+    #[test]
+    fn monto_de_la_orden() {
+        let c = |monto: rust_decimal::Decimal, unidad: &str| Concepto {
+            tarifa_id: 1,
+            descripcion: "Cédula".into(),
+            monto: Dinero::nuevo(monto).unwrap(),
+            unidad: unidad.into(),
+        };
+        assert_eq!(
+            monto_orden(&[c(dec!(969.98), "MXN"), c(dec!(30.02), "MXN")]).unwrap(),
+            Dinero::nuevo(dec!(1000.00)).unwrap()
+        );
+        assert!(monto_orden(&[]).is_err());
+        assert!(monto_orden(&[c(dec!(10), "UMA")]).is_err());
+        assert!(monto_orden(&[c(dec!(0), "MXN")]).is_err());
+        assert_eq!(order_id_intento(&orden(), 2), "OP-1-3");
     }
 }

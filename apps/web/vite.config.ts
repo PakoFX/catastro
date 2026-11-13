@@ -11,6 +11,10 @@ export default defineConfig({
   server: {
     port: 5173,
     // Mismo origen que la API: la cookie de sesión (SameSite=Strict) viaja sola.
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy: {
+      '/api': 'http://localhost:8080',
+      // Martin (make mapa): capas públicas de contexto, sin datos de personas.
+      '/martin': { target: 'http://localhost:3001', rewrite: (ruta) => ruta.replace(/^\/martin/, '') },
+    },
   },
 })

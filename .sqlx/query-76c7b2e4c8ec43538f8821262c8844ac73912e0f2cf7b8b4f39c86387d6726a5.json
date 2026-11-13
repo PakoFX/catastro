@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.folio, t.tipo::text AS \"tipo!\", t.estado::text AS \"estado!\", t.fecha_solicitud, t.fecha_limite,\n                      coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS \"titular!\",\n                      pf.uuid_publico AS \"predio_uuid?\", pf.clave_catastral::text AS clave,\n                      concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion\n                 FROM tramites.tramite t\n                 JOIN padron.persona pe ON pe.persona_id = t.titular_id\n                 LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio\n                                     WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true\n                 LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id\n                WHERE ($1::text IS NULL OR t.estado::text = $1) AND ($2::text IS NULL OR t.tipo::text = $2)\n                  AND (NOT $3 OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))\n                ORDER BY t.fecha_solicitud DESC, t.tramite_id DESC\n                LIMIT $4 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "fecha_solicitud",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "fecha_limite",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 5,
+        "name": "titular!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "predio_uuid?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "direccion",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      false,
+      null,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "76c7b2e4c8ec43538f8821262c8844ac73912e0f2cf7b8b4f39c86387d6726a5"
+}

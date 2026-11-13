@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT predio_id AS \"predio_id!\", titular_id AS \"titular_id!\"\n                 FROM cartografia.v_predio_ficha\n                WHERE uuid_publico = $1 AND estado <> 'baja' AND titular_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "predio_id!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "titular_id!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "a8e92fbd98d7b13eabe271357f0179bbc549a6b10d36e6c379171d60edb2c4d1"
+}

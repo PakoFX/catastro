@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)\n             VALUES ($1::text::catalogo.tipo_tramite, $2, $3, $4)\n             RETURNING tramite_id, folio",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "folio",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "fff73f65dcbf6d971ef9384e8586b01475f4674e19ec7695555f13b47c9a1f5d"
+}

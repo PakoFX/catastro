@@ -227,6 +227,46 @@ pub struct RolConPermisos {
     pub usuarios: i64,
 }
 
+/// Permisos con que el ADM sigue administrando: quitárselos dejaría el sistema sin dueño.
+pub const PERMISOS_ADM_FIJOS: [&str; 1] = ["usuario:administrar:todos"];
+
+/// Cambio de permisos de un rol (RF-ADM-01). Devuelve `(agregar, quitar)` contra `actuales`.
+/// `existentes` es el catálogo `seguridad.permiso`. Separación de funciones (§4.2): el ADM
+/// no recibe permisos de trámites, cédulas ni movimientos.
+pub fn cambio_permisos(
+    rol: Rol,
+    nuevos: &[String],
+    actuales: &[String],
+    existentes: &[String],
+) -> Resultado<(Vec<String>, Vec<String>)> {
+    let mut nuevos: Vec<String> = nuevos.iter().map(|p| p.trim().to_owned()).collect();
+    nuevos.sort();
+    nuevos.dedup();
+    if let Some(p) = nuevos.iter().find(|p| !existentes.contains(p)) {
+        return Err(ErrorDominio::en("permisos", format!("No existe el permiso {p}")));
+    }
+    if rol == Rol::Administrador {
+        if let Some(p) = nuevos
+            .iter()
+            .find(|p| ["tramite:", "cedula:", "movimiento:"].iter().any(|r| p.starts_with(r)))
+        {
+            return Err(ErrorDominio::en(
+                "permisos",
+                format!("Separación de funciones: el administrador no recibe {p}"),
+            ));
+        }
+        if let Some(p) = PERMISOS_ADM_FIJOS.iter().find(|p| !nuevos.iter().any(|n| n == *p)) {
+            return Err(ErrorDominio::en(
+                "permisos",
+                format!("El administrador no puede perder {p}"),
+            ));
+        }
+    }
+    let agregar = nuevos.iter().filter(|p| !actuales.contains(p)).cloned().collect();
+    let quitar = actuales.iter().filter(|p| !nuevos.contains(p)).cloned().collect();
+    Ok((agregar, quitar))
+}
+
 pub trait RepoAdministracion {
     fn listar_usuarios(
         &mut self,
@@ -242,6 +282,14 @@ pub trait RepoAdministracion {
     fn fijar_bloqueo(&mut self, id: UsuarioId, bloquear: bool) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn quitar_totp(&mut self, id: UsuarioId) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn roles(&mut self) -> impl Future<Output = ResultadoInfra<Vec<RolConPermisos>>> + Send;
+    /// Catálogo completo de permisos.
+    fn permisos_existentes(&mut self) -> impl Future<Output = ResultadoInfra<Vec<PermisoDescrito>>> + Send;
+    fn fijar_permisos(
+        &mut self,
+        rol: Rol,
+        agregar: &[String],
+        quitar: &[String],
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// Evento de dominio en la bitácora (además del UPDATE que registra el trigger).
     fn registrar_evento(
         &mut self,
@@ -409,6 +457,15 @@ pub struct Solicitud {
     pub fecha: DateTime<Utc>,
 }
 
+/// Resultado de recalcular la cadena de hashes (RF-ADM-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VerificacionBitacora {
+    pub total: i64,
+    /// Filas cuyo hash no corresponde a su contenido o no apunta a la anterior.
+    pub rotos: i64,
+    pub primer_roto: Option<i64>,
+}
+
 pub trait RepoBitacora {
     fn listar_bitacora(
         &mut self,
@@ -416,6 +473,7 @@ pub trait RepoBitacora {
         pag: Paginacion,
     ) -> impl Future<Output = ResultadoInfra<Pagina<EventoBitacora>>> + Send;
     fn entidades_bitacora(&mut self) -> impl Future<Output = ResultadoInfra<Vec<String>>> + Send;
+    fn verificar_bitacora(&mut self) -> impl Future<Output = ResultadoInfra<VerificacionBitacora>> + Send;
     fn listar_solicitudes(
         &mut self,
         filtro: &FiltroSolicitudes,
@@ -634,6 +692,32 @@ pub trait RepoPanel {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn cambio_de_permisos_respeta_separacion_de_funciones() {
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let existentes = v(&["usuario:administrar:todos", "bitacora:leer:todos", "tramite:ver:todos"]);
+        let actuales = v(&["usuario:administrar:todos", "bitacora:leer:todos"]);
+        assert!(
+            cambio_permisos(
+                Rol::Administrador,
+                &v(&["usuario:administrar:todos", "tramite:ver:todos"]),
+                &actuales,
+                &existentes
+            )
+            .is_err()
+        );
+        assert!(cambio_permisos(Rol::Administrador, &v(&["bitacora:leer:todos"]), &actuales, &existentes).is_err());
+        assert!(cambio_permisos(Rol::Ventanilla, &v(&["no:existe:nada"]), &[], &existentes).is_err());
+        let (a, q) = cambio_permisos(
+            Rol::Ventanilla,
+            &v(&["tramite:ver:todos", " tramite:ver:todos"]),
+            &actuales,
+            &existentes,
+        )
+        .unwrap();
+        assert_eq!((a, q), (v(&["tramite:ver:todos"]), actuales));
+    }
     use crate::compartido::PersonaId;
     use serde_json::json;
 

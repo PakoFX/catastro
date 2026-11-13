@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio)\n             VALUES ($1, $2, $3, $4) ON CONFLICT (persona_id, predio_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e52b453749a884520d723e1c5e9ac3a6c4aac2bc5029ad34ee1e8ac55fd02892"
+}

@@ -6,9 +6,11 @@ use catastro_core::administracion::{
     FiltroUsuarios, Motivo, NuevaTarifa, Pagina, Paginacion, RepoAdministracion, RepoBitacora, RepoPanel, RepoTarifas,
     ResumenSolicitudes, RolConPermisos, Solicitud, TablaCatalogo, Tarifa, UsuarioDetalle, UsuarioResumen,
 };
+use catastro_core::catalogos::{DiaInhabil, RepoCatalogos, Requisito, TipoDocumento, puede_quitar_dia};
 use catastro_core::compartido::{Resultado, UsuarioId};
 use catastro_core::cuentas::RepoSesiones;
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
+use catastro_core::tramites::TipoTramite;
 use catastro_core::{Contexto, ErrorDominio, Rol};
 use serde_json::json;
 
@@ -123,6 +125,52 @@ where
     Ok(())
 }
 
+/// RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request
+/// (los permisos se leen en cada uno).
+pub async fn fijar_permisos<A>(a: &A, ctx: &Contexto, rol: Rol, permisos: &[String]) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoAdministracion,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let existentes: Vec<String> = tx.permisos_existentes().await?.into_iter().map(|p| p.permiso).collect();
+    let actuales: Vec<String> = tx
+        .roles()
+        .await?
+        .into_iter()
+        .find(|r| r.rol == rol)
+        .ok_or(ErrorDominio::NoEncontrado("rol"))?
+        .permisos
+        .into_iter()
+        .map(|p| p.permiso)
+        .collect();
+    let (agregar, quitar) = adm::cambio_permisos(rol, permisos, &actuales, &existentes)?;
+    if agregar.is_empty() && quitar.is_empty() {
+        return Ok(());
+    }
+    tx.fijar_permisos(rol, &agregar, &quitar).await?;
+    tx.registrar_evento(
+        "PERMISOS_ROL",
+        "seguridad.rol",
+        rol.as_str(),
+        json!({ "agregados": agregar, "quitados": quitar }),
+    )
+    .await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+pub async fn permisos<A>(a: &A, ctx: &Contexto) -> Resultado<Vec<adm::PermisoDescrito>>
+where
+    A: Almacen,
+    A::Tx: RepoAdministracion,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let p = tx.permisos_existentes().await?;
+    tx.confirmar().await?;
+    Ok(p)
+}
+
 pub async fn roles<A>(a: &A, ctx: &Contexto) -> Resultado<Vec<RolConPermisos>>
 where
     A: Almacen,
@@ -141,6 +189,17 @@ where
 {
     let mut tx = a.iniciar(ctx).await?;
     let r = tx.listar_bitacora(f, p).await?;
+    tx.confirmar().await?;
+    Ok(r)
+}
+
+pub async fn verificar_bitacora<A>(a: &A, ctx: &Contexto) -> Resultado<adm::VerificacionBitacora>
+where
+    A: Almacen,
+    A::Tx: RepoBitacora,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let r = tx.verificar_bitacora().await?;
     tx.confirmar().await?;
     Ok(r)
 }
@@ -274,4 +333,55 @@ where
         solicitudes,
         bitacora,
     })
+}
+
+/// Una edición de catálogo (RF-ADM-01). Cada una en su transacción, con bitácora por trigger.
+pub enum EdicionCatalogo {
+    AgregarDia(DiaInhabil),
+    QuitarDia(chrono::NaiveDate),
+    CrearTipoDocumento(TipoDocumento),
+    EditarTipoDocumento(TipoDocumento),
+    GuardarRequisito(Requisito),
+    QuitarRequisito(TipoTramite, String),
+}
+
+pub async fn editar_catalogo<A, T>(a: &A, reloj: &T, ctx: &Contexto, e: EdicionCatalogo) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoCatalogos,
+    T: Reloj,
+{
+    use EdicionCatalogo as E;
+    let mut tx = a.iniciar(ctx).await?;
+    let (hecho, si_no) = match &e {
+        E::AgregarDia(d) => (
+            tx.agregar_dia(d).await?,
+            ErrorDominio::Conflicto("Esa fecha ya es inhábil".into()),
+        ),
+        E::QuitarDia(f) => {
+            puede_quitar_dia(*f, reloj.hoy())?;
+            (tx.quitar_dia(*f).await?, ErrorDominio::NoEncontrado("día inhábil"))
+        }
+        E::CrearTipoDocumento(t) => (
+            tx.crear_tipo_documento(t).await?,
+            ErrorDominio::Conflicto(format!("Ya existe el tipo de documento {}", t.clave)),
+        ),
+        E::EditarTipoDocumento(t) => (
+            tx.editar_tipo_documento(t).await?,
+            ErrorDominio::NoEncontrado("tipo de documento"),
+        ),
+        E::GuardarRequisito(r) => (
+            tx.guardar_requisito(r).await?,
+            ErrorDominio::en("documento", "Ese tipo de documento no existe"),
+        ),
+        E::QuitarRequisito(t, d) => (
+            tx.quitar_requisito(*t, d).await?,
+            ErrorDominio::NoEncontrado("requisito"),
+        ),
+    };
+    if !hecho {
+        return Err(si_no);
+    }
+    tx.confirmar().await?;
+    Ok(())
 }

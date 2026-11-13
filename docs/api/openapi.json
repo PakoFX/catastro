@@ -184,6 +184,47 @@
         }
       }
     },
+    "/api/v1/bitacora/verificacion": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró\nuna fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.",
+        "operationId": "verificar_bitacora",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verificacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalogos": {
       "get": {
         "tags": [
@@ -213,6 +254,343 @@
             }
           },
           "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/dia_inhabil": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "agregar_dia",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoDiaInhabil"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Agregado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Esa fecha ya es inhábil",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha de hoy o pasada, o motivo vacío",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/dia_inhabil/{fecha}": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "quitar_dia",
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-12"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Quitado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es de hoy o del pasado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/requisito_tramite": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Agrega o cambia un requisito de un trámite (RF-DOC-01). Permiso `catalogo:administrar:todos`.",
+        "operationId": "guardar_requisito",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoRequisito"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Guardado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Trámite o documento desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/requisito_tramite/{tipo_tramite}/{documento}": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita un requisito de un trámite. Permiso `catalogo:administrar:todos`.",
+        "operationId": "quitar_requisito",
+        "parameters": [
+          {
+            "name": "tipo_tramite",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "INE"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Quitado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/tipo_documento": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Crea un tipo de documento. Permiso `catalogo:administrar:todos`.",
+        "operationId": "crear_tipo_documento",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoTipoDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Creado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La clave ya existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalogos/tipo_documento/{clave}": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Edita un tipo de documento (la clave no cambia). Permiso `catalogo:administrar:todos`.",
+        "operationId": "editar_tipo_documento",
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "INE"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoTipoDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Guardado"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/problem+json": {
@@ -316,6 +694,30 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/colonias": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.",
+        "operationId": "colonias",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ColoniaMapa"
+                  }
                 }
               }
             }
@@ -516,6 +918,161 @@
         ]
       }
     },
+    "/api/v1/pagos/conciliacion": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Cobros completados que no cuadran (doble cobro, monto distinto, orden no pendiente,\ntrámite que no avanzó), cargos abiertos y la siguiente corrida. Permiso `pago:conciliar:todos`.",
+        "operationId": "reporte_conciliacion",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporteConciliacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Corre la conciliación ya: expira órdenes vencidas y encola la re-consulta a Openpay\nde cada cargo abierto (el worker las hace en segundos). Permiso `pago:conciliar:todos`.",
+        "operationId": "conciliar_ahora",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorridaConciliacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pagos/{pago_id}/resolucion": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).\nPermiso `pago:conciliar:todos`.",
+        "operationId": "resolver_discrepancia",
+        "parameters": [
+          {
+            "name": "pago_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolucionDiscrepancia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No es una discrepancia abierta",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/panel/resumen": {
       "get": {
         "tags": [
@@ -557,6 +1114,423 @@
         }
       }
     },
+    "/api/v1/permisos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_permisos",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaPermisos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).\nPermiso: `predio:ver:todos`.",
+        "operationId": "buscar",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Clave (prefijo, solo dígitos), titular, calle o colonia.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "colonia",
+            "in": "query",
+            "description": "`id` de `GET /colonias`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Desde 1 (por omisión 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "description": "1 a 100 (por omisión 20).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaPredios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Página o tamaño fuera de rango",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/mios": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Predios propios o vinculados (ciudadano) o del instrumento (notaría).\nPermiso: `predio:ver:propios` o `predio:ver:instrumento`.",
+        "operationId": "mis_predios",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MiPredio"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso (el personal usa la búsqueda)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/mios/geometria": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y\nnotaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.",
+        "operationId": "mis_geometrias",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColeccionPredios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vincular": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Vincula un predio con la CURP o RFC del propietario y el folio del último\nrecibo predial (RF-VIN-01/02). 5 intentos fallidos en una hora bloquean.\nPermiso: `predio:vincular:propios`.",
+        "operationId": "vincular",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVinculacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Predio vinculado (repetir no duplica)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CURP/RFC inválido o los datos no coinciden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos fallidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Ficha del predio. Un predio que el actor no puede ver responde 404.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "operationId": "ficha",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Identificador público del predio",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es visible para el actor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/geometria": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Geometría GeoJSON de un predio (para acercar y resaltar).\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "operationId": "geometria",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "Identificador público del predio",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/geo+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeoPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/roles": {
       "get": {
         "tags": [
@@ -587,6 +1561,71 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{clave}/permisos": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.\nEl administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "fijar_permisos",
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "description": "Clave del rol (`VEN`, `ADM`…)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoPermisosRol"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Permisos guardados"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rol o permiso desconocido, o rompe la separación de funciones",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1169,6 +2208,105 @@
         }
       }
     },
+    "/api/v1/tiles/predios/{z}/{x}/{y}": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "operationId": "tesela",
+        "parameters": [
+          {
+            "name": "z",
+            "in": "path",
+            "description": "Zoom (0-22)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "description": "Columna",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "description": "Fila, con o sin `.mvt` (`14373.mvt`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "ETag de una respuesta anterior",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tesela MVT (vacía si no hay predios visibles)",
+            "content": {
+              "application/vnd.mapbox-vector-tile": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeselaMvt"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Sin cambios respecto al ETag"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tesela inexistente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trabajos": {
       "get": {
         "tags": [
@@ -1451,6 +2589,890 @@
         }
       }
     },
+    "/api/v1/tramites": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Bandeja de ventanilla y dirección: por omisión solo los abiertos.\nPermiso: `tramite:ver:todos`.",
+        "operationId": "bandeja",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Estado exacto (`recibido`, `en_revision`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "`cedula`, `no_adeudo`…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "abiertos",
+            "in": "query",
+            "description": "Solo los que no han terminado.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaTramites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Solicita una cédula catastral o una constancia de no adeudo sobre un\npredio propio o del instrumento. Devuelve folio, fecha límite y requisitos.\nPermiso: `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "solicitar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudTramite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El predio no existe o no es tuyo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay uno abierto del mismo tipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/mios": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Trámites que yo solicité, del más reciente al más viejo (incluye los terminados).\nPermiso: `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "mis_tramites",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Estado exacto (`recibido`, `en_revision`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "`cedula`, `no_adeudo`…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "abiertos",
+            "in": "query",
+            "description": "Solo los que no han terminado.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaTramites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Detalle con historial y requisitos. Uno ajeno responde 404.\nPermiso: `tramite:ver:todos` o ser quien lo solicitó.",
+        "operationId": "detalle",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/cancelar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El solicitante cancela un trámite que sigue en «recibido».\nPermiso: ser quien lo solicitó.",
+        "operationId": "cancelar",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no está en «recibido»",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y\n`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo\nobligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.",
+        "operationId": "subir_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SubidaDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no recibe documentos o ese ya está en revisión/aprobado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tipo que no se pide o archivo no válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/archivo": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.",
+        "operationId": "archivo_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo (PDF, JPG o PNG)",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/revision": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual. Al revisar\nel último, el trámite pasa a «por pagar» o a «observaciones». Permiso `documento:revisar:todos`.",
+        "operationId": "revisar_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o es tu propio trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trámite o el documento no está en revisión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rechazo sin motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/pago": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.\nLo ve quien ve el trámite.",
+        "operationId": "pago_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sin tarifa vigente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/pagos": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Paga un trámite «por pagar» con tarjeta (token de Openpay.js + 3D Secure), SPEI o\ntienda. Solo sandbox; nunca se reciben datos de tarjeta. La confirmación llega por\nwebhook o por «verificar», siempre re-consultando a Openpay. Permiso `pago:pagar:propios`.",
+        "operationId": "pagar_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "8 a 128 de [A-Za-z0-9_-]; un reintento con la misma clave recibe la misma respuesta sin volver a cobrar",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargoCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está por pagar, ya hay un intento en curso o la misma clave sigue en proceso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Método inválido, tarjeta rechazada o clave reusada con otro cuerpo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/pagos/{openpay_id}/verificar": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).\nRegresa el estado del pago ya actualizado.",
+        "operationId": "verificar_pago",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "openpay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios": {
       "get": {
         "tags": [
@@ -1543,6 +3565,75 @@
           },
           "422": {
             "description": "Filtro inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h\npara elegir su contraseña. Permiso `usuario:administrar:todos`.",
+        "operationId": "alta_personal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AltaPersonal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CURP o correo ya registrados",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos o rol que no es del personal",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1992,6 +4083,57 @@
   },
   "components": {
     "schemas": {
+      "AltaPersonal": {
+        "type": "object",
+        "description": "Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.",
+        "required": [
+          "nombre",
+          "primer_apellido",
+          "curp",
+          "correo",
+          "celular",
+          "rol"
+        ],
+        "properties": {
+          "celular": {
+            "type": "string",
+            "example": "921 123 4567"
+          },
+          "correo": {
+            "type": "string",
+            "example": "luis.ramirez@coatzacoalcos.gob.mx"
+          },
+          "curp": {
+            "type": "string",
+            "example": "RALL850315HVZMSS09"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Luis"
+          },
+          "primer_apellido": {
+            "type": "string",
+            "example": "Ramírez"
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rol": {
+            "type": "string",
+            "description": "Clave del rol: VEN, EDI, DIR, CAJ, ANA o ADM.",
+            "example": "VEN"
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "CambioCampo": {
         "type": "object",
         "description": "Un campo cambiado. Hashes, secretos y tokens salen como `[protegido]`.",
@@ -2032,6 +4174,94 @@
           }
         }
       },
+      "CargoCreado": {
+        "type": "object",
+        "required": [
+          "openpay_id",
+          "metodo",
+          "estado",
+          "monto"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string"
+          },
+          "metodo": {
+            "type": "string"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "openpay_id": {
+            "type": "string"
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url_3ds": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con tarjeta: a dónde mandar al navegador para 3D Secure."
+          },
+          "url_comprobante": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CargoTramite": {
+        "type": "object",
+        "required": [
+          "openpay_id",
+          "metodo",
+          "estado",
+          "monto",
+          "creado_en"
+        ],
+        "properties": {
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "description": "Estado de Openpay: `in_progress`, `charge_pending`, `completed`, `failed`…"
+          },
+          "metodo": {
+            "type": "string",
+            "description": "`card`, `bank_account` (SPEI) o `store` (tienda)."
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "openpay_id": {
+            "type": "string"
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CLABE (SPEI) o referencia de tienda."
+          },
+          "url_comprobante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código de barras de tienda."
+          }
+        }
+      },
       "CatalogoResumen": {
         "type": "object",
         "required": [
@@ -2063,6 +4293,85 @@
           "codigo": {
             "type": "string",
             "example": "123456"
+          }
+        }
+      },
+      "ColeccionPredios": {
+        "type": "object",
+        "description": "GeoJSON `FeatureCollection` con la caja que envuelve a todos.",
+        "required": [
+          "type",
+          "features"
+        ],
+        "properties": {
+          "bbox": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`null` si no hay predios."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GeoPredio"
+            }
+          },
+          "type": {
+            "type": "string",
+            "example": "FeatureCollection"
+          }
+        }
+      },
+      "ColoniaMapa": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "codigo_postal",
+          "bbox"
+        ],
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[oeste, sur, este, norte]` (WGS84)."
+          },
+          "codigo_postal": {
+            "type": "string",
+            "example": "96400"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Centro Histórico"
+          }
+        }
+      },
+      "ConceptoPago": {
+        "type": "object",
+        "required": [
+          "descripcion",
+          "monto"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
           }
         }
       },
@@ -2138,6 +4447,24 @@
           }
         }
       },
+      "CorridaConciliacion": {
+        "type": "object",
+        "required": [
+          "ordenes_expiradas",
+          "cargos_por_consultar"
+        ],
+        "properties": {
+          "cargos_por_consultar": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Re-consultas encoladas; el worker las hace en segundos."
+          },
+          "ordenes_expiradas": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CuentaCreada": {
         "type": "object",
         "required": [
@@ -2152,6 +4479,248 @@
           "mensaje": {
             "type": "string",
             "example": "Te enviamos un enlace para verificar tu correo; vence en 24 horas."
+          }
+        }
+      },
+      "CuerpoDiaInhabil": {
+        "type": "object",
+        "description": "Día inhábil nuevo (solo a partir de mañana).",
+        "required": [
+          "fecha",
+          "motivo"
+        ],
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Fiesta de la Virgen de Guadalupe"
+          }
+        }
+      },
+      "CuerpoPermisosRol": {
+        "type": "object",
+        "description": "Permisos completos del rol: lo que no venga se quita.",
+        "required": [
+          "permisos"
+        ],
+        "properties": {
+          "permisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "tramite:ver:todos",
+              "predio:ver:todos"
+            ]
+          }
+        }
+      },
+      "CuerpoRequisito": {
+        "type": "object",
+        "description": "Requisito de un trámite: alta o cambio.",
+        "required": [
+          "tipo_tramite",
+          "documento",
+          "obligatorio"
+        ],
+        "properties": {
+          "condicion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documento": {
+            "type": "string",
+            "description": "Clave del tipo de documento.",
+            "example": "INE"
+          },
+          "obligatorio": {
+            "type": "boolean"
+          },
+          "tipo_persona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fisica`, `moral` o nada (ambas)."
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          }
+        }
+      },
+      "CuerpoTipoDocumento": {
+        "type": "object",
+        "description": "Tipo de documento. La clave (`INE`, `ESCRITURA`…) va en la ruta al editar y no cambia.",
+        "required": [
+          "nombre",
+          "aplica_a",
+          "requiere_ambos_lados"
+        ],
+        "properties": {
+          "aplica_a": {
+            "type": "string",
+            "description": "`ambas`, `fisica` o `moral`.",
+            "example": "ambas"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo al crear.",
+            "example": "COMPROBANTE_DOMICILIO"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Comprobante de domicilio"
+          },
+          "requiere_ambos_lados": {
+            "type": "boolean"
+          },
+          "validador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ine`, `predial` o nada (revisión manual)."
+          },
+          "vigencia_dias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Antigüedad máxima aceptada, en días."
+          }
+        }
+      },
+      "DetalleTramite": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResumenTramite"
+          },
+          {
+            "type": "object",
+            "required": [
+              "eventos",
+              "requisitos"
+            ],
+            "properties": {
+              "eventos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EventoTramite"
+                },
+                "description": "Historial de estados, del más viejo al más nuevo."
+              },
+              "observaciones": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requisitos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequisitoTramite"
+                },
+                "description": "Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01)."
+              }
+            }
+          }
+        ]
+      },
+      "DiscrepanciaPago": {
+        "type": "object",
+        "required": [
+          "pago_id",
+          "openpay_id",
+          "folio",
+          "metodo",
+          "monto",
+          "monto_orden",
+          "motivo"
+        ],
+        "properties": {
+          "completado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "folio": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          },
+          "metodo": {
+            "type": "string",
+            "example": "bank_account"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "monto_orden": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "motivo": {
+            "type": "string",
+            "example": "Cobro duplicado: la orden ya estaba pagada; devolver en Openpay"
+          },
+          "openpay_id": {
+            "type": "string",
+            "example": "trzjaozcik8msyqshka4"
+          },
+          "pago_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DocumentoTramite": {
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "mime",
+          "bytes",
+          "subido_en"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`en_revision_manual`, `aprobado_manual`, `rechazado`…",
+            "example": "en_revision_manual"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "motivo_rechazo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -2302,6 +4871,206 @@
           }
         }
       },
+      "EventoTramite": {
+        "type": "object",
+        "required": [
+          "a",
+          "creado_en"
+        ],
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "de": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FichaPredio": {
+        "type": "object",
+        "description": "Ficha del predio para el panel lateral del mapa.",
+        "required": [
+          "uuid",
+          "estado",
+          "tipo_predio",
+          "uso",
+          "tipo_registro",
+          "exento",
+          "superficie_m2",
+          "valor_autorizado",
+          "saldo_predial",
+          "al_corriente"
+        ],
+        "properties": {
+          "al_corriente": {
+            "type": "boolean"
+          },
+          "calle_frente": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000010100100100008"
+          },
+          "codigo_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "exento": {
+            "type": "boolean",
+            "description": "Exento de pago (dominio público, ejido, institución)."
+          },
+          "manzana": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "numero_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saldo_predial": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "superficie_calc_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Superficie calculada en UTM 15N.",
+            "example": "212.50"
+          },
+          "superficie_m2": {
+            "type": "string",
+            "description": "Superficie legal (documento).",
+            "example": "212.50"
+          },
+          "tipo_predio": {
+            "type": "string",
+            "example": "urbano"
+          },
+          "tipo_registro": {
+            "type": "string",
+            "example": "privado"
+          },
+          "titular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).",
+            "example": "María López Pérez y copropietario"
+          },
+          "uso": {
+            "type": "string",
+            "example": "habitacional"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "valor_autorizado": {
+            "type": "boolean",
+            "description": "Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06)."
+          },
+          "valor_suelo_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "1850.00"
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "GeoPredio": {
+        "type": "object",
+        "description": "GeoJSON `Feature` de un predio (WGS84, EPSG:4326).",
+        "required": [
+          "type",
+          "id",
+          "geometry",
+          "properties",
+          "bbox"
+        ],
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[oeste, sur, este, norte]` para `fitBounds`.",
+            "example": [
+              -94.4679,
+              18.133,
+              -94.4677,
+              18.1332
+            ]
+          },
+          "geometry": {
+            "type": "object",
+            "description": "Geometría GeoJSON (`MultiPolygon`)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/PropiedadesPredio"
+          },
+          "type": {
+            "type": "string",
+            "example": "Feature"
+          }
+        }
+      },
       "Lista": {
         "type": "object",
         "required": [
@@ -2372,6 +5141,27 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "ListaPermisos": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermisoDescrito"
             }
           },
           "total": {
@@ -2487,6 +5277,73 @@
           }
         }
       },
+      "MiPredio": {
+        "type": "object",
+        "description": "Fila de «mis predios».",
+        "required": [
+          "uuid",
+          "superficie_m2",
+          "estado",
+          "al_corriente"
+        ],
+        "properties": {
+          "al_corriente": {
+            "type": "boolean",
+            "description": "Sin adeudo predial."
+          },
+          "calle_frente": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cedula_folio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cedula_vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000010100100100008"
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Centro Histórico"
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "numero_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "superficie_m2": {
+            "type": "string",
+            "example": "212.50"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "NuevoTotp": {
         "type": "object",
         "required": [
@@ -2501,6 +5358,44 @@
           "uri": {
             "type": "string",
             "description": "URI `otpauth://` para mostrar como QR."
+          }
+        }
+      },
+      "OrdenTramite": {
+        "type": "object",
+        "required": [
+          "estado",
+          "fecha_limite"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `pagada`, `expirada` o `cancelada`."
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaginaPredios": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioBuscado"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total de coincidencias (todas las páginas).",
+            "example": 5000
           }
         }
       },
@@ -2525,6 +5420,25 @@
           }
         }
       },
+      "PaginaTramites": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResumenTramite"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PaginaWebhooks": {
         "type": "object",
         "required": [
@@ -2542,6 +5456,44 @@
             "type": "integer",
             "format": "int64",
             "example": 54
+          }
+        }
+      },
+      "PagoTramite": {
+        "type": "object",
+        "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
+        "required": [
+          "monto",
+          "conceptos",
+          "cargos"
+        ],
+        "properties": {
+          "cargos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CargoTramite"
+            },
+            "description": "Del más reciente al más viejo."
+          },
+          "conceptos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptoPago"
+            }
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "orden": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrdenTramite"
+              }
+            ]
           }
         }
       },
@@ -2609,6 +5561,71 @@
           }
         }
       },
+      "PersonalCreado": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PredioBuscado": {
+        "type": "object",
+        "description": "Resultado de búsqueda.",
+        "required": [
+          "uuid",
+          "uso",
+          "estado"
+        ],
+        "properties": {
+          "calle_frente": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "numero_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titular": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uso": {
+            "type": "string",
+            "example": "habitacional"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -2654,6 +5671,102 @@
             "type": "string",
             "description": "Identificador estable sobre el que ramifica el cliente.",
             "example": "validacion-fallida"
+          }
+        }
+      },
+      "PropiedadesPredio": {
+        "type": "object",
+        "required": [
+          "uso"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uso": {
+            "type": "string",
+            "example": "habitacional"
+          }
+        }
+      },
+      "ReporteConciliacion": {
+        "type": "object",
+        "required": [
+          "discrepancias",
+          "cargos_abiertos"
+        ],
+        "properties": {
+          "cargos_abiertos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cargos que esperan confirmación de Openpay (SPEI y tienda sin pagar, 3DS a medias)."
+          },
+          "discrepancias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscrepanciaPago"
+            }
+          },
+          "siguiente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Siguiente corrida automática."
+          }
+        }
+      },
+      "RequisitoTramite": {
+        "type": "object",
+        "required": [
+          "clave",
+          "nombre",
+          "obligatorio"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "example": "INE"
+          },
+          "condicion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documento": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DocumentoTramite",
+                "description": "El último que se subió de este tipo; `null` si falta."
+              }
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "obligatorio": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ResolucionDiscrepancia": {
+        "type": "object",
+        "required": [
+          "nota"
+        ],
+        "properties": {
+          "nota": {
+            "type": "string",
+            "description": "Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).",
+            "example": "Devuelto en el panel de Openpay"
           }
         }
       },
@@ -2730,6 +5843,83 @@
                 "description": "Con `usuario:administrar:todos`."
               }
             ]
+          }
+        }
+      },
+      "ResumenTramite": {
+        "type": "object",
+        "required": [
+          "folio",
+          "tipo",
+          "estado",
+          "fecha_solicitud",
+          "fecha_limite",
+          "titular"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000010100100100008"
+          },
+          "direccion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Benito Juárez 100"
+          },
+          "estado": {
+            "type": "string",
+            "example": "recibido"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date",
+            "description": "15 días hábiles desde la solicitud (RF-TRA-04)."
+          },
+          "fecha_solicitud": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "folio": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          },
+          "predio_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "titular": {
+            "type": "string"
+          }
+        }
+      },
+      "RevisionDocumento": {
+        "type": "object",
+        "description": "Dictamen de ventanilla sobre un documento.",
+        "required": [
+          "aprobar"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; lo ve el solicitante."
           }
         }
       },
@@ -2905,6 +6095,32 @@
           }
         }
       },
+      "SolicitudPago": {
+        "type": "object",
+        "description": "Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el `device_session_id`\n(nunca los datos de la tarjeta).",
+        "required": [
+          "metodo"
+        ],
+        "properties": {
+          "device_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metodo": {
+            "type": "string",
+            "description": "`card`, `bank_account` (SPEI) o `store` (tienda).",
+            "example": "bank_account"
+          },
+          "source_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SolicitudRecuperacion": {
         "type": "object",
         "required": [
@@ -3040,6 +6256,25 @@
           }
         }
       },
+      "SolicitudTramite": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "predio"
+        ],
+        "properties": {
+          "predio": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Predio sobre el que se pide."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`cedula` o `no_adeudo`.",
+            "example": "cedula"
+          }
+        }
+      },
       "SolicitudVerificacion": {
         "type": "object",
         "required": [
@@ -3049,6 +6284,51 @@
           "token": {
             "type": "string",
             "description": "El que llegó en el enlace del correo."
+          }
+        }
+      },
+      "SolicitudVinculacion": {
+        "type": "object",
+        "description": "RF-VIN-01/02: CURP **o** RFC del propietario + folio del último recibo predial.",
+        "required": [
+          "folio_recibo"
+        ],
+        "properties": {
+          "curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "LOOA531113HTCPBN07"
+          },
+          "folio_recibo": {
+            "type": "string",
+            "example": "TES-2026-0000123"
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SubidaDocumento": {
+        "type": "object",
+        "description": "Documento para el expediente.",
+        "required": [
+          "tipo",
+          "archivo"
+        ],
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "format": "binary"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
+            "example": "INE"
           }
         }
       },
@@ -3193,6 +6473,11 @@
             "format": "date"
           }
         }
+      },
+      "TeselaMvt": {
+        "type": "string",
+        "format": "binary",
+        "description": "Tesela Mapbox Vector Tile (protobuf binario). Solo documenta la respuesta."
       },
       "TrabajoCola": {
         "type": "object",
@@ -3397,6 +6682,38 @@
           }
         }
       },
+      "Verificacion": {
+        "type": "object",
+        "description": "Resultado de verificar la cadena de hashes de la bitácora.",
+        "required": [
+          "integra",
+          "total",
+          "rotos"
+        ],
+        "properties": {
+          "integra": {
+            "type": "boolean",
+            "description": "`true` si todas las filas cuadran."
+          },
+          "primer_roto": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Id de la primera fila alterada."
+          },
+          "rotos": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 5117
+          }
+        }
+      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -3442,6 +6759,18 @@
     {
       "name": "administracion",
       "description": "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)"
+    },
+    {
+      "name": "predios",
+      "description": "Mis predios, ficha, búsqueda y vinculación (RF-VIN, RF-MAP-04)"
+    },
+    {
+      "name": "mapa",
+      "description": "Teselas de predios con RLS, geometrías y colonias (RF-MAP)"
+    },
+    {
+      "name": "tramites",
+      "description": "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"
     }
   ]
 }

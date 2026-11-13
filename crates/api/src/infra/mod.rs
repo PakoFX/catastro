@@ -1,5 +1,6 @@
 //! Implementaciones de los puertos de `catastro-core`.
 
+pub mod archivos;
 pub mod argon;
 pub mod openpay;
 pub mod postgres;

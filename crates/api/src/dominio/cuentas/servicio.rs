@@ -64,6 +64,62 @@ where
     Ok(id)
 }
 
+/// RF-ADM-01: el administrador da de alta una cuenta del personal. Sin contraseña
+/// utilizable: llega un enlace de 72 h para elegirla (mismo flujo que restablecer).
+pub async fn alta_personal<A, H, R, T>(
+    p: &Puertos<'_, A, H, R, T>,
+    ctx: &Contexto,
+    r: Registro,
+    rol: Rol,
+) -> Resultado<UsuarioId>
+where
+    A: Almacen,
+    A::Tx: RepoCuentas + ColaTrabajo,
+    H: HashContrasenas,
+    R: Aleatorio,
+    T: Reloj,
+{
+    if !rol.es_personal() {
+        return Err(ErrorDominio::en("rol", "Solo se dan de alta cuentas del personal"));
+    }
+    // `r.contrasena` es aleatoria y nadie la conoce: la cuenta no entra hasta usar el enlace.
+    let password_hash = p.hash.hashear(&r.contrasena).await?;
+    let mut tx = p.almacen.iniciar(ctx).await?;
+    if tx.existe_curp(&r.persona.curp).await? {
+        return Err(ErrorDominio::Conflicto("Ya existe una cuenta con esta CURP".into()));
+    }
+    if tx.existe_correo(&r.correo).await? {
+        return Err(ErrorDominio::Conflicto("Ya existe una cuenta con este correo".into()));
+    }
+    let id = tx
+        .crear_cuenta(&NuevaCuenta {
+            persona: r.persona,
+            correo: r.correo.clone(),
+            celular: r.celular,
+            password_hash,
+            rol,
+        })
+        .await?;
+    // El correo se prueba al usar el enlace, que solo llega ahí.
+    tx.marcar_correo_verificado(id).await?;
+    let token = p.azar.token();
+    tx.crear_token(
+        id,
+        PropositoToken::RecuperarPassword,
+        sha256(&token),
+        p.reloj.ahora() + Duration::hours(72),
+    )
+    .await?;
+    let enlace = format!("{}/restablecer?token={token}", p.url_publica);
+    tx.encolar(
+        &Trabajo::EnviarCorreo(correos::invitacion(r.correo, rol.nombre(), &enlace)),
+        None,
+    )
+    .await?;
+    tx.confirmar().await?;
+    Ok(id)
+}
+
 /// RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h.
 pub async fn verificar_correo<A, T>(almacen: &A, reloj: &T, ctx: &Contexto, token: &str) -> Resultado<()>
 where

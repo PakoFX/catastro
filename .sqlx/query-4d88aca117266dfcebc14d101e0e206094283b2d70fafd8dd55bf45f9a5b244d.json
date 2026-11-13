@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT huella, codigo, respuesta FROM seguridad.idempotencia WHERE usuario_id = $1 AND clave = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "huella",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "codigo",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 2,
+        "name": "respuesta",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "4d88aca117266dfcebc14d101e0e206094283b2d70fafd8dd55bf45f9a5b244d"
+}

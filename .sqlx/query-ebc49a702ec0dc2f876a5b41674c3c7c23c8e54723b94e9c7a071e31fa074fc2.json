@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.uuid_publico AS \"uuid!\", f.clave_catastral::text AS clave, f.colonia, f.calle_frente,\n                      f.numero_postal, f.uso::text AS \"uso!\", f.estado::text AS \"estado!\", f.nombre_titular,\n                      f.copropietarios\n                 FROM cartografia.v_predio_ficha f JOIN cartografia.predio p USING (predio_id)\n                WHERE ($1::text IS NULL OR f.clave_catastral LIKE $2 OR f.nombre_titular ILIKE $1\n                       OR f.calle_frente ILIKE $1 OR f.colonia ILIKE $1)\n                  AND ($3::bigint IS NULL OR p.colonia_id = $3)\n                ORDER BY f.clave_catastral NULLS LAST, f.predio_id\n                LIMIT $4 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uuid!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "colonia",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "calle_frente",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "numero_postal",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "uso!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "nombre_titular",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "copropietarios",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      true,
+      true,
+      true,
+      null,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "ebc49a702ec0dc2f876a5b41674c3c7c23c8e54723b94e9c7a071e31fa074fc2"
+}

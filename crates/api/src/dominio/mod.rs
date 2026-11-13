@@ -3,5 +3,7 @@
 pub mod administracion;
 pub mod cuentas;
 pub mod pagos;
+pub mod predios;
 pub mod salud;
 pub mod trabajos;
+pub mod tramites;

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tramites.tramite\n                SET estado = $2::text::catalogo.estado_tramite, atendido_por = $3, autorizado_por = $4, version = version + 1\n              WHERE tramite_id = $1 AND version = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9efe11776aadde686f22033902a2dba103cdee1d82ebba26c379f5331498b7d6"
+}

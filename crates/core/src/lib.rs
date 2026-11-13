@@ -24,6 +24,7 @@
 mod macros;
 
 pub mod administracion;
+pub mod catalogos;
 pub mod compartido;
 pub mod cuentas;
 pub mod documentos;

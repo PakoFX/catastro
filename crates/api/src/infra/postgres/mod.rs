@@ -3,10 +3,14 @@
 //! (un archivo por módulo), así ninguna consulta corre fuera de la transacción.
 
 mod administracion;
+mod catalogos;
 mod cuentas;
+mod documentos;
 mod pagos;
+mod predios;
 mod sesiones;
 mod trabajos;
+mod tramites;
 
 use catastro_core::Contexto;
 use catastro_core::puertos::{Almacen, ColaTrabajo, ErrorInfra, ResultadoInfra, Trabajo, Transaccion};

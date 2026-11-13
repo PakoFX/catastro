@@ -4,6 +4,7 @@ import {
   BookOpenCheck,
   FileSearch,
   Inbox,
+  LayoutDashboard,
   ListRestart,
   Lock,
   type LucideIcon,
@@ -16,14 +17,15 @@ import {
 } from 'lucide-react'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
-type Ruta = '/personal' | '/personal/trabajos' | '/personal/webhooks' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora'
+type Ruta = '/personal' | '/personal/bandeja' | '/personal/trabajos' | '/personal/webhooks' | '/personal/conciliacion' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora'
 
-const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta }[] = [
-  { titulo: 'Inicio', icono: Inbox, ruta: '/personal' },
-  { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos' },
+const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta; search?: { estado: string } }[] = [
+  { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
+  { titulo: 'Bandeja de trámites', icono: Inbox, permiso: 'tramite:ver:todos', ruta: '/personal/bandeja' },
+  { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos', ruta: '/personal/bandeja', search: { estado: 'en_revision' } },
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot' },
-  { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos' },
+  { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos', ruta: '/personal/conciliacion' },
   { titulo: 'Estadísticas', icono: BarChart3, permiso: 'estadistica:ver:todos' },
   { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos', ruta: '/personal/usuarios' },
   { titulo: 'Catálogos y tarifas', icono: Settings2, permiso: 'catalogo:administrar:todos', ruta: '/personal/tarifas' },
@@ -55,6 +57,7 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
             ) : ruta ? (
               <Link
                 to={ruta}
+                search={s.search}
                 activeOptions={{ exact: ruta === '/personal' }}
                 className={`${item} font-semibold hover:bg-secondary aria-[current=page]:bg-secondary aria-[current=page]:text-primary`}
               >

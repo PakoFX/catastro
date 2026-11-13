@@ -28,6 +28,15 @@ postgres:
       geometry_type: MULTIPOLYGON
       id_column: manzana_id
       properties: { numero: text }
+    # Calles con nombre (vista 0009, sin datos de personas): para rotular.
+    calles:
+      schema: cartografia
+      table: v_calle_publica
+      srid: 4326
+      geometry_column: geom
+      geometry_type: LINESTRING
+      id_column: tramo_id
+      properties: { nombre: text, tipo_vialidad: text }
     tramos_calle:
       schema: cartografia
       table: tramo_calle

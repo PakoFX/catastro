@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT uuid_publico AS \"uuid!\", clave_catastral::text AS clave, uso::text AS \"uso!\",\n                      ST_AsGeoJSON(geom, 7) AS \"geojson!\", ST_XMin(geom) AS \"x0!\", ST_YMin(geom) AS \"y0!\",\n                      ST_XMax(geom) AS \"x1!\", ST_YMax(geom) AS \"y1!\"\n                 FROM cartografia.predio\n                WHERE geom IS NOT NULL AND estado <> 'baja' AND ($1::uuid IS NULL OR uuid_publico = $1)\n                ORDER BY clave_catastral NULLS LAST, predio_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uuid!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "uso!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "geojson!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "x0!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 5,
+        "name": "y0!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 6,
+        "name": "x1!",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 7,
+        "name": "y1!",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a970e05dae57099eac6a919a523035384cb4e2fe2dfff930a9269755db8af272"
+}

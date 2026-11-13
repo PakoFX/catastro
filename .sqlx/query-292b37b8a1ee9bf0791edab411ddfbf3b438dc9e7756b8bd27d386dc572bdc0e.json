@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM catalogo.dia_inhabil WHERE fecha = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "292b37b8a1ee9bf0791edab411ddfbf3b438dc9e7756b8bd27d386dc572bdc0e"
+}

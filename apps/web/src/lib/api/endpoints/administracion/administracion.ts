@@ -28,21 +28,30 @@ import {
   ListaBitacora,
   ListaCatalogos,
   ListaEntidades,
+  ListaPermisos,
   ListaRoles,
   ListaSolicitudes,
   ListaTarifas,
   ListaTarifasVigentes,
   ListaUsuarios,
+  PersonalCreado,
   ResumenPanel,
   TablaCatalogo,
   TarifaFila,
-  UsuarioDetalle
+  UsuarioDetalle,
+  Verificacion
 } from '../../modelos';
 import type {
+  AltaPersonal,
   CambioRol,
+  CuerpoDiaInhabil,
+  CuerpoPermisosRol,
+  CuerpoRequisito,
+  CuerpoTipoDocumento,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
+  ListaPermisosOutput,
   ListaRolesOutput,
   ListaSolicitudesOutput,
   ListaTarifasOutput,
@@ -52,6 +61,7 @@ import type {
   ListarSolicitudesParams,
   ListarTarifasParams,
   ListarUsuariosParams,
+  PersonalCreadoOutput,
   Problema,
   ResumenPanelOutput,
   SolicitudBloqueo,
@@ -59,7 +69,8 @@ import type {
   TablaCatalogoOutput,
   TarifaFilaOutput,
   UsuarioDetalleOutput,
-  VerCatalogoParams
+  VerCatalogoParams,
+  VerificacionOutput
 } from '../../modelos';
 
 import {
@@ -384,6 +395,156 @@ export function useEntidadesBitacora<TData = Awaited<ReturnType<typeof entidades
 
 
 
+export type verificarBitacoraResponse200 = {
+  data: VerificacionOutput
+  status: 200
+}
+
+export type verificarBitacoraResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type verificarBitacoraResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type verificarBitacoraResponseSuccess = (verificarBitacoraResponse200) & {
+  headers: Headers;
+};
+export type verificarBitacoraResponseError = (verificarBitacoraResponse401 | verificarBitacoraResponse403) & {
+  headers: Headers;
+};
+
+export const getVerificarBitacoraUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/bitacora/verificacion`
+}
+
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export const verificarBitacora = async ( options?: RequestInit): Promise<verificarBitacoraResponseSuccess> => {
+
+  const res = await fetch(getVerificarBitacoraUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: verificarBitacoraResponseError['data'], status?: number} = new globalThis.Error();
+    const data : verificarBitacoraResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? Verificacion.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as verificarBitacoraResponseSuccess
+}
+
+
+
+
+
+export const getVerificarBitacoraQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/bitacora/verificacion`
+    ] as const;
+    }
+
+
+export const getVerificarBitacoraQueryOptions = <TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getVerificarBitacoraQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof verificarBitacora>>> = ({ signal }) => verificarBitacora({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type VerificarBitacoraQueryResult = NonNullable<Awaited<ReturnType<typeof verificarBitacora>>>
+export type VerificarBitacoraQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof verificarBitacora>>,
+          TError,
+          Awaited<ReturnType<typeof verificarBitacora>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof verificarBitacora>>,
+          TError,
+          Awaited<ReturnType<typeof verificarBitacora>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recalcula la cadena de hashes de la bitácora (RF-ADM-02): si alguien editó o borró
+una fila por fuera de la API, aquí aparece. Permiso `bitacora:leer:todos`.
+ */
+export function useVerificarBitacora<TData = Awaited<ReturnType<typeof verificarBitacora>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof verificarBitacora>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getVerificarBitacoraQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type listarCatalogosResponse200 = {
   data: ListaCatalogosOutput
   status: 200
@@ -521,7 +682,741 @@ export function useListarCatalogos<TData = Awaited<ReturnType<typeof listarCatal
 
 
 
-export type verCatalogoResponse200 = {
+export type agregarDiaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type agregarDiaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type agregarDiaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type agregarDiaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type agregarDiaResponseSuccess = (agregarDiaResponse204) & {
+  headers: Headers;
+};
+export type agregarDiaResponseError = (agregarDiaResponse403 | agregarDiaResponse409 | agregarDiaResponse422) & {
+  headers: Headers;
+};
+
+export const getAgregarDiaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/dia_inhabil`
+}
+
+/**
+ * @summary Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.
+Permiso `catalogo:administrar:todos`.
+ */
+export const agregarDia = async (cuerpoDiaInhabil: CuerpoDiaInhabil, options?: RequestInit): Promise<agregarDiaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAgregarDiaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoDiaInhabil)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: agregarDiaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : agregarDiaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: agregarDiaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as agregarDiaResponseSuccess
+}
+
+
+
+
+
+export const getAgregarDiaMutationKey = () => ['agregarDia'] as const;
+
+export const getAgregarDiaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof agregarDia>>, TError,AgregarDiaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof agregarDia>>, TError,AgregarDiaMutationVariables, TContext> => {
+
+const mutationKey = getAgregarDiaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof agregarDia>>, AgregarDiaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  agregarDia(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AgregarDiaMutationResult = NonNullable<Awaited<ReturnType<typeof agregarDia>>>
+    export type AgregarDiaMutationBody = CuerpoDiaInhabil
+    export type AgregarDiaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AgregarDiaMutationVariables = {data: CuerpoDiaInhabil}
+
+    /**
+ * @summary Agrega un día inhábil (a partir de mañana) para los plazos de 15 días hábiles.
+Permiso `catalogo:administrar:todos`.
+ */
+export const useAgregarDia = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof agregarDia>>, TError,AgregarDiaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof agregarDia>>,
+        TError,
+        AgregarDiaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAgregarDiaMutationOptions(options), queryClient);
+    }
+    export type quitarDiaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type quitarDiaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarDiaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type quitarDiaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type quitarDiaResponseSuccess = (quitarDiaResponse204) & {
+  headers: Headers;
+};
+export type quitarDiaResponseError = (quitarDiaResponse403 | quitarDiaResponse404 | quitarDiaResponse409) & {
+  headers: Headers;
+};
+
+export const getQuitarDiaUrl = (fecha: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/dia_inhabil/${fecha}`
+}
+
+/**
+ * @summary Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).
+Permiso `catalogo:administrar:todos`.
+ */
+export const quitarDia = async (fecha: string, options?: RequestInit): Promise<quitarDiaResponseSuccess> => {
+
+  const res = await fetch(getQuitarDiaUrl(fecha),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarDiaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarDiaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: quitarDiaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as quitarDiaResponseSuccess
+}
+
+
+
+
+
+export const getQuitarDiaMutationKey = () => ['quitarDia'] as const;
+
+export const getQuitarDiaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarDia>>, TError,QuitarDiaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarDia>>, TError,QuitarDiaMutationVariables, TContext> => {
+
+const mutationKey = getQuitarDiaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarDia>>, QuitarDiaMutationVariables> = (props) => {
+          const {fecha} = props ?? {};
+
+          return  quitarDia(fecha,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarDiaMutationResult = NonNullable<Awaited<ReturnType<typeof quitarDia>>>
+
+    export type QuitarDiaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type QuitarDiaMutationVariables = {fecha: string}
+
+    /**
+ * @summary Quita un día inhábil futuro (los de hoy o antes ya contaron en plazos).
+Permiso `catalogo:administrar:todos`.
+ */
+export const useQuitarDia = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarDia>>, TError,QuitarDiaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarDia>>,
+        TError,
+        QuitarDiaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuitarDiaMutationOptions(options), queryClient);
+    }
+    export type guardarRequisitoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type guardarRequisitoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type guardarRequisitoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type guardarRequisitoResponseSuccess = (guardarRequisitoResponse204) & {
+  headers: Headers;
+};
+export type guardarRequisitoResponseError = (guardarRequisitoResponse403 | guardarRequisitoResponse422) & {
+  headers: Headers;
+};
+
+export const getGuardarRequisitoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/requisito_tramite`
+}
+
+/**
+ * @summary Agrega o cambia un requisito de un trámite (RF-DOC-01). Permiso `catalogo:administrar:todos`.
+ */
+export const guardarRequisito = async (cuerpoRequisito: CuerpoRequisito, options?: RequestInit): Promise<guardarRequisitoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getGuardarRequisitoUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoRequisito)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: guardarRequisitoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : guardarRequisitoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: guardarRequisitoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as guardarRequisitoResponseSuccess
+}
+
+
+
+
+
+export const getGuardarRequisitoMutationKey = () => ['guardarRequisito'] as const;
+
+export const getGuardarRequisitoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof guardarRequisito>>, TError,GuardarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof guardarRequisito>>, TError,GuardarRequisitoMutationVariables, TContext> => {
+
+const mutationKey = getGuardarRequisitoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof guardarRequisito>>, GuardarRequisitoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  guardarRequisito(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GuardarRequisitoMutationResult = NonNullable<Awaited<ReturnType<typeof guardarRequisito>>>
+    export type GuardarRequisitoMutationBody = CuerpoRequisito
+    export type GuardarRequisitoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type GuardarRequisitoMutationVariables = {data: CuerpoRequisito}
+
+    /** @summary Agrega o cambia un requisito de un trámite (RF-DOC-01). Permiso `catalogo:administrar:todos`. */
+export const useGuardarRequisito = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof guardarRequisito>>, TError,GuardarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof guardarRequisito>>,
+        TError,
+        GuardarRequisitoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGuardarRequisitoMutationOptions(options), queryClient);
+    }
+    export type quitarRequisitoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type quitarRequisitoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarRequisitoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type quitarRequisitoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type quitarRequisitoResponseSuccess = (quitarRequisitoResponse204) & {
+  headers: Headers;
+};
+export type quitarRequisitoResponseError = (quitarRequisitoResponse403 | quitarRequisitoResponse404 | quitarRequisitoResponse422) & {
+  headers: Headers;
+};
+
+export const getQuitarRequisitoUrl = (tipoTramite: string,
+    documento: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/requisito_tramite/${tipoTramite}/${documento}`
+}
+
+/**
+ * @summary Quita un requisito de un trámite. Permiso `catalogo:administrar:todos`.
+ */
+export const quitarRequisito = async (tipoTramite: string,
+    documento: string, options?: RequestInit): Promise<quitarRequisitoResponseSuccess> => {
+
+  const res = await fetch(getQuitarRequisitoUrl(tipoTramite,documento),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarRequisitoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarRequisitoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: quitarRequisitoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as quitarRequisitoResponseSuccess
+}
+
+
+
+
+
+export const getQuitarRequisitoMutationKey = () => ['quitarRequisito'] as const;
+
+export const getQuitarRequisitoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarRequisito>>, TError,QuitarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarRequisito>>, TError,QuitarRequisitoMutationVariables, TContext> => {
+
+const mutationKey = getQuitarRequisitoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarRequisito>>, QuitarRequisitoMutationVariables> = (props) => {
+          const {tipoTramite,documento} = props ?? {};
+
+          return  quitarRequisito(tipoTramite,documento,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarRequisitoMutationResult = NonNullable<Awaited<ReturnType<typeof quitarRequisito>>>
+
+    export type QuitarRequisitoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type QuitarRequisitoMutationVariables = {tipoTramite: string;documento: string}
+
+    /** @summary Quita un requisito de un trámite. Permiso `catalogo:administrar:todos`. */
+export const useQuitarRequisito = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarRequisito>>, TError,QuitarRequisitoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarRequisito>>,
+        TError,
+        QuitarRequisitoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuitarRequisitoMutationOptions(options), queryClient);
+    }
+    export type crearTipoDocumentoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type crearTipoDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type crearTipoDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type crearTipoDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type crearTipoDocumentoResponseSuccess = (crearTipoDocumentoResponse204) & {
+  headers: Headers;
+};
+export type crearTipoDocumentoResponseError = (crearTipoDocumentoResponse403 | crearTipoDocumentoResponse409 | crearTipoDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getCrearTipoDocumentoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/tipo_documento`
+}
+
+/**
+ * @summary Crea un tipo de documento. Permiso `catalogo:administrar:todos`.
+ */
+export const crearTipoDocumento = async (cuerpoTipoDocumento: CuerpoTipoDocumento, options?: RequestInit): Promise<crearTipoDocumentoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCrearTipoDocumentoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoTipoDocumento)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: crearTipoDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : crearTipoDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: crearTipoDocumentoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as crearTipoDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getCrearTipoDocumentoMutationKey = () => ['crearTipoDocumento'] as const;
+
+export const getCrearTipoDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof crearTipoDocumento>>, TError,CrearTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof crearTipoDocumento>>, TError,CrearTipoDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getCrearTipoDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof crearTipoDocumento>>, CrearTipoDocumentoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  crearTipoDocumento(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CrearTipoDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof crearTipoDocumento>>>
+    export type CrearTipoDocumentoMutationBody = CuerpoTipoDocumento
+    export type CrearTipoDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CrearTipoDocumentoMutationVariables = {data: CuerpoTipoDocumento}
+
+    /** @summary Crea un tipo de documento. Permiso `catalogo:administrar:todos`. */
+export const useCrearTipoDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof crearTipoDocumento>>, TError,CrearTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof crearTipoDocumento>>,
+        TError,
+        CrearTipoDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCrearTipoDocumentoMutationOptions(options), queryClient);
+    }
+    export type editarTipoDocumentoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type editarTipoDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type editarTipoDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type editarTipoDocumentoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type editarTipoDocumentoResponseSuccess = (editarTipoDocumentoResponse204) & {
+  headers: Headers;
+};
+export type editarTipoDocumentoResponseError = (editarTipoDocumentoResponse403 | editarTipoDocumentoResponse404 | editarTipoDocumentoResponse422) & {
+  headers: Headers;
+};
+
+export const getEditarTipoDocumentoUrl = (clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/catalogos/tipo_documento/${clave}`
+}
+
+/**
+ * @summary Edita un tipo de documento (la clave no cambia). Permiso `catalogo:administrar:todos`.
+ */
+export const editarTipoDocumento = async (clave: string,
+    cuerpoTipoDocumento: CuerpoTipoDocumento, options?: RequestInit): Promise<editarTipoDocumentoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEditarTipoDocumentoUrl(clave),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoTipoDocumento)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: editarTipoDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : editarTipoDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: editarTipoDocumentoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as editarTipoDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getEditarTipoDocumentoMutationKey = () => ['editarTipoDocumento'] as const;
+
+export const getEditarTipoDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTipoDocumento>>, TError,EditarTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof editarTipoDocumento>>, TError,EditarTipoDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getEditarTipoDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editarTipoDocumento>>, EditarTipoDocumentoMutationVariables> = (props) => {
+          const {clave,data} = props ?? {};
+
+          return  editarTipoDocumento(clave,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditarTipoDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof editarTipoDocumento>>>
+    export type EditarTipoDocumentoMutationBody = CuerpoTipoDocumento
+    export type EditarTipoDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EditarTipoDocumentoMutationVariables = {clave: string;data: CuerpoTipoDocumento}
+
+    /** @summary Edita un tipo de documento (la clave no cambia). Permiso `catalogo:administrar:todos`. */
+export const useEditarTipoDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTipoDocumento>>, TError,EditarTipoDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editarTipoDocumento>>,
+        TError,
+        EditarTipoDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditarTipoDocumentoMutationOptions(options), queryClient);
+    }
+    export type verCatalogoResponse200 = {
   data: TablaCatalogoOutput
   status: 200
 }
@@ -838,6 +1733,143 @@ export function useResumenPanel<TData = Awaited<ReturnType<typeof resumenPanel>>
 
 
 
+export type listarPermisosResponse200 = {
+  data: ListaPermisosOutput
+  status: 200
+}
+
+export type listarPermisosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type listarPermisosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type listarPermisosResponseSuccess = (listarPermisosResponse200) & {
+  headers: Headers;
+};
+export type listarPermisosResponseError = (listarPermisosResponse401 | listarPermisosResponse403) & {
+  headers: Headers;
+};
+
+export const getListarPermisosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/permisos`
+}
+
+/**
+ * @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`.
+ */
+export const listarPermisos = async ( options?: RequestInit): Promise<listarPermisosResponseSuccess> => {
+
+  const res = await fetch(getListarPermisosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listarPermisosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listarPermisosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaPermisos.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as listarPermisosResponseSuccess
+}
+
+
+
+
+
+export const getListarPermisosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/permisos`
+    ] as const;
+    }
+
+
+export const getListarPermisosQueryOptions = <TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListarPermisosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listarPermisos>>> = ({ signal }) => listarPermisos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListarPermisosQueryResult = NonNullable<Awaited<ReturnType<typeof listarPermisos>>>
+export type ListarPermisosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarPermisos>>,
+          TError,
+          Awaited<ReturnType<typeof listarPermisos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarPermisos>>,
+          TError,
+          Awaited<ReturnType<typeof listarPermisos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`. */
+export function useListarPermisos<TData = Awaited<ReturnType<typeof listarPermisos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarPermisos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListarPermisosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type listarRolesResponse200 = {
   data: ListaRolesOutput
   status: 200
@@ -975,7 +2007,140 @@ export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, 
 
 
 
-export type listarSolicitudesResponse200 = {
+export type fijarPermisosResponse204 = {
+  data: void
+  status: 204
+}
+
+export type fijarPermisosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type fijarPermisosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type fijarPermisosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type fijarPermisosResponseSuccess = (fijarPermisosResponse204) & {
+  headers: Headers;
+};
+export type fijarPermisosResponseError = (fijarPermisosResponse401 | fijarPermisosResponse403 | fijarPermisosResponse422) & {
+  headers: Headers;
+};
+
+export const getFijarPermisosUrl = (clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/roles/${clave}/permisos`
+}
+
+/**
+ * @summary Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.
+El administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.
+Permiso `usuario:administrar:todos`.
+ */
+export const fijarPermisos = async (clave: string,
+    cuerpoPermisosRol: CuerpoPermisosRol, options?: RequestInit): Promise<fijarPermisosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getFijarPermisosUrl(clave),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoPermisosRol)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: fijarPermisosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : fijarPermisosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: fijarPermisosResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as fijarPermisosResponseSuccess
+}
+
+
+
+
+
+export const getFijarPermisosMutationKey = () => ['fijarPermisos'] as const;
+
+export const getFijarPermisosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fijarPermisos>>, TError,FijarPermisosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof fijarPermisos>>, TError,FijarPermisosMutationVariables, TContext> => {
+
+const mutationKey = getFijarPermisosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof fijarPermisos>>, FijarPermisosMutationVariables> = (props) => {
+          const {clave,data} = props ?? {};
+
+          return  fijarPermisos(clave,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FijarPermisosMutationResult = NonNullable<Awaited<ReturnType<typeof fijarPermisos>>>
+    export type FijarPermisosMutationBody = CuerpoPermisosRol
+    export type FijarPermisosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type FijarPermisosMutationVariables = {clave: string;data: CuerpoPermisosRol}
+
+    /**
+ * @summary Reemplaza los permisos de un rol; aplica desde el siguiente request de cada cuenta.
+El administrador no recibe permisos de trámites ni pierde `usuario:administrar:todos`.
+Permiso `usuario:administrar:todos`.
+ */
+export const useFijarPermisos = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof fijarPermisos>>, TError,FijarPermisosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof fijarPermisos>>,
+        TError,
+        FijarPermisosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFijarPermisosMutationOptions(options), queryClient);
+    }
+    export type listarSolicitudesResponse200 = {
   data: ListaSolicitudesOutput
   status: 200
 }
@@ -1711,7 +2876,143 @@ export function useListarUsuarios<TData = Awaited<ReturnType<typeof listarUsuari
 
 
 
-export type detalleUsuarioResponse200 = {
+export type altaPersonalResponse201 = {
+  data: PersonalCreadoOutput
+  status: 201
+}
+
+export type altaPersonalResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type altaPersonalResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type altaPersonalResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type altaPersonalResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type altaPersonalResponseSuccess = (altaPersonalResponse201) & {
+  headers: Headers;
+};
+export type altaPersonalResponseError = (altaPersonalResponse401 | altaPersonalResponse403 | altaPersonalResponse409 | altaPersonalResponse422) & {
+  headers: Headers;
+};
+
+export const getAltaPersonalUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios`
+}
+
+/**
+ * @summary Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h
+para elegir su contraseña. Permiso `usuario:administrar:todos`.
+ */
+export const altaPersonal = async (altaPersonalBody: AltaPersonal, options?: RequestInit): Promise<altaPersonalResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAltaPersonalUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(altaPersonalBody)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: altaPersonalResponseError['data'], status?: number} = new globalThis.Error();
+    const data : altaPersonalResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PersonalCreado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as altaPersonalResponseSuccess
+}
+
+
+
+
+
+export const getAltaPersonalMutationKey = () => ['altaPersonal'] as const;
+
+export const getAltaPersonalMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof altaPersonal>>, TError,AltaPersonalMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof altaPersonal>>, TError,AltaPersonalMutationVariables, TContext> => {
+
+const mutationKey = getAltaPersonalMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof altaPersonal>>, AltaPersonalMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  altaPersonal(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AltaPersonalMutationResult = NonNullable<Awaited<ReturnType<typeof altaPersonal>>>
+    export type AltaPersonalMutationBody = AltaPersonal
+    export type AltaPersonalMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AltaPersonalMutationVariables = {data: AltaPersonal}
+
+    /**
+ * @summary Da de alta una cuenta del personal (RF-ADM-01) y le envía un enlace de 72 h
+para elegir su contraseña. Permiso `usuario:administrar:todos`.
+ */
+export const useAltaPersonal = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof altaPersonal>>, TError,AltaPersonalMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof altaPersonal>>,
+        TError,
+        AltaPersonalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAltaPersonalMutationOptions(options), queryClient);
+    }
+    export type detalleUsuarioResponse200 = {
   data: UsuarioDetalleOutput
   status: 200
 }

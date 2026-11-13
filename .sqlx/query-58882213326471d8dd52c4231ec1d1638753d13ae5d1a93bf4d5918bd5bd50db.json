@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM tramites.tramite t\n                WHERE ($1::text IS NULL OR t.estado::text = $1) AND ($2::text IS NULL OR t.tipo::text = $2)\n                  AND (NOT $3 OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "58882213326471d8dd52c4231ec1d1638753d13ae5d1a93bf4d5918bd5bd50db"
+}

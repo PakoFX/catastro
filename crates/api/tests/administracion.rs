@@ -580,3 +580,325 @@ async fn rf_adm_01_tarifa_nueva_conserva_historial() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// RF-ADM-01: alta de personal sin contraseña utilizable; el enlace del correo la fija.
+#[tokio::test]
+async fn rf_adm_01_alta_de_personal_con_invitacion() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let correo = format!("{}@coatzacoalcos.gob.mx", Uuid::now_v7().simple());
+    let cuerpo = |rol: &str, curp: &str| {
+        json!({"nombre": "Luis", "primer_apellido": "Ramírez", "curp": curp, "correo": correo,
+               "celular": "921 123 4567", "rol": rol})
+    };
+    let curp = comun::curp_unica();
+
+    let (e, _) = pedir(&app, "POST", "/api/v1/usuarios", Some(&ven), Some(cuerpo("CAJ", &curp))).await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let (e, j) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CIU", &curp))).await;
+    assert_eq!(
+        (e, j["campos"]["rol"].is_string()),
+        (StatusCode::UNPROCESSABLE_ENTITY, true)
+    );
+    let (e, j) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CAJ", "MAL"))).await;
+    assert_eq!(
+        (e, j["campos"]["curp"].is_string()),
+        (StatusCode::UNPROCESSABLE_ENTITY, true)
+    );
+
+    let (e, j) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CAJ", &curp))).await;
+    assert_eq!(e, StatusCode::CREATED, "{j}");
+    let id = j["id"].as_i64().unwrap();
+    let (e, _) = pedir(&app, "POST", "/api/v1/usuarios", Some(&c), Some(cuerpo("CAJ", &curp))).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+
+    let (rol, estado, verificado): (String, String, bool) = sqlx::query_as(
+        "SELECT r.clave, u.estado::text, u.correo_verificado_en IS NOT NULL
+           FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!((rol.as_str(), estado.as_str(), verificado), ("CAJ", "verificada", true));
+    // Invitación: token de 72 h y correo en la cola.
+    let horas: f64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM expira - now()) / 3600)::float8 FROM seguridad.token_un_uso WHERE usuario_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert!(horas > 71.0, "{horas}");
+    let correos: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = $1",
+    )
+    .bind(&correo)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!(correos, 1);
+}
+
+/// RF-ADM-01: días inhábiles, tipos de documento y requisitos editables, con bitácora.
+#[tokio::test]
+async fn rf_adm_01_catalogos_editables() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    // Fecha futura única por corrida (la tabla es compartida entre pruebas).
+    let n = i64::from(u16::from_be_bytes(
+        Uuid::now_v7().as_bytes()[14..16].try_into().unwrap(),
+    ));
+    let fecha = (Utc::now() + Duration::days(400 + n % 3000)).date_naive().to_string();
+
+    let dia = json!({"fecha": fecha, "motivo": "Fiesta patronal"});
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/dia_inhabil",
+        Some(&ven),
+        Some(dia.clone()),
+    )
+    .await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let ayer = (Utc::now() - Duration::days(1)).date_naive().to_string();
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/dia_inhabil",
+        Some(&c),
+        Some(json!({"fecha": ayer, "motivo": "Tarde"})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/dia_inhabil",
+        Some(&c),
+        Some(dia.clone()),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(&app, "POST", "/api/v1/catalogos/dia_inhabil", Some(&c), Some(dia)).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/dia_inhabil/{fecha}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/dia_inhabil/{ayer}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::CONFLICT);
+
+    let clave = format!("DOC_{}", Uuid::now_v7().simple().to_string()[20..].to_uppercase());
+    let tipo = json!({"clave": clave, "nombre": "Comprobante de domicilio", "aplica_a": "ambas",
+                      "requiere_ambos_lados": false, "vigencia_dias": 90});
+    let (e, _) = pedir(
+        &app,
+        "POST",
+        "/api/v1/catalogos/tipo_documento",
+        Some(&c),
+        Some(tipo.clone()),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(&app, "POST", "/api/v1/catalogos/tipo_documento", Some(&c), Some(tipo)).await;
+    assert_eq!(e, StatusCode::CONFLICT);
+    let (e, _) = pedir(&app, "PUT", &format!("/api/v1/catalogos/tipo_documento/{clave}"), Some(&c),
+        Some(json!({"nombre": "Comprobante de domicilio reciente", "aplica_a": "fisica", "requiere_ambos_lados": false, "validador": "nada"}))).await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY, "validador desconocido");
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        &format!("/api/v1/catalogos/tipo_documento/{clave}"),
+        Some(&c),
+        Some(
+            json!({"nombre": "Comprobante de domicilio reciente", "aplica_a": "fisica", "requiere_ambos_lados": false}),
+        ),
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+
+    let req = json!({"tipo_tramite": "no_adeudo", "documento": clave, "obligatorio": false, "condicion": "Si el domicilio cambió"});
+    let (e, _) = pedir(&app, "PUT", "/api/v1/catalogos/requisito_tramite", Some(&c), Some(req)).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/catalogos/requisito_tramite",
+        Some(&c),
+        Some(json!({"tipo_tramite": "no_adeudo", "documento": "NO_EXISTE", "obligatorio": true})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/requisito_tramite/no_adeudo/{clave}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (e, _) = pedir(
+        &app,
+        "DELETE",
+        &format!("/api/v1/catalogos/requisito_tramite/no_adeudo/{clave}"),
+        Some(&c),
+        None,
+    )
+    .await;
+    assert_eq!(e, StatusCode::NOT_FOUND);
+
+    // Cada cambio quedó en la bitácora.
+    let eventos: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auditoria.bitacora
+          WHERE (entidad = 'catalogo.dia_inhabil' AND entidad_id = $1) OR (entidad = 'catalogo.tipo_documento' AND entidad_id = $2)",
+    )
+    .bind(&fecha)
+    .bind(&clave)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!(eventos, 4, "alta y baja del día, alta y cambio del tipo");
+}
+
+#[tokio::test]
+async fn rf_adm_01_permisos_por_rol() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let ruta = "/api/v1/roles/ANA/permisos";
+
+    let (e, _) = pedir(&app, "PUT", ruta, Some(&ven), Some(json!({"permisos": []}))).await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let (e, roles) = pedir(&app, "GET", "/api/v1/roles", Some(&c), None).await;
+    assert_eq!(e, StatusCode::OK);
+    let de = |roles: &serde_json::Value, clave: &str| -> Vec<String> {
+        let r = roles["elementos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["clave"] == clave)
+            .unwrap();
+        r["permisos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["permiso"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let originales = de(&roles, "ANA");
+    let (e, catalogo) = pedir(&app, "GET", "/api/v1/permisos", Some(&c), None).await;
+    assert_eq!(e, StatusCode::OK);
+    assert!(catalogo["total"].as_i64().unwrap() >= 10);
+
+    // Separación de funciones y candado del ADM: 422 sin tocar nada.
+    let mut adm_permisos = de(&roles, "ADM");
+    adm_permisos.push("tramite:ver:todos".into());
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/roles/ADM/permisos",
+        Some(&c),
+        Some(json!({"permisos": adm_permisos})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        "/api/v1/roles/ADM/permisos",
+        Some(&c),
+        Some(json!({"permisos": ["bitacora:leer:todos"]})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+    let (e, _) = pedir(
+        &app,
+        "PUT",
+        ruta,
+        Some(&c),
+        Some(json!({"permisos": ["no:existe:nada"]})),
+    )
+    .await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen ANA.
+    let mut con_extra = originales.clone();
+    con_extra.push("bitacora:leer:todos".into());
+    let (e, _) = pedir(&app, "PUT", ruta, Some(&c), Some(json!({"permisos": con_extra}))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let (_, roles) = pedir(&app, "GET", "/api/v1/roles", Some(&c), None).await;
+    assert!(de(&roles, "ANA").contains(&"bitacora:leer:todos".to_owned()));
+    let (e, _) = pedir(&app, "PUT", ruta, Some(&c), Some(json!({"permisos": originales}))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let evento: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auditoria.bitacora WHERE accion = 'PERMISOS_ROL' AND entidad_id = 'ANA'",
+    )
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert!(evento >= 2);
+}
+
+#[tokio::test]
+async fn rf_adm_02_verificacion_de_la_cadena() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let ruta = "/api/v1/bitacora/verificacion";
+
+    let (e, _) = pedir(&app, "GET", ruta, Some(&ven), None).await;
+    assert_eq!(e, StatusCode::FORBIDDEN);
+    let (e, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(v["integra"], true, "{v}");
+    assert!(v["total"].as_i64().unwrap() > 0);
+
+    // Alguien con acceso directo a la BD altera una fila: la cadena lo delata.
+    // Se altera y restaura en SQL: pasar el jsonb por serde cambiaría `200.00` por `200.0`.
+    let id: i64 =
+        sqlx::query_scalar("SELECT bitacora_id FROM auditoria.bitacora ORDER BY bitacora_id DESC LIMIT 1 OFFSET 1")
+            .fetch_one(&dueno)
+            .await
+            .unwrap();
+    let alterar = |sql: &'static str| {
+        let dueno = dueno.clone();
+        async move {
+            let mut tx = dueno.begin().await.unwrap();
+            for q in [
+                "ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_append_only",
+                sql,
+                "ALTER TABLE auditoria.bitacora ENABLE TRIGGER bitacora_append_only",
+            ] {
+                sqlx::query(q).bind(id).execute(&mut *tx).await.unwrap();
+            }
+            tx.commit().await.unwrap();
+        }
+    };
+    alterar("UPDATE auditoria.bitacora SET entidad_id = entidad_id || '#' WHERE bitacora_id = $1").await;
+    let (_, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
+    alterar("UPDATE auditoria.bitacora SET entidad_id = left(entidad_id, -1) WHERE bitacora_id = $1").await;
+    assert_eq!(v["integra"], false, "{v}");
+    assert_eq!(v["primer_roto"], id);
+    let (_, v) = pedir(&app, "GET", ruta, Some(&c), None).await;
+    assert_eq!(v["integra"], true, "{v}");
+}

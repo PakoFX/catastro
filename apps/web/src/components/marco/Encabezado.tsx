@@ -52,9 +52,17 @@ export function Encabezado() {
                 Ir al backoffice
               </Link>
             ) : sesion ? (
-              <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
-                Cerrar sesión
-              </button>
+              <>
+                <Link to="/mis-predios" search={{}} className={enlace}>
+                  Mis predios
+                </Link>
+                <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace}>
+                  Mis trámites
+                </Link>
+                <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
+                  Cerrar sesión
+                </button>
+              </>
             ) : (
               <Link to="/ingreso" className={destacado}>
                 Iniciar sesión

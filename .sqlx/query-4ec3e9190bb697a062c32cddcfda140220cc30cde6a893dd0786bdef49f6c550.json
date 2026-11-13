@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cartografia.mvt_predios($1, $2, $3) AS mvt",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mvt",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4ec3e9190bb697a062c32cddcfda140220cc30cde6a893dd0786bdef49f6c550"
+}

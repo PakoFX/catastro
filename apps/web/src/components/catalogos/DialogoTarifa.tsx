@@ -11,17 +11,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { usePublicarTarifa } from '@/lib/api/endpoints/administracion/administracion'
 import { aplicarErrorApi } from '@/lib/formulario'
-
-export const TRAMITES: Record<string, string> = {
-  cedula: 'Cédula catastral',
-  no_adeudo: 'Constancia de no adeudo',
-  alta: 'Alta de predio',
-  cambio_propietario: 'Cambio de propietario',
-  fusion: 'Fusión',
-  subdivision: 'Subdivisión',
-  baja: 'Baja',
-  cambio_zona: 'Cambio de zona',
-}
+import { TIPOS_TRAMITE as TRAMITES } from '@/lib/tramites'
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
 
