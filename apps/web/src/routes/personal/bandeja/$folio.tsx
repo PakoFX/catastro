@@ -1,26 +1,48 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 
 import { FichaTramite } from '@/components/tramites/FichaTramite'
+import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { getBandejaQueryKey, getDetalleQueryKey, getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import { consultaSesion } from '@/lib/sesion'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Backoffice Catastro` }] }),
   component: TramiteBandeja,
 })
 
-// ponytail: solo consulta; observar/aprobar/rechazar llegan con la revisión de documentos.
 function TramiteBandeja() {
   const { folio } = Route.useParams()
-  const t = useQuery(getDetalleQueryOptions(folio)).data?.data
+  const queryClient = useQueryClient()
+  const detalle = useQuery(getDetalleQueryOptions(folio))
+  const puedeRevisar = useQuery(consultaSesion()).data?.data.permisos.includes('documento:revisar:todos') ?? false
+  const t = detalle.data?.data
+
+  async function actualizar(nuevo: DetalleTramiteOutput) {
+    queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
+    await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getBandejaQueryKey()[0]) })
+  }
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <Link to="/personal/bandeja" className="flex items-center gap-1 text-sd font-semibold text-primary">
         <ArrowLeft className="size-4" aria-hidden /> Bandeja de trámites
       </Link>
-      {t ? <FichaTramite tramite={t} /> : <Skeleton className="h-96 w-full" />}
+      {t ? (
+        <FichaTramite
+          tramite={t}
+          accionesDocumento={(r) =>
+            puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'en_revision_manual' ? (
+              <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onRevisado={actualizar} />
+            ) : null
+          }
+        />
+      ) : (
+        <Skeleton className="h-96 w-full" />
+      )}
     </div>
   )
 }

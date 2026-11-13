@@ -19,10 +19,10 @@ import {
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
 type Ruta = '/personal' | '/personal/bandeja' | '/personal/trabajos' | '/personal/webhooks' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora'
 
-const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta }[] = [
+const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta; search?: { estado: string } }[] = [
   { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
   { titulo: 'Bandeja de trámites', icono: Inbox, permiso: 'tramite:ver:todos', ruta: '/personal/bandeja' },
-  { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos' },
+  { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos', ruta: '/personal/bandeja', search: { estado: 'en_revision' } },
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot' },
   { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos' },
@@ -57,6 +57,7 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
             ) : ruta ? (
               <Link
                 to={ruta}
+                search={s.search}
                 activeOptions={{ exact: ruta === '/personal' }}
                 className={`${item} font-semibold hover:bg-secondary aria-[current=page]:bg-secondary aria-[current=page]:text-primary`}
               >

@@ -27,3 +27,14 @@ export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayu
 }
 
 export const estadoTramite = (e: string) => ESTADOS_TRAMITE[e] ?? { etiqueta: e, tono: 'neutro' as const, ayuda: '' }
+
+/** Estados del documento (RF-DOC-02), como los ve quien consulta el expediente. */
+export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }> = {
+  pendiente: { etiqueta: 'Recibido', tono: 'info' },
+  validando: { etiqueta: 'Validando', tono: 'info' },
+  en_revision_manual: { etiqueta: 'En revisión', tono: 'info' },
+  aprobado_automatico: { etiqueta: 'Aprobado', tono: 'exito' },
+  aprobado_manual: { etiqueta: 'Aprobado', tono: 'exito' },
+  rechazado: { etiqueta: 'Rechazado', tono: 'error' },
+  vencido: { etiqueta: 'Vencido', tono: 'error' },
+}

@@ -2,15 +2,26 @@ import type { ReactNode } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
 import { Panel } from '@/components/datos/Panel'
-import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 
 import { Historial } from './Historial'
 import { Requisitos } from './Requisitos'
 
-/** Detalle de un trámite. `children` = acciones según quien lo ve (cancelar, revisar…). */
-export function FichaTramite({ tramite: t, children }: { tramite: DetalleTramiteOutput; children?: ReactNode }) {
+/**
+ * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
+ * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar).
+ */
+export function FichaTramite({
+  tramite: t,
+  accionesDocumento,
+  children,
+}: {
+  tramite: DetalleTramiteOutput
+  accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
+  children?: ReactNode
+}) {
   const estado = estadoTramite(t.estado)
   return (
     <>
@@ -30,9 +41,9 @@ export function FichaTramite({ tramite: t, children }: { tramite: DetalleTramite
       </p>
 
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <Panel titulo="Documentos requeridos">
-          <Requisitos requisitos={t.requisitos} />
-          <p className="mt-3 text-sd text-muted-foreground">La carga de documentos se habilita en la siguiente etapa del sistema.</p>
+        <Panel titulo="Expediente">
+          <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+          <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
         </Panel>
         <div className="flex flex-col gap-6">
           <Panel titulo="Historial">

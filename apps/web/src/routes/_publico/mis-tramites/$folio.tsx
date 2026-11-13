@@ -5,9 +5,11 @@ import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
+import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey, useCancelar } from '@/lib/api/endpoints/tramites/tramites'
+import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/_publico/mis-tramites/$folio')({
@@ -24,12 +26,19 @@ function MiTramite() {
   const cancelar = useCancelar()
   const t = detalle.data?.data
 
+  // La respuesta trae el detalle ya actualizado: se pone en caché y se refresca la lista.
+  async function actualizar(nuevo: DetalleTramiteOutput) {
+    queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
+    await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getMisTramitesQueryKey()[0]) })
+  }
+
   async function alCancelar() {
     const r = await cancelar.mutateAsync({ folio })
-    queryClient.setQueryData(getDetalleQueryKey(folio), r)
-    await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getMisTramitesQueryKey()[0]) })
+    await actualizar(r.data)
     toast.success(`Trámite ${folio} cancelado`)
   }
+
+  const recibeDocumentos = t?.estado === 'recibido' || t?.estado === 'observaciones'
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
@@ -39,7 +48,14 @@ function MiTramite() {
       {!t ? (
         <Skeleton className="h-96 w-full" />
       ) : (
-        <FichaTramite tramite={t}>
+        <FichaTramite
+          tramite={t}
+          accionesDocumento={(r) => {
+            const estado = r.documento?.estado
+            if (!recibeDocumentos || (estado && estado !== 'rechazado' && estado !== 'vencido')) return null
+            return <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+          }}
+        >
           {t.estado === 'recibido' && (
             <DialogoMotivo
               disparador={<Button variant="outline">Cancelar trámite</Button>}
