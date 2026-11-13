@@ -2,6 +2,7 @@
 
 pub mod argon;
 pub mod postgres;
+pub mod resend;
 
 use catastro_core::puertos::Reloj;
 use chrono::{DateTime, Utc};
