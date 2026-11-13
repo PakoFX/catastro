@@ -98,7 +98,7 @@ migrar: ## Aplica las migraciones pendientes (con el dueño de las tablas)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(COMPOSE) run --rm migraciones
 else
-	@$(CARGA_ENV) SQLX_OFFLINE=true cargo run -q -p catastro-api -- migrar
+	@$(CARGA_ENV) cargo sqlx migrate run --source db/migrations --database-url "$$DATABASE_URL_MIGRACIONES"
 endif
 
 psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño

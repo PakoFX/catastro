@@ -14,6 +14,10 @@ pub enum AppError {
     Validacion(BTreeMap<String, String>),
     #[error("no encontrado")]
     NoEncontrado,
+    #[error("sin sesión")]
+    NoAutenticado,
+    #[error("prohibido: {0}")]
+    Prohibido(String),
     #[error("conflicto de estado: {0}")]
     ConflictoEstado(String),
     #[error("servicio no disponible")]
@@ -28,6 +32,26 @@ impl From<sqlx::Error> for AppError {
             sqlx::Error::RowNotFound => AppError::NoEncontrado,
             otro => AppError::Interno(otro.into()),
         }
+    }
+}
+
+impl From<catastro_core::ErrorDominio> for AppError {
+    fn from(e: catastro_core::ErrorDominio) -> Self {
+        use catastro_core::ErrorDominio as D;
+        match e {
+            D::Validacion { campo, mensaje } => AppError::Validacion(BTreeMap::from([(campo.to_owned(), mensaje)])),
+            D::NoEncontrado(_) => AppError::NoEncontrado,
+            D::Prohibido(m) | D::SeparacionFunciones(m) => AppError::Prohibido(m.to_owned()),
+            d @ D::TransicionInvalida { .. } => AppError::ConflictoEstado(d.to_string()),
+            D::Conflicto(m) => AppError::ConflictoEstado(m),
+            D::Infra(i) => AppError::Interno(i.into()),
+        }
+    }
+}
+
+impl From<catastro_core::puertos::ErrorInfra> for AppError {
+    fn from(e: catastro_core::puertos::ErrorInfra) -> Self {
+        AppError::Interno(e.into())
     }
 }
 
@@ -65,6 +89,20 @@ impl IntoResponse for AppError {
                 "no-encontrado",
                 "No encontramos lo que buscas",
                 None,
+                None,
+            ),
+            AppError::NoAutenticado => (
+                StatusCode::UNAUTHORIZED,
+                "no-autenticado",
+                "Inicia sesión para continuar",
+                None,
+                None,
+            ),
+            AppError::Prohibido(d) => (
+                StatusCode::FORBIDDEN,
+                "prohibido",
+                "No tienes permiso para esta operación",
+                Some(d),
                 None,
             ),
             AppError::ConflictoEstado(d) => (

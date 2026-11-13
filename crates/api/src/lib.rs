@@ -5,3 +5,4 @@ pub mod auditoria;
 pub mod config;
 pub mod dominio;
 pub mod error;
+pub mod infra;
