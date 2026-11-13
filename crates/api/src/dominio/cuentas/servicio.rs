@@ -246,7 +246,6 @@ pub async fn confirmar_totp<A, T>(
     reloj: &T,
     ctx: &Contexto,
     sesion_id: Uuid,
-    usuario_id: UsuarioId,
     secreto: &str,
     codigo: &str,
 ) -> Resultado<()>
@@ -255,6 +254,7 @@ where
     A::Tx: RepoCuentas + RepoSesiones,
     T: Reloj,
 {
+    let usuario_id = ctx.actor()?.usuario_id;
     let mut tx = almacen.iniciar(ctx).await?;
     let u = tx
         .por_id(usuario_id)
@@ -286,7 +286,6 @@ pub async fn verificar_segundo_factor<A, T>(
     reloj: &T,
     ctx: &Contexto,
     sesion_id: Uuid,
-    usuario_id: UsuarioId,
     codigo: &str,
 ) -> Resultado<()>
 where
@@ -294,6 +293,7 @@ where
     A::Tx: RepoCuentas + RepoSesiones,
     T: Reloj,
 {
+    let usuario_id = ctx.actor()?.usuario_id;
     let ahora = reloj.ahora();
     let mut tx = almacen.iniciar(ctx).await?;
     let mut u = tx

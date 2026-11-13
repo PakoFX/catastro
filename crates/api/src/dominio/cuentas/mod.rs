@@ -232,18 +232,7 @@ async fn confirmar_totp(
     Json(c): Json<ConfirmarTotp>,
 ) -> Resultado<StatusCode> {
     let pg = Pg(estado.pool.clone());
-    let usuario = s.actor().usuario_id;
-    servicio::confirmar_totp(
-        &pg,
-        &estado.totp,
-        &RelojSistema,
-        &s.ctx,
-        s.id,
-        usuario,
-        &c.secreto,
-        &c.codigo,
-    )
-    .await?;
+    servicio::confirmar_totp(&pg, &estado.totp, &RelojSistema, &s.ctx, s.id, &c.secreto, &c.codigo).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -258,7 +247,6 @@ async fn confirmar_totp(
 )]
 async fn segundo_factor(State(estado): State<AppState>, s: Sesion, Json(c): Json<CodigoTotp>) -> Resultado<StatusCode> {
     let pg = Pg(estado.pool.clone());
-    let usuario = s.actor().usuario_id;
-    servicio::verificar_segundo_factor(&pg, &estado.totp, &RelojSistema, &s.ctx, s.id, usuario, &c.codigo).await?;
+    servicio::verificar_segundo_factor(&pg, &estado.totp, &RelojSistema, &s.ctx, s.id, &c.codigo).await?;
     Ok(StatusCode::NO_CONTENT)
 }
