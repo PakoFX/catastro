@@ -44,7 +44,10 @@ impl Dinero {
         if valor.normalize().scale() > 2 {
             return Err(ErrorDinero::FraccionDeCentavo);
         }
-        Ok(Dinero(valor.round_dp(2)))
+        // Siempre con dos decimales: el cero de la BD llega sin escala y saldría "0".
+        let mut v = valor.round_dp(2);
+        v.rescale(2);
+        Ok(Dinero(v))
     }
 
     /// Construye desde centavos enteros (lo que manejan las pasarelas de pago).
@@ -185,6 +188,12 @@ mod pruebas {
     fn json_como_texto_y_valida_al_deserializar() {
         let d: Dinero = "200.00".parse().unwrap();
         assert_eq!(serde_json::to_string(&d).unwrap(), "\"200.00\"");
+        let cero = Dinero::nuevo(rust_decimal::Decimal::ZERO).unwrap();
+        assert_eq!(serde_json::to_string(&cero).unwrap(), "\"0.00\"");
+        assert_eq!(
+            serde_json::to_string(&"7".parse::<Dinero>().unwrap()).unwrap(),
+            "\"7.00\""
+        );
         assert!(serde_json::from_str::<Dinero>("\"-5\"").is_err());
         assert!(serde_json::from_str::<Dinero>("\"1.001\"").is_err());
     }
