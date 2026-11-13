@@ -111,6 +111,12 @@ psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
 dev: up migrar ## Local: levanta servicios, migra y corre la API con logs (Ctrl+C para)
 	@$(CARGA_ENV) cargo run -p catastro-api
 
+demo: ## Crea un usuario de demostración por rol (solo local/test)
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(error demo no corre en $(AMBIENTE))
+endif
+	@$(CARGA_ENV) PERMITIR_DEMO=1 cargo run -q -p catastro-api -- demo
+
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@$(MAKE) --no-print-directory AMBIENTE=test up
 	@$(MAKE) --no-print-directory AMBIENTE=test migrar

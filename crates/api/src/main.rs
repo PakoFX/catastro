@@ -26,6 +26,15 @@ async fn main() -> Result<()> {
         // `catastro-api migrar`: aplica db/migrations (embebidas en el binario) con el DUEÑO
         // de las tablas. La API nunca corre con ese usuario.
         Some("migrar") => return migrar().await,
+        // `catastro-api demo`: un usuario por rol. Solo con PERMITIR_DEMO=1 (lo pone `make demo`).
+        Some("demo") => {
+            anyhow::ensure!(
+                std::env::var("PERMITIR_DEMO").as_deref() == Ok("1"),
+                "usa `make demo` (solo local/test)"
+            );
+            let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL")?).await?;
+            return catastro_api::demo::sembrar(pool).await;
+        }
         _ => {}
     }
     tracing_subscriber::fmt()
