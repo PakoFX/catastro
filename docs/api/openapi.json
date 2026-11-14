@@ -6602,6 +6602,14 @@
           "colonia": {
             "type": "string"
           },
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`colonia_id` de la capa `colonias` de Martin; `null` = predios sin colonia."
+          },
           "porcentajes": {
             "type": "array",
             "items": {
