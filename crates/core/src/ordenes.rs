@@ -34,6 +34,10 @@ pub enum EventoOt {
     },
     /// El Director aplica el trazo; la OT se cierra.
     Autorizar,
+    /// El Director la cancela con motivo (RF-MOV-02: controversia a favor del propietario).
+    Cancelar {
+        motivo: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +56,7 @@ impl OrdenTrabajo {
     pub fn aplicar(&mut self, evento: &EventoOt, actor: &Actor, hay_borrador: bool) -> Resultado<()> {
         use EstadoOt as E;
         let rol = match evento {
-            EventoOt::Regresar { .. } | EventoOt::Autorizar => Rol::Director,
+            EventoOt::Regresar { .. } | EventoOt::Autorizar | EventoOt::Cancelar { .. } => Rol::Director,
             _ => Rol::Editor,
         };
         if actor.rol != rol {
@@ -72,6 +76,7 @@ impl OrdenTrabajo {
                 EventoOt::EnviarAAutorizacion => "enviar a autorización",
                 EventoOt::Regresar { .. } => "regresar",
                 EventoOt::Autorizar => "autorizar",
+                EventoOt::Cancelar { .. } => "cancelar",
             },
         };
         self.estado = match (self.estado, evento) {
@@ -84,7 +89,7 @@ impl OrdenTrabajo {
             (E::EnTrazo, EventoOt::EnviarAAutorizacion) => {
                 return Err(ErrorDominio::Conflicto("Traza el predio antes de enviarlo".into()));
             }
-            (E::PorAutorizar, EventoOt::Regresar { motivo }) => {
+            (E::PorAutorizar, EventoOt::Regresar { motivo } | EventoOt::Cancelar { motivo }) => {
                 let motivo = motivo.trim();
                 if motivo.is_empty() {
                     return Err(ErrorDominio::Validacion {
@@ -93,7 +98,11 @@ impl OrdenTrabajo {
                     });
                 }
                 self.observaciones = Some(motivo.to_owned());
-                E::EnTrazo
+                if matches!(evento, EventoOt::Cancelar { .. }) {
+                    E::Cancelada
+                } else {
+                    E::EnTrazo
+                }
             }
             (E::PorAutorizar, EventoOt::Autorizar) => {
                 // RF-EDI-04 / §4.2: ni quien trazó ni quien abrió la OT la autorizan.
@@ -200,6 +209,8 @@ pub struct DetalleOt {
     pub domicilio: Option<String>,
     /// [oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.
     pub caja_colonia: Option<[f64; 4]>,
+    /// Cambio de propietario: plazo y oposición (RF-MOV-02).
+    pub oposicion: Option<crate::propiedad::Oposicion>,
 }
 
 impl DetalleOt {

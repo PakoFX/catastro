@@ -5,6 +5,7 @@ use catastro_core::ordenes::{
     Anillo, Aplicado, DetalleOt, EstadoOt, OrdenTrabajo, PredioOt, RepoOrdenes, ResumenOt, UbicacionClave,
     ValidacionTrazo,
 };
+use catastro_core::propiedad::RepoPropiedad;
 use catastro_core::puertos::ResultadoInfra;
 use catastro_core::tramites::TipoTramite;
 use rust_decimal::Decimal;
@@ -51,7 +52,7 @@ impl PgTx {
         Ok(())
     }
 
-    async fn ficha(&mut self, predio: PredioId, tramite: TramiteId, causa: &str) -> ResultadoInfra<()> {
+    pub(super) async fn ficha(&mut self, predio: PredioId, tramite: TramiteId, causa: &str) -> ResultadoInfra<()> {
         sqlx::query!(
             "INSERT INTO tramites.ficha_catastral (predio_id, tramite_id, movimiento, causa)
              SELECT $1, $2, tipo::text::catalogo.movimiento, $3 FROM tramites.tramite WHERE tramite_id = $2",
@@ -91,10 +92,11 @@ impl RepoOrdenes for PgTx {
 
     async fn abrir_ot(&mut self, tramite: TramiteId, tipo: TipoTramite, abierta_por: UsuarioId) -> ResultadoInfra<i64> {
         let id = sqlx::query_scalar!(
-            // Baja: no hay nada que trazar; la OT llega directo al Director.
+            // Baja, cambio de propietario y de zona: nada que trazar; la OT llega directo al Director.
             "INSERT INTO tramites.orden_trabajo (tramite_id, tipo, abierta_por, estado)
              VALUES ($1, $2::text::catalogo.movimiento, $3,
-                     CASE WHEN $2 = 'baja' THEN 'por_autorizar' ELSE 'abierta' END::catalogo.estado_ot)
+                     CASE WHEN $2 IN ('baja', 'cambio_propietario', 'cambio_zona') THEN 'por_autorizar'
+                          ELSE 'abierta' END::catalogo.estado_ot)
              RETURNING ot_id",
             tramite.0,
             tipo.as_str(),
@@ -107,7 +109,7 @@ impl RepoOrdenes for PgTx {
         sqlx::query!(
             "INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
              SELECT $1, tp.predio_id,
-                    CASE WHEN $3 IN ('subdivision', 'baja') THEN 'origen'
+                    CASE WHEN $3 IN ('subdivision', 'baja', 'cambio_propietario', 'cambio_zona') THEN 'origen'
                          WHEN $3 = 'fusion' AND row_number() OVER (ORDER BY p.lote, p.predio_id) > 1 THEN 'origen'
                          ELSE 'resultado' END
                FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
@@ -138,7 +140,7 @@ impl RepoOrdenes for PgTx {
     async fn listar_ot(&mut self, estados: &[EstadoOt]) -> ResultadoInfra<Vec<ResumenOt>> {
         let estados: Vec<&str> = estados.iter().map(|e| e.as_str()).collect();
         sqlx::query!(
-            r#"SELECT o.ot_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio,
+            r#"SELECT o.ot_id, o.tramite_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio,
                       coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS "titular!",
                       c.nombre AS "colonia?", o.fecha_apertura,
                       nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor
@@ -176,7 +178,7 @@ impl RepoOrdenes for PgTx {
 
     async fn detalle_ot(&mut self, id: i64) -> ResultadoInfra<Option<DetalleOt>> {
         let Some(r) = sqlx::query!(
-            r#"SELECT o.ot_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio, t.tipo::text AS "tipo_tramite!",
+            r#"SELECT o.ot_id, o.tramite_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio, t.tipo::text AS "tipo_tramite!",
                       coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS "titular!",
                       c.nombre AS "colonia?", o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,
                       nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,
@@ -230,6 +232,7 @@ impl RepoOrdenes for PgTx {
             })
         })
         .collect::<ResultadoInfra<Vec<_>>>()?;
+        let oposicion = self.oposicion(TramiteId(r.tramite_id)).await?;
         let caja = match (r.x0, r.y0, r.x1, r.y1) {
             (Some(a), Some(b), Some(c), Some(d)) => Some([a, b, c, d]),
             _ => None,
@@ -252,6 +255,7 @@ impl RepoOrdenes for PgTx {
             predios,
             domicilio: r.domicilio_declarado,
             caja_colonia: caja,
+            oposicion,
         }))
     }
 

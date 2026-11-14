@@ -23,6 +23,15 @@ export const DetalleOrden = zod.object({
   "editor_id": zod.int().nullish(),
   "lotes": zod.array(zod.array(zod.array(zod.number()))).describe('Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre.'),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
+  "oposicion": zod.union([zod.null(),zod.object({
+  "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
+  "motivo": zod.string().nullish(),
+  "motivo_resolucion": zod.string().nullish(),
+  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
+  "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
+  "plazo_vencido": zod.boolean()
+}).describe('Cambio de propietario: plazo de oposición, oposición y resolución.')]).optional(),
   "predios": zod.array(zod.object({
   "clave": zod.string().nullish(),
   "contorno": zod.array(zod.array(zod.array(zod.number()))).describe('Geometría vigente: anillos `[lng, lat]`, uno por parte.'),

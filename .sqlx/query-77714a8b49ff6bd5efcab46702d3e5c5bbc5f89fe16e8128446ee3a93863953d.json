@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES ($1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "77714a8b49ff6bd5efcab46702d3e5c5bbc5f89fe16e8128446ee3a93863953d"
+}

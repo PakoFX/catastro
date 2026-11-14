@@ -70,19 +70,19 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
             <CheckCheck aria-hidden /> Autorizar
           </Button>
         }
-        titulo={orden.tipo === 'baja' ? 'Autorizar la baja' : 'Autorizar el trazo'}
-        descripcion="Se aplican los cambios al padrón (claves, bajas y geometrías) y el trámite se emite. No se puede deshacer."
+        titulo={orden.tipo === 'baja' ? 'Autorizar la baja' : orden.tipo === 'cambio_propietario' ? 'Autorizar el cambio de propietario' : 'Autorizar el trazo'}
+        descripcion="Se aplican los cambios al padrón (claves, bajas, geometrías o propietario) y el trámite se emite. No se puede deshacer."
         confirmar="Autorizar"
         variante="default"
         accion={async () => {
           const r = await autorizar.mutateAsync({ id: orden.id })
           await onCambio(r.data)
           const claves = r.data.predios.filter((p) => p.rol === 'resultado').map((p) => p.clave)
-          toast.success(claves.length ? `Movimiento autorizado: ${claves.join(', ')}` : 'Baja autorizada')
+          toast.success(claves.length ? `Movimiento autorizado: ${claves.join(', ')}` : orden.tipo === 'baja' ? 'Baja autorizada' : 'Cambio de propietario autorizado')
         }}
       />
-      {/* Una baja no tiene trazo que regresar; si no procede, la rechaza ventanilla en el expediente. */}
-      {orden.tipo !== 'baja' && <DialogoMotivo
+      {/* Baja y cambio de propietario no tienen trazo que regresar. */}
+      {!['baja', 'cambio_propietario'].includes(orden.tipo) && <DialogoMotivo
         disparador={
           <Button variant="outline">
             <Undo2 aria-hidden /> Regresar al editor

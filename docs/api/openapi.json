@@ -1335,6 +1335,98 @@
         }
       }
     },
+    "/api/v1/ordenes-trabajo/{id}/controversia": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-MOV-02: el Director resuelve la controversia de un cambio de propietario. A favor del\ncomprador, después se autoriza la orden; a favor del propietario, la orden se cancela y el\ntrámite se rechaza. Permiso `controversia:resolver:todos`.",
+        "operationId": "resolver_controversia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoControversia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No hay controversia por resolver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ordenes-trabajo/{id}/enviar": {
       "post": {
         "tags": [
@@ -2132,6 +2224,50 @@
               "application/geo+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ColeccionPredios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/mios/oposiciones": {
+      "get": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.\nPermiso `predio:ver:propios`.",
+        "operationId": "mis_oposiciones",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OposicionAbierta"
+                  }
                 }
               }
             }
@@ -4072,6 +4208,77 @@
         }
       }
     },
+    "/api/v1/tramites/cambio-propietario": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un\ntrámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el\npropietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.",
+        "operationId": "solicitar_cambio_propietario",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioPropietario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El predio no está disponible (ya es tuyo, no está activo o tiene otro movimiento)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Clave inválida o inexistente",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/mios": {
       "get": {
         "tags": [
@@ -4802,6 +5009,91 @@
           },
           "409": {
             "description": "No está «por autorizar», sin llave vigente o predio con adeudo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/oposicion": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia\ny el Director la resuelve. Permiso `predio:ver:propios`.",
+        "operationId": "oponerse",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CuerpoOposicion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Oposición registrada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No es un cambio sobre un predio tuyo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya te opusiste o el plazo terminó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6405,6 +6697,23 @@
           }
         }
       },
+      "CuerpoControversia": {
+        "type": "object",
+        "required": [
+          "a_favor",
+          "motivo"
+        ],
+        "properties": {
+          "a_favor": {
+            "type": "string",
+            "description": "`comprador` o `propietario`.",
+            "example": "comprador"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "CuerpoDiaInhabil": {
         "type": "object",
         "description": "Día inhábil nuevo (solo a partir de mañana).",
@@ -6420,6 +6729,18 @@
           "motivo": {
             "type": "string",
             "example": "Fiesta de la Virgen de Guadalupe"
+          }
+        }
+      },
+      "CuerpoOposicion": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Por qué no reconoces la venta (10 a 2000 caracteres)."
           }
         }
       },
@@ -6585,6 +6906,17 @@
                   "null"
                 ],
                 "description": "Motivo del último regreso del Director."
+              },
+              "oposicion": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OposicionOrden",
+                    "description": "Cambio de propietario: plazo de oposición, oposición y resolución."
+                  }
+                ]
               },
               "predios": {
                 "type": "array",
@@ -7467,6 +7799,89 @@
           "uri": {
             "type": "string",
             "description": "URI `otpauth://` para mostrar como QR."
+          }
+        }
+      },
+      "OposicionAbierta": {
+        "type": "object",
+        "description": "Cambio de propietario pedido sobre un predio tuyo.",
+        "required": [
+          "folio",
+          "clave",
+          "comprador",
+          "plazo",
+          "opuesta"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string"
+          },
+          "comprador": {
+            "type": "string",
+            "description": "Quien dice haber comprado."
+          },
+          "folio": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          },
+          "opuesta": {
+            "type": "boolean",
+            "description": "Ya te opusiste; espera la resolución del Director."
+          },
+          "plazo": {
+            "type": "string",
+            "format": "date",
+            "description": "Último día para oponerte."
+          }
+        }
+      },
+      "OposicionOrden": {
+        "type": "object",
+        "required": [
+          "plazo",
+          "plazo_vencido"
+        ],
+        "properties": {
+          "a_favor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`comprador` o `propietario`, cuando el Director ya resolvió."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "motivo_resolucion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opuesta_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "opuesta_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Propietario que se opuso, su motivo y cuándo."
+          },
+          "plazo": {
+            "type": "string",
+            "format": "date",
+            "description": "Último día para que el propietario se oponga."
+          },
+          "plazo_vencido": {
+            "type": "boolean"
           }
         }
       },
@@ -8494,6 +8909,19 @@
             "type": "string",
             "description": "Justificación (5 a 500 caracteres); queda en la bitácora.",
             "example": "Uso indebido de la cuenta reportado por la Dirección"
+          }
+        }
+      },
+      "SolicitudCambioPropietario": {
+        "type": "object",
+        "required": [
+          "clave"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "Clave catastral de 22 dígitos del predio que compraste (los espacios se ignoran).",
+            "example": "0104000010100100700001"
           }
         }
       },
