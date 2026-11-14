@@ -596,7 +596,161 @@ export const useResolverDiscrepancia = <TError = globalThis.Error & { info?: Pro
       > => {
       return useMutation(getResolverDiscrepanciaMutationOptions(options), queryClient);
     }
-    export type pagoTramiteResponse200 = {
+    export type ordenPagoTramiteResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type ordenPagoTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type ordenPagoTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type ordenPagoTramiteResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type ordenPagoTramiteResponseSuccess = (ordenPagoTramiteResponse200) & {
+  headers: Headers;
+};
+export type ordenPagoTramiteResponseError = (ordenPagoTramiteResponse401 | ordenPagoTramiteResponse404 | ordenPagoTramiteResponse409) & {
+  headers: Headers;
+};
+
+export const getOrdenPagoTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/orden-pago`
+}
+
+/**
+ * @summary PDF de la orden de pago pendiente (RF-PAG-01): línea de captura, referencia de tienda y CLABE.
+No es comprobante. Lo descarga quien ve el trámite.
+ */
+export const ordenPagoTramite = async (folio: string, options?: RequestInit): Promise<ordenPagoTramiteResponseSuccess> => {
+
+  const res = await fetch(getOrdenPagoTramiteUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: ordenPagoTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : ordenPagoTramiteResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: ordenPagoTramiteResponseSuccess['data'] = body as ordenPagoTramiteResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as ordenPagoTramiteResponseSuccess
+}
+
+
+
+
+
+export const getOrdenPagoTramiteQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/orden-pago`
+    ] as const;
+    }
+
+
+export const getOrdenPagoTramiteQueryOptions = <TData = Awaited<ReturnType<typeof ordenPagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ordenPagoTramite>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getOrdenPagoTramiteQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof ordenPagoTramite>>> = ({ signal }) => ordenPagoTramite(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof ordenPagoTramite>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type OrdenPagoTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof ordenPagoTramite>>>
+export type OrdenPagoTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary PDF de la orden de pago pendiente (RF-PAG-01): línea de captura, referencia de tienda y CLABE.
+No es comprobante. Lo descarga quien ve el trámite.
+ */
+export function useOrdenPagoTramite<TData = Awaited<ReturnType<typeof ordenPagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof ordenPagoTramite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof ordenPagoTramite>>,
+          TError,
+          Awaited<ReturnType<typeof ordenPagoTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary PDF de la orden de pago pendiente (RF-PAG-01): línea de captura, referencia de tienda y CLABE.
+No es comprobante. Lo descarga quien ve el trámite.
+ */
+export function useOrdenPagoTramite<TData = Awaited<ReturnType<typeof ordenPagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ordenPagoTramite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof ordenPagoTramite>>,
+          TError,
+          Awaited<ReturnType<typeof ordenPagoTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary PDF de la orden de pago pendiente (RF-PAG-01): línea de captura, referencia de tienda y CLABE.
+No es comprobante. Lo descarga quien ve el trámite.
+ */
+export function useOrdenPagoTramite<TData = Awaited<ReturnType<typeof ordenPagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ordenPagoTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary PDF de la orden de pago pendiente (RF-PAG-01): línea de captura, referencia de tienda y CLABE.
+No es comprobante. Lo descarga quien ve el trámite.
+ */
+export function useOrdenPagoTramite<TData = Awaited<ReturnType<typeof ordenPagoTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof ordenPagoTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getOrdenPagoTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pagoTramiteResponse200 = {
   data: PagoTramiteOutput
   status: 200
 }

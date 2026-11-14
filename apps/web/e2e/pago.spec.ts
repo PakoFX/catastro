@@ -125,4 +125,6 @@ test('RF-PAG-03 · generar el cargo SPEI no mueve lo que ya estaba', async ({ pa
       await expect(page.getByText('000000000000000001')).toBeVisible()
     },
   )
+  // RF-PAG-01: con la orden pendiente se puede imprimir.
+  await expect(page.getByRole('link', { name: /Orden de pago/ })).toHaveAttribute('href', '/api/v1/tramites/CAT-2026-000005/orden-pago')
 })
