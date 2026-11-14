@@ -28,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
     let inicio = Instant::now();
     let r = asegurar(&pool, &op).await?;
     if r.ya_existia {
-        println!("  Ya había datos: no se regeneró nada (para empezar de cero: make borrar && make dev).");
+        println!("  Ya había datos: no se regeneró nada (para empezar de cero: make borrar && make all).");
     } else {
         println!(
             "  Semilla {}: {} regiones, {} colonias, {} manzanas, {} tramos de calle, {} predios,\n  \
