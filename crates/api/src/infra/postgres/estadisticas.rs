@@ -21,9 +21,9 @@ impl RepoEstadisticas for PgTx {
             .iter()
             .map(|s| format!("count(*) FILTER (WHERE '{}' = ANY (servicios::text[]))", s.as_str()))
             .collect();
-        let colonias: Vec<(String, i64, Vec<i64>)> = sqlx::query_as(&format!(
-            "SELECT coalesce(colonia, 'Sin colonia'), count(*), ARRAY[{}]::bigint[]
-               FROM cartografia.mv_servicios_predio WHERE {FILTRO} GROUP BY 1",
+        let colonias: Vec<(Option<i64>, String, i64, Vec<i64>)> = sqlx::query_as(&format!(
+            "SELECT colonia_id, coalesce(colonia, 'Sin colonia'), count(*), ARRAY[{}]::bigint[]
+               FROM cartografia.mv_servicios_predio WHERE {FILTRO} GROUP BY 1, 2",
             columnas.join(", ")
         ))
         .bind(zona)
@@ -50,7 +50,8 @@ impl RepoEstadisticas for PgTx {
         Ok((
             colonias
                 .into_iter()
-                .map(|(colonia, predios, con)| CoberturaColonia {
+                .map(|(colonia_id, colonia, predios, con)| CoberturaColonia {
+                    colonia_id,
                     colonia,
                     cobertura: Cobertura { predios, con },
                 })

@@ -37,7 +37,7 @@ test('RF-EST-01 · cambiar el filtro no mueve el tablero', async ({ page }) => {
     page,
     {
       titulo: page.getByRole('heading', { name: 'Servicios por colonia' }),
-      cobertura: page.getByRole('heading', { name: 'Cobertura por colonia' }),
+      cobertura: page.getByRole('heading', { name: 'Cobertura por colonia', exact: true }),
       calles: page.getByRole('heading', { name: 'Calles con menos servicios' }),
     },
     async () => {
@@ -48,4 +48,16 @@ test('RF-EST-01 · cambiar el filtro no mueve el tablero', async ({ page }) => {
   await expect(page).toHaveURL(/zona=suburbana/)
   await expect(page.getByRole('link', { name: 'PDF' })).toHaveAttribute('href', /zona=suburbana/)
   await page.screenshot({ path: 'test-results/estadisticas.png', fullPage: true })
+})
+
+test('RF-EST-02 · mapa temático por colonia con selector de servicio', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/estadisticas/servicios**', (r) => r.fulfill({ json: tablero(5000, 1) }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.goto('/personal/estadisticas')
+  await expect(page.getByRole('heading', { name: 'Mapa de cobertura por colonia' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /cobertura de agua potable/ })).toBeVisible()
+  await page.getByLabel('Servicio', { exact: true }).click()
+  await page.getByRole('option', { name: 'Pavimento' }).click()
+  await expect(page.getByRole('region', { name: /cobertura de pavimento/ })).toBeVisible()
 })
