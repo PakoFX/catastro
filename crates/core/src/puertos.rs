@@ -92,6 +92,11 @@ pub enum Trabajo {
     EmitirRecibo {
         pago_id: crate::compartido::PagoId,
     },
+    /// Correo al solicitante: su trámite llegó a `estado`. Solo ids; el worker arma el mensaje.
+    AvisarTramite {
+        tramite_id: TramiteId,
+        estado: crate::tramites::EstadoTramite,
+    },
 }
 
 // ---------------------------------------------------------------------

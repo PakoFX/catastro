@@ -102,10 +102,28 @@ async fn main() -> Result<()> {
         }
     };
     match (correos, pasarela) {
-        (Some(c), Some(p)) => lanzar_worker(pool.clone(), c, p, emisor),
-        (Some(c), None) => lanzar_worker(pool.clone(), c, PasarelaFalsa::default(), emisor),
-        (None, Some(p)) => lanzar_worker(pool.clone(), CorreoFalso::default(), p, emisor),
-        (None, None) => lanzar_worker(pool.clone(), CorreoFalso::default(), PasarelaFalsa::default(), emisor),
+        (Some(c), Some(p)) => lanzar_worker(pool.clone(), c, p, emisor, config.url_publica.clone()),
+        (Some(c), None) => lanzar_worker(
+            pool.clone(),
+            c,
+            PasarelaFalsa::default(),
+            emisor,
+            config.url_publica.clone(),
+        ),
+        (None, Some(p)) => lanzar_worker(
+            pool.clone(),
+            CorreoFalso::default(),
+            p,
+            emisor,
+            config.url_publica.clone(),
+        ),
+        (None, None) => lanzar_worker(
+            pool.clone(),
+            CorreoFalso::default(),
+            PasarelaFalsa::default(),
+            emisor,
+            config.url_publica.clone(),
+        ),
     }
 
     let router = app::construir(
@@ -134,7 +152,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn lanzar_worker<C, P>(pool: sqlx::PgPool, correos: C, pasarela: P, emisor: Option<Emisor>)
+fn lanzar_worker<C, P>(pool: sqlx::PgPool, correos: C, pasarela: P, emisor: Option<Emisor>, url_publica: String)
 where
     C: Correos + 'static,
     P: PasarelaPago + 'static,
@@ -145,6 +163,7 @@ where
             correos,
             pasarela,
             emisor,
+            url_publica,
         }
         .correr(),
     );

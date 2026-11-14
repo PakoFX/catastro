@@ -5,6 +5,7 @@
 
 use catastro_core::Correo;
 use catastro_core::puertos::MensajeCorreo;
+use catastro_core::tramites::{EstadoTramite, TipoTramite};
 
 pub const LOGO_CID: &str = "logo";
 pub const LOGO_PNG: &[u8] = include_bytes!("../assets/logo-correo.png");
@@ -150,6 +151,87 @@ pub fn invitacion(para: Correo, rol: &str, enlace: &str) -> MensajeCorreo {
     .mensaje(para)
 }
 
+fn nombre_tramite(t: TipoTramite) -> &'static str {
+    match t {
+        TipoTramite::Cedula => "cédula catastral",
+        TipoTramite::NoAdeudo => "constancia de no adeudo",
+        TipoTramite::Alta => "alta de predio",
+        TipoTramite::CambioPropietario => "cambio de propietario",
+        TipoTramite::Fusion => "fusión de predios",
+        TipoTramite::Subdivision => "subdivisión de predio",
+        TipoTramite::Baja => "baja de predio",
+        TipoTramite::CambioZona => "cambio de zona",
+    }
+}
+
+/// Aviso al solicitante: su trámite cambió de estado. Solo folio y tipo; el detalle
+/// (motivos, montos, predio) se ve dentro del sistema. `None` si el estado no se avisa.
+pub fn aviso_tramite(
+    para: Correo,
+    folio: &str,
+    tipo: TipoTramite,
+    estado: EstadoTramite,
+    enlace: &str,
+) -> Option<MensajeCorreo> {
+    use EstadoTramite as E;
+    let documento = matches!(tipo, TipoTramite::Cedula | TipoTramite::NoAdeudo);
+    let (asunto, titulo, detalle): (&str, &str, &str) = match estado {
+        E::Recibido => (
+            "Recibimos tu trámite",
+            "Recibimos tu trámite",
+            "Te avisaremos por este medio cada vez que cambie de estado.",
+        ),
+        E::Observaciones => (
+            "Tu trámite tiene observaciones",
+            "Tu trámite tiene observaciones",
+            "Ventanilla revisó tu solicitud y hay algo que corregir. Entra para ver qué falta y corrígelo antes de que venza el plazo.",
+        ),
+        E::PorPagar => (
+            "Tu orden de pago está lista",
+            "Ya puedes pagar",
+            "Ventanilla aprobó tu expediente. Paga en línea con tarjeta, transferencia SPEI o en tienda.",
+        ),
+        E::Emitido if documento => (
+            "Tu documento está listo",
+            "Tu documento está listo",
+            "Tu trámite fue autorizado y firmado. Ya puedes descargar el documento.",
+        ),
+        E::Emitido => (
+            "Tu trámite fue autorizado",
+            "Tu trámite fue autorizado",
+            "La Dirección de Catastro autorizó tu trámite y el padrón ya está actualizado.",
+        ),
+        E::Rechazado => (
+            "Tu trámite fue rechazado",
+            "Tu trámite fue rechazado",
+            "Entra para ver el motivo. Si corresponde, puedes iniciar una solicitud nueva.",
+        ),
+        E::Vencido => (
+            "Tu trámite venció",
+            "Tu trámite venció",
+            "El plazo terminó sin que el trámite se completara. Puedes iniciar uno nuevo cuando quieras.",
+        ),
+        E::Cancelado => (
+            "Tu trámite fue cancelado",
+            "Tu trámite fue cancelado",
+            "Entra para ver el detalle.",
+        ),
+        _ => return None,
+    };
+    let asunto = format!("{asunto} · {folio}");
+    let intro = format!("Tu solicitud de {} con folio {folio}:", nombre_tramite(tipo));
+    Some(
+        Plantilla {
+            asunto: &asunto,
+            titulo,
+            parrafos: &[&intro, detalle],
+            boton: Some(("Ver mi trámite", enlace)),
+            nota: "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.",
+        }
+        .mensaje(para),
+    )
+}
+
 #[cfg(test)]
 mod pruebas {
     #![allow(clippy::unwrap_used)]
@@ -169,6 +251,23 @@ mod pruebas {
             m.texto.contains("https://x.mx/v?token=a&b=<c>"),
             "el texto plano va sin escapar"
         );
+    }
+
+    #[test]
+    fn avisos_por_estado() {
+        let c = || Correo::nuevo("ana@correo.mx").unwrap();
+        let m = aviso_tramite(
+            c(),
+            "CAT-2026-000001",
+            TipoTramite::Cedula,
+            EstadoTramite::Emitido,
+            "https://x.mx/t",
+        )
+        .unwrap();
+        assert!(m.asunto.contains("CAT-2026-000001") && m.texto.contains("descargar"));
+        let alta = aviso_tramite(c(), "F", TipoTramite::Alta, EstadoTramite::Emitido, "u").unwrap();
+        assert!(alta.texto.contains("padrón"));
+        assert!(aviso_tramite(c(), "F", TipoTramite::Alta, EstadoTramite::EnRevision, "u").is_none());
     }
 
     /// `cargo test -p catastro-api muestra_de_correo -- --ignored`: deja una vista
