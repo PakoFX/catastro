@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
-import { CENTRO, ESTILO } from '@/components/mapa/MapaPredios'
+import { CENTRO, ESTILO, verFondo } from '@/components/mapa/MapaPredios'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
 import type { Vertice } from '@/lib/ordenes'
@@ -131,8 +131,8 @@ export function MapaEditor({
   useEffect(() => {
     if (!mapa) return
     mapa.setPaintProperty('fondo', 'background-color', colorDeToken('--background'))
-    mapa.setPaintProperty('manzanas-relleno', 'fill-color', colorDeToken('--muted'))
-    mapa.setPaintProperty('manzanas', 'line-color', colorDeToken('--border'))
+    verFondo(mapa, 'plano', oscuro)
+    mapa.setPaintProperty('manzanas', 'line-color', colorDeToken('--primary'))
     mapa.setPaintProperty('calles', 'text-color', colorDeToken('--foreground'))
     mapa.setPaintProperty('calles', 'text-halo-color', colorDeToken('--background'))
     mapa.setPaintProperty('existentes', 'line-color', colorDeToken('--muted-foreground'))

@@ -1,5 +1,5 @@
 //! `make datos`: genera los datos sintéticos (solo local/test).
-//! Variables: DATABASE_URL_MIGRACIONES (dueño), SEMILLA (2026), PREDIOS (5000).
+//! Variables: DATABASE_URL_MIGRACIONES (dueño), SEMILLA (2026).
 
 use std::time::Instant;
 
@@ -20,7 +20,6 @@ async fn main() -> anyhow::Result<()> {
     };
     let op = Opciones {
         semilla: entero("SEMILLA", 2026)?,
-        predios: usize::try_from(entero("PREDIOS", 5000)?)?,
     };
     let url = std::env::var("DATABASE_URL_MIGRACIONES").context("falta DATABASE_URL_MIGRACIONES")?;
     let pool = sqlx::PgPool::connect(&url)
