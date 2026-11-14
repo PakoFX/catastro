@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tramites.ot_predio\n                SET lotes = ARRAY(SELECT ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) FROM unnest($1::text[]) WITH ORDINALITY u(x, i) ORDER BY i)\n              WHERE ot_id = $2 AND predio_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "836108ccee8542c2764f83c0b32edbf9c59644151ac134205c271d1f2e3a539e"
+}

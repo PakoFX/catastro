@@ -16,10 +16,11 @@ async fn pool() -> PgPool {
 }
 
 /// Solo los predios generados (otras pruebas insertan predios propios, sin localidad).
+// Las altas en línea (RF-MOV-01) también quedan en la localidad 0001; las distingue quién las pidió.
 fn generados(t: &str) -> String {
-    format!("{t}.localidad = '0001' AND {t}.clave_catastral IS NOT NULL")
+    format!("{t}.localidad = '0001' AND {t}.clave_catastral IS NOT NULL AND {t}.solicitado_por IS NULL")
 }
-const GENERADOS: &str = "localidad = '0001' AND clave_catastral IS NOT NULL";
+const GENERADOS: &str = "localidad = '0001' AND clave_catastral IS NOT NULL AND solicitado_por IS NULL";
 
 /// RF-EDI-03: sin traslapes entre predios (interiores que se cruzan).
 #[tokio::test]

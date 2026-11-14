@@ -25,3 +25,9 @@ export function colorDeToken(token: string) {
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
   return `rgb(${r}, ${g}, ${b})`
 }
+
+/** Igual que `colorDeToken` pero en `#rrggbb` (Terra Draw solo acepta hex). */
+export function hexDeToken(token: string): `#${string}` {
+  const [r, g, b] = colorDeToken(token).match(/\d+/g)?.map(Number) ?? [128, 128, 128]
+  return `#${[r, g, b].map((n = 128) => n.toString(16).padStart(2, '0')).join('')}`
+}

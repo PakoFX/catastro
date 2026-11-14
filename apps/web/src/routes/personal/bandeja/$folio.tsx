@@ -43,7 +43,7 @@ function TramiteBandeja() {
             ) : null
           }
         >
-          {puedeFirmar && t.estado === 'por_autorizar' && <FirmaDirector tramite={t} onCambio={actualizar} />}
+          {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
         </FichaTramite>
       ) : (
         <Skeleton className="h-96 w-full" />

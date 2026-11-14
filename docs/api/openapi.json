@@ -918,6 +918,613 @@
         ]
       }
     },
+    "/api/v1/ordenes-trabajo": {
+      "get": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Órdenes de trabajo, de la más vieja a la más nueva.\nPermiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.",
+        "operationId": "listar_ordenes",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Uno o varios estados separados por coma; por omisión las abiertas\n(`abierta,en_trazo,por_autorizar`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResumenOrden"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}": {
+      "get": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Una orden con su borrador y cómo valida hoy.",
+        "operationId": "detalle_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/autorizar": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "El Director autoriza (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:todos` (con segundo factor).",
+        "operationId": "autorizar_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o separación de funciones",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está por autorizar o el trazo ya no valida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/enviar": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "El editor envía su trazo a autorización. Permiso `predio:trazar:ot`.",
+        "operationId": "enviar_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sin borrador o en otro estado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/regresar": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "El Director regresa el trazo al editor con motivo. Permiso `movimiento:autorizar:todos`.",
+        "operationId": "regresar_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/trazo": {
+      "put": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Guarda el borrador del trazo (RF-EDI-01/02); 422 si no valida.\nPermiso `predio:trazar:ot`.",
+        "operationId": "trazar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trazo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso u orden de otro editor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Descarta el borrador; la orden vuelve a «abierta». Permiso `predio:trazar:ot`.",
+        "operationId": "descartar_trazo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/validar": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Validación en vivo de un trazo (RF-EDI-03): área, municipio, manzana y traslapes.\nNo guarda nada. Permiso `predio:trazar:ot`.",
+        "operationId": "validar_trazo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trazo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidacionTrazo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pagos/conciliacion": {
       "get": {
         "tags": [
@@ -2771,6 +3378,67 @@
         }
       }
     },
+    "/api/v1/tramites/alta": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "El ciudadano pide el alta de un predio que aún no está en el padrón. Abre un trámite\n«alta» con su expediente (INE, escritura, croquis…); al aprobarse, se abre la orden de\ntrabajo para el editor. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "solicitar_alta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudAlta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/mios": {
       "get": {
         "tags": [
@@ -2853,6 +3521,87 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/movimiento": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "El ciudadano pide fusionar predios colindantes suyos (mismos propietarios, misma manzana,\npredial al corriente) o subdividir uno (RF-MOV-03/04). Abre el trámite con su expediente;\nal aprobarse, la orden de trabajo. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "solicitar_movimiento",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudMovimiento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Algún predio no existe o no es tuyo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Algún predio ya está en otro movimiento",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No colindan, otros propietarios, adeudo…",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4974,6 +5723,90 @@
           }
         }
       },
+      "DetalleOrden": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ResumenOrden"
+          },
+          {
+            "type": "object",
+            "required": [
+              "abierta_por",
+              "predios",
+              "lotes"
+            ],
+            "properties": {
+              "abierta_por": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "caja_colonia": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "description": "`[oeste, sur, este, norte]` de la colonia declarada, para centrar el mapa."
+              },
+              "domicilio": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "editor_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "lotes": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "format": "double"
+                    }
+                  }
+                },
+                "description": "Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre."
+              },
+              "observaciones": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Motivo del último regreso del Director."
+              },
+              "predios": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PredioOrden"
+                },
+                "description": "Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos."
+              },
+              "validacion": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ValidacionTrazo",
+                    "description": "Cómo valida hoy el borrador (solo con la orden abierta)."
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
       "DetalleTramite": {
         "allOf": [
           {
@@ -6047,6 +6880,56 @@
           }
         }
       },
+      "PredioOrden": {
+        "type": "object",
+        "description": "Predio de la orden con su papel.",
+        "required": [
+          "uuid",
+          "rol",
+          "estado",
+          "superficie_m2",
+          "contorno"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contorno": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                }
+              }
+            },
+            "description": "Geometría vigente: anillos `[lng, lat]`, uno por parte."
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "rol": {
+            "type": "string",
+            "description": "`origen` (cambia o se da de baja) o `resultado` (queda).",
+            "example": "resultado"
+          },
+          "superficie_m2": {
+            "type": "string",
+            "example": "250.00"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -6264,6 +7147,55 @@
           }
         }
       },
+      "ResumenOrden": {
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "tipo",
+          "tramite_folio",
+          "titular",
+          "abierta_en"
+        ],
+        "properties": {
+          "abierta_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "editor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`abierta`, `en_trazo`, `por_autorizar`, `cerrada` o `cancelada`.",
+            "example": "abierta"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tipo": {
+            "type": "string",
+            "example": "alta"
+          },
+          "titular": {
+            "type": "string"
+          },
+          "tramite_folio": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          }
+        }
+      },
       "ResumenPanel": {
         "type": "object",
         "description": "Bloques del panel; cada uno es `null` si el rol no tiene el permiso que lo muestra.",
@@ -6465,6 +7397,37 @@
           }
         }
       },
+      "SolicitudAlta": {
+        "type": "object",
+        "required": [
+          "tipo_predio",
+          "superficie_m2",
+          "domicilio"
+        ],
+        "properties": {
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "domicilio": {
+            "type": "string",
+            "example": "Av. Universidad 1200"
+          },
+          "superficie_m2": {
+            "type": "string",
+            "description": "Superficie según la escritura.",
+            "example": "250.00"
+          },
+          "tipo_predio": {
+            "type": "string",
+            "description": "`urbano`, `suburbano` o `rural`.",
+            "example": "urbano"
+          }
+        }
+      },
       "SolicitudBloqueo": {
         "type": "object",
         "required": [
@@ -6548,6 +7511,28 @@
                 "$ref": "#/components/schemas/UsuarioRef"
               }
             ]
+          }
+        }
+      },
+      "SolicitudMovimiento": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "predios"
+        ],
+        "properties": {
+          "predios": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fusión: dos o más predios colindantes; subdivisión: uno."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`fusion` o `subdivision`.",
+            "example": "fusion"
           }
         }
       },
@@ -7016,6 +8001,44 @@
           }
         }
       },
+      "Trazo": {
+        "type": "object",
+        "description": "Lotes del trazo: cada uno, vértices `[longitud, latitud]` en WGS84; el anillo se cierra solo.\nAlta y fusión llevan un polígono; subdivisión, uno por lote.",
+        "required": [
+          "poligonos"
+        ],
+        "properties": {
+          "poligonos": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                }
+              }
+            },
+            "example": [
+              [
+                [
+                  -94.4581,
+                  18.1395
+                ],
+                [
+                  -94.4579,
+                  18.1395
+                ],
+                [
+                  -94.4579,
+                  18.1393
+                ]
+              ]
+            ]
+          }
+        }
+      },
       "UsuarioDetalle": {
         "type": "object",
         "required": [
@@ -7135,6 +8158,113 @@
             "type": "integer",
             "format": "int64",
             "example": 42
+          }
+        }
+      },
+      "ValidacionLote": {
+        "type": "object",
+        "description": "Validación de un lote.",
+        "required": [
+          "valida",
+          "area_m2",
+          "dentro_municipio"
+        ],
+        "properties": {
+          "area_m2": {
+            "type": "string",
+            "example": "251.40"
+          },
+          "dentro_municipio": {
+            "type": "boolean"
+          },
+          "manzana": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "traslape": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clave del predio con el que se encima."
+          },
+          "valida": {
+            "type": "boolean",
+            "description": "`false` = el polígono se cruza consigo mismo."
+          }
+        }
+      },
+      "ValidacionTrazo": {
+        "type": "object",
+        "description": "RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.",
+        "required": [
+          "valida",
+          "area_m2",
+          "referencia_m2",
+          "dentro_municipio",
+          "lotes"
+        ],
+        "properties": {
+          "area_m2": {
+            "type": "string",
+            "description": "Suma de los lotes en m² (UTM 15N).",
+            "example": "251.40"
+          },
+          "cuadra": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Subdivisión: la suma de los lotes cuadra con la madre."
+          },
+          "dentro_municipio": {
+            "type": "boolean",
+            "description": "Todos los lotes dentro del municipio."
+          },
+          "dentro_origen": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Subdivisión: los lotes quedan dentro de la madre."
+          },
+          "lotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidacionLote"
+            }
+          },
+          "manzana": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manzana del primer lote."
+          },
+          "problema": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Primer problema en lenguaje llano; `null` si el trazo se puede guardar."
+          },
+          "referencia_m2": {
+            "type": "string",
+            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).",
+            "example": "250.00"
+          },
+          "traslape": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Primer predio con el que algún lote se encima."
+          },
+          "valida": {
+            "type": "boolean",
+            "description": "Sin problema: se puede guardar y enviar."
           }
         }
       },
@@ -7272,6 +8402,10 @@
     {
       "name": "tramites",
       "description": "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"
+    },
+    {
+      "name": "ordenes",
+      "description": "Alta en línea y editor cartográfico: órdenes de trabajo, trazo y autorización (RF-EDI, RF-MOV)"
     },
     {
       "name": "verificador",

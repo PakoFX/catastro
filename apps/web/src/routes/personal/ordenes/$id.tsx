@@ -1,0 +1,146 @@
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { Fragment, useDeferredValue, useEffect, useState } from 'react'
+import { z } from 'zod'
+
+import { Chip } from '@/components/datos/Chip'
+import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
+import { MapaEditor } from '@/components/editor/MapaEditor'
+import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
+import { TablaVertices } from '@/components/editor/TablaVertices'
+import { Skeleton } from '@/components/ui/skeleton'
+import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
+import type { DetalleOrdenOutput } from '@/lib/api/modelos'
+import { formatoClave } from '@/lib/formato'
+import { consultaSesion } from '@/lib/sesion'
+import { ROTULO_REFERENCIA, estadoOt, folioOt, type Vertice } from '@/lib/ordenes'
+import { TIPOS_TRAMITE } from '@/lib/tramites'
+
+export const Route = createFileRoute('/personal/ordenes/$id')({
+  params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  head: ({ params }) => ({ meta: [{ title: `Orden ${params.id} · Editor cartográfico` }] }),
+  component: Orden,
+})
+
+function Orden() {
+  const { id } = Route.useParams()
+  const queryClient = useQueryClient()
+  const detalle = useQuery(getDetalleOrdenQueryOptions(id))
+  const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
+  const o = detalle.data?.data
+  const [lotes, setLotes] = useState<Vertice[][]>([])
+  useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
+
+  const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
+  const autoriza = !!o && permisos.includes('movimiento:autorizar:todos') && o.estado === 'por_autorizar'
+  // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
+  const pendientes = useDeferredValue(lotes)
+  const enVivo = useQuery({
+    queryKey: ['validar-trazo', id, pendientes],
+    queryFn: ({ signal }) => validarTrazo(id, { poligonos: pendientes }, { signal }),
+    enabled: editable && pendientes.length > 0 && pendientes.every((l) => l.length >= 3),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  })
+  const validacion = editable ? (lotes.length ? enVivo.data?.data : null) : o?.validacion
+
+  async function actualizar(nuevo: DetalleOrdenOutput) {
+    queryClient.setQueryData(getDetalleOrdenQueryKey(id), { ...detalle.data!, data: nuevo })
+    await queryClient.invalidateQueries({ queryKey: getDetalleOrdenQueryKey(id) })
+    await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarOrdenesQueryKey()[0]) })
+  }
+
+  if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
+  const e = estadoOt(o.estado)
+  const subdivision = o.tipo === 'subdivision'
+  const baja = o.tipo === 'baja'
+  // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
+  const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
+  const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
+  const claves = o.predios.filter((p) => p.rol === 'resultado' && p.clave).map((p) => p.clave)
+  const cambiarLote = (i: number) => (v: Vertice[]) => setLotes((ls) => ls.map((l, j) => (j === i ? v : l)))
+  return (
+    <div className="flex flex-col gap-4">
+      <Link to="/personal/ordenes" className="flex items-center gap-1 text-sd font-semibold text-primary">
+        <ArrowLeft className="size-4" aria-hidden /> Órdenes de trabajo
+      </Link>
+      <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
+        <MapaEditor lotes={lotes} onCambiar={setLotes} maximo={subdivision ? 50 : 1} referencia={referencia} editable={editable} caja={o.caja_colonia}>
+          <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
+            <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
+            <span className="text-sd">
+              {baja
+                ? 'Baja: sin trazo'
+                : o.estado === 'cerrada' && claves.length
+                ? `Clave ${claves.join(', ')}`
+                : validacion?.manzana
+                  ? `Trazando en la manzana ${validacion.manzana}`
+                  : 'Sin manzana todavía'}
+            </span>
+          </div>
+        </MapaEditor>
+        <aside className="flex flex-col gap-5 rounded-md border bg-card p-6 *:shrink-0 lg:overflow-y-auto">
+          <div>
+            <p className="text-sd text-muted-foreground">Orden de trabajo</p>
+            <div className="flex items-center gap-3">
+              <h1 className="font-mono text-h2">{folioOt(o.id, o.abierta_en)}</h1>
+              <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
+            </div>
+            <p className="text-sd text-muted-foreground">
+              {TIPOS_TRAMITE[o.tipo] ?? o.tipo} · {o.titular} · trámite{' '}
+              <Link to="/personal/bandeja/$folio" params={{ folio: o.tramite_folio }} className="font-mono text-primary underline">
+                {o.tramite_folio}
+              </Link>
+            </p>
+            {o.domicilio && <p className="text-sd">Domicilio declarado: {o.domicilio}</p>}
+          </div>
+          {o.observaciones && o.estado === 'en_trazo' && (
+            <p role="alert" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+              Regresado por el Director: {o.observaciones}
+            </p>
+          )}
+          {subdivision && editable && (
+            <p className="text-sd text-muted-foreground">Traza un polígono por lote dentro del predio madre (línea punteada).</p>
+          )}
+          {baja ? (
+            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-b1">
+              {o.predios.map((p) => (
+                <Fragment key={p.uuid}>
+                  <dt className="text-muted-foreground">{o.estado === 'cerrada' ? 'Predio dado de baja' : 'Predio a dar de baja'}</dt>
+                  <dd className="text-right font-mono">{formatoClave(p.clave)}</dd>
+                  <dt className="text-muted-foreground">Superficie</dt>
+                  <dd className="text-right font-mono">{p.superficie_m2} m²</dd>
+                </Fragment>
+              ))}
+            </dl>
+          ) : (
+            <>
+              {(lotes.length ? lotes : [[]]).map((l, i) => (
+                <TablaVertices
+                  key={i}
+                  titulo={subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
+                  vertices={l}
+                  onCambiar={lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
+                  onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
+                  editable={editable}
+                />
+              ))}
+              <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+            </>
+          )}
+          {editable && (
+            <AccionesEditor
+              orden={o}
+              lotes={lotes}
+              listo={!!validacion?.valida && !enVivo.isFetching}
+              onCambio={actualizar}
+              onDescartar={() => setLotes([])}
+            />
+          )}
+          {autoriza && <AccionesDirector orden={o} onCambio={actualizar} />}
+        </aside>
+      </div>
+    </div>
+  )
+}

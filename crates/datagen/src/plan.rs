@@ -411,8 +411,8 @@ pub fn planear(semilla: u64, predios: usize) -> Plan {
                 let mut n_lote = 0;
                 let primero = lotes.len();
                 let mut todos_bordes: Vec<f64> = Vec::new();
-                // Sur de oeste a este, norte de este a oeste: numeración en sentido horario.
-                for (fila, ya, yb, tramo) in [(0, my0, mitad, *tramos_sur), (1, mitad, my0 + d, tramo_norte)] {
+                // RF-EDI-05: espiral horaria desde el noroeste: norte de oeste a este, sur de este a oeste.
+                for (fila, ya, yb, tramo) in [(1, mitad, my0 + d, tramo_norte), (0, my0, mitad, *tramos_sur)] {
                     let pesos: Vec<f64> = (0..por_fila).map(|_| azar.entre(0.75, 1.25)).collect();
                     let total: f64 = pesos.iter().sum();
                     let mut bordes = vec![mx0];
@@ -423,7 +423,7 @@ pub fn planear(semilla: u64, predios: usize) -> Plan {
                     }
                     bordes.push(mx0 + w);
                     todos_bordes.extend_from_slice(&bordes);
-                    let orden: Vec<usize> = if fila == 0 {
+                    let orden: Vec<usize> = if fila == 1 {
                         (0..por_fila).collect()
                     } else {
                         (0..por_fila).rev().collect()

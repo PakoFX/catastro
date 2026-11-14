@@ -49,6 +49,11 @@ where
         .para_actualizar(folio)
         .await?
         .ok_or(ErrorDominio::NoEncontrado("trámite"))?;
+    if !matches!(t.tipo, TipoTramite::Cedula | TipoTramite::NoAdeudo) {
+        return Err(ErrorDominio::Conflicto(
+            "Este trámite se autoriza desde su orden de trabajo".into(),
+        ));
+    }
     let cambio = t.transicionar(EventoTramite::Firmar, Some(&actor), None)?;
     if !tx.tiene_llave(actor.usuario_id).await? {
         return Err(ErrorDominio::Conflicto(

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE cartografia.predio SET estado = 'baja' WHERE predio_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f424b47e2864d02fb7fcfc4e59dce3afe381c08586c96760d7eb684e63ca5102"
+}

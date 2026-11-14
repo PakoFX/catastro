@@ -31,6 +31,7 @@ pub mod cuentas;
 pub mod documentos;
 pub mod emision;
 pub mod firmas;
+pub mod ordenes;
 pub mod pagos;
 pub mod predios;
 pub mod puertos;
