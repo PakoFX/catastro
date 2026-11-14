@@ -33,6 +33,7 @@ fn motor(principal: &'static str) -> Motor {
 static RECIBO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/recibo.typ")));
 static CEDULA: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/cedula.typ")));
 static NO_ADEUDO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/no_adeudo.typ")));
+static ORDEN_PAGO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/orden_pago.typ")));
 
 /// Lo que imprime el recibo (docs/prototipo/DocRecibo.dc.html), ya en texto.
 #[derive(Debug, Clone)]
@@ -147,6 +148,18 @@ pub fn no_adeudo(datos: &serde_json::Value) -> Result<Vec<u8>> {
     emitido(&NO_ADEUDO, datos)
 }
 
+/// Orden de pago (`orden_pago.typ`): todo texto; el QR lleva a `url_pago`.
+pub fn orden_pago(datos: &serde_json::Value) -> Result<Vec<u8>> {
+    let Value::Dict(mut entrada) = valor(datos) else {
+        return Err(anyhow!("los datos de la orden no son un objeto"));
+    };
+    entrada.insert(
+        "qr".into(),
+        qr_svg(datos["url_pago"].as_str().unwrap_or_default())?.into_value(),
+    );
+    compilar(&ORDEN_PAGO, entrada)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -243,5 +256,20 @@ mod pruebas {
         let pdf = super::no_adeudo(&constancia).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
         guardar("no_adeudo.pdf", &pdf);
+    }
+
+    #[test]
+    fn genera_orden_de_pago() {
+        let pdf = super::orden_pago(&serde_json::json!({
+            "folio": "OP-2026-000123", "ejercicio": "2026", "linea": "0401 2026 0000 0123",
+            "emision": "12/11/2026", "limite": "15/11/2026 10:42", "tramite": "CAT-2026-000123",
+            "concepto": "Expedición de cédula catastral", "contribuyente": "Ana Pérez García",
+            "curp": "PEGA900101MVZRRN09", "clave": "0104000101001001000007", "total": "$969.98",
+            "paynet": "Genera la referencia en la página de pago", "clabe": "000000000000000001",
+            "url_pago": "http://localhost:5173/mis-tramites/CAT-2026-000123/pago",
+        }))
+        .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        guardar("orden_pago.pdf", &pdf);
     }
 }

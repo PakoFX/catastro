@@ -227,6 +227,25 @@ impl RepoPagos for PgTx {
         })
     }
 
+    async fn contribuyente_del_tramite(
+        &mut self,
+        tramite_id: TramiteId,
+    ) -> ResultadoInfra<(String, Option<String>, Option<String>)> {
+        let f = sqlx::query!(
+            r#"SELECT coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS "contribuyente!",
+                      pe.curp::text AS curp,
+                      (SELECT p.clave_catastral::text FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+                        WHERE tp.tramite_id = t.tramite_id ORDER BY tp.predio_id LIMIT 1) AS clave
+                 FROM tramites.tramite t JOIN padron.persona pe ON pe.persona_id = t.titular_id
+                WHERE t.tramite_id = $1"#,
+            tramite_id.0
+        )
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)?;
+        Ok((f.contribuyente, f.curp, f.clave))
+    }
+
     async fn cargos(&mut self, orden_id: OrdenPagoId) -> ResultadoInfra<Vec<CargoResumen>> {
         sqlx::query!(
             r#"SELECT openpay_id, metodo::text AS "metodo!", estado::text AS "estado!", monto, referencia,

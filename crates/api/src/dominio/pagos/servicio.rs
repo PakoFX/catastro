@@ -260,6 +260,73 @@ where
     Ok((recibo.folio, archivos.leer(&recibo.pdf_llave).await?))
 }
 
+/// PDF de la orden de pago vigente (RF-PAG-01): (folio OP, bytes). No se firma ni se guarda:
+/// no es comprobante. La referencia de tienda y la CLABE salen del último intento de cada uno.
+pub async fn pdf_orden<A>(
+    almacen: &A,
+    ctx: &Contexto,
+    url_publica: &str,
+    ahora: chrono::DateTime<chrono::Utc>,
+    folio: &str,
+) -> Resultado<(String, Vec<u8>)>
+where
+    A: Almacen,
+    A::Tx: RepoPagos + RepoTramites,
+{
+    let mut tx = almacen.iniciar(ctx).await?;
+    let t = tramite_visible(&mut tx, folio).await?;
+    let orden = tx
+        .orden_del_tramite(t.id)
+        .await?
+        .filter(|o| o.estado == EstadoOrdenPago::Pendiente)
+        .ok_or(ErrorDominio::NoEncontrado("orden de pago pendiente"))?;
+    if orden.fecha_limite < ahora {
+        return Err(ErrorDominio::Conflicto(
+            "La orden venció; genera una nueva desde la página de pago".into(),
+        ));
+    }
+    let cargos = tx.cargos(orden.id).await?;
+    let conceptos = tx.conceptos_vigentes(t.tipo).await?;
+    let (contribuyente, curp, clave) = tx.contribuyente_del_tramite(t.id).await?;
+    tx.confirmar().await?;
+
+    let referencia = |m: MetodoPago| {
+        cargos
+            .iter()
+            .filter(|c| c.metodo == m && c.estado == EstadoCargo::InProgress)
+            .max_by_key(|c| c.creado_en)
+            .and_then(|c| c.referencia.clone())
+            .unwrap_or_else(|| "Genérala en la página de pago".into())
+    };
+    let local = |f: chrono::DateTime<chrono::Utc>| f.with_timezone(&super::recibo::HORA_LOCAL);
+    let numero: String = t.folio.chars().filter(char::is_ascii_digit).collect();
+    let ejercicio = local(ahora).format("%Y").to_string();
+    let folio_op = t.folio.replacen("CAT-", "OP-", 1);
+    // ponytail: línea de captura = municipio + ejercicio + consecutivo del trámite; sin dígito de control bancario.
+    let cola = format!("{:0>8}", &numero[numero.len().saturating_sub(8)..]);
+    let datos = serde_json::json!({
+        "folio": folio_op,
+        "ejercicio": ejercicio,
+        "linea": format!("0401 {ejercicio} {} {}", &cola[..4], &cola[4..]),
+        "emision": local(ahora).format("%d/%m/%Y").to_string(),
+        "limite": local(orden.fecha_limite).format("%d/%m/%Y %H:%M").to_string(),
+        "tramite": t.folio,
+        "concepto": conceptos.iter().map(|c| c.descripcion.as_str()).collect::<Vec<_>>().join(", "),
+        "contribuyente": contribuyente,
+        "curp": curp.unwrap_or_else(|| "—".into()),
+        "clave": clave.unwrap_or_else(|| "—".into()),
+        "total": orden.monto.to_string(),
+        "paynet": referencia(MetodoPago::Tienda),
+        "clabe": referencia(MetodoPago::Spei),
+        "url_pago": format!("{}/mis-tramites/{}/pago", url_publica.trim_end_matches('/'), t.folio),
+    });
+    let pdf = tokio::task::spawn_blocking(move || crate::infra::pdf::orden_pago(&datos))
+        .await
+        .map_err(super::recibo::infra)?
+        .map_err(super::recibo::infra)?;
+    Ok((folio_op, pdf))
+}
+
 /// Lo que regresa un intento de pago: el cargo y, con tarjeta, la URL de 3D Secure.
 #[derive(Debug, Clone)]
 pub struct IntentoPago {

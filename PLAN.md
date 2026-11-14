@@ -99,7 +99,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** pagos de prueba con las tarjetas sandbox de Openpay (aprobada, rechazada, 3DS) dejan estados correctos; reenviar el mismo webhook no duplica nada.
 
 ## Fase 8 · Documentos firmados y verificador
-- [ ] Generar PDF (cédula, no adeudo, recibo, orden de pago) con el formato del prototipo, marca de agua y QR (hechos cédula DGCV-015, no adeudo y recibo; falta la orden de pago)
+- [x] Generar PDF (cédula, no adeudo, recibo, orden de pago) con el formato del prototipo, marca de agua y QR (hechos los cuatro: cédula DGCV-015, no adeudo, recibo y orden de pago)
 - [x] Insertar en `tramites.documento_emitido` con firma; el Director firma cédulas y constancias (`POST /tramites/{folio}/firmar`, valuación RF-TRA-06 en `catastro-core::emision`)
 - [x] `GET /api/v1/verificar/{uuid}` público (rol `catastro_publico`): verifica firma y muestra estado efectivo; registra la consulta
 - [x] Web: verificador móvil (`/verificar`, `/v/$uuid`)

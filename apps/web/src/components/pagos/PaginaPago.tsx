@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Lock, RefreshCw, Store } from 'lucide-react'
+import { Building2, CreditCard, FileText, Lock, RefreshCw, Store } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -133,9 +133,19 @@ export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; c
         <section className="flex flex-col gap-3 lg:col-start-1" aria-label="Pago en curso">
           <h2 className="text-sh1">Pago en curso</h2>
           <InstruccionesCargo cargo={vivo} fechaLimite={p.orden?.fecha_limite} />
-          <Button variant="outline" className="self-start" disabled={verificando} onClick={() => yaPague(vivo.openpay_id)}>
-            <RefreshCw aria-hidden /> {verificando ? 'Consultando…' : 'Ya pagué: verificar'}
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" disabled={verificando} onClick={() => yaPague(vivo.openpay_id)}>
+              <RefreshCw aria-hidden /> {verificando ? 'Consultando…' : 'Ya pagué: verificar'}
+            </Button>
+            {p.orden?.estado === 'pendiente' && (
+              <Button variant="outline" asChild>
+                <a href={`/api/v1/tramites/${encodeURIComponent(folio)}/orden-pago`} target="_blank" rel="noreferrer">
+                  <FileText aria-hidden /> Orden de pago
+                  <span className="sr-only"> (PDF, se abre en otra pestaña)</span>
+                </a>
+              </Button>
+            )}
+          </div>
         </section>
       )}
     </div>
