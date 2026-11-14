@@ -190,6 +190,17 @@ pub struct DetalleOrden {
     pub validacion: Option<ValidacionTrazo>,
     /// Cambio de propietario: plazo de oposición, oposición y resolución.
     pub oposicion: Option<OposicionOrden>,
+    /// Cambio de zona: la vigente del predio, la propuesta y el motivo.
+    pub zona: Option<ZonaOrden>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ZonaOrden {
+    #[schema(example = "urbana")]
+    pub actual: Option<&'static str>,
+    #[schema(example = "suburbana")]
+    pub propuesta: &'static str,
+    pub motivo: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -249,6 +260,11 @@ impl DetalleOrden {
             lotes,
             validacion: v.map(Into::into),
             oposicion: d.oposicion.map(Into::into),
+            zona: d.zona.map(|z| ZonaOrden {
+                actual: z.actual.map(|a| a.as_str()),
+                propuesta: z.propuesta.as_str(),
+                motivo: z.motivo,
+            }),
         }
     }
 }

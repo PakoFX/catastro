@@ -44,7 +44,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] 5. **Pagos** (Fase 7): `RepoPagos`, `PasarelaPago` (Openpay sandbox + falso), webhook idempotente con re-consulta, recibo oficial
 - [x] 6. **Emisión** (Fase 8): valuación en core, cédula DGCV-015, `Firmador` (Ed25519), PDF, verificador público
 - [x] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
-- [ ] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta, fusión, subdivisión, baja y lotes en espiral RF-EDI-05; cambio de propietario RF-MOV-02 con plazo de oposición y controversia; falta cambio de zona)
+- [x] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta, fusión, subdivisión, baja y lotes en espiral RF-EDI-05; cambio de propietario RF-MOV-02 con plazo de oposición y controversia; cambio de zona de oficio por predio)
 - [ ] 9. **Estadísticas, administración y bitácora** (Fase 9) (hechas administración, bitácora y estadísticas)
 - [ ] 10. **Estrés y cierre** (Fase 10)
 

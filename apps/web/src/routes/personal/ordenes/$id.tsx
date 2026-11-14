@@ -15,7 +15,7 @@ import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQ
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
-import { ROTULO_REFERENCIA, estadoOt, folioOt, type Vertice } from '@/lib/ordenes'
+import { ROTULO_REFERENCIA, estadoOt, folioOt, zona, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
@@ -56,7 +56,7 @@ function Orden() {
   const e = estadoOt(o.estado)
   const subdivision = o.tipo === 'subdivision'
   // Baja y cambio de propietario no se trazan.
-  const baja = o.tipo === 'baja' || o.tipo === 'cambio_propietario'
+  const baja = ['baja', 'cambio_propietario', 'cambio_zona'].includes(o.tipo)
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
   const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
@@ -130,6 +130,12 @@ function Orden() {
               ))}
               <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
             </>
+          )}
+          {o.zona && (
+            <p className="text-b1">
+              Zona: <strong>{zona(o.zona.actual)}</strong> → <strong>{zona(o.zona.propuesta)}</strong>
+              <span className="block text-sd text-muted-foreground">{o.zona.motivo}</span>
+            </p>
           )}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
           {editable && (

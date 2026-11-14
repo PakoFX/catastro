@@ -1201,6 +1201,77 @@
         }
       }
     },
+    "/api/v1/ordenes-trabajo/cambio-zona": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director\npara autorizar. La zona de la región no cambia; el predio guarda la suya.\nPermiso `ot:abrir:todos`.",
+        "operationId": "abrir_cambio_zona",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCambioZona"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Predio inactivo, sin propietario o con otro movimiento",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ordenes-trabajo/{id}": {
       "get": {
         "tags": [
@@ -6935,6 +7006,17 @@
                     "description": "Cómo valida hoy el borrador (solo con la orden abierta)."
                   }
                 ]
+              },
+              "zona": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ZonaOrden",
+                    "description": "Cambio de zona: la vigente del predio, la propuesta y el motivo."
+                  }
+                ]
               }
             }
           }
@@ -8925,6 +9007,30 @@
           }
         }
       },
+      "SolicitudCambioZona": {
+        "type": "object",
+        "required": [
+          "clave",
+          "tipo_zona",
+          "motivo"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "Clave catastral de 22 dígitos (espacios y guiones se ignoran).",
+            "example": "0104000010100100700001"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué cambia (dictamen, obra, uso real…); queda en la ficha."
+          },
+          "tipo_zona": {
+            "type": "string",
+            "description": "`urbana`, `suburbana` o `rural`.",
+            "example": "suburbana"
+          }
+        }
+      },
       "SolicitudDescarte": {
         "type": "object",
         "properties": {
@@ -9958,6 +10064,29 @@
           "version": {
             "type": "string",
             "example": "0.1.0"
+          }
+        }
+      },
+      "ZonaOrden": {
+        "type": "object",
+        "required": [
+          "propuesta",
+          "motivo"
+        ],
+        "properties": {
+          "actual": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "urbana"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "propuesta": {
+            "type": "string",
+            "example": "suburbana"
           }
         }
       }

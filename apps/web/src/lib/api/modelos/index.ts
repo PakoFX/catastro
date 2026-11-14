@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.2.0
  */
 
+export * from './abrirCambioZonaBody.zod';
 export * from './agregarDiaBody.zod';
 export * from './altaPersonal.zod';
 export * from './altaPersonalBody.zod';
@@ -138,6 +139,7 @@ export * from './solicitarRecuperacionBody.zod';
 export * from './solicitudAlta.zod';
 export * from './solicitudBloqueo.zod';
 export * from './solicitudCambioPropietario.zod';
+export * from './solicitudCambioZona.zod';
 export * from './solicitudDescarte.zod';
 export * from './solicitudHttp.zod';
 export * from './solicitudMovimiento.zod';
@@ -178,3 +180,4 @@ export * from './vincularBody.zod';
 export * from './vincularServicioBody.zod';
 export * from './vivo.zod';
 export * from './webhookOpenpayBody.zod';
+export * from './zonaOrden.zod';

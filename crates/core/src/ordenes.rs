@@ -8,6 +8,7 @@ use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::compartido::{Actor, ErrorDominio, PredioId, Resultado, Rol, TramiteId, UsuarioId};
+use crate::estadisticas::TipoZona;
 use crate::puertos::ResultadoInfra;
 use crate::tramites::TipoTramite;
 
@@ -211,6 +212,26 @@ pub struct DetalleOt {
     pub caja_colonia: Option<[f64; 4]>,
     /// Cambio de propietario: plazo y oposición (RF-MOV-02).
     pub oposicion: Option<crate::propiedad::Oposicion>,
+    /// Cambio de zona: la vigente del predio y la propuesta.
+    pub zona: Option<CambioZona>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CambioZona {
+    pub actual: Option<TipoZona>,
+    pub propuesta: TipoZona,
+    pub motivo: String,
+}
+
+/// Predio que ventanilla busca por clave para cambiarle la zona.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PredioZona {
+    pub predio: PredioId,
+    pub titular: Option<crate::compartido::PersonaId>,
+    pub activo: bool,
+    pub zona: Option<TipoZona>,
+    /// Ya tiene un movimiento sin terminar.
+    pub en_curso: bool,
 }
 
 impl DetalleOt {
@@ -404,6 +425,21 @@ pub trait RepoOrdenes {
         geojson: &str,
         causa: &str,
     ) -> impl Future<Output = Aplicado> + Send;
+    fn predio_para_zona(&mut self, clave: &str) -> impl Future<Output = ResultadoInfra<Option<PredioZona>>> + Send;
+    fn proponer_zona(
+        &mut self,
+        ot: i64,
+        zona: TipoZona,
+        motivo: &str,
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    /// Fija la zona propia del predio y deja la ficha.
+    fn aplicar_zona(
+        &mut self,
+        tramite: TramiteId,
+        predio: PredioId,
+        zona: TipoZona,
+        causa: &str,
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// RF-MOV-05: baja sin borrar nada; cierra la propiedad vigente y deja la ficha.
     fn dar_de_baja(
         &mut self,
