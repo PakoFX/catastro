@@ -109,6 +109,23 @@ async fn rf_pag_02_pagar_y_confirmar() {
     );
     assert_eq!(p["orden"]["estado"], "pendiente");
 
+    // RF-PAG-01: la orden pendiente se imprime con su CLABE; ajeno no la ve.
+    let orden_pdf = format!("/api/v1/tramites/{folio}/orden-pago");
+    let pdf = async |cookie: &str| {
+        let req = axum::http::Request::get(&orden_pdf)
+            .header("cookie", cookie)
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let r = tower::ServiceExt::oneshot(app.clone(), req).await.unwrap();
+        let estado = r.status();
+        let cuerpo = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
+        (estado, cuerpo)
+    };
+    let (e, cuerpo) = pdf(&ca).await;
+    assert_eq!(e, StatusCode::OK);
+    assert!(cuerpo.starts_with(b"%PDF-"));
+    assert_eq!(pdf(&cb).await.0, StatusCode::NOT_FOUND, "ajeno");
+
     // Llega la transferencia: el navegador no decide, se re-consulta a Openpay.
     let id = spei["openpay_id"].as_str().unwrap();
     let verificar = format!("{pagos}/{id}/verificar");
@@ -124,7 +141,12 @@ async fn rf_pag_02_pagar_y_confirmar() {
         "{p} {p2}"
     );
     let (_, t) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}"), Some(&ca), None).await;
-    assert_eq!(t["estado"], "pagado");
+    assert_eq!(t["estado"], "por_autorizar");
     let (e, _) = pagar(&app, &pagos, &ca, &nueva(), json!({"metodo": "store"})).await;
     assert_eq!(e, StatusCode::CONFLICT, "ya no hay nada por pagar");
+    assert_eq!(
+        pdf(&ca).await.0,
+        StatusCode::NOT_FOUND,
+        "pagada: ya no hay orden que imprimir"
+    );
 }

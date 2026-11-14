@@ -34,6 +34,7 @@ fn config() -> Config {
     Config {
         direccion: "127.0.0.1:0".parse().unwrap(),
         database_url: String::new(),
+        database_url_publico: String::new(),
         origenes_cors: vec![],
         url_publica: "http://localhost:5173".into(),
         resend_api_key: None,
@@ -47,6 +48,7 @@ async fn salud_lista_responde_con_version_de_postgis() {
     let router = app::construir(
         AppState {
             pool: pool().await,
+            pool_publico: pool().await,
             url_publica: "http://localhost:5173".into(),
             totp: totp(),
             webhook_openpay: None,

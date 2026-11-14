@@ -255,7 +255,10 @@ async fn rf_pag_05_conciliacion_avanza_y_nunca_retrocede() {
     .fetch_one(&dueno)
     .await
     .unwrap();
-    assert_eq!(tramite, "pagado", "el pago confirmado avanza el trámite");
+    assert_eq!(
+        tramite, "por_autorizar",
+        "el pago confirmado lleva el trámite a la firma"
+    );
     assert_eq!(bandeja(&dueno, &id, "charge.updated").await, (true, None));
 
     // Un evento que llega tarde y Openpay que (por lo que sea) reporta un estado anterior.

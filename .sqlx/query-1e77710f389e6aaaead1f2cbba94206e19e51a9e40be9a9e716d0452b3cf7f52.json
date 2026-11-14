@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH l AS (SELECT i, ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) AS g\n                            FROM unnest($1::text[]) WITH ORDINALITY u(x, i))\n               SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g\n                               WHERE ST_Relate(a.g, b.g, '2********')) AS \"encimados!\",\n                      (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.5)::geometry)\n                         FROM l, cartografia.predio p WHERE p.predio_id = $2 GROUP BY p.geom) AS dentro",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "encimados!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "dentro",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "1e77710f389e6aaaead1f2cbba94206e19e51a9e40be9a9e716d0452b3cf7f52"
+}

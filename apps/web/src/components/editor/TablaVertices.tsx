@@ -1,0 +1,102 @@
+import { Plus, Trash2, X } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import type { Vertice } from '@/lib/ordenes'
+
+const celda = 'h-8 w-full min-w-28 rounded-sm border border-input bg-background px-1.5 font-mono text-sd'
+
+/** RF-EDI-02: vértices en WGS84 de un lote; se editan a mano (trazo por coordenadas). Controlada. */
+export function TablaVertices({
+  titulo,
+  vertices,
+  onCambiar,
+  onQuitar,
+  editable,
+}: {
+  titulo: string
+  vertices: Vertice[]
+  onCambiar: (v: Vertice[]) => void
+  /** Subdivisión: quitar el lote completo. */
+  onQuitar?: () => void
+  editable: boolean
+}) {
+  // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior.
+  const fijar = (i: number, eje: 0 | 1, texto: string) => {
+    const n = Number(texto)
+    if (texto.trim() === '' || !Number.isFinite(n) || Math.abs(n) > (eje === 0 ? 180 : 90)) return
+    onCambiar(vertices.map((v, j) => (j === i ? (eje === 0 ? [n, v[1]] : [v[0], n]) : v)))
+  }
+  // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya).
+  const agregar = () => {
+    const [a, b] = [vertices.at(-1), vertices[0]]
+    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : [-94.45, 18.14]])
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">{titulo}</h2>
+        {editable && onQuitar && (
+          <Button variant="ghost" size="sm" onClick={onQuitar}>
+            <X aria-hidden /> Quitar lote
+          </Button>
+        )}
+      </div>
+      <div className="max-h-52 overflow-auto rounded-md border">
+        <Table className="text-sd">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-10">#</TableHead>
+              <TableHead>Latitud</TableHead>
+              <TableHead>Longitud</TableHead>
+              {editable && <TableHead className="w-10"><span className="sr-only">Quitar</span></TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {vertices.length === 0 && (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={editable ? 4 : 3} className="text-muted-foreground">
+                  {editable ? 'Traza el polígono en el mapa o agrega los vértices aquí.' : 'Sin trazo.'}
+                </TableCell>
+              </TableRow>
+            )}
+            {vertices.map(([lng, lat], i) => (
+              <TableRow key={i}>
+                <TableCell>{i + 1}</TableCell>
+                {([[lat, 1], [lng, 0]] as const).map(([valor, eje]) => (
+                  <TableCell key={eje} className="py-1 font-mono">
+                    {editable ? (
+                      <input
+                        key={valor}
+                        defaultValue={valor.toFixed(6)}
+                        inputMode="decimal"
+                        aria-label={`${eje === 1 ? 'Latitud' : 'Longitud'} del vértice ${i + 1} (${titulo})`}
+                        onBlur={(e) => fijar(i, eje, e.target.value)}
+                        className={celda}
+                      />
+                    ) : (
+                      valor.toFixed(6)
+                    )}
+                  </TableCell>
+                ))}
+                {editable && (
+                  <TableCell className="py-1">
+                    <Button variant="ghost" size="icon" aria-label={`Quitar el vértice ${i + 1} (${titulo})`} onClick={() => onCambiar(vertices.filter((_, j) => j !== i))}>
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </TableCell>
+                )}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {editable && (
+        <Button variant="ghost" size="sm" className="self-start" onClick={agregar}>
+          <Plus aria-hidden /> Agregar vértice
+        </Button>
+      )}
+    </div>
+  )
+}

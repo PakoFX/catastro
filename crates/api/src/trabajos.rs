@@ -12,9 +12,10 @@ use uuid::Uuid;
 
 use crate::dominio::pagos::recibo::emitir_recibo;
 use crate::dominio::pagos::servicio::{conciliacion_diaria, conciliar_cargo};
+use crate::dominio::tramites::emision::emitir_documento;
 use crate::infra::archivos::Archivos;
 use crate::infra::firma::LlaveLocal;
-use crate::infra::postgres::Pg;
+use crate::infra::postgres::PgSistema;
 
 /// Tipos que este worker sabe ejecutar; los demás se quedan en la cola.
 const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo", "conciliar"];
@@ -46,7 +47,7 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
     pub async fn una_vez(&self) -> anyhow::Result<bool> {
         let mut tipos: Vec<String> = TIPOS.iter().map(|t| (*t).to_owned()).collect();
         if self.emisor.is_some() {
-            tipos.push("emitir_recibo".into());
+            tipos.extend(["emitir_recibo".into(), "emitir_documento".into()]);
         }
         // El candado dura 5 min: si el proceso muere a medio trabajo, otro lo retoma.
         let Some(t) = sqlx::query!(
@@ -70,18 +71,32 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
         let resultado = match serde_json::from_value::<Trabajo>(t.payload) {
             Ok(Trabajo::EnviarCorreo(m)) => self.correos.enviar(&m).await.map_err(anyhow::Error::from),
             Ok(Trabajo::ConsultarCargo { openpay_id }) => {
-                conciliar_cargo(&Pg(self.pool.clone()), &self.pasarela, &sistema(), &openpay_id)
+                conciliar_cargo(&PgSistema(self.pool.clone()), &self.pasarela, &sistema(), &openpay_id)
                     .await
                     .map(drop)
                     .map_err(anyhow::Error::from)
             }
-            Ok(Trabajo::Conciliar) => conciliacion_diaria(&Pg(self.pool.clone()), &sistema())
+            Ok(Trabajo::Conciliar) => conciliacion_diaria(&PgSistema(self.pool.clone()), &sistema())
                 .await
                 .map(drop)
                 .map_err(anyhow::Error::from),
+            Ok(Trabajo::EmitirDocumento { tramite_id }) => match &self.emisor {
+                Some(e) => emitir_documento(
+                    &PgSistema(self.pool.clone()),
+                    &e.firmador,
+                    &e.archivos,
+                    &e.url_publica,
+                    &sistema(),
+                    tramite_id,
+                )
+                .await
+                .map(drop)
+                .map_err(anyhow::Error::from),
+                None => Err(anyhow::anyhow!("sin llave de firma")),
+            },
             Ok(Trabajo::EmitirRecibo { pago_id }) => match &self.emisor {
                 Some(e) => emitir_recibo(
-                    &Pg(self.pool.clone()),
+                    &PgSistema(self.pool.clone()),
                     &e.firmador,
                     &e.archivos,
                     &e.url_publica,

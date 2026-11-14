@@ -3,6 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 
 import { FichaTramite } from '@/components/tramites/FichaTramite'
+import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getBandejaQueryKey, getDetalleQueryKey, getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
@@ -18,7 +19,9 @@ function TramiteBandeja() {
   const { folio } = Route.useParams()
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleQueryOptions(folio))
-  const puedeRevisar = useQuery(consultaSesion()).data?.data.permisos.includes('documento:revisar:todos') ?? false
+  const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
+  const puedeRevisar = permisos.includes('documento:revisar:todos')
+  const puedeFirmar = permisos.includes('cedula:firmar:todos')
   const t = detalle.data?.data
 
   async function actualizar(nuevo: DetalleTramiteOutput) {
@@ -39,7 +42,9 @@ function TramiteBandeja() {
               <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onRevisado={actualizar} />
             ) : null
           }
-        />
+        >
+          {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
+        </FichaTramite>
       ) : (
         <Skeleton className="h-96 w-full" />
       )}

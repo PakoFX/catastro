@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT op.predio_id, p.uuid_publico, op.rol, p.clave_catastral::text AS clave, p.estado::text AS \"estado!\",\n                      coalesce(p.superficie_calc_m2, p.superficie_m2) AS \"superficie!\",\n                      (SELECT coalesce(jsonb_agg(ST_AsGeoJSON(d.geom, 7)::jsonb -> 'coordinates' -> 0), '[]')\n                         FROM ST_Dump(p.geom) d) AS \"contorno!\",\n                      (SELECT coalesce(jsonb_agg(ST_AsGeoJSON(x, 7)::jsonb -> 'coordinates' -> 0 ORDER BY i), '[]')\n                         FROM unnest(op.lotes) WITH ORDINALITY u(x, i)) AS \"lotes!\"\n                 FROM tramites.ot_predio op JOIN cartografia.predio p USING (predio_id)\n                WHERE op.ot_id = $1\n                ORDER BY op.rol DESC, op.predio_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "predio_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "uuid_publico",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "rol",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "superficie!",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 6,
+        "name": "contorno!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "lotes!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9138e2c747795460e83c28c69ed3b455b2ef58da313378b7382bb52c3ae5e0e0"
+}

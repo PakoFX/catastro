@@ -230,6 +230,11 @@ pub trait RepoPagos {
     ) -> impl Future<Output = ResultadoInfra<OrdenPago>> + Send;
     /// Del más reciente al más viejo.
     fn cargos(&mut self, orden_id: OrdenPagoId) -> impl Future<Output = ResultadoInfra<Vec<CargoResumen>>> + Send;
+    /// Para imprimir la orden: (contribuyente, CURP, clave del primer predio).
+    fn contribuyente_del_tramite(
+        &mut self,
+        tramite_id: TramiteId,
+    ) -> impl Future<Output = ResultadoInfra<(String, Option<String>, Option<String>)>> + Send;
     /// Upsert por `openpay_id`: repetirlo no duplica.
     fn registrar_cargo(
         &mut self,

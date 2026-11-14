@@ -5,7 +5,7 @@ description: Flujo de trabajo del Catastro de punta a punta - cómo tomar una fa
 
 # Flujo de trabajo
 
-Repo: https://github.com/WanderTheWeeb/catastro · rama principal `main` · 7 personas.
+Repo: https://github.com/WanderTheWeeb/catastro · Git Flow (`docs/adr/0003-git-flow.md`): integración en `develop`, versiones en `main` · 7 personas.
 
 ## 1. Tomar el trabajo
 
@@ -14,14 +14,24 @@ Repo: https://github.com/WanderTheWeeb/catastro · rama principal `main` · 7 pe
 - Carga la skill del área: `catastro-backend`, `catastro-frontend`, `catastro-docs`.
 - Si algo de la ERS es ambiguo o choca con el código, **pregunta antes de inventar**; la respuesta se anota en la ERS o en un ADR.
 
-## 2. Rama
+## 2. Rama (Git Flow)
 
 ```
-git switch main && git pull
-git switch -c feat/RF-PAG-03-spei        # fix/…, docs/…, chore/…, test/…
+git switch develop && git pull
+git switch -c feature/RF-PAG-03-spei     # bugfix/<tema> para errores en develop
 ```
 
-Ramas cortas (1–3 días). Una rama = un requisito o una fase.
+Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pruebas también van en `feature/…`.
+
+| Rama | Sale de | PR hacia | Cómo se fusiona |
+| --- | --- | --- | --- |
+| `feature/*`, `bugfix/*` | `develop` | `develop` | squash |
+| `release/X.Y.Z` | `develop` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` |
+| `hotfix/X.Y.Z` | `main` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` |
+
+- Nunca push directo a `main` ni a `develop`.
+- En `release/*` solo entran correcciones, número de versión y notas; nada nuevo.
+- Cerrar una fase de `PLAN.md` = abrir `release/X.Y.0`. Un hotfix sube el parche.
 
 ## 3. Orden de implementación (de abajo hacia arriba)
 
@@ -64,11 +74,28 @@ Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`, `perf`. Alcance
 
 ```
 git push -u origin HEAD
-gh pr create --base main --title "feat(pagos): cargo por SPEI (RF-PAG-03)" --body-file -
+gh pr create --base develop --title "feat(pagos): cargo por SPEI (RF-PAG-03)" --body-file -
 ```
 
-Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. Al menos una revisión y CI en verde para hacer merge (squash). Se borra la rama al fusionar.
+Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. Al menos una revisión y CI en verde para hacer merge (squash a `develop`). Se borra la rama al fusionar, local y remota:
+
+```
+git switch develop && git pull && git branch -d feature/RF-PAG-03-spei
+git fetch --prune                        # limpia las remotas ya borradas
+```
+
+## 6b. Liberar una versión
+
+```
+git switch develop && git pull && git switch -c release/0.4.0
+# solo correcciones; luego:
+gh pr create --base main --title "release: 0.4.0"            # merge commit, sin squash
+git switch main && git pull && git tag -a v0.4.0 -m "v0.4.0" && git push origin v0.4.0
+gh pr create --base develop --head main --title "chore: back-merge v0.4.0"
+```
+
+Hotfix igual, pero sale de `main` (`hotfix/0.4.1`).
 
 ## 7. Cerrar una fase
 
-Todas las casillas de la fase marcadas, su "Listo cuando" verificado con el comando o prueba que lo demuestra, y un commit `chore(plan): cierra fase N`. No se arranca la siguiente fase con pruebas en rojo.
+Todas las casillas de la fase marcadas, su "Listo cuando" verificado con el comando o prueba que lo demuestra, y un commit `chore(plan): cierra fase N` en `develop`; después se abre `release/X.Y.0` (§6b). No se arranca la siguiente fase con pruebas en rojo.

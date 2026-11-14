@@ -2,8 +2,11 @@
 
 pub mod administracion;
 pub mod cuentas;
+pub mod estadisticas;
+pub mod ordenes;
 pub mod pagos;
 pub mod predios;
 pub mod salud;
 pub mod trabajos;
 pub mod tramites;
+pub mod verificador;

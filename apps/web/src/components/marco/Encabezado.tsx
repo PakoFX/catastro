@@ -41,9 +41,9 @@ export function Encabezado() {
             <Link to="/" className={enlace} activeOptions={{ exact: true }}>
               Trámites
             </Link>
-            <a href="/verificar" className={enlace}>
+            <Link to="/verificar" className={enlace}>
               Verificar documento
-            </a>
+            </Link>
             <Link to="/ayuda" className={enlace}>
               Ayuda
             </Link>

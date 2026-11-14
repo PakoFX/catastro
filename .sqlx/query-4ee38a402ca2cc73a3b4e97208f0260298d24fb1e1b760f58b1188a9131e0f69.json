@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tramites.ot_predio\n                    SET lotes = ARRAY(SELECT (ST_Dump(u)).geom\n                                        FROM (SELECT ST_Union(p.geom) AS u FROM tramites.ot_predio x\n                                                JOIN cartografia.predio p USING (predio_id) WHERE x.ot_id = $1) s)\n                  WHERE ot_id = $1 AND rol = 'resultado'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ee38a402ca2cc73a3b4e97208f0260298d24fb1e1b760f58b1188a9131e0f69"
+}

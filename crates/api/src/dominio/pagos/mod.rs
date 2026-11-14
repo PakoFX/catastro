@@ -32,6 +32,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(listar_webhooks))
         .routes(routes!(pago_tramite))
         .routes(routes!(recibo_tramite))
+        .routes(routes!(orden_pago_tramite))
         .routes(routes!(pagar_tramite))
         .routes(routes!(verificar_pago))
         .routes(routes!(reporte_conciliacion, conciliar_ahora))
@@ -190,6 +191,45 @@ async fn recibo_tramite(State(estado): State<AppState>, s: Sesion, Path(folio): 
         .into_response())
 }
 
+/// PDF de la orden de pago pendiente (RF-PAG-01): línea de captura, referencia de tienda y CLABE.
+/// No es comprobante. Lo descarga quien ve el trámite.
+#[utoipa::path(
+    get, path = "/tramites/{folio}/orden-pago", tag = "pagos",
+    params(("folio" = String, Path, example = "CAT-2026-000123")),
+    responses(
+        (status = 200, content_type = "application/pdf", body = Vec<u8>),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "Sin trámite o sin orden pendiente"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "La orden venció"),
+    )
+)]
+async fn orden_pago_tramite(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Path(folio): Path<String>,
+) -> Resultado<Response> {
+    exigir_alguno(&s, &VER_PAGO)?;
+    let (folio_op, pdf) = servicio::pdf_orden(
+        &Pg(estado.pool.clone()),
+        &s.ctx,
+        &estado.url_publica,
+        chrono::Utc::now(),
+        &folio,
+    )
+    .await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("inline; filename=\"{folio_op}.pdf\""),
+            ),
+        ],
+        pdf,
+    )
+        .into_response())
+}
+
 /// Monto del trámite (desde la tarifa vigente, o el de su orden) y sus intentos de pago.
 /// Lo ve quien ve el trámite.
 #[utoipa::path(
@@ -266,7 +306,7 @@ async fn cobrar(
                     .clone()
                     .filter(|v| !v.is_empty())
                     .ok_or_else(|| falta("device_session_id"))?,
-                url_retorno: format!("{}/mis-tramites/{folio}", estado.url_publica),
+                url_retorno: format!("{}/mis-tramites/{folio}/pago", estado.url_publica),
             }
         }
         "bank_account" => MetodoCargo::Spei,

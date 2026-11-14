@@ -76,15 +76,51 @@ pub async fn asegurar(pool: &PgPool, op: &Opciones) -> anyhow::Result<Resumen> {
         let p = plan::planear(op.semilla, op.predios);
         cargar(&mut tx, &p).await.context("cargar datos sintéticos")?
     };
+    let servicios = servicios(&mut tx).await?;
     tx.commit().await?;
-    if !resumen.ya_existia {
-        // El adeudo se lee de la vista materializada: se refresca tras la carga.
+    if !resumen.ya_existia || servicios {
+        // El adeudo y las estadísticas se leen de vistas materializadas: se refrescan tras la carga.
         sqlx::query("SELECT auditoria.refrescar_vistas('todo')")
             .execute(pool)
             .await?;
     }
     vincular_demo(pool).await?;
     Ok(resumen)
+}
+
+/// Servicios por tramo (RF-EST-01) y regiones suburbanas, también en bases cargadas antes de
+/// que existieran. Deterministas sin tocar la semilla del plan: cada colonia tiene un nivel de
+/// 55 a 100 % y cada tramo sortea cada servicio contra `base × nivel` con `hashtext`.
+/// `true` si cargó algo (hay que refrescar las vistas).
+async fn servicios(c: &mut PgConnection) -> anyhow::Result<bool> {
+    let hay: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM cartografia.servicio_tramo)")
+        .fetch_one(&mut *c)
+        .await?;
+    if hay {
+        return Ok(false);
+    }
+    // Las dos regiones del oriente son suburbanas.
+    sqlx::query(
+        "UPDATE cartografia.region SET tipo_zona = 'suburbana'
+          WHERE region_id IN (SELECT region_id FROM cartografia.region ORDER BY numero DESC LIMIT 2)",
+    )
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(
+        "INSERT INTO cartografia.servicio_tramo (tramo_id, servicio, disponible, fecha)
+         SELECT t.tramo_id, b.servicio,
+                abs(hashtext(t.tramo_id || ':' || b.servicio)) % 100
+                  < b.base * (55 + abs(hashtext('colonia:' || coalesce(t.colonia_id, 0))) % 46) / 100,
+                DATE '2026-01-15'
+           FROM cartografia.tramo_calle t
+          CROSS JOIN (VALUES ('energia_electrica'::catalogo.servicio, 100), ('alumbrado_publico', 92),
+                             ('agua_potable', 97), ('drenaje_sanitario', 88), ('pavimento', 80),
+                             ('banquetas_guarniciones', 72), ('recoleccion_residuos', 95),
+                             ('transporte_publico', 65), ('internet_telefonia', 78)) b(servicio, base)",
+    )
+    .execute(&mut *c)
+    .await?;
+    Ok(true)
 }
 
 /// Origen de coordenadas: centro aproximado de Coatzacoalcos en UTM 15N.

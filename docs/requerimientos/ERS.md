@@ -360,7 +360,7 @@ Las vistas normales no aceleran nada por sí solas: Postgres las expande como si
 | `tramites.v_bandeja` | Normal | Bandeja de ventanilla: titular, claves, documentos por revisar | En vivo |
 | `tramites.v_verificador_publico` | Normal, `security_barrier` | Escaneo del QR sin sesión: tipo, folio, estado, vigencia | En vivo |
 | `padron.mv_adeudo_predio` | Materializada | Saldo predial en ficha y en constancia de no adeudo | Al terminar cada carga de Tesorería |
-| `cartografia.mv_servicios_calle` y `mv_servicios_colonia` | Materializadas | Estadísticas y ranking del Director y ANA | Cada noche y al capturar servicios |
+| `cartografia.mv_servicios_predio` | Materializada (una fila por predio activo, filtrable por zona y uso) | Estadísticas y ranking del Director y ANA | Cada noche y al capturar servicios |
 
 Reglas para cualquier vista nueva:
 

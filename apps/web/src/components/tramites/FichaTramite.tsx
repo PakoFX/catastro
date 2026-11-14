@@ -6,6 +6,7 @@ import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/mod
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 
+import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
 import { Requisitos } from './Requisitos'
 
@@ -36,11 +37,12 @@ export function FichaTramite({
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
 
-      <p role="status" className="rounded-md bg-muted p-4 text-b1">
+      {/* El texto cambia con el estado: en teléfono se reservan 3 renglones (el más largo). */}
+      <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-muted p-4 text-b1 sm:min-h-0">
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
       </p>
 
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Panel titulo="Expediente">
           <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
           <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
@@ -60,6 +62,7 @@ export function FichaTramite({
             </div>
           </dl>
           {children}
+          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} />}
         </div>
       </div>
     </>

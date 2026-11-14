@@ -9,6 +9,8 @@ use axum::http::HeaderValue;
 pub struct Config {
     pub direccion: SocketAddr,
     pub database_url: String,
+    /// Rol `catastro_publico` para el verificador del QR.
+    pub database_url_publico: String,
     pub origenes_cors: Vec<HeaderValue>,
     /// Base de los enlaces que van en correos (verificación, recuperación).
     pub url_publica: String,
@@ -73,6 +75,7 @@ impl Config {
         Ok(Self {
             direccion,
             database_url: leer("DATABASE_URL")?,
+            database_url_publico: leer("DATABASE_URL_PUBLICO")?,
             origenes_cors,
             url_publica: leer("URL_PUBLICA").unwrap_or_else(|_| "http://localhost:5173".into()),
             resend_api_key: leer("RESEND_API_KEY").ok().filter(|k| !k.is_empty()),

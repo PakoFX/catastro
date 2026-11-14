@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ot_id, tramite_id, estado::text AS \"estado!\", abierta_por, editor_id, autorizada_por, observaciones\n                 FROM tramites.orden_trabajo WHERE ot_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ot_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "abierta_por",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "editor_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "autorizada_por",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "observaciones",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "997324fa86e3b6fb4908555a4b6a70e25c1185695a85afb51c3274e91f97f4c2"
+}
