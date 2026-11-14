@@ -59,6 +59,9 @@ export function Encabezado() {
                 <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace}>
                   Mis trámites
                 </Link>
+                <Link to="/recibos" search={{ servicio: 'luz', pagina: 1 }} className={enlace}>
+                  Recibos
+                </Link>
                 <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                   Cerrar sesión
                 </button>

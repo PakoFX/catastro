@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM auditoria.lote_carga WHERE archivo_sha256 = $1) AS \"si!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "si!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "171d6d7e12c36e3b65cdfe4da6941004aefe2c41e02ca522bf633f7ac132f20e"
+}

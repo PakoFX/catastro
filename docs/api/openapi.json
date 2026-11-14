@@ -2293,6 +2293,98 @@
         }
       }
     },
+    "/api/v1/predios/{uuid}/contratos": {
+      "post": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "RF-41: vincula un RPU de CFE o una cuenta de CMAS al predio.",
+        "operationId": "vincular_servicio",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VincularServicioBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContratoServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta ya está vinculada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Proveedor o formato de cuenta inválido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios/{uuid}/geometria": {
       "get": {
         "tags": [
@@ -2345,6 +2437,329 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/recibos": {
+      "get": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio.",
+        "operationId": "recibos_predio",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "servicio",
+            "in": "query",
+            "description": "`luz`, `agua` o `predial` (por omisión `luz`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "example": 1
+          },
+          {
+            "name": "por_pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecibosPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "RF-41/42: sube un recibo de luz o agua. El ciudadano adjunta el PDF o la foto\n(origen `carga_ciudadano`); ventanilla lo captura con o sin archivo (`captura_ventanilla`).",
+        "operationId": "subir_recibo",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SubidaRecibo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciboCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay un recibo en ese periodo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/recibos/{id}/archivo": {
+      "get": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "PDF o foto de un recibo. Lo ve quien ve el predio.",
+        "operationId": "archivo_recibo",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del recibo",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo (PDF, JPG o PNG)",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recibos/convenio": {
+      "post": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "RF-42: ventanilla carga el archivo de convenio de CFE o CMAS. Las filas buenas entran\ncon origen `convenio_archivo` y su lote; las malas regresan con línea y motivo.\nEl mismo archivo no se carga dos veces.",
+        "operationId": "cargar_convenio",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SubidaConvenio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoConvenio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ese archivo ya se cargó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Encabezado o proveedor inválido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5927,6 +6342,34 @@
           }
         }
       },
+      "ContratoServicio": {
+        "type": "object",
+        "description": "Contrato de luz o agua vinculado al predio.",
+        "required": [
+          "id",
+          "servicio",
+          "proveedor",
+          "numero_cuenta"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero_cuenta": {
+            "type": "string",
+            "example": "451200987731"
+          },
+          "proveedor": {
+            "type": "string",
+            "description": "`CFE` o `CMAS`."
+          },
+          "servicio": {
+            "type": "string",
+            "description": "`luz` o `agua`."
+          }
+        }
+      },
       "CorridaConciliacion": {
         "type": "object",
         "required": [
@@ -6678,6 +7121,23 @@
           }
         }
       },
+      "FilaRechazada": {
+        "type": "object",
+        "required": [
+          "linea",
+          "motivo"
+        ],
+        "properties": {
+          "linea": {
+            "type": "integer",
+            "description": "Línea del archivo (1 = encabezado).",
+            "minimum": 0
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "GeoPredio": {
         "type": "object",
         "description": "GeoJSON `Feature` de un predio (WGS84, EPSG:4326).",
@@ -7407,6 +7867,18 @@
           }
         }
       },
+      "ReciboCreado": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ReciboTramite": {
         "type": "object",
         "required": [
@@ -7426,6 +7898,126 @@
             "type": "string",
             "format": "uuid",
             "description": "UUID público que va en el QR (`/v/{uuid}`)."
+          }
+        }
+      },
+      "ReciboVivienda": {
+        "type": "object",
+        "description": "Un recibo. `periodo_fin` es el último día facturado.",
+        "required": [
+          "servicio",
+          "proveedor",
+          "numero_cuenta",
+          "periodo_inicio",
+          "periodo_fin",
+          "fecha_emision",
+          "fecha_limite",
+          "importe",
+          "estado",
+          "origen",
+          "con_archivo"
+        ],
+        "properties": {
+          "con_archivo": {
+            "type": "boolean",
+            "description": "Hay PDF o foto en `GET /predios/{uuid}/recibos/{id}/archivo`."
+          },
+          "consumo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "412"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `pagado`, `vencido` o `en_aclaracion`. Un pendiente con la fecha límite\npasada llega como `vencido`."
+          },
+          "fecha_emision": {
+            "type": "string",
+            "format": "date"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`null` en el predial (sale del historial de Tesorería)."
+          },
+          "importe": {
+            "type": "string",
+            "example": "689.50"
+          },
+          "numero_cuenta": {
+            "type": "string",
+            "description": "RPU, cuenta de CMAS o clave catastral."
+          },
+          "origen": {
+            "type": "string",
+            "description": "`convenio_archivo`, `carga_ciudadano`, `captura_ventanilla`, `proveedor_simulado` o `padron_predial`."
+          },
+          "pagado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "periodo_fin": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodo_inicio": {
+            "type": "string",
+            "format": "date"
+          },
+          "proveedor": {
+            "type": "string",
+            "example": "Comisión Federal de Electricidad"
+          },
+          "servicio": {
+            "type": "string",
+            "description": "`luz`, `agua` o `predial`."
+          },
+          "unidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "kWh"
+          }
+        }
+      },
+      "RecibosPredio": {
+        "type": "object",
+        "required": [
+          "servicios",
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReciboVivienda"
+            },
+            "description": "Historial del servicio pedido, del más reciente al más viejo."
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResumenServicio"
+            },
+            "description": "Siempre `luz`, `agua` y `predial`, en ese orden."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -7517,6 +8109,30 @@
             "type": "string",
             "description": "Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).",
             "example": "Devuelto en el panel de Openpay"
+          }
+        }
+      },
+      "ResultadoConvenio": {
+        "type": "object",
+        "required": [
+          "lote",
+          "aceptados",
+          "rechazados"
+        ],
+        "properties": {
+          "aceptados": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lote": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rechazados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilaRechazada"
+            }
           }
         }
       },
@@ -7640,6 +8256,35 @@
               {
                 "$ref": "#/components/schemas/PanelUsuarios",
                 "description": "Con `usuario:administrar:todos`."
+              }
+            ]
+          }
+        }
+      },
+      "ResumenServicio": {
+        "type": "object",
+        "description": "Tarjeta de un servicio: sus cuentas y el recibo más reciente.",
+        "required": [
+          "servicio",
+          "cuentas"
+        ],
+        "properties": {
+          "cuentas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContratoServicio"
+            }
+          },
+          "servicio": {
+            "type": "string"
+          },
+          "ultimo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReciboVivienda"
               }
             ]
           }
@@ -8165,6 +8810,25 @@
           }
         }
       },
+      "SubidaConvenio": {
+        "type": "object",
+        "description": "Archivo de convenio (`multipart/form-data`).",
+        "required": [
+          "proveedor",
+          "archivo"
+        ],
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "format": "binary",
+            "description": "CSV UTF-8 con encabezado\n`cuenta,periodo_inicio,periodo_fin,fecha_emision,fecha_limite,consumo,importe,estado,pagado_en`."
+          },
+          "proveedor": {
+            "type": "string",
+            "description": "`CFE` o `CMAS`."
+          }
+        }
+      },
       "SubidaDocumento": {
         "type": "object",
         "description": "Documento para el expediente.",
@@ -8181,6 +8845,76 @@
             "type": "string",
             "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
             "example": "INE"
+          }
+        }
+      },
+      "SubidaRecibo": {
+        "type": "object",
+        "description": "Recibo para subir (`multipart/form-data`). Fechas `AAAA-MM-DD`.",
+        "required": [
+          "contrato",
+          "periodo_inicio",
+          "periodo_fin",
+          "fecha_emision",
+          "fecha_limite",
+          "importe"
+        ],
+        "properties": {
+          "archivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "binary",
+            "description": "PDF, JPG o PNG hasta 15 MB. Obligatorio para el ciudadano."
+          },
+          "consumo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "412"
+          },
+          "contrato": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Id del contrato (de `servicios[].cuentas`)."
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`pendiente` (por omisión) o `pagado`."
+          },
+          "fecha_emision": {
+            "type": "string",
+            "format": "date"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date"
+          },
+          "importe": {
+            "type": "string",
+            "example": "689.50"
+          },
+          "pagado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Obligatoria si está pagado."
+          },
+          "periodo_fin": {
+            "type": "string",
+            "format": "date",
+            "description": "Último día facturado."
+          },
+          "periodo_inicio": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -8756,6 +9490,32 @@
           }
         }
       },
+      "VincularServicioBody": {
+        "type": "object",
+        "required": [
+          "proveedor",
+          "numero_cuenta"
+        ],
+        "properties": {
+          "numero_cuenta": {
+            "type": "string",
+            "description": "RPU de CFE (12 dígitos) o cuenta de CMAS (`00-118-4402`). Los espacios se ignoran.",
+            "example": "4512 0098 7731"
+          },
+          "proveedor": {
+            "type": "string",
+            "description": "`CFE` o `CMAS`.",
+            "example": "CFE"
+          },
+          "titular_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Como aparece en el recibo."
+          }
+        }
+      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -8821,6 +9581,10 @@
     {
       "name": "estadisticas",
       "description": "Cobertura de servicios por colonia y calle, CSV y PDF (RF-EST)"
+    },
+    {
+      "name": "recibos",
+      "description": "Recibos de luz, agua y predial por vivienda y archivos de convenio (RF-40..42)"
     },
     {
       "name": "verificador",

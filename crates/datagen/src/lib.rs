@@ -484,6 +484,42 @@ pub async fn vincular_demo(pool: &PgPool) -> anyhow::Result<()> {
         .execute(&mut *tx)
         .await?;
     }
+    // RF-40: luz (CFE) y agua (CMAS) de los predios del ciudadano demo, con 12 meses de
+    // recibos bimestrales del proveedor simulado. El más reciente queda pendiente.
+    sqlx::query(
+        "WITH demo AS (
+             SELECT pp.predio_id FROM padron.propietario_predio pp
+               JOIN seguridad.usuario u ON u.persona_id = pp.persona_id
+              WHERE u.correo = $1::text::citext AND upper_inf(pp.vigencia)),
+         nuevos AS (
+             INSERT INTO padron.contrato_servicio (predio_id, proveedor_id, numero_cuenta, vigencia, verificado_en)
+             SELECT d.predio_id, ps.proveedor_id,
+                    CASE ps.clave WHEN 'CFE' THEN (451200000000 + d.predio_id)::text
+                         ELSE regexp_replace(lpad(d.predio_id::text, 9, '0'), '^(..)(...)(....)$', '\\1-\\2-\\3') END,
+                    daterange(current_date - 400, NULL), now()
+               FROM demo d CROSS JOIN catalogo.proveedor_servicio ps
+              WHERE ps.clave IN ('CFE', 'CMAS')
+                AND NOT EXISTS (SELECT 1 FROM padron.contrato_servicio c
+                                 WHERE c.predio_id = d.predio_id AND c.proveedor_id = ps.proveedor_id)
+             RETURNING contrato_id, proveedor_id)
+         INSERT INTO padron.recibo_servicio
+             (contrato_id, periodo, fecha_emision, fecha_limite, consumo, importe, estado, pagado_en, origen)
+         SELECT n.contrato_id, daterange(f.ini, f.fin), f.fin, f.fin + 15, c.consumo,
+                round(c.consumo * CASE ps.clave WHEN 'CFE' THEN 1.65 ELSE 9.50 END, 2),
+                CASE WHEN k = 0 THEN 'pendiente' ELSE 'pagado' END::catalogo.estado_recibo,
+                CASE WHEN k = 0 THEN NULL ELSE f.fin + 6 END,
+                'proveedor_simulado'
+           FROM nuevos n
+           JOIN catalogo.proveedor_servicio ps USING (proveedor_id)
+          CROSS JOIN generate_series(0, 5) k
+          CROSS JOIN LATERAL (SELECT (date_trunc('month', current_date) - make_interval(months => 2 * k + 2))::date AS ini,
+                                     (date_trunc('month', current_date) - make_interval(months => 2 * k))::date AS fin) f
+          CROSS JOIN LATERAL (SELECT (CASE ps.clave WHEN 'CFE' THEN 250 + abs(hashtext(n.contrato_id || ':' || k)) % 300
+                                      ELSE 18 + abs(hashtext(n.contrato_id || ':' || k)) % 25 END)::numeric AS consumo) c",
+    )
+    .bind(CORREO_CIUDADANO_DEMO)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "UPDATE seguridad.usuario u SET notaria_id = n.notaria_id
            FROM padron.notaria n

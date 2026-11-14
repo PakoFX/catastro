@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO padron.contrato_servicio (predio_id, proveedor_id, numero_cuenta, titular_nombre, vinculado_por)\n             VALUES ($1, $2, $3, $4, $5) RETURNING contrato_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "contrato_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int2",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "24627a7e291ad4ec7adfbb8de3f77091389cdd4f11a4a0867ac6cc74b50192cf"
+}
