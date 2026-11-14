@@ -34,6 +34,7 @@ static RECIBO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plan
 static CEDULA: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/cedula.typ")));
 static NO_ADEUDO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/no_adeudo.typ")));
 static ORDEN_PAGO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/orden_pago.typ")));
+static ESTADISTICAS: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/estadisticas.typ")));
 
 /// Lo que imprime el recibo (docs/prototipo/DocRecibo.dc.html), ya en texto.
 #[derive(Debug, Clone)]
@@ -160,6 +161,14 @@ pub fn orden_pago(datos: &serde_json::Value) -> Result<Vec<u8>> {
     compilar(&ORDEN_PAGO, entrada)
 }
 
+/// Reporte de servicios por colonia (`estadisticas.typ`); todo texto.
+pub fn estadisticas(datos: &serde_json::Value) -> Result<Vec<u8>> {
+    let Value::Dict(entrada) = valor(datos) else {
+        return Err(anyhow!("los datos del reporte no son un objeto"));
+    };
+    compilar(&ESTADISTICAS, entrada)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -271,5 +280,30 @@ mod pruebas {
         .unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
         guardar("orden_pago.pdf", &pdf);
+    }
+
+    #[test]
+    fn genera_reporte_de_estadisticas() {
+        let servicios: Vec<String> = catastro_core::estadisticas::Servicio::TODOS
+            .iter()
+            .map(|s| s.nombre().into())
+            .collect();
+        let datos = serde_json::json!({
+            "fecha": "13/11/2026 10:00", "ejercicio": "2026", "filtro": "Zona: todas · Uso: todos",
+            "predios": "5000", "calles_bajo": "12", "umbral": "5", "total_servicios": "9",
+            "servicios": servicios, "total": vec!["87.0"; 9],
+            "colonias": vec![serde_json::json!({"colonia": "Centro", "predios": "300", "porcentajes": vec!["98.0"; 9]}); 40],
+            "calles": vec![serde_json::json!({"calle": "Calle Aldama", "colonia": "Petrolera", "servicios": "4"}); 10],
+        });
+        // Como en la API: en un hilo con la pila de `spawn_blocking` (2 MiB).
+        let pdf = std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || super::estadisticas(&datos))
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        guardar("estadisticas.pdf", &pdf);
     }
 }

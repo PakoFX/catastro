@@ -55,6 +55,7 @@ pub struct AppState {
         (name = "mapa", description = "Teselas de predios con RLS, geometrías y colonias (RF-MAP)"),
         (name = "tramites", description = "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"),
         (name = "ordenes", description = "Alta en línea y editor cartográfico: órdenes de trabajo, trazo y autorización (RF-EDI, RF-MOV)"),
+        (name = "estadisticas", description = "Cobertura de servicios por colonia y calle, CSV y PDF (RF-EST)"),
         (name = "verificador", description = "Verificación pública del QR de documentos firmados (RF-43, RF-45)")
     ),
     modifiers(&Seguridad)
@@ -81,6 +82,7 @@ fn rutas() -> OpenApiRouter<AppState> {
         "/api/v1",
         dominio::salud::router()
             .merge(dominio::cuentas::router())
+            .merge(dominio::estadisticas::router())
             .merge(dominio::ordenes::router())
             .merge(dominio::pagos::router())
             .merge(dominio::trabajos::router())
