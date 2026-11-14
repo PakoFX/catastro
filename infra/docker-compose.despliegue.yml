@@ -19,6 +19,7 @@ services:
     build: { context: ., dockerfile: crates/api/Dockerfile }
     environment:
       DATABASE_URL: postgres://catastro_app:${CATASTRO_APP_PASSWORD}@postgis:5432/catastro
+      DATABASE_URL_PUBLICO: postgres://catastro_publico:${CATASTRO_PUBLICO_PASSWORD}@postgis:5432/catastro
       API_DIRECCION: 0.0.0.0:8080
       API_ORIGENES_CORS: ${API_ORIGENES_CORS}
       RUST_LOG: ${RUST_LOG:-catastro_api=info,tower_http=info}

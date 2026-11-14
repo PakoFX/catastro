@@ -4069,6 +4069,49 @@
         }
       }
     },
+    "/api/v1/verificar/{uuid}": {
+      "get": {
+        "tags": [
+          "verificador"
+        ],
+        "summary": "Estado efectivo de un documento firmado por su UUID público (el del QR). Cada consulta\nqueda registrada, también las de UUID inexistente.",
+        "operationId": "verificar",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "description": "UUID público del QR",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificacionDocumento"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No hay documento con ese UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/webhooks": {
       "get": {
         "tags": [
@@ -6809,6 +6852,51 @@
           }
         }
       },
+      "VerificacionDocumento": {
+        "type": "object",
+        "description": "Lo que se puede decir en público de un documento: nunca nombres ni montos.",
+        "required": [
+          "resultado",
+          "tipo",
+          "folio",
+          "emitido_en"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "0104000101001001000007"
+          },
+          "emitido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "folio": {
+            "type": "string",
+            "example": "REC-2026-0000451"
+          },
+          "resultado": {
+            "type": "string",
+            "description": "`vigente`, `vencido`, `sustituido`, `cancelado` o `firma_invalida`.",
+            "example": "vigente"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`cedula`, `no_adeudo`, `recibo_oficial`, `orden_pago` o `acuse`.",
+            "example": "recibo_oficial"
+          },
+          "vigente_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`None` = no vence (recibo, acuse)."
+          }
+        }
+      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -6866,6 +6954,10 @@
     {
       "name": "tramites",
       "description": "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"
+    },
+    {
+      "name": "verificador",
+      "description": "Verificación pública del QR de documentos firmados (RF-43, RF-45)"
     }
   ]
 }

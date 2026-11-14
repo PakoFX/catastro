@@ -63,6 +63,13 @@ async fn main() -> Result<()> {
         .await
         .context("no se pudo conectar a la base de datos")?;
 
+    let pool_publico = PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&config.database_url_publico)
+        .await
+        .context("no se pudo conectar como catastro_publico")?;
+
     let (observador_bd, escritor) = ObservadorBd::iniciar(pool.clone());
     let auditor = Arc::new(Auditor::default().suscribir(ObservadorTracing).suscribir(observador_bd));
 
@@ -104,6 +111,7 @@ async fn main() -> Result<()> {
     let router = app::construir(
         AppState {
             pool,
+            pool_publico,
             url_publica: config.url_publica.clone(),
             totp,
             webhook_openpay: config.webhook_openpay.clone(),

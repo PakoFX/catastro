@@ -24,6 +24,8 @@ use crate::infra::totp::Totp;
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    /// Rol `catastro_publico`: solo el verificador del QR (sin sesión).
+    pub pool_publico: PgPool,
     /// Base de los enlaces en correos.
     pub url_publica: String,
     /// Cifrado de secretos TOTP.
@@ -51,7 +53,8 @@ pub struct AppState {
         (name = "administracion", description = "Usuarios, roles, tarifas, catálogos, bitácora y panel (RF-ADM)"),
         (name = "predios", description = "Mis predios, ficha, búsqueda y vinculación (RF-VIN, RF-MAP-04)"),
         (name = "mapa", description = "Teselas de predios con RLS, geometrías y colonias (RF-MAP)"),
-        (name = "tramites", description = "Solicitud, seguimiento y bandeja de trámites (RF-TRA)")
+        (name = "tramites", description = "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"),
+        (name = "verificador", description = "Verificación pública del QR de documentos firmados (RF-43, RF-45)")
     ),
     modifiers(&Seguridad)
 )]
@@ -81,7 +84,8 @@ fn rutas() -> OpenApiRouter<AppState> {
             .merge(dominio::trabajos::router())
             .merge(dominio::administracion::router())
             .merge(dominio::predios::router())
-            .merge(dominio::tramites::router()),
+            .merge(dominio::tramites::router())
+            .merge(dominio::verificador::router()),
     )
 }
 
