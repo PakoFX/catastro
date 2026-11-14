@@ -1,7 +1,7 @@
 //! DTOs del editor cartográfico y del alta en línea.
 
 use catastro_core::ordenes::{self, EstadoOt};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -188,6 +188,40 @@ pub struct DetalleOrden {
     pub lotes: Vec<Vec<[f64; 2]>>,
     /// Cómo valida hoy el borrador (solo con la orden abierta).
     pub validacion: Option<ValidacionTrazo>,
+    /// Cambio de propietario: plazo de oposición, oposición y resolución.
+    pub oposicion: Option<OposicionOrden>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct OposicionOrden {
+    /// Último día para que el propietario se oponga.
+    pub plazo: NaiveDate,
+    pub plazo_vencido: bool,
+    /// Propietario que se opuso, su motivo y cuándo.
+    pub opuesta_por: Option<String>,
+    pub motivo: Option<String>,
+    pub opuesta_en: Option<DateTime<Utc>>,
+    /// `comprador` o `propietario`, cuando el Director ya resolvió.
+    pub a_favor: Option<&'static str>,
+    pub motivo_resolucion: Option<String>,
+}
+
+impl From<catastro_core::propiedad::Oposicion> for OposicionOrden {
+    fn from(o: catastro_core::propiedad::Oposicion) -> Self {
+        let (opuesta_por, motivo, opuesta_en) = match o.opuesta {
+            Some(x) => (Some(x.por), Some(x.motivo), Some(x.en)),
+            None => (None, None, None),
+        };
+        OposicionOrden {
+            plazo: o.plazo,
+            plazo_vencido: o.plazo_vencido,
+            opuesta_por,
+            motivo,
+            opuesta_en,
+            a_favor: o.a_favor.map(|a| a.as_str()),
+            motivo_resolucion: o.motivo_resolucion,
+        }
+    }
 }
 
 impl DetalleOrden {
@@ -214,6 +248,7 @@ impl DetalleOrden {
             caja_colonia: d.caja_colonia,
             lotes,
             validacion: v.map(Into::into),
+            oposicion: d.oposicion.map(Into::into),
         }
     }
 }

@@ -11,6 +11,7 @@ mod estadisticas;
 mod ordenes;
 mod pagos;
 mod predios;
+mod propiedad;
 mod recibos;
 mod recibos_servicio;
 mod sesiones;

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { Chip } from '@/components/datos/Chip'
 import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
+import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
 import { TablaVertices } from '@/components/editor/TablaVertices'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -54,7 +55,8 @@ function Orden() {
   if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
   const e = estadoOt(o.estado)
   const subdivision = o.tipo === 'subdivision'
-  const baja = o.tipo === 'baja'
+  // Baja y cambio de propietario no se trazan.
+  const baja = o.tipo === 'baja' || o.tipo === 'cambio_propietario'
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
   const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
@@ -71,7 +73,7 @@ function Orden() {
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             <span className="text-sd">
               {baja
-                ? 'Baja: sin trazo'
+                ? 'Sin trazo'
                 : o.estado === 'cerrada' && claves.length
                 ? `Clave ${claves.join(', ')}`
                 : validacion?.manzana
@@ -107,7 +109,7 @@ function Orden() {
             <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-b1">
               {o.predios.map((p) => (
                 <Fragment key={p.uuid}>
-                  <dt className="text-muted-foreground">{o.estado === 'cerrada' ? 'Predio dado de baja' : 'Predio a dar de baja'}</dt>
+                  <dt className="text-muted-foreground">{o.tipo !== 'baja' ? 'Predio' : o.estado === 'cerrada' ? 'Predio dado de baja' : 'Predio a dar de baja'}</dt>
                   <dd className="text-right font-mono">{formatoClave(p.clave)}</dd>
                   <dt className="text-muted-foreground">Superficie</dt>
                   <dd className="text-right font-mono">{p.superficie_m2} m²</dd>
@@ -129,6 +131,7 @@ function Orden() {
               <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
             </>
           )}
+          {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
           {editable && (
             <AccionesEditor
               orden={o}

@@ -6,6 +6,7 @@ use catastro_core::compartido::{Actor, Resultado};
 use catastro_core::ordenes::{
     Anillo, DetalleOt, EstadoOt, EventoOt, RepoOrdenes, ResumenOt, RolOt, UbicacionClave, ValidacionOt, evaluar,
 };
+use catastro_core::propiedad::RepoPropiedad;
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
 use catastro_core::tramites::{
     DetalleTramite, EventoTramite, NuevoTramite, PLAZO_DIAS_HABILES, RepoTramites, TipoTramite, Tramite,
@@ -236,7 +237,13 @@ where
 
 /// Aplica un evento de la OT con el bloqueo puesto; `antes` corre dentro de la misma
 /// transacción (guardar o borrar el borrador, autorizar el movimiento).
-async fn con_ot<A, F>(almacen: &A, ctx: &Contexto, id: i64, evento: EventoOt, antes: F) -> Resultado<DetalleOt>
+pub(super) async fn con_ot<A, F>(
+    almacen: &A,
+    ctx: &Contexto,
+    id: i64,
+    evento: EventoOt,
+    antes: F,
+) -> Resultado<DetalleOt>
 where
     A: Almacen,
     A::Tx: RepoOrdenes + RepoTramites,
@@ -368,7 +375,7 @@ async fn clave_para<T: RepoOrdenes>(tx: &mut T, geojson: &str) -> Resultado<(Ubi
 pub async fn autorizar<A>(almacen: &A, ctx: &Contexto, id: i64) -> Resultado<DetalleOt>
 where
     A: Almacen,
-    A::Tx: RepoOrdenes + RepoTramites,
+    A::Tx: RepoOrdenes + RepoTramites + RepoPropiedad,
 {
     con_ot(
         almacen,
@@ -390,6 +397,20 @@ where
                 for p in ids {
                     tx.dar_de_baja(t.id, p, &format!("Baja de predio por el trámite {folio}"))
                         .await?;
+                }
+                return firmar(tx, &mut t, actor).await;
+            }
+            if d.tipo_tramite == TipoTramite::CambioPropietario {
+                // RF-MOV-02: pasado el plazo sin oposición, o resuelta a favor del comprador.
+                d.oposicion
+                    .as_ref()
+                    .ok_or_else(|| ErrorDominio::Conflicto("El trámite no tiene plazo de oposición".into()))?
+                    .permite_autorizar()?;
+                for p in d.excluir() {
+                    let causa = format!("Cambio de propietario a {} por el trámite {folio}", d.resumen.titular);
+                    tx.cambiar_propietario(t.id, p, t.titular_id, &causa)
+                        .await?
+                        .map_err(ErrorDominio::Conflicto)?;
                 }
                 return firmar(tx, &mut t, actor).await;
             }

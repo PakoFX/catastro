@@ -5,56 +5,12 @@
 
 mod comun;
 
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
 use catastro_core::Rol;
-use comun::{pedir, pedir_req};
+use comun::pedir;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-
-const PDF: &[u8] = b"%PDF-1.4\n% prueba\n";
-
-/// Sube todos los requisitos obligatorios y ventanilla los aprueba; devuelve el trámite.
-async fn expediente_aprobado(app: &axum::Router, ciudadano: &str, ventanilla: &str, t: &Value) -> Value {
-    let folio = t["folio"].as_str().unwrap();
-    let mut t = t.clone();
-    let claves: Vec<String> = t["requisitos"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["obligatorio"] == true)
-        .map(|r| r["clave"].as_str().unwrap().to_owned())
-        .collect();
-    for tipo in &claves {
-        let limite = "XLIMITEX";
-        let mut cuerpo = format!(
-            "--{limite}\r\nContent-Disposition: form-data; name=\"tipo\"\r\n\r\n{tipo}\r\n--{limite}\r\n\
-             Content-Disposition: form-data; name=\"archivo\"; filename=\"doc.pdf\"\r\nContent-Type: application/pdf\r\n\r\n"
-        )
-        .into_bytes();
-        cuerpo.extend_from_slice(PDF);
-        cuerpo.extend_from_slice(format!("\r\n--{limite}--\r\n").as_bytes());
-        let req = Request::post(format!("/api/v1/tramites/{folio}/documentos"))
-            .header("cookie", ciudadano)
-            .header("content-type", format!("multipart/form-data; boundary={limite}"))
-            .body(axum::body::Body::from(cuerpo))
-            .unwrap();
-        let (e, r) = pedir_req(app, req).await;
-        assert_eq!(e, StatusCode::OK, "{r}");
-        t = r;
-    }
-    for r in t["requisitos"].as_array().unwrap().clone() {
-        let Some(id) = r["documento"]["id"].as_i64() else {
-            continue;
-        };
-        let ruta = format!("/api/v1/tramites/{folio}/documentos/{id}/revision");
-        let (e, r) = pedir(app, "POST", &ruta, Some(ventanilla), Some(json!({"aprobar": true}))).await;
-        assert_eq!(e, StatusCode::OK, "{r}");
-        t = r;
-    }
-    assert_eq!(t["estado"], "por_autorizar", "{t}");
-    t
-}
 
 async fn ot_de(app: &axum::Router, editor: &str, folio: &str) -> i64 {
     let (_, l) = pedir(app, "GET", "/api/v1/ordenes-trabajo", Some(editor), None).await;
@@ -170,7 +126,7 @@ async fn rf_mov_03_04_fusion_y_subdivision() {
     let (e, _) = pedir_mov("subdivision", vec![a]).await;
     assert_eq!(e, StatusCode::CONFLICT, "ya está en una fusión");
     let folio = t["folio"].as_str().unwrap().to_owned();
-    expediente_aprobado(&app, &cc, &ven, &t).await;
+    comun::expediente_aprobado(&app, &cc, &ven, &t).await;
 
     // La OT llega con la unión propuesta: un lote de 200 m² que valida.
     let id = ot_de(&app, &edi, &folio).await;
@@ -239,7 +195,7 @@ async fn rf_mov_03_04_fusion_y_subdivision() {
     assert_eq!(e, StatusCode::CREATED, "{t}");
     let folio = t["folio"].as_str().unwrap().to_owned();
     assert!(t["requisitos"].to_string().contains("PLANO_LOTIFICACION"), "{t}");
-    expediente_aprobado(&app, &cc, &ven, &t).await;
+    comun::expediente_aprobado(&app, &cc, &ven, &t).await;
     let id = ot_de(&app, &edi, &folio).await;
     let ruta = |s: &str| format!("/api/v1/ordenes-trabajo/{id}{s}");
     let validar = async |lotes: Value| {
@@ -373,7 +329,7 @@ async fn rf_mov_05_baja_sin_adeudo_y_sin_trazo() {
     let (e, t) = pedir_baja().await;
     assert_eq!(e, StatusCode::CREATED, "{t}");
     let folio = t["folio"].as_str().unwrap().to_owned();
-    expediente_aprobado(&app, &cc, &ven, &t).await;
+    comun::expediente_aprobado(&app, &cc, &ven, &t).await;
 
     // Sin trazo: la OT nace por autorizar y ventanilla (quien la abrió) no la autoriza.
     let ot: (i64, String, i64) = sqlx::query_as(

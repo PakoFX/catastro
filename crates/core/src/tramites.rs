@@ -72,6 +72,8 @@ pub enum EventoTramite {
     Rechazar,
     Cancelar,
     VencerPlazo,
+    /// RF-MOV-02: el Director resuelve la controversia a favor del propietario.
+    Denegar,
 }
 
 /// Quién puede disparar un evento.
@@ -100,6 +102,7 @@ impl EventoTramite {
             Self::Rechazar => "rechazar",
             Self::Cancelar => "cancelar",
             Self::VencerPlazo => "vencer plazo",
+            Self::Denegar => "denegar",
         }
     }
 
@@ -109,12 +112,12 @@ impl EventoTramite {
             DocumentosCompletos | ConfirmarPago | ExpirarOrden | PasarAAutorizacion | VencerPlazo => Quien::Sistema,
             Corregir | Cancelar => Quien::Solicitante,
             Observar | AprobarExpediente | AprobarExento | Rechazar => Quien::Rol(Rol::Ventanilla),
-            Firmar | Regresar => Quien::Rol(Rol::Director),
+            Firmar | Regresar | Denegar => Quien::Rol(Rol::Director),
         }
     }
 
     pub fn exige_motivo(self) -> bool {
-        matches!(self, Self::Observar | Self::Regresar | Self::Rechazar)
+        matches!(self, Self::Observar | Self::Regresar | Self::Rechazar | Self::Denegar)
     }
 }
 
@@ -136,6 +139,7 @@ pub fn aplicar(estado: EstadoTramite, evento: EventoTramite) -> Resultado<Estado
         (E::Pagado, V::PasarAAutorizacion) => E::PorAutorizar,
         (E::PorAutorizar, V::Firmar) => E::Emitido,
         (E::PorAutorizar, V::Regresar) => E::Observaciones,
+        (E::PorAutorizar, V::Denegar) => E::Rechazado,
         _ => {
             return Err(ErrorDominio::TransicionInvalida {
                 entidad: "trámite",
@@ -378,6 +382,29 @@ mod pruebas {
             fecha_limite: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
             version: 1,
         }
+    }
+
+    #[test]
+    fn rf_mov_02_el_director_deniega_con_motivo() {
+        let dir = actor(20, Rol::Director);
+        let mut t = tramite(EstadoTramite::PorAutorizar);
+        assert!(
+            t.transicionar(EventoTramite::Denegar, Some(&dir), None).is_err(),
+            "sin motivo"
+        );
+        assert!(
+            t.transicionar(
+                EventoTramite::Denegar,
+                Some(&actor(20, Rol::Ventanilla)),
+                Some("x".into())
+            )
+            .is_err()
+        );
+        let c = t
+            .transicionar(EventoTramite::Denegar, Some(&dir), Some("Oposición fundada".into()))
+            .unwrap();
+        assert_eq!(c.a, EstadoTramite::Rechazado);
+        assert!(aplicar(EstadoTramite::EnRevision, EventoTramite::Denegar).is_err());
     }
 
     #[test]

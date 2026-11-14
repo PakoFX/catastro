@@ -264,9 +264,16 @@ async fn revisar_documento(
         }
     };
     Ok(Json(
-        servicio::revisar_documento(&Pg(estado.pool.clone()), &s.ctx, &folio, DocumentoId(id), evento)
-            .await?
-            .into(),
+        servicio::revisar_documento(
+            &Pg(estado.pool.clone()),
+            &RelojSistema,
+            &s.ctx,
+            &folio,
+            DocumentoId(id),
+            evento,
+        )
+        .await?
+        .into(),
     ))
 }
 

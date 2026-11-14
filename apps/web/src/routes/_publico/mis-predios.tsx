@@ -4,7 +4,9 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
+import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
+import { DialogoCompra } from '@/components/predios/DialogoCompra'
 import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
 import { DialogoVincular } from '@/components/predios/DialogoVincular'
 import { FichaPredio } from '@/components/predios/FichaPredio'
@@ -14,6 +16,7 @@ import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/ap
 import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/_publico/mis-predios')({
@@ -39,6 +42,11 @@ function MisPredios() {
   const puedeAlta = sesion.permisos.includes('tramite:solicitar:propios')
   const solicitar = useSolicitar()
 
+  function iniciado(t: DetalleTramiteOutput) {
+    toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
+    navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
+  }
+
   async function pedir(tipo: 'cedula' | 'no_adeudo') {
     if (!seleccionado) return
     try {
@@ -59,12 +67,10 @@ function MisPredios() {
         </div>
         <div className="flex flex-wrap gap-3">
           {puedeAlta && (
-            <DialogoAlta
-              onSolicitado={(t) => {
-                toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
-                navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
-              }}
-            />
+            <>
+              <DialogoAlta onSolicitado={iniciado} />
+              <DialogoCompra onSolicitado={iniciado} />
+            </>
           )}
           {puedeVincular && (
             <DialogoVincular
@@ -79,6 +85,8 @@ function MisPredios() {
           )}
         </div>
       </header>
+
+      <AvisoOposiciones />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">
         <div className="flex flex-col gap-4 lg:order-none">
@@ -106,10 +114,7 @@ function MisPredios() {
                     tipo={tipo}
                     predio={seleccionado}
                     predios={predios ?? []}
-                    onSolicitado={(t) => {
-                      toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
-                      navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
-                    }}
+                    onSolicitado={iniciado}
                   />
                 ))}
             </FichaPredio>

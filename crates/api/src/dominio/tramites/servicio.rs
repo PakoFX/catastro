@@ -7,6 +7,7 @@ use catastro_core::documentos::{
     tipo_archivo,
 };
 use catastro_core::ordenes::RepoOrdenes;
+use catastro_core::propiedad::{PLAZO_OPOSICION_DIAS_HABILES, RepoPropiedad};
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
 use catastro_core::tramites::{
     DetalleTramite, EstadoTramite, EventoTramite, FiltroTramites, NuevoTramite, PLAZO_DIAS_HABILES, RepoTramites,
@@ -206,8 +207,9 @@ where
 /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último,
 /// el trámite pasa solo: todo aprobado → por pagar (o por autorizar si es exento);
 /// algo rechazado → observaciones.
-pub async fn revisar_documento<A>(
+pub async fn revisar_documento<A, R>(
     almacen: &A,
+    reloj: &R,
     ctx: &Contexto,
     folio: &str,
     documento: DocumentoId,
@@ -215,7 +217,8 @@ pub async fn revisar_documento<A>(
 ) -> Resultado<DetalleTramite>
 where
     A: Almacen,
-    A::Tx: RepoTramites + RepoDocumentos + RepoOrdenes,
+    A::Tx: RepoTramites + RepoDocumentos + RepoOrdenes + RepoPropiedad,
+    R: Reloj,
 {
     let actor = ctx.actor()?.clone();
     let mut tx = almacen.iniciar(ctx).await?;
@@ -243,15 +246,26 @@ where
     let s = situacion(&requisitos, &vigentes);
     let cambio = match s.dictamen() {
         // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
-        // RF-MOV-01/03/04: los movimientos pasan a la orden de trabajo del editor.
+        // RF-MOV-01..05: los movimientos pasan a la orden de trabajo (editor o Director).
         // ponytail: sin orden de pago; cobrarlos cuando haya tarifa de alta/fusión/subdivisión.
         Some(true)
             if matches!(
                 t.tipo,
-                TipoTramite::Alta | TipoTramite::Fusion | TipoTramite::Subdivision | TipoTramite::Baja
+                TipoTramite::Alta
+                    | TipoTramite::Fusion
+                    | TipoTramite::Subdivision
+                    | TipoTramite::Baja
+                    | TipoTramite::CambioPropietario
             ) =>
         {
             tx.abrir_ot(t.id, t.tipo, actor.usuario_id).await?;
+            if t.tipo == TipoTramite::CambioPropietario {
+                // RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.
+                let hoy = reloj.hoy();
+                let inhabiles = tx.dias_inhabiles(hoy, hoy + chrono::Days::new(30)).await?;
+                tx.abrir_oposicion(t.id, sumar_dias_habiles(hoy, PLAZO_OPOSICION_DIAS_HABILES, &inhabiles))
+                    .await?;
+            }
             Some(t.transicionar(EventoTramite::AprobarExento, Some(&actor), None)?)
         }
         Some(true) => {

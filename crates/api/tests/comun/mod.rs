@@ -288,3 +288,59 @@ pub async fn asignar_clave(dueno: &PgPool, predio_id: i64) {
     .await
     .unwrap();
 }
+
+const PDF: &[u8] = b"%PDF-1.4\n% prueba\n";
+
+/// Sube todos los requisitos obligatorios y ventanilla los aprueba; devuelve el trámite.
+pub async fn expediente_aprobado(
+    app: &axum::Router,
+    ciudadano: &str,
+    ventanilla: &str,
+    t: &serde_json::Value,
+) -> serde_json::Value {
+    let folio = t["folio"].as_str().unwrap();
+    let mut t = t.clone();
+    let claves: Vec<String> = t["requisitos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["obligatorio"] == true)
+        .map(|r| r["clave"].as_str().unwrap().to_owned())
+        .collect();
+    for tipo in &claves {
+        let limite = "XLIMITEX";
+        let mut cuerpo = format!(
+            "--{limite}\r\nContent-Disposition: form-data; name=\"tipo\"\r\n\r\n{tipo}\r\n--{limite}\r\n\
+             Content-Disposition: form-data; name=\"archivo\"; filename=\"doc.pdf\"\r\nContent-Type: application/pdf\r\n\r\n"
+        )
+        .into_bytes();
+        cuerpo.extend_from_slice(PDF);
+        cuerpo.extend_from_slice(format!("\r\n--{limite}--\r\n").as_bytes());
+        let req = axum::http::Request::post(format!("/api/v1/tramites/{folio}/documentos"))
+            .header("cookie", ciudadano)
+            .header("content-type", format!("multipart/form-data; boundary={limite}"))
+            .body(axum::body::Body::from(cuerpo))
+            .unwrap();
+        let (e, r) = pedir_req(app, req).await;
+        assert_eq!(e, axum::http::StatusCode::OK, "{r}");
+        t = r;
+    }
+    for r in t["requisitos"].as_array().unwrap().clone() {
+        let Some(id) = r["documento"]["id"].as_i64() else {
+            continue;
+        };
+        let ruta = format!("/api/v1/tramites/{folio}/documentos/{id}/revision");
+        let (e, r) = pedir(
+            app,
+            "POST",
+            &ruta,
+            Some(ventanilla),
+            Some(serde_json::json!({"aprobar": true})),
+        )
+        .await;
+        assert_eq!(e, axum::http::StatusCode::OK, "{r}");
+        t = r;
+    }
+    assert_eq!(t["estado"], "por_autorizar", "{t}");
+    t
+}
