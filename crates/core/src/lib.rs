@@ -37,6 +37,7 @@ pub mod ordenes;
 pub mod pagos;
 pub mod predios;
 pub mod puertos;
+pub mod recibos;
 pub mod trabajos;
 pub mod tramites;
 pub mod valores;

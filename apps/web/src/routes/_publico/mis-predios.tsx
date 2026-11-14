@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -93,6 +93,11 @@ function MisPredios() {
               </Button>
               <Button variant="outline" onClick={() => pedir('no_adeudo')} disabled={solicitar.isPending}>
                 Constancia de no adeudo
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/recibos" search={{ predio: seleccionado, servicio: 'luz', pagina: 1 }}>
+                  Recibos de luz, agua y predial
+                </Link>
               </Button>
               {puedeAlta &&
                 (['fusion', 'subdivision', 'baja'] as const).map((tipo) => (

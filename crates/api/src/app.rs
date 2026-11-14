@@ -56,6 +56,7 @@ pub struct AppState {
         (name = "tramites", description = "Solicitud, seguimiento y bandeja de trámites (RF-TRA)"),
         (name = "ordenes", description = "Alta en línea y editor cartográfico: órdenes de trabajo, trazo y autorización (RF-EDI, RF-MOV)"),
         (name = "estadisticas", description = "Cobertura de servicios por colonia y calle, CSV y PDF (RF-EST)"),
+        (name = "recibos", description = "Recibos de luz, agua y predial por vivienda y archivos de convenio (RF-40..42)"),
         (name = "verificador", description = "Verificación pública del QR de documentos firmados (RF-43, RF-45)")
     ),
     modifiers(&Seguridad)
@@ -88,6 +89,7 @@ fn rutas() -> OpenApiRouter<AppState> {
             .merge(dominio::trabajos::router())
             .merge(dominio::administracion::router())
             .merge(dominio::predios::router())
+            .merge(dominio::recibos::router())
             .merge(dominio::tramites::router())
             .merge(dominio::verificador::router()),
     )

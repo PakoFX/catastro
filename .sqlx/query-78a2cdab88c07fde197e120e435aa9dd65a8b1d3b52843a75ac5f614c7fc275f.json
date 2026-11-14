@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO padron.recibo_servicio\n                 (contrato_id, periodo, fecha_emision, fecha_limite, consumo, importe, estado, pagado_en,\n                  origen, lote_id, archivo_key, archivo_sha256)\n             VALUES ($1, daterange($2, $3), $4, $5, $6, $7, $8::text::catalogo.estado_recibo, $9,\n                     $10::text::catalogo.origen_recibo, $11, $12, $13)\n             RETURNING recibo_servicio_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "recibo_servicio_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date",
+        "Date",
+        "Date",
+        "Date",
+        "Numeric",
+        "Numeric",
+        "Text",
+        "Date",
+        "Text",
+        "Int8",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "78a2cdab88c07fde197e120e435aa9dd65a8b1d3b52843a75ac5f614c7fc275f"
+}

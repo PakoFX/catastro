@@ -12,6 +12,7 @@ mod ordenes;
 mod pagos;
 mod predios;
 mod recibos;
+mod recibos_servicio;
 mod sesiones;
 mod trabajos;
 mod tramites;

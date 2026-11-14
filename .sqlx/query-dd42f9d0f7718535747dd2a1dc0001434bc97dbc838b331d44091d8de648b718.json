@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT predio_id FROM cartografia.predio WHERE uuid_publico = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "predio_id",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "dd42f9d0f7718535747dd2a1dc0001434bc97dbc838b331d44091d8de648b718"
+}
