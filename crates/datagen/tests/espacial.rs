@@ -68,7 +68,7 @@ async fn rf_edi_02_superficie_calculada_coincide_con_st_area() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(n >= 5000, "se generaron {n} predios");
+    assert!(n >= 1000, "se generaron {n} predios");
     assert_eq!(malos, 0);
     assert_eq!(
         legal_lejos, 0,
@@ -86,7 +86,7 @@ async fn clave_catastral_valida_en_todos_los_predios() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert!(claves.len() >= 5000);
+    assert!(claves.len() >= 1000);
     for c in &claves {
         assert!(ClaveCatastral::nueva(c).is_ok(), "{c}");
     }

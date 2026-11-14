@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
-import { CENTRO, ESTILO, martin } from '@/components/mapa/MapaPredios'
+import { CENTRO, ESTILO, martin, verFondo } from '@/components/mapa/MapaPredios'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
@@ -30,21 +30,21 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
         ...ESTILO,
         sources: { ...ESTILO.sources, colonias: { type: 'vector', tiles: [martin('colonias')], minzoom: 10, maxzoom: 20 } },
         layers: [
-          { id: 'fondo', type: 'background' },
+          ...ESTILO.layers.filter((l) => l.id === 'fondo' || l.id.startsWith('plano')),
           {
             id: 'colonias-relleno',
             type: 'fill',
             source: 'colonias',
             'source-layer': 'colonias',
             paint: {
-              'fill-opacity': ['case', ['==', ['feature-state', 'pct'], null], 0, ['interpolate', ['linear'], ['feature-state', 'pct'], 0, 0.08, 100, 0.85]],
+              'fill-opacity': ['case', ['==', ['feature-state', 'pct'], null], 0, ['interpolate', ['linear'], ['feature-state', 'pct'], 0, 0.08, 100, 0.75]],
             },
           },
           { id: 'colonias-borde', type: 'line', source: 'colonias', 'source-layer': 'colonias', paint: { 'line-width': 1 } },
         ],
       },
       center: CENTRO,
-      zoom: 12,
+      zoom: 14.5,
       attributionControl: { compact: true },
     })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
@@ -62,6 +62,7 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
     if (!mapa) return
     const primario = colorDeToken('--primary')
     mapa.setPaintProperty('fondo', 'background-color', colorDeToken('--background'))
+    verFondo(mapa, 'plano', oscuro)
     mapa.setPaintProperty('colonias-relleno', 'fill-color', primario)
     mapa.setPaintProperty('colonias-borde', 'line-color', colorDeToken('--border'))
   }, [mapa, oscuro])
@@ -121,7 +122,7 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
       </div>
       <div className="flex items-center gap-3 text-sd text-muted-foreground" aria-hidden>
         <span>0 %</span>
-        <span className="h-3 w-48 rounded-sm bg-linear-to-r from-primary/10 to-primary/85" />
+        <span className="h-3 w-48 rounded-sm bg-linear-to-r from-primary/10 to-primary/75" />
         <span>100 %</span>
         <span className="ml-2 inline-block size-3 rounded-sm border border-border" />
         <span>sin predios</span>

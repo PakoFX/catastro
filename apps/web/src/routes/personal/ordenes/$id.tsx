@@ -133,7 +133,15 @@ function Orden() {
           )}
           {o.zona && (
             <p className="text-b1">
-              Zona: <strong>{zona(o.zona.actual)}</strong> → <strong>{zona(o.zona.propuesta)}</strong>
+              {o.zona.actual === o.zona.propuesta ? (
+                <>
+                  Zona cambiada a <strong>{zona(o.zona.propuesta)}</strong>
+                </>
+              ) : (
+                <>
+                  Zona: <strong>{zona(o.zona.actual)}</strong> → <strong>{zona(o.zona.propuesta)}</strong>
+                </>
+              )}
               <span className="block text-sd text-muted-foreground">{o.zona.motivo}</span>
             </p>
           )}
