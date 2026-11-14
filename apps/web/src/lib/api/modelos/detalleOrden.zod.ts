@@ -57,7 +57,12 @@ export const DetalleOrden = zod.object({
   "referencia_m2": zod.string().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).'),
   "traslape": zod.string().nullish().describe('Primer predio con el que algún lote se encima.'),
   "valida": zod.boolean().describe('Sin problema: se puede guardar y enviar.')
-}).describe('Cómo valida hoy el borrador (solo con la orden abierta).')]).optional()
+}).describe('Cómo valida hoy el borrador (solo con la orden abierta).')]).optional(),
+  "zona": zod.union([zod.null(),zod.object({
+  "actual": zod.string().nullish(),
+  "motivo": zod.string(),
+  "propuesta": zod.string()
+}).describe('Cambio de zona: la vigente del predio, la propuesta y el motivo.')]).optional()
 }))
 
 export type DetalleOrden = zod.input<typeof DetalleOrden>;

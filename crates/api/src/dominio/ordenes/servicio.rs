@@ -400,6 +400,17 @@ where
                 }
                 return firmar(tx, &mut t, actor).await;
             }
+            if let Some(z) = d.zona.as_ref().filter(|_| d.tipo_tramite == TipoTramite::CambioZona) {
+                for p in d.excluir() {
+                    let causa = format!(
+                        "Cambio de zona a {} por el trámite {folio}: {}",
+                        z.propuesta.as_str(),
+                        z.motivo
+                    );
+                    tx.aplicar_zona(t.id, p, z.propuesta, &causa).await?;
+                }
+                return firmar(tx, &mut t, actor).await;
+            }
             if d.tipo_tramite == TipoTramite::CambioPropietario {
                 // RF-MOV-02: pasado el plazo sin oposición, o resuelta a favor del comprador.
                 d.oposicion

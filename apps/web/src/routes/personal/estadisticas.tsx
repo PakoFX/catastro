@@ -11,13 +11,9 @@ import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { CoberturaColonias } from '@/components/estadisticas/CoberturaColonias'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ZONAS } from '@/lib/ordenes'
 import { getEstadisticasCsvUrl, getEstadisticasPdfUrl, getEstadisticasServiciosQueryOptions } from '@/lib/api/endpoints/estadisticas/estadisticas'
 
-const ZONAS = [
-  { valor: 'urbana', etiqueta: 'Urbana' },
-  { valor: 'suburbana', etiqueta: 'Suburbana' },
-  { valor: 'rural', etiqueta: 'Rural' },
-]
 const USOS = [
   { valor: 'habitacional', etiqueta: 'Habitacional' },
   { valor: 'comercial', etiqueta: 'Comercial' },

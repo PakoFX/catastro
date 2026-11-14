@@ -43,6 +43,7 @@ import type {
   ResumenOrdenOutput,
   SolicitudAlta,
   SolicitudCambioPropietario,
+  SolicitudCambioZona,
   SolicitudMovimiento,
   Trazo,
   ValidacionTrazoOutput
@@ -235,7 +236,145 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
 
 
 
-export type detalleOrdenResponse200 = {
+export type abrirCambioZonaResponse201 = {
+  data: DetalleOrdenOutput
+  status: 201
+}
+
+export type abrirCambioZonaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type abrirCambioZonaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type abrirCambioZonaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type abrirCambioZonaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type abrirCambioZonaResponseSuccess = (abrirCambioZonaResponse201) & {
+  headers: Headers;
+};
+export type abrirCambioZonaResponseError = (abrirCambioZonaResponse401 | abrirCambioZonaResponse403 | abrirCambioZonaResponse409 | abrirCambioZonaResponse422) & {
+  headers: Headers;
+};
+
+export const getAbrirCambioZonaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/cambio-zona`
+}
+
+/**
+ * @summary Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director
+para autorizar. La zona de la región no cambia; el predio guarda la suya.
+Permiso `ot:abrir:todos`.
+ */
+export const abrirCambioZona = async (solicitudCambioZona: SolicitudCambioZona, options?: RequestInit): Promise<abrirCambioZonaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAbrirCambioZonaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCambioZona)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: abrirCambioZonaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : abrirCambioZonaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleOrden.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as abrirCambioZonaResponseSuccess
+}
+
+
+
+
+
+export const getAbrirCambioZonaMutationKey = () => ['abrirCambioZona'] as const;
+
+export const getAbrirCambioZonaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirCambioZona>>, TError,AbrirCambioZonaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof abrirCambioZona>>, TError,AbrirCambioZonaMutationVariables, TContext> => {
+
+const mutationKey = getAbrirCambioZonaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof abrirCambioZona>>, AbrirCambioZonaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  abrirCambioZona(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AbrirCambioZonaMutationResult = NonNullable<Awaited<ReturnType<typeof abrirCambioZona>>>
+    export type AbrirCambioZonaMutationBody = SolicitudCambioZona
+    export type AbrirCambioZonaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AbrirCambioZonaMutationVariables = {data: SolicitudCambioZona}
+
+    /**
+ * @summary Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director
+para autorizar. La zona de la región no cambia; el predio guarda la suya.
+Permiso `ot:abrir:todos`.
+ */
+export const useAbrirCambioZona = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirCambioZona>>, TError,AbrirCambioZonaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof abrirCambioZona>>,
+        TError,
+        AbrirCambioZonaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAbrirCambioZonaMutationOptions(options), queryClient);
+    }
+    export type detalleOrdenResponse200 = {
   data: DetalleOrdenOutput
   status: 200
 }
