@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -6,8 +6,21 @@ import type { Vertice } from '@/lib/ordenes'
 
 const celda = 'h-8 w-full min-w-28 rounded-sm border border-input bg-background px-1.5 font-mono text-sd'
 
-/** RF-EDI-02: vértices en WGS84; se editan a mano (trazo por coordenadas). Controlada. */
-export function TablaVertices({ vertices, onCambiar, editable }: { vertices: Vertice[]; onCambiar: (v: Vertice[]) => void; editable: boolean }) {
+/** RF-EDI-02: vértices en WGS84 de un lote; se editan a mano (trazo por coordenadas). Controlada. */
+export function TablaVertices({
+  titulo,
+  vertices,
+  onCambiar,
+  onQuitar,
+  editable,
+}: {
+  titulo: string
+  vertices: Vertice[]
+  onCambiar: (v: Vertice[]) => void
+  /** Subdivisión: quitar el lote completo. */
+  onQuitar?: () => void
+  editable: boolean
+}) {
   // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior.
   const fijar = (i: number, eje: 0 | 1, texto: string) => {
     const n = Number(texto)
@@ -22,7 +35,14 @@ export function TablaVertices({ vertices, onCambiar, editable }: { vertices: Ver
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="font-bold">Vértices (WGS84)</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">{titulo}</h2>
+        {editable && onQuitar && (
+          <Button variant="ghost" size="sm" onClick={onQuitar}>
+            <X aria-hidden /> Quitar lote
+          </Button>
+        )}
+      </div>
       <div className="max-h-52 overflow-auto rounded-md border">
         <Table className="text-sd">
           <TableHeader>
@@ -51,7 +71,7 @@ export function TablaVertices({ vertices, onCambiar, editable }: { vertices: Ver
                         key={valor}
                         defaultValue={valor.toFixed(6)}
                         inputMode="decimal"
-                        aria-label={`${eje === 1 ? 'Latitud' : 'Longitud'} del vértice ${i + 1}`}
+                        aria-label={`${eje === 1 ? 'Latitud' : 'Longitud'} del vértice ${i + 1} (${titulo})`}
                         onBlur={(e) => fijar(i, eje, e.target.value)}
                         className={celda}
                       />
@@ -62,7 +82,7 @@ export function TablaVertices({ vertices, onCambiar, editable }: { vertices: Ver
                 ))}
                 {editable && (
                   <TableCell className="py-1">
-                    <Button variant="ghost" size="icon" aria-label={`Quitar el vértice ${i + 1}`} onClick={() => onCambiar(vertices.filter((_, j) => j !== i))}>
+                    <Button variant="ghost" size="icon" aria-label={`Quitar el vértice ${i + 1} (${titulo})`} onClick={() => onCambiar(vertices.filter((_, j) => j !== i))}>
                       <Trash2 aria-hidden />
                     </Button>
                   </TableCell>

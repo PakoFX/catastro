@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { consultaSesion } from '@/lib/sesion'
-import { estadoOt, folioOt, verticesDe, type Vertice } from '@/lib/ordenes'
+import { ROTULO_REFERENCIA, estadoOt, folioOt, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
@@ -28,21 +28,21 @@ function Orden() {
   const detalle = useQuery(getDetalleOrdenQueryOptions(id))
   const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
   const o = detalle.data?.data
-  const [vertices, setVertices] = useState<Vertice[]>([])
-  useEffect(() => setVertices(verticesDe(o?.borrador)), [o?.borrador])
+  const [lotes, setLotes] = useState<Vertice[][]>([])
+  useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
   const autoriza = !!o && permisos.includes('movimiento:autorizar:todos') && o.estado === 'por_autorizar'
   // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
-  const pendientes = useDeferredValue(vertices)
+  const pendientes = useDeferredValue(lotes)
   const enVivo = useQuery({
     queryKey: ['validar-trazo', id, pendientes],
-    queryFn: ({ signal }) => validarTrazo(id, { vertices: pendientes }, { signal }),
-    enabled: editable && pendientes.length >= 3,
+    queryFn: ({ signal }) => validarTrazo(id, { poligonos: pendientes }, { signal }),
+    enabled: editable && pendientes.length > 0 && pendientes.every((l) => l.length >= 3),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
   })
-  const validacion = editable ? (vertices.length >= 3 ? enVivo.data?.data : null) : o?.validacion
+  const validacion = editable ? (lotes.length ? enVivo.data?.data : null) : o?.validacion
 
   async function actualizar(nuevo: DetalleOrdenOutput) {
     queryClient.setQueryData(getDetalleOrdenQueryKey(id), { ...detalle.data!, data: nuevo })
@@ -52,17 +52,27 @@ function Orden() {
 
   if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
   const e = estadoOt(o.estado)
+  const subdivision = o.tipo === 'subdivision'
+  // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
+  const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
+  const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
+  const claves = o.predios.filter((p) => p.rol === 'resultado' && p.clave).map((p) => p.clave)
+  const cambiarLote = (i: number) => (v: Vertice[]) => setLotes((ls) => ls.map((l, j) => (j === i ? v : l)))
   return (
     <div className="flex flex-col gap-4">
       <Link to="/personal/ordenes" className="flex items-center gap-1 text-sd font-semibold text-primary">
         <ArrowLeft className="size-4" aria-hidden /> Órdenes de trabajo
       </Link>
       <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
-        <MapaEditor vertices={vertices} onCambiar={setVertices} editable={editable} caja={o.caja_colonia}>
+        <MapaEditor lotes={lotes} onCambiar={setLotes} maximo={subdivision ? 50 : 1} referencia={referencia} editable={editable} caja={o.caja_colonia}>
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             <span className="text-sd">
-              {o.clave ? `Clave ${o.clave}` : validacion?.manzana ? `Trazando en la manzana ${validacion.manzana}` : 'Sin manzana todavía'}
+              {o.estado === 'cerrada' && claves.length
+                ? `Clave ${claves.join(', ')}`
+                : validacion?.manzana
+                  ? `Trazando en la manzana ${validacion.manzana}`
+                  : 'Sin manzana todavía'}
             </span>
           </div>
         </MapaEditor>
@@ -86,15 +96,27 @@ function Orden() {
               Regresado por el Director: {o.observaciones}
             </p>
           )}
-          <TablaVertices vertices={vertices} onCambiar={setVertices} editable={editable} />
-          <ResumenTrazo validacion={validacion} superficie={o.superficie_escritura} />
+          {subdivision && editable && (
+            <p className="text-sd text-muted-foreground">Traza un polígono por lote dentro del predio madre (línea punteada).</p>
+          )}
+          {(lotes.length ? lotes : [[]]).map((l, i) => (
+            <TablaVertices
+              key={i}
+              titulo={subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
+              vertices={l}
+              onCambiar={lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
+              onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
+              editable={editable}
+            />
+          ))}
+          <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
           {editable && (
             <AccionesEditor
               orden={o}
-              vertices={vertices}
-              listo={vertices.length >= 3 && validacion?.problema === null && !enVivo.isFetching}
+              lotes={lotes}
+              listo={!!validacion?.valida && !enVivo.isFetching}
               onCambio={actualizar}
-              onDescartar={() => setVertices([])}
+              onDescartar={() => setLotes([])}
             />
           )}
           {autoriza && <AccionesDirector orden={o} onCambio={actualizar} />}

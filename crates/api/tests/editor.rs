@@ -145,7 +145,7 @@ async fn rf_edi_alta_de_punta_a_punta() {
             "POST",
             &ruta("/validar"),
             Some(&edi),
-            Some(json!({"vertices": v})),
+            Some(json!({"poligonos": [v]})),
         )
         .await;
         assert_eq!(e, StatusCode::OK, "{r}");
@@ -172,7 +172,7 @@ async fn rf_edi_alta_de_punta_a_punta() {
         "PUT",
         &ruta("/trazo"),
         Some(&edi),
-        Some(json!({"vertices": encima})),
+        Some(json!({"poligonos": [encima]})),
     )
     .await;
     assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY, "{p}");
@@ -181,7 +181,7 @@ async fn rf_edi_alta_de_punta_a_punta() {
         "PUT",
         &ruta("/trazo"),
         Some(&edi),
-        Some(json!({"vertices": libre})),
+        Some(json!({"poligonos": [libre]})),
     )
     .await;
     assert_eq!(e, StatusCode::OK, "{d}");
@@ -195,7 +195,7 @@ async fn rf_edi_alta_de_punta_a_punta() {
         "PUT",
         &ruta("/trazo"),
         Some(&otro_edi),
-        Some(json!({"vertices": libre})),
+        Some(json!({"poligonos": [libre]})),
     )
     .await;
     assert_eq!(e, StatusCode::FORBIDDEN, "la OT ya es de otro editor");
@@ -220,7 +220,7 @@ async fn rf_edi_alta_de_punta_a_punta() {
     let (e, d) = pedir(&app, "POST", &ruta("/autorizar"), Some(&dir), None).await;
     assert_eq!(e, StatusCode::OK, "{d}");
     assert_eq!(d["estado"], "cerrada");
-    let clave = d["clave"].as_str().expect("clave asignada").to_owned();
+    let clave = d["predios"][0]["clave"].as_str().expect("clave asignada").to_owned();
     assert!(catastro_core::ClaveCatastral::nueva(&clave).is_ok(), "{clave}");
 
     let (estado, dueno_ok, ficha): (String, bool, bool) = sqlx::query_as(

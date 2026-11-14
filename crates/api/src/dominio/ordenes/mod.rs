@@ -16,11 +16,12 @@ use crate::error::{Problema, Resultado};
 use crate::infra::RelojSistema;
 use crate::infra::postgres::Pg;
 use crate::sesion::Sesion;
-use modelo::{ConsultaOrdenes, DetalleOrden, ResumenOrden, SolicitudAlta, Trazo, ValidacionTrazo};
+use modelo::{ConsultaOrdenes, DetalleOrden, ResumenOrden, SolicitudAlta, SolicitudMovimiento, Trazo, ValidacionTrazo};
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(solicitar_alta))
+        .routes(routes!(solicitar_movimiento))
         .routes(routes!(listar_ordenes))
         .routes(routes!(detalle_orden))
         .routes(routes!(validar_trazo))
@@ -73,6 +74,31 @@ async fn solicitar_alta(
         },
     )
     .await?;
+    Ok((StatusCode::CREATED, Json(d.into())))
+}
+
+/// El ciudadano pide fusionar predios colindantes suyos (mismos propietarios, misma manzana,
+/// predial al corriente) o subdividir uno (RF-MOV-03/04). Abre el trámite con su expediente;
+/// al aprobarse, la orden de trabajo. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.
+#[utoipa::path(
+    post, path = "/tramites/movimiento", tag = "ordenes", request_body = SolicitudMovimiento,
+    responses(
+        (status = 201, body = DetalleTramite),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 404, body = Problema, content_type = "application/problem+json", description = "Algún predio no existe o no es tuyo"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Algún predio ya está en otro movimiento"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "No colindan, otros propietarios, adeudo…"),
+    )
+)]
+async fn solicitar_movimiento(
+    State(estado): State<AppState>,
+    s: Sesion,
+    Json(c): Json<SolicitudMovimiento>,
+) -> Resultado<(StatusCode, Json<DetalleTramite>)> {
+    exigir_alguno(&s, &SOLICITAR)?;
+    let tipo = crate::dominio::tramites::modelo::tipo(&c.tipo)?;
+    let d = servicio::solicitar_movimiento(&Pg(estado.pool.clone()), &RelojSistema, &s.ctx, tipo, &c.predios).await?;
     Ok((StatusCode::CREATED, Json(d.into())))
 }
 
@@ -139,7 +165,7 @@ async fn validar_trazo(
     Json(t): Json<Trazo>,
 ) -> Resultado<Json<ValidacionTrazo>> {
     s.exigir(TRAZAR)?;
-    let v = servicio::validar(&Pg(estado.pool.clone()), &s.ctx, id, &t.vertices).await?;
+    let v = servicio::validar(&Pg(estado.pool.clone()), &s.ctx, id, &t.poligonos).await?;
     Ok(Json(v.into()))
 }
 
@@ -165,7 +191,7 @@ async fn trazar(
 ) -> Resultado<Json<DetalleOrden>> {
     s.exigir(TRAZAR)?;
     let pg = Pg(estado.pool.clone());
-    servicio::trazar(&pg, &s.ctx, id, &t.vertices).await?;
+    servicio::trazar(&pg, &s.ctx, id, &t.poligonos).await?;
     let (d, v) = servicio::detalle(&pg, &s.ctx, id).await?;
     Ok(Json(DetalleOrden::de(d, v)))
 }

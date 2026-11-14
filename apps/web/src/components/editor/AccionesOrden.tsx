@@ -17,7 +17,7 @@ import type { Vertice } from '@/lib/ordenes'
 type Cambio = (d: DetalleOrdenOutput) => Promise<void>
 
 /** Editor: guarda el trazo y lo envía, o descarta. Revalida en el servidor antes de guardar. */
-export function AccionesEditor({ orden, vertices, listo, onCambio, onDescartar }: { orden: DetalleOrdenOutput; vertices: Vertice[]; listo: boolean; onCambio: Cambio; onDescartar: () => void }) {
+export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: { orden: DetalleOrdenOutput; lotes: Vertice[][]; listo: boolean; onCambio: Cambio; onDescartar: () => void }) {
   const trazar = useTrazar()
   const enviar = useEnviarOrden()
   const descartar = useDescartarTrazo()
@@ -25,17 +25,17 @@ export function AccionesEditor({ orden, vertices, listo, onCambio, onDescartar }
 
   async function enviarAAutorizacion() {
     try {
-      await trazar.mutateAsync({ id: orden.id, data: { vertices } })
+      await trazar.mutateAsync({ id: orden.id, data: { poligonos: lotes } })
       await onCambio((await enviar.mutateAsync({ id: orden.id })).data)
       toast.success('Trazo enviado a autorización')
     } catch (e) {
       const p = interpretarError(e)
-      toast.error(p.campos.vertices ?? p.detalle ?? 'No se pudo enviar el trazo')
+      toast.error(p.campos.poligonos ?? p.detalle ?? 'No se pudo enviar el trazo')
     }
   }
 
   async function quitar() {
-    if (!orden.borrador) return onDescartar()
+    if (!orden.lotes.length) return onDescartar()
     try {
       await onCambio((await descartar.mutateAsync({ id: orden.id })).data)
       onDescartar()
@@ -50,7 +50,7 @@ export function AccionesEditor({ orden, vertices, listo, onCambio, onDescartar }
       <Button onClick={enviarAAutorizacion} disabled={!listo || ocupado}>
         <Send aria-hidden /> Enviar a autorización
       </Button>
-      <Button variant="ghost" onClick={quitar} disabled={ocupado || (vertices.length === 0 && !orden.borrador)}>
+      <Button variant="ghost" onClick={quitar} disabled={ocupado || (lotes.length === 0 && !orden.lotes.length)}>
         <Trash2 aria-hidden /> Descartar
       </Button>
     </div>
@@ -71,13 +71,14 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           </Button>
         }
         titulo="Autorizar el trazo"
-        descripcion="Se asigna la clave catastral, el predio queda activo con este trazo y el trámite se emite. No se puede deshacer."
+        descripcion="Se aplican los cambios al padrón (claves, bajas y geometrías) y el trámite se emite. No se puede deshacer."
         confirmar="Autorizar"
         variante="default"
         accion={async () => {
           const r = await autorizar.mutateAsync({ id: orden.id })
           await onCambio(r.data)
-          toast.success(`Predio dado de alta con clave ${r.data.clave ?? ''}`)
+          const claves = r.data.predios.filter((p) => p.rol === 'resultado').map((p) => p.clave)
+          toast.success(`Movimiento autorizado: ${claves.join(', ')}`)
         }}
       />
       <DialogoMotivo

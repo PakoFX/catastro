@@ -38,6 +38,7 @@ import type {
   Regreso,
   ResumenOrdenOutput,
   SolicitudAlta,
+  SolicitudMovimiento,
   Trazo,
   ValidacionTrazoOutput
 } from '../../modelos';
@@ -1280,4 +1281,147 @@ export const useSolicitarAlta = <TError = globalThis.Error & { info?: Problema; 
         TContext
       > => {
       return useMutation(getSolicitarAltaMutationOptions(options), queryClient);
+    }
+    export type solicitarMovimientoResponse201 = {
+  data: DetalleTramiteOutput
+  status: 201
+}
+
+export type solicitarMovimientoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitarMovimientoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitarMovimientoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type solicitarMovimientoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type solicitarMovimientoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type solicitarMovimientoResponseSuccess = (solicitarMovimientoResponse201) & {
+  headers: Headers;
+};
+export type solicitarMovimientoResponseError = (solicitarMovimientoResponse401 | solicitarMovimientoResponse403 | solicitarMovimientoResponse404 | solicitarMovimientoResponse409 | solicitarMovimientoResponse422) & {
+  headers: Headers;
+};
+
+export const getSolicitarMovimientoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/movimiento`
+}
+
+/**
+ * @summary El ciudadano pide fusionar predios colindantes suyos (mismos propietarios, misma manzana,
+predial al corriente) o subdividir uno (RF-MOV-03/04). Abre el trámite con su expediente;
+al aprobarse, la orden de trabajo. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.
+ */
+export const solicitarMovimiento = async (solicitudMovimiento: SolicitudMovimiento, options?: RequestInit): Promise<solicitarMovimientoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSolicitarMovimientoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudMovimiento)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitarMovimientoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitarMovimientoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitarMovimientoResponseSuccess
+}
+
+
+
+
+
+export const getSolicitarMovimientoMutationKey = () => ['solicitarMovimiento'] as const;
+
+export const getSolicitarMovimientoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarMovimiento>>, TError,SolicitarMovimientoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof solicitarMovimiento>>, TError,SolicitarMovimientoMutationVariables, TContext> => {
+
+const mutationKey = getSolicitarMovimientoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof solicitarMovimiento>>, SolicitarMovimientoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  solicitarMovimiento(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SolicitarMovimientoMutationResult = NonNullable<Awaited<ReturnType<typeof solicitarMovimiento>>>
+    export type SolicitarMovimientoMutationBody = SolicitudMovimiento
+    export type SolicitarMovimientoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SolicitarMovimientoMutationVariables = {data: SolicitudMovimiento}
+
+    /**
+ * @summary El ciudadano pide fusionar predios colindantes suyos (mismos propietarios, misma manzana,
+predial al corriente) o subdividir uno (RF-MOV-03/04). Abre el trámite con su expediente;
+al aprobarse, la orden de trabajo. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.
+ */
+export const useSolicitarMovimiento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarMovimiento>>, TError,SolicitarMovimientoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof solicitarMovimiento>>,
+        TError,
+        SolicitarMovimientoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSolicitarMovimientoMutationOptions(options), queryClient);
     }

@@ -243,8 +243,14 @@ where
     let s = situacion(&requisitos, &vigentes);
     let cambio = match s.dictamen() {
         // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
-        // RF-MOV-01: el alta no lleva orden de pago aquí; pasa a la orden de trabajo del editor.
-        Some(true) if t.tipo == TipoTramite::Alta => {
+        // RF-MOV-01/03/04: los movimientos pasan a la orden de trabajo del editor.
+        // ponytail: sin orden de pago; cobrarlos cuando haya tarifa de alta/fusión/subdivisión.
+        Some(true)
+            if matches!(
+                t.tipo,
+                TipoTramite::Alta | TipoTramite::Fusion | TipoTramite::Subdivision
+            ) =>
+        {
             tx.abrir_ot(t.id, t.tipo, actor.usuario_id).await?;
             Some(t.transicionar(EventoTramite::AprobarExento, Some(&actor), None)?)
         }

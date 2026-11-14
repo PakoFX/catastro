@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
+import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
 import { DialogoVincular } from '@/components/predios/DialogoVincular'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
@@ -93,6 +94,19 @@ function MisPredios() {
               <Button variant="outline" onClick={() => pedir('no_adeudo')} disabled={solicitar.isPending}>
                 Constancia de no adeudo
               </Button>
+              {puedeAlta &&
+                (['fusion', 'subdivision'] as const).map((tipo) => (
+                  <DialogoMovimiento
+                    key={tipo}
+                    tipo={tipo}
+                    predio={seleccionado}
+                    predios={predios ?? []}
+                    onSolicitado={(t) => {
+                      toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
+                      navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
+                    }}
+                  />
+                ))}
             </FichaPredio>
           )}
         </div>

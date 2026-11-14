@@ -2,7 +2,8 @@
 
 use catastro_core::compartido::{PredioId, TramiteId, UsuarioId};
 use catastro_core::ordenes::{
-    DetalleOt, EstadoOt, OrdenTrabajo, RepoOrdenes, ResumenOt, UbicacionClave, ValidacionTrazo,
+    Anillo, Aplicado, DetalleOt, EstadoOt, OrdenTrabajo, PredioOt, RepoOrdenes, ResumenOt, UbicacionClave,
+    ValidacionTrazo,
 };
 use catastro_core::puertos::ResultadoInfra;
 use catastro_core::tramites::TipoTramite;
@@ -11,8 +12,59 @@ use rust_decimal::Decimal;
 use super::{PgTx, infra};
 use crate::infra::postgres::tramites::enumerado;
 
-/// Geometría de entrada: GeoJSON en WGS84, siempre MultiPolygon.
-const GEOM: &str = "ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON($1), 4326))";
+/// Geometría de entrada: un Polygon GeoJSON en WGS84.
+const GEOM: &str = "ST_SetSRID(ST_GeomFromGeoJSON($1), 4326)";
+
+/// Anillos exteriores de un JSON `[[[lng, lat], …], …]` (con vértice de cierre) a `Anillo`s.
+fn anillos(v: serde_json::Value) -> Vec<Anillo> {
+    serde_json::from_value::<Vec<Anillo>>(v)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|mut a| {
+            a.pop();
+            a
+        })
+        .collect()
+}
+
+/// Los triggers de PostGIS (P0001..P0003) y la clave única dan un motivo para el Director.
+fn rechazo<T>(r: Result<T, sqlx::Error>) -> Aplicado<T> {
+    match r {
+        Ok(v) => Ok(Ok(v)),
+        Err(sqlx::Error::Database(e)) if e.code().is_some_and(|c| c.starts_with("P000")) => {
+            Ok(Err(e.message().to_owned()))
+        }
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("23505") => Ok(Err(
+            "Otro predio tomó esa clave mientras tanto; vuelve a autorizar".into(),
+        )),
+        Err(e) => Err(infra(e)),
+    }
+}
+
+impl PgTx {
+    /// El historial de geometría (fn_predio_geom_hist) toma la OT de aquí.
+    async fn marcar_ot(&mut self, ot: i64) -> ResultadoInfra<()> {
+        sqlx::query!("SELECT set_config('app.ot_id', $1, true)", ot.to_string())
+            .fetch_one(self.c())
+            .await
+            .map_err(infra)?;
+        Ok(())
+    }
+
+    async fn ficha(&mut self, predio: PredioId, tramite: TramiteId, causa: &str) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "INSERT INTO tramites.ficha_catastral (predio_id, tramite_id, movimiento, causa)
+             SELECT $1, $2, tipo::text::catalogo.movimiento, $3 FROM tramites.tramite WHERE tramite_id = $2",
+            predio.0,
+            tramite.0,
+            causa
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+}
 
 impl RepoOrdenes for PgTx {
     async fn crear_predio_en_tramite(
@@ -48,15 +100,35 @@ impl RepoOrdenes for PgTx {
         .fetch_one(self.c())
         .await
         .map_err(infra)?;
+        // Fusión: el lote menor conserva su clave (RF-MOV-03) y se propone la unión como borrador.
         sqlx::query!(
-            "INSERT INTO tramites.ot_predio (ot_id, predio_id)
-             SELECT $1, predio_id FROM tramites.tramite_predio WHERE tramite_id = $2",
+            "INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
+             SELECT $1, tp.predio_id,
+                    CASE WHEN $3 = 'subdivision' THEN 'origen'
+                         WHEN $3 = 'fusion' AND row_number() OVER (ORDER BY p.lote, p.predio_id) > 1 THEN 'origen'
+                         ELSE 'resultado' END
+               FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+              WHERE tp.tramite_id = $2",
             id,
-            tramite.0
+            tramite.0,
+            tipo.as_str()
         )
         .execute(self.c())
         .await
         .map_err(infra)?;
+        if tipo == TipoTramite::Fusion {
+            sqlx::query!(
+                "UPDATE tramites.ot_predio
+                    SET lotes = ARRAY(SELECT (ST_Dump(u)).geom
+                                        FROM (SELECT ST_Union(p.geom) AS u FROM tramites.ot_predio x
+                                                JOIN cartografia.predio p USING (predio_id) WHERE x.ot_id = $1) s)
+                  WHERE ot_id = $1 AND rol = 'resultado'",
+                id
+            )
+            .execute(self.c())
+            .await
+            .map_err(infra)?;
+        }
         Ok(id)
     }
 
@@ -105,17 +177,15 @@ impl RepoOrdenes for PgTx {
                       coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS "titular!",
                       c.nombre AS "colonia?", o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,
                       nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,
-                      p.predio_id AS "predio_id!", p.uuid_publico AS "predio_uuid!", p.superficie_m2 AS "superficie!",
-                      p.domicilio_declarado, p.clave_catastral::text AS clave,
+                      p.domicilio_declarado,
                       ST_XMin(c.geom::box2d) AS "x0?", ST_YMin(c.geom::box2d) AS "y0?",
-                      ST_XMax(c.geom::box2d) AS "x1?", ST_YMax(c.geom::box2d) AS "y1?",
-                      ST_AsGeoJSON(op.geom_borrador)::jsonb AS borrador
+                      ST_XMax(c.geom::box2d) AS "x1?", ST_YMax(c.geom::box2d) AS "y1?"
                  FROM tramites.orden_trabajo o
                  JOIN tramites.tramite t USING (tramite_id)
                  JOIN padron.persona pe ON pe.persona_id = t.titular_id
-                 JOIN LATERAL (SELECT predio_id, geom_borrador FROM tramites.ot_predio WHERE ot_id = o.ot_id
-                                ORDER BY predio_id LIMIT 1) op ON true
-                 JOIN cartografia.predio p ON p.predio_id = op.predio_id
+                 LEFT JOIN LATERAL (SELECT predio_id FROM tramites.ot_predio WHERE ot_id = o.ot_id
+                                     ORDER BY predio_id LIMIT 1) op ON true
+                 LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id
                  LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
                  LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
                  LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
@@ -128,6 +198,35 @@ impl RepoOrdenes for PgTx {
         else {
             return Ok(None);
         };
+        let predios = sqlx::query!(
+            r#"SELECT op.predio_id, p.uuid_publico, op.rol, p.clave_catastral::text AS clave, p.estado::text AS "estado!",
+                      coalesce(p.superficie_calc_m2, p.superficie_m2) AS "superficie!",
+                      (SELECT coalesce(jsonb_agg(ST_AsGeoJSON(d.geom, 7)::jsonb -> 'coordinates' -> 0), '[]')
+                         FROM ST_Dump(p.geom) d) AS "contorno!",
+                      (SELECT coalesce(jsonb_agg(ST_AsGeoJSON(x, 7)::jsonb -> 'coordinates' -> 0 ORDER BY i), '[]')
+                         FROM unnest(op.lotes) WITH ORDINALITY u(x, i)) AS "lotes!"
+                 FROM tramites.ot_predio op JOIN cartografia.predio p USING (predio_id)
+                WHERE op.ot_id = $1
+                ORDER BY op.rol DESC, op.predio_id"#,
+            id
+        )
+        .fetch_all(self.c())
+        .await
+        .map_err(infra)?
+        .into_iter()
+        .map(|p| {
+            Ok(PredioOt {
+                predio_id: PredioId(p.predio_id),
+                uuid: p.uuid_publico,
+                rol: enumerado(&p.rol)?,
+                clave: p.clave,
+                estado: p.estado,
+                superficie_m2: p.superficie,
+                contorno: anillos(p.contorno),
+                lotes: anillos(p.lotes),
+            })
+        })
+        .collect::<ResultadoInfra<Vec<_>>>()?;
         let caja = match (r.x0, r.y0, r.x1, r.y1) {
             (Some(a), Some(b), Some(c), Some(d)) => Some([a, b, c, d]),
             _ => None,
@@ -147,13 +246,9 @@ impl RepoOrdenes for PgTx {
             abierta_por: UsuarioId(r.abierta_por),
             editor_id: r.editor_id.map(UsuarioId),
             observaciones: r.observaciones,
-            predio_id: PredioId(r.predio_id),
-            predio_uuid: r.predio_uuid,
-            superficie_escritura: r.superficie,
+            predios,
             domicilio: r.domicilio_declarado,
             caja_colonia: caja,
-            borrador: r.borrador,
-            clave: r.clave,
         }))
     }
 
@@ -198,7 +293,19 @@ impl RepoOrdenes for PgTx {
         Ok(())
     }
 
-    async fn validar_trazo(&mut self, predio: PredioId, geojson: &str) -> ResultadoInfra<ValidacionTrazo> {
+    async fn motivo_no_movimiento(
+        &mut self,
+        tipo: TipoTramite,
+        predios: &[PredioId],
+    ) -> ResultadoInfra<Option<String>> {
+        let ids: Vec<i64> = predios.iter().map(|p| p.0).collect();
+        sqlx::query_scalar!("SELECT cartografia.motivo_no_movimiento($1, $2)", tipo.as_str(), &ids)
+            .fetch_one(self.c())
+            .await
+            .map_err(infra)
+    }
+
+    async fn validar_trazo(&mut self, excluir: &[PredioId], geojson: &str) -> ResultadoInfra<ValidacionTrazo> {
         let valida: bool = sqlx::query_scalar(&format!("SELECT ST_IsValid({GEOM})"))
             .bind(geojson)
             .fetch_one(self.c())
@@ -213,12 +320,13 @@ impl RepoOrdenes for PgTx {
                 traslape: None,
             });
         }
+        let ids: Vec<i64> = excluir.iter().map(|p| p.0).collect();
         let (area_m2, dentro_municipio, manzana, traslape): (Decimal, bool, Option<String>, Option<String>) =
             sqlx::query_as(&format!(
                 "SELECT area_m2, dentro_municipio, manzana, traslape FROM cartografia.validar_trazo({GEOM}, $2)"
             ))
             .bind(geojson)
-            .bind(predio.0)
+            .bind(&ids)
             .fetch_one(self.c())
             .await
             .map_err(infra)?;
@@ -231,114 +339,197 @@ impl RepoOrdenes for PgTx {
         })
     }
 
-    async fn guardar_borrador(&mut self, ot: i64, predio: PredioId, geojson: Option<&str>) -> ResultadoInfra<()> {
-        sqlx::query(&format!(
-            "UPDATE tramites.ot_predio SET geom_borrador = CASE WHEN $1::text IS NULL THEN NULL ELSE {GEOM} END
-              WHERE ot_id = $2 AND predio_id = $3"
-        ))
-        .bind(geojson)
-        .bind(ot)
-        .bind(predio.0)
+    async fn revisar_lotes(
+        &mut self,
+        origen: Option<PredioId>,
+        lotes: &[String],
+    ) -> ResultadoInfra<(bool, Option<bool>)> {
+        let r = sqlx::query!(
+            r#"WITH l AS (SELECT i, ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) AS g
+                            FROM unnest($1::text[]) WITH ORDINALITY u(x, i))
+               SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
+                               WHERE ST_Relate(a.g, b.g, '2********')) AS "encimados!",
+                      (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.5)::geometry)
+                         FROM l, cartografia.predio p WHERE p.predio_id = $2 GROUP BY p.geom) AS dentro"#,
+            lotes,
+            origen.map(|p| p.0)
+        )
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)?;
+        Ok((r.encimados, origen.and(r.dentro)))
+    }
+
+    async fn guardar_lotes(&mut self, ot: i64, predio: PredioId, lotes: &[String]) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "UPDATE tramites.ot_predio
+                SET lotes = ARRAY(SELECT ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) FROM unnest($1::text[]) WITH ORDINALITY u(x, i) ORDER BY i)
+              WHERE ot_id = $2 AND predio_id = $3",
+            lotes,
+            ot,
+            predio.0
+        )
         .execute(self.c())
         .await
         .map_err(infra)?;
         Ok(())
     }
 
-    async fn ubicacion_borrador(&mut self, ot: i64, predio: PredioId) -> ResultadoInfra<Option<UbicacionClave>> {
-        Ok(sqlx::query!(
-            r#"SELECT z.manzana_id, r.zona::text AS "zona!", r.numero::text AS "region!", z.numero::text AS "manzana!",
-                      lpad((coalesce(max(p.lote::int), 0) + 1)::text, 3, '0') AS "lote!"
-                 FROM tramites.ot_predio op
-                 JOIN cartografia.manzana z
-                   ON z.geom && op.geom_borrador
-                  AND ST_CoveredBy(op.geom_borrador, ST_Buffer(z.geom::geography, 0.5)::geometry)
-                 JOIN cartografia.region r USING (region_id)
-                 LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{3}$'
-                WHERE op.ot_id = $1 AND op.predio_id = $2
-                GROUP BY z.manzana_id, r.zona, r.numero, z.numero
-                LIMIT 1"#,
-            ot,
-            predio.0
-        )
+    async fn ubicacion(&mut self, geojson: &str) -> ResultadoInfra<Option<UbicacionClave>> {
+        let r: Option<(i64, String, String, String, String)> = sqlx::query_as(&format!(
+            r"SELECT z.manzana_id, r.zona::text, r.numero::text, z.numero::text,
+                     lpad((coalesce(max(p.lote::int), 0) + 1)::text, 3, '0')
+                FROM cartografia.manzana z
+                JOIN cartografia.region r USING (region_id)
+                LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{{3}}$'
+               WHERE z.geom && {GEOM} AND ST_CoveredBy({GEOM}, ST_Buffer(z.geom::geography, 0.5)::geometry)
+               GROUP BY z.manzana_id, r.zona, r.numero, z.numero
+               LIMIT 1"
+        ))
+        .bind(geojson)
         .fetch_optional(self.c())
         .await
-        .map_err(infra)?
-        .map(|r| UbicacionClave {
-            manzana_id: r.manzana_id,
-            zona: r.zona,
-            region: r.region,
-            manzana: r.manzana,
-            lote: r.lote,
+        .map_err(infra)?;
+        Ok(r.map(|(manzana_id, zona, region, manzana, lote)| UbicacionClave {
+            manzana_id,
+            zona,
+            region,
+            manzana,
+            lote,
         }))
     }
 
-    async fn aplicar_alta(
+    async fn nuevo_lote(&mut self, ot: i64, madre: PredioId, geojson: &str) -> ResultadoInfra<PredioId> {
+        let id: i64 = sqlx::query_scalar(&format!(
+            "INSERT INTO cartografia.predio (tipo_predio, uso, estado_fisico, tipo_suelo, tipo_registro, superficie_m2, colonia_id)
+             SELECT tipo_predio, uso, estado_fisico, tipo_suelo, tipo_registro,
+                    round(ST_Area(ST_Transform({GEOM}, 32615))::numeric, 2), colonia_id
+               FROM cartografia.predio WHERE predio_id = $2
+             RETURNING predio_id"
+        ))
+        .bind(geojson)
+        .bind(madre.0)
+        .fetch_one(self.c())
+        .await
+        .map_err(infra)?;
+        sqlx::query(&format!(
+            "INSERT INTO tramites.ot_predio (ot_id, predio_id, rol, lotes) VALUES ($2, $3, 'resultado', ARRAY[{GEOM}])"
+        ))
+        .bind(geojson)
+        .bind(ot)
+        .bind(id)
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(PredioId(id))
+    }
+
+    async fn activar(
         &mut self,
         ot: i64,
         tramite: TramiteId,
         predio: PredioId,
+        geojson: &str,
         u: &UbicacionClave,
         digito: char,
-    ) -> ResultadoInfra<Result<(), String>> {
-        // El historial de geometría (fn_predio_geom_hist) toma la OT de aquí.
-        sqlx::query!("SELECT set_config('app.ot_id', $1, true)", ot.to_string())
-            .fetch_one(self.c())
-            .await
-            .map_err(infra)?;
+        copiar_de: Option<PredioId>,
+        causa: &str,
+    ) -> Aplicado {
+        self.marcar_ot(ot).await?;
         // ponytail: localidad 0001 (cabecera); `cartografia.localidad` aún no tiene geometría.
-        let r = sqlx::query!(
+        let r = sqlx::query(&format!(
             "UPDATE cartografia.predio p
-                SET geom = op.geom_borrador, manzana_id = $3, zona = $4, localidad = '0001', region = $5,
+                SET geom = ST_Multi({GEOM}), manzana_id = $3, zona = $4, localidad = '0001', region = $5,
                     manzana = $6, lote = $7, digito_verificador = $8, estado = 'activo', fecha_alta = current_date,
                     colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
-                                            WHERE ST_Covers(c.geom, ST_PointOnSurface(op.geom_borrador)) LIMIT 1),
-                                          p.colonia_id),
+                                            WHERE ST_Covers(c.geom, ST_PointOnSurface({GEOM})) LIMIT 1), p.colonia_id),
                     tramo_frente_id = (SELECT t.tramo_id FROM cartografia.tramo_calle t
-                                        ORDER BY t.geom <-> ST_PointOnSurface(op.geom_borrador) LIMIT 1)
-               FROM tramites.ot_predio op
-              WHERE op.ot_id = $1 AND op.predio_id = p.predio_id AND p.predio_id = $2",
-            ot,
-            predio.0,
-            u.manzana_id,
-            u.zona,
-            u.region,
-            u.manzana,
-            u.lote,
-            digito.to_string()
-        )
+                                        ORDER BY t.geom <-> ST_PointOnSurface({GEOM}) LIMIT 1)
+              WHERE p.predio_id = $2"
+        ))
+        .bind(geojson)
+        .bind(predio.0)
+        .bind(u.manzana_id)
+        .bind(&u.zona)
+        .bind(&u.region)
+        .bind(&u.manzana)
+        .bind(&u.lote)
+        .bind(digito.to_string())
         .execute(self.c())
         .await;
-        if let Err(sqlx::Error::Database(e)) = &r {
-            let codigo = e.code().unwrap_or_default();
-            if codigo.starts_with("P000") {
-                return Ok(Err(e.message().to_owned()));
+        if let Err(motivo) = rechazo(r)? {
+            return Ok(Err(motivo));
+        }
+        match copiar_de {
+            // Subdivisión: los propietarios de la madre al día de hoy (su vigencia cierra hoy).
+            Some(madre) => {
+                sqlx::query!(
+                "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+                 SELECT persona_id, $1, tipo_vinculo, porcentaje, $3 FROM padron.propietario_predio
+                  WHERE predio_id = $2 AND vigencia @> current_date",
+                predio.0,
+                madre.0,
+                tramite.0
+            )
+                .execute(self.c())
+                .await
             }
-            if codigo == "23505" {
-                return Ok(Err(
-                    "Otro predio tomó esa clave mientras tanto; vuelve a autorizar".into()
-                ));
+            None => {
+                sqlx::query!(
+                "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+                 SELECT titular_id, $1, 'propietario', 100, tramite_id FROM tramites.tramite WHERE tramite_id = $2",
+                predio.0,
+                tramite.0
+            )
+                .execute(self.c())
+                .await
             }
         }
-        r.map_err(infra)?;
-        sqlx::query!(
-            "INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
-             SELECT titular_id, $1, 'propietario', 100, tramite_id FROM tramites.tramite WHERE tramite_id = $2",
-            predio.0,
-            tramite.0
-        )
-        .execute(self.c())
-        .await
         .map_err(infra)?;
-        sqlx::query!(
-            "INSERT INTO tramites.ficha_catastral (predio_id, tramite_id, movimiento, causa)
-             SELECT $1, $2, 'alta', 'Alta de predio por el trámite ' || folio FROM tramites.tramite WHERE tramite_id = $2",
-            predio.0,
-            tramite.0
-        )
-        .execute(self.c())
-        .await
-        .map_err(infra)?;
+        self.ficha(predio, tramite, causa).await?;
         Ok(Ok(()))
+    }
+
+    async fn cambiar_geometria(
+        &mut self,
+        ot: i64,
+        tramite: TramiteId,
+        predio: PredioId,
+        geojson: &str,
+        causa: &str,
+    ) -> Aplicado {
+        self.marcar_ot(ot).await?;
+        let r = sqlx::query(&format!(
+            "UPDATE cartografia.predio SET geom = ST_Multi({GEOM}) WHERE predio_id = $2"
+        ))
+        .bind(geojson)
+        .bind(predio.0)
+        .execute(self.c())
+        .await;
+        if let Err(motivo) = rechazo(r)? {
+            return Ok(Err(motivo));
+        }
+        self.ficha(predio, tramite, causa).await?;
+        Ok(Ok(()))
+    }
+
+    async fn dar_de_baja(&mut self, tramite: TramiteId, predio: PredioId, causa: &str) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "UPDATE cartografia.predio SET estado = 'baja' WHERE predio_id = $1",
+            predio.0
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        // Nada se borra (RF-MOV-05): la propiedad vigente cierra hoy, inclusive.
+        sqlx::query!(
+            "UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date, '[]')
+              WHERE predio_id = $1 AND upper_inf(vigencia)",
+            predio.0
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        self.ficha(predio, tramite, causa).await
     }
 }

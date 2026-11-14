@@ -3532,6 +3532,87 @@
         }
       }
     },
+    "/api/v1/tramites/movimiento": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "El ciudadano pide fusionar predios colindantes suyos (mismos propietarios, misma manzana,\npredial al corriente) o subdividir uno (RF-MOV-03/04). Abre el trámite con su expediente;\nal aprobarse, la orden de trabajo. Permiso `tramite:solicitar:propios` o `tramite:solicitar:instrumento`.",
+        "operationId": "solicitar_movimiento",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudMovimiento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Algún predio no existe o no es tuyo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Algún predio ya está en otro movimiento",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No colindan, otros propietarios, adeudo…",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}": {
       "get": {
         "tags": [
@@ -5651,20 +5732,13 @@
             "type": "object",
             "required": [
               "abierta_por",
-              "predio_uuid",
-              "superficie_escritura"
+              "predios",
+              "lotes"
             ],
             "properties": {
               "abierta_por": {
                 "type": "integer",
                 "format": "int64"
-              },
-              "borrador": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "description": "Borrador como GeoJSON (MultiPolygon, WGS84)."
               },
               "caja_colonia": {
                 "type": [
@@ -5676,13 +5750,6 @@
                   "format": "double"
                 },
                 "description": "`[oeste, sur, este, norte]` de la colonia declarada, para centrar el mapa."
-              },
-              "clave": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "Clave asignada al autorizar."
               },
               "domicilio": {
                 "type": [
@@ -5697,6 +5764,20 @@
                 ],
                 "format": "int64"
               },
+              "lotes": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "format": "double"
+                    }
+                  }
+                },
+                "description": "Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre."
+              },
               "observaciones": {
                 "type": [
                   "string",
@@ -5704,13 +5785,12 @@
                 ],
                 "description": "Motivo del último regreso del Director."
               },
-              "predio_uuid": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "superficie_escritura": {
-                "type": "string",
-                "example": "250.00"
+              "predios": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PredioOrden"
+                },
+                "description": "Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos."
               },
               "validacion": {
                 "oneOf": [
@@ -5719,7 +5799,7 @@
                   },
                   {
                     "$ref": "#/components/schemas/ValidacionTrazo",
-                    "description": "Cómo valida hoy el borrador."
+                    "description": "Cómo valida hoy el borrador (solo con la orden abierta)."
                   }
                 ]
               }
@@ -6800,6 +6880,56 @@
           }
         }
       },
+      "PredioOrden": {
+        "type": "object",
+        "description": "Predio de la orden con su papel.",
+        "required": [
+          "uuid",
+          "rol",
+          "estado",
+          "superficie_m2",
+          "contorno"
+        ],
+        "properties": {
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contorno": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                }
+              }
+            },
+            "description": "Geometría vigente: anillos `[lng, lat]`, uno por parte."
+          },
+          "estado": {
+            "type": "string",
+            "example": "activo"
+          },
+          "rol": {
+            "type": "string",
+            "description": "`origen` (cambia o se da de baja) o `resultado` (queda).",
+            "example": "resultado"
+          },
+          "superficie_m2": {
+            "type": "string",
+            "example": "250.00"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -7384,6 +7514,28 @@
           }
         }
       },
+      "SolicitudMovimiento": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "predios"
+        ],
+        "properties": {
+          "predios": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fusión: dos o más predios colindantes; subdivisión: uno."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`fusion` o `subdivision`.",
+            "example": "fusion"
+          }
+        }
+      },
       "SolicitudPago": {
         "type": "object",
         "description": "Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el `device_session_id`\n(nunca los datos de la tarjeta).",
@@ -7851,32 +8003,37 @@
       },
       "Trazo": {
         "type": "object",
-        "description": "Vértices `[longitud, latitud]` en WGS84; el anillo se cierra solo.",
+        "description": "Lotes del trazo: cada uno, vértices `[longitud, latitud]` en WGS84; el anillo se cierra solo.\nAlta y fusión llevan un polígono; subdivisión, uno por lote.",
         "required": [
-          "vertices"
+          "poligonos"
         ],
         "properties": {
-          "vertices": {
+          "poligonos": {
             "type": "array",
             "items": {
               "type": "array",
               "items": {
-                "type": "number",
-                "format": "double"
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                }
               }
             },
             "example": [
               [
-                -94.4581,
-                18.1395
-              ],
-              [
-                -94.4579,
-                18.1395
-              ],
-              [
-                -94.4579,
-                18.1393
+                [
+                  -94.4581,
+                  18.1395
+                ],
+                [
+                  -94.4579,
+                  18.1395
+                ],
+                [
+                  -94.4579,
+                  18.1393
+                ]
               ]
             ]
           }
@@ -8004,8 +8161,9 @@
           }
         }
       },
-      "ValidacionTrazo": {
+      "ValidacionLote": {
         "type": "object",
+        "description": "Validación de un lote.",
         "required": [
           "valida",
           "area_m2",
@@ -8014,7 +8172,6 @@
         "properties": {
           "area_m2": {
             "type": "string",
-            "description": "Área en m² (UTM 15N).",
             "example": "251.40"
           },
           "dentro_municipio": {
@@ -8026,6 +8183,66 @@
               "null"
             ]
           },
+          "traslape": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clave del predio con el que se encima."
+          },
+          "valida": {
+            "type": "boolean",
+            "description": "`false` = el polígono se cruza consigo mismo."
+          }
+        }
+      },
+      "ValidacionTrazo": {
+        "type": "object",
+        "description": "RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.",
+        "required": [
+          "valida",
+          "area_m2",
+          "referencia_m2",
+          "dentro_municipio",
+          "lotes"
+        ],
+        "properties": {
+          "area_m2": {
+            "type": "string",
+            "description": "Suma de los lotes en m² (UTM 15N).",
+            "example": "251.40"
+          },
+          "cuadra": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Subdivisión: la suma de los lotes cuadra con la madre."
+          },
+          "dentro_municipio": {
+            "type": "boolean",
+            "description": "Todos los lotes dentro del municipio."
+          },
+          "dentro_origen": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Subdivisión: los lotes quedan dentro de la madre."
+          },
+          "lotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidacionLote"
+            }
+          },
+          "manzana": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manzana del primer lote."
+          },
           "problema": {
             "type": [
               "string",
@@ -8033,15 +8250,21 @@
             ],
             "description": "Primer problema en lenguaje llano; `null` si el trazo se puede guardar."
           },
+          "referencia_m2": {
+            "type": "string",
+            "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).",
+            "example": "250.00"
+          },
           "traslape": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Clave o id del predio con el que se encima."
+            "description": "Primer predio con el que algún lote se encima."
           },
           "valida": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Sin problema: se puede guardar y enviar."
           }
         }
       },

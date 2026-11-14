@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)\n             SELECT $1, tp.predio_id,\n                    CASE WHEN $3 = 'subdivision' THEN 'origen'\n                         WHEN $3 = 'fusion' AND row_number() OVER (ORDER BY p.lote, p.predio_id) > 1 THEN 'origen'\n                         ELSE 'resultado' END\n               FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)\n              WHERE tp.tramite_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b0ba4c9a3937e619f2825588bdafddb1b57d8866d9404ae51481497d62b465a"
+}

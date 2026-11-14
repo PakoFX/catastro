@@ -8,13 +8,23 @@
 import * as zod from 'zod';
 
 export const ValidacionTrazo = zod.object({
-  "area_m2": zod.string().describe('Área en m² (UTM 15N).'),
+  "area_m2": zod.string().describe('Suma de los lotes en m² (UTM 15N).'),
+  "cuadra": zod.boolean().nullish().describe('Subdivisión: la suma de los lotes cuadra con la madre.'),
+  "dentro_municipio": zod.boolean().describe('Todos los lotes dentro del municipio.'),
+  "dentro_origen": zod.boolean().nullish().describe('Subdivisión: los lotes quedan dentro de la madre.'),
+  "lotes": zod.array(zod.object({
+  "area_m2": zod.string(),
   "dentro_municipio": zod.boolean(),
   "manzana": zod.string().nullish(),
+  "traslape": zod.string().nullish().describe('Clave del predio con el que se encima.'),
+  "valida": zod.boolean().describe('`false` = el polígono se cruza consigo mismo.')
+}).describe('Validación de un lote.')),
+  "manzana": zod.string().nullish().describe('Manzana del primer lote.'),
   "problema": zod.string().nullish().describe('Primer problema en lenguaje llano; `null` si el trazo se puede guardar.'),
-  "traslape": zod.string().nullish().describe('Clave o id del predio con el que se encima.'),
-  "valida": zod.boolean()
-})
+  "referencia_m2": zod.string().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).'),
+  "traslape": zod.string().nullish().describe('Primer predio con el que algún lote se encima.'),
+  "valida": zod.boolean().describe('Sin problema: se puede guardar y enviar.')
+}).describe('RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.')
 
 export type ValidacionTrazo = zod.input<typeof ValidacionTrazo>;
 export type ValidacionTrazoOutput = zod.output<typeof ValidacionTrazo>;

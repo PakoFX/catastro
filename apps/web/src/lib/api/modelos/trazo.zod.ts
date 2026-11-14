@@ -8,8 +8,8 @@
 import * as zod from 'zod';
 
 export const Trazo = zod.object({
-  "vertices": zod.array(zod.array(zod.number()))
-}).describe('Vértices `[longitud, latitud]` en WGS84; el anillo se cierra solo.')
+  "poligonos": zod.array(zod.array(zod.array(zod.number())))
+}).describe('Lotes del trazo: cada uno, vértices `[longitud, latitud]` en WGS84; el anillo se cierra solo.\nAlta y fusión llevan un polígono; subdivisión, uno por lote.')
 
 export type Trazo = zod.input<typeof Trazo>;
 export type TrazoOutput = zod.output<typeof Trazo>;

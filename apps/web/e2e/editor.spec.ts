@@ -8,6 +8,15 @@ const anillo = [
   [-94.4586, 18.145],
   [-94.4587, 18.145],
 ]
+const predio = (extra: object = {}) => ({
+  uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d',
+  rol: 'resultado',
+  clave: null,
+  estado: 'en_tramite',
+  superficie_m2: '200.00',
+  contorno: [],
+  ...extra,
+})
 const orden = (estado: string, extra: object = {}) => ({
   id: 42,
   estado,
@@ -20,16 +29,15 @@ const orden = (estado: string, extra: object = {}) => ({
   abierta_por: 3,
   editor_id: 5,
   observaciones: null,
-  predio_uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d',
-  superficie_escritura: '200.00',
   domicilio: 'Calle Prueba 12',
   caja_colonia: null,
-  borrador: { type: 'MultiPolygon', coordinates: [[[...anillo, anillo[0]]]] },
+  predios: [predio()],
+  lotes: [anillo],
   validacion: null,
-  clave: null,
   ...extra,
 })
-const valida = { valida: true, area_m2: '198.40', dentro_municipio: true, manzana: '001', traslape: null, problema: null }
+const lote = { valida: true, area_m2: '198.40', dentro_municipio: true, manzana: '001', traslape: null }
+const valida = { ...lote, referencia_m2: '200.00', problema: null, dentro_origen: null, cuadra: null, lotes: [lote] }
 
 const editor = { rol: 'EDI', elevada: true, segundo_factor: true, permisos: ['predio:trazar:ot'] }
 const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:todos'] }
@@ -43,7 +51,7 @@ async function simularApi(page: Page, sesion: object, detalle: object, validacio
     await r.fulfill({ json: valida })
   })
   await page.route('**/api/v1/ordenes-trabajo/42/autorizar', (r) => {
-    actual = orden('cerrada', { validacion: valida, clave: '0104000010100100700001' })
+    actual = orden('cerrada', { validacion: valida, predios: [predio({ estado: 'activo', clave: '0104000010100100700001' })] })
     return r.fulfill({ json: actual })
   })
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))

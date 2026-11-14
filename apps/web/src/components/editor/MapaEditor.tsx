@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
+import maplibregl, { type GeoJSONSource, type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
 import { MousePointer2, Pentagon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
@@ -16,10 +16,16 @@ import { colorDeToken, hexDeToken, useTemaOscuro } from '@/lib/tema'
 const tiles = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 const ESTILO_EDITOR: StyleSpecification = {
   ...ESTILO,
-  sources: { ...ESTILO.sources, existentes: { type: 'vector', tiles: [tiles], minzoom: 15, maxzoom: 20 } },
+  sources: {
+    ...ESTILO.sources,
+    existentes: { type: 'vector', tiles: [tiles], minzoom: 15, maxzoom: 20 },
+    referencia: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+  },
   layers: [
     ...ESTILO.layers.filter((l) => l.id !== 'satelite' && !l.id.startsWith('predios') && l.id !== 'seleccion'),
     { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', paint: { 'line-width': 1, 'line-opacity': 0.6 } },
+    // Predios de la propia orden (los que se fusionan, la madre): guía punteada.
+    { id: 'referencia', type: 'line', source: 'referencia', paint: { 'line-width': 2, 'line-dasharray': [2, 2] } },
   ],
 }
 
@@ -27,20 +33,28 @@ type Modo = 'select' | 'polygon'
 const redondear = (n: number) => Math.round(n * 1e7) / 1e7
 const anilloDe = (f?: GeoJSONStoreFeatures): Vertice[] =>
   f?.geometry.type === 'Polygon' ? (f.geometry.coordinates[0] ?? []).slice(0, -1).map(([x = 0, y = 0]) => [redondear(x), redondear(y)]) : []
+const poligonosDe = (d: TerraDraw) => d.getSnapshot().filter((f) => f.geometry.type === 'Polygon')
+const cerrado = (a: Vertice[]) => [[...a, a[0]!]]
 
 /**
  * Mapa del editor (RF-EDI-01/02): Terra Draw para trazar y mover vértices. Controlado:
- * `vertices` manda y cada trazo terminado avisa con `onCambiar`. `children` va encima del mapa.
+ * `lotes` manda y cada trazo terminado avisa con `onCambiar`. Con `maximo = 1` un trazo nuevo
+ * reemplaza al anterior (alta, fusión); en una subdivisión cada trazo es un lote más.
+ * `referencia`: contornos de los predios de la orden. `children` va encima del mapa.
  */
 export function MapaEditor({
-  vertices,
+  lotes,
   onCambiar,
+  maximo,
+  referencia,
   editable,
   caja: cajaColonia,
   children,
 }: {
-  vertices: Vertice[]
-  onCambiar: (v: Vertice[]) => void
+  lotes: Vertice[][]
+  onCambiar: (l: Vertice[][]) => void
+  maximo: number
+  referencia: Vertice[][]
   editable: boolean
   caja?: number[] | null
   children?: ReactNode
@@ -53,6 +67,7 @@ export function MapaEditor({
   const avisar = useRef(onCambiar)
   avisar.current = onCambiar
   const caja = useRef(cajaColonia)
+  const tope = useRef(maximo)
   const encuadrado = useRef(false)
 
   useEffect(() => {
@@ -75,10 +90,9 @@ export function MapaEditor({
       })
       d.start()
       d.on('finish', (id) => {
-        const todos = d!.getSnapshot()
-        d!.removeFeatures(todos.filter((f) => f.id !== id && f.geometry.type === 'Polygon').map((f) => f.id!))
-        const anillo = anilloDe(d!.getSnapshotFeature(id))
-        if (anillo.length >= 3) avisar.current(anillo)
+        // Un solo polígono: el trazo nuevo reemplaza al anterior.
+        if (tope.current === 1) d!.removeFeatures(poligonosDe(d!).filter((f) => f.id !== id).map((f) => f.id!))
+        avisar.current(poligonosDe(d!).map(anilloDe).filter((a) => a.length >= 3))
       })
       setDibujo(d)
       setMapa(m)
@@ -89,20 +103,27 @@ export function MapaEditor({
     }
   }, [])
 
-  // Lo que diga `vertices` (tabla, descartar, servidor) se refleja en el dibujo.
+  // Lo que digan `lotes` (tabla, descartar, servidor) se refleja en el dibujo.
   useEffect(() => {
     if (!dibujo) return
-    const anillo = anilloDe(dibujo.getSnapshot().find((f) => f.geometry.type === 'Polygon'))
-    if (JSON.stringify(anillo) === JSON.stringify(vertices)) return
+    if (JSON.stringify(poligonosDe(dibujo).map(anilloDe)) === JSON.stringify(lotes)) return
     dibujo.clear()
-    if (vertices.length < 3) return
-    dibujo.addFeatures([{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...vertices, vertices[0]!]] }, properties: { mode: 'polygon' } }])
-    // El primer trazo que llega (borrador guardado) centra el mapa; después manda el editor.
-    if (encuadrado.current || !mapa) return
+    const completos = lotes.filter((l) => l.length >= 3)
+    if (completos.length)
+      dibujo.addFeatures(completos.map((l) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: cerrado(l) }, properties: { mode: 'polygon' } })))
+  }, [dibujo, lotes])
+
+  // La referencia se pinta siempre; el primer trazo o referencia que llega centra el mapa.
+  useEffect(() => {
+    if (!mapa) return
+    const features = referencia.filter((a) => a.length >= 3).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: cerrado(a) } }))
+    ;(mapa.getSource('referencia') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
+    const puntos = [...lotes, ...referencia].flat()
+    if (encuadrado.current || !puntos.length) return
     encuadrado.current = true
-    const b = vertices.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(vertices[0], vertices[0]))
+    const b = puntos.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(puntos[0], puntos[0]))
     mapa.fitBounds(b, { padding: 120, maxZoom: 19, duration: 0 })
-  }, [dibujo, mapa, vertices])
+  }, [mapa, lotes, referencia])
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])
 
@@ -115,6 +136,7 @@ export function MapaEditor({
     mapa.setPaintProperty('calles', 'text-color', colorDeToken('--foreground'))
     mapa.setPaintProperty('calles', 'text-halo-color', colorDeToken('--background'))
     mapa.setPaintProperty('existentes', 'line-color', colorDeToken('--muted-foreground'))
+    mapa.setPaintProperty('referencia', 'line-color', colorDeToken('--progress'))
   }, [mapa, oscuro])
 
   return (

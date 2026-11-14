@@ -19,8 +19,9 @@ export const folioOt = (id: number, abierta: string) => `OT-${abierta.slice(0, 4
 
 export type Vertice = [number, number]
 
-/** Anillo exterior del borrador (MultiPolygon GeoJSON) sin el vértice de cierre. */
-export function verticesDe(borrador: unknown): Vertice[] {
-  const c = (borrador as { coordinates?: number[][][][] } | null | undefined)?.coordinates?.[0]?.[0]
-  return c ? (c.slice(0, -1).map(([x, y]) => [x, y]) as Vertice[]) : []
+/** Con qué se compara el área trazada, según el movimiento. */
+export const ROTULO_REFERENCIA: Record<string, string> = {
+  alta: 'Área en escritura',
+  fusion: 'Suma de los predios',
+  subdivision: 'Predio madre',
 }

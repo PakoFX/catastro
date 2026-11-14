@@ -160,6 +160,34 @@ pub struct ResumenOt {
     pub editor: Option<String>,
 }
 
+enum_bd! {
+    /// Papel del predio en la OT: el que ya existe y cambia o se da de baja (origen), o el
+    /// que queda (resultado). Alta: un resultado; fusión: el lote menor es el resultado y
+    /// los demás origen; subdivisión: la madre es origen y los lotes nacen al autorizar.
+    pub enum RolOt {
+        Origen => "origen",
+        Resultado => "resultado",
+    }
+}
+
+/// Anillo exterior `[lng, lat]` sin el vértice de cierre.
+pub type Anillo = Vec<[f64; 2]>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PredioOt {
+    pub predio_id: PredioId,
+    pub uuid: Uuid,
+    pub rol: RolOt,
+    pub clave: Option<String>,
+    pub estado: String,
+    /// Calculada (UTM 15N) si ya tiene geometría; la de la escritura si no.
+    pub superficie_m2: Decimal,
+    /// Geometría vigente (una entrada por parte).
+    pub contorno: Vec<Anillo>,
+    /// Borrador del editor: un polígono por lote.
+    pub lotes: Vec<Anillo>,
+}
+
 /// Lo que el editor necesita para trazar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DetalleOt {
@@ -168,15 +196,107 @@ pub struct DetalleOt {
     pub abierta_por: UsuarioId,
     pub editor_id: Option<UsuarioId>,
     pub observaciones: Option<String>,
-    pub predio_id: PredioId,
-    pub predio_uuid: Uuid,
-    pub superficie_escritura: Decimal,
+    pub predios: Vec<PredioOt>,
     pub domicilio: Option<String>,
     /// [oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.
     pub caja_colonia: Option<[f64; 4]>,
-    /// GeoJSON (MultiPolygon) del borrador.
-    pub borrador: Option<serde_json::Value>,
-    pub clave: Option<String>,
+}
+
+impl DetalleOt {
+    /// Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.
+    pub fn trazo(&self) -> Option<&PredioOt> {
+        let rol = if self.tipo_tramite == TipoTramite::Subdivision {
+            RolOt::Origen
+        } else {
+            RolOt::Resultado
+        };
+        self.predios.iter().find(|p| p.rol == rol)
+    }
+
+    pub fn lotes(&self) -> &[Anillo] {
+        self.trazo().map(|p| &p.lotes[..]).unwrap_or_default()
+    }
+
+    /// Los predios de la propia OT no cuentan como traslape (la madre, los que se fusionan).
+    pub fn excluir(&self) -> Vec<PredioId> {
+        self.predios.iter().map(|p| p.predio_id).collect()
+    }
+
+    /// Contra qué se compara el área trazada: la escritura (alta), la suma de los que se
+    /// fusionan o el predio madre.
+    pub fn superficie_referencia(&self) -> Decimal {
+        self.predios
+            .iter()
+            .filter(|p| self.tipo_tramite != TipoTramite::Subdivision || p.rol == RolOt::Origen)
+            .map(|p| p.superficie_m2)
+            .sum()
+    }
+}
+
+/// Validación del trazo completo de la OT (uno o varios lotes).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValidacionOt {
+    pub lotes: Vec<ValidacionTrazo>,
+    pub area_m2: Decimal,
+    pub referencia_m2: Decimal,
+    /// Subdivisión: los lotes quedan dentro de la madre.
+    pub dentro_origen: Option<bool>,
+    /// Subdivisión (RF-MOV-04): la suma de los lotes es la superficie de la madre.
+    pub cuadra: Option<bool>,
+    pub problema: Option<String>,
+}
+
+impl ValidacionOt {
+    pub fn es_valida(&self) -> bool {
+        self.problema.is_none()
+    }
+}
+
+/// Reglas de conjunto sobre la validación de cada lote. `encimados`: algún par de lotes
+/// comparte interior. ponytail: tolerancia fija de 1 m² o 0.5 % para cuadrar la subdivisión.
+pub fn evaluar(
+    tipo: TipoTramite,
+    lotes: Vec<ValidacionTrazo>,
+    encimados: bool,
+    dentro_origen: Option<bool>,
+    referencia_m2: Decimal,
+) -> ValidacionOt {
+    let area_m2: Decimal = lotes.iter().map(|l| l.area_m2).sum();
+    let subdivision = tipo == TipoTramite::Subdivision;
+    let cuadra = subdivision.then(|| {
+        let tolerancia = (referencia_m2 * Decimal::new(5, 3)).max(Decimal::ONE);
+        (area_m2 - referencia_m2).abs() <= tolerancia
+    });
+    let varios = lotes.len() > 1;
+    let problema = if lotes.is_empty() {
+        Some("Traza el predio".into())
+    } else if subdivision && lotes.len() < 2 {
+        Some("La subdivisión necesita al menos dos lotes".into())
+    } else if !subdivision && varios {
+        Some("Traza un solo polígono".into())
+    } else if let Some((i, p)) = lotes.iter().enumerate().find_map(|(i, l)| l.problema().map(|p| (i, p))) {
+        Some(if varios { format!("Lote {}: {p}", i + 1) } else { p })
+    } else if encimados {
+        Some("Los lotes se enciman entre sí".into())
+    } else if dentro_origen == Some(false) {
+        Some("Los lotes salen del predio madre".into())
+    } else if cuadra == Some(false) {
+        Some(format!(
+            "La suma de los lotes ({} m²) no cuadra con el predio madre ({} m²)",
+            area_m2.round_dp(2),
+            referencia_m2.round_dp(2)
+        ))
+    } else {
+        None
+    };
+    ValidacionOt {
+        lotes,
+        area_m2,
+        referencia_m2,
+        dentro_origen,
+        cuadra,
+        problema,
+    }
 }
 
 /// Datos para asignar la clave al autorizar: manzana que contiene el trazo.
@@ -190,6 +310,10 @@ pub struct UbicacionClave {
     pub lote: String,
 }
 
+/// `Ok(Err(motivo))`: los triggers de PostGIS rechazaron el cambio (traslape que apareció
+/// entretanto, fuera de manzana o clave repetida).
+pub type Aplicado<T = ()> = ResultadoInfra<Result<T, String>>;
+
 pub trait RepoOrdenes {
     /// RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.
     fn crear_predio_en_tramite(
@@ -199,6 +323,13 @@ pub trait RepoOrdenes {
         colonia: Option<i64>,
         domicilio: &str,
     ) -> impl Future<Output = ResultadoInfra<PredioId>> + Send;
+    /// RF-MOV-03/04: por qué no procede la fusión o subdivisión de estos predios (`None` = procede).
+    fn motivo_no_movimiento(
+        &mut self,
+        tipo: TipoTramite,
+        predios: &[PredioId],
+    ) -> impl Future<Output = ResultadoInfra<Option<String>>> + Send;
+    /// Abre la OT con sus predios y sus papeles; en una fusión propone la unión como borrador.
     fn abrir_ot(
         &mut self,
         tramite: TramiteId,
@@ -209,37 +340,64 @@ pub trait RepoOrdenes {
     fn detalle_ot(&mut self, id: i64) -> impl Future<Output = ResultadoInfra<Option<DetalleOt>>> + Send;
     fn ot_para_actualizar(&mut self, id: i64) -> impl Future<Output = ResultadoInfra<Option<OrdenTrabajo>>> + Send;
     fn guardar_ot(&mut self, ot: &OrdenTrabajo) -> impl Future<Output = ResultadoInfra<()>> + Send;
-    /// `geojson` = un Polygon o MultiPolygon en WGS84.
+    /// `geojson` = un Polygon en WGS84. `excluir`: predios de la misma OT.
     fn validar_trazo(
         &mut self,
-        predio: PredioId,
+        excluir: &[PredioId],
         geojson: &str,
     ) -> impl Future<Output = ResultadoInfra<ValidacionTrazo>> + Send;
-    /// `None` borra el borrador.
-    fn guardar_borrador(
+    /// ¿Algún par de lotes comparte interior? ¿Quedan dentro de `origen`?
+    fn revisar_lotes(
+        &mut self,
+        origen: Option<PredioId>,
+        lotes: &[String],
+    ) -> impl Future<Output = ResultadoInfra<(bool, Option<bool>)>> + Send;
+    /// Lista vacía = descartar el borrador.
+    fn guardar_lotes(
         &mut self,
         ot: i64,
         predio: PredioId,
-        geojson: Option<&str>,
+        lotes: &[String],
     ) -> impl Future<Output = ResultadoInfra<()>> + Send;
-    /// Manzana del borrador y siguiente lote; `None` si el borrador ya no cae en una.
-    fn ubicacion_borrador(
+    /// Manzana que contiene la geometría y su siguiente lote libre.
+    fn ubicacion(&mut self, geojson: &str) -> impl Future<Output = ResultadoInfra<Option<UbicacionClave>>> + Send;
+    /// Predio nuevo de una subdivisión: copia los datos de la madre, en trámite y en la OT.
+    fn nuevo_lote(
         &mut self,
         ot: i64,
-        predio: PredioId,
-    ) -> impl Future<Output = ResultadoInfra<Option<UbicacionClave>>> + Send;
-    /// Aplica el borrador al predio con su clave, lo activa, da la propiedad al titular
-    /// del trámite y deja la ficha catastral.
-    /// Los triggers de PostGIS vuelven a validar: `Ok(Err(motivo))` si rechazan el trazo
-    /// (traslape que apareció entretanto, fuera de manzana o clave repetida).
-    fn aplicar_alta(
+        madre: PredioId,
+        geojson: &str,
+    ) -> impl Future<Output = ResultadoInfra<PredioId>> + Send;
+    /// Activa un predio nuevo con su trazo y clave; propietarios: los de `copiar_de` o el
+    /// titular del trámite al 100 %. Deja la ficha catastral con `causa`.
+    #[allow(clippy::too_many_arguments)]
+    fn activar(
         &mut self,
         ot: i64,
         tramite: TramiteId,
         predio: PredioId,
+        geojson: &str,
         u: &UbicacionClave,
         digito: char,
-    ) -> impl Future<Output = ResultadoInfra<Result<(), String>>> + Send;
+        copiar_de: Option<PredioId>,
+        causa: &str,
+    ) -> impl Future<Output = Aplicado> + Send;
+    /// Nueva geometría de un predio que ya tiene clave (el resultado de una fusión).
+    fn cambiar_geometria(
+        &mut self,
+        ot: i64,
+        tramite: TramiteId,
+        predio: PredioId,
+        geojson: &str,
+        causa: &str,
+    ) -> impl Future<Output = Aplicado> + Send;
+    /// RF-MOV-05: baja sin borrar nada; cierra la propiedad vigente y deja la ficha.
+    fn dar_de_baja(
+        &mut self,
+        tramite: TramiteId,
+        predio: PredioId,
+        causa: &str,
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
 }
 
 #[cfg(test)]
@@ -333,5 +491,50 @@ mod pruebas {
         );
         v.dentro_municipio = false;
         assert_eq!(v.problema().unwrap(), "El trazo queda fuera del límite municipal");
+    }
+
+    fn lote(area: i64) -> ValidacionTrazo {
+        ValidacionTrazo {
+            valida: true,
+            area_m2: Decimal::from(area),
+            dentro_municipio: true,
+            manzana: Some("001".into()),
+            traslape: None,
+        }
+    }
+
+    #[test]
+    fn rf_mov_04_la_subdivision_cuadra_con_la_madre() {
+        let sub = TipoTramite::Subdivision;
+        let v = evaluar(sub, vec![lote(100), lote(100)], false, Some(true), Decimal::from(200));
+        assert!(v.es_valida(), "{v:?}");
+        assert_eq!(v.cuadra, Some(true));
+        let v = evaluar(sub, vec![lote(100), lote(90)], false, Some(true), Decimal::from(200));
+        assert!(v.problema.unwrap().starts_with("La suma de los lotes (190 m²)"));
+        let v = evaluar(sub, vec![lote(200)], false, Some(true), Decimal::from(200));
+        assert_eq!(v.problema.unwrap(), "La subdivisión necesita al menos dos lotes");
+        let v = evaluar(sub, vec![lote(100), lote(100)], true, Some(true), Decimal::from(200));
+        assert_eq!(v.problema.unwrap(), "Los lotes se enciman entre sí");
+        let mut fuera = lote(100);
+        fuera.manzana = None;
+        let v = evaluar(sub, vec![lote(100), fuera], false, Some(false), Decimal::from(200));
+        assert_eq!(v.problema.unwrap(), "Lote 2: El trazo no cae dentro de una manzana");
+    }
+
+    #[test]
+    fn rf_mov_03_alta_y_fusion_son_un_poligono() {
+        for tipo in [TipoTramite::Alta, TipoTramite::Fusion] {
+            let v = evaluar(tipo, vec![lote(150)], false, None, Decimal::from(200));
+            assert!(
+                v.es_valida() && v.cuadra.is_none(),
+                "la diferencia con la escritura solo se informa"
+            );
+            let v = evaluar(tipo, vec![lote(100), lote(100)], false, None, Decimal::from(200));
+            assert_eq!(v.problema.unwrap(), "Traza un solo polígono");
+            assert_eq!(
+                evaluar(tipo, vec![], false, None, Decimal::ZERO).problema.unwrap(),
+                "Traza el predio"
+            );
+        }
     }
 }
