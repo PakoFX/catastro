@@ -44,7 +44,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] 5. **Pagos** (Fase 7): `RepoPagos`, `PasarelaPago` (Openpay sandbox + falso), webhook idempotente con re-consulta, recibo oficial
 - [ ] 6. **Emisión** (Fase 8): valuación en core, cédula DGCV-015, `Firmador` (Ed25519), PDF, verificador público
 - [ ] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
-- [ ] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta en línea, OT, trazo con validación en vivo, autorización con clave; fusión y subdivisión con varios lotes; faltan baja, cambio de zona y lote en espiral RF-EDI-05)
+- [ ] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta en línea, OT, trazo con validación en vivo, autorización con clave; fusión y subdivisión con varios lotes, baja sin trazo y lotes en espiral RF-EDI-05; falta cambio de zona)
 - [ ] 9. **Estadísticas, administración y bitácora** (Fase 9)
 - [ ] 10. **Estrés y cierre** (Fase 10)
 
@@ -106,7 +106,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** un QR alterado se rechaza, uno vencido se marca vencido y uno sustituido lo indica.
 
 ## Fase 9 · Personal y extras
-- [ ] Editor cartográfico (EDI) con órdenes de trabajo, fusión y subdivisión (hechos: OT de alta, Terra Draw, tabla de vértices, autorizar/regresar, fusión y subdivisión)
+- [x] Editor cartográfico (EDI) con órdenes de trabajo, fusión y subdivisión (hechos: OT de alta, Terra Draw, tabla de vértices, autorizar/regresar, fusión y subdivisión)
 - [ ] Estadísticas del Director (vistas materializadas)
 - [ ] e.firma para personal (validar .cer/.key en el cliente; nunca subir la .key)
 - [x] Administración de la cola de trabajos (ADM, `trabajo:administrar:todos`): `GET /api/v1/trabajos`, `GET /api/v1/trabajos/resumen`, reintentar y descartar fallidos (API; falta la pantalla)

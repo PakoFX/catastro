@@ -70,7 +70,7 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
             <CheckCheck aria-hidden /> Autorizar
           </Button>
         }
-        titulo="Autorizar el trazo"
+        titulo={orden.tipo === 'baja' ? 'Autorizar la baja' : 'Autorizar el trazo'}
         descripcion="Se aplican los cambios al padrón (claves, bajas y geometrías) y el trámite se emite. No se puede deshacer."
         confirmar="Autorizar"
         variante="default"
@@ -78,10 +78,11 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           const r = await autorizar.mutateAsync({ id: orden.id })
           await onCambio(r.data)
           const claves = r.data.predios.filter((p) => p.rol === 'resultado').map((p) => p.clave)
-          toast.success(`Movimiento autorizado: ${claves.join(', ')}`)
+          toast.success(claves.length ? `Movimiento autorizado: ${claves.join(', ')}` : 'Baja autorizada')
         }}
       />
-      <DialogoMotivo
+      {/* Una baja no tiene trazo que regresar; si no procede, la rechaza ventanilla en el expediente. */}
+      {orden.tipo !== 'baja' && <DialogoMotivo
         disparador={
           <Button variant="outline">
             <Undo2 aria-hidden /> Regresar al editor
@@ -95,7 +96,7 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           await onCambio((await regresar.mutateAsync({ id: orden.id, data: { motivo } })).data)
           toast.success('Trazo regresado al editor')
         }}
-      />
+      />}
     </div>
   )
 }

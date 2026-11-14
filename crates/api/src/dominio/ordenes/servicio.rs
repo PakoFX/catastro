@@ -8,7 +8,8 @@ use catastro_core::ordenes::{
 };
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
 use catastro_core::tramites::{
-    DetalleTramite, EventoTramite, NuevoTramite, PLAZO_DIAS_HABILES, RepoTramites, TipoTramite, sumar_dias_habiles,
+    DetalleTramite, EventoTramite, NuevoTramite, PLAZO_DIAS_HABILES, RepoTramites, TipoTramite, Tramite,
+    sumar_dias_habiles,
 };
 use catastro_core::valores::PartesClave;
 use catastro_core::{ClaveCatastral, Contexto, ErrorDominio};
@@ -81,8 +82,8 @@ where
     R: Reloj,
 {
     let actor = ctx.actor()?.clone();
-    if !matches!(tipo, TipoTramite::Fusion | TipoTramite::Subdivision) {
-        return Err(ErrorDominio::en("tipo", "Elige fusión o subdivisión"));
+    if !matches!(tipo, TipoTramite::Fusion | TipoTramite::Subdivision | TipoTramite::Baja) {
+        return Err(ErrorDominio::en("tipo", "Elige fusión, subdivisión o baja"));
     }
     if predios.is_empty() || predios.len() > 10 {
         return Err(ErrorDominio::en("predios", "Elige de 1 a 10 predios"));
@@ -95,7 +96,7 @@ where
             .predio_para_tramite(*uuid)
             .await?
             .ok_or(ErrorDominio::NoEncontrado("predio"))?;
-        for abierto in [TipoTramite::Fusion, TipoTramite::Subdivision] {
+        for abierto in [TipoTramite::Fusion, TipoTramite::Subdivision, TipoTramite::Baja] {
             if let Some(folio) = tx.abierto(p.predio_id, abierto).await? {
                 return Err(ErrorDominio::Conflicto(format!(
                     "Uno de los predios ya está en el trámite {folio}"
@@ -375,15 +376,27 @@ where
         id,
         EventoOt::Autorizar,
         async |tx: &mut A::Tx, d: &DetalleOt, actor: &Actor| {
-            let lotes = poligonos(d.lotes())?;
-            if let Some(p) = validar_en(tx, d, &lotes).await?.problema {
-                return Err(ErrorDominio::Conflicto(p));
-            }
             let folio = d.resumen.tramite_folio.clone();
             let mut t = tx
                 .para_actualizar(&folio)
                 .await?
                 .ok_or(ErrorDominio::NoEncontrado("trámite"))?;
+            if d.tipo_tramite == TipoTramite::Baja {
+                // RF-MOV-05: sin trazo; se revalida que siga sin adeudo.
+                let ids = d.excluir();
+                if let Some(m) = tx.motivo_no_movimiento(TipoTramite::Baja, &ids).await? {
+                    return Err(ErrorDominio::Conflicto(m));
+                }
+                for p in ids {
+                    tx.dar_de_baja(t.id, p, &format!("Baja de predio por el trámite {folio}"))
+                        .await?;
+                }
+                return firmar(tx, &mut t, actor).await;
+            }
+            let lotes = poligonos(d.lotes())?;
+            if let Some(p) = validar_en(tx, d, &lotes).await?.problema {
+                return Err(ErrorDominio::Conflicto(p));
+            }
             let trazo = d
                 .trazo()
                 .ok_or_else(|| ErrorDominio::Conflicto("La orden no tiene predio".into()))?;
@@ -415,7 +428,9 @@ where
                     tx.dar_de_baja(t.id, madre, &format!("Baja por subdivisión (trámite {folio})"))
                         .await?;
                     let mut r = Ok(());
-                    for (k, g) in lotes.iter().enumerate() {
+                    // RF-EDI-05: los lotes nuevos se numeran en espiral horaria.
+                    let orden = tx.orden_espiral(&lotes).await?;
+                    for (k, g) in orden.iter().map(|&i| &lotes[i]).enumerate() {
                         let nuevo = tx.nuevo_lote(id, madre, g).await?;
                         let (u, dv) = clave_para(tx, g).await?;
                         let causa = format!("Lote {} de la subdivisión de {clave_trazo} (trámite {folio})", k + 1);
@@ -433,14 +448,19 @@ where
                 }
             };
             aplicado.map_err(ErrorDominio::Conflicto)?;
-            let cambio = t.transicionar(EventoTramite::Firmar, Some(actor), None)?;
-            if !tx.guardar_estado(&t, &cambio).await? {
-                return Err(ErrorDominio::Conflicto("El trámite cambió mientras tanto".into()));
-            }
-            Ok(())
+            firmar(tx, &mut t, actor).await
         },
     )
     .await
+}
+
+/// El movimiento aplicado deja el trámite emitido.
+async fn firmar<T: RepoTramites>(tx: &mut T, t: &mut Tramite, actor: &Actor) -> Resultado<()> {
+    let cambio = t.transicionar(EventoTramite::Firmar, Some(actor), None)?;
+    if !tx.guardar_estado(t, &cambio).await? {
+        return Err(ErrorDominio::Conflicto("El trámite cambió mientras tanto".into()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -359,6 +359,8 @@ pub trait RepoOrdenes {
         predio: PredioId,
         lotes: &[String],
     ) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    /// RF-EDI-05: índices de `lotes` en espiral horaria dentro de su manzana, desde el noroeste.
+    fn orden_espiral(&mut self, lotes: &[String]) -> impl Future<Output = ResultadoInfra<Vec<usize>>> + Send;
     /// Manzana que contiene la geometría y su siguiente lote libre.
     fn ubicacion(&mut self, geojson: &str) -> impl Future<Output = ResultadoInfra<Option<UbicacionClave>>> + Send;
     /// Predio nuevo de una subdivisión: copia los datos de la madre, en trámite y en la OT.

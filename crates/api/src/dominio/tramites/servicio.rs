@@ -248,7 +248,7 @@ where
         Some(true)
             if matches!(
                 t.tipo,
-                TipoTramite::Alta | TipoTramite::Fusion | TipoTramite::Subdivision
+                TipoTramite::Alta | TipoTramite::Fusion | TipoTramite::Subdivision | TipoTramite::Baja
             ) =>
         {
             tx.abrir_ot(t.id, t.tipo, actor.usuario_id).await?;

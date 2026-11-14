@@ -91,8 +91,11 @@ impl RepoOrdenes for PgTx {
 
     async fn abrir_ot(&mut self, tramite: TramiteId, tipo: TipoTramite, abierta_por: UsuarioId) -> ResultadoInfra<i64> {
         let id = sqlx::query_scalar!(
-            "INSERT INTO tramites.orden_trabajo (tramite_id, tipo, abierta_por)
-             VALUES ($1, $2::text::catalogo.movimiento, $3) RETURNING ot_id",
+            // Baja: no hay nada que trazar; la OT llega directo al Director.
+            "INSERT INTO tramites.orden_trabajo (tramite_id, tipo, abierta_por, estado)
+             VALUES ($1, $2::text::catalogo.movimiento, $3,
+                     CASE WHEN $2 = 'baja' THEN 'por_autorizar' ELSE 'abierta' END::catalogo.estado_ot)
+             RETURNING ot_id",
             tramite.0,
             tipo.as_str(),
             abierta_por.0
@@ -104,7 +107,7 @@ impl RepoOrdenes for PgTx {
         sqlx::query!(
             "INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
              SELECT $1, tp.predio_id,
-                    CASE WHEN $3 = 'subdivision' THEN 'origen'
+                    CASE WHEN $3 IN ('subdivision', 'baja') THEN 'origen'
                          WHEN $3 = 'fusion' AND row_number() OVER (ORDER BY p.lote, p.predio_id) > 1 THEN 'origen'
                          ELSE 'resultado' END
                FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
@@ -373,6 +376,25 @@ impl RepoOrdenes for PgTx {
         .await
         .map_err(infra)?;
         Ok(())
+    }
+
+    async fn orden_espiral(&mut self, lotes: &[String]) -> ResultadoInfra<Vec<usize>> {
+        // Azimut desde el centro de la manzana (UTM, horario desde el norte); el noroeste (315°) va primero.
+        // ponytail: solo ordena los lotes nuevos entre sí; los ya numerados de la manzana no se renumeran.
+        let orden: Vec<i64> = sqlx::query_scalar!(
+            r#"SELECT l.i AS "i!"
+                 FROM unnest($1::text[]) WITH ORDINALITY u(x, i)
+                 CROSS JOIN LATERAL (SELECT u.i, ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(u.x), 4326), 32615) AS g) l
+                 LEFT JOIN LATERAL (SELECT ST_Transform(z.geom, 32615) AS geom FROM cartografia.manzana z
+                                     WHERE ST_Intersects(z.geom, ST_Transform(ST_PointOnSurface(l.g), 4326)) LIMIT 1) z ON true
+                 CROSS JOIN LATERAL (SELECT degrees(ST_Azimuth(ST_Centroid(z.geom), ST_Centroid(l.g))) AS az) a
+                ORDER BY CASE WHEN a.az >= 315 THEN a.az - 360 ELSE a.az END NULLS LAST, l.i"#,
+            lotes
+        )
+        .fetch_all(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(orden.into_iter().map(|i| i as usize - 1).collect())
     }
 
     async fn ubicacion(&mut self, geojson: &str) -> ResultadoInfra<Option<UbicacionClave>> {

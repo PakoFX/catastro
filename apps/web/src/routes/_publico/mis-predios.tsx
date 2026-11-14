@@ -95,7 +95,7 @@ function MisPredios() {
                 Constancia de no adeudo
               </Button>
               {puedeAlta &&
-                (['fusion', 'subdivision'] as const).map((tipo) => (
+                (['fusion', 'subdivision', 'baja'] as const).map((tipo) => (
                   <DialogoMovimiento
                     key={tipo}
                     tipo={tipo}

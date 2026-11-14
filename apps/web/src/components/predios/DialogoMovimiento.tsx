@@ -24,18 +24,26 @@ const TEXTOS = {
     descripcion:
       'Necesitarás el plano de lotificación autorizado. Un editor trazará cada lote y el Director asignará una clave a cada uno; el predio actual se da de baja.',
   },
+  baja: {
+    boton: 'Dar de baja',
+    titulo: 'Dar de baja el predio',
+    descripcion:
+      'El predio deja de existir en el padrón, pero su historial se conserva. Necesitas el predial al corriente; el Director autoriza la baja.',
+  },
 } as const
+
+const ENVIAR = { fusion: 'Solicitar fusión', subdivision: 'Solicitar subdivisión', baja: 'Solicitar baja' } as const
 
 const esquema = z.object({ predios: z.array(z.uuid()).min(1, 'Elige al menos un predio colindante') })
 
-/** RF-MOV-03/04: el ciudadano pide fusionar o subdividir desde la ficha de su predio. */
+/** RF-MOV-03/04/05: el ciudadano pide fusionar, subdividir o dar de baja desde la ficha de su predio. */
 export function DialogoMovimiento({
   tipo,
   predio,
   predios,
   onSolicitado,
 }: {
-  tipo: 'fusion' | 'subdivision'
+  tipo: keyof typeof TEXTOS
   predio: string
   /** Fusión: los demás predios del ciudadano, para elegir. */
   predios: MiPredioOutput[]
@@ -105,7 +113,7 @@ export function DialogoMovimiento({
               Cancelar
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
-              {fusion ? 'Solicitar fusión' : 'Solicitar subdivisión'}
+              {ENVIAR[tipo]}
             </Button>
           </DialogFooter>
         </form>

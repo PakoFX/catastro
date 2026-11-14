@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { useDeferredValue, useEffect, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useState } from 'react'
 import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
@@ -12,6 +12,7 @@ import { TablaVertices } from '@/components/editor/TablaVertices'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
+import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
 import { ROTULO_REFERENCIA, estadoOt, folioOt, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
@@ -53,6 +54,7 @@ function Orden() {
   if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
   const e = estadoOt(o.estado)
   const subdivision = o.tipo === 'subdivision'
+  const baja = o.tipo === 'baja'
   // Guía punteada: lo que hoy existe (los que se fusionan, la madre); en un alta, nada.
   const referencia = o.predios.filter((p) => p.estado !== 'en_tramite').flatMap((p) => p.contorno) as Vertice[][]
   const referencia_m2 = validacion?.referencia_m2 ?? o.predios.filter((p) => !subdivision || p.rol === 'origen').reduce((a, p) => a + Number(p.superficie_m2), 0).toFixed(2)
@@ -68,7 +70,9 @@ function Orden() {
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             <span className="text-sd">
-              {o.estado === 'cerrada' && claves.length
+              {baja
+                ? 'Baja: sin trazo'
+                : o.estado === 'cerrada' && claves.length
                 ? `Clave ${claves.join(', ')}`
                 : validacion?.manzana
                   ? `Trazando en la manzana ${validacion.manzana}`
@@ -99,17 +103,32 @@ function Orden() {
           {subdivision && editable && (
             <p className="text-sd text-muted-foreground">Traza un polígono por lote dentro del predio madre (línea punteada).</p>
           )}
-          {(lotes.length ? lotes : [[]]).map((l, i) => (
-            <TablaVertices
-              key={i}
-              titulo={subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
-              vertices={l}
-              onCambiar={lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
-              onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
-              editable={editable}
-            />
-          ))}
-          <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+          {baja ? (
+            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-b1">
+              {o.predios.map((p) => (
+                <Fragment key={p.uuid}>
+                  <dt className="text-muted-foreground">{o.estado === 'cerrada' ? 'Predio dado de baja' : 'Predio a dar de baja'}</dt>
+                  <dd className="text-right font-mono">{formatoClave(p.clave)}</dd>
+                  <dt className="text-muted-foreground">Superficie</dt>
+                  <dd className="text-right font-mono">{p.superficie_m2} m²</dd>
+                </Fragment>
+              ))}
+            </dl>
+          ) : (
+            <>
+              {(lotes.length ? lotes : [[]]).map((l, i) => (
+                <TablaVertices
+                  key={i}
+                  titulo={subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
+                  vertices={l}
+                  onCambiar={lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
+                  onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
+                  editable={editable}
+                />
+              ))}
+              <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+            </>
+          )}
           {editable && (
             <AccionesEditor
               orden={o}

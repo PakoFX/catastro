@@ -1,4 +1,4 @@
-//! RF-MOV-03/04/05: fusión y subdivisión por la orden de trabajo. El ciudadano pide, ventanilla
+//! RF-MOV-03/04/05, RF-EDI-05: fusión, subdivisión y baja por la orden de trabajo. El ciudadano pide, ventanilla
 //! aprueba el expediente, el editor traza (la fusión llega con la unión propuesta) y el Director
 //! autoriza: bajas sin borrar nada, claves nuevas por lote y los mismos propietarios.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -308,6 +308,19 @@ async fn rf_mov_03_04_fusion_y_subdivision() {
         assert_eq!(p["estado"], "activo");
     }
     assert_ne!(nuevos[0]["clave"], nuevos[1]["clave"]);
+    // RF-EDI-05: el lote menor es el primero en espiral horaria desde el noroeste de la manzana.
+    let espiral: bool = sqlx::query_scalar(
+        "SELECT array_agg(p.lote ORDER BY CASE WHEN a >= 315 THEN a - 360 ELSE a END) = array_agg(p.lote ORDER BY p.lote)
+           FROM tramites.ot_predio op JOIN cartografia.predio p USING (predio_id)
+           JOIN cartografia.manzana z USING (manzana_id),
+           LATERAL degrees(ST_Azimuth(ST_Centroid(ST_Transform(z.geom, 32615)), ST_Centroid(ST_Transform(p.geom, 32615)))) a
+          WHERE op.ot_id = $1 AND op.rol = 'resultado'",
+    )
+    .bind(id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert!(espiral, "lotes en espiral horaria");
     let (madre_estado, duenos_nuevos): (String, i64) = sqlx::query_as(
         "SELECT (SELECT estado::text FROM cartografia.predio WHERE uuid_publico = $1),
                 (SELECT count(*) FROM padron.propietario_predio pp JOIN tramites.ot_predio op USING (predio_id)
@@ -320,6 +333,75 @@ async fn rf_mov_03_04_fusion_y_subdivision() {
     .await
     .unwrap();
     assert_eq!((madre_estado.as_str(), duenos_nuevos), ("baja", 2));
+    let (_, t) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}"), Some(&cc), None).await;
+    assert_eq!(t["estado"], "emitido", "{t}");
+}
+
+#[tokio::test]
+async fn rf_mov_05_baja_sin_adeudo_y_sin_trazo() {
+    let dueno = comun::dueno_con_datos().await;
+    let app = comun::app().await;
+    let (ciu, cc) = comun::sesion_de_rol(&dueno, Rol::Ciudadano).await;
+    let (ven_u, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
+    let (_, dir) = comun::sesion_de_rol(&dueno, Rol::Director).await;
+    let (id, uuid) = comun::predio_de_prueba(&dueno, Some(ciu.persona_id)).await;
+    comun::asignar_clave(&dueno, id).await;
+    let pedir_baja = async || {
+        pedir(
+            &app,
+            "POST",
+            "/api/v1/tramites/movimiento",
+            Some(&cc),
+            Some(json!({"tipo": "baja", "predios": [uuid]})),
+        )
+        .await
+    };
+
+    sqlx::query("INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES ($1, 2026, 1, 300, 0)")
+        .bind(id)
+        .execute(&dueno)
+        .await
+        .unwrap();
+    let (e, p) = pedir_baja().await;
+    assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY, "{p}");
+    assert!(p.to_string().contains("predial pendiente"), "{p}");
+    sqlx::query("UPDATE padron.historial_predial SET pagado = 300 WHERE predio_id = $1")
+        .bind(id)
+        .execute(&dueno)
+        .await
+        .unwrap();
+    let (e, t) = pedir_baja().await;
+    assert_eq!(e, StatusCode::CREATED, "{t}");
+    let folio = t["folio"].as_str().unwrap().to_owned();
+    expediente_aprobado(&app, &cc, &ven, &t).await;
+
+    // Sin trazo: la OT nace por autorizar y ventanilla (quien la abrió) no la autoriza.
+    let ot: (i64, String, i64) = sqlx::query_as(
+        "SELECT o.ot_id, o.estado::text, o.abierta_por FROM tramites.orden_trabajo o
+           JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = $1",
+    )
+    .bind(&folio)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!((ot.1.as_str(), ot.2), ("por_autorizar", ven_u.usuario_id));
+    let ruta = format!("/api/v1/ordenes-trabajo/{}/autorizar", ot.0);
+    let (e, d) = pedir(&app, "POST", &ruta, Some(&dir), None).await;
+    assert_eq!(e, StatusCode::OK, "{d}");
+    assert_eq!(d["estado"], "cerrada", "{d}");
+
+    // Nada se borra: el predio queda en baja, la propiedad cerrada y la ficha con su causa.
+    let (estado, vigentes, fichas): (String, i64, i64) = sqlx::query_as(
+        "SELECT p.estado::text,
+                (SELECT count(*) FROM padron.propietario_predio pp WHERE pp.predio_id = p.predio_id AND upper_inf(pp.vigencia)),
+                (SELECT count(*) FROM tramites.ficha_catastral f WHERE f.predio_id = p.predio_id AND f.causa LIKE 'Baja de predio%')
+           FROM cartografia.predio p WHERE p.predio_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
+    assert_eq!((estado.as_str(), vigentes, fichas), ("baja", 0, 1));
     let (_, t) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}"), Some(&cc), None).await;
     assert_eq!(t["estado"], "emitido", "{t}");
 }
