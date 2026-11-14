@@ -868,6 +868,224 @@
         }
       }
     },
+    "/api/v1/estadisticas/servicios": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Cobertura de servicios por colonia y calles con menos servicios (RF-EST-01/02).\nSale de la vista materializada: se recalcula de noche y al capturar servicios.",
+        "operationId": "estadisticas_servicios",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasServicios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/servicios/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Cobertura por colonia en CSV (RF-EST-03), con el mismo filtro.",
+        "operationId": "estadisticas_csv",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/servicios/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Reporte en PDF (RF-EST-03): mosaicos, cobertura por colonia y calles con menos servicios.",
+        "operationId": "estadisticas_pdf",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/openpay/webhook": {
       "post": {
         "tags": [
@@ -5323,6 +5541,32 @@
           }
         }
       },
+      "CalleServicios": {
+        "type": "object",
+        "required": [
+          "calle",
+          "colonia",
+          "predios",
+          "servicios"
+        ],
+        "properties": {
+          "calle": {
+            "type": "string"
+          },
+          "colonia": {
+            "type": "string"
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "servicios": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Servicios que tiene la mayoría de sus predios, de `total_servicios`."
+          }
+        }
+      },
       "CambioCampo": {
         "type": "object",
         "description": "Un campo cambiado. Hashes, secretos y tokens salen como `[protegido]`.",
@@ -5473,6 +5717,28 @@
           }
         }
       },
+      "CoberturaServicio": {
+        "type": "object",
+        "description": "Porcentaje de predios con un servicio.",
+        "required": [
+          "servicio",
+          "nombre",
+          "porcentaje"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "porcentaje": {
+            "type": "number",
+            "format": "double"
+          },
+          "servicio": {
+            "type": "string",
+            "description": "Clave del catálogo (`agua_potable`…)."
+          }
+        }
+      },
       "CodigoTotp": {
         "type": "object",
         "required": [
@@ -5544,6 +5810,31 @@
           "nombre": {
             "type": "string",
             "example": "Centro Histórico"
+          }
+        }
+      },
+      "ColoniaServicios": {
+        "type": "object",
+        "required": [
+          "colonia",
+          "predios",
+          "porcentajes"
+        ],
+        "properties": {
+          "colonia": {
+            "type": "string"
+          },
+          "porcentajes": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Porcentajes en el mismo orden que `cobertura`."
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -6026,6 +6317,59 @@
           "subido_en": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EstadisticasServicios": {
+        "type": "object",
+        "description": "RF-EST-01/02: tablero de servicios con el filtro aplicado.",
+        "required": [
+          "predios",
+          "cobertura",
+          "total_servicios",
+          "calles_bajo_umbral",
+          "umbral",
+          "colonias",
+          "calles"
+        ],
+        "properties": {
+          "calles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalleServicios"
+            },
+            "description": "Las 10 calles con menos servicios."
+          },
+          "calles_bajo_umbral": {
+            "type": "integer",
+            "description": "Calles con menos de `umbral` servicios.",
+            "minimum": 0
+          },
+          "cobertura": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoberturaServicio"
+            },
+            "description": "Los nueve servicios del catálogo, en orden fijo."
+          },
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColoniaServicios"
+            },
+            "description": "De mejor a peor cobertura promedio."
+          },
+          "predios": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_servicios": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "umbral": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -8473,6 +8817,10 @@
     {
       "name": "ordenes",
       "description": "Alta en línea y editor cartográfico: órdenes de trabajo, trazo y autorización (RF-EDI, RF-MOV)"
+    },
+    {
+      "name": "estadisticas",
+      "description": "Cobertura de servicios por colonia y calle, CSV y PDF (RF-EST)"
     },
     {
       "name": "verificador",

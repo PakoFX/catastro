@@ -1,0 +1,113 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Download, FileText } from 'lucide-react'
+import { z } from 'zod'
+
+import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
+import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
+import { Indicador } from '@/components/datos/Indicador'
+import { MarcoTabla } from '@/components/datos/MarcoTabla'
+import { CoberturaColonias } from '@/components/estadisticas/CoberturaColonias'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { getEstadisticasCsvUrl, getEstadisticasPdfUrl, getEstadisticasServiciosQueryOptions } from '@/lib/api/endpoints/estadisticas/estadisticas'
+
+const ZONAS = [
+  { valor: 'urbana', etiqueta: 'Urbana' },
+  { valor: 'suburbana', etiqueta: 'Suburbana' },
+  { valor: 'rural', etiqueta: 'Rural' },
+]
+const USOS = [
+  { valor: 'habitacional', etiqueta: 'Habitacional' },
+  { valor: 'comercial', etiqueta: 'Comercial' },
+  { valor: 'industrial', etiqueta: 'Industrial' },
+]
+const busqueda = z.object({
+  zona: z.enum(['urbana', 'suburbana', 'rural']).optional().catch(undefined),
+  uso: z.enum(['habitacional', 'comercial', 'industrial']).optional().catch(undefined),
+})
+
+export const Route = createFileRoute('/personal/estadisticas')({
+  validateSearch: busqueda,
+  head: () => ({ meta: [{ title: 'Estadísticas · Backoffice Catastro' }] }),
+  component: Estadisticas,
+})
+
+/** Los cuatro servicios del tablero (prototipo): agua, drenaje, alumbrado y pavimento. */
+const TABLERO = 4
+
+function Estadisticas() {
+  const filtro = Route.useSearch()
+  const navegar = useNavigate({ from: Route.fullPath })
+  const consulta = useQuery(getEstadisticasServiciosQueryOptions(filtro, { query: { placeholderData: keepPreviousData } }))
+  const e = consulta.data?.data
+  const cobertura = (i: number) => (e ? `${Math.round(e.cobertura[i]?.porcentaje ?? 0)} %` : undefined)
+  const filtrar = (cambio: Partial<typeof filtro>) => navegar({ search: (s) => ({ ...s, ...cambio }) })
+
+  return (
+    <div className="flex flex-col gap-6">
+      <EncabezadoPagina titulo="Servicios por colonia" descripcion="Porcentaje de predios activos con cada servicio · datos ficticios del prototipo">
+        <Button variant="outline" asChild>
+          <a href={getEstadisticasCsvUrl(filtro)} download>
+            <Download aria-hidden /> CSV
+          </a>
+        </Button>
+        <Button variant="outline" asChild>
+          <a href={getEstadisticasPdfUrl(filtro)} target="_blank" rel="noreferrer">
+            <FileText aria-hidden /> PDF<span className="sr-only"> (se abre en otra pestaña)</span>
+          </a>
+        </Button>
+      </EncabezadoPagina>
+      <BarraFiltros>
+        <FiltroOpciones id="zona" etiqueta="Zona" valor={filtro.zona} opciones={ZONAS} onCambiar={(v) => filtrar({ zona: v as typeof filtro.zona })} />
+        <FiltroOpciones id="uso" etiqueta="Uso" valor={filtro.uso} opciones={USOS} onCambiar={(v) => filtrar({ uso: v as typeof filtro.uso })} />
+      </BarraFiltros>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Indicador titulo="Predios activos" valor={e?.predios} />
+        <Indicador titulo={`Con ${e?.cobertura[0]?.nombre.toLowerCase() ?? 'agua potable'}`} valor={cobertura(0)} />
+        <Indicador titulo={`Con ${e?.cobertura[3]?.nombre.toLowerCase() ?? 'pavimento'}`} valor={cobertura(3)} />
+        <Indicador titulo={`Calles con menos de ${e?.umbral ?? 5} servicios`} valor={e?.calles_bajo_umbral} />
+      </div>
+      <CoberturaColonias
+        servicios={e?.cobertura.slice(0, TABLERO).map((c) => c.nombre) ?? ['Agua potable', 'Drenaje', 'Alumbrado', 'Pavimento']}
+        colonias={e?.colonias.map((c) => ({ colonia: c.colonia, porcentajes: c.porcentajes.slice(0, TABLERO) }))}
+      />
+      <section className="flex flex-col gap-3" aria-labelledby="calles">
+        <h2 id="calles" className="text-sh1">
+          Calles con menos servicios
+        </h2>
+        <MarcoTabla>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-12">#</TableHead>
+                <TableHead>Calle</TableHead>
+                <TableHead>Colonia</TableHead>
+                <TableHead className="text-right">Servicios disponibles</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {!e ? (
+                <FilasCargando columnas={4} filas={10} />
+              ) : e.calles.length === 0 ? (
+                <FilaMensaje columnas={4}>No hay predios con ese filtro.</FilaMensaje>
+              ) : (
+                e.calles.map((c, i) => (
+                  <TableRow key={`${c.calle}·${c.colonia}`}>
+                    <TableCell className="tabular-nums">{i + 1}</TableCell>
+                    <TableCell>{c.calle}</TableCell>
+                    <TableCell>{c.colonia}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {c.servicios} de {e.total_servicios}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </MarcoTabla>
+      </section>
+    </div>
+  )
+}

@@ -45,7 +45,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] 6. **Emisión** (Fase 8): valuación en core, cédula DGCV-015, `Firmador` (Ed25519), PDF, verificador público
 - [ ] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
 - [ ] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta, fusión, subdivisión, baja y lotes en espiral RF-EDI-05; falta cambio de zona; cambio de propietario RF-MOV-02 pendiente)
-- [ ] 9. **Estadísticas, administración y bitácora** (Fase 9) (hechas administración y bitácora; faltan estadísticas)
+- [ ] 9. **Estadísticas, administración y bitácora** (Fase 9) (hechas administración, bitácora y estadísticas)
 - [ ] 10. **Estrés y cierre** (Fase 10)
 
 ## Fase 1 · Datos de prueba
@@ -107,7 +107,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 9 · Personal y extras
 - [x] Editor cartográfico (EDI) con órdenes de trabajo: alta, fusión, subdivisión y baja; Terra Draw, tabla de vértices, autorizar/regresar
-- [ ] Estadísticas del Director (vistas materializadas)
+- [x] Estadísticas del Director (vista materializada por predio, filtros de zona y uso, CSV y PDF; falta el mapa temático RF-EST-02)
 - [ ] e.firma para personal (validar .cer/.key en el cliente; nunca subir la .key)
 - [x] Administración de la cola de trabajos (ADM, `trabajo:administrar:todos`): `GET /api/v1/trabajos`, `GET /api/v1/trabajos/resumen`, reintentar y descartar fallidos (API y pantalla `/personal/trabajos`)
 

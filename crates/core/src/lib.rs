@@ -16,6 +16,7 @@
 //! pagos        orden de pago y cargo de Openpay                     (RF-PAG)
 //! trabajos     estados de la cola de trabajos (outbox) para su administración
 //! administracion usuarios, tarifas, catálogos, bitácora, panel       (RF-ADM)
+//! estadisticas cobertura de servicios por colonia y calle            (RF-EST)
 //! ```
 //!
 //! Cada módulo declara SUS puertos (`Repo…`) con los métodos que necesita;
@@ -30,6 +31,7 @@ pub mod compartido;
 pub mod cuentas;
 pub mod documentos;
 pub mod emision;
+pub mod estadisticas;
 pub mod firmas;
 pub mod ordenes;
 pub mod pagos;

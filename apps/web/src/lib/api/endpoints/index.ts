@@ -1,5 +1,6 @@
 export * from './administracion/administracion';
 export * from './cuentas/cuentas';
+export * from './estadisticas/estadisticas';
 export * from './mapa/mapa';
 export * from './ordenes/ordenes';
 export * from './pagos/pagos';
