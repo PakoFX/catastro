@@ -1,0 +1,142 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.folio, t.tipo::text AS \"tipo!\", t.autorizado_por, p.predio_id, p.clave_catastral::text AS clave,\n                      coalesce(pe.razon_social, pe.nombres) AS \"nombres!\", pe.apellido_paterno, pe.apellido_materno,\n                      pe.curp::text AS curp, f.calle_frente, f.numero_postal, f.colonia, f.codigo_postal::text AS codigo_postal,\n                      p.tipo_predio::text AS \"tipo_predio!\", p.uso::text AS \"uso!\", p.tipo_suelo::text AS tipo_suelo,\n                      p.tipo_registro::text AS \"tipo_registro!\", p.superficie_m2, f.valor_suelo_m2,\n                      f.valor_autorizado AS \"valor_autorizado!\",\n                      (SELECT r.folio FROM pagos.recibo_oficial r JOIN pagos.pago USING (pago_id)\n                         JOIN pagos.orden_pago o USING (orden_pago_id)\n                        WHERE o.tramite_id = t.tramite_id AND r.cancelado_en IS NULL\n                        ORDER BY r.emitido_en DESC LIMIT 1) AS recibo\n                 FROM tramites.tramite t\n                 JOIN padron.persona pe ON pe.persona_id = t.titular_id\n                 JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio\n                                WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true\n                 JOIN cartografia.predio p ON p.predio_id = tp.predio_id\n                 JOIN cartografia.v_predio_ficha f ON f.predio_id = p.predio_id\n                WHERE t.tramite_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "autorizado_por",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "predio_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "clave",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "nombres!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "apellido_paterno",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "apellido_materno",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "curp",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "calle_frente",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "numero_postal",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "colonia",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "codigo_postal",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "tipo_predio!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "uso!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "tipo_suelo",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "tipo_registro!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "superficie_m2",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 18,
+        "name": "valor_suelo_m2",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 19,
+        "name": "valor_autorizado!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 20,
+        "name": "recibo",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      false,
+      null,
+      null,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "3b012ea4657f825af6c954a40e499f57c25dcb689decad98d326975e413c174b"
+}

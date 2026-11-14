@@ -5,7 +5,7 @@
 
 #show: documento.with(titulo: "Recibo oficial " + d.folio)
 
-#encabezado("RECIBO OFICIAL DE PAGO", d.folio, d.ejercicio)
+#encabezado("RECIBO OFICIAL DE PAGO", "FOLIO " + d.folio, d.ejercicio)
 
 #block(width: 100%, stroke: 0.75pt + linea, inset: (left: 13pt, right: 10pt, y: 10pt), grid(
   columns: (147pt, 1fr, auto),

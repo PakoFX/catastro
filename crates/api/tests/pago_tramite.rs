@@ -124,7 +124,7 @@ async fn rf_pag_02_pagar_y_confirmar() {
         "{p} {p2}"
     );
     let (_, t) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}"), Some(&ca), None).await;
-    assert_eq!(t["estado"], "pagado");
+    assert_eq!(t["estado"], "por_autorizar");
     let (e, _) = pagar(&app, &pagos, &ca, &nueva(), json!({"metodo": "store"})).await;
     assert_eq!(e, StatusCode::CONFLICT, "ya no hay nada por pagar");
 }

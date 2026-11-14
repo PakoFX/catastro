@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ejercicio, min(periodo) || ' a ' || max(periodo) AS \"bimestres!\",\n                      sum(importe_base + recargos - descuentos) AS \"importe!\", sum(pagado) AS \"pagado!\",\n                      sum(saldo) AS \"saldo!\"\n                 FROM padron.historial_predial\n                WHERE predio_id = $1\n                  AND ejercicio > extract(year FROM now() AT TIME ZONE 'America/Mexico_City')::int - 3\n                GROUP BY ejercicio ORDER BY ejercicio",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ejercicio",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 1,
+        "name": "bimestres!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "importe!",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 3,
+        "name": "pagado!",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 4,
+        "name": "saldo!",
+        "type_info": "Numeric"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8f5cb94621b1546d1cf2f85f6d5c6d5a01629eff02d64025e1c751a7f62bd5d0"
+}

@@ -20,15 +20,16 @@
 
 #let mono(t) = text(font: "Noto Sans Mono", t)
 
-// Logotipo (versión para fondo oscuro) sobre su placa, dependencia, ejercicio y folio; título centrado.
-#let encabezado(titulo, folio, ejercicio) = {
+// Logotipo (versión para fondo oscuro) sobre su placa, dependencia, ejercicio y `derecha`
+// (folio o formato); título centrado.
+#let encabezado(titulo, derecha, ejercicio) = {
   grid(
-    columns: (150pt, 1fr, auto),
+    columns: (136pt, 1fr, auto),
     column-gutter: 8pt,
     align: horizon,
     block(fill: guinda, inset: (x: 8pt, y: 5pt), radius: 2pt, image("logo.png", width: 100%)),
     text(size: 7.5pt, weight: "bold")[DIRECCIÓN DE CATASTRO MUNICIPAL \ H. AYUNTAMIENTO DE COATZACOALCOS, VER. | EJERCICIO: #ejercicio],
-    text(size: 7.5pt, weight: "bold")[FOLIO #folio],
+    text(size: 7.5pt, weight: "bold", derecha),
   )
   v(4pt)
   align(center, text(font: "Patria", size: 15pt, fill: guinda, tracking: 0.02em, titulo))
@@ -38,12 +39,13 @@
 // «Etiqueta:» en negritas y el valor abajo.
 #let dato(etiqueta, valor) = [#text(weight: "bold")[#etiqueta:] \ #valor]
 
-// Título de sección guinda con su franja entre líneas.
-#let seccion(titulo, cuerpo) = {
-  v(6pt)
+// Título de sección guinda con su franja entre líneas. `aire`: relleno vertical (la cédula,
+// que trae más secciones, lo reduce para caber en una hoja).
+#let seccion(titulo, cuerpo, aire: 9pt) = {
+  v(aire - 3pt)
   pad(left: 13pt, text(size: 10pt, weight: "bold", fill: guinda, titulo))
   v(-2pt)
-  block(width: 100%, stroke: (y: 0.75pt + linea), inset: (x: 13pt, y: 9pt), cuerpo)
+  block(width: 100%, stroke: (y: 0.75pt + linea), inset: (x: 13pt, y: aire), cuerpo)
 }
 
 // QR real con su pie; `d.qr` son los bytes del SVG.
@@ -56,3 +58,31 @@
 #let pie(texto) = place(bottom + center, dy: 40pt, block(width: 100%, align(center, text(size: 6pt, weight: "bold")[
   #texto \ #text(fill: guinda, leyenda)
 ])))
+
+// Recuadro punteado de firmas: a la izquierda la del Director (la Ed25519 ocupa el lugar
+// de la autógrafa), a la derecha `derecha` en blanco para llenarse a mano.
+#let firmas(titulo, lugar_fecha, kid, derecha) = {
+  v(10pt)
+  block(width: 100%, breakable: false, stroke: (paint: linea, thickness: 0.75pt, dash: "dashed"), inset: (x: 15pt, top: 8pt, bottom: 10pt))[
+    #align(center, text(weight: "bold", fill: guinda, titulo))
+    #align(center, lugar_fecha)
+    #v(4pt)
+    #grid(
+      columns: (1fr, 1fr),
+      column-gutter: 30pt,
+      align(center + bottom)[
+        #text(size: 6.5pt, fill: guinda)[Firmado electrónicamente · Ed25519 · llave #mono(kid)]
+        #v(2pt)
+        #line(length: 100%, stroke: 0.75pt + rgb("#9A9A9A"))
+        #v(-2pt)
+        *Director de Catastro · Firma*
+      ],
+      align(center + bottom)[
+        #v(30pt)
+        #line(length: 100%, stroke: 0.75pt + rgb("#9A9A9A"))
+        #v(-2pt)
+        *#derecha*
+      ],
+    )
+  ]
+}

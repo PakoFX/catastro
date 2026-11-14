@@ -2998,6 +2998,115 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/documento-emitido": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "La cédula o constancia emitida del trámite (404 mientras no se emite).\nLo ve quien ve el trámite.",
+        "operationId": "documento_emitido",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoEmitido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite o aún sin documento",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documento-emitido/pdf": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "PDF firmado de la cédula o constancia del trámite.",
+        "operationId": "pdf_documento_emitido",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite o aún sin documento",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/documentos": {
       "post": {
         "tags": [
@@ -3239,6 +3348,78 @@
           },
           "422": {
             "description": "Rechazo sin motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/firmar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o\nconstancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la\nconstancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).",
+        "operationId": "firmar",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso, sin segundo factor o quien atendió el trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está «por autorizar», sin llave vigente o predio con adeudo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3519,6 +3700,98 @@
           },
           "404": {
             "description": "Sin trámite o aún sin recibo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/regresar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Director regresa un trámite «por autorizar» a observaciones, con motivo.\nPermiso `cedula:firmar:todos` (con segundo factor).",
+        "operationId": "regresar",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está «por autorizar»",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4786,6 +5059,38 @@
           }
         }
       },
+      "DocumentoEmitido": {
+        "type": "object",
+        "description": "Cédula o constancia ya emitida y firmada.",
+        "required": [
+          "folio",
+          "uuid",
+          "estado"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "Estado efectivo: `vigente`, `vencido`, `sustituido` o `cancelado`.",
+            "example": "vigente"
+          },
+          "folio": {
+            "type": "string",
+            "example": "CED-2026-000123"
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID público del QR (`/v/{uuid}`)."
+          },
+          "vigente_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "DocumentoTramite": {
         "type": "object",
         "required": [
@@ -5827,6 +6132,19 @@
             "type": "string",
             "format": "uuid",
             "description": "UUID público que va en el QR (`/v/{uuid}`)."
+          }
+        }
+      },
+      "Regreso": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Lo que debe corregir el solicitante; obligatorio.",
+            "example": "La superficie del título no coincide con la del predio"
           }
         }
       },

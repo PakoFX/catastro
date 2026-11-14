@@ -115,7 +115,7 @@ async fn rf_pag_07_conciliacion() {
         conciliar_cargo(&pg, &*falsa, &sistema, id).await.unwrap();
     }
     let (_, t) = pedir(&app, "GET", &format!("/api/v1/tramites/{folio}"), Some(&ciu), None).await;
-    assert_eq!(t["estado"], "pagado");
+    assert_eq!(t["estado"], "por_autorizar", "pagado pasa solo a la firma del Director");
 
     let (_, r) = pedir(&app, "GET", reporte, Some(&caj), None).await;
     assert!(discrepancia(&r, &spei).is_none(), "el primero pagó la orden: {r}");

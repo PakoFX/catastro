@@ -19,14 +19,20 @@ const FUENTES: [&[u8]; 4] = [
 const COMUN: &str = include_str!("../../plantillas/comun.typ");
 const LOGO: &[u8] = include_bytes!("../../plantillas/logo.png");
 
-static RECIBO: LazyLock<TypstEngine<typst_as_lib::TypstTemplateMainFile>> = LazyLock::new(|| {
+type Motor = TypstEngine<typst_as_lib::TypstTemplateMainFile>;
+
+fn motor(principal: &'static str) -> Motor {
     TypstEngine::builder()
-        .main_file(include_str!("../../plantillas/recibo.typ"))
+        .main_file(principal)
         .fonts(FUENTES)
         .with_static_source_file_resolver([("comun.typ", COMUN)])
         .with_static_file_resolver([("logo.png", LOGO)])
         .build()
-});
+}
+
+static RECIBO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/recibo.typ")));
+static CEDULA: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/cedula.typ")));
+static NO_ADEUDO: LazyLock<Motor> = LazyLock::new(|| motor(include_str!("../../plantillas/no_adeudo.typ")));
 
 /// Lo que imprime el recibo (docs/prototipo/DocRecibo.dc.html), ya en texto.
 #[derive(Debug, Clone)]
@@ -98,11 +104,47 @@ pub fn recibo(d: &Recibo) -> Result<Vec<u8>> {
     entrada.insert("conceptos".into(), conceptos.into_value());
     entrada.insert("qr".into(), qr_svg(&d.url_verificacion)?.into_value());
 
-    let doc: PagedDocument = RECIBO
+    compilar(&RECIBO, entrada)
+}
+
+fn compilar(motor: &Motor, entrada: Dict) -> Result<Vec<u8>> {
+    let doc: PagedDocument = motor
         .compile_with_input(entrada)
         .output
         .map_err(|e| anyhow!("typst: {e:?}"))?;
     typst_pdf::pdf(&doc, &Default::default()).map_err(|e| anyhow!("pdf: {e:?}"))
+}
+
+/// JSON (todo texto, listas y objetos) a valores de Typst.
+fn valor(j: &serde_json::Value) -> Value {
+    use serde_json::Value as J;
+    match j {
+        J::Null => Value::None,
+        J::Bool(b) => b.into_value(),
+        J::Number(n) => n.to_string().into_value(),
+        J::String(s) => s.as_str().into_value(),
+        J::Array(a) => a.iter().map(valor).collect::<Vec<_>>().into_value(),
+        J::Object(o) => Value::Dict(o.iter().map(|(k, v)| (k.as_str().into(), valor(v))).collect()),
+    }
+}
+
+/// Cédula (`cedula.typ`) o constancia (`no_adeudo.typ`) desde sus datos de formato;
+/// el QR sale de `url_verificacion`.
+fn emitido(motor: &Motor, datos: &serde_json::Value) -> Result<Vec<u8>> {
+    let Value::Dict(mut entrada) = valor(datos) else {
+        return Err(anyhow!("los datos del documento no son un objeto"));
+    };
+    let url = datos["url_verificacion"].as_str().unwrap_or_default();
+    entrada.insert("qr".into(), qr_svg(url)?.into_value());
+    compilar(motor, entrada)
+}
+
+pub fn cedula(datos: &serde_json::Value) -> Result<Vec<u8>> {
+    emitido(&CEDULA, datos)
+}
+
+pub fn no_adeudo(datos: &serde_json::Value) -> Result<Vec<u8>> {
+    emitido(&NO_ADEUDO, datos)
 }
 
 #[cfg(test)]
@@ -143,5 +185,63 @@ mod pruebas {
         if let Ok(ruta) = std::env::var("GUARDAR_PDF") {
             std::fs::write(ruta, &pdf).unwrap();
         }
+    }
+
+    fn comunes() -> serde_json::Value {
+        serde_json::json!({
+            "ejercicio": "2026", "fecha": "12/11/2026", "vigente_hasta": "10/02/2027",
+            "lugar_fecha": "Coatzacoalcos, Ver., 12 de noviembre de 2026", "tramite": "CAT-2026-000131",
+            "titular": "Ana Pérez García", "curp": "PEGA900101MVZRRN09",
+            "domicilio": "Hidalgo 214, Col. Centro, C.P. 96400, Coatzacoalcos, Ver.",
+            "superficie": "200.00 m²", "tipo_registro": "Privado", "kid": "dev-2026-01",
+            "url_verificacion": "http://localhost:5173/v/01a1d405-582f-7a5c-aa4b-0cc1dec0070d",
+        })
+    }
+
+    fn con(mut base: serde_json::Value, extra: serde_json::Value) -> serde_json::Value {
+        if let (Some(b), serde_json::Value::Object(e)) = (base.as_object_mut(), extra) {
+            b.extend(e);
+        }
+        base
+    }
+
+    fn guardar(nombre: &str, pdf: &[u8]) {
+        if let Ok(dir) = std::env::var("GUARDAR_PDF_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(nombre), pdf).unwrap();
+        }
+    }
+
+    #[test]
+    fn genera_cedula_y_constancia() {
+        let cedula = con(
+            comunes(),
+            serde_json::json!({
+                "folio": "CED-2026-000123",
+                "clave": [["Z.CAT","01"],["MPIO","040"],["LOC","0001"],["REG","01"],["MANZ","001"],["LOTE","001"],["NIV","00"],["DEPTO","00"],["D.V.","7"]],
+                "motivo": "Actualización de la información catastral, a instancia del propietario",
+                "apellido_paterno": "PÉREZ", "apellido_materno": "GARCÍA", "nombres": "ANA", "destino": "Habitacional",
+                "calle": "Hidalgo 214", "colonia": "Centro", "codigo_postal": "96400",
+                "tipo_predio": "Urbano", "tipo_suelo": "No aplica (urbano)", "tipo_avaluo": "Catastral",
+                "coeficientes": "Frente 1.00 · Profundidad 1.00",
+                "construcciones": [{"tipo": "Habitacional media (HMB)", "estado": "B", "terminacion": "C", "anio": "2008", "area": "75.00 m²"}],
+                "valor_terreno": "$300,000.00", "valor_construcciones": "$112,500.00", "valor_total": "$412,500.00",
+                "fundamento": "Ley de Catastro del Estado de Veracruz, Arts. 5 fracc. XXVII, 6 inciso q y 24. Valor determinado desde el 12/11/2026.",
+            }),
+        );
+        let pdf = super::cedula(&cedula).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        guardar("cedula.pdf", &pdf);
+        let constancia = con(
+            comunes(),
+            serde_json::json!({
+                "folio": "NAD-2026-000088", "clave": "0104000101001001000007", "recibo": "REC-2026-0000459",
+                "vigente_hasta": "11/01/2027",
+                "hace_constar": "Que, de acuerdo con el padrón de contribuyentes del impuesto predial, el predio descrito no presenta adeudos del impuesto predial ni de derechos municipales al día 12 de noviembre de 2026.",
+                "periodos": [{"ejercicio": "2025", "bimestres": "1 a 6", "importe": "$1,950.00", "pagado": "$1,950.00", "saldo": "$0.00"}],
+            }),
+        );
+        let pdf = super::no_adeudo(&constancia).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        guardar("no_adeudo.pdf", &pdf);
     }
 }

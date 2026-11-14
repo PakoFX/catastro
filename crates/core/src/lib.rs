@@ -29,6 +29,7 @@ pub mod catalogos;
 pub mod compartido;
 pub mod cuentas;
 pub mod documentos;
+pub mod emision;
 pub mod firmas;
 pub mod pagos;
 pub mod predios;
