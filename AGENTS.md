@@ -32,6 +32,7 @@ docs/                  ERS, plantillas LaTeX, ADRs, diagramas, OpenAPI, prototip
 ## Comandos (todo por `make`; `make` sin nada muestra la ayuda)
 
 ```
+make all                                   # local completo: PostGIS, datos, Martin, API (:8080) y web (:5173)
 make dev                                   # local: PostGIS en Docker, migra y corre la API (:8080, Swagger en /api/v1/docs)
 make test                                  # pruebas sobre una base desechable en :5433 (se borra al final)
 make check                                 # lo que corre CI: fmt, clippy, openapi al día

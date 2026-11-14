@@ -38,7 +38,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa demo datos llave
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar mapa demo datos llave
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -108,6 +108,13 @@ psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
 # ---------------------------------------------------------------------
 #  Desarrollo y pruebas
 # ---------------------------------------------------------------------
+all: up migrar datos mapa ## Local completo: servicios, datos, Martin, API (:8080) y web (:5173). Ctrl+C para ambos
+ifneq ($(AMBIENTE),local)
+	$(error all solo corre en local)
+endif
+	@[ -d apps/web/node_modules ] || (cd apps/web && bun install)
+	@$(CARGA_ENV) trap 'kill 0' EXIT; (cd apps/web && bun dev) & cargo run -p catastro-api
+
 dev: up migrar ## Local: levanta servicios, migra y corre la API con logs (Ctrl+C para)
 	@$(CARGA_ENV) cargo run -p catastro-api
 
@@ -126,7 +133,7 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 endif
 	@$(CARGA_ENV) cargo run -q -p catastro-api -- llave
 
-datos: demo ## Datos sintéticos: ~5,000 predios, padrón e historial (solo local/test). Si ya hay, no regenera
+datos: demo ## Predios del levantamiento (GeoJSON) con padrón e historial sintéticos (solo local/test). Si ya hay, no regenera
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error datos no corre en $(AMBIENTE))
 endif
