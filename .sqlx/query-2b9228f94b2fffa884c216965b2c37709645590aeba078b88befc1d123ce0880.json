@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.rol_id, r.clave::text AS \"clave!\", r.nombre, r.descripcion,\n                      (SELECT count(*) FROM seguridad.usuario u WHERE u.rol_id = r.rol_id) AS \"usuarios!\"\n                 FROM seguridad.rol r ORDER BY r.rol_id",
+  "query": "SELECT r.rol_id, r.clave::text AS \"clave!\", r.base::text AS \"base!\", r.nombre, r.descripcion,\n                      (SELECT count(*) FROM seguridad.usuario u WHERE u.rol_id = r.rol_id) AS \"usuarios!\"\n                 FROM seguridad.rol r ORDER BY r.rol_id",
   "describe": {
     "columns": [
       {
@@ -15,16 +15,21 @@
       },
       {
         "ordinal": 2,
-        "name": "nombre",
+        "name": "base!",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
-        "name": "descripcion",
+        "name": "nombre",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
+        "name": "descripcion",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
         "name": "usuarios!",
         "type_info": "Int8"
       }
@@ -35,10 +40,11 @@
     "nullable": [
       false,
       null,
+      null,
       false,
       true,
       null
     ]
   },
-  "hash": "5f39d8c9ba3834ba9aa00157344ee0221f0fa20ffd915202834170b509f005b1"
+  "hash": "2b9228f94b2fffa884c216965b2c37709645590aeba078b88befc1d123ce0880"
 }

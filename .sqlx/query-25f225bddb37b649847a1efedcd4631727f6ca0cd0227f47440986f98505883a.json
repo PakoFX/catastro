@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.usuario_id, u.persona_id, r.clave AS \"rol!: String\", u.correo::text AS \"correo!\",\n                      u.password_hash, u.estado::text AS \"estado!\", u.intentos_fallidos, u.bloqueado_hasta,\n                      u.totp_secreto_cifrado IS NOT NULL AS \"tiene_totp!\"\n                 FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)\n                WHERE u.usuario_id = $1",
+  "query": "SELECT u.usuario_id, u.persona_id, r.base AS \"rol!: String\", u.correo::text AS \"correo!\",\n                      u.password_hash, u.estado::text AS \"estado!\", u.intentos_fallidos, u.bloqueado_hasta,\n                      u.totp_secreto_cifrado IS NOT NULL AS \"tiene_totp!\"\n                 FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)\n                WHERE u.correo = $1::text::citext",
   "describe": {
     "columns": [
       {
@@ -51,7 +51,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -66,5 +66,5 @@
       null
     ]
   },
-  "hash": "fbdb37eaced245a33187fae8714869526374205bbd0d7e9bcc3cff9e5cac5641"
+  "hash": "25f225bddb37b649847a1efedcd4631727f6ca0cd0227f47440986f98505883a"
 }

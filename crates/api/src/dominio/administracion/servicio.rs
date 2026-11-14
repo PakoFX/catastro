@@ -3,18 +3,19 @@
 
 use catastro_core::administracion::{
     self as adm, ConteoDia, ConteoEntidad, ConteoRolEstado, EventoBitacora, FiltroBitacora, FiltroSolicitudes,
-    FiltroUsuarios, Motivo, NuevaTarifa, Pagina, Paginacion, RepoAdministracion, RepoBitacora, RepoPanel, RepoTarifas,
-    ResumenSolicitudes, RolConPermisos, Solicitud, TablaCatalogo, Tarifa, UsuarioDetalle, UsuarioResumen,
+    FiltroUsuarios, Motivo, NuevaTarifa, NuevoRol, Pagina, Paginacion, RepoAdministracion, RepoBitacora, RepoPanel,
+    RepoTarifas, ResumenSolicitudes, RolConPermisos, Solicitud, TablaCatalogo, Tarifa, UsuarioDetalle, UsuarioResumen,
 };
 use catastro_core::catalogos::{DiaInhabil, RepoCatalogos, Requisito, TipoDocumento, puede_quitar_dia};
 use catastro_core::compartido::{Resultado, UsuarioId};
 use catastro_core::cuentas::RepoSesiones;
 use catastro_core::puertos::{Almacen, Reloj, Transaccion};
 use catastro_core::tramites::TipoTramite;
-use catastro_core::{Contexto, ErrorDominio, Rol};
+use catastro_core::{Contexto, ErrorDominio};
 use serde_json::json;
 
 const USUARIO: &str = "seguridad.usuario";
+const ROL: &str = "seguridad.rol";
 
 pub async fn listar_usuarios<A>(
     a: &A,
@@ -47,7 +48,7 @@ where
 }
 
 /// RF-ADM-01: cambia el rol y cierra sus sesiones (los permisos viejos no sobreviven).
-pub async fn cambiar_rol<A>(a: &A, ctx: &Contexto, id: UsuarioId, rol: Rol) -> Resultado<()>
+pub async fn cambiar_rol<A>(a: &A, ctx: &Contexto, id: UsuarioId, clave: &str) -> Resultado<()>
 where
     A: Almacen,
     A::Tx: RepoAdministracion + RepoSesiones,
@@ -55,14 +56,15 @@ where
     let actor = ctx.actor()?;
     let mut tx = a.iniciar(ctx).await?;
     let o = tx.objetivo(id).await?.ok_or(ErrorDominio::NoEncontrado("usuario"))?;
-    adm::validar_cambio_rol(actor, &o, rol)?;
-    tx.asignar_rol(id, rol).await?;
+    let rol = rol_por_clave(&mut tx, clave).await?;
+    adm::validar_cambio_rol(actor, &o, &rol.clave, rol.base)?;
+    tx.asignar_rol(id, &rol.clave).await?;
     tx.revocar_de_usuario(id).await?;
     tx.registrar_evento(
         "CAMBIAR_ROL",
         USUARIO,
         &id.to_string(),
-        json!({ "rol_anterior": o.rol.as_str(), "rol_nuevo": rol.as_str() }),
+        json!({ "rol_anterior": o.rol, "rol_nuevo": rol.clave }),
     )
     .await?;
     tx.confirmar().await?;
@@ -127,35 +129,68 @@ where
 
 /// RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request
 /// (los permisos se leen en cada uno).
-pub async fn fijar_permisos<A>(a: &A, ctx: &Contexto, rol: Rol, permisos: &[String]) -> Resultado<()>
+pub async fn fijar_permisos<A>(a: &A, ctx: &Contexto, clave: &str, permisos: &[String]) -> Resultado<()>
 where
     A: Almacen,
     A::Tx: RepoAdministracion,
 {
     let mut tx = a.iniciar(ctx).await?;
     let existentes: Vec<String> = tx.permisos_existentes().await?.into_iter().map(|p| p.permiso).collect();
-    let actuales: Vec<String> = tx
-        .roles()
-        .await?
-        .into_iter()
-        .find(|r| r.rol == rol)
-        .ok_or(ErrorDominio::NoEncontrado("rol"))?
-        .permisos
-        .into_iter()
-        .map(|p| p.permiso)
-        .collect();
-    let (agregar, quitar) = adm::cambio_permisos(rol, permisos, &actuales, &existentes)?;
+    let rol = rol_por_clave(&mut tx, clave).await?;
+    let actuales: Vec<String> = rol.permisos.iter().map(|p| p.permiso.clone()).collect();
+    let (agregar, quitar) = adm::cambio_permisos(rol.base, rol.sistema(), permisos, &actuales, &existentes)?;
     if agregar.is_empty() && quitar.is_empty() {
         return Ok(());
     }
-    tx.fijar_permisos(rol, &agregar, &quitar).await?;
+    tx.fijar_permisos(&rol.clave, &agregar, &quitar).await?;
     tx.registrar_evento(
         "PERMISOS_ROL",
-        "seguridad.rol",
-        rol.as_str(),
+        ROL,
+        &rol.clave,
         json!({ "agregados": agregar, "quitados": quitar }),
     )
     .await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+async fn rol_por_clave<T: RepoAdministracion>(tx: &mut T, clave: &str) -> Resultado<RolConPermisos> {
+    let clave = clave.trim().to_uppercase();
+    tx.roles()
+        .await?
+        .into_iter()
+        .find(|r| r.clave == clave)
+        .ok_or_else(|| ErrorDominio::en("rol", format!("No existe el rol {clave}")))
+}
+
+/// RF-ADM-01: crea un rol a partir de uno del personal, con sus permisos.
+pub async fn crear_rol<A>(a: &A, ctx: &Contexto, nuevo: &NuevoRol, permisos: &[String]) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoAdministracion,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let existentes: Vec<String> = tx.permisos_existentes().await?.into_iter().map(|p| p.permiso).collect();
+    let (agregar, _) = adm::cambio_permisos(nuevo.base, false, permisos, &[], &existentes)?;
+    if tx.roles().await?.iter().any(|r| r.clave == nuevo.clave) {
+        return Err(ErrorDominio::Conflicto(format!("Ya existe el rol {}", nuevo.clave)));
+    }
+    tx.crear_rol(nuevo).await?;
+    tx.fijar_permisos(&nuevo.clave, &agregar, &[]).await?;
+    tx.confirmar().await?;
+    Ok(())
+}
+
+/// RF-ADM-01: borra un rol creado que ya no tiene cuentas.
+pub async fn borrar_rol<A>(a: &A, ctx: &Contexto, clave: &str) -> Resultado<()>
+where
+    A: Almacen,
+    A::Tx: RepoAdministracion,
+{
+    let mut tx = a.iniciar(ctx).await?;
+    let rol = rol_por_clave(&mut tx, clave).await?;
+    adm::validar_baja_rol(&rol)?;
+    tx.borrar_rol(&rol.clave).await?;
     tx.confirmar().await?;
     Ok(())
 }

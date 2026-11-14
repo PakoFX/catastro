@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
+
+import { getListarRolesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { NOMBRE_ROL } from '@/lib/sesion'
 
 export const ESTADOS_USUARIO = {
@@ -7,8 +10,17 @@ export const ESTADOS_USUARIO = {
   baja: { etiqueta: 'Baja', tono: 'neutro' },
 } as const
 
-export const OPCIONES_ROL = Object.entries(NOMBRE_ROL).map(([valor, etiqueta]) => ({ valor, etiqueta }))
+export const OPCIONES_ROL = Object.entries(NOMBRE_ROL).map(([valor, etiqueta]) => ({ valor, etiqueta, base: valor }))
 export const OPCIONES_ESTADO = Object.entries(ESTADOS_USUARIO).map(([valor, e]) => ({ valor, etiqueta: e.etiqueta }))
+
+/** Ciudadanos se registran solos y la notaría necesita su notaría asignada. */
+export const esDelPersonal = (o: { base: string }) => o.base !== 'CIU' && o.base !== 'NOT'
+
+/** Roles para elegir: los 8 de sistema y los creados (del API). Mientras carga, los de sistema. */
+export function useOpcionesRol() {
+  const { data } = useQuery(getListarRolesQueryOptions())
+  return data?.data.elementos.map((r) => ({ valor: r.clave, etiqueta: r.nombre, base: r.base })) ?? OPCIONES_ROL
+}
 
 export const estadoUsuario = (estado: string) =>
   ESTADOS_USUARIO[estado as keyof typeof ESTADOS_USUARIO] ?? { etiqueta: estado, tono: 'neutro' as const }

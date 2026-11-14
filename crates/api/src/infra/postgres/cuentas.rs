@@ -62,7 +62,7 @@ impl RepoCuentas for PgTx {
     async fn por_correo(&mut self, correo: &Correo) -> ResultadoInfra<Option<Usuario>> {
         let f = sqlx::query_as!(
             FilaUsuario,
-            r#"SELECT u.usuario_id, u.persona_id, r.clave AS "rol!: String", u.correo::text AS "correo!",
+            r#"SELECT u.usuario_id, u.persona_id, r.base AS "rol!: String", u.correo::text AS "correo!",
                       u.password_hash, u.estado::text AS "estado!", u.intentos_fallidos, u.bloqueado_hasta,
                       u.totp_secreto_cifrado IS NOT NULL AS "tiene_totp!"
                  FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
@@ -78,7 +78,7 @@ impl RepoCuentas for PgTx {
     async fn por_id(&mut self, id: UsuarioId) -> ResultadoInfra<Option<Usuario>> {
         let f = sqlx::query_as!(
             FilaUsuario,
-            r#"SELECT u.usuario_id, u.persona_id, r.clave AS "rol!: String", u.correo::text AS "correo!",
+            r#"SELECT u.usuario_id, u.persona_id, r.base AS "rol!: String", u.correo::text AS "correo!",
                       u.password_hash, u.estado::text AS "estado!", u.intentos_fallidos, u.bloqueado_hasta,
                       u.totp_secreto_cifrado IS NOT NULL AS "tiene_totp!"
                  FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
