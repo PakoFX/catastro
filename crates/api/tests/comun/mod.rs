@@ -341,6 +341,10 @@ pub async fn expediente_aprobado(
         assert_eq!(e, axum::http::StatusCode::OK, "{r}");
         t = r;
     }
-    assert_eq!(t["estado"], "por_autorizar", "{t}");
+    // Movimientos pasan a autorización; cédula y no adeudo, a pago.
+    assert!(
+        matches!(t["estado"].as_str(), Some("por_autorizar" | "por_pagar")),
+        "{t}"
+    );
     t
 }

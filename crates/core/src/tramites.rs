@@ -51,6 +51,16 @@ enum_bd! {
 }
 
 impl EstadoTramite {
+    /// Estados que se avisan por correo al solicitante (cuando no los causó él mismo,
+    /// salvo el acuse de recibido).
+    pub fn avisable(self) -> bool {
+        use EstadoTramite as E;
+        matches!(
+            self,
+            E::Recibido | E::Observaciones | E::PorPagar | E::Emitido | E::Rechazado | E::Vencido | E::Cancelado
+        )
+    }
+
     pub fn es_final(self) -> bool {
         matches!(self, Self::Emitido | Self::Rechazado | Self::Vencido | Self::Cancelado)
     }
