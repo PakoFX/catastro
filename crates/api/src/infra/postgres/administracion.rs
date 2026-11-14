@@ -2,12 +2,11 @@
 //! bitácora, registro de solicitudes, tarifas, catálogos y panel.
 //! Los usuarios se leen de `seguridad.v_usuario_admin` (sin hash ni secreto TOTP).
 
-use catastro_core::Rol;
 use catastro_core::administracion::{
     Catalogo, ConteoDia, ConteoEntidad, ConteoRolEstado, EstadoCuenta, EventoBitacora, FiltroBitacora,
-    FiltroSolicitudes, FiltroUsuarios, NuevaTarifa, Objetivo, Pagina, Paginacion, PermisoDescrito, RepoAdministracion,
-    RepoBitacora, RepoPanel, RepoTarifas, ResumenSolicitudes, RolConPermisos, Solicitud, TablaCatalogo, Tarifa,
-    UsuarioDetalle, UsuarioResumen, VerificacionBitacora,
+    FiltroSolicitudes, FiltroUsuarios, NuevaTarifa, NuevoRol, Objetivo, Pagina, Paginacion, PermisoDescrito,
+    RepoAdministracion, RepoBitacora, RepoPanel, RepoTarifas, ResumenSolicitudes, RolConPermisos, Solicitud,
+    TablaCatalogo, Tarifa, UsuarioDetalle, UsuarioResumen, VerificacionBitacora,
 };
 use catastro_core::compartido::UsuarioId;
 use catastro_core::cuentas::EstadoUsuario;
@@ -45,7 +44,7 @@ impl TryFrom<FilaUsuario> for UsuarioResumen {
             id: UsuarioId(f.usuario_id),
             nombre: f.nombre,
             correo: f.correo,
-            rol: parse(&f.rol)?,
+            rol: f.rol,
             rol_nombre: f.rol_nombre,
             estado: parse(&f.estado)?,
             tiene_totp: f.tiene_totp,
@@ -58,7 +57,7 @@ impl TryFrom<FilaUsuario> for UsuarioResumen {
 impl RepoAdministracion for PgTx {
     async fn listar_usuarios(&mut self, f: &FiltroUsuarios, pag: Paginacion) -> ResultadoInfra<Pagina<UsuarioResumen>> {
         let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-        let rol = f.rol.map(Rol::as_str);
+        let rol = f.rol.as_deref();
         let estado = f.estado.map(EstadoCuenta::as_str);
         // strpos en lugar de LIKE: lo que escriba el administrador no se interpreta como patrón.
         let total = sqlx::query_scalar!(
@@ -160,7 +159,7 @@ impl RepoAdministracion for PgTx {
         };
         Ok(Some(Objetivo {
             id: UsuarioId(f.usuario_id),
-            rol: parse(&f.rol)?,
+            rol: f.rol,
             estado: parse::<EstadoUsuario>(&f.estado)?,
             bloqueado_hasta: f.bloqueado_hasta,
             tiene_totp: f.tiene_totp,
@@ -168,12 +167,12 @@ impl RepoAdministracion for PgTx {
         }))
     }
 
-    async fn asignar_rol(&mut self, id: UsuarioId, rol: Rol) -> ResultadoInfra<()> {
+    async fn asignar_rol(&mut self, id: UsuarioId, clave: &str) -> ResultadoInfra<()> {
         sqlx::query!(
             "UPDATE seguridad.usuario SET rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = $2)
               WHERE usuario_id = $1",
             id.0,
-            rol.as_str()
+            clave
         )
         .execute(self.c())
         .await
@@ -212,7 +211,7 @@ impl RepoAdministracion for PgTx {
 
     async fn roles(&mut self) -> ResultadoInfra<Vec<RolConPermisos>> {
         let roles = sqlx::query!(
-            r#"SELECT r.rol_id, r.clave::text AS "clave!", r.nombre, r.descripcion,
+            r#"SELECT r.rol_id, r.clave::text AS "clave!", r.base::text AS "base!", r.nombre, r.descripcion,
                       (SELECT count(*) FROM seguridad.usuario u WHERE u.rol_id = r.rol_id) AS "usuarios!"
                  FROM seguridad.rol r ORDER BY r.rol_id"#
         )
@@ -231,7 +230,8 @@ impl RepoAdministracion for PgTx {
             .into_iter()
             .map(|r| {
                 Ok(RolConPermisos {
-                    rol: parse(&r.clave)?,
+                    base: parse(&r.base)?,
+                    clave: r.clave,
                     nombre: r.nombre,
                     descripcion: r.descripcion,
                     permisos: permisos
@@ -263,11 +263,38 @@ impl RepoAdministracion for PgTx {
         )
     }
 
-    async fn fijar_permisos(&mut self, rol: Rol, agregar: &[String], quitar: &[String]) -> ResultadoInfra<()> {
+    async fn crear_rol(&mut self, r: &NuevoRol) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "INSERT INTO seguridad.rol (clave, base, nombre, descripcion) VALUES ($1, $2, $3, $4)",
+            r.clave,
+            r.base.as_str(),
+            r.nombre,
+            r.descripcion
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+
+    async fn borrar_rol(&mut self, clave: &str) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "WITH r AS (SELECT rol_id FROM seguridad.rol WHERE clave = $1),
+                  p AS (DELETE FROM seguridad.rol_permiso WHERE rol_id IN (SELECT rol_id FROM r))
+             DELETE FROM seguridad.rol WHERE rol_id IN (SELECT rol_id FROM r)",
+            clave
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+
+    async fn fijar_permisos(&mut self, clave: &str, agregar: &[String], quitar: &[String]) -> ResultadoInfra<()> {
         sqlx::query!(
             "DELETE FROM seguridad.rol_permiso
               WHERE rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = $1) AND permiso = ANY($2)",
-            rol.as_str(),
+            clave,
             quitar
         )
         .execute(self.c())
@@ -276,7 +303,7 @@ impl RepoAdministracion for PgTx {
         sqlx::query!(
             "INSERT INTO seguridad.rol_permiso (rol_id, permiso)
              SELECT rol_id, unnest($2::text[]) FROM seguridad.rol WHERE clave = $1",
-            rol.as_str(),
+            clave,
             agregar
         )
         .execute(self.c())
@@ -669,7 +696,7 @@ impl RepoPanel for PgTx {
             .into_iter()
             .map(|f| {
                 Ok(ConteoRolEstado {
-                    rol: parse(&f.rol)?,
+                    rol: f.rol,
                     estado: parse(&f.estado)?,
                     total: f.total,
                 })

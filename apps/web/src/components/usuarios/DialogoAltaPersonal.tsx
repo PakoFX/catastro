@@ -13,10 +13,8 @@ import { useAltaPersonal } from '@/lib/api/endpoints/administracion/administraci
 import { AltaPersonalBody } from '@/lib/api/modelos'
 import { celular, correo, curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
-import { OPCIONES_ROL } from '@/lib/usuarios'
+import { esDelPersonal, useOpcionesRol } from '@/lib/usuarios'
 
-// Ciudadanos se registran solos y la notaría necesita su notaría asignada: aquí solo personal.
-const ROLES_PERSONAL = OPCIONES_ROL.filter((r) => r.valor !== 'CIU' && r.valor !== 'NOT')
 const obligatorio = (campo: string) => z.string().trim().min(1, `Escribe el ${campo}`)
 
 const esquema = AltaPersonalBody.extend({
@@ -35,6 +33,7 @@ type Datos = z.input<typeof esquema>
 export function DialogoAltaPersonal({ onCreada }: { onCreada: (id: number, correo: string) => void }) {
   const [abierto, setAbierto] = useState(false)
   const alta = useAltaPersonal()
+  const roles = useOpcionesRol().filter(esDelPersonal)
   const form = useForm<Datos, unknown, z.output<typeof esquema>>({
     resolver: zodResolver(esquema),
     mode: 'onTouched',
@@ -91,7 +90,7 @@ export function DialogoAltaPersonal({ onCreada }: { onCreada: (id: number, corre
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {ROLES_PERSONAL.map((r) => (
+                      {roles.map((r) => (
                         <SelectItem key={r.valor} value={r.valor}>
                           {r.etiqueta}
                         </SelectItem>

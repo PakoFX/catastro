@@ -27,7 +27,7 @@ async fn alta_login_y_tokens() {
         correo: correo.clone(),
         celular: Celular::nuevo("229 123 4567").unwrap(),
         password_hash: "$argon2id$falso".into(),
-        rol: Rol::Ciudadano,
+        rol: "CIU".into(),
     };
 
     let mut tx = pg.iniciar(&ctx()).await.unwrap();

@@ -24,7 +24,7 @@ impl RepoSesiones for PgTx {
     async fn buscar(&mut self, id: Uuid) -> ResultadoInfra<Option<(Sesion, Actor)>> {
         let Some(f) = sqlx::query!(
             r#"SELECT s.sesion_id, s.usuario_id, s.ultimo_uso, s.expira, s.mfa_en,
-                      s.revocada_en IS NOT NULL AS "revocada!", u.persona_id, r.clave AS "rol: String"
+                      s.revocada_en IS NOT NULL AS "revocada!", u.persona_id, r.base AS "rol: String"
                  FROM seguridad.sesion s
                  JOIN seguridad.usuario u USING (usuario_id)
                  JOIN seguridad.rol r USING (rol_id)
@@ -102,10 +102,10 @@ impl RepoSesiones for PgTx {
         Ok(())
     }
 
-    async fn permisos(&mut self, rol: Rol) -> ResultadoInfra<Vec<Permiso>> {
+    async fn permisos(&mut self, usuario_id: UsuarioId) -> ResultadoInfra<Vec<Permiso>> {
         let filas = sqlx::query_scalar!(
-            "SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id) WHERE r.clave = $1",
-            rol.as_str()
+            "SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.usuario u USING (rol_id) WHERE u.usuario_id = $1",
+            usuario_id.0
         )
         .fetch_all(self.c())
         .await

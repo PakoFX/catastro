@@ -158,7 +158,7 @@ async fn rf_adm_01_lista_filtra_y_pagina_usuarios() {
     let (_, bloq) = get(&app, &format!("/api/v1/usuarios?q={marca}&estado=bloqueado"), &cookie).await;
     assert_eq!(bloq["total"], 0);
 
-    let (e, err) = get(&app, "/api/v1/usuarios?rol=XYZ&estado=raro&por_pagina=500", &cookie).await;
+    let (e, err) = get(&app, "/api/v1/usuarios?rol=X1&estado=raro&por_pagina=500", &cookie).await;
     assert_eq!(e, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(err["campos"]["rol"].is_string() && err["campos"]["estado"].is_string());
     assert!(err["campos"]["por_pagina"].is_string());
@@ -184,7 +184,14 @@ async fn rf_adm_01_lista_filtra_y_pagina_usuarios() {
 
     let (e, roles) = get(&app, "/api/v1/roles", &cookie).await;
     assert_eq!(e, StatusCode::OK);
-    assert_eq!(roles["total"], 8);
+    // Los 8 de sistema; otra prueba en paralelo puede tener uno creado.
+    let sistema = roles["elementos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["sistema"] == true)
+        .count();
+    assert_eq!(sistema, 8);
     let adm_rol = roles["elementos"]
         .as_array()
         .unwrap()
@@ -856,6 +863,78 @@ async fn rf_adm_01_permisos_por_rol() {
     .await
     .unwrap();
     assert!(evento >= 2);
+}
+
+/// RF-ADM-01: rol creado sobre una base. La base manda en RLS y flujo; los permisos, los suyos.
+#[tokio::test]
+async fn rf_adm_01_roles_creados() {
+    let dueno = comun::pool_dueno().await;
+    let app = comun::app().await;
+    let (_, c) = adm(&dueno).await;
+    // Clave al azar: las pruebas corren en paralelo sobre la misma base.
+    let clave = loop {
+        let b = Uuid::now_v7().into_bytes();
+        let k: String = b[13..16].iter().map(|x| char::from(b'A' + x % 26)).collect();
+        if k.parse::<Rol>().is_err() {
+            break k;
+        }
+    };
+    let cuerpo = |base: &str, permisos: &[&str]| json!({ "clave": clave.to_lowercase(), "base": base, "nombre": "Supervisor de prueba", "permisos": permisos });
+    let crear = |cuerpo| pedir(&app, "POST", "/api/v1/roles", Some(&c), Some(cuerpo));
+    assert_eq!(crear(cuerpo("CIU", &[])).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        crear(cuerpo("ADM", &["tramite:ver:todos"])).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "separación de funciones también en roles creados"
+    );
+    assert_eq!(crear(cuerpo("VEN", &["predio:ver:todos"])).await.0, StatusCode::CREATED);
+    assert_eq!(crear(cuerpo("VEN", &[])).await.0, StatusCode::CONFLICT);
+    let (_, roles) = get(&app, "/api/v1/roles", &c).await;
+    let r = roles["elementos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["clave"] == clave.as_str())
+        .unwrap();
+    assert_eq!((r["base"].as_str(), r["sistema"].as_bool()), (Some("VEN"), Some(false)));
+
+    // Una cuenta con el rol nuevo: actúa como VEN, pero solo con sus permisos.
+    let u = crear_usuario(&dueno, Rol::Ventanilla, "x").await;
+    let ruta = format!("/api/v1/usuarios/{}/rol", u.usuario_id);
+    let (e, _) = pedir(&app, "PUT", &ruta, Some(&c), Some(json!({ "rol": clave }))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    let cookie = sesion(&dueno, u.usuario_id, true).await;
+    let (e, yo) = get(&app, "/api/v1/sesiones/actual", &cookie).await;
+    assert_eq!(e, StatusCode::OK);
+    assert_eq!(yo["rol"], "VEN");
+    assert_eq!(yo["permisos"], json!(["predio:ver:todos"]));
+    let (_, lista) = get(&app, &format!("/api/v1/usuarios?rol={clave}"), &c).await;
+    assert_eq!(lista["total"], 1);
+
+    // No se borra con cuentas ni si es de sistema.
+    let borrar = format!("/api/v1/roles/{clave}");
+    assert_eq!(
+        pedir(&app, "DELETE", &borrar, Some(&c), None).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        pedir(&app, "DELETE", "/api/v1/roles/VEN", Some(&c), None).await.0,
+        StatusCode::CONFLICT
+    );
+    let (e, _) = pedir(&app, "PUT", &ruta, Some(&c), Some(json!({ "rol": "VEN" }))).await;
+    assert_eq!(e, StatusCode::NO_CONTENT);
+    assert_eq!(
+        pedir(&app, "DELETE", &borrar, Some(&c), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, roles) = get(&app, "/api/v1/roles", &c).await;
+    assert!(
+        roles["elementos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["clave"] != clave.as_str())
+    );
 }
 
 #[tokio::test]

@@ -9,7 +9,7 @@ use catastro_core::administracion::{
 };
 use catastro_core::compartido::UsuarioId;
 use catastro_core::tramites::TipoTramite;
-use catastro_core::{Dinero, ErrorDominio, Rol};
+use catastro_core::{Dinero, ErrorDominio};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -99,7 +99,7 @@ impl ConsultaPagina {
 pub struct ConsultaUsuarios {
     /// Texto a buscar en nombre o correo.
     pub q: Option<String>,
-    /// Clave del rol: CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM.
+    /// Clave del rol: CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM o uno creado.
     #[param(example = "VEN")]
     pub rol: Option<String>,
     /// activo | bloqueado | sin_verificar | baja
@@ -114,7 +114,16 @@ pub struct ConsultaUsuarios {
 impl ConsultaUsuarios {
     pub fn validar(self) -> Result<(FiltroUsuarios, Paginacion), BTreeMap<String, String>> {
         let mut e = Errores::default();
-        let rol = opcional::<Rol>(&mut e, "rol", self.rol.as_deref());
+        let rol = no_vacio(self.rol).map(|r| r.trim().to_uppercase());
+        let rol = e.campo(
+            "rol",
+            match rol {
+                Some(r) if r.len() != 3 || !r.bytes().all(|b| b.is_ascii_uppercase()) => {
+                    Err("La clave del rol son 3 letras")
+                }
+                r => Ok(r),
+            },
+        );
         let estado = opcional::<EstadoCuenta>(&mut e, "estado", self.estado.as_deref());
         let p = e.revisar(Paginacion::nueva(self.pagina, self.por_pagina));
         let r = rol.zip(estado).zip(p).map(|((rol, estado), p)| {
@@ -252,7 +261,7 @@ impl ConsultaTarifas {
 #[derive(Serialize, ToSchema)]
 pub struct RolRef {
     #[schema(example = "VEN")]
-    pub clave: &'static str,
+    pub clave: String,
     #[schema(example = "Ventanilla")]
     pub nombre: String,
 }
@@ -283,7 +292,7 @@ impl From<adm::UsuarioResumen> for UsuarioFila {
             nombre: u.nombre,
             correo: u.correo,
             rol: RolRef {
-                clave: u.rol.as_str(),
+                clave: u.rol,
                 nombre: u.rol_nombre,
             },
             estado: u.estado.as_str(),
@@ -338,7 +347,7 @@ pub struct AltaPersonal {
     pub correo: String,
     #[schema(example = "921 123 4567")]
     pub celular: String,
-    /// Clave del rol: VEN, EDI, DIR, CAJ, ANA o ADM.
+    /// Clave de un rol del personal: VEN, EDI, DIR, CAJ, ANA, ADM o uno creado sobre ellos.
     #[schema(example = "VEN")]
     pub rol: String,
 }
@@ -382,7 +391,12 @@ impl From<adm::PermisoDescrito> for PermisoDescrito {
 #[derive(Serialize, ToSchema)]
 pub struct RolDetalle {
     #[schema(example = "VEN")]
-    pub clave: &'static str,
+    pub clave: String,
+    /// Rol de sistema del que parte: decide qué ve en la base y qué pasos del flujo da.
+    #[schema(example = "VEN")]
+    pub base: &'static str,
+    /// Uno de los 8 de la ERS: no se borra.
+    pub sistema: bool,
     #[schema(example = "Ventanilla")]
     pub nombre: String,
     pub descripcion: Option<String>,
@@ -394,7 +408,9 @@ pub struct RolDetalle {
 impl From<adm::RolConPermisos> for RolDetalle {
     fn from(r: adm::RolConPermisos) -> Self {
         RolDetalle {
-            clave: r.rol.as_str(),
+            sistema: r.sistema(),
+            base: r.base.as_str(),
+            clave: r.clave,
             nombre: r.nombre,
             descripcion: r.descripcion,
             usuarios: r.usuarios,
@@ -667,7 +683,7 @@ impl TablaCatalogo {
 #[derive(Serialize, ToSchema)]
 pub struct ConteoRolEstado {
     #[schema(example = "VEN")]
-    pub rol: &'static str,
+    pub rol: String,
     #[schema(example = "activo")]
     pub estado: &'static str,
     pub total: i64,
@@ -719,7 +735,7 @@ impl From<super::servicio::ResumenPanel> for ResumenPanel {
                 por_rol_estado: por
                     .into_iter()
                     .map(|c| ConteoRolEstado {
-                        rol: c.rol.as_str(),
+                        rol: c.rol,
                         estado: c.estado.as_str(),
                         total: c.total,
                     })
@@ -798,6 +814,22 @@ pub struct Verificacion {
     pub rotos: i64,
     /// Id de la primera fila alterada.
     pub primer_roto: Option<i64>,
+}
+
+/// Rol nuevo (RF-ADM-01). Parte de un rol del personal y lleva sus propios permisos.
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoNuevoRol {
+    /// Tres letras que no sean de un rol de sistema.
+    #[schema(example = "SUP")]
+    pub clave: String,
+    /// VEN, EDI, DIR, CAJ, ANA o ADM.
+    #[schema(example = "VEN")]
+    pub base: String,
+    #[schema(example = "Supervisor de ventanilla")]
+    pub nombre: String,
+    pub descripcion: Option<String>,
+    #[schema(example = json!(["tramite:ver:todos", "predio:ver:todos"]))]
+    pub permisos: Vec<String>,
 }
 
 /// Permisos completos del rol: lo que no venga se quita.

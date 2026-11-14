@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH r AS (SELECT rol_id FROM seguridad.rol WHERE clave = $1),\n                  p AS (DELETE FROM seguridad.rol_permiso WHERE rol_id IN (SELECT rol_id FROM r))\n             DELETE FROM seguridad.rol WHERE rol_id IN (SELECT rol_id FROM r)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bpchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "14d6ab9c31d43fe69af6cef316470065df3d501633413bae4b7f15fa047fef3c"
+}

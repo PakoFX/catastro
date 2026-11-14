@@ -20,7 +20,7 @@ import {
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
-import { OPCIONES_ROL, estadoUsuario } from '@/lib/usuarios'
+import { estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 export const Route = createFileRoute('/personal/usuarios/$id')({
   params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
@@ -43,6 +43,7 @@ function DetalleUsuario() {
   const desbloquear = useDesbloquear()
   const reiniciarTotp = useReiniciarTotp()
   const [rol, setRol] = useState<string>()
+  const opcionesRol = useOpcionesRol()
 
   if (detalle.isPending) return <Skeleton className="mx-auto h-96 max-w-4xl" />
   if (detalle.isError) throw detalle.error
@@ -88,7 +89,7 @@ function DetalleUsuario() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {OPCIONES_ROL.map((o) => (
+                {opcionesRol.map((o) => (
                   <SelectItem key={o.valor} value={o.valor}>{o.etiqueta}</SelectItem>
                 ))}
               </SelectContent>
@@ -96,7 +97,7 @@ function DetalleUsuario() {
           </div>
           <DialogoMotivo
             disparador={<Button disabled={!rol || rol === u.rol.clave}>Aplicar rol</Button>}
-            titulo={`Cambiar a ${OPCIONES_ROL.find((o) => o.valor === rol)?.etiqueta}`}
+            titulo={`Cambiar a ${opcionesRol.find((o) => o.valor === rol)?.etiqueta}`}
             descripcion="Se cerrarán todas sus sesiones y entrará con los permisos del rol nuevo."
             confirmar="Cambiar rol"
             variante="default"

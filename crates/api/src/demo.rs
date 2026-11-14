@@ -40,7 +40,7 @@ pub async fn sembrar(pool: PgPool) -> anyhow::Result<()> {
                 correo: correo.clone(),
                 celular: Celular::nuevo("2290000000")?,
                 password_hash: hash.clone(),
-                rol: *rol,
+                rol: rol.as_str().into(),
             })
             .await
             .context("crear cuenta demo")?;

@@ -93,7 +93,8 @@ enum_bd! {
 pub struct FiltroUsuarios {
     /// Busca en nombre y correo (sin distinguir mayúsculas).
     pub q: Option<String>,
-    pub rol: Option<Rol>,
+    /// Clave del rol (de sistema o creado).
+    pub rol: Option<String>,
     pub estado: Option<EstadoCuenta>,
 }
 
@@ -103,7 +104,8 @@ pub struct UsuarioResumen {
     pub id: UsuarioId,
     pub nombre: String,
     pub correo: String,
-    pub rol: Rol,
+    /// Clave del rol: uno de los 8 de sistema o uno creado por el administrador.
+    pub rol: String,
     pub rol_nombre: String,
     pub estado: EstadoCuenta,
     pub tiene_totp: bool,
@@ -126,7 +128,8 @@ pub struct UsuarioDetalle {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Objetivo {
     pub id: UsuarioId,
-    pub rol: Rol,
+    /// Clave de su rol actual.
+    pub rol: String,
     pub estado: EstadoUsuario,
     pub bloqueado_hasta: Option<DateTime<Utc>>,
     pub tiene_totp: bool,
@@ -150,14 +153,14 @@ fn no_dado_de_baja(objetivo: &Objetivo) -> Resultado<()> {
     Ok(())
 }
 
-/// RF-ADM-01: cambio de rol. El rol de notaría exige notaría asignada.
-pub fn validar_cambio_rol(actor: &Actor, objetivo: &Objetivo, nuevo: Rol) -> Resultado<()> {
+/// RF-ADM-01: cambio de rol (`clave`, que parte de `base`). El rol de notaría exige notaría asignada.
+pub fn validar_cambio_rol(actor: &Actor, objetivo: &Objetivo, clave: &str, base: Rol) -> Resultado<()> {
     no_a_si_mismo(actor, objetivo, "cambiar el rol de")?;
     no_dado_de_baja(objetivo)?;
-    if objetivo.rol == nuevo {
-        return Err(ErrorDominio::Conflicto(format!("La cuenta ya tiene el rol {nuevo}")));
+    if objetivo.rol == clave {
+        return Err(ErrorDominio::Conflicto(format!("La cuenta ya tiene el rol {clave}")));
     }
-    if nuevo == Rol::Notaria && !objetivo.tiene_notaria {
+    if base == Rol::Notaria && !objetivo.tiene_notaria {
         return Err(ErrorDominio::en(
             "rol",
             "Para el rol de notaría la cuenta debe tener una notaría asignada",
@@ -220,21 +223,91 @@ pub struct PermisoDescrito {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RolConPermisos {
-    pub rol: Rol,
+    pub clave: String,
+    /// Rol de la ERS §4 del que parte: decide qué ve en la BD (RLS) y qué pasos del flujo da.
+    pub base: Rol,
     pub nombre: String,
     pub descripcion: Option<String>,
     pub permisos: Vec<PermisoDescrito>,
     pub usuarios: i64,
 }
 
+impl RolConPermisos {
+    /// Los 8 de la ERS: no se borran.
+    pub fn sistema(&self) -> bool {
+        self.clave == self.base.as_str()
+    }
+}
+
+/// Rol creado por el administrador (RF-ADM-01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NuevoRol {
+    pub clave: String,
+    pub base: Rol,
+    pub nombre: String,
+    pub descripcion: Option<String>,
+}
+
+impl NuevoRol {
+    pub fn nuevo(clave: &str, base: &str, nombre: &str, descripcion: Option<&str>) -> Resultado<Self> {
+        let clave = clave.trim().to_uppercase();
+        if clave.len() != 3 || !clave.bytes().all(|b| b.is_ascii_uppercase()) {
+            return Err(ErrorDominio::en("clave", "La clave son 3 letras (p. ej. SUP)"));
+        }
+        if clave.parse::<Rol>().is_ok() {
+            return Err(ErrorDominio::en("clave", format!("{clave} es un rol de sistema")));
+        }
+        let base = base
+            .trim()
+            .parse::<Rol>()
+            .ok()
+            .filter(|b| b.es_personal())
+            .ok_or_else(|| ErrorDominio::en("base", "Elige un rol del personal como base"))?;
+        let limpio = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let nombre = limpio(nombre);
+        if !(3..=60).contains(&nombre.chars().count()) {
+            return Err(ErrorDominio::en("nombre", "El nombre lleva de 3 a 60 caracteres"));
+        }
+        let descripcion = descripcion.map(limpio).filter(|d| !d.is_empty());
+        if descripcion.as_ref().is_some_and(|d| d.chars().count() > 200) {
+            return Err(ErrorDominio::en(
+                "descripcion",
+                "La descripción admite hasta 200 caracteres",
+            ));
+        }
+        Ok(NuevoRol {
+            clave,
+            base,
+            nombre,
+            descripcion,
+        })
+    }
+}
+
+/// Solo se borra un rol creado y sin cuentas.
+pub fn validar_baja_rol(r: &RolConPermisos) -> Resultado<()> {
+    if r.sistema() {
+        return Err(ErrorDominio::Conflicto("Los roles de sistema no se borran".into()));
+    }
+    if r.usuarios > 0 {
+        return Err(ErrorDominio::Conflicto(format!(
+            "{} cuenta(s) tienen el rol {}; cámbialas antes de borrarlo",
+            r.usuarios, r.clave
+        )));
+    }
+    Ok(())
+}
+
 /// Permisos con que el ADM sigue administrando: quitárselos dejaría el sistema sin dueño.
 pub const PERMISOS_ADM_FIJOS: [&str; 1] = ["usuario:administrar:todos"];
 
 /// Cambio de permisos de un rol (RF-ADM-01). Devuelve `(agregar, quitar)` contra `actuales`.
-/// `existentes` es el catálogo `seguridad.permiso`. Separación de funciones (§4.2): el ADM
-/// no recibe permisos de trámites, cédulas ni movimientos.
+/// `existentes` es el catálogo `seguridad.permiso`. Separación de funciones (§4.2): un rol con
+/// base ADM no recibe permisos de trámites, cédulas ni movimientos; el ADM de sistema (`sistema`)
+/// tampoco pierde los suyos fijos.
 pub fn cambio_permisos(
-    rol: Rol,
+    base: Rol,
+    sistema: bool,
     nuevos: &[String],
     actuales: &[String],
     existentes: &[String],
@@ -245,7 +318,7 @@ pub fn cambio_permisos(
     if let Some(p) = nuevos.iter().find(|p| !existentes.contains(p)) {
         return Err(ErrorDominio::en("permisos", format!("No existe el permiso {p}")));
     }
-    if rol == Rol::Administrador {
+    if base == Rol::Administrador {
         if let Some(p) = nuevos
             .iter()
             .find(|p| ["tramite:", "cedula:", "movimiento:"].iter().any(|r| p.starts_with(r)))
@@ -255,7 +328,10 @@ pub fn cambio_permisos(
                 format!("Separación de funciones: el administrador no recibe {p}"),
             ));
         }
-        if let Some(p) = PERMISOS_ADM_FIJOS.iter().find(|p| !nuevos.iter().any(|n| n == *p)) {
+        if let Some(p) = PERMISOS_ADM_FIJOS
+            .iter()
+            .find(|p| sistema && !nuevos.iter().any(|n| n == *p))
+        {
             return Err(ErrorDominio::en(
                 "permisos",
                 format!("El administrador no puede perder {p}"),
@@ -277,16 +353,18 @@ pub trait RepoAdministracion {
     -> impl Future<Output = ResultadoInfra<Option<UsuarioDetalle>>> + Send;
     /// Bloquea la fila (`FOR UPDATE`) para que dos administradores no choquen.
     fn objetivo(&mut self, id: UsuarioId) -> impl Future<Output = ResultadoInfra<Option<Objetivo>>> + Send;
-    fn asignar_rol(&mut self, id: UsuarioId, rol: Rol) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    fn asignar_rol(&mut self, id: UsuarioId, clave: &str) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// `true` = bloqueo administrativo; `false` = vuelve a su estado previo y limpia intentos.
     fn fijar_bloqueo(&mut self, id: UsuarioId, bloquear: bool) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn quitar_totp(&mut self, id: UsuarioId) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn roles(&mut self) -> impl Future<Output = ResultadoInfra<Vec<RolConPermisos>>> + Send;
     /// Catálogo completo de permisos.
     fn permisos_existentes(&mut self) -> impl Future<Output = ResultadoInfra<Vec<PermisoDescrito>>> + Send;
+    fn crear_rol(&mut self, r: &NuevoRol) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    fn borrar_rol(&mut self, clave: &str) -> impl Future<Output = ResultadoInfra<()>> + Send;
     fn fijar_permisos(
         &mut self,
-        rol: Rol,
+        clave: &str,
         agregar: &[String],
         quitar: &[String],
     ) -> impl Future<Output = ResultadoInfra<()>> + Send;
@@ -657,7 +735,8 @@ pub trait RepoTarifas {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConteoRolEstado {
-    pub rol: Rol,
+    /// Clave del rol.
+    pub rol: String,
     pub estado: EstadoCuenta,
     pub total: i64,
 }
@@ -701,16 +780,38 @@ mod pruebas {
         assert!(
             cambio_permisos(
                 Rol::Administrador,
+                true,
                 &v(&["usuario:administrar:todos", "tramite:ver:todos"]),
                 &actuales,
                 &existentes
             )
             .is_err()
         );
-        assert!(cambio_permisos(Rol::Administrador, &v(&["bitacora:leer:todos"]), &actuales, &existentes).is_err());
-        assert!(cambio_permisos(Rol::Ventanilla, &v(&["no:existe:nada"]), &[], &existentes).is_err());
+        assert!(
+            cambio_permisos(
+                Rol::Administrador,
+                true,
+                &v(&["bitacora:leer:todos"]),
+                &actuales,
+                &existentes
+            )
+            .is_err()
+        );
+        assert!(
+            cambio_permisos(
+                Rol::Administrador,
+                false,
+                &v(&["bitacora:leer:todos"]),
+                &actuales,
+                &existentes
+            )
+            .is_ok(),
+            "un rol creado con base ADM sí puede quedarse sin usuario:administrar"
+        );
+        assert!(cambio_permisos(Rol::Ventanilla, false, &v(&["no:existe:nada"]), &[], &existentes).is_err());
         let (a, q) = cambio_permisos(
             Rol::Ventanilla,
+            true,
             &v(&["tramite:ver:todos", " tramite:ver:todos"]),
             &actuales,
             &existentes,
@@ -732,7 +833,7 @@ mod pruebas {
     fn objetivo(id: i64) -> Objetivo {
         Objetivo {
             id: UsuarioId(id),
-            rol: Rol::Ventanilla,
+            rol: "VEN".into(),
             estado: EstadoUsuario::Verificada,
             bloqueado_hasta: None,
             tiene_totp: true,
@@ -755,22 +856,57 @@ mod pruebas {
     #[test]
     fn rf_adm_01_no_a_si_mismo() {
         assert!(matches!(
-            validar_cambio_rol(&actor(1), &objetivo(1), Rol::Director),
+            validar_cambio_rol(&actor(1), &objetivo(1), "DIR", Rol::Director),
             Err(ErrorDominio::Conflicto(_))
         ));
         assert!(matches!(
             validar_bloqueo(&actor(1), &objetivo(1)),
             Err(ErrorDominio::Conflicto(_))
         ));
-        assert!(validar_cambio_rol(&actor(1), &objetivo(2), Rol::Director).is_ok());
+        assert!(validar_cambio_rol(&actor(1), &objetivo(2), "DIR", Rol::Director).is_ok());
         assert!(validar_bloqueo(&actor(1), &objetivo(2)).is_ok());
     }
 
     #[test]
+    fn rf_adm_01_roles_creados() {
+        let r = NuevoRol::nuevo(" sup ", "VEN", "  Supervisor   de ventanilla ", Some("")).unwrap();
+        assert_eq!(
+            (r.clave.as_str(), r.base, r.nombre.as_str(), r.descripcion),
+            ("SUP", Rol::Ventanilla, "Supervisor de ventanilla", None)
+        );
+        for (clave, base) in [
+            ("VEN", "VEN"),
+            ("S1P", "VEN"),
+            ("SUPE", "VEN"),
+            ("SUP", "CIU"),
+            ("SUP", "XYZ"),
+        ] {
+            assert!(
+                NuevoRol::nuevo(clave, base, "Supervisor", None).is_err(),
+                "{clave}/{base}"
+            );
+        }
+        let mut rol = RolConPermisos {
+            clave: "SUP".into(),
+            base: Rol::Ventanilla,
+            nombre: "Supervisor".into(),
+            descripcion: None,
+            permisos: vec![],
+            usuarios: 0,
+        };
+        assert!(validar_baja_rol(&rol).is_ok());
+        rol.usuarios = 2;
+        assert!(validar_baja_rol(&rol).is_err(), "con cuentas");
+        rol.clave = "VEN".into();
+        rol.usuarios = 0;
+        assert!(validar_baja_rol(&rol).is_err(), "de sistema");
+    }
+
+    #[test]
     fn rol_igual_o_notaria_sin_notaria() {
-        assert!(validar_cambio_rol(&actor(1), &objetivo(2), Rol::Ventanilla).is_err());
+        assert!(validar_cambio_rol(&actor(1), &objetivo(2), "VEN", Rol::Ventanilla).is_err());
         assert!(matches!(
-            validar_cambio_rol(&actor(1), &objetivo(2), Rol::Notaria),
+            validar_cambio_rol(&actor(1), &objetivo(2), "NOT", Rol::Notaria),
             Err(ErrorDominio::Validacion { campo: "rol", .. })
         ));
     }
