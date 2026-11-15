@@ -9,6 +9,7 @@ import * as zod from 'zod';
 
 export const ColoniaServicios = zod.object({
   "colonia": zod.string(),
+  "colonia_id": zod.int().nullish().describe('`colonia_id` de la capa `colonias` de Martin; `null` = predios sin colonia.'),
   "porcentajes": zod.array(zod.number()).describe('Porcentajes en el mismo orden que `cobertura`.'),
   "predios": zod.int()
 })

@@ -27,17 +27,23 @@ import type {
 import {
   DetalleOrden,
   DetalleTramite,
+  OposicionAbierta,
   ResumenOrden,
   ValidacionTrazo
 } from '../../modelos';
 import type {
+  CuerpoControversia,
+  CuerpoOposicion,
   DetalleOrdenOutput,
   DetalleTramiteOutput,
   ListarOrdenesParams,
+  OposicionAbiertaOutput,
   Problema,
   Regreso,
   ResumenOrdenOutput,
   SolicitudAlta,
+  SolicitudCambioPropietario,
+  SolicitudCambioZona,
   SolicitudMovimiento,
   Trazo,
   ValidacionTrazoOutput
@@ -230,7 +236,145 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
 
 
 
-export type detalleOrdenResponse200 = {
+export type abrirCambioZonaResponse201 = {
+  data: DetalleOrdenOutput
+  status: 201
+}
+
+export type abrirCambioZonaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type abrirCambioZonaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type abrirCambioZonaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type abrirCambioZonaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type abrirCambioZonaResponseSuccess = (abrirCambioZonaResponse201) & {
+  headers: Headers;
+};
+export type abrirCambioZonaResponseError = (abrirCambioZonaResponse401 | abrirCambioZonaResponse403 | abrirCambioZonaResponse409 | abrirCambioZonaResponse422) & {
+  headers: Headers;
+};
+
+export const getAbrirCambioZonaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/cambio-zona`
+}
+
+/**
+ * @summary Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director
+para autorizar. La zona de la región no cambia; el predio guarda la suya.
+Permiso `ot:abrir:todos`.
+ */
+export const abrirCambioZona = async (solicitudCambioZona: SolicitudCambioZona, options?: RequestInit): Promise<abrirCambioZonaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAbrirCambioZonaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCambioZona)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: abrirCambioZonaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : abrirCambioZonaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleOrden.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as abrirCambioZonaResponseSuccess
+}
+
+
+
+
+
+export const getAbrirCambioZonaMutationKey = () => ['abrirCambioZona'] as const;
+
+export const getAbrirCambioZonaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirCambioZona>>, TError,AbrirCambioZonaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof abrirCambioZona>>, TError,AbrirCambioZonaMutationVariables, TContext> => {
+
+const mutationKey = getAbrirCambioZonaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof abrirCambioZona>>, AbrirCambioZonaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  abrirCambioZona(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AbrirCambioZonaMutationResult = NonNullable<Awaited<ReturnType<typeof abrirCambioZona>>>
+    export type AbrirCambioZonaMutationBody = SolicitudCambioZona
+    export type AbrirCambioZonaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AbrirCambioZonaMutationVariables = {data: SolicitudCambioZona}
+
+    /**
+ * @summary Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director
+para autorizar. La zona de la región no cambia; el predio guarda la suya.
+Permiso `ot:abrir:todos`.
+ */
+export const useAbrirCambioZona = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirCambioZona>>, TError,AbrirCambioZonaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof abrirCambioZona>>,
+        TError,
+        AbrirCambioZonaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAbrirCambioZonaMutationOptions(options), queryClient);
+    }
+    export type detalleOrdenResponse200 = {
   data: DetalleOrdenOutput
   status: 200
 }
@@ -495,6 +639,150 @@ export const useAutorizarOrden = <TError = globalThis.Error & { info?: Problema;
         TContext
       > => {
       return useMutation(getAutorizarOrdenMutationOptions(options), queryClient);
+    }
+    export type resolverControversiaResponse200 = {
+  data: DetalleOrdenOutput
+  status: 200
+}
+
+export type resolverControversiaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type resolverControversiaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type resolverControversiaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type resolverControversiaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type resolverControversiaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type resolverControversiaResponseSuccess = (resolverControversiaResponse200) & {
+  headers: Headers;
+};
+export type resolverControversiaResponseError = (resolverControversiaResponse401 | resolverControversiaResponse403 | resolverControversiaResponse404 | resolverControversiaResponse409 | resolverControversiaResponse422) & {
+  headers: Headers;
+};
+
+export const getResolverControversiaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/controversia`
+}
+
+/**
+ * @summary RF-MOV-02: el Director resuelve la controversia de un cambio de propietario. A favor del
+comprador, después se autoriza la orden; a favor del propietario, la orden se cancela y el
+trámite se rechaza. Permiso `controversia:resolver:todos`.
+ */
+export const resolverControversia = async (id: number,
+    cuerpoControversia: CuerpoControversia, options?: RequestInit): Promise<resolverControversiaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getResolverControversiaUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoControversia)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: resolverControversiaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : resolverControversiaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleOrden.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as resolverControversiaResponseSuccess
+}
+
+
+
+
+
+export const getResolverControversiaMutationKey = () => ['resolverControversia'] as const;
+
+export const getResolverControversiaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolverControversia>>, TError,ResolverControversiaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof resolverControversia>>, TError,ResolverControversiaMutationVariables, TContext> => {
+
+const mutationKey = getResolverControversiaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resolverControversia>>, ResolverControversiaMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  resolverControversia(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResolverControversiaMutationResult = NonNullable<Awaited<ReturnType<typeof resolverControversia>>>
+    export type ResolverControversiaMutationBody = CuerpoControversia
+    export type ResolverControversiaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ResolverControversiaMutationVariables = {id: number;data: CuerpoControversia}
+
+    /**
+ * @summary RF-MOV-02: el Director resuelve la controversia de un cambio de propietario. A favor del
+comprador, después se autoriza la orden; a favor del propietario, la orden se cancela y el
+trámite se rechaza. Permiso `controversia:resolver:todos`.
+ */
+export const useResolverControversia = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolverControversia>>, TError,ResolverControversiaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resolverControversia>>,
+        TError,
+        ResolverControversiaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResolverControversiaMutationOptions(options), queryClient);
     }
     export type enviarOrdenResponse200 = {
   data: DetalleOrdenOutput
@@ -1149,7 +1437,157 @@ export const useValidarTrazo = <TError = globalThis.Error & { info?: Problema; s
       > => {
       return useMutation(getValidarTrazoMutationOptions(options), queryClient);
     }
-    export type solicitarAltaResponse201 = {
+    export type misOposicionesResponse200 = {
+  data: OposicionAbiertaOutput[]
+  status: 200
+}
+
+export type misOposicionesResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type misOposicionesResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type misOposicionesResponseSuccess = (misOposicionesResponse200) & {
+  headers: Headers;
+};
+export type misOposicionesResponseError = (misOposicionesResponse401 | misOposicionesResponse403) & {
+  headers: Headers;
+};
+
+export const getMisOposicionesUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/mios/oposiciones`
+}
+
+/**
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
+Permiso `predio:ver:propios`.
+ */
+export const misOposiciones = async ( options?: RequestInit): Promise<misOposicionesResponseSuccess> => {
+
+  const res = await fetch(getMisOposicionesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: misOposicionesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : misOposicionesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(OposicionAbierta).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as misOposicionesResponseSuccess
+}
+
+
+
+
+
+export const getMisOposicionesQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/mios/oposiciones`
+    ] as const;
+    }
+
+
+export const getMisOposicionesQueryOptions = <TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMisOposicionesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof misOposiciones>>> = ({ signal }) => misOposiciones({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MisOposicionesQueryResult = NonNullable<Awaited<ReturnType<typeof misOposiciones>>>
+export type MisOposicionesQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
+Permiso `predio:ver:propios`.
+ */
+export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof misOposiciones>>,
+          TError,
+          Awaited<ReturnType<typeof misOposiciones>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
+Permiso `predio:ver:propios`.
+ */
+export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof misOposiciones>>,
+          TError,
+          Awaited<ReturnType<typeof misOposiciones>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
+Permiso `predio:ver:propios`.
+ */
+export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
+Permiso `predio:ver:propios`.
+ */
+export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMisOposicionesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type solicitarAltaResponse201 = {
   data: DetalleTramiteOutput
   status: 201
 }
@@ -1281,6 +1719,144 @@ export const useSolicitarAlta = <TError = globalThis.Error & { info?: Problema; 
         TContext
       > => {
       return useMutation(getSolicitarAltaMutationOptions(options), queryClient);
+    }
+    export type solicitarCambioPropietarioResponse201 = {
+  data: DetalleTramiteOutput
+  status: 201
+}
+
+export type solicitarCambioPropietarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitarCambioPropietarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitarCambioPropietarioResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type solicitarCambioPropietarioResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type solicitarCambioPropietarioResponseSuccess = (solicitarCambioPropietarioResponse201) & {
+  headers: Headers;
+};
+export type solicitarCambioPropietarioResponseError = (solicitarCambioPropietarioResponse401 | solicitarCambioPropietarioResponse403 | solicitarCambioPropietarioResponse409 | solicitarCambioPropietarioResponse422) & {
+  headers: Headers;
+};
+
+export const getSolicitarCambioPropietarioUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/cambio-propietario`
+}
+
+/**
+ * @summary RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un
+trámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el
+propietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.
+ */
+export const solicitarCambioPropietario = async (solicitudCambioPropietario: SolicitudCambioPropietario, options?: RequestInit): Promise<solicitarCambioPropietarioResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSolicitarCambioPropietarioUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCambioPropietario)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitarCambioPropietarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitarCambioPropietarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitarCambioPropietarioResponseSuccess
+}
+
+
+
+
+
+export const getSolicitarCambioPropietarioMutationKey = () => ['solicitarCambioPropietario'] as const;
+
+export const getSolicitarCambioPropietarioMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioPropietario>>, TError,SolicitarCambioPropietarioMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioPropietario>>, TError,SolicitarCambioPropietarioMutationVariables, TContext> => {
+
+const mutationKey = getSolicitarCambioPropietarioMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof solicitarCambioPropietario>>, SolicitarCambioPropietarioMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  solicitarCambioPropietario(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SolicitarCambioPropietarioMutationResult = NonNullable<Awaited<ReturnType<typeof solicitarCambioPropietario>>>
+    export type SolicitarCambioPropietarioMutationBody = SolicitudCambioPropietario
+    export type SolicitarCambioPropietarioMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SolicitarCambioPropietarioMutationVariables = {data: SolicitudCambioPropietario}
+
+    /**
+ * @summary RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un
+trámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el
+propietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.
+ */
+export const useSolicitarCambioPropietario = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioPropietario>>, TError,SolicitarCambioPropietarioMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof solicitarCambioPropietario>>,
+        TError,
+        SolicitarCambioPropietarioMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSolicitarCambioPropietarioMutationOptions(options), queryClient);
     }
     export type solicitarMovimientoResponse201 = {
   data: DetalleTramiteOutput
@@ -1424,4 +2000,145 @@ export const useSolicitarMovimiento = <TError = globalThis.Error & { info?: Prob
         TContext
       > => {
       return useMutation(getSolicitarMovimientoMutationOptions(options), queryClient);
+    }
+    export type oponerseResponse204 = {
+  data: void
+  status: 204
+}
+
+export type oponerseResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type oponerseResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type oponerseResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type oponerseResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type oponerseResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type oponerseResponseSuccess = (oponerseResponse204) & {
+  headers: Headers;
+};
+export type oponerseResponseError = (oponerseResponse401 | oponerseResponse403 | oponerseResponse404 | oponerseResponse409 | oponerseResponse422) & {
+  headers: Headers;
+};
+
+export const getOponerseUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/oposicion`
+}
+
+/**
+ * @summary RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia
+y el Director la resuelve. Permiso `predio:ver:propios`.
+ */
+export const oponerse = async (folio: string,
+    cuerpoOposicion: CuerpoOposicion, options?: RequestInit): Promise<oponerseResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getOponerseUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoOposicion)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: oponerseResponseError['data'], status?: number} = new globalThis.Error();
+    const data : oponerseResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: oponerseResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as oponerseResponseSuccess
+}
+
+
+
+
+
+export const getOponerseMutationKey = () => ['oponerse'] as const;
+
+export const getOponerseMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oponerse>>, TError,OponerseMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof oponerse>>, TError,OponerseMutationVariables, TContext> => {
+
+const mutationKey = getOponerseMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof oponerse>>, OponerseMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  oponerse(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OponerseMutationResult = NonNullable<Awaited<ReturnType<typeof oponerse>>>
+    export type OponerseMutationBody = CuerpoOposicion
+    export type OponerseMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type OponerseMutationVariables = {folio: string;data: CuerpoOposicion}
+
+    /**
+ * @summary RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia
+y el Director la resuelve. Permiso `predio:ver:propios`.
+ */
+export const useOponerse = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oponerse>>, TError,OponerseMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof oponerse>>,
+        TError,
+        OponerseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOponerseMutationOptions(options), queryClient);
     }

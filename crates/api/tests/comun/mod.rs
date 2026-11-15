@@ -220,7 +220,8 @@ pub async fn dueno_con_datos() -> PgPool {
     dueno
 }
 
-/// Predio de prueba de 8×8 m en la franja libre del suroeste del municipio
+/// Predio de prueba de 8×8 m en la franja libre del suroeste del municipio, a 1 km del borde (el
+/// rectángulo del municipio queda girado en UTM: con menos margen la esquina cae fuera)
 /// (la posición sale del id: nunca se traslapan entre sí ni con los generados).
 pub async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uuid) {
     let (id, uuid): (i64, Uuid) = sqlx::query_as(
@@ -233,7 +234,7 @@ pub async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uu
     sqlx::query(
         "UPDATE cartografia.predio p
             SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(o.x, o.y, o.x + 8, o.y + 8, 32615), 4326))
-           FROM (SELECT ST_XMin(b) + 100 + ($1 % 200) * 10 AS x, ST_YMin(b) + 100 + (($1 / 200) % 200) * 10 AS y
+           FROM (SELECT ST_XMin(b) + 1000 + ($1 % 200) * 10 AS x, ST_YMin(b) + 1000 + (($1 / 200) % 200) * 10 AS y
                    FROM (SELECT ST_Transform(geom, 32615) AS b FROM cartografia.municipio
                           WHERE municipio_id = '040') m) o
           WHERE p.predio_id = $1",
@@ -287,4 +288,64 @@ pub async fn asignar_clave(dueno: &PgPool, predio_id: i64) {
     .execute(dueno)
     .await
     .unwrap();
+}
+
+const PDF: &[u8] = b"%PDF-1.4\n% prueba\n";
+
+/// Sube todos los requisitos obligatorios y ventanilla los aprueba; devuelve el trámite.
+pub async fn expediente_aprobado(
+    app: &axum::Router,
+    ciudadano: &str,
+    ventanilla: &str,
+    t: &serde_json::Value,
+) -> serde_json::Value {
+    let folio = t["folio"].as_str().unwrap();
+    let mut t = t.clone();
+    let claves: Vec<String> = t["requisitos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["obligatorio"] == true)
+        .map(|r| r["clave"].as_str().unwrap().to_owned())
+        .collect();
+    for tipo in &claves {
+        let limite = "XLIMITEX";
+        let mut cuerpo = format!(
+            "--{limite}\r\nContent-Disposition: form-data; name=\"tipo\"\r\n\r\n{tipo}\r\n--{limite}\r\n\
+             Content-Disposition: form-data; name=\"archivo\"; filename=\"doc.pdf\"\r\nContent-Type: application/pdf\r\n\r\n"
+        )
+        .into_bytes();
+        cuerpo.extend_from_slice(PDF);
+        cuerpo.extend_from_slice(format!("\r\n--{limite}--\r\n").as_bytes());
+        let req = axum::http::Request::post(format!("/api/v1/tramites/{folio}/documentos"))
+            .header("cookie", ciudadano)
+            .header("content-type", format!("multipart/form-data; boundary={limite}"))
+            .body(axum::body::Body::from(cuerpo))
+            .unwrap();
+        let (e, r) = pedir_req(app, req).await;
+        assert_eq!(e, axum::http::StatusCode::OK, "{r}");
+        t = r;
+    }
+    for r in t["requisitos"].as_array().unwrap().clone() {
+        let Some(id) = r["documento"]["id"].as_i64() else {
+            continue;
+        };
+        let ruta = format!("/api/v1/tramites/{folio}/documentos/{id}/revision");
+        let (e, r) = pedir(
+            app,
+            "POST",
+            &ruta,
+            Some(ventanilla),
+            Some(serde_json::json!({"aprobar": true})),
+        )
+        .await;
+        assert_eq!(e, axum::http::StatusCode::OK, "{r}");
+        t = r;
+    }
+    // Movimientos pasan a autorización; cédula y no adeudo, a pago.
+    assert!(
+        matches!(t["estado"].as_str(), Some("por_autorizar" | "por_pagar")),
+        "{t}"
+    );
+    t
 }

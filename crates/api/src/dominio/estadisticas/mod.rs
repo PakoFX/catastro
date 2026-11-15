@@ -63,6 +63,8 @@ pub struct CoberturaServicio {
 
 #[derive(Serialize, ToSchema)]
 pub struct ColoniaServicios {
+    /// `colonia_id` de la capa `colonias` de Martin; `null` = predios sin colonia.
+    pub colonia_id: Option<i64>,
     pub colonia: String,
     pub predios: i64,
     /// Porcentajes en el mismo orden que `cobertura`.
@@ -113,6 +115,7 @@ impl From<&ReporteServicios> for EstadisticasServicios {
                 .colonias
                 .iter()
                 .map(|c| ColoniaServicios {
+                    colonia_id: c.colonia_id,
                     colonia: c.colonia.clone(),
                     predios: c.cobertura.predios,
                     porcentajes: Servicio::TODOS.iter().map(|s| c.cobertura.porcentaje(*s)).collect(),
@@ -300,6 +303,7 @@ mod pruebas {
     fn rf_est_03_csv_escapa_y_trae_los_nueve() {
         let r = ReporteServicios::nuevo(
             vec![CoberturaColonia {
+                colonia_id: None,
                 colonia: "Centro, \"Viejo\"".into(),
                 cobertura: Cobertura {
                     predios: 2,

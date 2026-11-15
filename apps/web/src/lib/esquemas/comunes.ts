@@ -20,3 +20,9 @@ export const celular = z
 export const correo = z.email('Escribe un correo válido, por ejemplo ana@correo.mx').trim()
 
 export const codigoTotp = z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 dígitos')
+
+/** Clave catastral de 22 dígitos; acepta espacios o guiones al capturarla. La regla real (verificador) vive en la API. */
+export const claveCatastral = z
+  .string()
+  .transform((v) => v.replace(/[\s-]/g, ''))
+  .pipe(z.string().regex(/^\d{22}$/, 'La clave catastral son 22 dígitos'))

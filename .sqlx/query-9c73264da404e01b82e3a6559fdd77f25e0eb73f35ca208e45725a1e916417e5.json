@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.folio, t.tipo::text AS \"tipo!\", u.correo::text AS \"correo!\"\n                 FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id\n                WHERE t.tramite_id = $1 AND u.correo_verificado_en IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "tipo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "correo!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "9c73264da404e01b82e3a6559fdd77f25e0eb73f35ca208e45725a1e916417e5"
+}

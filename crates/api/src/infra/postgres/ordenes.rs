@@ -1,10 +1,12 @@
 //! `RepoOrdenes` sobre la transacción: órdenes de trabajo, borradores y alta del predio.
 
-use catastro_core::compartido::{PredioId, TramiteId, UsuarioId};
+use catastro_core::compartido::{PersonaId, PredioId, TramiteId, UsuarioId};
+use catastro_core::estadisticas::TipoZona;
 use catastro_core::ordenes::{
-    Anillo, Aplicado, DetalleOt, EstadoOt, OrdenTrabajo, PredioOt, RepoOrdenes, ResumenOt, UbicacionClave,
-    ValidacionTrazo,
+    Anillo, Aplicado, CambioZona, DetalleOt, EstadoOt, OrdenTrabajo, PredioOt, PredioZona, RepoOrdenes, ResumenOt,
+    UbicacionClave, ValidacionTrazo,
 };
+use catastro_core::propiedad::RepoPropiedad;
 use catastro_core::puertos::ResultadoInfra;
 use catastro_core::tramites::TipoTramite;
 use rust_decimal::Decimal;
@@ -51,7 +53,7 @@ impl PgTx {
         Ok(())
     }
 
-    async fn ficha(&mut self, predio: PredioId, tramite: TramiteId, causa: &str) -> ResultadoInfra<()> {
+    pub(super) async fn ficha(&mut self, predio: PredioId, tramite: TramiteId, causa: &str) -> ResultadoInfra<()> {
         sqlx::query!(
             "INSERT INTO tramites.ficha_catastral (predio_id, tramite_id, movimiento, causa)
              SELECT $1, $2, tipo::text::catalogo.movimiento, $3 FROM tramites.tramite WHERE tramite_id = $2",
@@ -91,10 +93,11 @@ impl RepoOrdenes for PgTx {
 
     async fn abrir_ot(&mut self, tramite: TramiteId, tipo: TipoTramite, abierta_por: UsuarioId) -> ResultadoInfra<i64> {
         let id = sqlx::query_scalar!(
-            // Baja: no hay nada que trazar; la OT llega directo al Director.
+            // Baja, cambio de propietario y de zona: nada que trazar; la OT llega directo al Director.
             "INSERT INTO tramites.orden_trabajo (tramite_id, tipo, abierta_por, estado)
              VALUES ($1, $2::text::catalogo.movimiento, $3,
-                     CASE WHEN $2 = 'baja' THEN 'por_autorizar' ELSE 'abierta' END::catalogo.estado_ot)
+                     CASE WHEN $2 IN ('baja', 'cambio_propietario', 'cambio_zona') THEN 'por_autorizar'
+                          ELSE 'abierta' END::catalogo.estado_ot)
              RETURNING ot_id",
             tramite.0,
             tipo.as_str(),
@@ -107,7 +110,7 @@ impl RepoOrdenes for PgTx {
         sqlx::query!(
             "INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
              SELECT $1, tp.predio_id,
-                    CASE WHEN $3 IN ('subdivision', 'baja') THEN 'origen'
+                    CASE WHEN $3 IN ('subdivision', 'baja', 'cambio_propietario', 'cambio_zona') THEN 'origen'
                          WHEN $3 = 'fusion' AND row_number() OVER (ORDER BY p.lote, p.predio_id) > 1 THEN 'origen'
                          ELSE 'resultado' END
                FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
@@ -138,7 +141,7 @@ impl RepoOrdenes for PgTx {
     async fn listar_ot(&mut self, estados: &[EstadoOt]) -> ResultadoInfra<Vec<ResumenOt>> {
         let estados: Vec<&str> = estados.iter().map(|e| e.as_str()).collect();
         sqlx::query!(
-            r#"SELECT o.ot_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio,
+            r#"SELECT o.ot_id, o.tramite_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio,
                       coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS "titular!",
                       c.nombre AS "colonia?", o.fecha_apertura,
                       nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor
@@ -176,11 +179,12 @@ impl RepoOrdenes for PgTx {
 
     async fn detalle_ot(&mut self, id: i64) -> ResultadoInfra<Option<DetalleOt>> {
         let Some(r) = sqlx::query!(
-            r#"SELECT o.ot_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio, t.tipo::text AS "tipo_tramite!",
+            r#"SELECT o.ot_id, o.tramite_id, o.estado::text AS "estado!", o.tipo::text AS "tipo!", t.folio, t.tipo::text AS "tipo_tramite!",
                       coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS "titular!",
                       c.nombre AS "colonia?", o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,
                       nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,
-                      p.domicilio_declarado,
+                      p.domicilio_declarado, o.tipo_zona::text AS zona_propuesta, o.motivo_zona,
+                      coalesce(p.tipo_zona, r.tipo_zona)::text AS zona_actual,
                       ST_XMin(c.geom::box2d) AS "x0?", ST_YMin(c.geom::box2d) AS "y0?",
                       ST_XMax(c.geom::box2d) AS "x1?", ST_YMax(c.geom::box2d) AS "y1?"
                  FROM tramites.orden_trabajo o
@@ -190,6 +194,8 @@ impl RepoOrdenes for PgTx {
                                      ORDER BY predio_id LIMIT 1) op ON true
                  LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id
                  LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
+                 LEFT JOIN cartografia.manzana zz ON zz.manzana_id = p.manzana_id
+                 LEFT JOIN cartografia.region r ON r.region_id = zz.region_id
                  LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
                  LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
                 WHERE o.ot_id = $1"#,
@@ -230,6 +236,7 @@ impl RepoOrdenes for PgTx {
             })
         })
         .collect::<ResultadoInfra<Vec<_>>>()?;
+        let oposicion = self.oposicion(TramiteId(r.tramite_id)).await?;
         let caja = match (r.x0, r.y0, r.x1, r.y1) {
             (Some(a), Some(b), Some(c), Some(d)) => Some([a, b, c, d]),
             _ => None,
@@ -252,6 +259,15 @@ impl RepoOrdenes for PgTx {
             predios,
             domicilio: r.domicilio_declarado,
             caja_colonia: caja,
+            oposicion,
+            zona: match (r.zona_propuesta, r.motivo_zona) {
+                (Some(z), Some(motivo)) => Some(CambioZona {
+                    actual: r.zona_actual.as_deref().map(enumerado).transpose()?,
+                    propuesta: enumerado(&z)?,
+                    motivo,
+                }),
+                _ => None,
+            },
         }))
     }
 
@@ -533,6 +549,62 @@ impl RepoOrdenes for PgTx {
         }
         self.ficha(predio, tramite, causa).await?;
         Ok(Ok(()))
+    }
+
+    async fn predio_para_zona(&mut self, clave: &str) -> ResultadoInfra<Option<PredioZona>> {
+        sqlx::query!(
+            r#"SELECT f.predio_id AS "predio_id!", f.titular_id, f.estado = 'activo' AS "activo!", f.tipo_zona::text AS zona,
+                      EXISTS (SELECT 1 FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
+                               WHERE tp.predio_id = f.predio_id
+                                 AND t.tipo IN ('cambio_propietario', 'fusion', 'subdivision', 'baja', 'cambio_zona')
+                                 AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')) AS "en_curso!"
+                 FROM cartografia.v_predio_ficha f WHERE f.clave_catastral = $1"#,
+            clave
+        )
+        .fetch_optional(self.c())
+        .await
+        .map_err(infra)?
+        .map(|r| {
+            Ok(PredioZona {
+                predio: PredioId(r.predio_id),
+                titular: r.titular_id.map(PersonaId),
+                activo: r.activo,
+                zona: r.zona.as_deref().map(enumerado).transpose()?,
+                en_curso: r.en_curso,
+            })
+        })
+        .transpose()
+    }
+
+    async fn proponer_zona(&mut self, ot: i64, zona: TipoZona, motivo: &str) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "UPDATE tramites.orden_trabajo SET tipo_zona = $2::text::catalogo.tipo_zona, motivo_zona = $3 WHERE ot_id = $1",
+            ot,
+            zona.as_str(),
+            motivo
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        Ok(())
+    }
+
+    async fn aplicar_zona(
+        &mut self,
+        tramite: TramiteId,
+        predio: PredioId,
+        zona: TipoZona,
+        causa: &str,
+    ) -> ResultadoInfra<()> {
+        sqlx::query!(
+            "UPDATE cartografia.predio SET tipo_zona = $2::text::catalogo.tipo_zona WHERE predio_id = $1",
+            predio.0,
+            zona.as_str()
+        )
+        .execute(self.c())
+        .await
+        .map_err(infra)?;
+        self.ficha(predio, tramite, causa).await
     }
 
     async fn dar_de_baja(&mut self, tramite: TramiteId, predio: PredioId, causa: &str) -> ResultadoInfra<()> {

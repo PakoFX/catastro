@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT $2 ~ formato_cuenta AS \"ok!\" FROM catalogo.proveedor_servicio WHERE proveedor_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ok!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f9e413da49bc0e930147f8a22ce0fedbd14dfbafa0100c80f74c1203fd90f0ed"
+}

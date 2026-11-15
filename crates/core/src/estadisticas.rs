@@ -85,6 +85,8 @@ impl Cobertura {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoberturaColonia {
+    /// Para pintar la colonia en el mapa temático (capa pública de Martin).
+    pub colonia_id: Option<i64>,
     pub colonia: String,
     pub cobertura: Cobertura,
 }
@@ -152,6 +154,7 @@ mod pruebas {
 
     fn colonia(nombre: &str, predios: i64, con: [i64; 9]) -> CoberturaColonia {
         CoberturaColonia {
+            colonia_id: None,
             colonia: nombre.into(),
             cobertura: Cobertura {
                 predios,

@@ -25,3 +25,10 @@ export const ROTULO_REFERENCIA: Record<string, string> = {
   fusion: 'Suma de los predios',
   subdivision: 'Predio madre',
 }
+
+export const ZONAS = [
+  { valor: 'urbana', etiqueta: 'Urbana' },
+  { valor: 'suburbana', etiqueta: 'Suburbana' },
+  { valor: 'rural', etiqueta: 'Rural' },
+]
+export const zona = (v?: string | null) => ZONAS.find((z) => z.valor === v)?.etiqueta ?? 'Sin zona'

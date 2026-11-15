@@ -5,8 +5,10 @@
 
 use std::time::Duration;
 
-use catastro_core::Contexto;
+use catastro_core::compartido::TramiteId;
 use catastro_core::puertos::{Correos, PasarelaPago, Trabajo};
+use catastro_core::tramites::EstadoTramite;
+use catastro_core::{Contexto, Correo};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -18,7 +20,7 @@ use crate::infra::firma::LlaveLocal;
 use crate::infra::postgres::PgSistema;
 
 /// Tipos que este worker sabe ejecutar; los demás se quedan en la cola.
-const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo", "conciliar"];
+const TIPOS: &[&str] = &["enviar_correo", "consultar_cargo", "conciliar", "avisar_tramite"];
 
 /// Lo que hace falta para emitir documentos firmados. Sin llave, `emitir_recibo` espera en la cola.
 pub struct Emisor {
@@ -40,6 +42,8 @@ pub struct Worker<C, P> {
     pub correos: C,
     pub pasarela: P,
     pub emisor: Option<Emisor>,
+    /// Base de los enlaces de los avisos (`URL_PUBLICA`).
+    pub url_publica: String,
 }
 
 impl<C: Correos, P: PasarelaPago> Worker<C, P> {
@@ -108,6 +112,7 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
                 .map_err(anyhow::Error::from),
                 None => Err(anyhow::anyhow!("sin llave de firma")),
             },
+            Ok(Trabajo::AvisarTramite { tramite_id, estado }) => self.avisar(tramite_id, estado).await,
             Ok(otro) => Err(anyhow::anyhow!("sin manejador para {otro:?}")),
             Err(e) => Err(e.into()),
         };
@@ -148,6 +153,26 @@ impl<C: Correos, P: PasarelaPago> Worker<C, P> {
             }
         }
         Ok(true)
+    }
+
+    /// Correo al solicitante del trámite. Sin correo verificado no se manda nada.
+    pub async fn avisar(&self, id: TramiteId, estado: EstadoTramite) -> anyhow::Result<()> {
+        let Some(f) = sqlx::query!(
+            r#"SELECT t.folio, t.tipo::text AS "tipo!", u.correo::text AS "correo!"
+                 FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+                WHERE t.tramite_id = $1 AND u.correo_verificado_en IS NOT NULL"#,
+            id.0
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        else {
+            return Ok(());
+        };
+        let enlace = format!("{}/mis-tramites/{}", self.url_publica, f.folio);
+        match crate::correos::aviso_tramite(Correo::nuevo(&f.correo)?, &f.folio, f.tipo.parse()?, estado, &enlace) {
+            Some(m) => Ok(self.correos.enviar(&m).await?),
+            None => Ok(()),
+        }
     }
 
     /// Bucle del worker: vacía la cola y duerme 2 s cuando no hay nada.

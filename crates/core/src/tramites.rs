@@ -51,6 +51,16 @@ enum_bd! {
 }
 
 impl EstadoTramite {
+    /// Estados que se avisan por correo al solicitante (cuando no los causó él mismo,
+    /// salvo el acuse de recibido).
+    pub fn avisable(self) -> bool {
+        use EstadoTramite as E;
+        matches!(
+            self,
+            E::Recibido | E::Observaciones | E::PorPagar | E::Emitido | E::Rechazado | E::Vencido | E::Cancelado
+        )
+    }
+
     pub fn es_final(self) -> bool {
         matches!(self, Self::Emitido | Self::Rechazado | Self::Vencido | Self::Cancelado)
     }
@@ -72,6 +82,10 @@ pub enum EventoTramite {
     Rechazar,
     Cancelar,
     VencerPlazo,
+    /// RF-MOV-02: el Director resuelve la controversia a favor del propietario.
+    Denegar,
+    /// Movimiento que abre ventanilla sin expediente (cambio de zona): directo a autorizar.
+    DeOficio,
 }
 
 /// Quién puede disparar un evento.
@@ -100,6 +114,8 @@ impl EventoTramite {
             Self::Rechazar => "rechazar",
             Self::Cancelar => "cancelar",
             Self::VencerPlazo => "vencer plazo",
+            Self::Denegar => "denegar",
+            Self::DeOficio => "de oficio",
         }
     }
 
@@ -108,13 +124,13 @@ impl EventoTramite {
         match self {
             DocumentosCompletos | ConfirmarPago | ExpirarOrden | PasarAAutorizacion | VencerPlazo => Quien::Sistema,
             Corregir | Cancelar => Quien::Solicitante,
-            Observar | AprobarExpediente | AprobarExento | Rechazar => Quien::Rol(Rol::Ventanilla),
-            Firmar | Regresar => Quien::Rol(Rol::Director),
+            Observar | AprobarExpediente | AprobarExento | Rechazar | DeOficio => Quien::Rol(Rol::Ventanilla),
+            Firmar | Regresar | Denegar => Quien::Rol(Rol::Director),
         }
     }
 
     pub fn exige_motivo(self) -> bool {
-        matches!(self, Self::Observar | Self::Regresar | Self::Rechazar)
+        matches!(self, Self::Observar | Self::Regresar | Self::Rechazar | Self::Denegar)
     }
 }
 
@@ -136,6 +152,8 @@ pub fn aplicar(estado: EstadoTramite, evento: EventoTramite) -> Resultado<Estado
         (E::Pagado, V::PasarAAutorizacion) => E::PorAutorizar,
         (E::PorAutorizar, V::Firmar) => E::Emitido,
         (E::PorAutorizar, V::Regresar) => E::Observaciones,
+        (E::PorAutorizar, V::Denegar) => E::Rechazado,
+        (E::Recibido, V::DeOficio) => E::PorAutorizar,
         _ => {
             return Err(ErrorDominio::TransicionInvalida {
                 entidad: "trámite",
@@ -186,6 +204,11 @@ impl Tramite {
             (Quien::Rol(r), Some(a)) if a.rol == r => {}
             _ => return Err(ErrorDominio::Prohibido("este evento no corresponde a quien lo intenta")),
         }
+        if evento == EventoTramite::DeOficio && self.tipo != TipoTramite::CambioZona {
+            return Err(ErrorDominio::Conflicto(
+                "Solo el cambio de zona se abre de oficio".into(),
+            ));
+        }
         let motivo = motivo.map(|m| m.trim().to_owned()).filter(|m| !m.is_empty());
         if evento.exige_motivo() && motivo.is_none() {
             return Err(ErrorDominio::Validacion {
@@ -206,6 +229,8 @@ impl Tramite {
                 }
                 self.autorizado_por = Some(firmante);
             }
+            // De oficio: quien lo abre lo atiende, así no puede también autorizarlo.
+            EventoTramite::DeOficio => self.atendido_por = usuario_id,
             EventoTramite::AprobarExpediente | EventoTramite::AprobarExento | EventoTramite::Observar => {
                 if usuario_id == Some(self.solicitante_id) {
                     return Err(ErrorDominio::SeparacionFunciones("nadie revisa su propio trámite"));
@@ -378,6 +403,54 @@ mod pruebas {
             fecha_limite: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
             version: 1,
         }
+    }
+
+    #[test]
+    fn cambio_de_zona_se_abre_de_oficio_y_lo_firma_otro() {
+        let ven = actor(30, Rol::Ventanilla);
+        let mut t = tramite(EstadoTramite::Recibido);
+        assert!(
+            t.transicionar(EventoTramite::DeOficio, Some(&ven), None).is_err(),
+            "solo cambio de zona"
+        );
+        t.tipo = TipoTramite::CambioZona;
+        t.solicitante_id = UsuarioId(30);
+        assert!(
+            t.transicionar(EventoTramite::DeOficio, Some(&actor(40, Rol::Director)), None)
+                .is_err()
+        );
+        let c = t.transicionar(EventoTramite::DeOficio, Some(&ven), None).unwrap();
+        assert_eq!(
+            (c.a, t.atendido_por),
+            (EstadoTramite::PorAutorizar, Some(UsuarioId(30)))
+        );
+        let c = t
+            .transicionar(EventoTramite::Firmar, Some(&actor(40, Rol::Director)), None)
+            .unwrap();
+        assert_eq!(c.a, EstadoTramite::Emitido);
+    }
+
+    #[test]
+    fn rf_mov_02_el_director_deniega_con_motivo() {
+        let dir = actor(20, Rol::Director);
+        let mut t = tramite(EstadoTramite::PorAutorizar);
+        assert!(
+            t.transicionar(EventoTramite::Denegar, Some(&dir), None).is_err(),
+            "sin motivo"
+        );
+        assert!(
+            t.transicionar(
+                EventoTramite::Denegar,
+                Some(&actor(20, Rol::Ventanilla)),
+                Some("x".into())
+            )
+            .is_err()
+        );
+        let c = t
+            .transicionar(EventoTramite::Denegar, Some(&dir), Some("Oposición fundada".into()))
+            .unwrap();
+        assert_eq!(c.a, EstadoTramite::Rechazado);
+        assert!(aplicar(EstadoTramite::EnRevision, EventoTramite::Denegar).is_err());
     }
 
     #[test]

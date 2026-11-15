@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
-import { CENTRO, ESTILO } from '@/components/mapa/MapaPredios'
+import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
 import type { Vertice } from '@/lib/ordenes'
@@ -23,7 +23,7 @@ const ESTILO_EDITOR: StyleSpecification = {
   },
   layers: [
     ...ESTILO.layers.filter((l) => l.id !== 'satelite' && !l.id.startsWith('predios') && l.id !== 'seleccion'),
-    { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', paint: { 'line-width': 1, 'line-opacity': 0.6 } },
+    { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', minzoom: ZOOM.lotesDesde, paint: { 'line-width': 1, 'line-opacity': 0.6 } },
     // Predios de la propia orden (los que se fusionan, la madre): guía punteada.
     { id: 'referencia', type: 'line', source: 'referencia', paint: { 'line-width': 2, 'line-dasharray': [2, 2] } },
   ],
@@ -71,7 +71,7 @@ export function MapaEditor({
   const encuadrado = useRef(false)
 
   useEffect(() => {
-    const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, attributionControl: { compact: true } })
+    const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     let d: TerraDraw | undefined
     m.on('load', () => {
@@ -130,11 +130,8 @@ export function MapaEditor({
   // Colores del tema (tokens de theme.css), como en MapaPredios.
   useEffect(() => {
     if (!mapa) return
-    mapa.setPaintProperty('fondo', 'background-color', colorDeToken('--background'))
-    mapa.setPaintProperty('manzanas-relleno', 'fill-color', colorDeToken('--muted'))
-    mapa.setPaintProperty('manzanas', 'line-color', colorDeToken('--border'))
-    mapa.setPaintProperty('calles', 'text-color', colorDeToken('--foreground'))
-    mapa.setPaintProperty('calles', 'text-halo-color', colorDeToken('--background'))
+    verFondo(mapa, 'plano')
+    pintarCartografia(mapa, 'plano')
     mapa.setPaintProperty('existentes', 'line-color', colorDeToken('--muted-foreground'))
     mapa.setPaintProperty('referencia', 'line-color', colorDeToken('--progress'))
   }, [mapa, oscuro])

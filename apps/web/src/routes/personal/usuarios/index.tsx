@@ -16,7 +16,7 @@ import { DialogoAltaPersonal } from '@/components/usuarios/DialogoAltaPersonal'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarUsuariosQueryKey, getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
-import { OPCIONES_ESTADO, OPCIONES_ROL, estadoUsuario } from '@/lib/usuarios'
+import { OPCIONES_ESTADO, estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 const POR_PAGINA = 20
 
@@ -35,6 +35,7 @@ function Usuarios() {
   const busqueda = Route.useSearch()
   const navegar = useNavigate({ from: Route.fullPath })
   const queryClient = useQueryClient()
+  const opcionesRol = useOpcionesRol()
   const filtrar = (cambio: Partial<typeof busqueda>) => navegar({ search: (s) => ({ ...s, ...cambio, pagina: 1 }) })
   const lista = useQuery(
     getListarUsuariosQueryOptions({ ...busqueda, por_pagina: POR_PAGINA }, { query: { placeholderData: (p) => p } }),
@@ -58,7 +59,7 @@ function Usuarios() {
 
       <BarraFiltros>
         <FiltroTexto etiqueta="Buscar por nombre o correo" valor={busqueda.q} onCambiar={(q) => filtrar({ q })} placeholder="Ana Pérez, ana@correo.mx" />
-        <FiltroOpciones id="f-rol" etiqueta="Rol" valor={busqueda.rol} opciones={OPCIONES_ROL} onCambiar={(rol) => filtrar({ rol })} />
+        <FiltroOpciones id="f-rol" etiqueta="Rol" valor={busqueda.rol} opciones={opcionesRol} onCambiar={(rol) => filtrar({ rol })} />
         <FiltroOpciones id="f-estado" etiqueta="Estado" valor={busqueda.estado} opciones={OPCIONES_ESTADO} onCambiar={(estado) => filtrar({ estado })} />
       </BarraFiltros>
 

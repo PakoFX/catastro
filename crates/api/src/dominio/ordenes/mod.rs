@@ -2,7 +2,9 @@
 //! El editor traza sobre su orden de trabajo; el Director autoriza o regresa.
 
 pub mod modelo;
+mod propiedad;
 pub mod servicio;
+mod zona;
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -29,6 +31,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(enviar_orden))
         .routes(routes!(autorizar_orden))
         .routes(routes!(regresar_orden))
+        .merge(propiedad::router())
+        .merge(zona::router())
 }
 
 const SOLICITAR: [&str; 2] = ["tramite:solicitar:propios", "tramite:solicitar:instrumento"];

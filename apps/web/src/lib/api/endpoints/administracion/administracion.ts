@@ -45,6 +45,7 @@ import type {
   AltaPersonal,
   CambioRol,
   CuerpoDiaInhabil,
+  CuerpoNuevoRol,
   CuerpoPermisosRol,
   CuerpoRequisito,
   CuerpoTipoDocumento,
@@ -1901,7 +1902,7 @@ export const getListarRolesUrl = () => {
 }
 
 /**
- * @summary Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`.
+ * @summary Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`.
  */
 export const listarRoles = async ( options?: RequestInit): Promise<listarRolesResponseSuccess> => {
 
@@ -1962,7 +1963,7 @@ export type ListarRolesQueryResult = NonNullable<Awaited<ReturnType<typeof lista
 export type ListarRolesQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
+/** @summary Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
 export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarRoles>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1973,7 +1974,7 @@ export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
+/** @summary Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
 export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarRoles>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1984,12 +1985,12 @@ export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, 
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
+/** @summary Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
 export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarRoles>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
+/** @summary Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`. */
 export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarRoles>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
@@ -2007,7 +2008,263 @@ export function useListarRoles<TData = Awaited<ReturnType<typeof listarRoles>>, 
 
 
 
-export type fijarPermisosResponse204 = {
+export type crearRolResponse201 = {
+  data: void
+  status: 201
+}
+
+export type crearRolResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type crearRolResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type crearRolResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type crearRolResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type crearRolResponseSuccess = (crearRolResponse201) & {
+  headers: Headers;
+};
+export type crearRolResponseError = (crearRolResponse401 | crearRolResponse403 | crearRolResponse409 | crearRolResponse422) & {
+  headers: Headers;
+};
+
+export const getCrearRolUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/roles`
+}
+
+/**
+ * @summary Crea un rol a partir de uno del personal (su base) con los permisos elegidos.
+Permiso `usuario:administrar:todos`.
+ */
+export const crearRol = async (cuerpoNuevoRol: CuerpoNuevoRol, options?: RequestInit): Promise<crearRolResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCrearRolUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cuerpoNuevoRol)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: crearRolResponseError['data'], status?: number} = new globalThis.Error();
+    const data : crearRolResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: crearRolResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as crearRolResponseSuccess
+}
+
+
+
+
+
+export const getCrearRolMutationKey = () => ['crearRol'] as const;
+
+export const getCrearRolMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof crearRol>>, TError,CrearRolMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof crearRol>>, TError,CrearRolMutationVariables, TContext> => {
+
+const mutationKey = getCrearRolMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof crearRol>>, CrearRolMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  crearRol(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CrearRolMutationResult = NonNullable<Awaited<ReturnType<typeof crearRol>>>
+    export type CrearRolMutationBody = CuerpoNuevoRol
+    export type CrearRolMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CrearRolMutationVariables = {data: CuerpoNuevoRol}
+
+    /**
+ * @summary Crea un rol a partir de uno del personal (su base) con los permisos elegidos.
+Permiso `usuario:administrar:todos`.
+ */
+export const useCrearRol = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof crearRol>>, TError,CrearRolMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof crearRol>>,
+        TError,
+        CrearRolMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCrearRolMutationOptions(options), queryClient);
+    }
+    export type borrarRolResponse204 = {
+  data: void
+  status: 204
+}
+
+export type borrarRolResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type borrarRolResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type borrarRolResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type borrarRolResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type borrarRolResponseSuccess = (borrarRolResponse204) & {
+  headers: Headers;
+};
+export type borrarRolResponseError = (borrarRolResponse401 | borrarRolResponse403 | borrarRolResponse409 | borrarRolResponse422) & {
+  headers: Headers;
+};
+
+export const getBorrarRolUrl = (clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/roles/${clave}`
+}
+
+/**
+ * @summary Borra un rol creado que ya no tiene cuentas. Los 8 de sistema no se borran.
+Permiso `usuario:administrar:todos`.
+ */
+export const borrarRol = async (clave: string, options?: RequestInit): Promise<borrarRolResponseSuccess> => {
+
+  const res = await fetch(getBorrarRolUrl(clave),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: borrarRolResponseError['data'], status?: number} = new globalThis.Error();
+    const data : borrarRolResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: borrarRolResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as borrarRolResponseSuccess
+}
+
+
+
+
+
+export const getBorrarRolMutationKey = () => ['borrarRol'] as const;
+
+export const getBorrarRolMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof borrarRol>>, TError,BorrarRolMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof borrarRol>>, TError,BorrarRolMutationVariables, TContext> => {
+
+const mutationKey = getBorrarRolMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof borrarRol>>, BorrarRolMutationVariables> = (props) => {
+          const {clave} = props ?? {};
+
+          return  borrarRol(clave,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BorrarRolMutationResult = NonNullable<Awaited<ReturnType<typeof borrarRol>>>
+
+    export type BorrarRolMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type BorrarRolMutationVariables = {clave: string}
+
+    /**
+ * @summary Borra un rol creado que ya no tiene cuentas. Los 8 de sistema no se borran.
+Permiso `usuario:administrar:todos`.
+ */
+export const useBorrarRol = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof borrarRol>>, TError,BorrarRolMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof borrarRol>>,
+        TError,
+        BorrarRolMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBorrarRolMutationOptions(options), queryClient);
+    }
+    export type fijarPermisosResponse204 = {
   data: void
   status: 204
 }

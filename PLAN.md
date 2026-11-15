@@ -43,14 +43,14 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] 4. **Trámites + documentos + worker** (Fase 6): `RepoTramites`, `RepoDocumentos`, `ColaTrabajo` y worker (`FOR UPDATE SKIP LOCKED`), `Almacenamiento` (R2), días hábiles
 - [x] 5. **Pagos** (Fase 7): `RepoPagos`, `PasarelaPago` (Openpay sandbox + falso), webhook idempotente con re-consulta, recibo oficial
 - [x] 6. **Emisión** (Fase 8): valuación en core, cédula DGCV-015, `Firmador` (Ed25519), PDF, verificador público
-- [ ] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
-- [ ] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta, fusión, subdivisión, baja y lotes en espiral RF-EDI-05; falta cambio de zona; cambio de propietario RF-MOV-02 pendiente)
-- [ ] 9. **Estadísticas, administración y bitácora** (Fase 9) (hechas administración, bitácora y estadísticas)
+- [x] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
+- [x] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta, fusión, subdivisión, baja y lotes en espiral RF-EDI-05; cambio de propietario RF-MOV-02 con plazo de oposición y controversia; cambio de zona de oficio por predio)
+- [x] 9. **Estadísticas, administración y bitácora** (Fase 9) (administración, bitácora, estadísticas con CSV, PDF y mapa temático RF-EST-02)
 - [ ] 10. **Estrés y cierre** (Fase 10)
 
 ## Fase 1 · Datos de prueba
 - [x] Crate `crates/datagen` (`make datos`, idempotente, semilla 2026): 30 colonias, 360 manzanas, 5,000 predios sin traslapes, construcciones, 3,850 personas, propietarios; los usuarios por rol salen de `make demo` (ciu@demo con 3 predios, not@demo con la notaría 7)
-- [ ] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo (falta; el historial predial de 12 bimestres ya está)
+- [x] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo
 - [x] Llave Ed25519 de desarrollo (privada en `secrets/firma_dev.key`, pública registrada en `seguridad.llave_firma` por `infra/firma.rs`)
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
 
@@ -79,10 +79,10 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** el ciudadano demo ve solo sus predios en el mapa y la ficha carga en < 150 ms p95 local.
 
 ## Fase 5 · Recibos por vivienda
-- [ ] `GET /api/v1/predios/{uuid}/recibos?servicio=luz|agua|predial` (v_recibos_predio, paginado)
-- [ ] `POST /api/v1/predios/{uuid}/contratos` (vincular servicio) y `POST .../recibos` (subir PDF a Cloudflare R2)
-- [ ] Importador de archivo de convenio (CSV) que crea `auditoria.lote_carga` + recibos
-- [ ] Web: pantalla Recibos (selector de vivienda, 3 tarjetas, pestañas, historial) y sección en el panel del mapa
+- [x] `GET /api/v1/predios/{uuid}/recibos?servicio=luz|agua|predial` (v_recibos_predio, paginado)
+- [x] `POST /api/v1/predios/{uuid}/contratos` (vincular servicio) y `POST .../recibos` (subir PDF a Cloudflare R2)
+- [x] Importador de archivo de convenio (CSV) que crea `auditoria.lote_carga` + recibos (`POST /api/v1/recibos/convenio`, pantalla `/personal/recibos`)
+- [x] Web: pantalla Recibos (selector de vivienda, 3 tarjetas, pestañas, historial) y sección en el panel del mapa
 - **Listo cuando:** se ven luz, agua y predial del predio seleccionado y cada recibo muestra su origen.
 
 ## Fase 6 · Trámites y back office

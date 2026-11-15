@@ -134,7 +134,8 @@ pub struct NuevaCuenta {
     pub correo: Correo,
     pub celular: Celular,
     pub password_hash: String,
-    pub rol: Rol,
+    /// Clave del rol (`seguridad.rol.clave`): de sistema o creado.
+    pub rol: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,7 +230,8 @@ pub trait RepoSesiones {
     fn revocar(&mut self, id: Uuid) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// Tras cambiar la contraseña: ninguna sesión vieja sigue viva.
     fn revocar_de_usuario(&mut self, usuario_id: UsuarioId) -> impl Future<Output = ResultadoInfra<()>> + Send;
-    fn permisos(&mut self, rol: Rol) -> impl Future<Output = ResultadoInfra<Vec<Permiso>>> + Send;
+    /// Permisos del rol de la cuenta (su clave real, no la base).
+    fn permisos(&mut self, usuario_id: UsuarioId) -> impl Future<Output = ResultadoInfra<Vec<Permiso>>> + Send;
 }
 
 #[cfg(test)]

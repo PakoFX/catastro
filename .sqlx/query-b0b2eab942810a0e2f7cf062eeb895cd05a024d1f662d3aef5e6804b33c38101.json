@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tramites.oposicion\n                SET a_favor = $2, motivo_resolucion = $3, resuelta_por = $4, resuelta_en = now()\n              WHERE tramite_id = $1 AND a_favor IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0b2eab942810a0e2f7cf062eeb895cd05a024d1f662d3aef5e6804b33c38101"
+}

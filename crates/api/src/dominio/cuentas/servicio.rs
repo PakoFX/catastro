@@ -1,5 +1,6 @@
 //! Casos de uso de cuentas. Genéricos sobre los puertos: se prueban con dobles.
 
+use catastro_core::administracion::RepoAdministracion;
 use catastro_core::compartido::{Resultado, UsuarioId};
 use catastro_core::cuentas::{EstadoUsuario, NuevaCuenta, PropositoToken, RepoCuentas, RepoSesiones};
 use catastro_core::puertos::{
@@ -49,7 +50,7 @@ where
             correo: r.correo.clone(),
             celular: r.celular,
             password_hash,
-            rol: Rol::Ciudadano,
+            rol: Rol::Ciudadano.as_str().into(),
         })
         .await?;
 
@@ -70,21 +71,27 @@ pub async fn alta_personal<A, H, R, T>(
     p: &Puertos<'_, A, H, R, T>,
     ctx: &Contexto,
     r: Registro,
-    rol: Rol,
+    clave_rol: &str,
 ) -> Resultado<UsuarioId>
 where
     A: Almacen,
-    A::Tx: RepoCuentas + ColaTrabajo,
+    A::Tx: RepoCuentas + ColaTrabajo + RepoAdministracion,
     H: HashContrasenas,
     R: Aleatorio,
     T: Reloj,
 {
-    if !rol.es_personal() {
-        return Err(ErrorDominio::en("rol", "Solo se dan de alta cuentas del personal"));
-    }
     // `r.contrasena` es aleatoria y nadie la conoce: la cuenta no entra hasta usar el enlace.
     let password_hash = p.hash.hashear(&r.contrasena).await?;
     let mut tx = p.almacen.iniciar(ctx).await?;
+    let rol = tx
+        .roles()
+        .await?
+        .into_iter()
+        .find(|x| x.clave == clave_rol.trim())
+        .ok_or_else(|| ErrorDominio::en("rol", "Rol desconocido"))?;
+    if !rol.base.es_personal() {
+        return Err(ErrorDominio::en("rol", "Solo se dan de alta cuentas del personal"));
+    }
     if tx.existe_curp(&r.persona.curp).await? {
         return Err(ErrorDominio::Conflicto("Ya existe una cuenta con esta CURP".into()));
     }
@@ -97,7 +104,7 @@ where
             correo: r.correo.clone(),
             celular: r.celular,
             password_hash,
-            rol,
+            rol: rol.clave,
         })
         .await?;
     // El correo se prueba al usar el enlace, que solo llega ahí.
@@ -112,7 +119,7 @@ where
     .await?;
     let enlace = format!("{}/restablecer?token={token}", p.url_publica);
     tx.encolar(
-        &Trabajo::EnviarCorreo(correos::invitacion(r.correo, rol.nombre(), &enlace)),
+        &Trabajo::EnviarCorreo(correos::invitacion(r.correo, &rol.nombre, &enlace)),
         None,
     )
     .await?;

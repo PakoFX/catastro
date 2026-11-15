@@ -5,6 +5,7 @@ export * from './mapa/mapa';
 export * from './ordenes/ordenes';
 export * from './pagos/pagos';
 export * from './predios/predios';
+export * from './recibos/recibos';
 export * from './salud/salud';
 export * from './trabajos/trabajos';
 export * from './tramites/tramites';

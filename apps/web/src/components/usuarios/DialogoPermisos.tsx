@@ -15,12 +15,15 @@ const FIJOS_ADM = ['usuario:administrar:todos']
 /** RF-ADM-01: marca los permisos de un rol. Lo desmarcado se quita al guardar. */
 export function DialogoPermisos({
   rol,
+  base,
   nombre,
   actuales,
   catalogo,
   onHecho,
 }: {
   rol: string
+  /** Rol de sistema del que parte; con base ADM aplica la separación de funciones. */
+  base: string
   nombre: string
   actuales: string[]
   catalogo: Permiso[]
@@ -30,7 +33,7 @@ export function DialogoPermisos({
   const [marcados, setMarcados] = useState(new Set(actuales))
   const [error, setError] = useState<string>()
   const fijar = useFijarPermisos()
-  const esAdm = rol === 'ADM'
+  const esAdm = base === 'ADM'
   const recurso = (p: Permiso) => p.permiso.split(':')[0]
   const grupos = [...new Set(catalogo.map(recurso))].map((r) => [r, catalogo.filter((p) => recurso(p) === r)] as const)
 
@@ -68,7 +71,8 @@ export function DialogoPermisos({
           <DialogTitle>Permisos de {nombre}</DialogTitle>
           <DialogDescription>
             Aplica de inmediato a todas las cuentas con este rol.
-            {esAdm && ' El administrador no recibe permisos de trámites y conserva la administración de usuarios.'}
+            {esAdm && ' Un rol administrador no recibe permisos de trámites.'}
+            {rol === 'ADM' && ' El administrador conserva la administración de usuarios.'}
           </DialogDescription>
         </DialogHeader>
         <ErrorFormulario mensaje={error} />
@@ -77,7 +81,7 @@ export function DialogoPermisos({
             <fieldset key={nombreRecurso} className="flex flex-col gap-2">
               <legend className="mb-1 font-semibold capitalize">{nombreRecurso}</legend>
               {permisos.map(({ permiso, descripcion }) => {
-                const bloqueado = esAdm && (prohibidoAdm(permiso) || FIJOS_ADM.includes(permiso))
+                const bloqueado = (esAdm && prohibidoAdm(permiso)) || (rol === 'ADM' && FIJOS_ADM.includes(permiso))
                 return (
                   <label key={permiso} className="flex items-start gap-3 has-disabled:opacity-60">
                     <input

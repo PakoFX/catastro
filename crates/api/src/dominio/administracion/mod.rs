@@ -9,11 +9,11 @@ pub mod servicio;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use catastro_core::administracion::{Catalogo, Motivo};
+use catastro_core::ErrorDominio;
+use catastro_core::administracion::{Catalogo, Motivo, NuevoRol};
 use catastro_core::catalogos;
 use catastro_core::compartido::UsuarioId;
 use catastro_core::puertos::{Aleatorio, Reloj};
-use catastro_core::{ErrorDominio, Rol};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::app::AppState;
@@ -38,7 +38,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(bloquear))
         .routes(routes!(desbloquear))
         .routes(routes!(reiniciar_totp))
-        .routes(routes!(listar_roles))
+        .routes(routes!(listar_roles, crear_rol))
+        .routes(routes!(borrar_rol))
         .routes(routes!(listar_permisos))
         .routes(routes!(fijar_permisos))
         .routes(routes!(listar_bitacora))
@@ -126,7 +127,6 @@ async fn alta_personal(
     Json(a): Json<AltaPersonal>,
 ) -> Resultado<(StatusCode, Json<PersonalCreado>)> {
     s.exigir(USUARIOS)?;
-    let rol: Rol = a.rol.parse().map_err(|_| ErrorDominio::en("rol", "Rol desconocido"))?;
     // Misma validación que el registro; la contraseña es aleatoria y nadie la conoce.
     let registro = SolicitudRegistro {
         nombre: a.nombre,
@@ -147,7 +147,7 @@ async fn alta_personal(
         reloj: &RelojSistema,
         url_publica: &estado.url_publica,
     };
-    let id = cuentas::alta_personal(&puertos, &s.ctx, registro, rol).await?;
+    let id = cuentas::alta_personal(&puertos, &s.ctx, registro, &a.rol).await?;
     Ok((StatusCode::CREATED, Json(PersonalCreado { id: id.0 })))
 }
 
@@ -172,8 +172,7 @@ async fn cambiar_rol(
     Json(c): Json<CambioRol>,
 ) -> Resultado<StatusCode> {
     s.exigir(USUARIOS)?;
-    let rol: Rol = c.rol.trim().parse().map_err(|e| ErrorDominio::en("rol", e))?;
-    servicio::cambiar_rol(&pg(&estado), &s.ctx, UsuarioId(id), rol).await?;
+    servicio::cambiar_rol(&pg(&estado), &s.ctx, UsuarioId(id), &c.rol).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -241,7 +240,7 @@ async fn reiniciar_totp(State(estado): State<AppState>, s: Sesion, Path(id): Pat
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Los 8 roles con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`.
+/// Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno. Permiso `usuario:administrar:todos`.
 #[utoipa::path(
     get, path = "/roles", tag = "administracion",
     responses(
@@ -254,6 +253,44 @@ async fn listar_roles(State(estado): State<AppState>, s: Sesion) -> Resultado<Js
     s.exigir(USUARIOS)?;
     let r = servicio::roles(&pg(&estado), &s.ctx).await?;
     Ok(Json(ListaRoles::todos(r)))
+}
+
+/// Crea un rol a partir de uno del personal (su base) con los permisos elegidos.
+/// Permiso `usuario:administrar:todos`.
+#[utoipa::path(
+    post, path = "/roles", tag = "administracion", request_body = CuerpoNuevoRol,
+    responses(
+        (status = 201, description = "Rol creado"),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Ya existe un rol con esa clave"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "Clave, base, nombre o permisos inválidos"),
+    )
+)]
+async fn crear_rol(State(estado): State<AppState>, s: Sesion, Json(c): Json<CuerpoNuevoRol>) -> Resultado<StatusCode> {
+    s.exigir(USUARIOS)?;
+    let nuevo = NuevoRol::nuevo(&c.clave, &c.base, &c.nombre, c.descripcion.as_deref())?;
+    servicio::crear_rol(&pg(&estado), &s.ctx, &nuevo, &c.permisos).await?;
+    Ok(StatusCode::CREATED)
+}
+
+/// Borra un rol creado que ya no tiene cuentas. Los 8 de sistema no se borran.
+/// Permiso `usuario:administrar:todos`.
+#[utoipa::path(
+    delete, path = "/roles/{clave}", tag = "administracion",
+    params(("clave" = String, Path, description = "Clave del rol")),
+    responses(
+        (status = 204, description = "Rol borrado"),
+        (status = 401, body = Problema, content_type = "application/problem+json"),
+        (status = 403, body = Problema, content_type = "application/problem+json"),
+        (status = 409, body = Problema, content_type = "application/problem+json", description = "Rol de sistema o con cuentas"),
+        (status = 422, body = Problema, content_type = "application/problem+json", description = "No existe el rol"),
+    )
+)]
+async fn borrar_rol(State(estado): State<AppState>, s: Sesion, Path(clave): Path<String>) -> Resultado<StatusCode> {
+    s.exigir(USUARIOS)?;
+    servicio::borrar_rol(&pg(&estado), &s.ctx, &clave).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Catálogo de permisos (`recurso:acción:alcance`). Permiso `usuario:administrar:todos`.
@@ -291,8 +328,7 @@ async fn fijar_permisos(
     Json(c): Json<CuerpoPermisosRol>,
 ) -> Resultado<StatusCode> {
     s.exigir(USUARIOS)?;
-    let rol: Rol = clave.trim().parse().map_err(|e| ErrorDominio::en("rol", e))?;
-    servicio::fijar_permisos(&pg(&estado), &s.ctx, rol, &c.permisos).await?;
+    servicio::fijar_permisos(&pg(&estado), &s.ctx, &clave, &c.permisos).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

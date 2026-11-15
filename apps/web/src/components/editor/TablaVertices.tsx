@@ -30,7 +30,7 @@ export function TablaVertices({
   // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya).
   const agregar = () => {
     const [a, b] = [vertices.at(-1), vertices[0]]
-    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : [-94.45, 18.14]])
+    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : [-94.4706, 18.1447]])
   }
 
   return (

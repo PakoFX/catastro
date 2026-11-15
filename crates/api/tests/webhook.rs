@@ -217,6 +217,7 @@ async fn rf_pag_05_conciliacion_avanza_y_nunca_retrocede() {
         correos: CorreoFalso::default(),
         pasarela: PasarelaFalsa::default(),
         emisor: None,
+        url_publica: "http://localhost:5173".into(),
     };
     // El cuerpo dice "succeeded", pero lo que manda es Openpay: aún `charge_pending`.
     w.pasarela.sembrar("OP", cargo(&id, EstadoCargo::ChargePending));

@@ -6,10 +6,10 @@ use std::collections::HashSet;
 use catastro_core::administracion::Pagina;
 use catastro_core::compartido::{PersonaId, PredioId, TramiteId, UsuarioId};
 use catastro_core::documentos::RepoDocumentos;
-use catastro_core::puertos::{ErrorInfra, ResultadoInfra};
+use catastro_core::puertos::{ColaTrabajo, ErrorInfra, ResultadoInfra, Trabajo};
 use catastro_core::tramites::{
-    CambioEstado, DetalleTramite, EventoHistorial, FiltroTramites, NuevoTramite, PredioParaTramite, RepoTramites,
-    ResumenTramite, TipoTramite, Tramite,
+    CambioEstado, DetalleTramite, EstadoTramite, EventoHistorial, FiltroTramites, NuevoTramite, PredioParaTramite,
+    RepoTramites, ResumenTramite, TipoTramite, Tramite,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
@@ -80,7 +80,16 @@ impl RepoTramites for PgTx {
         .execute(self.c())
         .await
         .map_err(infra)?;
-        Ok((TramiteId(t.tramite_id), t.folio))
+        let id = TramiteId(t.tramite_id);
+        self.encolar(
+            &Trabajo::AvisarTramite {
+                tramite_id: id,
+                estado: EstadoTramite::Recibido,
+            },
+            None,
+        )
+        .await?;
+        Ok((id, t.folio))
     }
 
     async fn para_actualizar(&mut self, folio: &str) -> ResultadoInfra<Option<Tramite>> {
@@ -151,6 +160,17 @@ impl RepoTramites for PgTx {
             .execute(self.c())
             .await
             .map_err(infra)?;
+            // Lo que el solicitante hizo él mismo (cancelar, corregir) no se le avisa.
+            if c.a.avisable() && c.usuario_id != Some(t.solicitante_id) {
+                self.encolar(
+                    &Trabajo::AvisarTramite {
+                        tramite_id: t.id,
+                        estado: c.a,
+                    },
+                    None,
+                )
+                .await?;
+            }
         }
         Ok(hecho)
     }

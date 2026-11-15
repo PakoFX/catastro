@@ -8,6 +8,7 @@ use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::compartido::{Actor, ErrorDominio, PredioId, Resultado, Rol, TramiteId, UsuarioId};
+use crate::estadisticas::TipoZona;
 use crate::puertos::ResultadoInfra;
 use crate::tramites::TipoTramite;
 
@@ -34,6 +35,10 @@ pub enum EventoOt {
     },
     /// El Director aplica el trazo; la OT se cierra.
     Autorizar,
+    /// El Director la cancela con motivo (RF-MOV-02: controversia a favor del propietario).
+    Cancelar {
+        motivo: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +57,7 @@ impl OrdenTrabajo {
     pub fn aplicar(&mut self, evento: &EventoOt, actor: &Actor, hay_borrador: bool) -> Resultado<()> {
         use EstadoOt as E;
         let rol = match evento {
-            EventoOt::Regresar { .. } | EventoOt::Autorizar => Rol::Director,
+            EventoOt::Regresar { .. } | EventoOt::Autorizar | EventoOt::Cancelar { .. } => Rol::Director,
             _ => Rol::Editor,
         };
         if actor.rol != rol {
@@ -72,6 +77,7 @@ impl OrdenTrabajo {
                 EventoOt::EnviarAAutorizacion => "enviar a autorización",
                 EventoOt::Regresar { .. } => "regresar",
                 EventoOt::Autorizar => "autorizar",
+                EventoOt::Cancelar { .. } => "cancelar",
             },
         };
         self.estado = match (self.estado, evento) {
@@ -84,7 +90,7 @@ impl OrdenTrabajo {
             (E::EnTrazo, EventoOt::EnviarAAutorizacion) => {
                 return Err(ErrorDominio::Conflicto("Traza el predio antes de enviarlo".into()));
             }
-            (E::PorAutorizar, EventoOt::Regresar { motivo }) => {
+            (E::PorAutorizar, EventoOt::Regresar { motivo } | EventoOt::Cancelar { motivo }) => {
                 let motivo = motivo.trim();
                 if motivo.is_empty() {
                     return Err(ErrorDominio::Validacion {
@@ -93,7 +99,11 @@ impl OrdenTrabajo {
                     });
                 }
                 self.observaciones = Some(motivo.to_owned());
-                E::EnTrazo
+                if matches!(evento, EventoOt::Cancelar { .. }) {
+                    E::Cancelada
+                } else {
+                    E::EnTrazo
+                }
             }
             (E::PorAutorizar, EventoOt::Autorizar) => {
                 // RF-EDI-04 / §4.2: ni quien trazó ni quien abrió la OT la autorizan.
@@ -200,6 +210,28 @@ pub struct DetalleOt {
     pub domicilio: Option<String>,
     /// [oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.
     pub caja_colonia: Option<[f64; 4]>,
+    /// Cambio de propietario: plazo y oposición (RF-MOV-02).
+    pub oposicion: Option<crate::propiedad::Oposicion>,
+    /// Cambio de zona: la vigente del predio y la propuesta.
+    pub zona: Option<CambioZona>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CambioZona {
+    pub actual: Option<TipoZona>,
+    pub propuesta: TipoZona,
+    pub motivo: String,
+}
+
+/// Predio que ventanilla busca por clave para cambiarle la zona.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PredioZona {
+    pub predio: PredioId,
+    pub titular: Option<crate::compartido::PersonaId>,
+    pub activo: bool,
+    pub zona: Option<TipoZona>,
+    /// Ya tiene un movimiento sin terminar.
+    pub en_curso: bool,
 }
 
 impl DetalleOt {
@@ -393,6 +425,21 @@ pub trait RepoOrdenes {
         geojson: &str,
         causa: &str,
     ) -> impl Future<Output = Aplicado> + Send;
+    fn predio_para_zona(&mut self, clave: &str) -> impl Future<Output = ResultadoInfra<Option<PredioZona>>> + Send;
+    fn proponer_zona(
+        &mut self,
+        ot: i64,
+        zona: TipoZona,
+        motivo: &str,
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
+    /// Fija la zona propia del predio y deja la ficha.
+    fn aplicar_zona(
+        &mut self,
+        tramite: TramiteId,
+        predio: PredioId,
+        zona: TipoZona,
+        causa: &str,
+    ) -> impl Future<Output = ResultadoInfra<()>> + Send;
     /// RF-MOV-05: baja sin borrar nada; cierra la propiedad vigente y deja la ficha.
     fn dar_de_baja(
         &mut self,

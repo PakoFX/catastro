@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)\n              WHERE predio_id = $1 AND upper_inf(vigencia)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df2ecafa4452477be897ee72e28806f25ca7ff3bace0dccd6c67359f37fa74c2"
+}

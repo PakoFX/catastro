@@ -1,0 +1,142 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.ot_id, o.tramite_id, o.estado::text AS \"estado!\", o.tipo::text AS \"tipo!\", t.folio, t.tipo::text AS \"tipo_tramite!\",\n                      coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS \"titular!\",\n                      c.nombre AS \"colonia?\", o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,\n                      nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,\n                      p.domicilio_declarado, o.tipo_zona::text AS zona_propuesta, o.motivo_zona,\n                      coalesce(p.tipo_zona, r.tipo_zona)::text AS zona_actual,\n                      ST_XMin(c.geom::box2d) AS \"x0?\", ST_YMin(c.geom::box2d) AS \"y0?\",\n                      ST_XMax(c.geom::box2d) AS \"x1?\", ST_YMax(c.geom::box2d) AS \"y1?\"\n                 FROM tramites.orden_trabajo o\n                 JOIN tramites.tramite t USING (tramite_id)\n                 JOIN padron.persona pe ON pe.persona_id = t.titular_id\n                 LEFT JOIN LATERAL (SELECT predio_id FROM tramites.ot_predio WHERE ot_id = o.ot_id\n                                     ORDER BY predio_id LIMIT 1) op ON true\n                 LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id\n                 LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id\n                 LEFT JOIN cartografia.manzana zz ON zz.manzana_id = p.manzana_id\n                 LEFT JOIN cartografia.region r ON r.region_id = zz.region_id\n                 LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id\n                 LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id\n                WHERE o.ot_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ot_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "tramite_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "estado!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "tipo!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "folio",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "tipo_tramite!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "titular!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "colonia?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "fecha_apertura",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "abierta_por",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "editor_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 11,
+        "name": "observaciones",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "editor",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "domicilio_declarado",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "zona_propuesta",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "motivo_zona",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "zona_actual",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "x0?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 18,
+        "name": "y0?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 19,
+        "name": "x1?",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 20,
+        "name": "y1?",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      null,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      true,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ddbdea735070d99259bbce2259d650bcac6fa179f11faf8cd6f91fe7bc28f934"
+}

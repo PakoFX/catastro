@@ -21,6 +21,7 @@ endif
 
 ENV_FILE := $(if $(filter local,$(AMBIENTE)),.env,.env.$(AMBIENTE))
 CARGA_ENV := set -a; . ./$(ENV_FILE); set +a;
+GDAL := ghcr.io/osgeo/gdal:alpine-small-3.10.3
 
 # staging/produccion corren la API en contenedor; local y test la corren con cargo.
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
@@ -38,7 +39,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql dev test check fmt openapi estres desplegar mapa demo datos llave
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar mapa demo datos llave inegi
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -108,6 +109,13 @@ psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
 # ---------------------------------------------------------------------
 #  Desarrollo y pruebas
 # ---------------------------------------------------------------------
+all: up migrar datos mapa ## Local completo: servicios, datos, Martin, API (:8080) y web (:5173). Ctrl+C para ambos
+ifneq ($(AMBIENTE),local)
+	$(error all solo corre en local)
+endif
+	@[ -d apps/web/node_modules ] || (cd apps/web && bun install)
+	@$(CARGA_ENV) trap 'kill 0' EXIT; (cd apps/web && bun dev) & cargo run -p catastro-api
+
 dev: up migrar ## Local: levanta servicios, migra y corre la API con logs (Ctrl+C para)
 	@$(CARGA_ENV) cargo run -p catastro-api
 
@@ -126,11 +134,17 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 endif
 	@$(CARGA_ENV) cargo run -q -p catastro-api -- llave
 
-datos: demo ## Datos sintéticos: ~5,000 predios, padrón e historial (solo local/test). Si ya hay, no regenera
+datos: demo ## Predios del levantamiento (GeoJSON) con padrón e historial sintéticos (solo local/test). Si ya hay, no regenera
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error datos no corre en $(AMBIENTE))
 endif
 	@$(CARGA_ENV) PERMITIR_DATOS=1 cargo run -q -p catastro-datagen
+
+inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a los GeoJSON que usa datagen
+	@for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
+	  docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR)/db/inegi:/d $(GDAL) ogr2ogr -f GeoJSON \
+	    --config SHAPE_ENCODING CP1252 -select $$2 -lco COORDINATE_PRECISION=7 -lco RFC7946=YES \
+	    /d/$$1.geojson /vsizip//d/$$1.zip && echo "  db/inegi/$$1.geojson"; done
 
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@$(MAKE) --no-print-directory AMBIENTE=test up

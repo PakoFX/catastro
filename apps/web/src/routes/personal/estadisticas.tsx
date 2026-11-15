@@ -9,15 +9,12 @@ import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { Indicador } from '@/components/datos/Indicador'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { CoberturaColonias } from '@/components/estadisticas/CoberturaColonias'
+import { MapaCobertura } from '@/components/estadisticas/MapaCobertura'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ZONAS } from '@/lib/ordenes'
 import { getEstadisticasCsvUrl, getEstadisticasPdfUrl, getEstadisticasServiciosQueryOptions } from '@/lib/api/endpoints/estadisticas/estadisticas'
 
-const ZONAS = [
-  { valor: 'urbana', etiqueta: 'Urbana' },
-  { valor: 'suburbana', etiqueta: 'Suburbana' },
-  { valor: 'rural', etiqueta: 'Rural' },
-]
 const USOS = [
   { valor: 'habitacional', etiqueta: 'Habitacional' },
   { valor: 'comercial', etiqueta: 'Comercial' },
@@ -73,6 +70,7 @@ function Estadisticas() {
         servicios={e?.cobertura.slice(0, TABLERO).map((c) => c.nombre) ?? ['Agua potable', 'Drenaje', 'Alumbrado', 'Pavimento']}
         colonias={e?.colonias.map((c) => ({ colonia: c.colonia, porcentajes: c.porcentajes.slice(0, TABLERO) }))}
       />
+      <MapaCobertura servicios={e?.cobertura.map((c) => c.nombre) ?? ['Agua potable']} colonias={e?.colonias} />
       <section className="flex flex-col gap-3" aria-labelledby="calles">
         <h2 id="calles" className="text-sh1">
           Calles con menos servicios

@@ -112,3 +112,54 @@ test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ 
   await expect(page.getByText('Baja autorizada')).toBeVisible()
   await expect(page.getByText('Predio dado de baja')).toBeVisible()
 })
+
+const ventanilla = { rol: 'VEN', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'ot:abrir:todos'] }
+
+test('Cambio de zona · ventanilla lo abre; el rechazo aparece bajo la clave sin mover el diálogo', async ({ page }) => {
+  let soltar = () => {}
+  const respuesta = new Promise<void>((r) => (soltar = r))
+  let cuerpo: Record<string, string> = {}
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ventanilla }))
+  await page.route(/\/api\/v1\/ordenes-trabajo(\?.*)?$/, (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/ordenes-trabajo/cambio-zona', async (r) => {
+    cuerpo = r.request().postDataJSON()
+    await respuesta
+    await r.fulfill({
+      status: 409,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'El predio ya tiene un movimiento en curso' },
+    })
+  })
+  await page.goto('/personal/ordenes')
+  await page.getByRole('button', { name: 'Cambio de zona' }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByLabel('Clave catastral').fill('0104-0000-1010-0100-7000-01')
+  await dialogo.getByLabel('Motivo').fill('Dictamen de desarrollo urbano 2026/114')
+  await dialogo.getByRole('button', { name: 'Enviar al Director' }).click()
+  await sinBrincos(
+    page,
+    { titulo: dialogo.getByRole('heading', { name: 'Cambio de zona de un predio' }), enviar: dialogo.getByRole('button', { name: 'Enviar al Director' }) },
+    async () => {
+      soltar()
+      await expect(dialogo.getByText('El predio ya tiene un movimiento en curso')).toBeVisible()
+    },
+  )
+  expect(cuerpo).toMatchObject({ clave: '0104000010100100700001', tipo_zona: 'suburbana' })
+})
+
+test('Cambio de zona · el Director ve de qué zona a cuál y lo autoriza', async ({ page }) => {
+  const madre = predio({ rol: 'origen', estado: 'activo', clave: '0104000010100100700001', contorno: [anillo] })
+  const cambio = (estado: string) =>
+    orden(estado, { tipo: 'cambio_zona', lotes: [], predios: [madre], zona: { actual: 'urbana', propuesta: 'suburbana', motivo: 'Dictamen 2026/114' } })
+  await simularApi(page, director, cambio('por_autorizar'))
+  let actual = cambio('por_autorizar')
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
+  await page.route('**/api/v1/ordenes-trabajo/42/autorizar', (r) => r.fulfill({ json: (actual = cambio('cerrada')) }))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByText('Dictamen 2026/114')).toBeVisible()
+  await expect(page.getByText('Suburbana', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Regresar al editor' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Autorizar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Autorizar' }).click()
+  await expect(page.getByText('Cambio de zona autorizado')).toBeVisible()
+})

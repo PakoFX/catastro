@@ -9,6 +9,7 @@ import * as zod from 'zod';
 
 export const ListaRoles = zod.object({
   "elementos": zod.array(zod.object({
+  "base": zod.string().describe('Rol de sistema del que parte: decide qué ve en la base y qué pasos del flujo da.'),
   "clave": zod.string(),
   "descripcion": zod.string().nullish(),
   "nombre": zod.string(),
@@ -16,6 +17,7 @@ export const ListaRoles = zod.object({
   "descripcion": zod.string(),
   "permiso": zod.string()
 })),
+  "sistema": zod.boolean().describe('Uno de los 8 de la ERS: no se borra.'),
   "usuarios": zod.int().describe('Cuántas cuentas tienen este rol.')
 })),
   "total": zod.int().describe('Total que cumple el filtro (no solo esta página).')

@@ -122,7 +122,7 @@ impl FromRequestParts<AppState> for Sesion {
             return Err(AppError::NoAutenticado);
         }
         tx.tocar(id, ahora).await?;
-        let permisos = tx.permisos(actor.rol).await?;
+        let permisos = tx.permisos(actor.usuario_id).await?;
         tx.confirmar().await?;
 
         Ok(Sesion {

@@ -1,6 +1,6 @@
-//! Datos sintéticos del Catastro (Fase 1): Coatzacoalcos ficticio con
-//! regiones, colonias, manzanas, calles, ~5,000 predios, construcciones,
-//! padrón de personas (CURP/RFC válidos), propietarios e historial predial.
+//! Datos del Catastro: la cartografía real (`reales`: levantamiento CAD + INEGI, ~1,100 predios
+//! registrados) con padrón de personas ficticio (CURP/RFC válidos), construcciones,
+//! propietarios e historial predial sintéticos.
 //!
 //! - Determinista: misma semilla, mismos datos.
 //! - Idempotente: si el municipio ya existe NO regenera (no borra nada); solo
@@ -11,6 +11,7 @@
 pub mod azar;
 pub mod personas;
 pub mod plan;
+pub mod reales;
 
 use std::collections::HashMap;
 
@@ -19,18 +20,20 @@ use catastro_core::Dinero;
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 
-use plan::{LOTES_NOTARIA, Plan, RESERVADOS_DEMO, Titular};
+use plan::{LOTES_NOTARIA, RESERVADOS_DEMO, Titular};
 
 pub struct Opciones {
     pub semilla: u64,
-    pub predios: usize,
+    /// Lotes sintéticos en las manzanas sin levantamiento (`reales::lotificar`). Apagado por omisión
+    /// para que las pruebas no carguen ~100 mil predios; `make datos` lo prende.
+    pub lotificar: bool,
 }
 
 impl Default for Opciones {
     fn default() -> Self {
         Opciones {
             semilla: 2026,
-            predios: 5000,
+            lotificar: false,
         }
     }
 }
@@ -73,22 +76,22 @@ pub async fn asegurar(pool: &PgPool, op: &Opciones) -> anyhow::Result<Resumen> {
             ..Resumen::default()
         }
     } else {
-        let p = plan::planear(op.semilla, op.predios);
-        cargar(&mut tx, &p).await.context("cargar datos sintéticos")?
+        cargar(&mut tx, op).await.context("cargar los datos")?
     };
     let servicios = servicios(&mut tx).await?;
-    tx.commit().await?;
     if !resumen.ya_existia || servicios {
-        // El adeudo y las estadísticas se leen de vistas materializadas: se refrescan tras la carga.
+        // El adeudo y las estadísticas se leen de vistas materializadas: se refrescan dentro del
+        // candado, para que otra prueba en paralelo nunca las lea vacías.
         sqlx::query("SELECT auditoria.refrescar_vistas('todo')")
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
     }
+    tx.commit().await?;
     vincular_demo(pool).await?;
     Ok(resumen)
 }
 
-/// Servicios por tramo (RF-EST-01) y regiones suburbanas, también en bases cargadas antes de
+/// Servicios por tramo (RF-EST-01), también en bases cargadas antes de
 /// que existieran. Deterministas sin tocar la semilla del plan: cada colonia tiene un nivel de
 /// 55 a 100 % y cada tramo sortea cada servicio contra `base × nivel` con `hashtext`.
 /// `true` si cargó algo (hay que refrescar las vistas).
@@ -99,13 +102,6 @@ async fn servicios(c: &mut PgConnection) -> anyhow::Result<bool> {
     if hay {
         return Ok(false);
     }
-    // Las dos regiones del oriente son suburbanas.
-    sqlx::query(
-        "UPDATE cartografia.region SET tipo_zona = 'suburbana'
-          WHERE region_id IN (SELECT region_id FROM cartografia.region ORDER BY numero DESC LIMIT 2)",
-    )
-    .execute(&mut *c)
-    .await?;
     sqlx::query(
         "INSERT INTO cartografia.servicio_tramo (tramo_id, servicio, disponible, fecha)
          SELECT t.tramo_id, b.servicio,
@@ -123,15 +119,6 @@ async fn servicios(c: &mut PgConnection) -> anyhow::Result<bool> {
     Ok(true)
 }
 
-/// Origen de coordenadas: centro aproximado de Coatzacoalcos en UTM 15N.
-async fn origen(c: &mut PgConnection) -> anyhow::Result<(f64, f64)> {
-    Ok(sqlx::query_as(
-        "SELECT ST_X(p), ST_Y(p) FROM ST_Transform(ST_SetSRID(ST_MakePoint(-94.45, 18.14), 4326), 32615) p",
-    )
-    .fetch_one(c)
-    .await?)
-}
-
 /// Ids en el orden en que se insertaron (identity asignado en el orden de `ORDER BY ord`).
 fn ordenados(mut ids: Vec<i64>) -> Vec<i64> {
     ids.sort_unstable();
@@ -142,107 +129,26 @@ fn decimales(xs: impl Iterator<Item = Dinero>) -> Vec<Decimal> {
     xs.map(Dinero::como_decimal).collect()
 }
 
-const GEOM: &str = "ST_Multi(ST_Transform(ST_GeomFromText(g, 32615), 4326))";
-
-async fn cargar(c: &mut PgConnection, p: &Plan) -> anyhow::Result<Resumen> {
-    let (ox, oy) = origen(c).await?;
-    let wkt = |r: &plan::Rect| r.wkt(ox, oy);
-
-    sqlx::query(&format!(
-        "INSERT INTO cartografia.municipio (municipio_id, nombre, geom)
-         SELECT $1, 'Coatzacoalcos', {GEOM} FROM (SELECT $2::text AS g) t"
-    ))
-    .bind(plan::MUNICIPIO)
-    .bind(wkt(&p.municipio))
-    .execute(&mut *c)
-    .await?;
-    sqlx::query(
-        "INSERT INTO cartografia.localidad (municipio_id, clave, nombre) VALUES ($1, $2, 'Coatzacoalcos')
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(plan::MUNICIPIO)
-    .bind(plan::LOCALIDAD)
-    .execute(&mut *c)
-    .await?;
-
-    let regiones = ordenados(
-        sqlx::query_scalar(&format!(
-            "INSERT INTO cartografia.region (zona, numero, nombre, tipo_zona, geom)
-             SELECT $1, n, nom, 'urbana', {GEOM}
-               FROM unnest($2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS t(n, nom, g, ord)
-              ORDER BY ord RETURNING region_id"
-        ))
-        .bind(plan::ZONA)
-        .bind(p.regiones.iter().map(|r| r.numero.clone()).collect::<Vec<_>>())
-        .bind(p.regiones.iter().map(|r| r.nombre.clone()).collect::<Vec<_>>())
-        .bind(p.regiones.iter().map(|r| wkt(&r.rect)).collect::<Vec<_>>())
-        .fetch_all(&mut *c)
-        .await?,
+async fn cargar(c: &mut PgConnection, op: &Opciones) -> anyhow::Result<Resumen> {
+    let terrenos = reales::cartografia(c, op.lotificar).await?;
+    let ords: Vec<i64> = terrenos.iter().map(|t| t.0).collect();
+    let terrenos: Vec<plan::Terreno> = terrenos.into_iter().map(|t| t.1).collect();
+    let p = plan::planear(op.semilla, &terrenos);
+    let cuenta = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+    let (regiones, colonias, manzanas, tramos) = (
+        cuenta("SELECT count(*) FROM cartografia.region")
+            .fetch_one(&mut *c)
+            .await?,
+        cuenta("SELECT count(*) FROM cartografia.colonia")
+            .fetch_one(&mut *c)
+            .await?,
+        cuenta("SELECT count(*) FROM cartografia.manzana")
+            .fetch_one(&mut *c)
+            .await?,
+        cuenta("SELECT count(*) FROM cartografia.tramo_calle")
+            .fetch_one(&mut *c)
+            .await?,
     );
-
-    let colonias = ordenados(
-        sqlx::query_scalar(&format!(
-            "INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-             SELECT n, t, cp, {GEOM}
-               FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS x(n, t, cp, g, ord)
-              ORDER BY ord RETURNING colonia_id"
-        ))
-        .bind(p.colonias.iter().map(|x| x.nombre.clone()).collect::<Vec<_>>())
-        .bind(p.colonias.iter().map(|x| x.tipo.to_owned()).collect::<Vec<_>>())
-        .bind(p.colonias.iter().map(|x| x.codigo_postal.clone()).collect::<Vec<_>>())
-        .bind(p.colonias.iter().map(|x| wkt(&x.rect)).collect::<Vec<_>>())
-        .fetch_all(&mut *c)
-        .await?,
-    );
-
-    let manzanas = ordenados(
-        sqlx::query_scalar(&format!(
-            "INSERT INTO cartografia.manzana (region_id, numero, geom)
-             SELECT r, n, {GEOM}
-               FROM unnest($1::bigint[], $2::text[], $3::text[]) WITH ORDINALITY AS x(r, n, g, ord)
-              ORDER BY ord RETURNING manzana_id"
-        ))
-        .bind(p.manzanas.iter().map(|m| regiones[m.region]).collect::<Vec<_>>())
-        .bind(p.manzanas.iter().map(|m| m.numero.clone()).collect::<Vec<_>>())
-        .bind(p.manzanas.iter().map(|m| wkt(&m.rect)).collect::<Vec<_>>())
-        .fetch_all(&mut *c)
-        .await?,
-    );
-
-    let calles = ordenados(
-        sqlx::query_scalar(
-            "INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre)
-             SELECT co, t, n FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS x(co, t, n, ord)
-              ORDER BY ord RETURNING calle_id",
-        )
-        .bind(p.calles.iter().map(|x| x.codigo.clone()).collect::<Vec<_>>())
-        .bind(p.calles.iter().map(|x| x.tipo.to_owned()).collect::<Vec<_>>())
-        .bind(p.calles.iter().map(|x| x.nombre.clone()).collect::<Vec<_>>())
-        .fetch_all(&mut *c)
-        .await?,
-    );
-
-    let tramos = ordenados(
-        sqlx::query_scalar(
-            "INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
-             SELECT ca, co, ST_Transform(ST_GeomFromText(g, 32615), 4326)
-               FROM unnest($1::bigint[], $2::bigint[], $3::text[]) WITH ORDINALITY AS x(ca, co, g, ord)
-              ORDER BY ord RETURNING tramo_id",
-        )
-        .bind(p.tramos.iter().map(|t| calles[t.calle]).collect::<Vec<_>>())
-        .bind(p.tramos.iter().map(|t| colonias[t.colonia]).collect::<Vec<_>>())
-        .bind(p.tramos.iter().map(|t| t.wkt(ox, oy)).collect::<Vec<_>>())
-        .fetch_all(&mut *c)
-        .await?,
-    );
-    sqlx::query(
-        "INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
-         SELECT t, v, daterange('2026-01-01', '2027-01-01'), true FROM unnest($1::bigint[], $2::numeric[]) AS x(t, v)",
-    )
-    .bind(&tramos)
-    .bind(decimales(p.tramos.iter().map(|t| t.valor_m2)))
-    .execute(&mut *c)
-    .await?;
 
     // Catálogo de tipologías (si una migración ya las sembró, se respetan).
     sqlx::query(
@@ -301,81 +207,75 @@ async fn cargar(c: &mut PgConnection, p: &Plan) -> anyhow::Result<Resumen> {
         .await?,
     );
 
-    // Predios: el trigger calcula superficie_calc_m2 y valida municipio, manzana y traslapes.
+    // Predios con la geometría del levantamiento: el trigger valida municipio, manzana y traslapes.
     let ls = &p.lotes;
     let col = |f: &dyn Fn(&plan::Lote) -> String| ls.iter().map(f).collect::<Vec<String>>();
-    let filas: Vec<(i64, String)> = sqlx::query_as(&format!(
+    let filas: Vec<(i64, String)> = sqlx::query(
         "INSERT INTO cartografia.predio
            (manzana_id, colonia_id, tramo_frente_id, zona, municipio, localidad, region, manzana, lote,
             digito_verificador, numero_postal, tipo_predio, uso, estado_fisico, tipo_registro,
             superficie_m2, geom, estado, fecha_alta)
-         SELECT mz, co, tr, $4, $5, $6, re, nm, lo, dv, np, 'urbano', us::catalogo.uso_predio,
-                ef::catalogo.estado_fisico, tr2::catalogo.tipo_registro, su, {GEOM}, 'activo', fa
-           FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $7::text[], $8::text[], $9::text[], $10::text[],
-                       $11::text[], $12::text[], $13::text[], $14::text[], $15::numeric[], $16::text[], $17::date[])
-                AS x(mz, co, tr, re, nm, lo, dv, np, us, ef, tr2, su, g, fa)
-         RETURNING predio_id, clave_catastral"
-    ))
-    .bind(ls.iter().map(|l| manzanas[l.manzana]).collect::<Vec<_>>())
-    .bind(
-        ls.iter()
-            .map(|l| colonias[p.manzanas[l.manzana].colonia])
-            .collect::<Vec<_>>(),
+         SELECT m.manzana_id, m.colonia_id, r.tramo_id, substr(x.cl, 1, 2), $3, $4, m.region, m.numero, substr(x.cl, 15, 3),
+                substr(x.cl, 22, 1), x.np, CASE WHEN x.cl LIKE '02%' THEN 'rural' ELSE 'urbano' END::catalogo.tipo_predio, x.us::catalogo.uso_predio, x.ef::catalogo.estado_fisico,
+                x.tr::catalogo.tipo_registro, x.su, r.g, 'activo', x.fa
+           FROM unnest($1::bigint[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[])
+                AS x(ord, cl, np, us, ef, tr, su, fa)
+           JOIN real_lote r USING (ord)
+           JOIN real_mz m USING (k)
+         RETURNING predio_id, clave_catastral",
     )
-    .bind(ls.iter().map(|l| tramos[l.tramo]).collect::<Vec<_>>())
-    .bind(plan::ZONA)
+    .bind(&ords)
+    .bind("")
     .bind(plan::MUNICIPIO)
     .bind(plan::LOCALIDAD)
-    .bind(col(&|l| p.regiones[p.manzanas[l.manzana].region].numero.clone()))
-    .bind(col(&|l| p.manzanas[l.manzana].numero.clone()))
-    .bind(col(&|l| l.lote.clone()))
-    .bind(col(&|l| l.clave.as_str()[21..].to_owned()))
+    .bind(col(&|l| l.clave.as_str().to_owned()))
     .bind(col(&|l| l.numero_postal.clone()))
     .bind(col(&|l| l.uso.to_owned()))
     .bind(col(&|l| l.estado_fisico.to_owned()))
     .bind(col(&|l| l.tipo_registro.to_owned()))
     .bind(ls.iter().map(|l| l.superficie_legal).collect::<Vec<_>>())
-    .bind(col(&|l| l.wkt(ox, oy)))
     .bind(ls.iter().map(|l| l.fecha_alta).collect::<Vec<_>>())
+    .try_map(|f: sqlx::postgres::PgRow| {
+        use sqlx::Row;
+        Ok((f.try_get(0)?, f.try_get(1)?))
+    })
     .fetch_all(&mut *c)
-    .await?;
+    .await
+    .context("insertar predios")?;
     let por_clave: HashMap<String, i64> = filas.into_iter().map(|(id, clave)| (clave, id)).collect();
     let predio = |l: &plan::Lote| por_clave.get(l.clave.as_str()).copied().unwrap_or_default();
 
-    // Construcciones
+    // Construcción = el predio remetido 1 m.
     let cons: Vec<_> = ls
         .iter()
         .filter_map(|l| l.construccion.as_ref().map(|k| (predio(l), k)))
         .collect();
-    sqlx::query(&format!(
+    let construcciones = sqlx::query(
         "INSERT INTO cartografia.construccion
            (predio_id, tipologia_id, estado_conservacion, terminacion_obra, anio_construccion, area_m2, niveles, geom)
-         SELECT pr, t.tipologia_id, ec, te, an, ar, ni, {GEOM}
-           FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::smallint[], $6::numeric[],
-                       $7::smallint[], $8::text[]) AS x(pr, tc, ec, te, an, ar, ni, g)
-           JOIN catalogo.tipologia_construccion t ON t.clave = x.tc"
-    ))
+         SELECT x.pr, t.tipologia_id, x.ec, x.te, x.an, round((ST_Area(b.g::geography) * x.ni)::numeric, 2), x.ni, ST_Multi(b.g)
+           FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::smallint[], $6::smallint[])
+                AS x(pr, tc, ec, te, an, ni)
+           JOIN catalogo.tipologia_construccion t ON t.clave = x.tc
+           JOIN cartografia.predio p ON p.predio_id = x.pr
+          CROSS JOIN LATERAL (SELECT ST_CollectionExtract(ST_MakeValid(ST_Buffer(p.geom::geography, -1)::geometry), 3) AS g) b
+          WHERE ST_Area(b.g::geography) >= 1",
+    )
     .bind(cons.iter().map(|x| x.0).collect::<Vec<_>>())
     .bind(cons.iter().map(|x| x.1.tipologia.to_owned()).collect::<Vec<_>>())
     .bind(cons.iter().map(|x| x.1.conservacion.to_owned()).collect::<Vec<_>>())
     .bind(cons.iter().map(|x| x.1.terminacion.to_owned()).collect::<Vec<_>>())
     .bind(cons.iter().map(|x| x.1.anio).collect::<Vec<_>>())
-    .bind(
-        cons.iter()
-            .map(|x| {
-                use rust_decimal::prelude::FromPrimitive;
-                Decimal::from_f64(x.1.rect.area() * f64::from(x.1.niveles))
-                    .unwrap_or_default()
-                    .round_dp(2)
-            })
-            .collect::<Vec<_>>(),
-    )
     .bind(cons.iter().map(|x| x.1.niveles).collect::<Vec<_>>())
-    .bind(cons.iter().map(|x| wkt(&x.1.rect)).collect::<Vec<_>>())
     .execute(&mut *c)
-    .await?;
+    .await?
+    .rows_affected() as usize;
 
-    // Propietarios (vigentes desde la fecha de alta)
+    // Propietarios (vigentes desde la fecha de alta). El plan ya reparte 100 % por predio: el trigger
+    // diferido que lo revisa se apaga en la carga (con ~120 mil vínculos tardaba minutos en el COMMIT).
+    sqlx::query("ALTER TABLE padron.propietario_predio DISABLE TRIGGER propietario_porcentaje")
+        .execute(&mut *c)
+        .await?;
     let props: Vec<_> = ls
         .iter()
         .flat_map(|l| l.propietarios.iter().map(move |x| (l, x)))
@@ -400,6 +300,10 @@ async fn cargar(c: &mut PgConnection, p: &Plan) -> anyhow::Result<Resumen> {
     .bind(props.iter().map(|(l, _)| l.fecha_alta).collect::<Vec<_>>())
     .execute(&mut *c)
     .await?;
+
+    sqlx::query("ALTER TABLE padron.propietario_predio ENABLE TRIGGER propietario_porcentaje")
+        .execute(&mut *c)
+        .await?;
 
     // Historial predial
     let bims: Vec<_> = ls
@@ -452,12 +356,12 @@ async fn cargar(c: &mut PgConnection, p: &Plan) -> anyhow::Result<Resumen> {
 
     Ok(Resumen {
         ya_existia: false,
-        regiones: regiones.len(),
-        colonias: colonias.len(),
-        manzanas: manzanas.len(),
-        tramos: tramos.len(),
+        regiones: regiones as usize,
+        colonias: colonias as usize,
+        manzanas: manzanas as usize,
+        tramos: tramos as usize,
         predios: por_clave.len(),
-        construcciones: cons.len(),
+        construcciones,
         personas: fisicas.len() + morales.len(),
         propietarios: props.len(),
         bimestres: bims.len(),
@@ -484,6 +388,42 @@ pub async fn vincular_demo(pool: &PgPool) -> anyhow::Result<()> {
         .execute(&mut *tx)
         .await?;
     }
+    // RF-40: luz (CFE) y agua (CMAS) de los predios del ciudadano demo, con 12 meses de
+    // recibos bimestrales del proveedor simulado. El más reciente queda pendiente.
+    sqlx::query(
+        "WITH demo AS (
+             SELECT pp.predio_id FROM padron.propietario_predio pp
+               JOIN seguridad.usuario u ON u.persona_id = pp.persona_id
+              WHERE u.correo = $1::text::citext AND upper_inf(pp.vigencia)),
+         nuevos AS (
+             INSERT INTO padron.contrato_servicio (predio_id, proveedor_id, numero_cuenta, vigencia, verificado_en)
+             SELECT d.predio_id, ps.proveedor_id,
+                    CASE ps.clave WHEN 'CFE' THEN (451200000000 + d.predio_id)::text
+                         ELSE regexp_replace(lpad(d.predio_id::text, 9, '0'), '^(..)(...)(....)$', '\\1-\\2-\\3') END,
+                    daterange(current_date - 400, NULL), now()
+               FROM demo d CROSS JOIN catalogo.proveedor_servicio ps
+              WHERE ps.clave IN ('CFE', 'CMAS')
+                AND NOT EXISTS (SELECT 1 FROM padron.contrato_servicio c
+                                 WHERE c.predio_id = d.predio_id AND c.proveedor_id = ps.proveedor_id)
+             RETURNING contrato_id, proveedor_id)
+         INSERT INTO padron.recibo_servicio
+             (contrato_id, periodo, fecha_emision, fecha_limite, consumo, importe, estado, pagado_en, origen)
+         SELECT n.contrato_id, daterange(f.ini, f.fin), f.fin, f.fin + 15, c.consumo,
+                round(c.consumo * CASE ps.clave WHEN 'CFE' THEN 1.65 ELSE 9.50 END, 2),
+                CASE WHEN k = 0 THEN 'pendiente' ELSE 'pagado' END::catalogo.estado_recibo,
+                CASE WHEN k = 0 THEN NULL ELSE f.fin + 6 END,
+                'proveedor_simulado'
+           FROM nuevos n
+           JOIN catalogo.proveedor_servicio ps USING (proveedor_id)
+          CROSS JOIN generate_series(0, 5) k
+          CROSS JOIN LATERAL (SELECT (date_trunc('month', current_date) - make_interval(months => 2 * k + 2))::date AS ini,
+                                     (date_trunc('month', current_date) - make_interval(months => 2 * k))::date AS fin) f
+          CROSS JOIN LATERAL (SELECT (CASE ps.clave WHEN 'CFE' THEN 250 + abs(hashtext(n.contrato_id || ':' || k)) % 300
+                                      ELSE 18 + abs(hashtext(n.contrato_id || ':' || k)) % 25 END)::numeric AS consumo) c",
+    )
+    .bind(CORREO_CIUDADANO_DEMO)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "UPDATE seguridad.usuario u SET notaria_id = n.notaria_id
            FROM padron.notaria n
