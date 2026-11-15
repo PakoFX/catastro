@@ -4,6 +4,15 @@ postgres:
   connection_string: ${MARTIN_DATABASE_URL}
   auto_publish: false
   tables:
+    # Contorno del municipio (vista 0029): unión de las regiones, solo para el zoom más alejado.
+    municipio:
+      schema: cartografia
+      table: v_municipio_contorno
+      srid: 4326
+      geometry_column: geom
+      geometry_type: MULTIPOLYGON
+      id_column: contorno_id
+      properties: { nombre: text }
     regiones:
       schema: cartografia
       table: region
@@ -20,6 +29,15 @@ postgres:
       geometry_type: MULTIPOLYGON
       id_column: colonia_id
       properties: { nombre: text, codigo_postal: text }
+    # Un punto por región y por colonia (vista 0028): el nombre sale una sola vez.
+    etiquetas:
+      schema: cartografia
+      table: v_etiqueta
+      srid: 4326
+      geometry_column: geom
+      geometry_type: POINT
+      id_column: etiqueta_id
+      properties: { tipo: text, nombre: text }
     manzanas:
       schema: cartografia
       table: manzana

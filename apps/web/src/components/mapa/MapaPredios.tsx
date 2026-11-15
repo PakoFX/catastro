@@ -7,7 +7,7 @@ import type { ColeccionPrediosOutput } from '@/lib/api/modelos'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
-import { type Base, CENTRO, ESTILO, pintarCartografia, verFondo } from './estilo'
+import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from './estilo'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
 const CAPAS = {
@@ -39,7 +39,7 @@ export function MapaPredios({
   alSeleccionar.current = onSeleccionar
 
   useEffect(() => {
-    const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO, center: CENTRO, zoom: 14, attributionControl: { compact: true } })
+    const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO, center: CENTRO, zoom: 14, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     m.on('click', 'predios', (e) => {
       const uuid = e.features?.[0]?.properties.uuid
@@ -54,13 +54,12 @@ export function MapaPredios({
   // Fondo y colores siguen al tema (los tokens de theme.css, no hex sueltos).
   useEffect(() => {
     if (!mapa) return
-    verFondo(mapa, base, oscuro)
+    verFondo(mapa, base)
     for (const [c, { capas: ids }] of Object.entries(CAPAS)) {
       for (const id of ids) mapa.setLayoutProperty(id, 'visibility', capas[c as Capa] ? 'visible' : 'none')
     }
     pintarCartografia(mapa, base)
     const primario = colorDeToken('--primary')
-    mapa.setPaintProperty('fondo', 'background-color', colorDeToken('--background'))
     mapa.setPaintProperty('predios', 'fill-color', primario)
     mapa.setPaintProperty('predios-borde', 'line-color', primario)
     mapa.setPaintProperty('seleccion', 'line-color', colorDeToken('--progress'))

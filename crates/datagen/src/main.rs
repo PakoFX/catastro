@@ -1,5 +1,5 @@
 //! `make datos`: genera los datos sintéticos (solo local/test).
-//! Variables: DATABASE_URL_MIGRACIONES (dueño), SEMILLA (2026).
+//! Variables: DATABASE_URL_MIGRACIONES (dueño), SEMILLA (2026), LOTIFICAR (1 = lotes sintéticos).
 
 use std::time::Instant;
 
@@ -20,6 +20,7 @@ async fn main() -> anyhow::Result<()> {
     };
     let op = Opciones {
         semilla: entero("SEMILLA", 2026)?,
+        lotificar: entero("LOTIFICAR", 1)? == 1,
     };
     let url = std::env::var("DATABASE_URL_MIGRACIONES").context("falta DATABASE_URL_MIGRACIONES")?;
     let pool = sqlx::PgPool::connect(&url)

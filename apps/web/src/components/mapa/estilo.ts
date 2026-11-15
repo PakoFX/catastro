@@ -6,10 +6,16 @@ import { colorDeToken } from '@/lib/tema'
 
 // Centro del levantamiento catastral (db/predios_coatza_poligonos.geojson). Sin predios, el mapa abre aquí.
 export const CENTRO: [number, number] = [-94.4706, 18.1447]
+/**
+ * No se aleja ni se arrastra fuera del municipio (todo lo de INEGI, con ~2 km de margen): sin esto
+ * el mapa se pierde en un fondo vacío.
+ */
+export const LIMITES = { maxBounds: [[-94.63, 18.05], [-94.23, 18.22]] as [[number, number], [number, number]], minZoom: 11 }
 export const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${capa}/{z}/{x}/{y}`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 
-// Fondos de Esri (públicos, sin llave): plano de calles en tema claro, gris oscuro con etiquetas en
-// tema oscuro, y satelital. Encima va la cartografía propia (Martin).
+// Fondos: el plano es propio (manzanas y calles de INEGI servidas por Martin); el plano de Esri se quitó
+// porque sus calles van corridas 4-7 m respecto a INEGI y al levantamiento. Satelital de Esri como
+// alternativa: ese sí cuadra con los datos.
 const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
   type: 'raster',
   tileSize: 256,
@@ -21,38 +27,67 @@ const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
 const fuente = ['Open Sans Semibold']
 
 /**
- * RF-MAP-02: la cartografía va de lo grande a lo chico según el zoom, para no saturar el mapa:
- * regiones (AGEB) hasta 14 → colonias de 12 a 16 → manzanas desde 14, con su número desde 16 →
- * predios con su número de lote desde 17.
+ * RF-MAP-02: de lo grande a lo chico según el zoom, un nivel a la vez, para no saturar el mapa ni
+ * pedir teselas de más: municipio hasta 12.5 → regiones (AGEB) hasta 14 → colonias hasta 15.5 →
+ * manzanas, con su número desde 16.5 → lotes desde 16.5 (las teselas de predios de la API, ERS
+ * §10.1) con su número desde 18. Los predios propios (GeoJSON, pocos) se ven siempre.
  */
-export const ZOOM = { regionesHasta: 14, coloniasDesde: 12, coloniasHasta: 16, manzanasDesde: 14, numeroManzana: 16, numeroLote: 17 }
+export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 16.5, lotesDesde: 16.5, numeroLote: 18 }
 
 export const ESTILO: StyleSpecification = {
   version: 8,
   glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
   sources: {
     satelite: esri('World_Imagery'),
-    plano: esri('World_Street_Map'),
-    'plano-oscuro': esri('Canvas/World_Dark_Gray_Base'),
-    'plano-oscuro-etiquetas': esri('Canvas/World_Dark_Gray_Reference'),
-    regiones: { type: 'vector', tiles: [martin('regiones')], minzoom: 10, maxzoom: 20 },
+    municipio: { type: 'vector', tiles: [martin('municipio')], minzoom: 10, maxzoom: 13 },
+    regiones: { type: 'vector', tiles: [martin('regiones')], minzoom: 12, maxzoom: 20 },
     colonias: { type: 'vector', tiles: [martin('colonias')], minzoom: 10, maxzoom: 20 },
-    manzanas: { type: 'vector', tiles: [martin('manzanas')], minzoom: 12, maxzoom: 20 },
+    etiquetas: { type: 'vector', tiles: [martin('etiquetas')], minzoom: 10, maxzoom: 20 },
+    manzanas: { type: 'vector', tiles: [martin('manzanas')], minzoom: 12, maxzoom: 20, attribution: 'INEGI, Marco Geoestadístico 2025' },
     calles: { type: 'vector', tiles: [martin('calles')], minzoom: 12, maxzoom: 20 },
     predios: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
   },
   layers: [
     { id: 'fondo', type: 'background' },
-    { id: 'plano', type: 'raster', source: 'plano' },
-    { id: 'plano-oscuro', type: 'raster', source: 'plano-oscuro', layout: { visibility: 'none' } },
-    { id: 'plano-oscuro-etiquetas', type: 'raster', source: 'plano-oscuro-etiquetas', layout: { visibility: 'none' } },
+    // Plano propio: las calles son el hueco entre manzanas, con su eje de INEGI más ancho al acercarse.
+    { id: 'plano-manzanas', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas' },
+    {
+      id: 'plano-calles',
+      type: 'line',
+      source: 'calles',
+      'source-layer': 'calles',
+      minzoom: 13,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 13, 1, 17, 7, 20, 40] },
+    },
     { id: 'satelite', type: 'raster', source: 'satelite', layout: { visibility: 'none' } },
-    { id: 'regiones', type: 'line', source: 'regiones', 'source-layer': 'regiones', maxzoom: ZOOM.regionesHasta, paint: { 'line-width': 2 } },
+    { id: 'municipio', type: 'line', source: 'municipio', 'source-layer': 'municipio', maxzoom: ZOOM.municipioHasta, paint: { 'line-width': 2.5 } },
+    {
+      id: 'municipio-nombre',
+      type: 'symbol',
+      source: 'etiquetas',
+      'source-layer': 'etiquetas',
+      filter: ['==', ['get', 'tipo'], 'municipio'],
+      maxzoom: ZOOM.municipioHasta,
+      layout: { 'text-field': ['get', 'nombre'], 'text-font': fuente, 'text-size': 18, 'text-transform': 'uppercase', 'text-letter-spacing': 0.1 },
+      paint: { 'text-halo-width': 2 },
+    },
+    {
+      id: 'regiones',
+      type: 'line',
+      source: 'regiones',
+      'source-layer': 'regiones',
+      minzoom: ZOOM.municipioHasta,
+      maxzoom: ZOOM.regionesHasta,
+      paint: { 'line-width': 2 },
+    },
     {
       id: 'regiones-nombre',
       type: 'symbol',
-      source: 'regiones',
-      'source-layer': 'regiones',
+      source: 'etiquetas',
+      'source-layer': 'etiquetas',
+      filter: ['==', ['get', 'tipo'], 'region'],
+      minzoom: ZOOM.municipioHasta,
       maxzoom: ZOOM.regionesHasta,
       layout: { 'text-field': ['get', 'nombre'], 'text-font': fuente, 'text-size': 12 },
       paint: { 'text-halo-width': 1.5 },
@@ -62,21 +97,22 @@ export const ESTILO: StyleSpecification = {
       type: 'line',
       source: 'colonias',
       'source-layer': 'colonias',
-      minzoom: ZOOM.coloniasDesde,
+      minzoom: ZOOM.regionesHasta,
       maxzoom: ZOOM.coloniasHasta,
       paint: { 'line-width': 1.5, 'line-dasharray': [3, 2] },
     },
     {
       id: 'colonias-nombre',
       type: 'symbol',
-      source: 'colonias',
-      'source-layer': 'colonias',
-      minzoom: ZOOM.coloniasDesde,
+      source: 'etiquetas',
+      'source-layer': 'etiquetas',
+      filter: ['==', ['get', 'tipo'], 'colonia'],
+      minzoom: ZOOM.regionesHasta,
       maxzoom: ZOOM.coloniasHasta,
       layout: { 'text-field': ['get', 'nombre'], 'text-font': fuente, 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': 0.05 },
       paint: { 'text-halo-width': 1.5 },
     },
-    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', minzoom: ZOOM.manzanasDesde, paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
+    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', minzoom: ZOOM.coloniasHasta, paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
     {
       id: 'manzanas-numero',
       type: 'symbol',
@@ -112,13 +148,15 @@ export const ESTILO: StyleSpecification = {
 
 export type Base = 'plano' | 'satelite'
 
-/** Muestra el fondo elegido; el plano sigue al tema. Los mapas sin satelital pasan `plano`. */
-export function verFondo(m: maplibregl.Map, base: Base, oscuro: boolean) {
+/** Muestra el fondo elegido con los colores del tema. Los mapas sin satelital pasan `plano`. */
+export function verFondo(m: maplibregl.Map, base: Base) {
   const ver = (id: string, si: boolean) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', si ? 'visible' : 'none')
-  ver('plano', base === 'plano' && !oscuro)
-  ver('plano-oscuro', base === 'plano' && oscuro)
-  ver('plano-oscuro-etiquetas', base === 'plano' && oscuro)
+  ver('plano-manzanas', base === 'plano')
+  ver('plano-calles', base === 'plano')
   ver('satelite', base === 'satelite')
+  m.setPaintProperty('fondo', 'background-color', colorDeToken('--border'))
+  if (m.getLayer('plano-manzanas')) m.setPaintProperty('plano-manzanas', 'fill-color', colorDeToken('--muted'))
+  if (m.getLayer('plano-calles')) m.setPaintProperty('plano-calles', 'line-color', colorDeToken('--background'))
 }
 
 /** Colores de la cartografía con los tokens de theme.css. Sobre satelital, las líneas van en claro. */
@@ -127,8 +165,8 @@ export function pintarCartografia(m: maplibregl.Map, base: Base) {
   const texto = colorDeToken('--foreground')
   const halo = colorDeToken('--background')
   const pintar = (id: string, prop: string, valor: unknown) => m.getLayer(id) && m.setPaintProperty(id, prop, valor)
-  for (const id of ['regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
-  for (const id of ['regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote']) {
+  for (const id of ['municipio', 'regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
+  for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote']) {
     pintar(id, 'text-color', texto)
     pintar(id, 'text-halo-color', halo)
   }

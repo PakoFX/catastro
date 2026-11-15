@@ -22,8 +22,6 @@ endif
 ENV_FILE := $(if $(filter local,$(AMBIENTE)),.env,.env.$(AMBIENTE))
 CARGA_ENV := set -a; . ./$(ENV_FILE); set +a;
 GDAL := ghcr.io/osgeo/gdal:alpine-small-3.10.3
-# ponytail: recorte fijo = municipio de datagen (predios del levantamiento + 0.03°); si cambia el levantamiento, se ajusta aquí.
-INEGI_RECORTE := -94.5096 18.1093 -94.4316 18.1800
 
 # staging/produccion corren la API en contenedor; local y test la corren con cargo.
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
@@ -145,7 +143,7 @@ endif
 inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a los GeoJSON que usa datagen
 	@for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
 	  docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR)/db/inegi:/d $(GDAL) ogr2ogr -f GeoJSON \
-	    --config SHAPE_ENCODING CP1252 -select $$2 -spat $(INEGI_RECORTE) -lco COORDINATE_PRECISION=7 -lco RFC7946=YES \
+	    --config SHAPE_ENCODING CP1252 -select $$2 -lco COORDINATE_PRECISION=7 -lco RFC7946=YES \
 	    /d/$$1.geojson /vsizip//d/$$1.zip && echo "  db/inegi/$$1.geojson"; done
 
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
