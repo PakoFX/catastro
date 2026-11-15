@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
-import { CENTRO, ESTILO, martin, verFondo } from '@/components/mapa/MapaPredios'
+import { CENTRO, ESTILO, verFondo } from '@/components/mapa/estilo'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
@@ -28,7 +28,6 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
       container: nodo.current!,
       style: {
         ...ESTILO,
-        sources: { ...ESTILO.sources, colonias: { type: 'vector', tiles: [martin('colonias')], minzoom: 10, maxzoom: 20 } },
         layers: [
           ...ESTILO.layers.filter((l) => l.id === 'fondo' || l.id.startsWith('plano')),
           {

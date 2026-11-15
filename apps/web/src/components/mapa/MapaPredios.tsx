@@ -1,71 +1,22 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
+import maplibregl, { type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
-import { entorno } from '@/lib/entorno'
 import type { ColeccionPrediosOutput } from '@/lib/api/modelos'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
-// Centro del levantamiento catastral (db/predios_coatza_poligonos.geojson). Sin predios, el mapa abre aquí.
-export const CENTRO: [number, number] = [-94.4706, 18.1447]
-export const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${capa}/{z}/{x}/{y}`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
+import { type Base, CENTRO, ESTILO, pintarCartografia, verFondo } from './estilo'
 
-// Fondos de Esri (públicos, sin llave): plano de calles en tema claro, gris oscuro con etiquetas en
-// tema oscuro, y satelital. Encima va la cartografía propia (Martin).
-const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
-  type: 'raster',
-  tileSize: 256,
-  tiles: [`https://server.arcgisonline.com/ArcGIS/rest/services/${servicio}/MapServer/tile/{z}/{y}/{x}`],
-  attribution: '© Esri, OpenStreetMap y colaboradores',
-  maxzoom: 19,
-})
-export const ESTILO: StyleSpecification = {
-  version: 8,
-  glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-  sources: {
-    satelite: esri('World_Imagery'),
-    plano: esri('World_Street_Map'),
-    'plano-oscuro': esri('Canvas/World_Dark_Gray_Base'),
-    'plano-oscuro-etiquetas': esri('Canvas/World_Dark_Gray_Reference'),
-    manzanas: { type: 'vector', tiles: [martin('manzanas')], minzoom: 12, maxzoom: 20 },
-    calles: { type: 'vector', tiles: [martin('calles')], minzoom: 12, maxzoom: 20 },
-    predios: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
-  },
-  layers: [
-    { id: 'fondo', type: 'background' },
-    { id: 'plano', type: 'raster', source: 'plano' },
-    { id: 'plano-oscuro', type: 'raster', source: 'plano-oscuro', layout: { visibility: 'none' } },
-    { id: 'plano-oscuro-etiquetas', type: 'raster', source: 'plano-oscuro-etiquetas', layout: { visibility: 'none' } },
-    { id: 'satelite', type: 'raster', source: 'satelite', layout: { visibility: 'none' } },
-    { id: 'manzanas', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', paint: { 'line-width': 1.5, 'line-opacity': 0.8 } },
-    {
-      id: 'calles',
-      type: 'symbol',
-      source: 'calles',
-      'source-layer': 'calles',
-      minzoom: 15,
-      layout: { 'symbol-placement': 'line', 'text-field': ['get', 'nombre'], 'text-font': ['Open Sans Semibold'], 'text-size': 12 },
-      paint: { 'text-halo-width': 1.5 },
-    },
-    { id: 'predios', type: 'fill', source: 'predios', paint: { 'fill-opacity': 0.35 } },
-    { id: 'predios-borde', type: 'line', source: 'predios', paint: { 'line-width': 2 } },
-    { id: 'seleccion', type: 'line', source: 'predios', filter: ['==', ['get', 'uuid'], ''], paint: { 'line-width': 4 } },
-  ],
-}
-
-type Base = 'plano' | 'satelite'
-
-/** Muestra el fondo elegido; el plano sigue al tema. Los mapas sin satelital pasan `plano`. */
-export function verFondo(m: maplibregl.Map, base: Base, oscuro: boolean) {
-  const ver = (id: string, si: boolean) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', si ? 'visible' : 'none')
-  ver('plano', base === 'plano' && !oscuro)
-  ver('plano-oscuro', base === 'plano' && oscuro)
-  ver('plano-oscuro-etiquetas', base === 'plano' && oscuro)
-  ver('satelite', base === 'satelite')
-}
-type Capas = { manzanas: boolean; calles: boolean }
+// Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
+const CAPAS = {
+  regiones: { texto: 'Regiones', capas: ['regiones', 'regiones-nombre'] },
+  colonias: { texto: 'Colonias', capas: ['colonias', 'colonias-nombre'] },
+  manzanas: { texto: 'Manzanas', capas: ['manzanas', 'manzanas-numero'] },
+  calles: { texto: 'Nombres de calles', capas: ['calles'] },
+} as const
+type Capa = keyof typeof CAPAS
 
 /** Mapa de predios propios (GeoJSON chico). Clic en un predio = `onSeleccionar(uuid)`. */
 export function MapaPredios({
@@ -82,7 +33,7 @@ export function MapaPredios({
   const nodo = useRef<HTMLDivElement>(null)
   const [mapa, setMapa] = useState<maplibregl.Map>()
   const [base, setBase] = useState<Base>('plano')
-  const [capas, setCapas] = useState<Capas>({ manzanas: true, calles: false })
+  const [capas, setCapas] = useState<Record<Capa, boolean>>({ regiones: true, colonias: true, manzanas: true, calles: false })
   const oscuro = useTemaOscuro()
   const alSeleccionar = useRef(onSeleccionar)
   alSeleccionar.current = onSeleccionar
@@ -103,16 +54,13 @@ export function MapaPredios({
   // Fondo y colores siguen al tema (los tokens de theme.css, no hex sueltos).
   useEffect(() => {
     if (!mapa) return
-    const ver = (id: string, si: boolean) => mapa.setLayoutProperty(id, 'visibility', si ? 'visible' : 'none')
-    const plano = base === 'plano'
     verFondo(mapa, base, oscuro)
-    ver('manzanas', capas.manzanas)
-    ver('calles', capas.calles)
+    for (const [c, { capas: ids }] of Object.entries(CAPAS)) {
+      for (const id of ids) mapa.setLayoutProperty(id, 'visibility', capas[c as Capa] ? 'visible' : 'none')
+    }
+    pintarCartografia(mapa, base)
     const primario = colorDeToken('--primary')
     mapa.setPaintProperty('fondo', 'background-color', colorDeToken('--background'))
-    mapa.setPaintProperty('manzanas', 'line-color', colorDeToken(plano ? '--primary' : '--background'))
-    mapa.setPaintProperty('calles', 'text-color', colorDeToken('--foreground'))
-    mapa.setPaintProperty('calles', 'text-halo-color', colorDeToken('--background'))
     mapa.setPaintProperty('predios', 'fill-color', primario)
     mapa.setPaintProperty('predios-borde', 'line-color', primario)
     mapa.setPaintProperty('seleccion', 'line-color', colorDeToken('--progress'))
@@ -151,10 +99,10 @@ export function MapaPredios({
         </div>
         <fieldset className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
           <legend className="sr-only">Capas</legend>
-          {(['manzanas', 'calles'] as const).map((c) => (
+          {(Object.keys(CAPAS) as Capa[]).map((c) => (
             <label key={c} className="flex items-center gap-2 py-0.5">
               <input type="checkbox" checked={capas[c]} onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))} className="accent-primary" />
-              {c === 'manzanas' ? 'Manzanas' : 'Nombres de calles'}
+              {CAPAS[c].texto}
             </label>
           ))}
         </fieldset>
