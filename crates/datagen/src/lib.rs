@@ -24,11 +24,17 @@ use plan::{LOTES_NOTARIA, RESERVADOS_DEMO, Titular};
 
 pub struct Opciones {
     pub semilla: u64,
+    /// Lotes sintéticos en las manzanas sin levantamiento (`reales::lotificar`). Apagado por omisión
+    /// para que las pruebas no carguen ~100 mil predios; `make datos` lo prende.
+    pub lotificar: bool,
 }
 
 impl Default for Opciones {
     fn default() -> Self {
-        Opciones { semilla: 2026 }
+        Opciones {
+            semilla: 2026,
+            lotificar: false,
+        }
     }
 }
 
@@ -70,7 +76,7 @@ pub async fn asegurar(pool: &PgPool, op: &Opciones) -> anyhow::Result<Resumen> {
             ..Resumen::default()
         }
     } else {
-        cargar(&mut tx, op.semilla).await.context("cargar los datos")?
+        cargar(&mut tx, op).await.context("cargar los datos")?
     };
     let servicios = servicios(&mut tx).await?;
     if !resumen.ya_existia || servicios {
@@ -123,11 +129,11 @@ fn decimales(xs: impl Iterator<Item = Dinero>) -> Vec<Decimal> {
     xs.map(Dinero::como_decimal).collect()
 }
 
-async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
-    let terrenos = reales::cartografia(c).await?;
+async fn cargar(c: &mut PgConnection, op: &Opciones) -> anyhow::Result<Resumen> {
+    let terrenos = reales::cartografia(c, op.lotificar).await?;
     let ords: Vec<i64> = terrenos.iter().map(|t| t.0).collect();
     let terrenos: Vec<plan::Terreno> = terrenos.into_iter().map(|t| t.1).collect();
-    let p = plan::planear(semilla, &terrenos);
+    let p = plan::planear(op.semilla, &terrenos);
     let cuenta = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
     let (regiones, colonias, manzanas, tramos) = (
         cuenta("SELECT count(*) FROM cartografia.region")
@@ -209,8 +215,8 @@ async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
            (manzana_id, colonia_id, tramo_frente_id, zona, municipio, localidad, region, manzana, lote,
             digito_verificador, numero_postal, tipo_predio, uso, estado_fisico, tipo_registro,
             superficie_m2, geom, estado, fecha_alta)
-         SELECT m.manzana_id, m.colonia_id, r.tramo_id, $2, $3, $4, m.region, m.numero, substr(x.cl, 15, 3),
-                substr(x.cl, 22, 1), x.np, 'urbano', x.us::catalogo.uso_predio, x.ef::catalogo.estado_fisico,
+         SELECT m.manzana_id, m.colonia_id, r.tramo_id, substr(x.cl, 1, 2), $3, $4, m.region, m.numero, substr(x.cl, 15, 3),
+                substr(x.cl, 22, 1), x.np, CASE WHEN x.cl LIKE '02%' THEN 'rural' ELSE 'urbano' END::catalogo.tipo_predio, x.us::catalogo.uso_predio, x.ef::catalogo.estado_fisico,
                 x.tr::catalogo.tipo_registro, x.su, r.g, 'activo', x.fa
            FROM unnest($1::bigint[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[])
                 AS x(ord, cl, np, us, ef, tr, su, fa)
@@ -219,7 +225,7 @@ async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
          RETURNING predio_id, clave_catastral",
     )
     .bind(&ords)
-    .bind(plan::ZONA)
+    .bind("")
     .bind(plan::MUNICIPIO)
     .bind(plan::LOCALIDAD)
     .bind(col(&|l| l.clave.as_str().to_owned()))
@@ -253,7 +259,7 @@ async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
            JOIN catalogo.tipologia_construccion t ON t.clave = x.tc
            JOIN cartografia.predio p ON p.predio_id = x.pr
           CROSS JOIN LATERAL (SELECT ST_CollectionExtract(ST_MakeValid(ST_Buffer(p.geom::geography, -1)::geometry), 3) AS g) b
-          WHERE NOT ST_IsEmpty(b.g)",
+          WHERE ST_Area(b.g::geography) >= 1",
     )
     .bind(cons.iter().map(|x| x.0).collect::<Vec<_>>())
     .bind(cons.iter().map(|x| x.1.tipologia.to_owned()).collect::<Vec<_>>())
@@ -265,7 +271,11 @@ async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
     .await?
     .rows_affected() as usize;
 
-    // Propietarios (vigentes desde la fecha de alta)
+    // Propietarios (vigentes desde la fecha de alta). El plan ya reparte 100 % por predio: el trigger
+    // diferido que lo revisa se apaga en la carga (con ~120 mil vínculos tardaba minutos en el COMMIT).
+    sqlx::query("ALTER TABLE padron.propietario_predio DISABLE TRIGGER propietario_porcentaje")
+        .execute(&mut *c)
+        .await?;
     let props: Vec<_> = ls
         .iter()
         .flat_map(|l| l.propietarios.iter().map(move |x| (l, x)))
@@ -290,6 +300,10 @@ async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
     .bind(props.iter().map(|(l, _)| l.fecha_alta).collect::<Vec<_>>())
     .execute(&mut *c)
     .await?;
+
+    sqlx::query("ALTER TABLE padron.propietario_predio ENABLE TRIGGER propietario_porcentaje")
+        .execute(&mut *c)
+        .await?;
 
     // Historial predial
     let bims: Vec<_> = ls

@@ -56,6 +56,7 @@ pub const COLONIAS: &[&str] = &[
 
 /// Un terreno del levantamiento, ya numerado por `reales`.
 pub struct Terreno {
+    pub zona: String,
     pub region: String,
     pub manzana: String,
     pub lote: String,
@@ -116,8 +117,14 @@ pub const RESERVADOS_DEMO: usize = 3;
 pub const LOTES_NOTARIA: [(&str, &str); 2] = [("002", "001"), ("002", "002")];
 
 pub fn clave(region: &str, manzana: &str, lote: &str) -> ClaveCatastral {
+    clave_en(ZONA, region, manzana, lote)
+}
+
+/// Clave en cualquier zona (01 = ciudad, 02 = resto del municipio). La localidad queda en 0001:
+// ponytail: solo existe la localidad 0001 en el catálogo; las demás claves de INEGI cuando hagan falta.
+pub fn clave_en(zona: &str, region: &str, manzana: &str, lote: &str) -> ClaveCatastral {
     let partes = PartesClave {
-        zona: ZONA.into(),
+        zona: zona.into(),
         municipio: MUNICIPIO.into(),
         localidad: LOCALIDAD.into(),
         region: region.into(),
@@ -211,7 +218,7 @@ fn nuevo_lote(azar: &mut Azar, t: &Terreno) -> Lote {
     });
     let numero: u32 = t.lote.parse().unwrap_or(0);
     Lote {
-        clave: clave(&t.region, &t.manzana, &t.lote),
+        clave: clave_en(&t.zona, &t.region, &t.manzana, &t.lote),
         superficie_legal: legal,
         uso,
         estado_fisico,
@@ -314,6 +321,7 @@ mod pruebas {
     fn terrenos(n: usize) -> Vec<Terreno> {
         (0..n)
             .map(|i| Terreno {
+                zona: ZONA.into(),
                 region: "01".into(),
                 manzana: format!("{:03}", i / 20 + 1),
                 lote: format!("{:03}", i % 20 + 1),

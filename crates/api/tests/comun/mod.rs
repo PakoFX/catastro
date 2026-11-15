@@ -220,7 +220,8 @@ pub async fn dueno_con_datos() -> PgPool {
     dueno
 }
 
-/// Predio de prueba de 8×8 m en la franja libre del suroeste del municipio
+/// Predio de prueba de 8×8 m en la franja libre del suroeste del municipio, a 1 km del borde (el
+/// rectángulo del municipio queda girado en UTM: con menos margen la esquina cae fuera)
 /// (la posición sale del id: nunca se traslapan entre sí ni con los generados).
 pub async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uuid) {
     let (id, uuid): (i64, Uuid) = sqlx::query_as(
@@ -233,7 +234,7 @@ pub async fn predio_de_prueba(dueno: &PgPool, dueno_de: Option<i64>) -> (i64, Uu
     sqlx::query(
         "UPDATE cartografia.predio p
             SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(o.x, o.y, o.x + 8, o.y + 8, 32615), 4326))
-           FROM (SELECT ST_XMin(b) + 100 + ($1 % 200) * 10 AS x, ST_YMin(b) + 100 + (($1 / 200) % 200) * 10 AS y
+           FROM (SELECT ST_XMin(b) + 1000 + ($1 % 200) * 10 AS x, ST_YMin(b) + 1000 + (($1 / 200) % 200) * 10 AS y
                    FROM (SELECT ST_Transform(geom, 32615) AS b FROM cartografia.municipio
                           WHERE municipio_id = '040') m) o
           WHERE p.predio_id = $1",

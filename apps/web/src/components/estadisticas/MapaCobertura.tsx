@@ -3,7 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
-import { CENTRO, ESTILO, verFondo } from '@/components/mapa/estilo'
+import { CENTRO, ESTILO, LIMITES, verFondo } from '@/components/mapa/estilo'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
@@ -44,6 +44,7 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
       },
       center: CENTRO,
       zoom: 14.5,
+      ...LIMITES,
       attributionControl: { compact: true },
     })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
@@ -60,8 +61,7 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
   useEffect(() => {
     if (!mapa) return
     const primario = colorDeToken('--primary')
-    mapa.setPaintProperty('fondo', 'background-color', colorDeToken('--background'))
-    verFondo(mapa, 'plano', oscuro)
+    verFondo(mapa, 'plano')
     mapa.setPaintProperty('colonias-relleno', 'fill-color', primario)
     mapa.setPaintProperty('colonias-borde', 'line-color', colorDeToken('--border'))
   }, [mapa, oscuro])
