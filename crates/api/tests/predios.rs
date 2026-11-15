@@ -227,11 +227,20 @@ async fn rf_map_04_busqueda_paginada_del_personal() {
     let lista = colonias.json();
     assert!(lista.as_array().unwrap().len() >= 8);
     assert_eq!(lista[0]["bbox"].as_array().unwrap().len(), 4);
-    let id = lista[0]["id"].as_i64().unwrap();
-    let por_colonia = pedir(&app, "GET", &format!("/api/v1/predios?colonia={id}"), Some(sv), None).await;
-    let total = por_colonia.json()["total"].as_i64().unwrap();
-    assert!((1..1000).contains(&total), "{total}");
-    let nombre = lista[0]["nombre"].as_str().unwrap().replace(' ', "%20");
+    // Las colonias cubren todas las manzanas de INEGI; los predios solo están en algunas.
+    let mut con_predios = None;
+    for c in lista.as_array().unwrap() {
+        let id = c["id"].as_i64().unwrap();
+        let r = pedir(&app, "GET", &format!("/api/v1/predios?colonia={id}"), Some(sv), None).await;
+        let total = r.json()["total"].as_i64().unwrap();
+        if total > 0 {
+            con_predios = Some((c.clone(), total));
+            break;
+        }
+    }
+    let (colonia, total) = con_predios.expect("alguna colonia con predios");
+    assert!(total < 1000, "{total}");
+    let nombre = colonia["nombre"].as_str().unwrap().replace(' ', "%20");
     let por_nombre = pedir(&app, "GET", &format!("/api/v1/predios?q={nombre}"), Some(sv), None).await;
     assert!(por_nombre.json()["total"].as_i64().unwrap() >= total);
 

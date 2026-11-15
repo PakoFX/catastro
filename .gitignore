@@ -39,3 +39,5 @@ catastro/
 catastro-kit.zip
 tests/k6/resultados/
 .claude/worktrees/
+# INEGI: se versionan los GeoJSON recortados, no los zips (se descargan de nuevo cada edición)
+db/inegi/*.zip
