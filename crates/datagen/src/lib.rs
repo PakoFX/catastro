@@ -1,4 +1,4 @@
-//! Datos del Catastro: la cartografía real del levantamiento (`reales`, ~1,100 predios
+//! Datos del Catastro: la cartografía real (`reales`: levantamiento CAD + INEGI, ~1,100 predios
 //! registrados) con padrón de personas ficticio (CURP/RFC válidos), construcciones,
 //! propietarios e historial predial sintéticos.
 //!
@@ -73,13 +73,14 @@ pub async fn asegurar(pool: &PgPool, op: &Opciones) -> anyhow::Result<Resumen> {
         cargar(&mut tx, op.semilla).await.context("cargar los datos")?
     };
     let servicios = servicios(&mut tx).await?;
-    tx.commit().await?;
     if !resumen.ya_existia || servicios {
-        // El adeudo y las estadísticas se leen de vistas materializadas: se refrescan tras la carga.
+        // El adeudo y las estadísticas se leen de vistas materializadas: se refrescan dentro del
+        // candado, para que otra prueba en paralelo nunca las lea vacías.
         sqlx::query("SELECT auditoria.refrescar_vistas('todo')")
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
     }
+    tx.commit().await?;
     vincular_demo(pool).await?;
     Ok(resumen)
 }
@@ -208,7 +209,7 @@ async fn cargar(c: &mut PgConnection, semilla: u64) -> anyhow::Result<Resumen> {
            (manzana_id, colonia_id, tramo_frente_id, zona, municipio, localidad, region, manzana, lote,
             digito_verificador, numero_postal, tipo_predio, uso, estado_fisico, tipo_registro,
             superficie_m2, geom, estado, fecha_alta)
-         SELECT m.manzana_id, m.colonia_id, m.tramo_id, $2, $3, $4, m.region, m.numero, substr(x.cl, 15, 3),
+         SELECT m.manzana_id, m.colonia_id, r.tramo_id, $2, $3, $4, m.region, m.numero, substr(x.cl, 15, 3),
                 substr(x.cl, 22, 1), x.np, 'urbano', x.us::catalogo.uso_predio, x.ef::catalogo.estado_fisico,
                 x.tr::catalogo.tipo_registro, x.su, r.g, 'activo', x.fa
            FROM unnest($1::bigint[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[])
