@@ -91,7 +91,7 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
    cd ~/catastro && git pull && make sembrar AMBIENTE=produccion
    ```
 
-   Crea `secrets/firma.key` (respáldala fuera de la VPS: `sudo cat secrets/firma.key`), un usuario por rol (`dir@demo.catastro.example`, `edi@…`, etc.) con `DEMO_CONTRASENA`, registra la llave a nombre del Director y reinicia la API. El personal enrola su TOTP al primer ingreso. No carga predios.
+   Crea `secrets/firma.key` (respáldala fuera de la VPS: `sudo cat secrets/firma.key`), un usuario por rol (`dir@demo.catastro.example`, `edi@…`, etc.) con `DEMO_CONTRASENA`, registra la llave a nombre del Director, carga la cartografía de INEGI (regiones, colonias, manzanas, calles) y reinicia la API. El personal enrola su TOTP al primer ingreso. No carga predios ni personas. Es idempotente: correrlo otra vez no duplica nada.
 3. Abre `https://<DOMINIO>`.
 
 ## Día a día
