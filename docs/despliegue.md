@@ -1,0 +1,112 @@
+# Despliegue en la VPS
+
+Cómo funciona y por qué: `docs/adr/0004-despliegue-vps-ghcr.md`. Resumen: al fusionar a `main`, GitHub Actions corre CI y sube las imágenes a GHCR; luego el runner self-hosted de la VPS baja esas imágenes y corre `make desplegar AMBIENTE=produccion`.
+
+```
+ push a main ──> CI ──> imágenes a GHCR (etiqueta = SHA) ──> runner en la VPS: checkout SHA + make desplegar
+   (runners de GitHub)                                              │
+                                     Internet :80/:443 ──> Caddy (web) ──> /api ──> api ──> postgis
+                                                                       └─> /martin ──> martin ─┘
+```
+
+## 1. Preparar la VPS (una vez)
+
+Ubuntu/Debian con 2 GB de RAM o más.
+
+```bash
+# Docker + compose plugin (https://docs.docker.com/engine/install/)
+curl -fsSL https://get.docker.com | sh
+sudo apt-get install -y make git openssl curl
+
+# Firewall: solo SSH y web
+sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw allow 443/udp && sudo ufw enable
+```
+
+> Docker publica puertos por encima de ufw. Por eso el compose de despliegue no publica PostGIS ni Martin y la API solo en `127.0.0.1`.
+
+### Runner self-hosted
+
+Repo → *Settings → Actions → Runners → New self-hosted runner* (Linux x64) y sigue los comandos que da GitHub, **como un usuario normal, no root**. Luego:
+
+```bash
+sudo usermod -aG docker "$USER"        # el runner necesita Docker
+cd ~/actions-runner && sudo ./svc.sh install && sudo ./svc.sh start   # que arranque con la VPS
+```
+
+Si agregaste el usuario al grupo `docker` con el runner ya corriendo, reinícialo (`sudo ./svc.sh stop && sudo ./svc.sh start`).
+
+El runner usa las etiquetas por omisión `self-hosted, Linux, X64`. Solo lo usa el job de despliegue; CI corre en los runners de GitHub. **El repo debe seguir privado**: un runner self-hosted en un repo público ejecutaría código de cualquier PR.
+
+### Secretos del ambiente
+
+Viven en una carpeta fija, fuera del workspace del runner (que se limpia en cada despliegue). Por omisión `~/catastro` del usuario del runner; puede ser un clon del repo, así ahí mismo corres `make logs`, `make sembrar`, etc.:
+
+```bash
+git clone https://github.com/WanderTheWeeb/catastro.git ~/catastro   # pide usuario + token de GitHub
+cd ~/catastro
+cp .env.example .env.produccion && chmod 600 .env.produccion
+```
+
+En cada despliegue el workflow enlaza `~/catastro/.env.produccion` y `~/catastro/secrets/` dentro de su checkout.
+
+Edita `.env.produccion`. Lo mínimo:
+
+| Variable | Valor |
+| --- | --- |
+| `DOMINIO` | el dominio con registro A a la IP de la VPS. Sin dominio: `203.0.113.10.sslip.io` |
+| `URL_PUBLICA`, `DOMINIO_VERIFICADOR`, `API_ORIGENES_CORS` | `https://<DOMINIO>` |
+| `ETIQUETA` | `produccion` |
+| `POSTGRES_PASSWORD`, `CATASTRO_APP_PASSWORD`, `CATASTRO_PUBLICO_PASSWORD`, `CATASTRO_MARTIN_PASSWORD` | `openssl rand -hex 24` cada una (hex: van dentro de URLs) |
+| `SESION_SECRETO`, `TOTP_LLAVE` | `openssl rand -hex 32` cada una |
+| `DEMO_CONTRASENA` | la que usarán los usuarios demo (12+ caracteres) |
+| `FIRMA_KID` | `prod-2026-01` |
+| `R2_*` | token de R2 con acceso solo al bucket `catastro-produccion` |
+| `RESEND_API_KEY`, `CORREO_REMITENTE` | dominio verificado en Resend |
+| `OPENPAY_*` | **solo sandbox** |
+| `RUST_LOG` | `catastro_api=info,tower_http=info` |
+
+Las `DATABASE_URL*` del archivo no se usan en la VPS: el compose arma las suyas con las contraseñas de arriba.
+
+> Las contraseñas de la base se aplican solo al **crear** el volumen. Si las cambias después, hay que cambiarlas también dentro de PostgreSQL (`make psql AMBIENTE=produccion DUENO=1`).
+
+## 2. GitHub (una vez)
+
+*Settings → Environments → New environment* `produccion`. En *Deployment branches* limítalo a `main` (y si quieres, exige aprobación manual). Variables del environment:
+
+| Nombre | Valor |
+| --- | --- |
+| `DOMINIO` | igual que en `.env.produccion`, sin `https://` |
+| `CATASTRO_DIR` | opcional: ruta de la carpeta con `.env.produccion` si no es `~/catastro` |
+
+`OPENPAY_MERCHANT_ID` y `OPENPAY_PUBLIC_KEY` del repositorio (*Settings → Secrets and variables → Actions*), como variables o como secrets: se compilan dentro de la web (son las públicas del sandbox; la privada solo en `.env.produccion`).
+
+No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y para GHCR.
+
+## 3. Primer despliegue
+
+1. Fusiona un `release/X.Y.Z` a `main` (o *Actions → Desplegar → Run workflow* sobre `main`).
+2. Cuando termine, en la VPS, **una sola vez**:
+
+   ```bash
+   cd ~/catastro && git pull && make sembrar AMBIENTE=produccion
+   ```
+
+   Crea `secrets/firma.key` (respáldala fuera de la VPS: `sudo cat secrets/firma.key`), un usuario por rol (`dir@demo.catastro.example`, `edi@…`, etc.) con `DEMO_CONTRASENA`, registra la llave a nombre del Director y reinicia la API. El personal enrola su TOTP al primer ingreso. No carga predios.
+3. Abre `https://<DOMINIO>`.
+
+## Día a día
+
+| Qué | Cómo |
+| --- | --- |
+| Desplegar | fusionar a `main` (release/hotfix) |
+| Regresar a una versión anterior | *Actions → Desplegar → Run workflow*, `etiqueta` = SHA de un despliegue que funcionó. No deshace migraciones |
+| Ver logs | `make logs AMBIENTE=produccion S=api` (o `S=web`), desde `~/catastro`. Los del despliegue: pestaña Actions |
+| Estado | `make ps AMBIENTE=produccion` |
+| Consola SQL | `make psql AMBIENTE=produccion` |
+| Desplegar a mano (sin GHCR) | `make desplegar AMBIENTE=produccion` en la VPS: compila ahí, corre `make check` antes (necesita Rust y Bun) |
+| Webhook de Openpay | `https://<DOMINIO>/api/v1/...` con `OPENPAY_WEBHOOK_USER`/`_PASSWORD` |
+
+## Pendiente
+
+- Respaldos automáticos de la base (`pg_dump` diario fuera de la VPS).
+- Staging: cabe en la misma VPS con `.env.staging`, otro `DOMINIO` y otros `HTTP_PUERTO`/`HTTPS_PUERTO`, pero dos Caddy no comparten 80/443; haría falta un proxy al frente.

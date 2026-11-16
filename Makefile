@@ -29,17 +29,18 @@ COMPOSE_ARCHIVOS := -f docker-compose.yml -f infra/docker-compose.despliegue.yml
 else
 COMPOSE_ARCHIVOS := -f docker-compose.yml
 endif
-COMPOSE := docker compose -p catastro-$(AMBIENTE) --env-file $(ENV_FILE) $(COMPOSE_ARCHIVOS)
+COMPOSE := ENV_FILE=$(ENV_FILE) docker compose -p catastro-$(AMBIENTE) --env-file $(ENV_FILE) $(COMPOSE_ARCHIVOS)
 
-# Pide escribir el nombre del ambiente antes de destruir algo. En produccion, SIEMPRE.
+# Pide escribir el nombre del ambiente antes de destruir algo. En produccion, SIEMPRE,
+# salvo que se pase CONFIRMAR=<ambiente> (lo hace el workflow de despliegue, sin terminal).
 define confirmar
-	@if [ "$(AMBIENTE)" = produccion ] || [ "$(SI)" != 1 ]; then \
+	@if [ "$(CONFIRMAR)" != "$(AMBIENTE)" ] && { [ "$(AMBIENTE)" = produccion ] || [ "$(SI)" != 1 ]; }; then \
 	  read -rp "  $(1) en '$(AMBIENTE)'. Escribe '$(AMBIENTE)' para continuar: " ok; \
 	  [ "$$ok" = "$(AMBIENTE)" ] || { echo "  Cancelado."; exit 1; }; \
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar mapa demo datos llave inegi
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar sembrar mapa demo datos llave inegi
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -181,11 +182,31 @@ estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §
 # ---------------------------------------------------------------------
 #  Despliegue (staging/produccion en este servidor)
 # ---------------------------------------------------------------------
-desplegar: ## Compila la imagen de la API, migra y la (re)levanta. AMBIENTE=staging|produccion
+desplegar: ## Migra y (re)levanta todo en contenedores. AMBIENTE=staging|produccion. Con IMAGEN_API/IMAGEN_WEB baja de GHCR; sin ellas compila aquí
 	@if [ "$(AMBIENTE)" != staging ] && [ "$(AMBIENTE)" != produccion ]; then echo "  desplegar es para staging o produccion"; exit 1; fi
-	@if [ "$(AMBIENTE)" = produccion ]; then $(MAKE) --no-print-directory check; fi
+	@# Imágenes de GHCR = ya pasaron CI. Compilando aquí, produccion corre el check antes.
+	@if [ "$(AMBIENTE)" = produccion ] && [ -z "$(IMAGEN_API)" ]; then $(MAKE) --no-print-directory check; fi
 	$(if $(filter produccion,$(AMBIENTE)),$(call confirmar,Se desplegará a producción))
-	$(COMPOSE) build migraciones
-	$(COMPOSE) up -d --wait --wait-timeout 180 --force-recreate api
+	@# Si no existe, Docker la crearía como root al montarla y `make sembrar` no podría escribir.
+	@mkdir -p secrets
+ifeq ($(IMAGEN_API),)
+	$(COMPOSE) build migraciones web
+else
+	$(COMPOSE) pull --quiet
+endif
+	$(COMPOSE) up -d --wait --wait-timeout 300 --remove-orphans api web martin
 	docker image prune -f >/dev/null
 	$(COMPOSE) ps
+
+sembrar: ## UNA vez, con la API ya desplegada: un usuario por rol (DEMO_CONTRASENA del .env) y la llave de firma. Sin predios
+	@if [ "$(AMBIENTE)" != staging ] && [ "$(AMBIENTE)" != produccion ]; then echo "  sembrar es para staging o produccion (en local: make demo llave)"; exit 1; fi
+	@$(CARGA_ENV) [ -n "$${DEMO_CONTRASENA:-}" ] || { echo "  Falta DEMO_CONTRASENA en $(ENV_FILE) (la del repo es pública)"; exit 1; }
+	$(call confirmar,Se crearán los usuarios demo y la llave de firma)
+	@# La API corre como uid 10001: la llave es suya y nadie más la lee.
+	@mkdir -p secrets && if [ ! -e secrets/firma.key ]; then (umask 077; openssl rand -hex 32 > secrets/firma.key) && echo "  llave nueva en secrets/firma.key (respáldala)"; fi
+	$(COMPOSE) run --rm --no-deps --user 0 --entrypoint chown -v "$(CURDIR)/secrets:/llave" postgis 10001:10001 /llave/firma.key
+	@# exec en la API ya desplegada: usa su misma imagen, sea de GHCR o compilada aquí.
+	@$(CARGA_ENV) $(COMPOSE) exec -e PERMITIR_DEMO=1 -e DEMO_CONTRASENA api catastro-api demo
+	@$(CARGA_ENV) $(COMPOSE) exec \
+	  -e DATABASE_URL_MIGRACIONES="postgres://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@postgis:5432/catastro" api catastro-api llave
+	$(COMPOSE) restart api
