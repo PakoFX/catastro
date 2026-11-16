@@ -198,7 +198,7 @@ endif
 	docker image prune -f >/dev/null
 	$(COMPOSE) ps
 
-sembrar: ## UNA vez, con la API ya desplegada: un usuario por rol (DEMO_CONTRASENA del .env) y la llave de firma. Sin predios
+sembrar: ## Con la API ya desplegada: usuarios demo (DEMO_CONTRASENA), llave de firma y cartografía de INEGI. Sin predios. Idempotente
 	@if [ "$(AMBIENTE)" != staging ] && [ "$(AMBIENTE)" != produccion ]; then echo "  sembrar es para staging o produccion (en local: make demo llave)"; exit 1; fi
 	@$(CARGA_ENV) [ -n "$${DEMO_CONTRASENA:-}" ] || { echo "  Falta DEMO_CONTRASENA en $(ENV_FILE) (la del repo es pública)"; exit 1; }
 	$(call confirmar,Se crearán los usuarios demo y la llave de firma)
@@ -209,4 +209,7 @@ sembrar: ## UNA vez, con la API ya desplegada: un usuario por rol (DEMO_CONTRASE
 	@$(CARGA_ENV) $(COMPOSE) exec -e PERMITIR_DEMO=1 -e DEMO_CONTRASENA api catastro-api demo
 	@$(CARGA_ENV) $(COMPOSE) exec \
 	  -e DATABASE_URL_MIGRACIONES="postgres://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@postgis:5432/catastro" api catastro-api llave
+	@echo "  Cartografía de INEGI (la primera vez tarda ~1 min)..."
+	@$(CARGA_ENV) $(COMPOSE) exec -e PERMITIR_DATOS=1 -e SOLO_CARTOGRAFIA=1 \
+	  -e DATABASE_URL_MIGRACIONES="postgres://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@postgis:5432/catastro" api catastro-datagen
 	$(COMPOSE) restart api

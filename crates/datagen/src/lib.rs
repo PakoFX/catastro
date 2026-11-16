@@ -27,6 +27,10 @@ pub struct Opciones {
     /// Lotes sintéticos en las manzanas sin levantamiento (`reales::lotificar`). Apagado por omisión
     /// para que las pruebas no carguen ~100 mil predios; `make datos` lo prende.
     pub lotificar: bool,
+    /// Solo la cartografía de INEGI (municipio, regiones, colonias, manzanas, calles, valores de
+    /// suelo) y los catálogos de valuación: sin predios ni personas. Es lo que lleva producción
+    /// (`make sembrar`). Ojo: después ya no se cargan predios sintéticos (el municipio ya existe).
+    pub solo_cartografia: bool,
 }
 
 impl Default for Opciones {
@@ -34,6 +38,7 @@ impl Default for Opciones {
         Opciones {
             semilla: 2026,
             lotificar: false,
+            solo_cartografia: false,
         }
     }
 }
@@ -130,7 +135,7 @@ fn decimales(xs: impl Iterator<Item = Dinero>) -> Vec<Decimal> {
 }
 
 async fn cargar(c: &mut PgConnection, op: &Opciones) -> anyhow::Result<Resumen> {
-    let terrenos = reales::cartografia(c, op.lotificar).await?;
+    let terrenos = reales::cartografia(c, op.lotificar && !op.solo_cartografia).await?;
     let ords: Vec<i64> = terrenos.iter().map(|t| t.0).collect();
     let terrenos: Vec<plan::Terreno> = terrenos.into_iter().map(|t| t.1).collect();
     let p = plan::planear(op.semilla, &terrenos);
@@ -170,6 +175,16 @@ async fn cargar(c: &mut PgConnection, op: &Opciones) -> anyhow::Result<Resumen> 
     )
     .execute(&mut *c)
     .await?;
+
+    if op.solo_cartografia {
+        return Ok(Resumen {
+            regiones: regiones as usize,
+            colonias: colonias as usize,
+            manzanas: manzanas as usize,
+            tramos: tramos as usize,
+            ..Resumen::default()
+        });
+    }
 
     // Padrón
     let fisicas = ordenados(
