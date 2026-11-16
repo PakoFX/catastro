@@ -1,0 +1,245 @@
+% =====================================================================
+%  ERS · Sistema de Catastro Municipal de Coatzacoalcos
+%  Especificación de Requisitos de Software — Documento Oficial
+%  Plantilla: Sistema Nacional de Diseño (SND) · estilo_catastro.tex
+% =====================================================================
+\input{../plantillas/estilo_catastro.tex}
+
+\renewcommand{\doctag}{Especificación de Requisitos de Software (ERS)}
+\renewcommand{\versiondoc}{2.0.0}
+\renewcommand{\fechadoc}{15 de noviembre de 2026}
+\renewcommand{\dependencia}{Dirección de Catastro Municipal · Gestión 2026}
+
+\begin{document}
+
+\portada{Especificación de Requisitos (ERS)}{Sistema Integral de Catastro Municipal de Coatzacoalcos\\[4pt]\small Arquitectura, Cartografía Vectorial, Flujos de Trámites y Seguridad}
+
+\tableofcontents
+\newpage
+
+\section{1. Introducción}
+
+El sistema es una SPA en React 19 + TypeScript con MapLibre GL, una API en Rust con Axum 0.8 y PostgreSQL 17 con PostGIS 3.5. Los pagos operan con Openpay en modo sandbox y las integraciones externas (Cloudflare R2, Resend, Openpay) se prueban contra servicios reales sin mocks inventados. Este documento es la fuente de verdad del proyecto.
+
+\subsection{1.1 Alcance}
+
+\begin{itemize}[leftmargin=18pt,itemsep=3pt]
+  \item \textbf{Un solo municipio:} Coatzacoalcos, Veracruz (clave 040), con 184,028 predios generados con reglas reales de la Ley de Catastro del Estado de Veracruz.
+  \item \textbf{Trámites que se automatizan de punta a punta:} cédula catastral y constancia de no adeudo con firma digital Ed25519 y código QR verificable.
+  \item \textbf{Movimientos catastrales con flujo de autorización colegiado:} alta, cambio de propietario (con controversia y oposición vecinal), fusión, subdivisión (hasta 50 lotes en espiral horaria), cambio de zona y baja.
+  \item \textbf{Cartografía municipal vectorial:} pirámide de visualización por zoom (10 a 20), capas de INEGI, editor cartográfico con Terra Draw y visor catastral municipal integral para Director y Personal.
+  \item \textbf{Fuera de alcance:} cobro en producción bancaria real y firma electrónica avanzada (e.firma del SAT vía AC del SAT).
+\end{itemize}
+
+\cifra{Padrón territorial activo}{184,028 predios}{Total de lotes urbanos y rurales con geometría cerrada en WGS84, 5,463 manzanas y 152 regiones catastrales.}
+
+\subsection{1.2 Decisiones tomadas}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l X r@{}}
+\cabecera \hd{Tema} & \hd{Decisión} & \hd{Estado} \\
+Pasarela de pago & Openpay (BBVA): tarjeta, SPEI y efectivo en tienda (Paynet) en sandbox & Implementado \\
+Mapa & MapLibre GL JS + teselas vectoriales MVT (\texttt{ST\_AsMVT} en API y Martin) & Implementado \\
+API & Rust + Axum 0.8 + SQLx 0.8 con RLS (\texttt{set\_config}) & Implementado \\
+Base de datos & PostgreSQL 17 + PostGIS 3.5 (29 migraciones incrementales) & Implementado \\
+Frontend & React 19 + TypeScript + Vite + Tailwind 4 + shadcn/ui + TanStack Router y Query & Implementado \\
+Integraciones & Sandboxes reales: Openpay, Resend (notificaciones y verificación) y Cloudflare R2 & Implementado \\
+Control de versiones & Git Flow (ADR-0003): \texttt{main} (releases), \texttt{develop} (integración) y PRs con Conventional Commits & Implementado \\
+\end{xltabular}
+
+\subsection{1.3 Definiciones}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l X@{}}
+\cabecera \hd{Término} & \hd{Significado} \\
+Predio & Terreno registrado con clave catastral de 22 dígitos y polígono cerrado en WGS84. \\
+Manzana & Agrupación física y poligonal de predios dentro de una región catastral. \\
+Región catastral & Zona homogénea de la traza urbana (coincidente con AGEBs de INEGI). \\
+Clave catastral & 22 dígitos: zona (2), municipio (3), localidad (4), región (2), manzana (3), lote (3), nivel (2), departamento (2) y dígito verificador (1). \\
+OT & Orden de trabajo; habilita al editor cartográfico a trazar o alterar geometrías. \\
+MVT & Mapbox Vector Tile, formato binario de teselas vectoriales que renderiza MapLibre. \\
+SRID 4326 / 32615 & WGS84 para almacenamiento geográfico; UTM zona 15N para cálculo métrico de áreas. \\
+Visor municipal & Interfaz interactiva para Director y personal con 184k predios, búsqueda rápida y ficha predial. \\
+Rol personalizado & Rol administrativo con conjunto configurable de permisos \texttt{recurso:acción:alcance}. \\
+Línea de captura & Referencia única de pago con vigencia y desglose de tarifas. \\
+\end{xltabular}
+
+\subsection{1.4 Referencias}
+
+\begin{itemize}[leftmargin=18pt,itemsep=2pt]
+  \item \textit{Sistema de Catastro Municipal de Coatzacoalcos: descripción del proyecto} (10 nov 2026), requerimientos funcionales y modelo preliminar.
+  \item Ley de Catastro del Estado de Veracruz y su Reglamento (Gaceta Oficial núm. 227, 2006), Arts. 5, 6 y 24.
+\end{itemize}
+
+\newpage
+\section{2. Arquitectura}
+
+Un monolito modular en Rust concentra reglas, permisos y llamadas a proveedores; PostgreSQL con PostGIS es la única fuente de verdad. Solo las capas públicas del mapa (regiones, colonias, calles) se sirven sin pasar por la API mediante Martin.
+
+\nota{Seguridad por capas}{El navegador habla con Openpay solo para tokenizar la tarjeta y con MapTiler para el mapa base; todo lo demás entra por el proxy inverso hacia la API. La API y el worker comparten binario y base de datos, eliminando la necesidad de brokers de mensajes externos.}
+
+\section{3. Stack tecnológico}
+
+El rendimiento del mapa depende de cuántos datos viajan al navegador, no del lenguaje del frontend. Por eso la apuesta es teselas vectoriales generadas en PostGIS y servidas por Rust, con un frontend en TypeScript.
+
+\subsection{3.1 Componentes del sistema}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l l X@{}}
+\cabecera \hd{Capa} & \hd{Tecnología} & \hd{Para qué} \\
+SPA & React 19 + TypeScript + Vite, TanStack Router y Query, Tailwind 4 & Pantallas, formularios, caché de datos del servidor \\
+Mapa & MapLibre GL JS + Terra Draw & Render WebGL de capas; trazo y edición de polígonos \\
+API & Rust estable, Axum 0.8, Tokio, tower-http, sqlx 0.8, utoipa 5 & Endpoints REST, RBAC, reglas de negocio \\
+Teselas & \texttt{ST\_AsMVT} desde API (seguras); Martin para capas públicas & Mandar al navegador solo lo visible en cada zoom \\
+Datos & PostgreSQL 17 + PostGIS 3.5, \texttt{btree\_gist}, \texttt{pgcrypto}, \texttt{citext} & Datos espaciales, restricciones de no traslape \\
+Worker & Worker en el mismo binario Rust, cola con \texttt{FOR UPDATE SKIP LOCKED} & Vencimientos, notificaciones por correo, outbox \\
+Archivos & Cloudflare R2 (API compatible con S3), un bucket por ambiente & Expedientes digitales y PDFs emitidos \\
+PDF y QR & Typst embebido en Rust + crate \texttt{qrcode} + firmas Ed25519 & Cédula DGCV-015, constancia y recibo con QR \\
+Observabilidad & \texttt{tracing} + OpenTelemetry, logs estructurados & Latencias, errores, consultas lentas \\
+Pruebas carga & k6 & Escenarios de estrés y límites de concurrencia \\
+Entorno & Docker Compose; Caddy / Nginx como proxy inverso & Mismo entorno para todo el equipo \\
+\end{xltabular}
+
+\subsection{3.2 Crate compartido catastro-core}
+
+Un crate de Rust sin dependencias de red ni de base de datos con la lógica que debe ser idéntica en todos lados: dígito verificador de la clave catastral (\texttt{calcular\_dv\_mod10}), validación estructural de CURP y RFC, fórmula de valuación oficial y reglas de vigencia.
+
+\newpage
+\section{4. Roles y control de acceso (RBAC)}
+
+Los roles se implementan como permisos con alcance canónico (\texttt{recurso:acción:alcance}), verificados en la API (extractor de Axum) y en PostgreSQL con Row-Level Security.
+
+\subsection{4.1 Matriz de permisos}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}X c c c c c c c c@{}}
+\cabecera \hd{Permiso} & \hd{CIU} & \hd{NOT} & \hd{VEN} & \hd{EDI} & \hd{DIR} & \hd{CAJ} & \hd{ANA} & \hd{ADM} \\
+Ver predios en mapa & Propios & Instrum. & \checkmark & \checkmark & \checkmark & --- & \checkmark & --- \\
+Solicitar cédula y no adeudo & Propios & Instrum. & \checkmark & --- & --- & --- & --- & --- \\
+Subir documentos & \checkmark & \checkmark & \checkmark & --- & --- & --- & --- & --- \\
+Pagar en línea & \checkmark & \checkmark & --- & --- & --- & --- & --- & --- \\
+Revisar documentos (manual) & --- & --- & \checkmark & --- & --- & --- & --- & --- \\
+Editar cédula antes de emitir & --- & --- & \checkmark & --- & \checkmark & --- & --- & --- \\
+Firmar y emitir cédula & --- & --- & --- & --- & \checkmark & --- & --- & --- \\
+Abrir orden de trabajo (OT) & --- & --- & \checkmark & --- & --- & --- & --- & --- \\
+Trazar polígonos & --- & --- & --- & Con OT & --- & --- & --- & --- \\
+Autorizar alta, fusión, subdivisión & --- & --- & --- & --- & \checkmark & --- & --- & --- \\
+Resolver controversias & --- & --- & --- & --- & \checkmark & --- & --- & --- \\
+Conciliar pagos y recibos & --- & --- & --- & --- & --- & \checkmark & --- & --- \\
+Ver estadísticas y exportar & --- & --- & --- & --- & \checkmark & --- & \checkmark & --- \\
+Usuarios, roles y tarifas & --- & --- & --- & --- & --- & --- & --- & \checkmark \\
+Consultar bitácora & --- & --- & --- & --- & \checkmark & --- & --- & \checkmark \\
+\end{xltabular}
+
+\subsection{4.2 Roles personalizados}
+
+\aviso{Flexibilidad organizacional}{El esquema incorpora \texttt{identidad.rol\_personalizado} (migración 0027), permitiendo al Administrador crear roles ad-hoc asignando cualquier subconjunto de permisos del catálogo (ej. Coordinador de Cartografía, Valuador Pericial, Auditor Fiscal).}
+
+\newpage
+\section{5. Requerimientos funcionales}
+
+\subsection{5.1 Cuentas y acceso (CTA)}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l X c@{}}
+\cabecera \hd{ID} & \hd{Requerimiento} & \hd{Prioridad} \\
+\rf{RF-CTA-01} & Registro de persona física (nombre, CURP, RFC opcional, correo, celular) & M \\
+\rf{RF-CTA-02} & Registro de persona moral (razón social, RFC de 12 dígitos, representante legal con CURP) & M \\
+\rf{RF-CTA-03} & Contraseña mínima de 12 caracteres, hash Argon2id & M \\
+\rf{RF-CTA-04} & Verificación de correo con enlace de 24 h y celular con código de 6 dígitos & M \\
+\rf{RF-CTA-05} & Validación de CURP: estructura, dígito verificador y coherencia temporal & M \\
+\rf{RF-CTA-06} & Bloqueo preventivo de cuenta tras 5 intentos fallidos & M \\
+\rf{RF-CTA-07} & Recuperación con enlace de un solo uso de 30 min & M \\
+\rf{RF-CTA-08} & Segundo factor TOTP obligatorio para personal municipal & M \\
+\rf{RF-CTA-09} & Registro de ciudadanos sin predios vinculados permitido & M \\
+\end{xltabular}
+
+\subsection{5.6 Mapa municipal y visor catastral (MAP)}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l X c@{}}
+\cabecera \hd{ID} & \hd{Requerimiento} & \hd{Estado} \\
+\rf{RF-MAP-01} & Mapa base plano y satelital conmutables sin 3D & Implementado \\
+\rf{RF-MAP-02} & Pirámide de visualización jerárquica por zoom: límite municipal ($z < 12.5$), regiones/AGEBs ($z \in [12, 14]$), colonias ($z \in [10, 15.5]$), manzanas y números ($z \in [15.5, 16.5]$), lotes catastrales MVT con RLS ($z \ge 16.5$) y etiquetas de lote ($z \ge 18$) & Implementado \\
+\rf{RF-MAP-03} & Mapa filtrado en el servidor según rol al iniciar sesión & Implementado \\
+\rf{RF-MAP-04} & Búsqueda unificada por clave de 22 dígitos, titular, calle o colonia & Implementado \\
+\rf{RF-MAP-05} & Botón de agregar predio que abre trámite de alta & Implementado \\
+\rf{RF-MAP-06} & Visor cartográfico municipal integral para Director y Personal (\texttt{/personal/visor-catastral}), navegación fluida sobre los 184k predios, panel lateral de \texttt{FichaPredio} y resalte en mapa & Implementado \\
+\end{xltabular}
+
+\subsection{5.7 Editor cartográfico y movimientos (EDI y MOV)}
+
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}l X c@{}}
+\cabecera \hd{ID} & \hd{Requerimiento} & \hd{Estado} \\
+\rf{RF-EDI-01} & Trazo por coordenadas y a mano con Terra Draw con orden de trabajo (OT) & Implementado \\
+\rf{RF-EDI-02} & Coordenadas en WGS84 (SRID 4326) y cálculo de áreas en UTM 15N (SRID 32615) & Implementado \\
+\rf{RF-EDI-03} & Validación espacial en vivo: dentro de municipio, cubierto por manzana (\texttt{ST\_CoveredBy}) y sin traslapes con predios activos (\texttt{ST\_Relate}) & Implementado \\
+\rf{RF-EDI-04} & Trazo en borrador hasta autorización del Director y asignación de clave & Implementado \\
+\rf{RF-EDI-05} & Numeración automática de lotes en espiral horaria dentro de la manzana & Implementado \\
+\rf{RF-MOV-01} & Alta: validación documental, trazo en manzana y asignación de clave & Implementado \\
+\rf{RF-MOV-02} & Cambio de propietario con historial y plazo de oposición vecinal de 15 días & Implementado \\
+\rf{RF-MOV-03} & Fusión: predios colindantes, mismo dueño y sin adeudo; conserva clave menor & Implementado \\
+\rf{RF-MOV-04} & Subdivisión: predio madre activo en hasta 50 lotes nuevos congruentes & Implementado \\
+\rf{RF-MOV-05} & Baja: nunca con adeudo predial; genera ficha histórica con causa legal & Implementado \\
+\rf{RF-MOV-07} & Cambio de zona de oficio (urbana 01 / rural 02) autorizado por Director & Implementado \\
+\end{xltabular}
+
+\newpage
+\section{6. Modelo de datos}
+
+El esquema tiene 50 tablas en 7 esquemas de PostgreSQL (\texttt{catalogo}, \texttt{cartografia}, \texttt{padron}, \texttt{tramites}, \texttt{pagos}, \texttt{seguridad}, \texttt{auditoria}).
+
+\subsection{6.1 Núcleo catastral y padrón}
+\noindent\includegraphics[width=\linewidth]{diagramas/ERS_diagrams-1.png}
+
+\subsection{6.2 Trámites, pagos y seguridad}
+\noindent\includegraphics[width=\linewidth]{diagramas/ERS_diagrams-2.png}
+
+\newpage
+\section{7. Flujos principales}
+
+\subsection{7.1 Pago con tarjeta en Openpay}
+\noindent\includegraphics[width=\linewidth]{diagramas/ERS_diagrams-3.png}
+
+\subsection{7.2 Cédula catastral de punta a punta}
+\noindent\includegraphics[width=\linewidth]{diagramas/ERS_diagrams-4.png}
+
+\subsection{7.3 Alta de predio y movimientos}
+\noindent\includegraphics[width=\linewidth]{diagramas/ERS_diagrams-5.png}
+
+\newpage
+\section{8. Máquinas de estado}
+
+\subsection{8.1 Trámite catastral}
+\noindent\includegraphics[width=0.88\linewidth]{diagramas/ERS_diagrams-6.png}
+
+\subsection{8.2 Documento digital}
+\noindent\includegraphics[width=0.85\linewidth]{diagramas/ERS_diagrams-7.png}
+
+\subsection{8.3 Orden de pago y cargo}
+\noindent\includegraphics[width=0.85\linewidth]{diagramas/ERS_diagrams-8.png}
+
+\subsection{8.4 Predio}
+\noindent\includegraphics[width=0.75\linewidth]{diagramas/ERS_diagrams-9.png}
+
+\newpage
+\section{9. Rendimiento y datos masivos}
+
+\cifra{Padrón territorial generado}{184,028 predios}{Generado con \texttt{crates/datagen} integrando el levantamiento CAD del Fracc. Paraíso y lotificación masiva Voronoi sobre 5,463 manzanas del INEGI.}
+
+\subsection{9.1 Estrategia de teselas y zoom}
+\begin{itemize}[leftmargin=18pt,itemsep=3pt]
+  \item \textbf{Ciudadanos:} GeoJSON directo para sus predios vinculados (latencia $< 50$ ms).
+  \item \textbf{Personal y Director:} Teselas MVT generadas al vuelo por PostGIS (\texttt{cartografia.mvt\_predios}) con filtro de rol RLS y simplificación geométrica.
+  \item \textbf{Capas base públicas:} Servidas mediante Martin tile server directamente desde PostGIS.
+\end{itemize}
+
+\subsection{9.2 Git Flow institucional (ADR-0003)}
+\begin{itemize}[leftmargin=18pt,itemsep=3pt]
+  \item Rama \texttt{main}: solo releases (\texttt{vX.Y.Z}) y hotfixes con merge commit.
+  \item Rama \texttt{develop}: rama activa de integración diaria.
+  \item Ramas de trabajo: \texttt{feature/RF-XXX} y \texttt{bugfix/XXX}, integradas por PR con squash y pruebas en verde.
+\end{itemize}
+
+\end{document}
