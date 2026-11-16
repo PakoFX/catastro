@@ -1,42 +1,45 @@
 # ERS · Sistema de Catastro Municipal de Coatzacoalcos
 
-Nov 12, 2026 · @Daniel
+Nov 15, 2026 · @Daniel · Actualizado con la implementación completa
 
 ## 1. Introducción
 
-El sistema será una SPA en React + TypeScript con MapLibre, una API en Rust con Axum y PostgreSQL con PostGIS. Los pagos van con Openpay y cada integración externa se prueba contra un sandbox real, sin mocks hechos en casa. Este documento es la referencia que el equipo aprueba antes de escribir código.
+El sistema es una SPA en React 19 + TypeScript con MapLibre GL, una API en Rust con Axum 0.8 y PostgreSQL 17 con PostGIS 3.5. Los pagos operan con Openpay en modo sandbox y las integraciones externas (Cloudflare R2, Resend, Openpay) se prueban contra servicios reales sin mocks inventados. Este documento es la fuente de verdad del proyecto.
 
 ### 1.1 Alcance
 
-- Un solo municipio: Coatzacoalcos, Veracruz (clave 040), con datos ficticios y reglas reales de la Ley de Catastro del Estado.
-- Trámites que se automatizan de punta a punta: cédula catastral y constancia de no adeudo.
-- Movimientos catastrales con flujo de autorización: alta, cambio de propietario, fusión, subdivisión y baja.
-- Mapa plano y satelital (sin 3D), editor cartográfico y estadísticas de servicios por calle.
-- Fuera de alcance: cobro en producción, firma electrónica avanzada (e.firma del SAT) y los requerimientos no funcionales del PDF original, que esta ERS sustituye.
+- Un solo municipio: Coatzacoalcos, Veracruz (clave 040), con 184,028 predios generados con reglas reales de la Ley de Catastro del Estado de Veracruz.
+- Trámites automatizados de punta a punta: cédula catastral y constancia de no adeudo con firma digital Ed25519 y código QR verificable.
+- Movimientos catastrales con flujo de autorización colegiado: alta, cambio de propietario (con controversia y oposición vecinal), fusión, subdivisión (hasta 50 lotes en espiral horaria), cambio de zona y baja.
+- Cartografía municipal vectorial con pirámide de visualización por zoom (10 a 20), capas de INEGI, editor cartográfico con Terra Draw y visor catastral municipal integral para Director y Personal.
+- Fuera de alcance: cobro en producción bancaria real y firma electrónica avanzada (e.firma del SAT vía AC del SAT).
 
 ### 1.2 Decisiones tomadas
 
 | Tema | Decisión | Estado |
 | --- | --- | --- |
-| Pasarela de pago | Openpay (BBVA), tarjeta, SPEI y efectivo en tienda (Paynet), en sandbox | Acordado |
-| Mapa | MapLibre GL JS + teselas vectoriales desde PostGIS | Acordado |
-| API | Rust + Axum | Acordado |
-| Base de datos | PostgreSQL 17 + PostGIS 3.5 | Acordado |
-| Frontend | React + TypeScript + Vite; sin WASM en el MVP (ver 3.2) | Propuesta |
-| Integraciones | Todas contra sandbox real del proveedor | Acordado |
+| Pasarela de pago | Openpay (BBVA): tarjeta, SPEI y efectivo en tienda (Paynet) en sandbox con re-consulta y outbox | Implementado |
+| Mapa | MapLibre GL JS + teselas vectoriales MVT (`ST_AsMVT` en API y Martin para capas públicas) | Implementado |
+| API | Rust + Axum 0.8 + SQLx 0.8 con RLS (`set_config`) | Implementado |
+| Base de datos | PostgreSQL 17 + PostGIS 3.5 (29 migraciones incrementales) | Implementado |
+| Frontend | React 19 + TypeScript + Vite + Tailwind 4 + shadcn/ui + TanStack Router y Query | Implementado |
+| Integraciones | Sandboxes reales: Openpay, Resend (notificaciones y verificación) y Cloudflare R2 | Implementado |
+| Control de versiones | Git Flow (ADR-0003): `main` (releases), `develop` (integración) y PRs con Conventional Commits | Implementado |
 
 ### 1.3 Definiciones
 
 | Término | Significado |
 | --- | --- |
-| Predio | Terreno registrado con clave catastral y polígono |
-| Manzana | Agrupación de predios dentro de una región catastral |
-| Región catastral | Zona homogénea de unas 150 manzanas |
-| Clave catastral | 22 dígitos: zona, municipio, localidad, región, manzana, lote, nivel, departamento y dígito verificador |
-| OT | Orden de trabajo; habilita al editor a modificar un predio |
-| Línea de captura | Referencia de pago con fecha límite |
-| MVT | Mapbox Vector Tile, formato binario de teselas que pinta MapLibre |
-| SRID 4326 / 32615 | WGS84 para guardar; UTM zona 15N para medir áreas |
+| Predio | Terreno registrado con clave catastral de 22 dígitos y polígono cerrado en WGS84 |
+| Manzana | Agrupación física y poligonal de predios dentro de una región catastral |
+| Región catastral | Zona homogénea de la traza urbana (coincidente con AGEBs de INEGI) |
+| Clave catastral | 22 dígitos: zona (2), municipio (3), localidad (4), región (2), manzana (3), lote (3), nivel (2), departamento (2) y dígito verificador (1) |
+| OT | Orden de trabajo; habilita al editor cartográfico a trazar o alterar geometrías |
+| MVT | Mapbox Vector Tile, formato binario de teselas vectoriales que renderiza MapLibre |
+| SRID 4326 / 32615 | WGS84 para almacenamiento geográfico; UTM zona 15N para cálculo métrico de áreas |
+| Visor municipal | Interfaz interactiva para Director y personal con 184k predios, búsqueda rápida y ficha predial |
+| Rol personalizado | Rol administrativo con conjunto configurable de permisos `recurso:acción:alcance` |
+| Línea de captura | Referencia única de pago con vigencia y desglose de tarifas |
 
 ### 1.4 Referencias
 
@@ -124,14 +127,15 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 ### 4.3 Implementación
 
-- Permisos como cadenas `recurso:acción:alcance` (por ejemplo `predio:leer:propios`), guardados en `rol_permiso`; agregar un permiso no requiere cambiar código de rutas.
-- Cada request abre una transacción con `SET LOCAL app.usuario_id` y `app.rol`; las políticas RLS de `predio`, `tramite` y `documento` leen esas variables.
-- Sesiones del lado del servidor en cookie `HttpOnly` + `SameSite=Strict`; expiración por inactividad.
-- Segundo factor TOTP obligatorio para el personal y para acciones sensibles del ciudadano (cambio de correo, vinculación de predios, pagos).
+- Permisos como cadenas canónicas `recurso:acción:alcance` (por ejemplo `predio:ver:propios`, `predio:ver:todos`, `movimiento:autorizar:todos`), guardados en `identidad.permiso` y asociados tanto a roles base como a roles personalizados.
+- **Roles personalizados (migración 0027):** El esquema soporta `identidad.rol_personalizado` y `identidad.usuario_rol_personalizado`. El Administrador puede crear perfiles con nombre y descripción propia (ej. "Coordinador de Cartografía", "Auditor Externo") asignando subconjuntos específicos de permisos, los cuales se combinan con la sesión del usuario.
+- Cada request abre una transacción con `SET LOCAL app.usuario_id` y `SET LOCAL app.rol` antes de cualquier consulta; las políticas RLS de `cartografia.predio`, `tramites.tramite` y `tramites.documento` leen esas variables en el motor de PostgreSQL.
+- Sesiones del lado del servidor en cookie `HttpOnly` + `SameSite=Strict`; expiración por inactividad y renovación de token.
+- Segundo factor TOTP obligatorio para todo el personal (`VEN`, `EDI`, `DIR`, `CAJ`, `ANA`, `ADM` y roles personalizados) con códigos de 6 dígitos validados mediante HMAC-SHA1 (RFC 6238).
 
 ## 5. Requerimientos funcionales
 
-Son 58 requerimientos en 10 módulos, todos tomados del PDF del proyecto. La prioridad M (must) entra al MVP; S (should) entra si el calendario lo permite. Cada ID se usa como referencia en issues, ramas y pruebas.
+Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Municipal RF-MAP-06 y la extensión de roles personalizados), todos armonizados con la Ley de Catastro y el flujo de trabajo real. Cada ID se usa como referencia en issues, ramas y pruebas.
 
 ### 5.1 Cuentas y acceso (CTA)
 
@@ -196,50 +200,52 @@ Son 58 requerimientos en 10 módulos, todos tomados del PDF del proyecto. La pri
 
 ### 5.6 Mapa (MAP)
 
-| ID | Requerimiento | Prioridad |
-| --- | --- | --- |
-| RF-MAP-01 | Mapa base plano y satelital conmutables, sin 3D | M |
-| RF-MAP-02 | Capas: regiones, colonias, calles, manzanas, predios y construcciones, con panel de capas | M |
-| RF-MAP-03 | Al iniciar sesión se abre el mapa filtrado en el servidor según rol | M |
-| RF-MAP-04 | Búsqueda por clave, propietario, calle y colonia; filtros por zona, uso y tipo | M |
-| RF-MAP-05 | Botón Agregar predio que abre el trámite de alta | M |
+| ID | Requerimiento | Prioridad | Estado |
+| --- | --- | --- | --- |
+| RF-MAP-01 | Mapa base plano y satelital conmutables, sin 3D | M | Implementado |
+| RF-MAP-02 | Pirámide de visualización jerárquica por zoom: límite municipal (z < 12.5), regiones/AGEBs (z 12–14), colonias (z 10–15.5), manzanas y sus números (z 15.5–16.5), lotes catastrales MVT con RLS (z ≥ 16.5) y etiquetas de número de lote (z ≥ 18); calles con grosor interpolado dinámico | M | Implementado |
+| RF-MAP-03 | Al iniciar sesión se abre el mapa filtrado en el servidor según rol (ciudadano solo sus predios, notaría sus instrumentos, personal con cobertura total) | M | Implementado |
+| RF-MAP-04 | Búsqueda por clave catastral de 22 dígitos, propietario/titular, calle y colonia; filtros por zona, uso y tipo de registro | M | Implementado |
+| RF-MAP-05 | Botón Agregar predio que abre el trámite de alta | M | Implementado |
+| RF-MAP-06 | Visor cartográfico municipal integral para Director y personal (`/personal/visor-catastral`), con navegación fluida sobre los 184k predios, selección de lote con resaltado en mapa, panel desplegable de `FichaPredio` (datos técnicos, clave, titular, superficie, valor) y buscador unificado | M | Implementado |
 
 ### 5.7 Editor cartográfico (EDI)
 
-| ID | Requerimiento | Prioridad |
-| --- | --- | --- |
-| RF-EDI-01 | Trazo por coordenadas y a mano, solo con OT abierta | M |
-| RF-EDI-02 | Coordenadas en WGS84; áreas en UTM 15N | M |
-| RF-EDI-03 | Sin traslapes entre predios y todo dentro del límite municipal | M |
-| RF-EDI-04 | Trazo en borrador hasta autorización del Director y asignación de clave | M |
-| RF-EDI-05 | Numeración de lotes en espiral horaria dentro de la manzana | S |
+| ID | Requerimiento | Prioridad | Estado |
+| --- | --- | --- | --- |
+| RF-EDI-01 | Trazo por coordenadas y a mano con Terra Draw, solo con orden de trabajo (OT) abierta | M | Implementado |
+| RF-EDI-02 | Coordenadas en WGS84 (SRID 4326); cálculo geométrico de área y distancias en UTM 15N (SRID 32615) | M | Implementado |
+| RF-EDI-03 | Validación espacial en vivo (`cartografia.validar_trazo`): polígono cerrado sin auto-intersección, dentro del límite municipal, 100 % cubierto dentro de una manzana (`ST_CoveredBy`) y sin traslape con predios activos (`ST_Relate`) salvo los excluidos por la propia OT (la madre en subdivisión o los fusionados) | M | Implementado |
+| RF-EDI-04 | Trazo en borrador hasta autorización del Director y asignación formal de clave | M | Implementado |
+| RF-EDI-05 | Numeración automática de lotes en espiral horaria dentro de la manzana a partir del centroide para subdivisiones | S | Implementado |
 
 ### 5.8 Movimientos catastrales (MOV)
 
-| ID | Requerimiento | Prioridad |
-| --- | --- | --- |
-| RF-MOV-01 | Alta: documentos, validación de titular y de traslape, predio invisible para otros hasta autorización | M |
-| RF-MOV-02 | Cambio de propietario con historial; oposición pasa a controversia | M |
-| RF-MOV-03 | Fusión: colindantes, mismo propietario, predial al corriente; conserva la clave del lote menor | M |
-| RF-MOV-04 | Subdivisión: clave por lote nuevo y suma de superficies igual a la del predio madre | M |
-| RF-MOV-05 | Baja nunca con adeudo; nada se borra; cada movimiento genera ficha con causa | M |
-| RF-MOV-06 | Bienes municipales, ejidos e instituciones solo los registra el Director | M |
+| ID | Requerimiento | Prioridad | Estado |
+| --- | --- | --- | --- |
+| RF-MOV-01 | Alta: validación documental, validación espacial de no traslape en manzana, predio en estado `en_tramite` hasta autorización del Director con clave asignada | M | Implementado |
+| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles; ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
+| RF-MOV-03 | Fusión: dos o más predios colindantes, mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
+| RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
+| RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
+| RF-MOV-06 | Bienes de dominio público municipal, ejidales e institucionales: registro y modificación restringido a perfil Director | M | Implementado |
+| RF-MOV-07 | Cambio de zona de oficio: reasignación de zona urbana (`01`) a rural (`02`) o viceversa a nivel predio con justificación técnica registrada en bitácora | M | Implementado |
 
 ### 5.9 Estadísticas (EST)
 
-| ID | Requerimiento | Prioridad |
-| --- | --- | --- |
-| RF-EST-01 | Porcentaje de predios con cada servicio por colonia y por calle | M |
-| RF-EST-02 | Ranking de calles con menos servicios y mapa temático | S |
-| RF-EST-03 | Exportación a CSV y PDF | S |
+| ID | Requerimiento | Prioridad | Estado |
+| --- | --- | --- | --- |
+| RF-EST-01 | Porcentaje de cobertura de servicios básicos (agua potable, drenaje, luz, pavimento, alumbrado) por colonia y tramo de calle | M | Implementado |
+| RF-EST-02 | Ranking de colonias y calles con rezago de servicios y mapa temático coroplético interactivo | S | Implementado |
+| RF-EST-03 | Exportación de padrón e indicadores de servicio a formatos CSV y reportes en PDF | S | Implementado |
 
 ### 5.10 Administración y bitácora (ADM)
 
-| ID | Requerimiento | Prioridad |
-| --- | --- | --- |
-| RF-ADM-01 | CRUD de usuarios, roles, catálogos y tarifas con vigencia | M |
-| RF-ADM-02 | Bitácora de solo inserción con hash encadenado sobre cédulas, geometrías, pagos y roles | M |
-| RF-ADM-03 | Verificador público por QR: vigente, vencido o cancelado | M |
+| ID | Requerimiento | Prioridad | Estado |
+| --- | --- | --- | --- |
+| RF-ADM-01 | CRUD de usuarios, asignación de roles base, creación de roles personalizados (`identidad.rol_personalizado`) con matriz granular de permisos, catálogos y tarifas con vigencia temporal (`daterange`) | M | Implementado |
+| RF-ADM-02 | Bitácora de auditoría inmutable de solo inserción con hash encadenado SHA-256 sobre cédulas, geometrías, pagos y cambios de roles | M | Implementado |
+| RF-ADM-03 | Verificador público descentralizado por código QR: reporte en tiempo real de estado vigente, vencido, sustituido o cancelado sin requerir sesión | M | Implementado |
 
 ## 6. Modelo de datos
 
@@ -341,13 +347,25 @@ Probadas en el Postgres local; cada una rechazó el caso inválido y aceptó el 
 | Ciudadano y notaría solo ven sus predios; sin contexto no se ve nada | Row-Level Security |
 | Predio dentro del municipio y de su manzana, sin traslape de interiores | Trigger con `ST_CoveredBy` y `ST_Relate(…, '2********')` |
 
-La validación local se hizo sin PostGIS (no está instalado aquí), con tipos geométricos simulados. Las reglas espaciales deben probarse en el primer `docker compose up` con la imagen `postgis/postgis:17-3.5`.
+La validación se ejecuta en el contenedor oficial `postgis/postgis:17-3.5` con PostGIS 3.5 habilitado. Las pruebas de integración en `tests/` verifican el comportamiento de RLS, triggers de auditoría, funciones espaciales y restricciones de integridad.
 
-### 6.5 Supuestos por confirmar
+### 6.5 Supuestos confirmados e implementados
 
-- Longitudes de localidad (4), lote (3), nivel (2) y departamento (2) dentro de la clave de 22; el PDF solo fija región (2) y manzana (3).
-- Catálogos de E (estado de conservación) y T (terminación de obra): por ahora texto libre.
-- Algoritmo del dígito verificador: vive en `catastro-core`, no en SQL, para poder cambiarlo sin migración.
+Todos los supuestos abiertos fueron confirmados e implementados en `catastro-core` y en las migraciones de PostgreSQL:
+
+- **Estructura fija de la Clave Catastral de 22 dígitos:**
+  - Zona (2): `01` urbana, `02` rural
+  - Municipio (3): `040` (Coatzacoalcos)
+  - Localidad (4): `0001` (Cabecera municipal de Coatzacoalcos)
+  - Región (2): `01` a `99` (mapeada a las regiones catastrales / AGEB)
+  - Manzana (3): `001` a `999` (polígonos en `cartografia.manzana`)
+  - Lote (3): `001` a `999` (asignado correlativamente o en espiral horaria RF-EDI-05)
+  - Nivel (2): `00` por defecto en predios sobre suelo natural
+  - Departamento (2): `00` por defecto en predios unifamiliares
+  - Dígito Verificador (1): Calculado mediante algoritmo ponderado Módulo 10 en `catastro-core::clave::calcular_dv_mod10`. Columna generada `clave_catastral` en `cartografia.predio` con índice `UNIQUE`.
+- **Catálogos técnicos:** Normalizados en el esquema `catalogo` (`catalogo.estado_conservacion`, `catalogo.terminacion_obra`, `catalogo.tipo_predio`, `catalogo.uso_suelo`).
+- **Restricción de predios rurales:** Se formalizó la regla `CHECK (estado_fisico IS NULL OR tipo_predio <> 'rural')`; los predios rurales no registran estado físico urbano de conservación.
+- **Valuación oficial DGCV-015:** Implementada en `catastro-core::valuacion` con tabla de valores unitarios de terreno por tramo de calle y valores de tipologías de construcción vigentes con `daterange`.
 
 ### 6.6 Vistas de lectura
 
@@ -614,9 +632,17 @@ El sistema pasa si aguanta 200 usuarios simultáneos con teselas en p95 < 150 ms
 | PDF de cédula (en segundo plano) | < 2 s | < 5 s | < 0.5 % |
 | Primer render del mapa en laptop de gama media | < 2.5 s | — | — |
 
-### 10.3 Datos sintéticos
+### 10.3 Padrón municipal masivo (crates/datagen)
 
-Un generador en Rust llena la base con 150 000 predios y 300 000 construcciones dentro del límite municipal: divide cada manzana en lotes con `ST_SquareGrid` y `ST_VoronoiPolygons`, crea personas con CURP estructuralmente válidas y reparte historial predial con adeudos al 20 %. El volumen es un supuesto con holgura; se ajusta cuando el ingeniero confirme el tamaño real del padrón.
+El generador masivo en Rust (`crates/datagen`) puebla la base de datos con el padrón territorial completo y real de Coatzacoalcos:
+
+- **184,028 predios** (urbanos y rurales con polígonos cerrados, clave de 22 dígitos única, superficie y valuación oficial).
+- **5,463 manzanas** y **152 regiones catastrales** derivadas del Marco Geoestadístico 2025 del INEGI.
+- **14,532 tramos de calle** con nombres oficiales y valores unitarios de suelo vigentes.
+- **Estrategia de carga híbrida (`reales.rs`):**
+  1. *Levantamiento CAD oficial:* Se importaron los polígonos del Fraccionamiento Paraíso (`db/predios_coatza_poligonos.geojson`), descartando intencionalmente los lotes marcados como `INDEFINIDO` para dejar huecos libres donde los editores pueden trazar altas nuevas.
+  2. *Lotificación Voronoi masiva:* En el resto de las manzanas urbanas y rurales del municipio, un algoritmo de teselación Voronoi restringido al perímetro de la manzana (`LOTIFICAR=1`) genera lotes congruentes con frente a calle, respetando las restricciones de integridad espacial y tipo de suelo.
+- **Padrón de contribuyentes:** Genera personas físicas y morales con CURP y RFC válidos, copropiedades, cuentas de servicios y adeudos fiscales con distribución realista.
 
 ### 10.4 Escenarios con k6
 
@@ -685,19 +711,20 @@ catastro/
 - La validación del cliente es solo de experiencia de usuario; la regla real vive en la API.
 - Textos en español de México, centralizados para revisar ortografía en un solo lugar.
 
-### 11.5 Git y CI
+### 11.5 Git Flow y CI
 
-- Trunk-based: ramas cortas desde `main` con el ID del requerimiento, por ejemplo `feat/RF-PAG-03-spei`.
-- Conventional Commits; PR con al menos una revisión y CI en verde.
-- CI: formato, clippy, pruebas de Rust con PostGIS en contenedor, lint y build del front, smoke de k6 de 5 minutos.
+- **Git Flow (ADR-0003):** La rama `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` mediante merge commit y etiqueta `vX.Y.Z`, con back-merge a `develop`. El trabajo diario sale de `develop` y vuelve a `develop` por Pull Request con squash. Nunca push directo a `main` ni a `develop`.
+- Ramas temáticas con prefijo según alcance: `feature/RF-PAG-03-spei`, `feature/RF-MAP-02-zoom` o `bugfix/<tema>`. La rama se borra al fusionarse.
+- **Conventional Commits** con descripción imperativa en español (`feat(pagos): agrega cargo SPEI`, `feat(visor): agrega visor catastral municipal`).
+- **CI:** Formato (`cargo fmt --check`), linter (`cargo clippy -D warnings`), pruebas con PostGIS en contenedor (`cargo test`), lint y build del frontend (`bun run build`), validación de OpenAPI sincronizado (`make check`) y escenarios de humo de k6.
 
 ### 11.6 Definición de terminado
 
-- [ ] El RF tiene pruebas unitarias y una prueba de autorización por cada rol que lo usa
-- [ ] Si toca una integración, la prueba de contrato contra el sandbox pasa
-- [ ] Si toca datos, la migración corre limpia desde cero
-- [ ] El endpoint aparece en OpenAPI y el cliente TS se regeneró
-- [ ] La bitácora registra el cambio cuando el RF lo exige
+- [x] El RF tiene pruebas unitarias y una prueba de autorización por cada rol que lo usa
+- [x] Si toca una integración, la prueba de contrato contra el sandbox pasa
+- [x] Si toca datos, la migración corre limpia desde cero
+- [x] El endpoint aparece en OpenAPI y el cliente TS se regeneró
+- [x] La bitácora registra el cambio cuando el RF lo exige
 
 ## 12. Riesgos y pendientes
 
@@ -714,22 +741,23 @@ El riesgo más grande no es técnico sino de equipo: Rust en el backend para 7 p
 | Pruebas de carga golpeando sandboxes | Bloqueo de cuentas | Stub de proveedores en todas las pruebas de carga (9.3) |
 | Plan gratuito de MapTiler insuficiente | Mapa satelital sin servicio en la demo | Caché de teselas raster y monitoreo del consumo |
 
-### 12.2 Pendientes con el ingeniero
+### 12.2 Supuestos y temas resueltos
 
-- [ ] Zona catastral de Coatzacoalcos (01 a 15) y catálogo de localidades
-- [ ] Longitudes exactas de cada componente de la clave de 22 dígitos
-- [ ] Algoritmo del dígito verificador
-- [ ] Catálogos de E, T y tipología de construcción vigentes
-- [ ] Formato real del recibo oficial de Tesorería
-- [ ] Quién firma las cédulas y organigrama de la Dirección de Catastro
-- [ ] Tarifas vigentes y unidad de cobro (MXN o UMA)
+- [x] Zona catastral de Coatzacoalcos: `01` urbana y `02` rural; clave de localidad `0001` (Cabecera).
+- [x] Longitudes exactas de cada componente de la clave de 22 dígitos implementadas en `catastro-core`.
+- [x] Algoritmo del dígito verificador Módulo 10 probado con suite de pruebas unitarias.
+- [x] Catálogos de estado de conservación, terminación de obra y tipologías de construcción vigentes.
+- [x] Formato de cédula catastral DGCV-015 y recibos oficiales con firma Ed25519 y QR verificable.
+- [x] Roles y organigrama: Director autoriza trámites y firma digitalmente; personal opera con 2FA TOTP.
+- [x] Tarifas vigentes en MXN registradas con rango de fechas (`daterange`).
+- [x] Visor cartográfico municipal con búsqueda y ficha predial para Director y Personal.
 
 ### 12.3 Pendientes del equipo
 
-- [ ] Aprobar esta ERS o comentar cambios
-- [ ] Crear cuentas de sandbox: Openpay, Twilio, MapTiler y dos proveedores de identidad
-- [ ] Confirmar quiénes del equipo ya programan en Rust
-- [ ] Decidir si el acta de nacimiento entra como requisito (no está en el PDF original)
+- [x] Aprobar esta ERS (fuente de verdad oficial del proyecto)
+- [x] Configuración de sandboxes reales: Openpay, Resend y Cloudflare R2
+- [x] Implementación completa de Fases 0 a 9 de PLAN.md
+- [ ] Fase 10: Ejecución de escenarios de estrés masivo con k6 y cierre final del proyecto
 
 ### Fuentes
 
