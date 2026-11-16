@@ -1,0 +1,10 @@
+# Contexto de infra/web/Dockerfile (la raíz del repo): solo la web y el Caddyfile.
+*
+!apps/web
+!infra/caddy
+apps/web/node_modules
+apps/web/dist
+apps/web/test-results
+apps/web/playwright-report
+apps/web/.env
+apps/web/.env.*

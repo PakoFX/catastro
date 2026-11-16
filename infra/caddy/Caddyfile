@@ -1,0 +1,39 @@
+# Un solo origen para la web, la API y las teselas: la cookie de sesión
+# (SameSite=Strict, Secure) viaja sola y no hace falta CORS.
+{$DOMINIO} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	# Martin: solo capas públicas (ver infra/martin/config.yaml).
+	handle_path /martin/* {
+		reverse_proxy martin:3000
+	}
+
+	# SPA: lo que no es archivo cae en index.html (TanStack Router resuelve la ruta).
+	handle {
+		root * /srv
+		@inmutables path /assets/*
+		header @inmutables Cache-Control "public, max-age=31536000, immutable"
+		# index.html (y las rutas de la SPA que caen en él) siempre se revalida.
+		@html not path /assets/*
+		header @html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

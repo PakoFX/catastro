@@ -1,5 +1,6 @@
-//! Usuarios de demostración, uno por rol, para entrar desde la web en local
-//! (`make demo`). Datos ficticios; nunca en staging ni producción.
+//! Usuarios de demostración, uno por rol, para entrar desde la web (`make demo`
+//! en local, `make sembrar` en staging/producción). Datos ficticios. Fuera de local
+//! la contraseña sale de `DEMO_CONTRASENA`: la de este archivo es pública.
 // ponytail: solo cuentas; el padrón completo (predios, recibos) lo genera crates/datagen (fase 1).
 
 use anyhow::Context;
@@ -16,8 +17,16 @@ pub const CONTRASENA: &str = "demo-catastro-2026";
 
 pub async fn sembrar(pool: PgPool) -> anyhow::Result<()> {
     let pg = Pg(pool);
-    let hash = Argon.hashear(&Contrasena::nueva(CONTRASENA.into())?).await?;
-    println!("Contraseña de todos: {CONTRASENA}  (el personal enrola su TOTP al entrar)");
+    let contrasena = std::env::var("DEMO_CONTRASENA")
+        .ok()
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| CONTRASENA.into());
+    let hash = Argon.hashear(&Contrasena::nueva(contrasena.clone())?).await?;
+    if contrasena == CONTRASENA {
+        println!("Contraseña de todos: {CONTRASENA}  (el personal enrola su TOTP al entrar)");
+    } else {
+        println!("Contraseña de todos: la de DEMO_CONTRASENA  (el personal enrola su TOTP al entrar)");
+    }
     for (i, rol) in Rol::TODOS.iter().enumerate() {
         let correo = Correo::nuevo(&format!("{}@demo.catastro.example", rol.as_str().to_lowercase()))?;
         // XAX + letra por rol: CURP válida y fija, para que correr esto dos veces no duplique.

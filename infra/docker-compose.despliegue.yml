@@ -1,12 +1,18 @@
-# staging y produccion: se suma a docker-compose.yml (make up AMBIENTE=staging).
-# La API corre en contenedor; la base no se publica fuera de la red de Docker.
-# ponytail: sin proxy inverso todavía; Caddy con HTTPS entra al publicar en un dominio.
+# staging y produccion: se suma a docker-compose.yml (make desplegar AMBIENTE=...).
+# Todo corre en contenedores; afuera solo se publica Caddy (80/443). La base, Martin
+# y la API viven en la red de Docker; la API además en 127.0.0.1 para k6 y diagnóstico.
+# Las imágenes salen de GHCR (CI) o se compilan aquí si IMAGEN_API/IMAGEN_WEB no están.
+# Las rutas relativas son respecto a la raíz del repo (el primer -f).
 services:
   postgis:
-    ports: ["${POSTGRES_PUERTO:-5432}:5432"]
+    ports: !reset []
+
+  martin:
+    profiles: !reset []
+    ports: !reset []
 
   migraciones:
-    image: catastro-api:${ETIQUETA:-local}
+    image: ${IMAGEN_API:-catastro-api}:${ETIQUETA:-local}
     build: { context: ., dockerfile: crates/api/Dockerfile }
     command: ["migrar"]
     environment:
@@ -15,19 +21,46 @@ services:
     restart: "no"
 
   api:
-    image: catastro-api:${ETIQUETA:-local}
+    image: ${IMAGEN_API:-catastro-api}:${ETIQUETA:-local}
     build: { context: ., dockerfile: crates/api/Dockerfile }
-    env_file:
-      - ${ENV_FILE:-.env}
-    volumes:
-      - ./secrets:/secrets
+    # Todo el .env del ambiente (R2, Resend, Openpay, TOTP...); lo de abajo lo pisa.
+    env_file: ${ENV_FILE:?ENV_FILE lo pone el Makefile}
     environment:
       DATABASE_URL: postgres://catastro_app:${CATASTRO_APP_PASSWORD}@postgis:5432/catastro
       DATABASE_URL_PUBLICO: postgres://catastro_publico:${CATASTRO_PUBLICO_PASSWORD}@postgis:5432/catastro
-      FIRMA_LLAVE_PRIVADA_PATH: /secrets/firma_dev.key
+      # La API nunca corre como dueño de las tablas.
+      DATABASE_URL_MIGRACIONES: ""
       API_DIRECCION: 0.0.0.0:8080
-      API_ORIGENES_CORS: ${API_ORIGENES_CORS}
+      FIRMA_LLAVE_PRIVADA_PATH: /run/secrets/catastro/firma.key
       RUST_LOG: ${RUST_LOG:-catastro_api=info,tower_http=info}
-    ports: ["${API_PUERTO:-8080}:8080"]
+    volumes: ["./secrets:/run/secrets/catastro:ro"]
+    ports: ["127.0.0.1:${API_PUERTO:-8080}:8080"]
     depends_on: { migraciones: { condition: service_completed_successfully } }
     restart: unless-stopped
+
+  # Caddy: sirve la web (apps/web compilada) y hace de proxy a /api y /martin.
+  # HTTPS automático con Let's Encrypt para DOMINIO (la cookie de sesión es Secure).
+  web:
+    image: ${IMAGEN_WEB:-catastro-web}:${ETIQUETA:-local}
+    build:
+      context: .
+      dockerfile: infra/web/Dockerfile
+      args:
+        VITE_OPENPAY_MERCHANT_ID: ${OPENPAY_MERCHANT_ID:-}
+        VITE_OPENPAY_PUBLIC_KEY: ${OPENPAY_PUBLIC_KEY:-}
+    environment:
+      DOMINIO: ${DOMINIO:?falta DOMINIO en el .env del ambiente}
+    ports:
+      - "${HTTP_PUERTO:-80}:80"
+      - "${HTTPS_PUERTO:-443}:443"
+      - "${HTTPS_PUERTO:-443}:443/udp"
+    volumes:
+      - caddy_datos:/data
+      - caddy_config:/config
+    depends_on: [api, martin]
+    restart: unless-stopped
+
+volumes:
+  # Certificados de Let's Encrypt: si se pierden, se piden de nuevo (con límite semanal).
+  caddy_datos:
+  caddy_config:
