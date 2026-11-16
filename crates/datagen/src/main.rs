@@ -1,5 +1,7 @@
 //! `make datos`: genera los datos sintéticos (solo local/test).
-//! Variables: DATABASE_URL_MIGRACIONES (dueño), SEMILLA (2026), LOTIFICAR (1 = lotes sintéticos).
+//! `make sembrar` (staging/produccion): solo la cartografía de INEGI, con SOLO_CARTOGRAFIA=1.
+//! Variables: DATABASE_URL_MIGRACIONES (dueño), SEMILLA (2026), LOTIFICAR (1 = lotes sintéticos),
+//! SOLO_CARTOGRAFIA (1 = sin predios ni personas).
 
 use std::time::Instant;
 
@@ -21,6 +23,7 @@ async fn main() -> anyhow::Result<()> {
     let op = Opciones {
         semilla: entero("SEMILLA", 2026)?,
         lotificar: entero("LOTIFICAR", 1)? == 1,
+        solo_cartografia: entero("SOLO_CARTOGRAFIA", 0)? == 1,
     };
     let url = std::env::var("DATABASE_URL_MIGRACIONES").context("falta DATABASE_URL_MIGRACIONES")?;
     let pool = sqlx::PgPool::connect(&url)
@@ -30,6 +33,12 @@ async fn main() -> anyhow::Result<()> {
     let r = asegurar(&pool, &op).await?;
     if r.ya_existia {
         println!("  Ya había datos: no se regeneró nada (para empezar de cero: make borrar && make all).");
+    } else if op.solo_cartografia {
+        println!(
+            "  Cartografía de INEGI: {} regiones, {} colonias, {} manzanas, {} tramos de calle (sin predios)",
+            r.regiones, r.colonias, r.manzanas, r.tramos
+        );
+        return Ok(());
     } else {
         println!(
             "  Semilla {}: {} regiones, {} colonias, {} manzanas, {} tramos de calle, {} predios,\n  \
