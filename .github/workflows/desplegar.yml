@@ -76,8 +76,8 @@ jobs:
           file: infra/web/Dockerfile
           push: true
           build-args: |
-            VITE_OPENPAY_MERCHANT_ID=${{ vars.OPENPAY_MERCHANT_ID }}
-            VITE_OPENPAY_PUBLIC_KEY=${{ vars.OPENPAY_PUBLIC_KEY }}
+            VITE_OPENPAY_MERCHANT_ID=${{ vars.OPENPAY_MERCHANT_ID || secrets.OPENPAY_MERCHANT_ID }}
+            VITE_OPENPAY_PUBLIC_KEY=${{ vars.OPENPAY_PUBLIC_KEY || secrets.OPENPAY_PUBLIC_KEY }}
           tags: |
             ${{ steps.nombres.outputs.web }}:${{ github.sha }}
             ${{ steps.nombres.outputs.web }}:main

@@ -78,7 +78,7 @@ Las `DATABASE_URL*` del archivo no se usan en la VPS: el compose arma las suyas 
 | `DOMINIO` | igual que en `.env.produccion`, sin `https://` |
 | `CATASTRO_DIR` | opcional: ruta de la carpeta con `.env.produccion` si no es `~/catastro` |
 
-Variables **del repositorio** (*Settings → Secrets and variables → Actions → Variables*), porque se compilan dentro de la web: `OPENPAY_MERCHANT_ID` y `OPENPAY_PUBLIC_KEY` (las públicas del sandbox; la privada solo en `.env.produccion`).
+`OPENPAY_MERCHANT_ID` y `OPENPAY_PUBLIC_KEY` del repositorio (*Settings → Secrets and variables → Actions*), como variables o como secrets: se compilan dentro de la web (son las públicas del sandbox; la privada solo en `.env.produccion`).
 
 No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y para GHCR.
 
