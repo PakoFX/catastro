@@ -941,7 +941,7 @@ async fn rf_adm_01_roles_creados() {
 async fn rf_adm_02_verificacion_de_la_cadena() {
     let dueno = comun::pool_dueno().await;
     let app = comun::app().await;
-    let (_, c) = adm(&dueno).await;
+    let (yo, c) = adm(&dueno).await;
     let (_, ven) = comun::sesion_de_rol(&dueno, Rol::Ventanilla).await;
     let ruta = "/api/v1/bitacora/verificacion";
 
@@ -954,11 +954,16 @@ async fn rf_adm_02_verificacion_de_la_cadena() {
 
     // Alguien con acceso directo a la BD altera una fila: la cadena lo delata.
     // Se altera y restaura en SQL: pasar el jsonb por serde cambiaría `200.00` por `200.0`.
-    let id: i64 =
-        sqlx::query_scalar("SELECT bitacora_id FROM auditoria.bitacora ORDER BY bitacora_id DESC LIMIT 1 OFFSET 1")
-            .fetch_one(&dueno)
-            .await
-            .unwrap();
+    // Solo una fila propia (el alta de este ADM): las demás pruebas corren en paralelo y una
+    // fila ajena alterada les desaparece de sus filtros (p. ej. `entidad_id`).
+    let id: i64 = sqlx::query_scalar(
+        "SELECT bitacora_id FROM auditoria.bitacora
+          WHERE entidad = 'seguridad.usuario' AND entidad_id = $1 AND accion = 'INSERT'",
+    )
+    .bind(yo.usuario_id.to_string())
+    .fetch_one(&dueno)
+    .await
+    .unwrap();
     let alterar = |sql: &'static str| {
         let dueno = dueno.clone();
         async move {
