@@ -34,6 +34,7 @@ import { Route as PersonalRecibosRouteImport } from './routes/personal/recibos'
 import { Route as PersonalRolesRouteImport } from './routes/personal/roles'
 import { Route as PersonalTarifasRouteImport } from './routes/personal/tarifas'
 import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
+import { Route as PersonalVisorCatastralRouteImport } from './routes/personal/visor-catastral'
 import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks'
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
 import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
@@ -171,6 +172,11 @@ const PersonalTrabajosRoute = PersonalTrabajosRouteImport.update({
   path: '/trabajos',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
+const PersonalVisorCatastralRoute = PersonalVisorCatastralRouteImport.update({
+  id: '/visor-catastral',
+  path: '/visor-catastral',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
 const PersonalWebhooksRoute = PersonalWebhooksRouteImport.update({
   id: '/webhooks',
   path: '/webhooks',
@@ -257,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
+  '/personal/visor-catastral': typeof PersonalVisorCatastralRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
@@ -293,6 +300,7 @@ export interface FileRoutesByTo {
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
+  '/personal/visor-catastral': typeof PersonalVisorCatastralRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalIndexRoute
@@ -333,6 +341,7 @@ export interface FileRoutesById {
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
+  '/personal/visor-catastral': typeof PersonalVisorCatastralRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
   '/_publico/': typeof PublicoIndexRoute
   '/personal/': typeof PersonalIndexRoute
@@ -374,6 +383,7 @@ export interface FileRouteTypes {
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
+    | '/personal/visor-catastral'
     | '/personal/webhooks'
     | '/personal/'
     | '/error/$codigo'
@@ -410,6 +420,7 @@ export interface FileRouteTypes {
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
+    | '/personal/visor-catastral'
     | '/personal/webhooks'
     | '/'
     | '/personal'
@@ -449,6 +460,7 @@ export interface FileRouteTypes {
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
+    | '/personal/visor-catastral'
     | '/personal/webhooks'
     | '/_publico/'
     | '/personal/'
@@ -647,6 +659,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PersonalTrabajosRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
+    '/personal/visor-catastral': {
+      id: '/personal/visor-catastral'
+      path: '/visor-catastral'
+      fullPath: '/personal/visor-catastral'
+      preLoaderRoute: typeof PersonalVisorCatastralRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
     '/personal/webhooks': {
       id: '/personal/webhooks'
       path: '/webhooks'
@@ -791,6 +810,7 @@ interface PersonalRouteRouteChildren {
   PersonalRolesRoute: typeof PersonalRolesRoute
   PersonalTarifasRoute: typeof PersonalTarifasRoute
   PersonalTrabajosRoute: typeof PersonalTrabajosRoute
+  PersonalVisorCatastralRoute: typeof PersonalVisorCatastralRoute
   PersonalWebhooksRoute: typeof PersonalWebhooksRoute
   PersonalIndexRoute: typeof PersonalIndexRoute
   PersonalBandejaFolioRoute: typeof PersonalBandejaFolioRoute
@@ -810,6 +830,7 @@ const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalRolesRoute: PersonalRolesRoute,
   PersonalTarifasRoute: PersonalTarifasRoute,
   PersonalTrabajosRoute: PersonalTrabajosRoute,
+  PersonalVisorCatastralRoute: PersonalVisorCatastralRoute,
   PersonalWebhooksRoute: PersonalWebhooksRoute,
   PersonalIndexRoute: PersonalIndexRoute,
   PersonalBandejaFolioRoute: PersonalBandejaFolioRoute,

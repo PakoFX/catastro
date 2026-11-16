@@ -8,6 +8,7 @@ import {
   ListRestart,
   Lock,
   type LucideIcon,
+  Map,
   MapPinned,
   ScrollText,
   Receipt,
@@ -18,10 +19,23 @@ import {
 } from 'lucide-react'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
-type Ruta = '/personal' | '/personal/bandeja' | '/personal/ordenes' | '/personal/trabajos' | '/personal/webhooks' | '/personal/conciliacion' | '/personal/usuarios' | '/personal/tarifas' | '/personal/bitacora' | '/personal/estadisticas' | '/personal/recibos'
+type Ruta =
+  | '/personal'
+  | '/personal/visor-catastral'
+  | '/personal/bandeja'
+  | '/personal/ordenes'
+  | '/personal/trabajos'
+  | '/personal/webhooks'
+  | '/personal/conciliacion'
+  | '/personal/usuarios'
+  | '/personal/tarifas'
+  | '/personal/bitacora'
+  | '/personal/estadisticas'
+  | '/personal/recibos'
 
 const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta; search?: { estado: string } }[] = [
   { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
+  { titulo: 'Visor cartográfico', icono: Map, permiso: 'predio:ver:todos', ruta: '/personal/visor-catastral' },
   { titulo: 'Bandeja de trámites', icono: Inbox, permiso: 'tramite:ver:todos', ruta: '/personal/bandeja' },
   { titulo: 'Revisión de documentos', icono: FileSearch, permiso: 'documento:revisar:todos', ruta: '/personal/bandeja', search: { estado: 'en_revision' } },
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },

@@ -49,7 +49,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] 10. **Estrés y cierre** (Fase 10)
 
 ## Fase 1 · Datos de prueba
-- [x] Crate `crates/datagen` (`make datos`, idempotente, semilla 2026): 30 colonias, 360 manzanas, 5,000 predios sin traslapes, construcciones, 3,850 personas, propietarios; los usuarios por rol salen de `make demo` (ciu@demo con 3 predios, not@demo con la notaría 7)
+- [x] Crate `crates/datagen` (`make datos`, idempotente, semilla 2026): cartografía real basada en el Marco Geoestadístico 2025 de INEGI (frentes, AGEBs, vialidades) con lotificación sintética completa del municipio (`LOTIFICAR=1`): 184,028 predios, 171,158 construcciones, 5,463 manzanas, 14,532 tramos de calle, 152 regiones y 30 colonias, con 141,701 personas en el padrón e historial predial.
+- [x] Cuentas de demostración (`make demo`): usuarios por rol (ciu@demo con 3 predios, not@demo con la notaría 7, y personal de ventanilla, editor, director, cajero, analista y administrador).
 - [x] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo
 - [x] Llave Ed25519 de desarrollo (privada en `secrets/firma_dev.key`, pública registrada en `seguridad.llave_firma` por `infra/firma.rs`)
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
@@ -73,9 +74,10 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** Playwright hace registro → login → logout, y la prueba de "sin brincos" pasa.
 
 ## Fase 4 · Mapa y mis predios
-- [x] `GET /api/v1/tiles/predios/{z}/{x}/{y}.mvt` con caché HTTP; Martin para capas públicas (colonias, calles)
-- [x] `GET /api/v1/predios/mios` (v_mis_predios), `GET /api/v1/predios/{uuid}` (v_predio_ficha)
-- [x] Web: MapLibre, selección de predio, panel de ficha
+- [x] `GET /api/v1/tiles/predios/{z}/{x}/{y}.mvt` con caché HTTP y RLS; Martin para capas públicas (municipio, regiones, colonias, manzanas, calles y etiquetas únicas).
+- [x] Cartografía por niveles de zoom (RF-MAP-02): Municipio → Regiones (AGEB) → Colonias → Manzanas → Lotes individuales con su clave y uso (z ≥ 16.5).
+- [x] `GET /api/v1/predios/mios` (v_mis_predios), `GET /api/v1/predios/{uuid}` (v_predio_ficha), `GET /api/v1/predios` (búsqueda).
+- [x] Web: MapLibre con plano propio de INEGI y satelital alternativo, selección de predio, panel de ficha y visor municipal en `/personal/visor-catastral` para consulta integral del personal/director.
 - **Listo cuando:** el ciudadano demo ve solo sus predios en el mapa y la ficha carga en < 150 ms p95 local.
 
 ## Fase 5 · Recibos por vivienda
@@ -107,7 +109,10 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 9 · Personal y extras
 - [x] Editor cartográfico (EDI) con órdenes de trabajo: alta, fusión, subdivisión y baja; Terra Draw, tabla de vértices, autorizar/regresar
-- [x] Estadísticas del Director (vista materializada por predio, filtros de zona y uso, CSV y PDF; falta el mapa temático RF-EST-02)
+- [x] Visor cartográfico municipal para Director y personal con permisos (`/personal/visor-catastral`): exploración interactiva por niveles, clic en lote para desplegar la ficha catastral completa (titular, clave, dirección, superficie, avalúo, predial) y búsqueda integrada.
+- [x] Estadísticas del Director (vista materializada por predio, filtros de zona y uso, CSV, PDF y mapa temático de cobertura por colonia RF-EST-02)
+- [x] Roles personalizados (RF-ADM-01): creación y administración de roles con clave, herencia de base y asignación flexible de permisos (`0027_roles_personalizados.sql`).
+- [x] Notificaciones por correo: aviso automático al solicitante cuando su trámite cambia de estado.
 - [ ] e.firma para personal (validar .cer/.key en el cliente; nunca subir la .key)
 - [x] Administración de la cola de trabajos (ADM, `trabajo:administrar:todos`): `GET /api/v1/trabajos`, `GET /api/v1/trabajos/resumen`, reintentar y descartar fallidos (API y pantalla `/personal/trabajos`)
 

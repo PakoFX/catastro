@@ -216,7 +216,8 @@ async fn cargar(c: &mut PgConnection, op: &Opciones) -> anyhow::Result<Resumen> 
             digito_verificador, numero_postal, tipo_predio, uso, estado_fisico, tipo_registro,
             superficie_m2, geom, estado, fecha_alta)
          SELECT m.manzana_id, m.colonia_id, r.tramo_id, substr(x.cl, 1, 2), $3, $4, m.region, m.numero, substr(x.cl, 15, 3),
-                substr(x.cl, 22, 1), x.np, CASE WHEN x.cl LIKE '02%' THEN 'rural' ELSE 'urbano' END::catalogo.tipo_predio, x.us::catalogo.uso_predio, x.ef::catalogo.estado_fisico,
+                substr(x.cl, 22, 1), x.np, CASE WHEN x.cl LIKE '02%' THEN 'rural' ELSE 'urbano' END::catalogo.tipo_predio, x.us::catalogo.uso_predio,
+                CASE WHEN x.cl LIKE '02%' THEN NULL ELSE x.ef::catalogo.estado_fisico END,
                 x.tr::catalogo.tipo_registro, x.su, r.g, 'activo', x.fa
            FROM unnest($1::bigint[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[])
                 AS x(ord, cl, np, us, ef, tr, su, fa)

@@ -3,7 +3,7 @@
 # ponytail: sin proxy inverso todavía; Caddy con HTTPS entra al publicar en un dominio.
 services:
   postgis:
-    ports: !reset []
+    ports: ["${POSTGRES_PUERTO:-5432}:5432"]
 
   migraciones:
     image: catastro-api:${ETIQUETA:-local}
@@ -17,9 +17,14 @@ services:
   api:
     image: catastro-api:${ETIQUETA:-local}
     build: { context: ., dockerfile: crates/api/Dockerfile }
+    env_file:
+      - ${ENV_FILE:-.env}
+    volumes:
+      - ./secrets:/secrets
     environment:
       DATABASE_URL: postgres://catastro_app:${CATASTRO_APP_PASSWORD}@postgis:5432/catastro
       DATABASE_URL_PUBLICO: postgres://catastro_publico:${CATASTRO_PUBLICO_PASSWORD}@postgis:5432/catastro
+      FIRMA_LLAVE_PRIVADA_PATH: /secrets/firma_dev.key
       API_DIRECCION: 0.0.0.0:8080
       API_ORIGENES_CORS: ${API_ORIGENES_CORS}
       RUST_LOG: ${RUST_LOG:-catastro_api=info,tower_http=info}
