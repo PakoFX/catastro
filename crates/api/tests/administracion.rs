@@ -396,7 +396,7 @@ async fn rf_adm_02_bitacora_oculta_secretos() {
     let reinicio = eventos
         .iter()
         .find(|e| e["accion"] == "UPDATE" && e["usuario"]["id"] == yo.usuario_id)
-        .unwrap();
+        .unwrap_or_else(|| panic!("sin UPDATE del ADM en la bitácora; respuesta: {b:#}"));
     let t = campo(reinicio, "totp_secreto_cifrado");
     assert_eq!(
         (t["anterior"].as_str(), t["nuevo"].is_null()),
