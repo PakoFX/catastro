@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: produccion
-      url: https://${{ vars.DOMINIO }}
+      url: ${{ steps.salud.outputs.url }}
     permissions:
       contents: read
       packages: read
@@ -133,10 +133,12 @@ jobs:
           make desplegar AMBIENTE=produccion CONFIRMAR=produccion
 
       # Por Caddy y con el certificado real, sin salir a internet (--resolve).
+      # El dominio sale del .env.produccion de la VPS: no se duplica en GitHub.
       - name: Salud
-        env:
-          DOMINIO: ${{ vars.DOMINIO }}
+        id: salud
         run: |
+          DOMINIO=$(sed -n 's/^DOMINIO=//p' .env.produccion | tr -d '"' | tail -1)
+          echo "url=https://$DOMINIO" >> "$GITHUB_OUTPUT"
           for _ in $(seq 1 20); do
             curl -fsS --resolve "$DOMINIO:443:127.0.0.1" "https://$DOMINIO/api/v1/salud/lista" && exit 0
             sleep 6
