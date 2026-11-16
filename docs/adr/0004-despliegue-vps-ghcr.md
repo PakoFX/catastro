@@ -8,7 +8,7 @@ El prototipo se publica en una sola VPS. Compilar la API en Rust (release) en la
 
 ## Decisión
 
-- **GitHub Actions compila, la VPS solo corre.** Al fusionar a `main` (release o hotfix), `.github/workflows/desplegar.yml` corre CI, compila las imágenes `catastro-api` y `catastro-web`, las sube a GHCR con etiqueta = SHA del commit, y un **runner self-hosted instalado en la VPS** hace checkout de ese SHA y corre `make desplegar AMBIENTE=produccion` con esas imágenes. Compilar sigue en los runners de GitHub; la VPS solo baja y corre.
+- **GitHub Actions compila, la VPS solo corre.** Al fusionar a `main` (release o hotfix), `.github/workflows/desplegar.yml` (las pruebas ya pasaron en el PR a `main`) compila las imágenes `catastro-api` y `catastro-web`, las sube a GHCR con etiqueta = SHA del commit, y un **runner self-hosted instalado en la VPS** hace checkout de ese SHA y corre `make desplegar AMBIENTE=produccion` con esas imágenes. Compilar sigue en los runners de GitHub; la VPS solo baja y corre.
 - **Los secretos viven solo en la VPS**, en una carpeta fija (`~/catastro`: `.env.produccion` y `secrets/firma.key`) que el job enlaza dentro del workspace en cada despliegue. GitHub no guarda ningún secreto de producción.
 - **Caddy** sirve la web compilada y es proxy de `/api` y `/martin` en el mismo dominio, con HTTPS automático. Afuera solo se publican 80 y 443; la base, Martin y la API viven en la red de Docker.
 - **Regreso a una versión anterior:** volver a correr el workflow con la etiqueta (SHA) vieja; la imagen sigue en GHCR.
@@ -21,3 +21,4 @@ El prototipo se publica en una sola VPS. Compilar la API en Rust (release) en la
 - Sin SSH ni deploy key: el runner usa el `GITHUB_TOKEN` del job para el checkout y para bajar de GHCR (la sesión se cierra al terminar).
 - El runner self-hosted ejecuta código del repo con acceso a Docker (equivale a root en la VPS). Solo lo usa el job de despliegue, que corre en `main` y en el environment `produccion`; CI y PRs corren en runners de GitHub. El repo debe seguir privado.
 - Respaldos de la base: pendientes (no están automatizados).
+- El despliegue no repite las pruebas: `main` debe estar protegida para exigir CI en verde en el PR. Las dependencias de Rust van en su propia capa (cargo-chef), cacheada en GitHub Actions: un cambio de código recompila en ~2 min.
