@@ -71,12 +71,11 @@ Las `DATABASE_URL*` del archivo no se usan en la VPS: el compose arma las suyas 
 
 ## 2. GitHub (una vez)
 
-*Settings → Environments → New environment* `produccion`. En *Deployment branches* limítalo a `main` (y si quieres, exige aprobación manual). Variables del environment:
+*Settings → Environments → New environment* `produccion`. En *Deployment branches* limítalo a `main` (y si quieres, exige aprobación manual). El dominio lo toma del `.env.produccion` de la VPS. Variable opcional del environment:
 
 | Nombre | Valor |
 | --- | --- |
-| `DOMINIO` | igual que en `.env.produccion`, sin `https://` |
-| `CATASTRO_DIR` | opcional: ruta de la carpeta con `.env.produccion` si no es `~/catastro` |
+| `CATASTRO_DIR` | ruta de la carpeta con `.env.produccion` si no es `~/catastro` del usuario del runner |
 
 `OPENPAY_MERCHANT_ID` y `OPENPAY_PUBLIC_KEY` del repositorio (*Settings → Secrets and variables → Actions*), como variables o como secrets: se compilan dentro de la web (son las públicas del sandbox; la privada solo en `.env.produccion`).
 
