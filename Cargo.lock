@@ -390,7 +390,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "catastro-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "catastro-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "ed25519-dalek",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "catastro-datagen"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "catastro-core",
