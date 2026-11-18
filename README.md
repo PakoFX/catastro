@@ -1,235 +1,253 @@
-# 🏛️ Catastro Municipal de Coatzacoalcos
+# Catastro Municipal de Coatzacoalcos
 
-> **Prototipo académico con datos ficticios · Sin validez oficial**  
-> Sistema integral de gestión catastral para el H. Ayuntamiento de Coatzacoalcos, Veracruz.
+> **PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL**
+>
+> Sistema de gestión catastral para el H. Ayuntamiento de Coatzacoalcos, Veracruz: desde la consulta ciudadana hasta los movimientos cartográficos, con firma digital, pagos en sandbox y auditoría encadenada.
+
+| | |
+| --- | --- |
+| **En producción** | https://pakofx.online |
+| **Versión** | `0.3.0` |
+| **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
+| **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
 ---
 
-## ✨ ¿Qué es esto?
+## Qué hace
 
-Un sistema catastral municipal completo — desde la consulta ciudadana hasta los movimientos cartográficos — construido como proyecto escolar con arquitectura de producción real.
+**Ciudadanos y notarías**
 
-**184,028 predios reales** del municipio de Coatzacoalcos importados del levantamiento CAD del INEGI, con cartografía vectorial por niveles de zoom, trámites en línea, pagos, documentos firmados digitalmente y editor cartográfico.
+- Cuenta con verificación de correo; el predio se vincula por CURP o RFC más el folio del último recibo predial, nunca solo por nombre.
+- Mapa con sus predios y ficha catastral de cada uno.
+- Cédula catastral (formato DGCV-015) y constancia de no adeudo, con expediente, revisión y pago en línea.
+- Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox).
+- Recibos de luz (CFE), agua (CMAS) y predial por vivienda.
+- Documentos firmados con Ed25519 y QR, que cualquiera puede verificar sin iniciar sesión.
+
+**Personal del Ayuntamiento**
+
+| Rol | Qué hace |
+| --- | --- |
+| Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo, carga de recibos por convenio |
+| Editor cartográfico | Trazo con Terra Draw y validación espacial en vivo; altas, fusiones, subdivisiones y bajas |
+| Director | Autoriza movimientos, firma cédulas, resuelve controversias, consulta estadísticas y bitácora |
+| Cajero | Conciliación de pagos con Openpay |
+| Analista | Estadísticas de cobertura de servicios, exportación a CSV y PDF |
+| Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora |
+
+El Director y el personal con permiso tienen además un **visor municipal** (`/personal/visor-catastral`) con todos los predios, búsqueda y ficha completa.
 
 ---
 
-## 🗺️ Stack tecnológico
+## Stack
 
 | Capa | Tecnología |
-|---|---|
-| **Backend** | Rust · Axum 0.8 · SQLx 0.8 |
-| **Base de datos** | PostgreSQL 17 + PostGIS 3.5 |
-| **Tiles vectoriales** | Martin tile server (MVT) |
-| **Frontend** | React 19 · TypeScript · Vite · Tailwind 4 |
-| **UI** | shadcn/ui · MapLibre GL |
-| **Formularios** | react-hook-form · Zod |
-| **Routing & datos** | TanStack Router + TanStack Query |
-| **API client** | orval (generado desde OpenAPI) |
-| **Pagos** | Openpay (sandbox) |
-| **Correo** | Resend |
-| **Archivos** | Cloudflare R2 |
-| **Contenedores** | Docker Compose |
-| **Pruebas de carga** | k6 |
+| --- | --- |
+| API | Rust · Axum 0.8 · SQLx 0.8 · utoipa (OpenAPI) |
+| Reglas de negocio | `catastro-core`: clave catastral, CURP/RFC, valuación, vigencias, firmas (sin IO) |
+| Base de datos | PostgreSQL 17 + PostGIS 3.5, con Row-Level Security |
+| Teselas | `ST_AsMVT` desde la API para predios (con RLS); Martin para capas públicas |
+| Web | React 19 · TypeScript · Vite · Tailwind 4 · shadcn/ui |
+| Mapa | MapLibre GL · Terra Draw |
+| Datos en la web | TanStack Router y Query · react-hook-form · Zod |
+| Cliente de la API | orval: hooks y esquemas Zod generados desde el OpenAPI |
+| Integraciones | Openpay (sandbox) · Resend (correo) · Cloudflare R2 (archivos) |
+| Despliegue | Docker Compose · Caddy · imágenes en GHCR · GitHub Actions |
+| Carga | k6 |
 
 ---
 
-## 🏗️ Arquitectura
+## Arquitectura
+
+Un monolito modular en Rust concentra reglas, permisos y llamadas a proveedores. PostgreSQL con PostGIS es la única fuente de verdad. La API y el worker comparten binario y base de datos: la cola de trabajos vive en Postgres (`FOR UPDATE SKIP LOCKED`), sin broker aparte.
 
 ```
-catastro-main/
-├── apps/web/              # SPA React + TS (shadcn/ui + tema institucional)
-├── crates/
-│   ├── api/               # Axum: rutas, servicios, repos, worker, OpenAPI
-│   ├── core/              # catastro-core: reglas puras sin IO (clave, CURP, valuación…)
-│   └── datagen/           # Generador de 184k predios sintéticos del municipio
-├── db/migrations/         # 29 migraciones SQLx (0001 → 0029)
-├── tests/
-│   ├── k6/                # Escenarios: humo · carga · estrés · pico · resistencia
-│   └── fixtures/          # Respuestas grabadas de sandboxes
-├── docs/                  # ERS, ADRs, diagramas, OpenAPI, prototipo, identidad
-└── docker-compose.yml     # PostGIS · Martin · API (staging/producción)
+apps/web/              SPA React + TS
+crates/
+  api/                 Axum: rutas, servicios, repositorios, worker, OpenAPI
+  core/                catastro-core: reglas puras, con pruebas unitarias
+  datagen/             Generador del padrón y la cartografía de prueba
+db/migrations/         29 migraciones SQLx, solo hacia adelante
+tests/k6/              Escenarios: humo, carga, estrés, pico y resistencia
+tests/fixtures/        Respuestas grabadas de los sandboxes
+infra/                 Compose de despliegue, Caddy, Dockerfile de la web
+docs/                  ERS, ADRs, diagramas, OpenAPI, prototipo, identidad
 ```
 
-### Reglas de arquitectura que no se negocian
+### Reglas que no se negocian
 
-- **API REST** bajo `/api/v1`; errores `application/problem+json` (RFC 9457) con extensión `campos`
-- **RLS en cada request**: `set_config('app.usuario_id')` y `set_config('app.rol')` antes de cualquier consulta
-- **UUID v7** en todas partes (`uuidv7()` en PG, `Uuid::now_v7()` en Rust)
-- **Sin `f64` para dinero**: value object `Dinero` en `catastro-core`
-- **Todo dato que cruza la frontera web** se valida con Zod
-- **Outbox**: nada externo (Openpay, R2, Resend) con la transacción abierta; va en `auditoria.cola_trabajo`
-- **Auditoría**: `auditoria.bitacora` (triggers) + `auditoria.registro_solicitud` (middleware observer)
+- REST bajo `/api/v1`; errores en `application/problem+json` (RFC 9457) con extensión `campos`.
+- Cada request abre una transacción y fija `app.usuario_id` y `app.rol` antes de cualquier consulta. Si la API olvida un filtro, RLS sigue sin devolver predios ajenos.
+- Cada trámite corre completo en una transacción. Nada externo (Openpay, R2, correo) con la transacción abierta: va por el outbox en `auditoria.cola_trabajo`.
+- Todo UUID es v7 (`uuidv7()` en la base, `Uuid::now_v7()` en Rust).
+- Dinero con el value object `Dinero`; nunca `f64`.
+- Todo dato que cruza una frontera en la web se valida con Zod.
+- El OpenAPI, el cliente TypeScript y los esquemas Zod se generan; nada se escribe a mano.
 
 ---
 
-## 🚀 Levantar en local
+## Datos
 
-### Prerequisitos
+### Esquemas
 
-- Docker Desktop
-- Rust toolchain (`rustup`)
-- Node.js 20+ y `bun`
-- `make`
+| Esquema | Contenido |
+| --- | --- |
+| `catalogo` | Catálogos técnicos, tarifas y valores con vigencia (`daterange`) |
+| `cartografia` | Municipio, regiones, colonias, manzanas, calles y predios con su historial de trazos |
+| `padron` | Personas, propietarios, notarías, contratos de servicio, recibos e historial predial |
+| `tramites` | Trámites, eventos, documentos, órdenes de trabajo y documentos emitidos |
+| `pagos` | Órdenes de pago, cargos de Openpay, recibos oficiales y webhooks |
+| `seguridad` | Usuarios, sesiones, roles, permisos y llaves de firma |
+| `auditoria` | Bitácora con hash SHA-256 encadenado, registro de solicitudes y cola de trabajos |
 
-### Inicio rápido
+### Clave catastral de 22 dígitos
+
+```
+01 040 0001 01 001 001 00 00 V
+│  │   │    │  │   │   │  │  └─ dígito verificador (módulo 10)
+│  │   │    │  │   │   │  └──── departamento
+│  │   │    │  │   │   └─────── nivel
+│  │   │    │  │   └─────────── lote
+│  │   │    │  └─────────────── manzana
+│  │   │    └────────────────── región
+│  │   └─────────────────────── localidad (0001, cabecera)
+│  └─────────────────────────── municipio (040, Coatzacoalcos)
+└────────────────────────────── zona: 01 urbana, 02 rural
+```
+
+La base guarda los componentes y genera la clave como columna `UNIQUE`: no se puede guardar una clave que no corresponda a sus partes.
+
+### Cartografía
+
+- Manzanas, regiones (AGEB) y calles del Marco Geoestadístico 2025 de INEGI.
+- 1,264 polígonos del levantamiento catastral del Fraccionamiento Paraíso, con número exterior, calle y estado físico.
+- En local, `crates/datagen` lotifica el resto del municipio: **184,028 predios**, 5,463 manzanas, 14,532 tramos de calle y 152 regiones, con un padrón ficticio de 141,701 personas. En producción solo se carga la cartografía de INEGI.
+- El mapa cambia de capa con el zoom: municipio, regiones, colonias, manzanas y, desde z 16.5, los lotes con su clave.
+
+---
+
+## Levantar en local
+
+**Requisitos:** Docker Desktop, Rust (`rustup`), `bun` y `make`.
 
 ```bash
-# 1. Clona y configura variables de entorno
 git clone https://github.com/WanderTheWeeb/catastro.git
 cd catastro
-cp .env.example .env   # llena DATABASE_URL, OPENPAY_*, RESEND_*, R2_*
+cp .env.example .env     # llaves de sandbox: Openpay, Resend, R2
 
-# 2. Levanta TODO: PostGIS + datos + Martin + API + Web
-make all
-# API en :8080  ·  Swagger en http://localhost:8080/api/v1/docs
-# Web en :5173
-
-# 3. Seed de cuentas demo (ya incluido en make all, pero por si acaso)
-make demo
+make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 ```
 
-### Comandos útiles
+| URL | Qué es |
+| --- | --- |
+| http://localhost:5173 | Web (proxy `/api` hacia `:8080`) |
+| http://localhost:8080/api/v1/docs | Swagger UI |
+| http://localhost:8080/api/v1/salud/lista | Salud de la API y versión de PostGIS |
 
-```bash
-make dev           # Solo PostGIS + API (sin web)
-make test          # Pruebas sobre BD desechable en :5433
-make check         # fmt + clippy + openapi (lo que corre CI)
-make openapi       # Regenera docs/api/openapi.json y .sqlx/
-make psql          # Consola psql de la BD local
-make logs          # Logs de todos los servicios
+### Cuentas de demostración
 
-# Genera un TOTP para el 2FA de personal
-make totp CLAVE="XXXX XXXX XXXX XXXX XXXX XXXX XXXX XXXX"
+`make demo` crea un usuario por rol con la contraseña `demo-catastro-2026` (solo local y test):
 
-# Web (dev server con proxy /api → :8080)
-cd apps/web && bun dev
-```
+| Rol | Correo |
+| --- | --- |
+| Ciudadano | `ciu@demo.catastro.example` |
+| Notaría | `not@demo.catastro.example` |
+| Ventanilla | `ven@demo.catastro.example` |
+| Editor cartográfico | `edi@demo.catastro.example` |
+| Director | `dir@demo.catastro.example` |
+| Cajero | `caj@demo.catastro.example` |
+| Analista | `ana@demo.catastro.example` |
+| Administrador | `adm@demo.catastro.example` |
 
----
+El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `make totp CLAVE="..."` da el código del momento.
 
-## 👥 Cuentas demo
+### Comandos
 
-| Rol | Correo | Contraseña | 2FA |
-|---|---|---|---|
-| Ciudadano | `ciu@demo.catastro.example` | `demo-catastro-2026` | ❌ |
-| Ventanilla | `ven@demo.catastro.example` | `demo-catastro-2026` | ✅ TOTP |
-| Editor cartográfico | `edi@demo.catastro.example` | `demo-catastro-2026` | ✅ TOTP |
-| Director | `dir@demo.catastro.example` | `demo-catastro-2026` | ✅ TOTP |
-| Administrador | `adm@demo.catastro.example` | `demo-catastro-2026` | ✅ TOTP |
+`make` sin argumentos muestra la ayuda completa.
 
----
-
-## 🗂️ Módulos implementados
-
-### 🏠 Portal ciudadano
-- Registro de cuenta con verificación de correo
-- Consulta de predios vinculados por CURP / RFC
-- Mapa interactivo de predios propios (MapLibre GL)
-- Solicitud de trámites en línea: alta, baja, fusión, subdivisión, cambio de propietario
-- Pago en línea (Openpay sandbox): tarjeta, SPEI, efectivo
-- Documentos firmados digitalmente con QR verificable (Ed25519)
-- Recibos de agua (CMAS) y luz (CFE) por vivienda
-- Cédula catastral con valuación oficial (DGCV-015)
-- Constancia de no adeudo
-
-### 🏢 Personal del Ayuntamiento
-- **Ventanilla**: bandeja de trámites, atención al público, generación de documentos
-- **Editor cartográfico**: trazado de predios con Terra Draw, validación espacial en tiempo real (RF-EDI-03), subdivisión en hasta 50 lotes, fusión de predios colindantes
-- **Visor cartográfico municipal**: mapa completo del municipio con 184k predios, búsqueda por clave/calle/titular, ficha predial al click
-- **Administración**: roles personalizados con permisos granulares, bitácora de accesos, estadísticas
-
-### 🗺️ Cartografía
-- **Vector tiles MVT** servidas por Martin desde PostGIS
-- Capas por nivel de zoom: municipio → regiones (AGEB) → colonias → manzanas → lotes
-- 184,028 predios del municipio + 5,463 manzanas + 14,532 tramos de calle + 152 regiones
-- Levantamiento CAD real de Coatzacoalcos importado de GeoJSON del INEGI
-- Validación espacial: `ST_CoveredBy`, detección de traslapes, tolerancia 0.5 m
+| Comando | Para qué |
+| --- | --- |
+| `make dev` | PostGIS en Docker, migraciones y API con logs |
+| `make datos` | Padrón y cartografía de prueba (idempotente, semilla 2026) |
+| `make test` | Todas las pruebas sobre una base desechable en `:5433` |
+| `make check` | Lo mismo que el CI: formato, clippy, OpenAPI y cliente al día |
+| `make openapi` | Regenera `docs/api/openapi.json` y la caché offline de SQLx |
+| `make psql` | Consola SQL como la API (`DUENO=1` para entrar como dueño) |
+| `make estres PERFIL=humo` | Prueba de carga con k6 (`carga`, `estres`, `pico`, `resistencia`) |
+| `make up`, `down`, `logs`, `ps`, `borrar` | Ciclo de vida del ambiente (`AMBIENTE=local\|test\|staging\|produccion`) |
 
 ---
 
-## 📐 Esquema de base de datos
+## Seguridad
 
-```
-esquemas PostgreSQL:
-  cartografia   → predio, manzana, colonia, region, municipio, tramo, orden_trabajo
-  tramites      → tramite, tramite_predio, ot_predio, evento, documento, ficha
-  pagos         → orden_pago, cargo, concepto
-  auditoria     → bitacora, registro_solicitud, cola_trabajo
-  catalogo      → enums y catálogos
-  identidad     → cuenta, sesion, permiso, rol
-```
-
-**Clave catastral de 22 dígitos:**
-```
-ZZ-MMM-LLLL-RR-MZM-LLL-NN-DD-V
- ↑   ↑    ↑   ↑  ↑    ↑   ↑  ↑ └─ Dígito verificador
- │   │    │   │  │    │   └──── Departamento
- │   │    │   │  │    └──────── Lote (3 dígitos)
- │   │    │   │  └───────────── Manzana (3 dígitos)
- │   │    │   └──────────────── Región (2 dígitos)
- │   │    └──────────────────── Localidad (4 dígitos)
- │   └───────────────────────── Municipio (3 dígitos)
- └───────────────────────────── Zona: 01 urbana · 02 rural (2 dígitos)
-```
+- Sesión opaca en cookie `HttpOnly` + `SameSite=Strict`; bloqueo tras 5 intentos fallidos.
+- Contraseñas con Argon2id; TOTP obligatorio para todo el personal, con secreto cifrado AES-256-GCM.
+- Permisos `recurso:acción:alcance` verificados dos veces: en la API y en PostgreSQL con RLS.
+- Separación de funciones en la base: quien captura no autoriza, el editor no autoriza su trazo y el administrador no toca trámites.
+- Bitácora de solo inserción con hash encadenado; `GET /api/v1/bitacora/verificacion` detecta cualquier fila alterada.
+- Openpay solo en sandbox; los datos de tarjeta nunca pasan por el servidor.
+- Secretos solo en `.env`, fuera del repositorio; plantilla en `.env.example`.
 
 ---
 
-## 📡 API
+## Despliegue
 
-- **OpenAPI / Swagger UI**: `http://localhost:8080/api/v1/docs`
-- **Especificación**: [`docs/api/openapi.json`](docs/api/openapi.json)
-- Generada con **utoipa 5**; cliente TypeScript + esquemas Zod generados con **orval** (nunca escritos a mano)
+`main` se despliega solo en https://pakofx.online (ADR-0004, [`docs/despliegue.md`](docs/despliegue.md)):
 
----
+1. GitHub Actions compila las imágenes de la API y la web y las sube a GHCR con el SHA del commit.
+2. Un runner en la VPS baja esas imágenes y corre `make desplegar`, que aplica las migraciones y levanta todo detrás de Caddy con HTTPS.
 
-## 🔒 Seguridad
-
-- Autenticación por cookie `HttpOnly` + 2FA TOTP para personal
-- Row-Level Security (RLS) en PostgreSQL: cada query corre con el contexto del usuario autenticado
-- Argon2id para contraseñas
-- Ed25519 para firma digital de documentos con verificador público sin login
-- Secretos solo en `.env` (en `.gitignore`); plantilla en `.env.example`
-- Openpay ONLY sandbox; nunca se persisten datos de tarjeta
+Para volver a una versión anterior: *Run workflow* en «Desplegar» con el SHA de esa versión.
 
 ---
 
-## 📋 Fases del proyecto
+## Flujo de trabajo
 
-| # | Fase | Estado |
-|---|---|---|
-| 0 | Repo, entorno, Makefile, infraestructura base | ✅ |
-| 1 | Datos sintéticos (datagen, 184k predios) | ✅ |
-| 2 | Autenticación y sesiones | ✅ |
-| 3 | Portal ciudadano – mis predios | ✅ |
-| 4 | Vinculación de predios (CURP / RFC) | ✅ |
-| 5 | Recibos de agua y luz por vivienda | ✅ |
-| 6 | Trámites, documentos y worker de correo | ✅ |
-| 7 | Pagos (Openpay sandbox) | ✅ |
-| 8 | Emisión de documentos firmados (Ed25519) | ✅ |
-| 9 | Editor cartográfico, movimientos, administración, estadísticas | ✅ |
-| 10 | Pruebas de estrés (k6) y cierre | 🔄 En progreso |
+Git Flow (ADR-0003):
+
+| Rama | Sale de | Va a | Cómo se fusiona |
+| --- | --- | --- | --- |
+| `feature/RF-XXX-NN-tema`, `bugfix/tema` | `develop` | `develop` | Squash |
+| `release/X.Y.Z` | `develop` | `main` | Merge commit, etiqueta `vX.Y.Z` y back-merge a `develop` |
+| `hotfix/X.Y.Z` | `main` | `main` | Igual que un release |
+
+- Commits con Conventional Commits en español: `feat(pagos): agrega cargo SPEI`.
+- Pruebas en verde antes de cada commit; el CI bloquea el PR si algo falla.
+- Nunca push directo a `main` ni a `develop`.
+- El back-merge se hace desde una rama temporal creada a partir de `main`, no desde `main`: el repositorio borra la rama de origen al fusionar.
 
 ---
 
-## 📚 Documentación
+## Avance
 
-| Documento | Ruta |
-|---|---|
-| Especificación de Requisitos (ERS) | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
+| Fase | Contenido | Estado |
+| --- | --- | --- |
+| 0 | Repositorio, entorno, Makefile e infraestructura | Hecha |
+| 1 | Datos de prueba: cartografía, padrón y cuentas demo | Hecha |
+| 2 | Núcleo de la API: errores, RLS y RBAC | Hecha |
+| 3 | Autenticación: registro, sesión, recuperación y TOTP | Hecha; faltan SMS, persona moral y RENAPO |
+| 4 | Mapa y mis predios | Hecha |
+| 5 | Recibos por vivienda | Hecha |
+| 6 | Trámites y back office | Hecha |
+| 7 | Pagos con Openpay sandbox | Hecha |
+| 8 | Documentos firmados y verificador | Hecha |
+| 9 | Editor, movimientos, estadísticas, roles y administración | Hecha; falta e.firma del personal |
+| 10 | Pruebas de estrés y cierre | En curso |
+
+---
+
+## Documentación
+
+| Documento | Dónde |
+| --- | --- |
+| Requerimientos (ERS) | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | Plan de implementación | [`PLAN.md`](PLAN.md) |
-| Decisiones de arquitectura (ADRs) | [`docs/adr/`](docs/adr/) |
-| Especificación OpenAPI | [`docs/api/openapi.json`](docs/api/openapi.json) |
-| Prototipo de UI | [`docs/prototipo/`](docs/prototipo/) |
+| Decisiones (ADR) | [`docs/adr/`](docs/adr/) |
+| OpenAPI | [`docs/api/openapi.json`](docs/api/openapi.json) |
+| Despliegue | [`docs/despliegue.md`](docs/despliegue.md) |
+| Prototipo de interfaz | [`docs/prototipo/`](docs/prototipo/) |
 | Identidad gráfica | [`docs/identidad/`](docs/identidad/) |
-
----
-
-## 🤝 Flujo de trabajo Git
-
-- **Git Flow**: `main` ← `release/X.Y.Z` y `hotfix/X.Y.Z`; trabajo diario en `develop` → PR con squash
-- **Ramas**: `feature/RF-PAG-03-spei` o `bugfix/<tema>`
-- **Commits**: Conventional Commits en español (`feat(pagos): agrega cargo SPEI`)
-- **Regla de oro**: pruebas en verde antes de cada commit
+| Índice completo | [`docs/README.md`](docs/README.md) |
 
 ---
 
@@ -237,6 +255,6 @@ ZZ-MMM-LLLL-RR-MZM-LLL-NN-DD-V
 
 **PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL**
 
-Hecho con 🦀 Rust + ⚛️ React · H. Ayuntamiento de Coatzacoalcos · Proyecto Escolar 2026
+H. Ayuntamiento de Coatzacoalcos · Proyecto escolar 2026
 
 </div>

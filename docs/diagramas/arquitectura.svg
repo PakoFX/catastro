@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 492" font-family="Noto Sans, Arial, sans-serif" font-size="13" role="img" aria-label="Arquitectura de despliegue del Catastro Coatzacoalcos">
+  <title>Arquitectura de despliegue del Catastro Coatzacoalcos</title>
+  <rect width="760" height="492" fill="#FFFFFF"/>
+  <defs>
+    <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#767676"/>
+    </marker>
+  </defs>
+  <text x="24" y="28" font-size="15" font-weight="700" fill="#9B2247">Un solo origen: la API es la única puerta a los datos de personas</text>
+
+  <g fill="none" stroke="#767676" stroke-width="1.25">
+    <path d="M380 98V130" marker-end="url(#flecha)"/>
+    <path d="M220 178V204H114V230" marker-end="url(#flecha)"/>
+    <path d="M368 178V230" marker-end="url(#flecha)"/>
+    <path d="M540 178V204H622V230" marker-end="url(#flecha)"/>
+    <path d="M114 302V380" marker-end="url(#flecha)"/>
+    <path d="M340 318V380" marker-end="url(#flecha)"/>
+    <path d="M500 318V380" marker-end="url(#flecha)"/>
+  </g>
+
+  <g>
+    <rect x="200" y="50" width="360" height="48" rx="8" fill="none" stroke="#767676" stroke-width="1.25"/>
+    <text x="380" y="70" text-anchor="middle" font-weight="700" fill="#161A1D">Navegador</text>
+    <text x="380" y="88" text-anchor="middle" font-size="11.5" fill="#434343">SPA React: TanStack Query, MapLibre, Openpay.js</text>
+  </g>
+  <text x="388" y="119" font-size="11.5" fill="#767676">HTTPS, cookie de sesión</text>
+
+  <g>
+    <rect x="200" y="130" width="360" height="48" rx="8" fill="none" stroke="#767676" stroke-width="1.25"/>
+    <text x="380" y="150" text-anchor="middle" font-weight="700" fill="#161A1D">Caddy</text>
+    <text x="380" y="168" text-anchor="middle" font-size="11.5" fill="#434343">TLS automático, cabeceras de seguridad, proxy</text>
+  </g>
+  <text x="120" y="222" font-size="11.5" fill="#767676">/martin/*</text>
+  <text x="374" y="218" font-size="11.5" fill="#767676">/api/*</text>
+  <text x="628" y="222" font-size="11.5" fill="#767676">resto</text>
+
+  <g>
+    <rect x="24" y="230" width="180" height="72" rx="8" fill="none" stroke="#767676" stroke-width="1.25"/>
+    <text x="40" y="254" font-weight="700" fill="#161A1D">Martin</text>
+    <text x="40" y="270" font-size="11.5" fill="#161A1D">teselas vectoriales</text>
+    <text x="40" y="286" font-size="11.5" fill="#161A1D">solo capas públicas</text>
+  </g>
+
+  <g>
+    <rect x="228" y="230" width="280" height="88" rx="8" fill="#F3E4E9" stroke="#9B2247" stroke-width="2"/>
+    <text x="244" y="254" font-weight="700" fill="#611232">API Rust + Axum (un binario)</text>
+    <text x="244" y="270" font-size="11.5" fill="#161A1D">REST /api/v1, OpenAPI con utoipa</text>
+    <text x="244" y="286" font-size="11.5" fill="#161A1D">teselas de predios filtradas por RLS</text>
+    <text x="244" y="302" font-size="11.5" fill="#161A1D">worker de la cola (outbox), PDF Typst</text>
+  </g>
+
+  <g>
+    <rect x="532" y="230" width="180" height="72" rx="8" fill="none" stroke="#767676" stroke-width="1.25"/>
+    <text x="548" y="254" font-weight="700" fill="#161A1D">Archivos de la SPA</text>
+    <text x="548" y="270" font-size="11.5" fill="#161A1D">build de Vite + Bun</text>
+    <text x="548" y="286" font-size="11.5" fill="#161A1D">try_files a index.html</text>
+  </g>
+
+  <text x="120" y="340" font-size="11.5" fill="#767676">rol catastro_martin</text>
+  <text x="332" y="366" text-anchor="end" font-size="11.5" fill="#767676">sqlx, set_config por transacción</text>
+  <text x="506" y="352" font-size="11.5" fill="#767676">worker, después del commit</text>
+
+  <g>
+    <rect x="24" y="380" width="420" height="72" rx="8" fill="#F6F2EA" stroke="#A57F2C" stroke-width="1.5"/>
+    <text x="40" y="404" font-weight="700" fill="#161A1D">PostgreSQL 17 + PostGIS 3.5</text>
+    <text x="40" y="420" font-size="11.5" fill="#161A1D">RLS por usuario y rol, bitácora encadenada por hash</text>
+    <text x="40" y="436" font-size="11.5" fill="#161A1D">cola_trabajo, vistas materializadas, función MVT</text>
+  </g>
+
+  <g>
+    <rect x="476" y="380" width="260" height="88" rx="8" fill="none" stroke="#767676" stroke-width="1.25" stroke-dasharray="4 3"/>
+    <text x="492" y="404" font-weight="700" fill="#161A1D">Servicios externos</text>
+    <text x="492" y="420" font-size="11.5" fill="#161A1D">Openpay sandbox (pagos)</text>
+    <text x="492" y="436" font-size="11.5" fill="#161A1D">Cloudflare R2 (archivos)</text>
+    <text x="492" y="452" font-size="11.5" fill="#161A1D">Resend (correo)</text>
+  </g>
+</svg>
