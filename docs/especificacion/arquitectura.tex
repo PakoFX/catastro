@@ -1,0 +1,403 @@
+% Arquitectura y tecnologías del sistema. Versión en Markdown: docs/arquitectura.md.
+% Compila desde docs/plantillas:  latexmk -lualatex -outdir=../especificacion ../especificacion/arquitectura.tex
+\input{../plantillas/estilo_catastro.tex}
+
+\renewcommand{\doctag}{Arquitectura y tecnologías}
+\renewcommand{\versiondoc}{0.3.0}
+\renewcommand{\fechadoc}{18 de noviembre de 2026}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usetikzlibrary{arrows.meta}
+% Código y rutas: \co{...} parte en / y . y acepta guiones bajos sin escapar.
+\DeclareUrlCommand\co{\def\UrlFont{\ttfamily\color{guindaosc}}}
+
+\begin{document}
+
+\portada{Arquitectura y tecnologías}{Componentes, patrones y costo de cambiar cada pieza del sistema}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------
+\section{Resumen ejecutivo}
+
+El sistema es un monolito modular en Rust (Axum) con arquitectura hexagonal ligera, una SPA en React y PostgreSQL + PostGIS como núcleo. La base no solo guarda datos: también aplica seguridad (RLS), auditoría (triggers) y la cola de trabajos (outbox).
+
+\cifra{Tamaño del sistema}{31\,000 líneas}{de Rust en 3 crates, 29 migraciones SQL, 7 esquemas y unas 60 tablas.}
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{3.1cm} Y L{2cm} Y@{}}
+\cabecera \hd{Capa} & \hd{Tecnología} & \hd{Versión} & \hd{Dónde vive} \\
+\endhead
+Lenguaje backend & Rust, edición 2024 & 0.3.0 & \co{Cargo.toml} \\
+Framework HTTP & Axum + Tower / tower-http & 0.8 / 0.6 & \co{crates/api/src/app.rs} \\
+Runtime async & Tokio & 1.54 & \co{crates/api} \\
+Acceso a BD & sqlx, consultas verificadas en compilación & 0.8 & \co{crates/api/src/infra/postgres/} \\
+Base de datos & PostgreSQL + PostGIS & 17 / 3.5 & \co{db/migrations/} \\
+Teselas vectoriales & Martin & 0.18.1 & \co{infra/martin/config.yaml} \\
+OpenAPI & utoipa + utoipa-axum + Swagger UI & 5 / 0.2 / 9 & \co{docs/api/openapi.json} \\
+PDF & Typst embebido (typst-as-lib) & 0.15 & \co{crates/api/src/infra/pdf.rs} \\
+Firmas & Ed25519 (ed25519-dalek) + QR en SVG & 2 / 0.14 & \co{crates/core/src/firmas.rs} \\
+Contraseñas y 2FA & Argon2 + TOTP, secretos con AES-GCM & 0.5 / 5 & \co{infra/argon.rs}, \co{infra/totp.rs} \\
+Dinero & rust\_decimal (nunca \texttt{f64}) & 1.43 & \co{crates/core/src/valores/dinero.rs} \\
+Frontend & React + TypeScript & 19.3 / 7.0 & \co{apps/web/} \\
+Build web & Vite + Bun & 8.3 / 1.4 & \co{apps/web/vite.config.ts} \\
+Ruteo y datos & TanStack Router + TanStack Query & 1.170 / 5.107 & \co{apps/web/src/routes/} \\
+Interfaz & Tailwind 4 + shadcn/ui (Radix) + lucide & 4.3 & \co{apps/web/src/components/ui/} \\
+Formularios & react-hook-form + Zod & 7.92 / 4.6 & \co{apps/web/src/components/} \\
+Cliente API & orval (fetch + esquemas Zod desde OpenAPI) & 8.47 & \co{apps/web/orval.config.ts} \\
+Mapas & MapLibre GL + Terra Draw & 5 / 1.39 & \co{components/mapa/} \\
+Pagos & Openpay (solo sandbox) + doble falso & REST & \co{crates/api/src/infra/openpay.rs} \\
+Archivos & Cloudflare R2 (API S3, rusty-s3) & 0.11 & \co{infra/r2.rs}, ADR-0001 \\
+Correo & Resend (REST) o doble falso & --- & \co{infra/resend.rs}, ADR-0002 \\
+Proxy y TLS & Caddy con Let's Encrypt & 2.10 & \co{infra/caddy/Caddyfile} \\
+Contenedores & Docker Compose, imágenes en GHCR & --- & \co{docker-compose.yml}, ADR-0004 \\
+CI/CD & GitHub Actions & --- & \co{.github/workflows/} \\
+Pruebas & cargo test, bun test, Playwright, k6 & --- & \co{crates/api/tests/}, \co{apps/web/e2e/} \\
+Orquestación & Makefile & --- & \co{Makefile} \\
+\end{xltabular}
+}
+
+% ---------------------------------------------------------------------
+\section{Arquitectura general}
+
+Es un monorepo con un solo backend (monolito modular), una SPA y una base PostgreSQL que concentra seguridad y auditoría. Caddy publica todo bajo un mismo dominio, así la cookie \texttt{SameSite=Strict} viaja sin CORS.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[x=0.0218cm,y=-0.0218cm,
+  caja/.style={draw=gris600,line width=0.6pt,rounded corners=3pt},
+  flecha/.style={draw=gris600,line width=0.6pt,-{Stealth[length=4pt]}},
+  nombre/.style={anchor=base west,font=\footnotesize\bfseries,text=tinta,inner sep=0pt},
+  linea/.style={anchor=base west,font=\scriptsize,text=tinta,inner sep=0pt},
+  etiqueta/.style={anchor=base west,font=\scriptsize,text=gris600,inner sep=0pt}]
+  % conectores
+  \draw[flecha] (380,98) -- (380,130);
+  \draw[flecha] (220,178) -- (220,204) -- (114,204) -- (114,230);
+  \draw[flecha] (368,178) -- (368,230);
+  \draw[flecha] (540,178) -- (540,204) -- (622,204) -- (622,230);
+  \draw[flecha] (114,302) -- (114,380);
+  \draw[flecha] (340,318) -- (340,380);
+  \draw[flecha] (500,318) -- (500,380);
+  % navegador y Caddy
+  \draw[caja] (200,50) rectangle (560,98);
+  \node[anchor=base,font=\footnotesize\bfseries,text=tinta] at (380,70) {Navegador};
+  \node[anchor=base,font=\scriptsize,text=gris700] at (380,88) {SPA React: TanStack Query, MapLibre, Openpay.js};
+  \node[etiqueta] at (388,119) {HTTPS, cookie de sesión};
+  \draw[caja] (200,130) rectangle (560,178);
+  \node[anchor=base,font=\footnotesize\bfseries,text=tinta] at (380,150) {Caddy};
+  \node[anchor=base,font=\scriptsize,text=gris700] at (380,168) {TLS automático, cabeceras de seguridad, proxy};
+  \node[etiqueta] at (120,222) {/martin/*};
+  \node[etiqueta] at (374,218) {/api/*};
+  \node[etiqueta] at (628,222) {resto};
+  % fila central
+  \draw[caja] (24,230) rectangle (204,302);
+  \node[nombre] at (40,254) {Martin};
+  \node[linea] at (40,270) {teselas vectoriales};
+  \node[linea] at (40,286) {solo capas públicas};
+  \draw[draw=guinda,fill=guindaclaro,line width=1.2pt,rounded corners=3pt] (228,230) rectangle (508,318);
+  \node[nombre,text=guindaosc] at (244,254) {API Rust + Axum (un binario)};
+  \node[linea] at (244,270) {REST /api/v1, OpenAPI con utoipa};
+  \node[linea] at (244,286) {teselas de predios filtradas por RLS};
+  \node[linea] at (244,302) {worker de la cola (outbox), PDF Typst};
+  \draw[caja] (532,230) rectangle (712,302);
+  \node[nombre] at (548,254) {Archivos de la SPA};
+  \node[linea] at (548,270) {build de Vite + Bun};
+  \node[linea] at (548,286) {try\_files a index.html};
+  % etiquetas de abajo
+  \node[etiqueta] at (120,340) {rol catastro\_martin};
+  \node[etiqueta,anchor=base east] at (332,366) {sqlx, set\_config por transacción};
+  \node[etiqueta] at (506,352) {worker, después del commit};
+  % fila inferior
+  \draw[draw=dorado,fill=doradoclaro,line width=0.9pt,rounded corners=3pt] (24,380) rectangle (444,452);
+  \node[nombre] at (40,404) {PostgreSQL 17 + PostGIS 3.5};
+  \node[linea] at (40,420) {RLS por usuario y rol, bitácora encadenada por hash};
+  \node[linea] at (40,436) {cola\_trabajo, vistas materializadas, función MVT};
+  \draw[caja,dashed] (476,380) rectangle (736,468);
+  \node[nombre] at (492,404) {Servicios externos};
+  \node[linea] at (492,420) {Openpay sandbox (pagos)};
+  \node[linea] at (492,436) {Cloudflare R2 (archivos)};
+  \node[linea] at (492,452) {Resend (correo)};
+\end{tikzpicture}
+\par\vspace{6pt}{\small\color{gris600}Arquitectura de despliegue: la API es la única puerta a los datos de personas.}
+\end{figure}
+
+Las capas públicas del mapa salen directo de la base por Martin; todo lo que toca personas (predios, trámites, pagos) pasa por la API, que abre una transacción con usuario y rol para que RLS filtre. Lo externo nunca se llama con la transacción abierta: se encola y el worker lo ejecuta después del commit.
+
+\subsection{Flujo de un trámite que cobra}
+
+\begin{enumerate}[leftmargin=*]
+\item La web llama \texttt{POST /api/v1/\dots} con \texttt{Idempotency-Key}; el extractor \texttt{Sesion} valida la cookie y carga permisos.
+\item El servicio abre \texttt{Almacen::iniciar} (BEGIN + \texttt{set\_config}), valida reglas de \texttt{catastro-core}, escribe y encola \texttt{consultar\_cargo} o \texttt{emitir\_recibo} en \co{auditoria.cola_trabajo}; COMMIT.
+\item Los triggers escriben en \co{auditoria.bitacora}; el middleware \texttt{auditar} registra la solicitud en \co{auditoria.registro_solicitud}.
+\item El worker toma el trabajo, habla con Openpay, genera el PDF con Typst, lo firma con Ed25519, lo sube a R2 y encola el correo para Resend.
+\item Llega el webhook de Openpay, se re-consulta el cargo y se concilia; el QR del recibo apunta al verificador público.
+\end{enumerate}
+
+\textbf{Estructura del monorepo:} \co{crates/} (core, api, datagen), \co{apps/web/}, \co{db/} (migraciones, GeoJSON, INEGI, QGIS), \co{infra/} (Caddy, Martin, Postgres, Dockerfile web), \co{tests/} (k6, fixtures), \co{docs/}, \co{.agents/skills/}, \co{Makefile} y \co{PLAN.md}.
+
+% ---------------------------------------------------------------------
+\section{Backend: Rust y Axum}
+
+El backend sigue puertos y adaptadores (hexagonal): \texttt{catastro-core} define reglas y \emph{traits}; \texttt{catastro-api} los implementa con Postgres, Openpay, R2 y Resend. Un solo binario sirve HTTP, corre el worker y aplica migraciones.
+
+\subsection{Crates}
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{2.8cm} Y L{1.8cm} L{4.2cm}@{}}
+\cabecera \hd{Crate} & \hd{Rol} & \hd{IO} & \hd{Archivos clave} \\
+\endhead
+\texttt{catastro-core} & Dominio puro: value objects (\texttt{Dinero}, \texttt{Curp}, \texttt{Rfc}, \texttt{ClaveCatastral}), máquinas de estado de trámites, órdenes y pagos, valuación, firmas Ed25519, \emph{traits} de repositorios y puertos & No & \co{src/puertos.rs}, \co{src/valores/}, \co{src/tramites.rs} \\
+\texttt{catastro-api} & HTTP, adaptadores, worker, OpenAPI, PDF & Sí & \co{src/main.rs}, \co{src/app.rs}, \co{src/dominio/}, \co{src/infra/} \\
+\texttt{catastro-datagen} & Datos sintéticos y carga de la cartografía de INEGI & Sí (sqlx) & \co{src/plan.rs}, \co{src/reales.rs} \\
+\end{xltabular}
+}
+
+\subsection{Capas dentro de catastro-api}
+
+Cada módulo de dominio (administración, cuentas, estadísticas, órdenes, pagos, predios, recibos, trabajos, trámites, verificador, salud) tiene las mismas cuatro capas:
+
+\begin{enumerate}[leftmargin=*]
+\item \co{dominio/<m>/mod.rs}: \emph{handlers} Axum anotados con \texttt{\#[utoipa::path]} y registrados con \texttt{routes!()} en un \texttt{OpenApiRouter}. Aquí se valida el permiso con \co{Sesion::exigir("recurso:accion:alcance")}.
+\item \co{dominio/<m>/modelo.rs}: DTOs de entrada y salida (\texttt{ToSchema}) y su traducción a tipos de core.
+\item \co{dominio/<m>/servicio.rs}: casos de uso genéricos sobre \texttt{A: Almacen}, donde \texttt{A::Tx} implementa los \texttt{Repo\dots} y \texttt{ColaTrabajo} que necesita. Abren la transacción, ejecutan todo y confirman.
+\item \co{infra/postgres/<m>.rs}: implementación de los repositorios sobre \texttt{PgTx} con \texttt{sqlx::query!} (SQL a mano, verificado en compilación).
+\end{enumerate}
+
+\subsection{Patrones que sostienen todo}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Unidad de trabajo y RLS.} \texttt{Almacen::iniciar} hace \texttt{BEGIN} y fija \texttt{app.usuario\_id}, \texttt{app.rol}, \texttt{app.request\_id} y \texttt{app.sistema} con \texttt{set\_config(\dots, true)} (\co{infra/postgres/mod.rs}). Soltar la transacción sin \texttt{confirmar} es ROLLBACK.
+\item \textbf{Outbox.} Lo externo se encola en \co{auditoria.cola_trabajo} dentro de la transacción. El \texttt{Worker} (\co{src/trabajos.rs}) toma trabajos con \texttt{FOR UPDATE SKIP LOCKED}, candado de 5 minutos, reintentos con \emph{backoff} y estado \texttt{fallido}. Corre en el mismo proceso que la API.
+\item \textbf{Observer de auditoría.} El middleware \texttt{auditar} arma un evento por solicitud; \texttt{Auditor} lo reparte a \texttt{ObservadorTracing} y \texttt{ObservadorBd}, que escribe de forma asíncrona en \co{auditoria.registro_solicitud}.
+\item \textbf{Dobles como adaptadores.} \texttt{PasarelaFalsa}, \texttt{CorreoFalso} y el almacenamiento en memoria se eligen en \co{main.rs} si faltan llaves en el \texttt{.env}.
+\item \textbf{Idempotencia.} \texttt{Idempotency-Key} obligatorio en lo que cobra o emite (\co{src/idempotencia.rs}, tabla \co{seguridad.idempotencia}).
+\end{itemize}
+
+\subsection{Autenticación, autorización y errores}
+
+Sesión por cookie opaca \texttt{catastro\_sesion} (UUID, \texttt{HttpOnly; Secure; SameSite=Strict}), no JWT. Cada solicitud privada abre una transacción corta para validar la sesión y cargar permisos (\co{src/sesion.rs}). Contraseñas con Argon2; el personal necesita TOTP confirmado en la sesión. Los permisos tienen la forma \texttt{recurso:accion:alcance} y son editables por rol; la base repite la autorización con RLS.
+
+\texttt{AppError} (\co{src/error.rs}) responde \texttt{application/problem+json} (RFC 9457) con un \texttt{type} estable y la extensión \texttt{campos}. Las capas HTTP de \co{app.rs} añaden request-id UUIDv7, trazas, tiempo límite de 30 s, límite de cuerpo de 16 MiB, CORS con credenciales y Swagger en \texttt{/api/v1/docs}.
+
+El binario tiene cinco subcomandos: servidor con worker (sin argumento), \texttt{openapi}, \texttt{migrar}, \texttt{demo} y \texttt{llave}. Typst embebido genera recibos, cédulas y reportes desde \co{crates/api/plantillas/}; se firman con Ed25519 y llevan un QR hacia el verificador público, que usa un pool aparte con el rol \texttt{catastro\_publico}.
+
+% ---------------------------------------------------------------------
+\section{Base de datos: PostgreSQL 17 y PostGIS 3.5}
+
+La base es la pieza con más lógica del proyecto: 29 migraciones, 7 esquemas, unas 60 tablas, unas 30 funciones, triggers de auditoría e inmutabilidad y políticas RLS. Cambiar de motor equivale a reescribir buena parte del sistema.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{2.4cm} Y Y@{}}
+\cabecera \hd{Esquema} & \hd{Qué guarda} & \hd{Tablas representativas} \\
+\endhead
+\texttt{catalogo} & Tarifas, valores de suelo y construcción, días inhábiles, requisitos & tarifa, valor\_construccion, dia\_inhabil, requisito\_tramite \\
+\texttt{cartografia} & Geometrías (SRID 4326; áreas en 32615) & predio, manzana, colonia, region, calle, tramo\_calle, predio\_geom\_hist \\
+\texttt{padron} & Personas, propietarios, instrumentos notariales, contratos y recibos de servicio & persona, propietario\_predio, instrumento\_publico, recibo\_servicio \\
+\texttt{tramites} & Trámites, documentos, órdenes de trabajo, emisiones & tramite, tramite\_evento, documento, orden\_trabajo, documento\_emitido \\
+\texttt{pagos} & Órdenes de pago, pagos, recibos oficiales, webhooks & orden\_pago, pago, recibo\_oficial, webhook\_evento \\
+\texttt{seguridad} & Usuarios, roles, permisos, sesiones, llaves de firma, idempotencia & usuario, rol\_permiso, sesion, llave\_firma, idempotencia \\
+\texttt{auditoria} & Bitácora encadenada, registro de solicitudes, cola de trabajos & bitacora, registro\_solicitud, cola\_trabajo, verificacion\_qr \\
+\end{xltabular}
+}
+
+\textbf{Convenciones.} PK \texttt{bigint GENERATED ALWAYS AS IDENTITY}; lo que sale al público (QR, enlaces, sesiones) usa \texttt{uuid} v7 con la función propia \texttt{public.uuidv7()}, que sobra al subir a PostgreSQL 18. Nada se borra: estados y vigencias, con \texttt{DELETE} revocado en tablas de negocio.
+
+\textbf{Roles de conexión} (\co{infra/postgres/00_roles.sh}): dueño (migraciones), \texttt{catastro\_app} (la API, sujeta a RLS), \texttt{catastro\_publico} (verificador del QR) y \texttt{catastro\_martin} (capas públicas).
+
+\textbf{Lógica dentro de la base.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{RLS} en las migraciones 0001, 0009, 0010, 0014, 0015, 0016, 0018 y 0020; las políticas leen \texttt{seguridad.usuario\_actual()} y \texttt{seguridad.rol\_actual()}.
+\item \textbf{Bitácora}: trigger genérico \texttt{auditoria.fn\_auditar}, cadena de hashes de solo inserción y verificación con \texttt{auditoria.verificar\_bitacora()}.
+\item \textbf{Inmutabilidad}: \texttt{fn\_documento\_inmutable}, \texttt{fn\_emitido\_inmutable}, \texttt{fn\_validar\_firma}.
+\item \textbf{Geometría}: \texttt{cartografia.mvt\_predios(z, x, y)} arma las teselas de predios con RLS; \texttt{validar\_trazo} valida el editor; \texttt{predio\_geom\_hist} guarda versiones.
+\item \textbf{Vistas materializadas} de cobertura de servicios y adeudos, refrescadas con \co{auditoria.refrescar_vistas()}; conciliación con \co{pagos.conciliacion_diaria()}.
+\end{itemize}
+
+\nota{Migraciones}{Se aplican con \texttt{sqlx migrate}, embebidas en el binario. Una migración aplicada no se edita: cada cambio va en la siguiente. La carpeta \texttt{.sqlx/} guarda la verificación de consultas para compilar sin base de datos.}
+
+% ---------------------------------------------------------------------
+\section{Frontend: React, TypeScript y Vite}
+
+La web es una SPA sin servidor propio: Vite la compila, Caddy la sirve como archivos estáticos y todo dato viene de la API por un cliente generado. El contrato es \co{docs/api/openapi.json}; si cambia la API, se regenera el cliente y TypeScript marca lo que se rompió.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{3cm} L{4.6cm} Y@{}}
+\cabecera \hd{Pieza} & \hd{Elección} & \hd{Cómo se usa} \\
+\endhead
+Paquetes y pruebas & Bun 1.4 & Makefile, Dockerfile y CI llaman a Bun; no hay npm ni pnpm \\
+Build & Vite 8 + plugin de React, alias \texttt{@} & Proxy de \texttt{/api} y \texttt{/martin} en desarrollo \\
+Ruteo & TanStack Router por archivos, división automática de código & Zonas \co{_publico/} (ciudadano) y \co{personal/} (back office) \\
+Datos del servidor & TanStack Query con hooks generados & Sin Redux ni Zustand; Context solo en el formulario de shadcn \\
+Cliente HTTP & orval: \texttt{fetch}, hooks y 178 esquemas Zod & Toda respuesta se valida con Zod; \co{src/lib/api/} no se edita a mano \\
+Errores & \co{src/lib/api/cliente.ts} & problem+json a \texttt{ErrorApi}; \texttt{campos} va a \texttt{setError} \\
+Formularios & react-hook-form + Zod & Esquemas propios en \co{src/lib/esquemas/} \\
+Estilos & Tailwind 4 + tokens en \co{src/styles/theme.css} & Sin clases CSS propias \\
+Componentes & shadcn/ui (new-york) sobre Radix, lucide, sonner & Copiados en \co{src/components/ui/} \\
+Mapas & MapLibre GL 5 & Martin, teselas de predios de la API, satélite de Esri \\
+Edición geométrica & Terra Draw + adaptador MapLibre & \co{components/editor/MapaEditor.tsx} \\
+Pago con tarjeta & Openpay.js en tiempo de ejecución & Solo llaves públicas; tokeniza en el navegador \\
+Pruebas & \texttt{bun test} y Playwright & \co{src/lib/*.test.ts}, \co{e2e/} \\
+\end{xltabular}
+}
+
+% ---------------------------------------------------------------------
+\section{Cartografía y GIS}
+
+La cartografía se sirve por dos caminos separados a propósito: lo público por Martin, directo desde la base; los predios, que tocan datos de personas, solo por la API con RLS.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{3.3cm} Y L{3.6cm}@{}}
+\cabecera \hd{Fuente} & \hd{Quién la sirve} & \hd{Acceso} \\
+\endhead
+Capas públicas & Martin 0.18.1, \texttt{auto\_publish: false}, lista explícita & Rol \texttt{catastro\_martin} \\
+Teselas de predios & API: \texttt{/api/v1/tiles/predios/z/x/y.mvt} con \texttt{mvt\_predios()} & Sesión + RLS; vacías bajo z15 \\
+Predios propios & API en GeoJSON & Sesión + RLS \\
+Satélite & Esri World Imagery & Público, externo \\
+Glifos de texto & demotiles.maplibre.org & Público, externo \\
+\end{xltabular}
+}
+
+\textbf{Datos de origen} (\co{db/}): levantamiento CAD en GeoJSON, Marco Geoestadístico 2025 de INEGI (\texttt{make inegi}) y el proyecto QGIS \co{MapQGIS.qgz}. \texttt{catastro-datagen} recorta traslapes, asigna cada predio a su manzana y numera regiones y manzanas en orden catastral. Las colonias son ficticias. Geometrías en SRID 4326 y áreas en 32615 (UTM 15N).
+
+% ---------------------------------------------------------------------
+\section{Integraciones externas}
+
+Cada servicio externo entra por un \emph{trait} de \co{catastro-core::puertos} y tiene un doble falso; sin llaves en el \texttt{.env}, la API arranca igual y usa el doble. Ninguna llamada externa ocurre con una transacción abierta.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{2.6cm} Y L{2.6cm} L{3.4cm}@{}}
+\cabecera \hd{Servicio} & \hd{Para qué} & \hd{Puerto} & \hd{Adaptador} \\
+\endhead
+Openpay (sandbox) & Tarjeta, SPEI y tienda; webhook con Basic Auth y re-consulta; conciliación diaria & \texttt{PasarelaPago} & \co{infra/openpay.rs} \\
+Cloudflare R2 & Documentos subidos y PDF emitidos & \texttt{Almacenamiento} & \co{infra/r2.rs} (ADR-0001) \\
+Resend & Verificación, recuperación y avisos de trámite & \texttt{Correos} & \co{infra/resend.rs} (ADR-0002) \\
+Firma Ed25519 & Firmar recibos y documentos emitidos & \texttt{Firmador} & \co{infra/firma.rs} \\
+\end{xltabular}
+}
+
+\aviso{Regla}{Openpay se usa solo en sandbox: el adaptador rechaza el host de producción y el servidor nunca ve datos de tarjeta.}
+
+% ---------------------------------------------------------------------
+\section{Infraestructura, CI/CD y despliegue}
+
+Todo corre en una sola VPS con Docker Compose detrás de Caddy; GitHub Actions compila las imágenes y un runner self-hosted en la VPS las levanta (ADR-0004). El \texttt{Makefile} es la única interfaz.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{2.8cm} Y L{1.6cm} L{3.4cm}@{}}
+\cabecera \hd{Ambiente} & \hd{Cómo corre} & \hd{Base} & \hd{Datos} \\
+\endhead
+local & PostGIS (y Martin) en Docker; API con \texttt{cargo run}; web con \texttt{bun dev} & :5432 & Sintéticos (\texttt{make datos}) \\
+test & PostGIS desechable que se borra al final (\texttt{make test}) & :5433 & Los crea cada prueba \\
+staging y producción & Contenedores: postgis, martin, migraciones, api, web (Caddy + SPA) & Red interna & Sin padrón; \texttt{make sembrar} \\
+\end{xltabular}
+}
+
+\begin{itemize}[leftmargin=*]
+\item \co{crates/api/Dockerfile}: Rust con cargo-chef y \texttt{SQLX\_OFFLINE}; imagen final Debian slim con usuario sin privilegios y healthcheck.
+\item \co{infra/web/Dockerfile}: Bun compila y Caddy 2.10 sirve.
+\item \co{infra/caddy/Caddyfile}: un solo origen, HTTPS automático, HSTS y caché inmutable en \texttt{/assets}.
+\item Secretos en \texttt{.env.<ambiente>} y \co{secrets/}, fuera de git; en producción viven en la VPS.
+\end{itemize}
+
+\textbf{Pipelines.} \co{ci.yml} corre formato, clippy y \texttt{make test} para la API, y para la web revisa que el cliente orval esté al día, tipos, \texttt{bun test}, Playwright y build. \co{desplegar.yml} construye las imágenes con la etiqueta del SHA, las sube a GHCR y el runner de la VPS ejecuta \texttt{make desplegar AMBIENTE=produccion}. Revertir es volver a correrlo con un SHA anterior; las migraciones no se revierten.
+
+% ---------------------------------------------------------------------
+\section{Pruebas y calidad}
+
+Hay unas 170 pruebas en Rust más pruebas unitarias y e2e en la web. Las de integración corren contra un PostGIS real, así que RLS, triggers y migraciones quedan probados de verdad.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{3cm} L{4.2cm} Y@{}}
+\cabecera \hd{Nivel} & \hd{Herramienta} & \hd{Qué cubre} \\
+\endhead
+Dominio & \texttt{cargo test} en \texttt{catastro-core} & Value objects, transiciones de estado, cálculos \\
+Integración API & \texttt{cargo test} + PostGIS en :5433 (27 archivos) & Handlers completos, RLS, worker, idempotencia \\
+Contrato & Prueba de \texttt{openapi.json} y regeneración de orval en CI & API y cliente no se desincronizan \\
+Unitarias web & \texttt{bun test} & Formato, utilidades, cliente \\
+E2E web & Playwright con API simulada & Pago, editor, emisión, recibos, verificador \\
+Carga & k6: humo, carga, estrés, pico, resistencia & Umbrales de la ERS §10.2 \\
+Estático & rustfmt, clippy, \texttt{tsc} & Estilo y errores comunes \\
+\end{xltabular}
+}
+
+% ---------------------------------------------------------------------
+\section{Proceso y documentación}
+
+La ERS (\co{docs/requerimientos/ERS.md}) es la fuente de verdad; \co{PLAN.md} define el orden por fases (63 casillas hechas y 8 abiertas) y los ADR registran las decisiones de infraestructura: \mbox{0001} archivos en R2, 0002 correo con Resend, 0003 Git Flow y 0004 despliegue en VPS con GHCR. El trabajo sigue Git Flow con Conventional Commits en español, y las skills de \co{.agents/skills/} dan las reglas a los agentes de IA. Los comentarios \texttt{ponytail:} (43 en el código) marcan simplificaciones conscientes.
+
+% ---------------------------------------------------------------------
+\section{Guía de cambios}
+
+Lo fácil de cambiar son los adaptadores externos, porque ya están detrás de un \emph{trait} con doble falso. Lo caro es todo lo que toca PostgreSQL, porque la seguridad, la auditoría y la cola viven dentro de la base.
+
+\begin{anchapag}
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}L{3.2cm} L{3.2cm} Y L{1.6cm} Y@{}}
+\cabecera \hd{Si cambias\dots} & \hd{Por ejemplo a\dots} & \hd{Qué tocas} & \hd{Costo} & \hd{Lo que debes saber} \\
+\endhead
+Pasarela (Openpay) & Stripe, Mercado Pago, Conekta & Adaptador de \texttt{PasarelaPago}, webhook en \co{dominio/pagos/}, \co{lib/openpay.ts}, formulario de tarjeta, fixtures, variables en Dockerfile y CI & Medio & El dominio de pagos no cambia. Revisa estados de cargo, webhook (Openpay no firma, por eso se re-consulta) y conciliación diaria \\
+Almacenamiento (R2) & S3, MinIO, disco & \co{infra/r2.rs}, \co{infra/archivos.rs} & Bajo & rusty-s3 habla S3 genérico; casi solo cambian variables. Actualiza ADR-0001 \\
+Correo (Resend) & SMTP, SES, Brevo & Adaptador de \texttt{Correos}, \co{src/correos.rs} & Bajo & Ya sale por la cola. Actualiza ADR-0002 \\
+PDF (Typst) & Chromium, LaTeX & \co{infra/pdf.rs}, plantillas, fuentes & Medio & Typst va embebido; un motor externo complica el Dockerfile \\
+Framework HTTP (Axum) & Actix, Rocket, Poem & Handlers, extractores, \co{app.rs}, auditoría, pruebas & Alto & Servicios y core sobreviven; utoipa-axum y tower-http están atados a Axum \\
+Lenguaje (Rust) & Node, Go, Python, .NET & Todo \co{crates/} (31\,000 líneas) & Muy alto & Se conservan migraciones, RLS, OpenAPI y la web; hay que replicar transacción con \texttt{set\_config}, outbox, idempotencia y observer \\
+Acceso a datos (sqlx) & Diesel, SeaORM & \co{infra/postgres/} (4\,000 líneas), \co{.sqlx/} & Alto & Se pierde la verificación de SQL en compilación; los ORM pelean con PostGIS y funciones SQL \\
+Base de datos & MySQL, SQL Server, MongoDB & 29 migraciones, RLS, triggers, funciones, PostGIS, Martin & Muy alto & No recomendable. Subir a PostgreSQL 18 sí es barato \\
+Teselas (Martin) & pg\_tileserv, GeoServer, PMTiles & \co{infra/martin/config.yaml}, compose, Caddy, Vite, \co{estilo.ts} & Bajo-medio & Los predios no pasan por Martin. Nunca publicar \texttt{cartografia.predio} sin RLS \\
+Mapas (MapLibre) & Leaflet, OpenLayers, Mapbox & \co{components/mapa/}, \co{components/editor/}, Terra Draw & Medio-alto & Leaflet maneja mal teselas vectoriales; OpenLayers sí; Mapbox pide token y licencia \\
+Framework web (React) & Vue, Svelte, Angular & Todo \co{apps/web/src} & Muy alto & Se reutilizan OpenAPI, Zod y Tailwind; orval genera clientes para otros frameworks \\
+Ruteo y datos (TanStack) & React Router, SWR & \co{src/routes/}, \co{orval.config.ts} & Medio & orval regenera hooks, pero cambia cada componente que consulta datos \\
+Interfaz (Tailwind + shadcn) & MUI, Chakra, Bootstrap & \co{components/ui/}, clases en JSX, \co{theme.css} & Alto & Cambiar la regla de solo Tailwind es de política; los tokens también pintan el mapa \\
+Gestor JS (Bun) & npm, pnpm & \co{bun.lock}, Dockerfile, CI, Makefile & Bajo-medio & \texttt{bun test} pasaría a Vitest \\
+Autenticación & JWT, Keycloak, Clerk & \co{sesion.rs}, \co{dominio/cuentas/}, \co{seguridad.sesion}, RLS, \co{lib/sesion.ts} & Alto & La cookie opaca permite revocar sesiones; con JWT sigue haciendo falta \texttt{set\_config} por solicitud \\
+Despliegue (VPS) & Kubernetes, Fly.io, Render & \co{infra/}, \co{desplegar.yml}, Makefile, ADR-0004 & Medio & El worker tolera réplicas (\texttt{SKIP LOCKED}); PostGIS necesita volumen o servicio administrado \\
+Separar el worker & Contenedor propio & \co{main.rs}, compose & Bajo & Ya está aislado en \co{trabajos.rs} \\
+\end{xltabular}
+\end{anchapag}
+
+\subsection{Lista mínima para cualquier cambio}
+
+\begin{enumerate}[leftmargin=*]
+\item Si cambia un endpoint: \texttt{make openapi} y \texttt{bun run api:generar}; CI falla si no.
+\item Si cambia el esquema: nueva migración \texttt{0030\_*.sql}, nunca editar una vieja; luego \texttt{make openapi} para refrescar \co{.sqlx/}.
+\item Si agregas un servicio externo: \emph{trait} en \co{core/puertos.rs}, adaptador en \co{api/infra/}, doble falso, trabajo en la cola y ADR nuevo.
+\item Si cambias infraestructura: Makefile, ambos compose, Caddyfile, Dockerfiles, los dos workflows y \co{docs/despliegue.md}.
+\item Actualiza la ERS, \co{PLAN.md} y la skill correspondiente si cambia una regla.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Riesgos y deuda técnica}
+
+El riesgo operativo mayor es que no hay respaldos automáticos de una base que vive en una sola VPS. En el código, la deuda está señalada con \texttt{ponytail:} y casi toda es de escala, no de diseño.
+
+{\small
+\filasalternas
+\begin{xltabular}{\linewidth}{@{}Y L{3.6cm} L{1.7cm} Y@{}}
+\cabecera \hd{Hallazgo} & \hd{Dónde} & \hd{Impacto} & \hd{Sugerencia} \\
+\endhead
+Sin respaldos automáticos de la base & \co{docs/despliegue.md} & Alto & \texttt{pg\_dump} diario a R2 \\
+La IP registrada es la de Caddy, no la del cliente & \co{auditoria/mod.rs:96} & Medio & Leer \texttt{X-Forwarded-For} del proxy de confianza \\
+El canal del observer descarta eventos si la base se atora & \co{auditoria/observadores.rs:33} & Medio & Medirlo con k6 \\
+Glifos del mapa desde un servidor de demostración & \co{components/mapa/estilo.ts} & Medio & Servirlos desde Caddy o Martin \\
+Revertir una imagen no revierte migraciones & ADR-0004 & Medio & Migraciones compatibles hacia atrás \\
+Un código TOTP se puede reutilizar en su ventana de 30 s & \co{cuentas/servicio.rs:327} & Bajo-medio & Guardar el último paso usado \\
+Dos registros con la misma CURP dan 500 en vez de 409 & \co{cuentas/servicio.rs:45} & Bajo & Traducir la violación de \texttt{UNIQUE} \\
+Argon2 verifica con la transacción abierta & \co{cuentas/servicio.rs:169} & Bajo & Separar lectura y verificación \\
+Transacción por solicitud solo para validar la sesión & \co{src/sesion.rs} & Bajo & Caché de permisos por rol \\
+\texttt{SESION\_SECRETO} declarado pero sin uso & \co{.env.example:58} & Ninguno & Quitarlo \\
+Staging no cabe junto a producción & \co{docs/despliegue.md} & Bajo & Proxy al frente u otra VPS \\
+Pendientes de \texttt{PLAN.md} & \co{PLAN.md} & --- & SMS, persona moral, CURP con RENAPO, e.firma, fase 10, accesibilidad \\
+\end{xltabular}
+}
+
+\end{document}
