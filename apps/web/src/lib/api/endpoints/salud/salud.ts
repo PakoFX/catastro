@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.3.0
+ * OpenAPI spec version: 0.3.1
  */
 import {
   useQuery

@@ -12,4 +12,4 @@
 | Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
 | Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend |
 | Diagramas (skill diagram-design) | [diagramas/](diagramas/) |
-| Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) |
+| Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) · [v0.3.1](versiones/v0.3.1.md) |
