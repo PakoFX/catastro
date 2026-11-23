@@ -147,10 +147,6 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
     {
         var correos = new CorreosEnMemoria();
         var worker = new Worker(api.Fuente, [new ManejadorCorreo(correos)], NullLogger<Worker>.Instance);
-        // Vacía lo que haya quedado de otras corridas.
-        while (await worker.UnaVez(CancellationToken.None))
-        {
-        }
 
         var asunto = $"prueba {Guid.CreateVersion7()}";
         await using (var tx = await api.Services.GetRequiredService<PgSistema>().Iniciar(Contexto.Sistema()))
@@ -159,7 +155,11 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
             await tx.Confirmar();
         }
 
-        Assert.True(await worker.UnaVez(CancellationToken.None));
+        // Otras clases de prueba corren en paralelo y también encolan correos: se procesa hasta dar con el nuestro.
+        for (var i = 0; i < 200 && !correos.Enviados.Any(m => m.Asunto == asunto); i++)
+        {
+            Assert.True(await worker.UnaVez(CancellationToken.None), "la cola se vació sin tomar el trabajo");
+        }
         Assert.Contains(correos.Enviados, m => m.Asunto == asunto);
         await using var c = await api.Fuente.OpenConnectionAsync();
         var terminado = await c.ExecuteScalarAsync<bool>(
