@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- catastro-datagen: cartografía de INEGI y datos sintéticos (make datos / make sembrar). Antes crates/datagen. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Catastro.Datagen</RootNamespace>
+    <AssemblyName>catastro-datagen</AssemblyName>
+    <Version>0.4.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Catastro.Core\Catastro.Core.csproj" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <InternalsVisibleTo Include="Catastro.Core.Tests" />
+  </ItemGroup>
+
+  <!-- La cartografía viaja dentro del binario (como include_str! en Rust): la imagen no necesita db/. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\db\predios_coatza_poligonos.geojson" LogicalName="predios.geojson" />
+    <EmbeddedResource Include="..\..\..\db\inegi\ageb.geojson" LogicalName="ageb.geojson" />
+    <EmbeddedResource Include="..\..\..\db\inegi\frentes.geojson" LogicalName="frentes.geojson" />
+    <EmbeddedResource Include="..\..\..\db\inegi\vialidades.geojson" LogicalName="vialidades.geojson" />
+  </ItemGroup>
+</Project>

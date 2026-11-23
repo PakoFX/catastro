@@ -16,51 +16,43 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: always
-  SQLX_OFFLINE: "true"
-  # Sin info de depuración ni incremental: con ella, los binarios de prueba llenan
-  # el disco del runner y el linker muere (ld: Bus error).
-  CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: "0"
-  CARGO_PROFILE_TEST_DEBUG: "0"
-
 jobs:
-  api:
-    name: API Rust de respaldo (fmt, clippy, pruebas)
+  backend:
+    name: Backend C# (formato, compilación, pruebas)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
     steps:
-      - name: Espacio en disco (el runner trae ~14 GB libres)
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
-
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
         with:
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@v2
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: sqlx-cli
+          # La misma versión que en local: un SDK más nuevo trae reglas del analizador nuevas.
+          global-json-file: backend/global.json
 
       - name: Formato
-        run: cargo fmt --check
+        run: dotnet format --verify-no-changes
 
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      # TreatWarningsAsErrors en Directory.Build.props: un aviso del analizador rompe la compilación.
+      - name: Compilación
+        run: dotnet build -c Release
 
-      # PostGIS desechable en :5433 con .env.test; incluye la prueba de openapi al día.
-      # Directo con cargo: `make test` ya corre el backend en C# (ADR-0005). Este job cuida el
-      # código de Rust mientras siga en el repo como respaldo del corte.
-      - name: Pruebas
+      - name: Pruebas unitarias
+        run: dotnet test -c Release --no-build --filter "Category!=Integracion"
+
+      # PostGIS desechable en :5433 con .env.test.
+      - name: Base de pruebas
+        working-directory: .
         run: |
           make up AMBIENTE=test
           set -a; . ./.env.test; set +a
-          cargo sqlx migrate run --source db/migrations --database-url "$DATABASE_URL_MIGRACIONES"
-          cargo test --workspace
+          dotnet run -c Release --no-build --project backend/src/Catastro.Api -- migrar
+
+      # Incluye la prueba de contrato: cada operación coincide con docs/api/openapi.json.
+      - name: Pruebas de integración
+        run: dotnet test -c Release --no-build --filter "Category=Integracion"
 
   web:
     name: Web (contrato, tipos, pruebas, build)

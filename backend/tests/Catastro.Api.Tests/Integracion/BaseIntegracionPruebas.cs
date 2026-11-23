@@ -215,7 +215,7 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
     /// Imprime el avance de la migración.
     /// </summary>
     [Fact]
-    public async Task CadaOperacionDeCSharpCoincideConElContratoDeRust()
+    public async Task CadaOperacionCoincideConElContrato()
     {
         using var http = api.CreateClient();
         using var csharp = JsonDocument.Parse(await http.GetStringAsync(new Uri("/api/v1/openapi.json", UriKind.Relative)));

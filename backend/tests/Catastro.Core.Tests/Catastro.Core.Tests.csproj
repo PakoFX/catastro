@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Catastro.Core\Catastro.Core.csproj" />
+    <ProjectReference Include="..\..\src\Catastro.Datagen\Catastro.Datagen.csproj" />
   </ItemGroup>
 
 </Project>

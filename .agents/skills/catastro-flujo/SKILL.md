@@ -36,17 +36,17 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pr
 ## 3. Orden de implementación (de abajo hacia arriba)
 
 1. **Migración** `db/migrations/000N_*.sql` si cambia el modelo (nunca editar 0001–0003). UUID v7, RLS y GRANT para `catastro_app`.
-2. **`catastro-core`**: reglas puras con sus pruebas unitarias.
-3. **API**: `repo.rs` → `servicio.rs` → `rutas.rs` con `#[utoipa::path]` y `RequierePermiso`.
+2. **`Catastro.Core`**: reglas puras con sus pruebas unitarias.
+3. **API**: repo (`Infra/Postgres/<Modulo>.cs`) → `Servicio.cs` → `<Modulo>Modulo.cs` con `.WithName(...)` y `s.Exigir(...)`.
 4. **Pruebas de la API**: integración contra PostGIS real + una prueba de autorización por cada rol que usa el endpoint. Nombradas con el RF.
-5. **Contrato**: `cargo run -p catastro-api -- openapi > docs/api/openapi.json` y `bun run api:generar` (orval → hooks + Zod).
+5. **Contrato**: el endpoint descrito en `docs/api/openapi.json` (la prueba de contrato lo exige) y `make openapi` (orval → hooks + Zod).
 6. **Web**: componentes por composición, formularios con Zod, sin brincos. Vitest y Playwright.
 7. **Docs**: diagrama (diagram-design) si cambió un flujo o estado, ADR si hubo decisión, casillas de `PLAN.md`.
 
 ## 4. Antes de commitear (todo en verde)
 
 ```
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd backend && dotnet format --verify-no-changes && dotnet build && dotnet test
 cd apps/web && bun run typecheck && bun run build
 ```
 

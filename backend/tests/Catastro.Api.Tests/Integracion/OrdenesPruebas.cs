@@ -103,7 +103,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             INSERT INTO cartografia.municipio (municipio_id, nombre, geom)
             SELECT '040', 'Coatzacoalcos (pruebas)',
                    ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326))
-             WHERE NOT EXISTS (SELECT 1 FROM cartografia.municipio WHERE municipio_id = '040')
+             ON CONFLICT (municipio_id) DO NOTHING
             """);
         var (k, x, y) = await c.QuerySingleAsync<(int, double, double)>(
             """
