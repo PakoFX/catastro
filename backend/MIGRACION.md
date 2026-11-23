@@ -119,7 +119,7 @@ dotnet test --filter "Category!=Integracion"                       # solo unitar
 dotnet run --project src/Catastro.Api                              # API en API_DIRECCION; Swagger en /api/v1/docs
 ```
 
-En Windows, `git config core.symlinks true` antes de clonar. `.gitattributes` fuerza LF en `*.sh` y `*.sql`: si `infra/postgres/00_roles.sh` tiene CRLF, el contenedor no crea los roles.
+SDK: .NET 10.0.301 o más nuevo (`backend/global.json`; el CI usa exactamente esa versión para que las reglas del analizador sean las mismas). En Windows, `git config core.symlinks true` antes de clonar. `.gitattributes` fuerza LF en `*.sh` y `*.sql`: si `infra/postgres/00_roles.sh` tiene CRLF, el contenedor no crea los roles.
 
 ## Antes de cada commit
 

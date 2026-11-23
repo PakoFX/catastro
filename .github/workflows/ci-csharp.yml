@@ -29,7 +29,8 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          # La misma versión que en local: un SDK más nuevo trae reglas del analizador nuevas.
+          global-json-file: backend/global.json
 
       - name: Formato
         run: dotnet format --verify-no-changes

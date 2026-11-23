@@ -51,7 +51,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         };
         var r = await http.SendAsync(req);
         var texto = await r.Content.ReadAsStringAsync();
-        return (r.StatusCode, texto.Length > 0 ? JsonDocument.Parse(texto).RootElement.Clone() : default);
+        return (r.StatusCode, texto.Length > 0 ? JsonElement.Parse(texto) : default);
     }
 
     /// <summary>Usuario verificado con contraseña real (Argon2) — equivale a comun::crear_usuario.</summary>
