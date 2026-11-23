@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Catastro.Core/Catastro.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Catastro.Core.Tests/Catastro.Core.Tests.csproj" />
+  </Folder>
+</Solution>
