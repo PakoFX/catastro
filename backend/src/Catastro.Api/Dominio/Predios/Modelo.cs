@@ -1,0 +1,209 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Catastro.Core;
+using Catastro.Core.Predios;
+using Catastro.Core.Valores;
+
+namespace Catastro.Api.Dominio.Predios;
+
+// DTOs de predios y mapa (portado de dominio/predios/modelo.rs). Superficies y dinero viajan como texto
+// decimal ("250.00"), nunca como flotante. Sin datos personales en el mapa.
+
+internal static class Texto
+{
+    /// <summary>Decimal de la BD como texto con su escala (como <c>rust_decimal</c> con <c>serde-with-str</c>).</summary>
+    public static string Decimal(decimal d) => d.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>Fila de «mis predios».</summary>
+/// <param name="AlCorriente">Sin adeudo predial.</param>
+public sealed record MiPredio(
+    Guid Uuid,
+    string? Clave,
+    string? Colonia,
+    string? CalleFrente,
+    string? NumeroPostal,
+    string SuperficieM2,
+    string Estado,
+    bool AlCorriente,
+    string? CedulaFolio,
+    DateOnly? CedulaVence)
+{
+    public static MiPredio De(PredioMio p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence);
+    }
+}
+
+/// <summary>Ficha del predio para el panel lateral del mapa.</summary>
+/// <param name="Exento">Exento de pago (dominio público, ejido, institución).</param>
+/// <param name="SuperficieM2">Superficie legal (documento).</param>
+/// <param name="SuperficieCalcM2">Superficie calculada en UTM 15N.</param>
+/// <param name="ValorAutorizado">Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06).</param>
+/// <param name="Titular">Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).</param>
+public sealed record FichaPredioDto(
+    Guid Uuid,
+    string? Clave,
+    string Estado,
+    string TipoPredio,
+    string Uso,
+    string TipoRegistro,
+    bool Exento,
+    string SuperficieM2,
+    string? SuperficieCalcM2,
+    string? Zona,
+    string? Region,
+    string? Manzana,
+    string? Colonia,
+    string? CodigoPostal,
+    string? CalleFrente,
+    string? NumeroPostal,
+    Dinero? ValorSueloM2,
+    bool ValorAutorizado,
+    string? Titular,
+    Dinero SaldoPredial,
+    bool AlCorriente)
+{
+    public static FichaPredioDto De(FichaPredio f)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        return new(f.Uuid, f.Clave?.Valor, EnumBd.Texto(f.Estado), EnumBd.Texto(f.TipoPredio), EnumBd.Texto(f.Uso),
+            EnumBd.Texto(f.TipoRegistro), f.TipoRegistro.EsExento(), Texto.Decimal(f.SuperficieM2),
+            f.SuperficieCalcM2 is { } s ? Texto.Decimal(s) : null, f.Zona, f.Region, f.Manzana, f.Colonia,
+            f.CodigoPostal, f.CalleFrente, f.NumeroPostal, f.ValorSueloM2, f.ValorAutorizado, f.Titular,
+            f.SaldoPredial, f.AlCorriente);
+    }
+}
+
+/// <summary>Resultado de búsqueda.</summary>
+public sealed record PredioBuscado(
+    Guid Uuid,
+    string? Clave,
+    string? Colonia,
+    string? CalleFrente,
+    string? NumeroPostal,
+    string Uso,
+    string Estado,
+    string? Titular)
+{
+    public static PredioBuscado De(PredioEncontrado p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, EnumBd.Texto(p.Uso),
+            EnumBd.Texto(p.Estado), p.Titular);
+    }
+}
+
+/// <param name="Total">Total de coincidencias (todas las páginas).</param>
+public sealed record PaginaPredios(IReadOnlyList<PredioBuscado> Elementos, long Total);
+
+/// <summary>
+/// Filtros de <c>GET /predios</c>. Llegan como texto y se leen a mano: un número mal formado es 422 en <c>q</c>,
+/// como el rechazo de <c>Query</c> en Rust (y no el 400 genérico del enlazado).
+/// </summary>
+/// <param name="Q">Clave (prefijo, solo dígitos), titular, calle o colonia.</param>
+/// <param name="Colonia"><c>id</c> de <c>GET /colonias</c>.</param>
+/// <param name="Pagina">Desde 1 (por omisión 1).</param>
+/// <param name="PorPagina">1 a 100 (por omisión 20).</param>
+public sealed record ConsultaPredios(
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "q")] string? Q,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "colonia")] string? Colonia,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "pagina")] string? Pagina,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    public FiltroPredios Filtro()
+    {
+        static Validacion Invalida() => new("q", "Parámetros de búsqueda inválidos");
+        long? colonia = Colonia is null ? null
+            : long.TryParse(Colonia, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var c) ? c : throw Invalida();
+        uint Numero(string? v, uint omision) => v is null ? omision
+            : uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Invalida();
+        return FiltroPredios.Nuevo(Q, colonia, Numero(Pagina, 1), Numero(PorPagina, 20));
+    }
+}
+
+public sealed record PropiedadesPredio(string? Clave, string Uso);
+
+/// <summary>GeoJSON <c>Feature</c> de un predio (WGS84, EPSG:4326).</summary>
+/// <param name="Geometry">Geometría GeoJSON (<c>MultiPolygon</c>), tal como la da PostGIS.</param>
+/// <param name="Bbox"><c>[oeste, sur, este, norte]</c> para <c>fitBounds</c>.</param>
+public sealed record GeoPredio(
+    [property: JsonPropertyName("type")] string Tipo,
+    Guid Id,
+    JsonElement Geometry,
+    PropiedadesPredio Properties,
+    IReadOnlyList<double> Bbox)
+{
+    public static GeoPredio De(GeometriaPredio g)
+    {
+        ArgumentNullException.ThrowIfNull(g);
+        return new("Feature", g.Uuid, JsonElement.Parse(g.GeoJson), new PropiedadesPredio(g.Clave?.Valor, EnumBd.Texto(g.Uso)), g.Bbox);
+    }
+}
+
+/// <summary>GeoJSON <c>FeatureCollection</c> con la caja que envuelve a todos.</summary>
+/// <param name="Bbox"><c>null</c> si no hay predios.</param>
+public sealed record ColeccionPredios(
+    [property: JsonPropertyName("type")] string Tipo,
+    IReadOnlyList<GeoPredio> Features,
+    IReadOnlyList<double>? Bbox)
+{
+    public static ColeccionPredios Nueva(IReadOnlyList<GeoPredio> features)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        IReadOnlyList<double>? bbox = null;
+        foreach (var b in features.Select(f => f.Bbox))
+        {
+            bbox = bbox is null ? b : [Math.Min(bbox[0], b[0]), Math.Min(bbox[1], b[1]), Math.Max(bbox[2], b[2]), Math.Max(bbox[3], b[3])];
+        }
+        return new("FeatureCollection", features, bbox);
+    }
+}
+
+/// <param name="Bbox"><c>[oeste, sur, este, norte]</c> (WGS84).</param>
+public sealed record ColoniaMapa(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox)
+{
+    public static ColoniaMapa De(Colonia c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new(c.Id, c.Nombre, c.CodigoPostal, c.Bbox);
+    }
+}
+
+/// <summary>RF-VIN-01/02: CURP <b>o</b> RFC del propietario + folio del último recibo predial.</summary>
+public sealed record SolicitudVinculacion(string? Curp, string? Rfc, string FolioRecibo)
+{
+    public (IdPropietario Propietario, string Folio) Validar()
+    {
+        static string? Limpio(string? s) => s?.Trim() is { Length: > 0 } t ? t : null;
+        IdPropietario propietario = (Limpio(Curp), Limpio(Rfc)) switch
+        {
+            ({ } c, null) => new IdPropietario.PorCurp(Leer("curp", () => Core.Valores.Curp.Nueva(c))),
+            (null, { } r) => new IdPropietario.PorRfc(Leer("rfc", () => Core.Valores.Rfc.Nuevo(r))),
+            _ => throw new Validacion("curp", "Escribe la CURP o el RFC del propietario (solo uno)"),
+        };
+        var folio = (FolioRecibo ?? "").Trim();
+        // Como `len()` de Rust: bytes UTF-8, no caracteres.
+        if (folio.Length == 0 || Encoding.UTF8.GetByteCount(folio) > 40)
+        {
+            throw new Validacion("folio_recibo", "Escribe el folio de tu último recibo predial");
+        }
+        return (propietario, folio);
+    }
+
+    private static T Leer<T>(string campo, Func<T> crear)
+    {
+        try
+        {
+            return crear();
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En(campo, e);
+        }
+    }
+}
