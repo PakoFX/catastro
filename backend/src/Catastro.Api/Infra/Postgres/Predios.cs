@@ -1,0 +1,294 @@
+using Catastro.Core;
+using Catastro.Core.Predios;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>
+/// <c>IRepoPredios</c> sobre la transacción (portado de infra/postgres/predios.rs). Todo pasa por RLS
+/// (<c>set_config</c> ya hecho en <see cref="Pg.Iniciar"/>): aquí no se filtra por usuario, la base lo hace.
+/// </summary>
+public sealed partial class PgTx : IRepoPredios
+{
+    // Filas con propiedades: Dapper mapea por nombre de columna (snake_case → PascalCase).
+    private sealed class FilaPredioMio
+    {
+        public Guid Uuid { get; init; }
+        public string? Clave { get; init; }
+        public string? Colonia { get; init; }
+        public string? CalleFrente { get; init; }
+        public string? NumeroPostal { get; init; }
+        public decimal SuperficieM2 { get; init; }
+        public string Estado { get; init; } = "";
+        public bool AlCorriente { get; init; }
+        public string? CedulaFolio { get; init; }
+        public DateOnly? CedulaVence { get; init; }
+
+        public PredioMio Dominio() => new(
+            Uuid, ClavePredio(Clave), Colonia, CalleFrente, NumeroPostal, SuperficieM2,
+            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence);
+    }
+
+    private sealed class FilaPredioFicha
+    {
+        public Guid Uuid { get; init; }
+        public string? Clave { get; init; }
+        public string Estado { get; init; } = "";
+        public string TipoPredio { get; init; } = "";
+        public string Uso { get; init; } = "";
+        public string TipoRegistro { get; init; } = "";
+        public decimal SuperficieM2 { get; init; }
+        public decimal? SuperficieCalcM2 { get; init; }
+        public string? Zona { get; init; }
+        public string? Region { get; init; }
+        public string? Manzana { get; init; }
+        public string? Colonia { get; init; }
+        public string? CodigoPostal { get; init; }
+        public string? CalleFrente { get; init; }
+        public string? NumeroPostal { get; init; }
+        public decimal? ValorSueloM2 { get; init; }
+        public bool ValorAutorizado { get; init; }
+        public string? NombreTitular { get; init; }
+        public long? Copropietarios { get; init; }
+        public decimal SaldoPredial { get; init; }
+        public bool AlCorriente { get; init; }
+    }
+
+    private sealed class FilaPredioEncontrado
+    {
+        public Guid Uuid { get; init; }
+        public string? Clave { get; init; }
+        public string? Colonia { get; init; }
+        public string? CalleFrente { get; init; }
+        public string? NumeroPostal { get; init; }
+        public string Uso { get; init; } = "";
+        public string Estado { get; init; } = "";
+        public string? NombreTitular { get; init; }
+        public long? Copropietarios { get; init; }
+    }
+
+    private sealed class FilaPredioGeo
+    {
+        public Guid Uuid { get; init; }
+        public string? Clave { get; init; }
+        public string Uso { get; init; } = "";
+        public string Geojson { get; init; } = "";
+        public double X0 { get; init; }
+        public double Y0 { get; init; }
+        public double X1 { get; init; }
+        public double Y1 { get; init; }
+    }
+
+    private sealed class FilaPredioColonia
+    {
+        public long ColoniaId { get; init; }
+        public string Nombre { get; init; } = "";
+        public string CodigoPostal { get; init; } = "";
+        public double X0 { get; init; }
+        public double Y0 { get; init; }
+        public double X1 { get; init; }
+        public double Y1 { get; init; }
+    }
+
+    private sealed class FilaPredioCandidato
+    {
+        public long PredioId { get; init; }
+        public long PropietarioId { get; init; }
+        public string Medio { get; init; } = "";
+    }
+
+    private static ClaveCatastral? ClavePredio(string? c) => c is null ? null : ClaveCatastral.Nueva(c);
+
+    /// <summary><c>%</c> y <c>_</c> del usuario se buscan literales.</summary>
+    private static string PatronPredios(string texto) =>
+        "%" + texto.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal) + "%";
+
+    private const string SelectPredioMio =
+        """
+        SELECT uuid_publico AS uuid, clave_catastral::text AS clave, colonia, calle_frente, numero_postal,
+               superficie_m2, estado::text AS estado, al_corriente, cedula_folio, cedula_vence
+          FROM cartografia.v_mis_predios
+        """;
+
+    public async Task<IReadOnlyList<PredioMio>> MisPredios(CancellationToken ct = default)
+    {
+        var filas = await Conexion.QueryAsync<FilaPredioMio>(Cmd(SelectPredioMio + " ORDER BY clave_catastral", null, ct));
+        return [.. filas.Select(f => f.Dominio())];
+    }
+
+    public async Task<PredioMio?> MiPredio(PredioId predioId, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioMio>(Cmd(
+            SelectPredioMio + " WHERE uuid_publico = (SELECT uuid_publico FROM cartografia.predio WHERE predio_id = @id)",
+            new { id = predioId.Valor },
+            ct));
+        return f?.Dominio();
+    }
+
+    public async Task<FichaPredio?> FichaPredio(Guid uuid, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioFicha>(Cmd(
+            """
+            SELECT uuid_publico AS uuid, clave_catastral::text AS clave, estado::text AS estado,
+                   tipo_predio::text AS tipo_predio, uso::text AS uso, tipo_registro::text AS tipo_registro,
+                   superficie_m2, superficie_calc_m2, zona::text AS zona,
+                   region_numero::text AS region, manzana_numero::text AS manzana, colonia,
+                   codigo_postal::text AS codigo_postal, calle_frente, numero_postal, valor_suelo_m2,
+                   valor_autorizado, nombre_titular, copropietarios,
+                   greatest(saldo_predial, 0) AS saldo_predial, al_corriente
+              FROM cartografia.v_predio_ficha
+             WHERE uuid_publico = @uuid
+            """,
+            new { uuid },
+            ct));
+        return f is null ? null : new FichaPredio
+        {
+            Uuid = f.Uuid,
+            Clave = ClavePredio(f.Clave),
+            Estado = EnumBd.Parse<EstadoPredio>(f.Estado),
+            TipoPredio = EnumBd.Parse<TipoPredio>(f.TipoPredio),
+            Uso = EnumBd.Parse<UsoPredio>(f.Uso),
+            TipoRegistro = EnumBd.Parse<TipoRegistro>(f.TipoRegistro),
+            SuperficieM2 = f.SuperficieM2,
+            SuperficieCalcM2 = f.SuperficieCalcM2,
+            Zona = f.Zona,
+            Region = f.Region,
+            Manzana = f.Manzana,
+            Colonia = f.Colonia,
+            CodigoPostal = f.CodigoPostal,
+            CalleFrente = f.CalleFrente,
+            NumeroPostal = f.NumeroPostal,
+            ValorSueloM2 = f.ValorSueloM2 is { } v ? Dinero.Nuevo(v) : null,
+            ValorAutorizado = f.ValorAutorizado,
+            Titular = f.NombreTitular is { } n ? ReglasPredio.TitularCon(n, f.Copropietarios ?? 0) : null,
+            SaldoPredial = Dinero.Nuevo(f.SaldoPredial),
+            AlCorriente = f.AlCorriente,
+        };
+    }
+
+    public async Task<Pagina<PredioEncontrado>> BuscarPredios(FiltroPredios filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var texto = filtro.Texto;
+        var args = new
+        {
+            patron = texto is null ? null : PatronPredios(texto),
+            prefijo = texto is not null && texto.All(char.IsAsciiDigit) ? texto + "%" : null,
+            colonia = filtro.ColoniaId,
+            limite = (long)filtro.PorPagina,
+            desplazamiento = filtro.Desplazamiento,
+        };
+        // ponytail: ILIKE sobre la vista (titular por LATERAL) recorre todo el padrón;
+        // con 5,000 predios responde en milisegundos. Con 150,000, índice trigram.
+        const string donde =
+            """
+             WHERE (@patron::text IS NULL OR f.clave_catastral LIKE @prefijo OR f.nombre_titular ILIKE @patron
+                    OR f.calle_frente ILIKE @patron OR f.colonia ILIKE @patron)
+               AND (@colonia::bigint IS NULL OR p.colonia_id = @colonia)
+            """;
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            "SELECT count(*) FROM cartografia.v_predio_ficha f JOIN cartografia.predio p USING (predio_id)" + donde,
+            args,
+            ct));
+        var filas = await Conexion.QueryAsync<FilaPredioEncontrado>(Cmd(
+            """
+            SELECT f.uuid_publico AS uuid, f.clave_catastral::text AS clave, f.colonia, f.calle_frente,
+                   f.numero_postal, f.uso::text AS uso, f.estado::text AS estado, f.nombre_titular,
+                   f.copropietarios
+              FROM cartografia.v_predio_ficha f JOIN cartografia.predio p USING (predio_id)
+            """ + donde +
+            """
+
+             ORDER BY f.clave_catastral NULLS LAST, f.predio_id
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<PredioEncontrado>(
+            [.. filas.Select(f => new PredioEncontrado(
+                f.Uuid, ClavePredio(f.Clave), f.Colonia, f.CalleFrente, f.NumeroPostal,
+                EnumBd.Parse<UsoPredio>(f.Uso), EnumBd.Parse<EstadoPredio>(f.Estado),
+                f.NombreTitular is { } n ? ReglasPredio.TitularCon(n, f.Copropietarios ?? 0) : null))],
+            total);
+    }
+
+    public async Task<IReadOnlyList<GeometriaPredio>> GeometriasPredios(Guid? uuid, CancellationToken ct = default)
+    {
+        var filas = await Conexion.QueryAsync<FilaPredioGeo>(Cmd(
+            """
+            SELECT uuid_publico AS uuid, clave_catastral::text AS clave, uso::text AS uso,
+                   ST_AsGeoJSON(geom, 7) AS geojson, ST_XMin(geom) AS x0, ST_YMin(geom) AS y0,
+                   ST_XMax(geom) AS x1, ST_YMax(geom) AS y1
+              FROM cartografia.predio
+             WHERE geom IS NOT NULL AND estado <> 'baja' AND (@uuid::uuid IS NULL OR uuid_publico = @uuid)
+             ORDER BY clave_catastral NULLS LAST, predio_id
+            """,
+            new { uuid },
+            ct));
+        return [.. filas.Select(f => new GeometriaPredio(
+            f.Uuid, ClavePredio(f.Clave), EnumBd.Parse<UsoPredio>(f.Uso), f.Geojson, [f.X0, f.Y0, f.X1, f.Y1]))];
+    }
+
+    public async Task<byte[]> TeselaPredios(Tesela t, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
+            "SELECT cartografia.mvt_predios(@z, @x, @y) AS mvt",
+            new { z = (int)t.Z, x = (int)t.X, y = (int)t.Y },
+            ct)) ?? [];
+
+    public async Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default)
+    {
+        var filas = await Conexion.QueryAsync<FilaPredioColonia>(Cmd(
+            """
+            SELECT colonia_id, nombre, codigo_postal::text AS codigo_postal,
+                   ST_XMin(geom) AS x0, ST_YMin(geom) AS y0, ST_XMax(geom) AS x1, ST_YMax(geom) AS y1
+              FROM cartografia.colonia ORDER BY nombre
+            """,
+            null,
+            ct));
+        return [.. filas.Select(f => new Colonia(f.ColoniaId, f.Nombre, f.CodigoPostal, [f.X0, f.Y0, f.X1, f.Y1]))];
+    }
+
+    public async Task<Candidato?> PredioParaVincular(IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
+    {
+        var (curp, rfc) = propietario switch
+        {
+            IdPropietario.PorCurp c => (c.Curp.Valor, (string?)null),
+            IdPropietario.PorRfc r => ((string?)null, r.Rfc.Valor),
+            _ => throw new ArgumentOutOfRangeException(nameof(propietario)),
+        };
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioCandidato>(Cmd(
+            "SELECT predio_id, propietario_id, medio FROM padron.predio_para_vincular(@curp, @rfc, @folio)",
+            new { curp, rfc, folio = folioRecibo },
+            ct));
+        return f is null ? null : new Candidato(new PredioId(f.PredioId), new PersonaId(f.PropietarioId), f.Medio);
+    }
+
+    public Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio)
+            VALUES (@persona, @predio, @propietario, @medio) ON CONFLICT (persona_id, predio_id) DO NOTHING
+            """,
+            new { persona = personaId.Valor, predio = c.PredioId.Valor, propietario = c.PropietarioId.Valor, medio = c.Medio },
+            ct));
+    }
+
+    public Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            SELECT count(*) FROM seguridad.intento_vinculacion
+             WHERE usuario_id = @u AND NOT exito AND creado_en >= @desde
+            """,
+            new { u = usuarioId.Valor, desde },
+            ct));
+
+    public Task RegistrarIntentoVinculacion(UsuarioId usuarioId, bool exito, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO seguridad.intento_vinculacion (usuario_id, exito) VALUES (@u, @exito)",
+            new { u = usuarioId.Valor, exito },
+            ct));
+}
