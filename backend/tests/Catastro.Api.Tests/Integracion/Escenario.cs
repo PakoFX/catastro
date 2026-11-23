@@ -1,0 +1,152 @@
+using Catastro.Api.Sesiones;
+using Catastro.Core;
+using Catastro.Core.Valores;
+using Dapper;
+using Npgsql;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>
+/// Preparación de datos para las pruebas de integración, con el DUEÑO de las tablas (no pasa por RLS).
+/// Sirve para probar cualquier módulo sin depender del login del módulo de cuentas:
+/// <code>
+/// var (http, usuario) = await Escenario.ClienteCon(api, Rol.Director);
+/// var r = await http.GetAsync(new Uri("/api/v1/predios", UriKind.Relative));
+/// </code>
+/// </summary>
+public static class Escenario
+{
+    private static string UrlDueno => Entorno.CadenaNpgsql(
+        Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")
+        ?? throw new InvalidOperationException("falta DATABASE_URL_MIGRACIONES (.env.test)"));
+
+    /// <summary>Persona + usuario activo del rol dado. Correo y CURP únicos por llamada.</summary>
+    public static async Task<UsuarioId> Usuario(Rol rol)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.OpenAsync();
+        var curp = CurpUnica();
+        var persona = await c.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
+            VALUES ('fisica', 'Prueba', 'Integración', NULL, @curp, NULL) RETURNING persona_id
+            """,
+            new { curp = curp.Valor });
+        var id = await c.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO seguridad.usuario (persona_id, rol_id, correo, celular, password_hash, correo_verificado_en)
+            SELECT @persona, rol_id, @correo::citext, '+522291234567', 'x', now() FROM seguridad.rol WHERE clave = @rol
+            RETURNING usuario_id
+            """,
+            new { persona, correo = $"prueba-{Guid.CreateVersion7():N}@correo.mx", rol = rol.Clave() });
+        return new UsuarioId(id);
+    }
+
+    /// <summary>
+    /// CURP válida (con su dígito verificador) y prácticamente única: letras y fecha aleatorias, como
+    /// comun::curp_unica de Rust (~10¹³ combinaciones; la base de pruebas acumula miles de usuarios).
+    /// </summary>
+    public static Curp CurpUnica()
+    {
+        var r = Random.Shared;
+        char L() => (char)('A' + r.Next(26));
+        var fecha = $"{r.Next(100):00}{1 + r.Next(12):00}{1 + r.Next(28):00}";
+        return Curp.Completar($"{L()}A{L()}{L()}{fecha}HVZ{L()}{L()}{L()}0");
+    }
+
+    /// <summary>
+    /// Sesión vigente de 8 h. El personal la recibe con segundo factor confirmado (RF-CTA-08),
+    /// así las pruebas de cada módulo no tienen que pasar por TOTP.
+    /// </summary>
+    public static async Task<Guid> Sesion(UsuarioId usuario, Rol rol)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.OpenAsync();
+        return await c.ExecuteScalarAsync<Guid>(
+            """
+            INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en)
+            VALUES (@u, now() + interval '8 hours', CASE WHEN @personal THEN now() END)
+            RETURNING sesion_id
+            """,
+            new { u = usuario.Valor, personal = rol.EsPersonal() });
+    }
+
+    /// <summary>
+    /// Predio urbano de 64 m² sin geometría (la ficha y RLS no la necesitan). Con <paramref name="duenoDe"/>,
+    /// esa persona queda como propietaria al 100 %. Regresa (predio_id, uuid público).
+    /// </summary>
+    public static async Task<(long Id, Guid Uuid)> Predio(PersonaId? duenoDe)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.OpenAsync();
+        var (id, uuid) = await c.QuerySingleAsync<(long, Guid)>(
+            "INSERT INTO cartografia.predio (tipo_predio, superficie_m2) VALUES ('urbano', 64) RETURNING predio_id, uuid_publico");
+        if (duenoDe is { } persona)
+        {
+            await c.ExecuteAsync(
+                """
+                INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje)
+                VALUES (@persona, @id, 'propietario', 100)
+                """,
+                new { persona = persona.Valor, id });
+        }
+        return (id, uuid);
+    }
+
+    /// <summary>
+    /// Le da al predio una clave única y válida (localidad 0099, fuera de las que genera datagen) y lo activa
+    /// (como comun::asignar_clave de Rust).
+    /// </summary>
+    public static Task AsignarClave(long predioId)
+    {
+        var manzana = (predioId / 1000 % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+        var lote = (predioId % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+        var clave = ClaveCatastral.Componer(new PartesClave("01", "040", "0099", "99", manzana, lote, "00", "00"));
+        return Sql(
+            """
+            -- Sin datagen no hay municipio y un trigger exige el predio dentro del límite: se crea uno que cubre
+            -- la franja de prueba (solo si falta; `make test` de Rust usa una base nueva cada vez).
+            INSERT INTO cartografia.municipio (municipio_id, nombre, geom)
+            SELECT '040', 'Coatzacoalcos (pruebas)',
+                   ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326))
+             WHERE NOT EXISTS (SELECT 1 FROM cartografia.municipio WHERE municipio_id = '040');
+
+            UPDATE cartografia.predio
+               SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote,
+                   digito_verificador = right(@clave, 1), estado = 'activo',
+                   -- Activo exige geometría: 8×8 m en UTM 15N por Coatzacoalcos; la posición sale del id
+                   -- (nunca se traslapan entre sí).
+                   geom = coalesce(geom, ST_Multi(ST_Transform(ST_MakeEnvelope(
+                       330000 + (@predioId % 200) * 10, 2000000 + ((@predioId / 200) % 200) * 10,
+                       330008 + (@predioId % 200) * 10, 2000008 + ((@predioId / 200) % 200) * 10, 32615), 4326)))
+             WHERE predio_id = @predioId
+            """,
+            new { predioId, manzana, lote, clave = clave.Valor });
+    }
+
+    /// <summary>Persona del usuario (para hacerlo dueño de un predio).</summary>
+    public static async Task<PersonaId> PersonaDe(UsuarioId usuario)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        return new PersonaId(await c.ExecuteScalarAsync<long>(
+            "SELECT persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
+    }
+
+    /// <summary>SQL de preparación con el dueño de las tablas (no pasa por RLS).</summary>
+    public static async Task Sql(string sql, object? args = null)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.ExecuteAsync(sql, args);
+    }
+
+    /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>
+    public static async Task<(HttpClient Http, UsuarioId Usuario)> ClienteCon(ApiDePrueba api, Rol rol)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var usuario = await Usuario(rol);
+        var sesion = await Sesion(usuario, rol);
+        var http = api.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = false });
+        http.DefaultRequestHeaders.Add("Cookie", $"{Catastro.Api.Sesiones.Sesion.Cookie}={sesion}");
+        return (http, usuario);
+    }
+}

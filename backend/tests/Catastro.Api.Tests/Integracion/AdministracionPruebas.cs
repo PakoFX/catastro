@@ -1,0 +1,582 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Catastro.Api.Infra;
+using Catastro.Core;
+using Catastro.Core.Valores;
+using Dapper;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>
+/// RF-ADM-01/02: backoffice de usuarios, roles, tarifas, catálogos, bitácora y panel. Portadas de
+/// crates/api/tests/{administracion,roles}.rs, más las pruebas de autorización por rol.
+/// </summary>
+[Trait("Category", "Integracion")]
+public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+{
+    private const string Clave = "una-contrasena-larga";
+
+    private static string UrlDueno => Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
+
+    private static NpgsqlConnection Dueno() => new(UrlDueno);
+
+    private sealed record UsuarioPrueba(long Id, long PersonaId, string Correo);
+
+    /// <summary>Usuario verificado del rol con el hash dado (como comun::crear_usuario).</summary>
+    private static async Task<UsuarioPrueba> CrearUsuario(Rol rol, string hash = "x")
+    {
+        var id = await Escenario.Usuario(rol);
+        await using var c = Dueno();
+        var (persona, correo) = await c.QuerySingleAsync<(long, string)>(
+            "UPDATE seguridad.usuario SET password_hash = @hash, estado = 'verificada' WHERE usuario_id = @id RETURNING persona_id, correo::text",
+            new { hash, id = id.Valor });
+        return new UsuarioPrueba(id.Valor, persona, correo);
+    }
+
+    /// <summary>Sesión directa en la base; <paramref name="mfa"/> = segundo factor ya confirmado.</summary>
+    private static async Task<string> Sesion(long usuario, bool mfa)
+    {
+        await using var c = Dueno();
+        var id = await c.ExecuteScalarAsync<Guid>(
+            "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES (@usuario, now() + interval '1 hour', CASE WHEN @mfa THEN now() END) RETURNING sesion_id",
+            new { usuario, mfa });
+        return $"{Catastro.Api.Sesiones.Sesion.Cookie}={id}";
+    }
+
+    private static async Task<(UsuarioPrueba Usuario, string Cookie)> Adm()
+    {
+        var u = await CrearUsuario(Rol.Administrador);
+        return (u, await Sesion(u.Id, true));
+    }
+
+    private async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Pedir(string metodo, string ruta, string? cookie, object? cuerpo = null)
+    {
+        using var http = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var req = new HttpRequestMessage(new HttpMethod(metodo), new Uri(ruta, UriKind.Relative))
+        {
+            Content = cuerpo is null ? null : JsonContent.Create(cuerpo),
+        };
+        if (cookie is not null)
+        {
+            req.Headers.Add("Cookie", cookie);
+        }
+        var r = await http.SendAsync(req);
+        var texto = await r.Content.ReadAsStringAsync();
+        return (r.StatusCode, texto.Length > 0 && texto[0] is '{' or '[' ? JsonElement.Parse(texto) : default);
+    }
+
+    private Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Get(string ruta, string cookie) => Pedir("GET", ruta, cookie);
+
+    private async Task<HttpStatusCode> Login(string correo) =>
+        (await Pedir("POST", "/api/v1/sesiones", null, new { correo, contrasena = Clave })).Estado;
+
+    /// <summary>Lo que el trigger de la bitácora guarda tal cual (hashes, secretos) jamás sale por la API.</summary>
+    private static void SinSecretos(JsonElement cuerpo, params string[] secretos)
+    {
+        var texto = cuerpo.GetRawText();
+        foreach (var s in secretos)
+        {
+            Assert.DoesNotContain(s, texto, StringComparison.Ordinal);
+        }
+    }
+
+    private static JsonElement.ArrayEnumerator Elementos(JsonElement j) => j.GetProperty("elementos").EnumerateArray();
+
+    /// <summary>RF-ADM-01: el ciudadano no entra a nada del backoffice; el personal sin TOTP tampoco.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_CiudadanoRecibe403EnCadaEndpoint()
+    {
+        var ciu = await CrearUsuario(Rol.Ciudadano);
+        var cookie = await Sesion(ciu.Id, true);
+        var id = ciu.Id;
+        var casos = new (string Metodo, string Ruta, object? Cuerpo)[]
+        {
+            ("GET", "/api/v1/usuarios", null),
+            ("GET", $"/api/v1/usuarios/{id}", null),
+            ("PUT", $"/api/v1/usuarios/{id}/rol", new { rol = "DIR" }),
+            ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "prueba de permisos" }),
+            ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
+            ("DELETE", $"/api/v1/usuarios/{id}/totp", null),
+            ("GET", "/api/v1/roles", null),
+            ("GET", "/api/v1/bitacora", null),
+            ("GET", "/api/v1/bitacora/entidades", null),
+            ("GET", "/api/v1/solicitudes", null),
+            ("GET", "/api/v1/tarifas", null),
+            ("POST", "/api/v1/tarifas", new { tipo_tramite = "cedula", concepto = "x", monto = "1.00", vigente_desde = "2099-01-01" }),
+            ("GET", "/api/v1/catalogos", null),
+            ("GET", "/api/v1/catalogos/tarifa", null),
+            ("GET", "/api/v1/panel/resumen", null),
+        };
+        foreach (var (metodo, ruta, cuerpo) in casos)
+        {
+            var (e, p) = await Pedir(metodo, ruta, cookie, cuerpo);
+            Assert.True(e == HttpStatusCode.Forbidden, $"{metodo} {ruta}: {e}");
+            Assert.Equal("prohibido", p.GetProperty("type").GetString());
+            Assert.True((await Pedir(metodo, ruta, null, cuerpo)).Estado == HttpStatusCode.Unauthorized, $"{metodo} {ruta} sin sesión");
+        }
+        // Un administrador sin segundo factor en la sesión tampoco opera.
+        var a = await CrearUsuario(Rol.Administrador);
+        var sinMfa = await Sesion(a.Id, false);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/usuarios", sinMfa)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/panel/resumen", sinMfa)).Estado);
+        // Ventanilla: personal sin permisos de administración; ve el panel sin los bloques de ADM.
+        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/bitacora", ven)).Estado);
+        var (e2, panel) = await Get("/api/v1/panel/resumen", ven);
+        Assert.Equal(HttpStatusCode.OK, e2);
+        foreach (var bloque in new[] { "usuarios", "solicitudes_24h", "bitacora_7_dias" })
+        {
+            Assert.True(!panel.TryGetProperty(bloque, out var v) || v.ValueKind == JsonValueKind.Null, bloque);
+        }
+    }
+
+    /// <summary>Autorización por rol: quién entra a usuarios, roles, bitácora, catálogos y panel.</summary>
+    [Theory]
+    [InlineData(Rol.Ciudadano, 403, 403, 403, 403)]
+    [InlineData(Rol.Notaria, 403, 403, 403, 403)]
+    [InlineData(Rol.Cajero, 403, 403, 403, 200)]
+    [InlineData(Rol.Editor, 403, 403, 403, 200)]
+    [InlineData(Rol.Ventanilla, 403, 403, 403, 200)]
+    [InlineData(Rol.Analista, 403, 403, 403, 200)]
+    [InlineData(Rol.Director, 403, 200, 403, 200)]
+    [InlineData(Rol.Administrador, 200, 200, 200, 200)]
+    public async Task PermisosDeAdministracionPorRol(Rol rol, int usuarios, int bitacora, int catalogos, int panel)
+    {
+        var cookie = await Sesion((await CrearUsuario(rol)).Id, true);
+        Assert.Equal((usuarios, usuarios), ((int)(await Get("/api/v1/usuarios", cookie)).Estado, (int)(await Get("/api/v1/roles", cookie)).Estado));
+        Assert.Equal(bitacora, (int)(await Get("/api/v1/bitacora", cookie)).Estado);
+        Assert.Equal(catalogos, (int)(await Get("/api/v1/catalogos", cookie)).Estado);
+        Assert.Equal(panel, (int)(await Get("/api/v1/panel/resumen", cookie)).Estado);
+    }
+
+    /// <summary>RF-ADM-01: lista de usuarios con búsqueda, filtros y paginación estable, sin secretos.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_ListaFiltraYPaginaUsuarios()
+    {
+        var (_, cookie) = await Adm();
+        var marca = $"MARCA{Guid.CreateVersion7():N}".ToUpperInvariant();
+        var ids = new List<long>();
+        foreach (var rol in new[] { Rol.Ventanilla, Rol.Ventanilla, Rol.Cajero })
+        {
+            var u = await CrearUsuario(rol, "hash-que-no-debe-salir");
+            await Escenario.Sql("UPDATE padron.persona SET nombres = @marca WHERE persona_id = @p", new { marca, p = u.PersonaId });
+            ids.Add(u.Id);
+        }
+        var (e, todos) = await Get($"/api/v1/usuarios?q={marca.ToLowerInvariant()}", cookie);
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal(3, todos.GetProperty("total").GetInt64());
+        Assert.Equal(Enumerable.Reverse(ids), Elementos(todos).Select(u => u.GetProperty("id").GetInt64())); // del más reciente al más antiguo
+        var primero = Elementos(todos).First();
+        Assert.Equal("CAJ", primero.GetProperty("rol").GetProperty("clave").GetString());
+        Assert.Equal("activo", primero.GetProperty("estado").GetString());
+        Assert.False(primero.GetProperty("tiene_totp").GetBoolean());
+        Assert.StartsWith(marca, primero.GetProperty("nombre").GetString(), StringComparison.Ordinal);
+        SinSecretos(todos, "hash-que-no-debe-salir", "password", "totp_secreto");
+
+        var (_, p1) = await Get($"/api/v1/usuarios?q={marca}&por_pagina=2", cookie);
+        var (_, p2) = await Get($"/api/v1/usuarios?q={marca}&por_pagina=2&pagina=2", cookie);
+        Assert.Equal((2, 3L), (Elementos(p1).Count(), p1.GetProperty("total").GetInt64()));
+        Assert.Equal(ids[0], Elementos(p2).Single().GetProperty("id").GetInt64());
+        Assert.Equal(2, (await Get($"/api/v1/usuarios?q={marca}&rol=VEN", cookie)).Cuerpo.GetProperty("total").GetInt64());
+        Assert.Equal(0, (await Get($"/api/v1/usuarios?q={marca}&estado=bloqueado", cookie)).Cuerpo.GetProperty("total").GetInt64());
+        var (e2, err) = await Get("/api/v1/usuarios?rol=X1&estado=raro&por_pagina=500", cookie);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
+        foreach (var campo in new[] { "rol", "estado", "por_pagina" })
+        {
+            Assert.Equal(JsonValueKind.String, err.GetProperty("campos").GetProperty(campo).ValueKind);
+        }
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("/api/v1/usuarios?pagina=abc", cookie)).Estado);
+
+        var (e3, detalle) = await Get($"/api/v1/usuarios/{ids[0]}", cookie);
+        Assert.Equal(HttpStatusCode.OK, e3);
+        Assert.Equal("VEN", detalle.GetProperty("usuario").GetProperty("rol").GetProperty("clave").GetString());
+        Assert.Contains(detalle.GetProperty("permisos").EnumerateArray(), p => p.GetString() == "documento:revisar:todos");
+        SinSecretos(detalle, "hash-que-no-debe-salir");
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/v1/usuarios/999999999", cookie)).Estado);
+
+        var (e4, roles) = await Get("/api/v1/roles", cookie);
+        Assert.Equal(HttpStatusCode.OK, e4);
+        Assert.Equal(8, Elementos(roles).Count(r => r.GetProperty("sistema").GetBoolean())); // otra prueba puede tener uno creado
+        var admRol = Elementos(roles).First(r => r.GetProperty("clave").GetString() == "ADM");
+        Assert.True(admRol.GetProperty("usuarios").GetInt64() >= 1);
+        Assert.All(admRol.GetProperty("permisos").EnumerateArray(), p => Assert.False(p.GetProperty("permiso").GetString()!.StartsWith("tramite:", StringComparison.Ordinal)));
+    }
+
+    /// <summary>RF-ADM-01: cambiar el rol cierra las sesiones de la cuenta; nadie se cambia el suyo.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_CambioDeRolRevocaSesiones()
+    {
+        var (yo, cookie) = await Adm();
+        var otro = await CrearUsuario(Rol.Ventanilla);
+        var suSesion = await Sesion(otro.Id, true);
+        Assert.Equal(HttpStatusCode.OK, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
+        var ruta = $"/api/v1/usuarios/{otro.Id}/rol";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, cookie, new { rol = "DIR" })).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", suSesion)).Estado); // la sesión vieja se cerró
+        var (_, d) = await Get($"/api/v1/usuarios/{otro.Id}", cookie);
+        Assert.Equal("DIR", d.GetProperty("usuario").GetProperty("rol").GetProperty("clave").GetString());
+        Assert.Equal(0, d.GetProperty("sesiones_activas").GetInt64());
+        var (e, p) = await Pedir("PUT", ruta, cookie, new { rol = "DIR" });
+        Assert.Equal((HttpStatusCode.Conflict, "conflicto-estado"), (e, p.GetProperty("type").GetString()));
+        (e, p) = await Pedir("PUT", ruta, cookie, new { rol = "JEFE" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("rol").ValueKind);
+        (e, p) = await Pedir("PUT", ruta, cookie, new { rol = "NOT" }); // notaría sin notaría asignada
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("rol").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("PUT", $"/api/v1/usuarios/{yo.Id}/rol", cookie, new { rol = "DIR" })).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("PUT", "/api/v1/usuarios/999999999/rol", cookie, new { rol = "DIR" })).Estado);
+        // Desde #52: un campo obligatorio que falta sale con su nombre.
+        (e, p) = await Pedir("PUT", ruta, cookie, new { });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.Equal("Este dato es obligatorio", p.GetProperty("campos").GetProperty("rol").GetString());
+    }
+
+    /// <summary>RF-ADM-01: el bloqueo impide entrar y cierra sesiones; nadie se bloquea a sí mismo.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_BloqueoImpideLoginYNoAplicaASiMismo()
+    {
+        var (yo, cookie) = await Adm();
+        var otro = await CrearUsuario(Rol.Ciudadano, await new Argon().Hashear(Contrasena.Nueva(Clave)));
+        Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
+        var suSesion = await Sesion(otro.Id, false);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{yo.Id}/bloquear", cookie, new { motivo = "probar el autobloqueo" })).Estado);
+        var bloquear = $"/api/v1/usuarios/{otro.Id}/bloquear";
+        var (e, p) = await Pedir("POST", bloquear, cookie, new { motivo = " x " });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("motivo").ValueKind);
+        var motivo = $"Suplantación reportada {Guid.CreateVersion7():N}";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", bloquear, cookie, new { motivo })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", bloquear, cookie, new { motivo })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, await Login(otro.Correo));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
+        Assert.Equal("bloqueado", (await Get($"/api/v1/usuarios/{otro.Id}", cookie)).Cuerpo.GetProperty("usuario").GetProperty("estado").GetString());
+        // El motivo queda en la bitácora como evento de dominio.
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&accion=bloquear", cookie);
+        Assert.Equal(1, b.GetProperty("total").GetInt64());
+        var ev = Elementos(b).Single();
+        Assert.Equal(yo.Id, ev.GetProperty("usuario").GetProperty("id").GetInt64());
+        Assert.Equal(motivo, ev.GetProperty("cambios")[0].GetProperty("nuevo").GetString());
+        var desbloquear = $"/api/v1/usuarios/{otro.Id}/desbloquear";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", desbloquear, cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", desbloquear, cookie)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
+    }
+
+    /// <summary>RF-ADM-02: la bitácora resume los cambios sin mostrar hashes ni secretos TOTP.</summary>
+    [Fact]
+    public async Task Rf_Adm_02_BitacoraOcultaSecretos()
+    {
+        var (yo, cookie) = await Adm();
+        var hash = $"$argon2id$v=19$prueba{Guid.CreateVersion7():N}";
+        var otro = await CrearUsuario(Rol.Director, hash);
+        await Escenario.Sql("UPDATE seguridad.usuario SET totp_secreto_cifrado = decode('cafebabe0123', 'hex') WHERE usuario_id = @id", new { id = otro.Id });
+        var suSesion = await Sesion(otro.Id, true);
+        var totp = $"/api/v1/usuarios/{otro.Id}/totp";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", totp, cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", totp, cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
+        var (e, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&por_pagina=100", cookie);
+        Assert.Equal(HttpStatusCode.OK, e);
+        SinSecretos(b, hash, "cafebabe", "argon2");
+        var eventos = Elementos(b).ToList();
+        static JsonElement Campo(JsonElement ev, string c) => ev.GetProperty("cambios").EnumerateArray().First(x => x.GetProperty("campo").GetString() == c);
+        Assert.Equal("[protegido]", Campo(eventos.First(x => x.GetProperty("accion").GetString() == "INSERT"), "password_hash").GetProperty("nuevo").GetString());
+        var reinicio = eventos.First(x => x.GetProperty("accion").GetString() == "UPDATE"
+            && x.GetProperty("usuario").ValueKind == JsonValueKind.Object && x.GetProperty("usuario").GetProperty("id").GetInt64() == yo.Id);
+        var t = Campo(reinicio, "totp_secreto_cifrado");
+        Assert.Equal(("[protegido]", JsonValueKind.Null), (t.GetProperty("anterior").GetString(), t.GetProperty("nuevo").ValueKind));
+        Assert.Equal(JsonValueKind.String, reinicio.GetProperty("request_id").ValueKind);
+        Assert.Equal(1, reinicio.GetProperty("cambios").GetArrayLength()); // solo lo que cambió
+        Assert.Contains(eventos, x => x.GetProperty("accion").GetString() == "REINICIAR_TOTP");
+        Assert.Contains(Elementos((await Get("/api/v1/bitacora/entidades", cookie)).Cuerpo), x => x.GetString() == "seguridad.usuario");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get("/api/v1/bitacora?desde=2026-02-01&hasta=2026-01-01", cookie)).Estado);
+    }
+
+    /// <summary>Registro de solicitudes: filtros por método y clase de código, sin IP ni agente.</summary>
+    [Fact]
+    public async Task RegistroDeSolicitudesFiltraPorMetodoYClase()
+    {
+        var (yo, cookie) = await Adm();
+        var ruta = $"/api/v1/prueba/{Guid.CreateVersion7():N}";
+        foreach (var estado in new short[] { 503, 200 })
+        {
+            await Escenario.Sql(
+                """
+                INSERT INTO auditoria.registro_solicitud
+                  (request_id, usuario_id, rol, metodo, ruta, estado, duracion_ms, ip, agente_usuario, ocurrido_en)
+                VALUES (@req, @u, 'ADM', 'PATCH', @ruta, @estado, 15, '10.1.2.3', 'agente-secreto', now())
+                """,
+                new { req = Guid.CreateVersion7(), u = yo.Id, ruta, estado });
+        }
+        var (e, r) = await Get($"/api/v1/solicitudes?metodo=patch&estado_http=5xx&usuario={yo.Id}", cookie);
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal(1, r.GetProperty("total").GetInt64());
+        var s = Elementos(r).Single();
+        Assert.Equal((ruta, 503), (s.GetProperty("ruta").GetString(), s.GetProperty("estado_http").GetInt32()));
+        Assert.Equal(yo.Correo, s.GetProperty("usuario").GetProperty("correo").GetString());
+        SinSecretos(r, "10.1.2.3", "agente-secreto");
+        var (e2, p) = await Get("/api/v1/solicitudes?estado_http=9xx", cookie);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("estado_http").ValueKind);
+        // El panel del administrador trae todos los bloques.
+        var (e3, panel) = await Get("/api/v1/panel/resumen", cookie);
+        Assert.Equal(HttpStatusCode.OK, e3);
+        Assert.Equal(30, panel.GetProperty("usuarios").GetProperty("altas_30_dias").GetArrayLength());
+        Assert.Contains(panel.GetProperty("usuarios").GetProperty("por_rol_estado").EnumerateArray(), c => c.GetProperty("rol").GetString() == "ADM");
+        Assert.True(panel.GetProperty("solicitudes_24h").GetProperty("errores_5xx").GetInt64() >= 1);
+        Assert.Equal(JsonValueKind.Number, panel.GetProperty("solicitudes_24h").GetProperty("p95_ms").ValueKind);
+        Assert.Equal(JsonValueKind.Array, panel.GetProperty("bitacora_7_dias").ValueKind);
+    }
+
+    /// <summary>RF-ADM-01: una tarifa nueva cierra la anterior sin tocar su monto; la página pública lee la vigente.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_TarifaNuevaConservaHistorial()
+    {
+        var (_, cookie) = await Adm();
+        var concepto = $"Alta de predio {Guid.CreateVersion7():N}";
+        await using var c = Dueno();
+        var anterior = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia) VALUES ('alta', @concepto, 100.00, daterange('2026-01-01', NULL)) RETURNING tarifa_id",
+            new { concepto });
+        // Misma fecha legal que usa la API (UTC−6).
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        string F(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        object Nueva(string monto, DateOnly desde) => new { tipo_tramite = "alta", concepto, monto, vigente_desde = F(desde) };
+        var (e, creada) = await Pedir("POST", "/api/v1/tarifas", cookie, Nueva("150.50", hoy));
+        Assert.Equal(HttpStatusCode.Created, e);
+        Assert.Equal(("150.50", true, JsonValueKind.Null), (creada.GetProperty("monto").GetString(), creada.GetProperty("vigente").GetBoolean(), creada.GetProperty("vigencia_hasta").ValueKind));
+        var versiones = Elementos((await Get("/api/v1/tarifas?tipo_tramite=alta&por_pagina=100", cookie)).Cuerpo)
+            .Where(t => t.GetProperty("concepto").GetString() == concepto).ToList();
+        Assert.Equal(2, versiones.Count); // el historial se conserva
+        Assert.Equal("150.50", versiones[0].GetProperty("monto").GetString());
+        Assert.Equal(anterior, versiones[1].GetProperty("id").GetInt64());
+        Assert.Equal("100.00", versiones[1].GetProperty("monto").GetString()); // el monto anterior no se toca
+        Assert.Equal(F(hoy.AddDays(-1)), versiones[1].GetProperty("vigencia_hasta").GetString());
+        Assert.False(versiones[1].GetProperty("vigente").GetBoolean());
+
+        var (e2, publicas) = await Pedir("GET", "/api/v1/tarifas/vigentes", null);
+        Assert.Equal(HttpStatusCode.OK, e2);
+        Assert.Equal("150.50", Elementos(publicas).Single(t => t.GetProperty("concepto").GetString() == concepto).GetProperty("monto").GetString());
+        Assert.Contains(Elementos(publicas), t => t.GetProperty("tipo_tramite").GetString() == "cedula" && t.GetProperty("monto").GetString() == "969.98");
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/tarifas", cookie, Nueva("160.00", hoy))).Estado); // dos versiones el mismo día
+        var (e3, p) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "nada", concepto = " ", monto = "1.005", vigente_desde = "2020-01-01" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("tipo_tramite").ValueKind);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("monto").ValueKind);
+        (e3, p) = await Pedir("POST", "/api/v1/tarifas", cookie, Nueva("1.00", hoy.AddDays(-1)));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("vigente_desde").ValueKind);
+        // Ni siquiera el dueño de las tablas edita un monto publicado.
+        await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync("UPDATE catalogo.tarifa SET monto = 1 WHERE tarifa_id = @anterior", new { anterior }));
+
+        // Catálogos: lista con conteos y tabla genérica.
+        var (e4, cats) = await Get("/api/v1/catalogos", cookie);
+        Assert.Equal((HttpStatusCode.OK, 8L), (e4, cats.GetProperty("total").GetInt64()));
+        var (e5, tabla) = await Get("/api/v1/catalogos/tarifa?por_pagina=1", cookie);
+        Assert.Equal(HttpStatusCode.OK, e5);
+        Assert.Equal("tarifa_id", tabla.GetProperty("columnas")[0].GetString());
+        Assert.Single(Elementos(tabla));
+        Assert.True(tabla.GetProperty("total").GetInt64() >= 3);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/v1/catalogos/usuario", cookie)).Estado);
+    }
+
+    /// <summary>RF-ADM-01: alta de personal sin contraseña utilizable; el enlace del correo la fija.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_AltaDePersonalConInvitacion()
+    {
+        var (_, c) = await Adm();
+        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        var correo = $"{Guid.CreateVersion7():N}@coatzacoalcos.gob.mx";
+        object Cuerpo(string rol, string curp) => new { nombre = "Luis", primer_apellido = "Ramírez", curp, correo, celular = "921 123 4567", rol };
+        var curp = Escenario.CurpUnica().Valor;
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/usuarios", ven, Cuerpo("CAJ", curp))).Estado);
+        var (e, j) = await Pedir("POST", "/api/v1/usuarios", c, Cuerpo("CIU", curp));
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, JsonValueKind.String), (e, j.GetProperty("campos").GetProperty("rol").ValueKind));
+        (e, j) = await Pedir("POST", "/api/v1/usuarios", c, Cuerpo("CAJ", "MAL"));
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, JsonValueKind.String), (e, j.GetProperty("campos").GetProperty("curp").ValueKind));
+        (e, j) = await Pedir("POST", "/api/v1/usuarios", c, Cuerpo("CAJ", curp));
+        Assert.Equal(HttpStatusCode.Created, e);
+        var id = j.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/usuarios", c, Cuerpo("CAJ", curp))).Estado);
+        await using var d = Dueno();
+        var (rol, estado, verificado) = await d.QuerySingleAsync<(string, string, bool)>(
+            "SELECT r.clave::text, u.estado::text, u.correo_verificado_en IS NOT NULL FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @id",
+            new { id });
+        Assert.Equal(("CAJ", "verificada", true), (rol.Trim(), estado, verificado));
+        // Invitación: token de 72 h y correo en la cola.
+        Assert.True(await d.ExecuteScalarAsync<double>("SELECT extract(epoch FROM expira - now()) / 3600 FROM seguridad.token_un_uso WHERE usuario_id = @id", new { id }) > 71.0);
+        Assert.Equal(1, await d.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'enviar_correo' AND payload->>'para' = @correo", new { correo }));
+    }
+
+    /// <summary>RF-ADM-01: días inhábiles, tipos de documento y requisitos editables, con bitácora.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_CatalogosEditables()
+    {
+        var (_, c) = await Adm();
+        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        // Fecha futura única por corrida (la tabla es compartida entre pruebas).
+        var fecha = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(3000)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var dia = new { fecha, motivo = "Fiesta patronal" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", ven, dia)).Estado);
+        var ayer = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, new { fecha = ayer, motivo = "Tarde" })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, dia)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/catalogos/dia_inhabil", c, dia)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/catalogos/dia_inhabil/{fecha}", c)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/catalogos/dia_inhabil/{ayer}", c)).Estado);
+
+        var clave = $"DOC_{Guid.CreateVersion7():N}"[..16].ToUpperInvariant();
+        var tipo = new { clave, nombre = "Comprobante de domicilio", aplica_a = "ambas", requiere_ambos_lados = false, vigencia_dias = 90 };
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, tipo)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, tipo)).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", $"/api/v1/catalogos/tipo_documento/{clave}", c,
+            new { nombre = "Comprobante de domicilio reciente", aplica_a = "fisica", requiere_ambos_lados = false, validador = "nada" })).Estado); // validador desconocido
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", $"/api/v1/catalogos/tipo_documento/{clave}", c,
+            new { nombre = "Comprobante de domicilio reciente", aplica_a = "fisica", requiere_ambos_lados = false })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/catalogos/requisito_tramite", c,
+            new { tipo_tramite = "no_adeudo", documento = clave, obligatorio = false, condicion = "Si el domicilio cambió" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/catalogos/requisito_tramite", c,
+            new { tipo_tramite = "no_adeudo", documento = "NO_EXISTE", obligatorio = true })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/catalogos/requisito_tramite/no_adeudo/{clave}", c)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("DELETE", $"/api/v1/catalogos/requisito_tramite/no_adeudo/{clave}", c)).Estado);
+        // Cada cambio quedó en la bitácora: alta y baja del día, alta y cambio del tipo.
+        await using var d = Dueno();
+        Assert.Equal(4, await d.ExecuteScalarAsync<long>(
+            """
+            SELECT count(*) FROM auditoria.bitacora
+             WHERE (entidad = 'catalogo.dia_inhabil' AND entidad_id = @fecha) OR (entidad = 'catalogo.tipo_documento' AND entidad_id = @clave)
+            """,
+            new { fecha, clave }));
+    }
+
+    private static List<string> PermisosDe(JsonElement roles, string clave) =>
+        [.. Elementos(roles).First(r => r.GetProperty("clave").GetString() == clave).GetProperty("permisos").EnumerateArray().Select(p => p.GetProperty("permiso").GetString()!)];
+
+    [Fact]
+    public async Task Rf_Adm_01_PermisosPorRol()
+    {
+        var (_, c) = await Adm();
+        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        const string ruta = "/api/v1/roles/ANA/permisos";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PUT", ruta, ven, new { permisos = Array.Empty<string>() })).Estado);
+        var (e, roles) = await Get("/api/v1/roles", c);
+        Assert.Equal(HttpStatusCode.OK, e);
+        var originales = PermisosDe(roles, "ANA");
+        var (e2, catalogo) = await Get("/api/v1/permisos", c);
+        Assert.Equal(HttpStatusCode.OK, e2);
+        Assert.True(catalogo.GetProperty("total").GetInt64() >= 10);
+        // Separación de funciones y candado del ADM: 422 sin tocar nada.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("tramite:ver:todos") })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = new[] { "bitacora:leer:todos" } })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = new[] { "no:existe:nada" } })).Estado);
+        // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen ANA.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("bitacora:leer:todos") })).Estado);
+        Assert.Contains("bitacora:leer:todos", PermisosDe((await Get("/api/v1/roles", c)).Cuerpo, "ANA"));
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales })).Estado);
+        await using var d = Dueno();
+        Assert.True(await d.ExecuteScalarAsync<long>("SELECT count(*) FROM auditoria.bitacora WHERE accion = 'PERMISOS_ROL' AND entidad_id = 'ANA'") >= 2);
+    }
+
+    /// <summary>RF-ADM-01: rol creado sobre una base. La base manda en RLS y flujo; los permisos, los suyos.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_RolesCreados()
+    {
+        var (_, c) = await Adm();
+        string clave;
+        do
+        {
+            clave = new string([.. Enumerable.Range(0, 3).Select(_ => (char)('A' + Random.Shared.Next(26)))]);
+        }
+        while (EnumBd.TryParse<Rol>(clave, out _));
+        object Cuerpo(string @base, string[] permisos) => new { clave = clave.ToLowerInvariant(), @base, nombre = "Supervisor de prueba", permisos };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("CIU", []))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["tramite:ver:todos"]))).Estado); // separación de funciones
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("VEN", ["predio:ver:todos"]))).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("VEN", []))).Estado);
+        var r = Elementos((await Get("/api/v1/roles", c)).Cuerpo).First(x => x.GetProperty("clave").GetString() == clave);
+        Assert.Equal(("VEN", false), (r.GetProperty("base").GetString(), r.GetProperty("sistema").GetBoolean()));
+        // Una cuenta con el rol nuevo: actúa como VEN, pero solo con sus permisos.
+        var u = await CrearUsuario(Rol.Ventanilla);
+        var ruta = $"/api/v1/usuarios/{u.Id}/rol";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { rol = clave })).Estado);
+        var (e, yo) = await Get("/api/v1/sesiones/actual", await Sesion(u.Id, true));
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal("VEN", yo.GetProperty("rol").GetString());
+        Assert.Equal(["predio:ver:todos"], yo.GetProperty("permisos").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(1, (await Get($"/api/v1/usuarios?rol={clave}", c)).Cuerpo.GetProperty("total").GetInt64());
+        // No se borra con cuentas ni si es de sistema.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/roles/{clave}", c)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", "/api/v1/roles/VEN", c)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { rol = "VEN" })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/roles/{clave}", c)).Estado);
+        Assert.DoesNotContain(Elementos((await Get("/api/v1/roles", c)).Cuerpo), x => x.GetProperty("clave").GetString() == clave);
+    }
+
+    [Fact]
+    public async Task Rf_Adm_02_VerificacionDeLaCadena()
+    {
+        var (yo, c) = await Adm();
+        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        const string ruta = "/api/v1/bitacora/verificacion";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ruta, ven)).Estado);
+        var (e, v) = await Get(ruta, c);
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.True(v.GetProperty("integra").GetBoolean());
+        Assert.True(v.GetProperty("total").GetInt64() > 0);
+        // Alguien con acceso directo a la BD altera una fila (la del alta de este ADM: las demás pruebas
+        // corren en paralelo) y la cadena lo delata. Se altera y restaura en SQL.
+        await using var d = Dueno();
+        await d.OpenAsync();
+        var id = await d.ExecuteScalarAsync<long>(
+            "SELECT bitacora_id FROM auditoria.bitacora WHERE entidad = 'seguridad.usuario' AND entidad_id = @u AND accion = 'INSERT'",
+            new { u = yo.Id.ToString(CultureInfo.InvariantCulture) });
+        async Task Alterar(string sql)
+        {
+            await using var tx = await d.BeginTransactionAsync();
+            foreach (var q in new[] { "ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_append_only", sql, "ALTER TABLE auditoria.bitacora ENABLE TRIGGER bitacora_append_only" })
+            {
+                await d.ExecuteAsync(q, new { id }, tx);
+            }
+            await tx.CommitAsync();
+        }
+        await Alterar("UPDATE auditoria.bitacora SET entidad_id = entidad_id || '#' WHERE bitacora_id = @id");
+        var (_, rota) = await Get(ruta, c);
+        await Alterar("UPDATE auditoria.bitacora SET entidad_id = left(entidad_id, -1) WHERE bitacora_id = @id");
+        Assert.False(rota.GetProperty("integra").GetBoolean());
+        Assert.Equal(id, rota.GetProperty("primer_roto").GetInt64());
+        Assert.True((await Get(ruta, c)).Cuerpo.GetProperty("integra").GetBoolean());
+    }
+
+    /// <summary>Portada de roles.rs: cada rol del dominio existe y sus permisos parsean.</summary>
+    [Fact]
+    public async Task CadaRolDelDominioExisteYSusPermisosParsean()
+    {
+        await using var d = Dueno();
+        foreach (var rol in Enum.GetValues<Rol>())
+        {
+            var permisos = (await d.QueryAsync<string>(
+                "SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id) WHERE r.clave = @clave",
+                new { clave = rol.Clave() })).ToList();
+            Assert.NotEmpty(permisos);
+            Assert.All(permisos, p => Permiso.Parse(p));
+        }
+    }
+
+    /// <summary>Portada de roles.rs: la BD no deja darle a ADM permisos de trámites.</summary>
+    [Fact]
+    public async Task AdmNoRecibePermisosDeTramites()
+    {
+        await using var d = Dueno();
+        await d.OpenAsync();
+        await using var tx = await d.BeginTransactionAsync();
+        await Assert.ThrowsAsync<PostgresException>(() => d.ExecuteAsync(
+            "INSERT INTO seguridad.rol_permiso SELECT rol_id, 'cedula:firmar:todos' FROM seguridad.rol WHERE clave = 'ADM'", transaction: tx));
+    }
+}

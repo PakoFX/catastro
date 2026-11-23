@@ -1,0 +1,215 @@
+namespace Catastro.Core.Tramites;
+
+// Documentos del expediente: máquina de estados (ERS §8.2) y reglas del archivo.
+// Portado de crates/core/src/documentos.rs.
+
+/// <summary><c>catalogo.estado_documento</c>.</summary>
+public enum EstadoDocumento
+{
+    Pendiente,
+    Validando,
+    AprobadoAutomatico,
+    EnRevisionManual,
+    AprobadoManual,
+    Rechazado,
+    Vencido,
+}
+
+public abstract record EventoDocumento
+{
+    /// <summary>El worker toma el trabajo de validación.</summary>
+    public sealed record TomarValidacion : EventoDocumento;
+
+    public sealed record ProveedorCoincide : EventoDocumento;
+
+    /// <summary>No coincide, no hay validador o el proveedor falló: nunca se rechaza por eso.</summary>
+    public sealed record EnviarARevision : EventoDocumento;
+
+    public sealed record AprobarManual : EventoDocumento;
+
+    public sealed record Rechazar(string Motivo) : EventoDocumento;
+
+    public sealed record Vencer : EventoDocumento;
+}
+
+/// <summary>Resultado de una transición: lo que el repo escribe.</summary>
+public sealed record CambioDocumento(EstadoDocumento Estado, UsuarioId? RevisadoPor, string? MotivoRechazo);
+
+public sealed record Documento(DocumentoId Id, TramiteId TramiteId, short TipoDocumentoId, EstadoDocumento Estado, DateOnly? FechaVigencia);
+
+/// <param name="TramiteId">Trámite del expediente.</param>
+/// <param name="Estado">Ya pasado por la validación del sistema (<see cref="Documentos.Aplicar"/>).</param>
+/// <param name="Clave">Clave del tipo de documento.</param>
+/// <param name="StorageKey">Llave del archivo en el almacenamiento.</param>
+/// <param name="Sha256">Huella del archivo.</param>
+/// <param name="Mime">Tipo real, leído del contenido.</param>
+/// <param name="Bytes">Tamaño.</param>
+public sealed record NuevoDocumento(TramiteId TramiteId, EstadoDocumento Estado, string Clave, string StorageKey, byte[] Sha256, string Mime, int Bytes);
+
+/// <summary>Documento vigente de cada tipo (el último que se subió), como lo ve el expediente.</summary>
+public sealed record DocumentoExpediente(
+    DocumentoId Id,
+    string Clave,
+    EstadoDocumento Estado,
+    string Mime,
+    int Bytes,
+    string? MotivoRechazo,
+    DateTimeOffset SubidoEn);
+
+/// <summary>Cómo va el expediente (RF-DOC-01): decide qué se puede subir y cuándo avanza el trámite.</summary>
+/// <param name="Faltan">Obligatorios sin documento entregado.</param>
+/// <param name="PorRevisar">Documentos que esperan revisión.</param>
+/// <param name="Rechazados">Claves rechazadas con su motivo.</param>
+public sealed record Situacion(IReadOnlyList<string> Faltan, int PorRevisar, IReadOnlyList<(string Clave, string Motivo)> Rechazados)
+{
+    /// <summary>Todo lo obligatorio entregado y nada rechazado: listo para revisión.</summary>
+    public bool Completo => Faltan.Count == 0 && Rechazados.Count == 0;
+
+    /// <summary>Ventanilla ya revisó todo: <c>true</c> aprobado, <c>false</c> con observaciones, <c>null</c> falta revisar.</summary>
+    public bool? Dictamen => PorRevisar == 0 ? Completo : null;
+
+    public string Observaciones => string.Join('\n', Rechazados.Select(r => $"{r.Clave}: {r.Motivo}"));
+}
+
+public static class Documentos
+{
+    public static readonly IReadOnlyList<string> MimesPermitidos = ["application/pdf", "image/jpeg", "image/png"];
+    public const int BytesMaximo = 15 * 1024 * 1024;
+
+    public static bool Aprobado(this EstadoDocumento e) => e is EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual;
+
+    /// <summary>Cuenta como entregado: no hay que volver a subirlo.</summary>
+    public static bool Entregado(this EstadoDocumento e) => e is not (EstadoDocumento.Rechazado or EstadoDocumento.Vencido);
+
+    public static string Texto(this EstadoDocumento e) => EnumBd.Texto(e);
+
+    /// <summary><c>actor = null</c> es el worker. Aprobar/rechazar a mano solo ventanilla (RF-DOC-05).</summary>
+    public static CambioDocumento Aplicar(EstadoDocumento estado, EventoDocumento evento, Actor? actor)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        var manual = evento is EventoDocumento.AprobarManual or EventoDocumento.Rechazar;
+        var permitido = (manual, actor) switch
+        {
+            (false, null) => true,
+            (true, { Rol: Rol.Ventanilla }) => true,
+            _ => false,
+        };
+        if (!permitido)
+        {
+            throw new Prohibido("este evento no corresponde a quien lo intenta");
+        }
+        EstadoDocumento a;
+        switch (estado, evento)
+        {
+            case (EstadoDocumento.Pendiente, EventoDocumento.TomarValidacion):
+                a = EstadoDocumento.Validando;
+                break;
+            case (EstadoDocumento.Validando, EventoDocumento.ProveedorCoincide):
+                a = EstadoDocumento.AprobadoAutomatico;
+                break;
+            case (EstadoDocumento.Validando, EventoDocumento.EnviarARevision):
+                a = EstadoDocumento.EnRevisionManual;
+                break;
+            case (EstadoDocumento.EnRevisionManual, EventoDocumento.AprobarManual):
+                a = EstadoDocumento.AprobadoManual;
+                break;
+            case (EstadoDocumento.EnRevisionManual, EventoDocumento.Rechazar r):
+                var motivo = (r.Motivo ?? "").Trim();
+                return motivo.Length == 0
+                    ? throw new Validacion("motivo", "El motivo de rechazo es obligatorio")
+                    : new CambioDocumento(EstadoDocumento.Rechazado, actor?.UsuarioId, motivo);
+            case (EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual, EventoDocumento.Vencer):
+                a = EstadoDocumento.Vencido;
+                break;
+            default:
+                throw new TransicionInvalida("documento", estado.Texto(), evento switch
+                {
+                    EventoDocumento.TomarValidacion => "tomar validación",
+                    EventoDocumento.ProveedorCoincide => "proveedor coincide",
+                    EventoDocumento.EnviarARevision => "enviar a revisión",
+                    EventoDocumento.AprobarManual => "aprobar",
+                    EventoDocumento.Rechazar => "rechazar",
+                    _ => "vencer",
+                });
+        }
+        return new CambioDocumento(a, actor?.UsuarioId, null);
+    }
+
+    /// <summary>Reglas del archivo (mismas que los CHECK de <c>tramites.documento</c>).</summary>
+    public static void ValidarArchivo(string mime, long bytes)
+    {
+        if (!MimesPermitidos.Contains(mime))
+        {
+            throw new Validacion("archivo", "Solo se aceptan PDF, JPG o PNG");
+        }
+        if (bytes is 0 or > BytesMaximo)
+        {
+            throw new Validacion("archivo", "El archivo debe pesar hasta 15 MB");
+        }
+    }
+
+    /// <summary>Tipo real por los primeros bytes: el nombre y el content-type del navegador no se creen.</summary>
+    public static string TipoArchivo(ReadOnlySpan<byte> datos)
+    {
+        var mime = datos.StartsWith("%PDF-"u8) ? "application/pdf"
+            : datos.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
+            : datos.StartsWith("\x89PNG\r\n\x1a\n"u8) ? "image/png"
+            : "application/octet-stream";
+        ValidarArchivo(mime, datos.Length);
+        return mime;
+    }
+
+    public static string Extension(string mime) => mime switch
+    {
+        "application/pdf" => "pdf",
+        "image/jpeg" => "jpg",
+        _ => "png",
+    };
+
+    public static Situacion Situacion(IReadOnlyList<Requisito> requisitos, IReadOnlyList<DocumentoExpediente> vigentes)
+    {
+        ArgumentNullException.ThrowIfNull(requisitos);
+        ArgumentNullException.ThrowIfNull(vigentes);
+        DocumentoExpediente? De(string clave) => vigentes.FirstOrDefault(d => d.Clave == clave);
+        return new Situacion(
+            [.. requisitos.Where(r => r.Obligatorio && !(De(r.Clave) is { } d && d.Estado.Entregado())).Select(r => r.Clave)],
+            vigentes.Count(d => d.Estado is EstadoDocumento.Pendiente or EstadoDocumento.Validando or EstadoDocumento.EnRevisionManual),
+            [.. vigentes.Where(d => d.Estado == EstadoDocumento.Rechazado).Select(d => (d.Clave, d.MotivoRechazo ?? ""))]);
+    }
+
+    /// <summary>Se sube un tipo que el trámite pide y que no esté ya aprobado o en revisión.</summary>
+    public static void PuedeSubir(IReadOnlyList<Requisito> requisitos, IReadOnlyList<DocumentoExpediente> vigentes, string clave)
+    {
+        ArgumentNullException.ThrowIfNull(requisitos);
+        ArgumentNullException.ThrowIfNull(vigentes);
+        if (!requisitos.Any(r => r.Clave == clave))
+        {
+            throw new Validacion("tipo", "Este trámite no pide ese documento");
+        }
+        var d = vigentes.FirstOrDefault(x => x.Clave == clave);
+        if (d is not null && d.Estado.Aprobado())
+        {
+            throw new Conflicto("Ese documento ya fue aprobado");
+        }
+        if (d is not null && d.Estado.Entregado())
+        {
+            throw new Conflicto("Ese documento ya está en revisión");
+        }
+    }
+}
+
+public interface IRepoDocumentos
+{
+    /// <summary>Requisitos (según tipo de persona del titular) y el documento vigente de cada tipo.</summary>
+    Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default);
+
+    Task<DocumentoId> RegistrarDocumento(NuevoDocumento nuevo, CancellationToken ct = default);
+
+    /// <summary>Solo si es de ese trámite (bloquea la fila).</summary>
+    Task<Documento?> DocumentoParaActualizar(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
+
+    Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default);
+
+    /// <summary>Llave y tipo del archivo, si es de ese trámite.</summary>
+    Task<(string Llave, string Mime)?> ArchivoDocumento(string folio, DocumentoId id, CancellationToken ct = default);
+}

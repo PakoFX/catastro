@@ -1,0 +1,148 @@
+using Catastro.Core;
+using Catastro.Core.Cuentas;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary><c>IRepoCuentas</c> sobre la transacción (portado de infra/postgres/cuentas.rs). Los tokens se guardan como sha256.</summary>
+public sealed partial class PgTx : IRepoCuentas
+{
+    public Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE curp = @curp)", new { curp = curp.Valor }, ct));
+
+    public Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE correo = @correo::text::citext)", new { correo = correo.Valor }, ct));
+
+    public async Task<UsuarioId> CrearCuenta(NuevaCuenta cuenta, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cuenta);
+        var p = cuenta.Persona;
+        var personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
+            VALUES ('fisica', @nombre, @paterno, @materno, @curp, @rfc) RETURNING persona_id
+            """,
+            new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
+            ct));
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO seguridad.usuario (persona_id, rol_id, correo, celular, password_hash)
+            SELECT @personaId, rol_id, @correo::text::citext, @celular, @hash FROM seguridad.rol WHERE clave = @rol
+            RETURNING usuario_id
+            """,
+            new { personaId, correo = cuenta.Correo.Valor, celular = cuenta.Celular.Valor, hash = cuenta.PasswordHash, rol = cuenta.Rol },
+            ct));
+        return new UsuarioId(id);
+    }
+
+    private sealed record FilaUsuario(
+        long UsuarioId,
+        long PersonaId,
+        string Rol,
+        string Correo,
+        string PasswordHash,
+        string Estado,
+        short IntentosFallidos,
+        DateTime? BloqueadoHasta,
+        bool TieneTotp);
+
+    private const string SelectUsuario =
+        """
+        SELECT u.usuario_id, u.persona_id, r.base::text AS rol, u.correo::text AS correo,
+               u.password_hash, u.estado::text AS estado, u.intentos_fallidos, u.bloqueado_hasta,
+               u.totp_secreto_cifrado IS NOT NULL AS tiene_totp
+          FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+        """;
+
+    private static Usuario? AUsuario(FilaUsuario? f) => f is null ? null : new Usuario
+    {
+        Id = new UsuarioId(f.UsuarioId),
+        PersonaId = new PersonaId(f.PersonaId),
+        Rol = EnumBd.Parse<Rol>(f.Rol),
+        Correo = Correo.Nuevo(f.Correo),
+        PasswordHash = f.PasswordHash,
+        Estado = EnumBd.Parse<EstadoUsuario>(f.Estado),
+        IntentosFallidos = f.IntentosFallidos,
+        BloqueadoHasta = f.BloqueadoHasta is { } b ? Utc(b) : null,
+        TieneTotp = f.TieneTotp,
+    };
+
+    public async Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default) =>
+        AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
+            SelectUsuario + " WHERE u.correo = @correo::text::citext", new { correo = correo.Valor }, ct)));
+
+    public async Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default) =>
+        AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
+            SelectUsuario + " WHERE u.usuario_id = @id", new { id = id.Valor }, ct)));
+
+    public Task GuardarTotp(UsuarioId id, byte[] cifrado, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.usuario SET totp_secreto_cifrado = @cifrado WHERE usuario_id = @id", new { id = id.Valor, cifrado }, ct));
+
+    public Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
+            "SELECT totp_secreto_cifrado FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct));
+
+    public Task GuardarAcceso(Usuario usuario, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(usuario);
+        return Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.usuario SET intentos_fallidos = @intentos, bloqueado_hasta = @hasta WHERE usuario_id = @id",
+            new { id = usuario.Id.Valor, intentos = usuario.IntentosFallidos, hasta = usuario.BloqueadoHasta },
+            ct));
+    }
+
+    public Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO seguridad.token_un_uso (token_hash, usuario_id, proposito, expira) VALUES (@tokenHash, @u, @p, @expira)",
+            new { tokenHash, u = usuarioId.Valor, p = proposito.Texto(), expira },
+            ct));
+
+    public async Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        // Un solo UPDATE: dos requests con el mismo token no lo usan dos veces.
+        var id = await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            """
+            UPDATE seguridad.token_un_uso SET usado_en = @ahora
+             WHERE token_hash = @tokenHash AND proposito = @p AND usado_en IS NULL AND expira > @ahora
+             RETURNING usuario_id
+            """,
+            new { tokenHash, p = proposito.Texto(), ahora },
+            ct));
+        return id is { } v ? new UsuarioId(v) : null;
+    }
+
+    public Task MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario
+               SET correo_verificado_en = coalesce(correo_verificado_en, now()),
+                   estado = CASE WHEN estado = 'pendiente' THEN 'verificada' ELSE estado END
+             WHERE usuario_id = @id
+            """,
+            new { id = id.Valor },
+            ct));
+
+    public Task CambiarPassword(UsuarioId id, string hash, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario SET password_hash = @hash, intentos_fallidos = 0, bloqueado_hasta = NULL
+             WHERE usuario_id = @id
+            """,
+            new { id = id.Valor, hash },
+            ct));
+
+    private sealed record FilaRol(string Clave, string Nombre, string Base);
+
+    public async Task<RolCuenta?> RolPorClave(string clave, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaRol>(Cmd(
+            "SELECT clave::text AS clave, nombre, base::text AS base FROM seguridad.rol WHERE clave = @clave",
+            new { clave },
+            ct));
+        return f is null ? null : new RolCuenta(f.Clave.Trim(), f.Nombre, EnumBd.Parse<Rol>(f.Base.Trim()));
+    }
+}

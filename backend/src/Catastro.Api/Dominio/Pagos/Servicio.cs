@@ -1,0 +1,416 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+
+namespace Catastro.Api.Dominio.Pagos;
+
+/// <summary>Qué hizo la conciliación con un cargo.</summary>
+public abstract record Conciliacion
+{
+    /// <summary>No hay <c>pagos.pago</c> con ese <c>openpay_id</c>: evento cerrado con error, sin reintento.</summary>
+    public sealed record PagoDesconocido : Conciliacion;
+
+    /// <summary>Openpay confirma el mismo estado que ya teníamos (evento repetido).</summary>
+    public sealed record SinCambio : Conciliacion;
+
+    /// <summary>El pago avanzó al estado que confirmó Openpay.</summary>
+    public sealed record Avanzo(EstadoCargo Estado) : Conciliacion;
+
+    /// <summary>Openpay reporta un estado anterior o incompatible: el pago no retrocede.</summary>
+    public sealed record Ignorado : Conciliacion;
+}
+
+/// <summary>Cuánto se paga y qué intentos lleva.</summary>
+public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo);
+
+public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, long CargosAbiertos, DateTimeOffset? Siguiente);
+
+/// <summary>
+/// Pagos (portado de dominio/pagos/servicio.rs). El webhook no trae firma: su cuerpo solo dice "algo pasó con el
+/// cargo X". Se guarda en la bandeja (idempotente), se encola <c>consultar_cargo</c> en la MISMA transacción y se
+/// responde 200. El worker re-consulta el cargo a Openpay y solo entonces avanza el pago (nunca retrocede).
+/// </summary>
+public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasarela, IReloj reloj, IArchivos archivos, Typst typst, Configuracion config)
+{
+    /// <summary>Tipo con el que se guarda el ping de registro del webhook.</summary>
+    public const string Verificacion = "verification";
+
+    /// <summary>Horas que vive una orden (y la ficha de tienda).</summary>
+    public const int VigenciaOrdenHoras = 72;
+
+    private const string PagoDesconocido = "pago desconocido";
+
+    /// <summary>Guarda el evento y, si es nuevo, encola la re-consulta. <c>true</c> si era nuevo.</summary>
+    public async Task<bool> RecibirEvento(Contexto ctx, string tipo, string openpayId, string cuerpo, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var nuevo = await tx.RegistrarWebhook(tipo, openpayId, cuerpo, ct);
+        if (nuevo)
+        {
+            await tx.Encolar(new ConsultarCargo(openpayId), null, ct);
+        }
+        await tx.Confirmar(ct);
+        return nuevo;
+    }
+
+    /// <summary>Ping de registro: el código queda en la bandeja (ya procesado) para copiarlo al panel de Openpay.</summary>
+    public async Task RecibirVerificacion(Contexto ctx, string codigo, string cuerpo, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        if (await tx.RegistrarWebhook(Verificacion, codigo, cuerpo, ct))
+        {
+            await tx.CerrarWebhooks(codigo, null, ct);
+        }
+        await tx.Confirmar(ct);
+    }
+
+    public async Task<(IReadOnlyList<EventoWebhook> Elementos, long Total)> ListarWebhooks(Contexto ctx, Pagina pagina, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var r = await tx.ListarWebhooks(pagina, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>
+    /// RF-PAG-05: re-consulta el cargo y aplica lo que diga Openpay. Fallas de red o de BD lanzan y el worker
+    /// reintenta con backoff. Corre como sistema.
+    /// </summary>
+    public async Task<Conciliacion> ConciliarCargo(Contexto ctx, string openpayId, CancellationToken ct)
+    {
+        // Antes de llamar a Openpay: un id que no es nuestro (p. ej. el evento de prueba del panel) se cierra ya.
+        await using (var tx = await sistema.Iniciar(ctx, ct))
+        {
+            if (await tx.PagoParaActualizar(openpayId, ct) is null)
+            {
+                await tx.CerrarWebhooks(openpayId, PagoDesconocido, ct);
+                await tx.Confirmar(ct);
+                return new Conciliacion.PagoDesconocido();
+            }
+            // Se suelta sin confirmar (rollback): nada externo con la transacción abierta.
+        }
+
+        var cargo = await pasarela.ConsultarCargo(openpayId, ct);
+
+        await using var tx2 = await sistema.Iniciar(ctx, ct);
+        var pago = await tx2.PagoParaActualizar(openpayId, ct);
+        if (pago is null)
+        {
+            await tx2.CerrarWebhooks(openpayId, PagoDesconocido, ct);
+            await tx2.Confirmar(ct);
+            return new Conciliacion.PagoDesconocido();
+        }
+        string? error = null;
+        Conciliacion resultado;
+        if (pago.Estado == cargo.Estado)
+        {
+            resultado = new Conciliacion.SinCambio();
+        }
+        else if (pago.Estado.PuedePasarA(cargo.Estado))
+        {
+            await tx2.ActualizarPago(pago.Id, cargo, ct);
+            if (cargo.Estado == EstadoCargo.Completed)
+            {
+                error = await PagarOrden(tx2, pago.Id, pago.OrdenId, cargo, ct);
+            }
+            resultado = new Conciliacion.Avanzo(cargo.Estado);
+        }
+        else
+        {
+            resultado = new Conciliacion.Ignorado();
+        }
+        await tx2.CerrarWebhooks(openpayId, error, ct);
+        await tx2.Confirmar(ct);
+        return resultado;
+    }
+
+    /// <summary>
+    /// Orden pendiente + cargo que la cubre exacto → pagada, y el trámite pasa a «pagado» y «por autorizar» en la
+    /// misma transacción. Si no, el pago queda completado y el evento con el error para que Caja lo concilie a mano.
+    /// El recibo oficial (RF-PAG-06) se encola aquí: PDF, firma y R2 van fuera de la transacción.
+    /// </summary>
+    private static async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, CargoPasarela cargo, CancellationToken ct)
+    {
+        var orden = await tx.OrdenParaActualizar(ordenId, ct);
+        if (orden is null)
+        {
+            return "orden de pago inexistente";
+        }
+        if (!orden.Cubre(cargo))
+        {
+            return "el monto del cargo no cubre la orden";
+        }
+        try
+        {
+            orden.Aplicar(new EventoOrden.CargoCompletado(), null);
+        }
+        catch (ErrorDominio e)
+        {
+            return e.Message;
+        }
+        await tx.GuardarOrden(orden, ct);
+        if (await tx.FolioDeOrden(ordenId, ct) is not { } folio || await tx.TramiteParaActualizar(folio, ct) is not { } t)
+        {
+            return "trámite inexistente";
+        }
+        CambioEstado c;
+        try
+        {
+            c = t.Transicionar(EventoTramite.ConfirmarPago, null, null);
+        }
+        catch (ErrorDominio e)
+        {
+            return $"pago completado pero el trámite no avanzó: {e.Message}";
+        }
+        if (!await tx.GuardarEstadoTramite(t, c, ct))
+        {
+            throw new Conflicto("el trámite cambió mientras tanto");
+        }
+        // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1).
+        var siguiente = new Tramite
+        {
+            Id = t.Id,
+            Folio = t.Folio,
+            Tipo = t.Tipo,
+            Estado = t.Estado,
+            SolicitanteId = t.SolicitanteId,
+            TitularId = t.TitularId,
+            AtendidoPor = t.AtendidoPor,
+            AutorizadoPor = t.AutorizadoPor,
+            FechaLimite = t.FechaLimite,
+            Version = t.Version + 1,
+        };
+        var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
+        if (!await tx.GuardarEstadoTramite(siguiente, c2, ct))
+        {
+            throw new Conflicto("el trámite cambió mientras tanto");
+        }
+        await tx.Encolar(new EmitirRecibo(pago), null, ct);
+        return null;
+    }
+
+    private static async Task<Tramite> TramiteVisible(PgTx tx, string folio, CancellationToken ct) =>
+        await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+
+    public async Task<EstadoPago> Estado(Contexto ctx, string folio, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var t = await TramiteVisible(tx, folio, ct);
+        var exento = await tx.TramiteExento(t.Id, ct);
+        var recibo = await tx.ReciboDelTramite(t.Id, ct);
+        var conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+        var orden = await tx.OrdenDelTramite(t.Id, ct);
+        var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
+        await tx.Confirmar(ct);
+        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo);
+    }
+
+    /// <summary>PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).</summary>
+    public async Task<(string Folio, byte[] Pdf)> PdfRecibo(Contexto ctx, string folio, CancellationToken ct)
+    {
+        ReciboEmitido recibo;
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            var t = await TramiteVisible(tx, folio, ct);
+            recibo = await tx.ReciboDelTramite(t.Id, ct) ?? throw new NoEncontrado("recibo");
+            await tx.Confirmar(ct);
+        }
+        return (recibo.Folio, await archivos.Leer(recibo.PdfLlave, ct));
+    }
+
+    /// <summary>
+    /// PDF de la orden de pago vigente (RF-PAG-01): (folio OP, bytes). No se firma ni se guarda: no es comprobante.
+    /// La referencia de tienda y la CLABE salen del último intento de cada uno.
+    /// </summary>
+    public async Task<(string Folio, byte[] Pdf)> PdfOrden(Contexto ctx, string folio, CancellationToken ct)
+    {
+        var ahora = reloj.Ahora();
+        Tramite t;
+        OrdenPago orden;
+        IReadOnlyList<CargoResumen> cargos;
+        IReadOnlyList<Concepto> conceptos;
+        (string Contribuyente, string? Curp, string? Clave) persona;
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            t = await TramiteVisible(tx, folio, ct);
+            orden = await tx.OrdenDelTramite(t.Id, ct) is { Estado: EstadoOrdenPago.Pendiente } o
+                ? o
+                : throw new NoEncontrado("orden de pago pendiente");
+            if (orden.FechaLimite < ahora)
+            {
+                throw new Conflicto("La orden venció; genera una nueva desde la página de pago");
+            }
+            cargos = await tx.Cargos(orden.Id, ct);
+            conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+            persona = await tx.ContribuyenteDelTramite(t.Id, ct);
+            await tx.Confirmar(ct);
+        }
+        string Referencia(MetodoPago m) => cargos
+            .Where(c => c.Metodo == m && c.Estado == EstadoCargo.InProgress)
+            .OrderByDescending(c => c.CreadoEn)
+            .FirstOrDefault()?.Referencia ?? "Genérala en la página de pago";
+        static DateTimeOffset Local(DateTimeOffset f) => f.ToOffset(Tramites.EmisorDocumentos.HoraLocal);
+        var numero = new string([.. t.Folio.Where(char.IsAsciiDigit)]);
+        var ejercicio = Local(ahora).ToString("yyyy", CultureInfo.InvariantCulture);
+        var folioOp = t.Folio.StartsWith("CAT-", StringComparison.Ordinal) ? "OP-" + t.Folio[4..] : t.Folio;
+        // Línea de captura = municipio + ejercicio + consecutivo del trámite; sin dígito de control bancario.
+        var cola = numero[Math.Max(0, numero.Length - 8)..].PadLeft(8, '0');
+        var datos = new JsonObject
+        {
+            ["folio"] = folioOp,
+            ["ejercicio"] = ejercicio,
+            ["linea"] = $"0401 {ejercicio} {cola[..4]} {cola[4..]}",
+            ["emision"] = Local(ahora).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            ["limite"] = Local(orden.FechaLimite).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
+            ["tramite"] = t.Folio,
+            ["concepto"] = string.Join(", ", conceptos.Select(c => c.Descripcion)),
+            ["contribuyente"] = persona.Contribuyente,
+            ["curp"] = persona.Curp ?? "—",
+            ["clave"] = persona.Clave ?? "—",
+            ["total"] = orden.Monto.ToString(),
+            ["paynet"] = Referencia(MetodoPago.Tienda),
+            ["clabe"] = Referencia(MetodoPago.Spei),
+            ["url_pago"] = $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{t.Folio}/pago",
+        };
+        return (folioOp, await typst.OrdenPago(datos, ct));
+    }
+
+    /// <summary>
+    /// El solicitante paga un trámite «por pagar». La orden se crea (o reusa) con la transacción abierta; Openpay
+    /// se llama con ella cerrada; el cargo se registra después.
+    /// </summary>
+    public async Task<(CargoPasarela Cargo, MetodoPago Metodo)> Pagar(Contexto ctx, string folio, MetodoCargo metodo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        OrdenPago orden;
+        long intentos;
+        ClienteCargo cliente;
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            var t = await TramiteVisible(tx, folio, ct);
+            if (t.SolicitanteId != actor.UsuarioId)
+            {
+                throw new Prohibido("solo quien solicitó el trámite lo paga en línea");
+            }
+            if (await tx.TramiteExento(t.Id, ct))
+            {
+                throw new Conflicto("Este trámite está exento de pago (bien municipal, ejido o institución)");
+            }
+            if (t.Estado != EstadoTramite.PorPagar)
+            {
+                throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay nada por pagar");
+            }
+            var existente = await tx.OrdenDelTramite(t.Id, ct);
+            if (existente is { Estado: EstadoOrdenPago.Pendiente } p && p.FechaLimite > reloj.Ahora())
+            {
+                orden = p;
+            }
+            else if (existente is { Estado: EstadoOrdenPago.Pagada })
+            {
+                throw new Conflicto("Este trámite ya está pagado");
+            }
+            else
+            {
+                // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy.
+                if (existente is { Estado: EstadoOrdenPago.Pendiente } vieja)
+                {
+                    vieja.Aplicar(new EventoOrden.Expirar(), null);
+                    await tx.GuardarOrden(vieja, ct);
+                }
+                var conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+                orden = await tx.CrearOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), reloj.Ahora().AddHours(VigenciaOrdenHoras), ct);
+            }
+            intentos = (await tx.Cargos(orden.Id, ct)).Count;
+            cliente = await tx.ClienteDe(actor.UsuarioId, ct) ?? throw new NoEncontrado("usuario");
+            await tx.Confirmar(ct);
+        }
+
+        var final = metodo is MetodoCargo.Tienda ? new MetodoCargo.Tienda(orden.FechaLimite) : metodo;
+        var solicitud = new SolicitudCargo(Cobro.OrderIdIntento(orden, intentos), orden.Monto, $"Trámite {folio}", final, cliente);
+        CargoPasarela cargo;
+        try
+        {
+            cargo = await pasarela.CrearCargo(solicitud, ct);
+        }
+        catch (ErrorOpenpay e) when (e.EsRechazo)
+        {
+            throw new Validacion("tarjeta", "El banco rechazó la tarjeta; intenta con otra");
+        }
+        catch (ErrorOpenpay e) when (e.EsOrdenRepetida)
+        {
+            throw new Conflicto("Ya hay un intento de pago en curso");
+        }
+
+        await using var tx2 = await pg.Iniciar(ctx, ct);
+        await tx2.RegistrarCargo(orden.Id, final.Metodo, cargo, ct);
+        await tx2.Confirmar(ct);
+        return (cargo, final.Metodo);
+    }
+
+    /// <summary>
+    /// «Ya pagué»: re-consulta el cargo a Openpay (nunca se le cree al navegador) y aplica lo que diga, igual que
+    /// el webhook. Sirve en local, donde el webhook no llega.
+    /// </summary>
+    public async Task<Conciliacion> VerificarPago(Contexto ctx, string folio, string openpayId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            var t = await TramiteVisible(tx, folio, ct);
+            var orden = await tx.OrdenDelTramite(t.Id, ct) ?? throw new NoEncontrado("pago");
+            if (!(await tx.Cargos(orden.Id, ct)).Any(c => c.OpenpayId == openpayId))
+            {
+                throw new NoEncontrado("pago");
+            }
+            await tx.Confirmar(ct);
+        }
+        // Quien pregunta ya probó que ve el pago; la conciliación corre como sistema.
+        return await ConciliarCargo(new Contexto(null, ctx.RequestId), openpayId, ct);
+    }
+
+    /// <summary>
+    /// RF-PAG-07: expira órdenes vencidas y encola la re-consulta de cada cargo abierto. La corre el worker cada
+    /// día (como sistema) o Caja a mano.
+    /// </summary>
+    public async Task<CorridaConciliacion> ConciliacionDiaria(Contexto ctx, bool comoSistema, CancellationToken ct)
+    {
+        await using var tx = comoSistema ? await sistema.Iniciar(ctx, ct) : await pg.Iniciar(ctx, ct);
+        var r = await tx.ConciliacionDiaria(ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public async Task<ReporteConciliacionPagos> Reporte(Contexto ctx, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var discrepancias = await tx.Discrepancias(ct);
+        var (abiertos, siguiente) = await tx.ResumenConciliacion(ct);
+        await tx.Confirmar(ct);
+        return new ReporteConciliacionPagos(discrepancias, abiertos, siguiente);
+    }
+
+    /// <summary>Caja marca resuelta una discrepancia (p. ej. ya devolvió en el panel de Openpay).</summary>
+    public async Task ResolverDiscrepancia(Contexto ctx, PagoId pago, string nota, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        nota = (nota ?? "").Trim();
+        if (nota.EnumerateRunes().Count() < 5)
+        {
+            throw new Validacion("nota", "Explica qué se hizo (mínimo 5 caracteres)");
+        }
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        if (!await tx.ResolverDiscrepancia(pago, actor.UsuarioId, nota, ct))
+        {
+            throw new NoEncontrado("discrepancia");
+        }
+        await tx.Confirmar(ct);
+    }
+}

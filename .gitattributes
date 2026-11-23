@@ -1,0 +1,6 @@
+# Scripts y SQL siempre con LF, también en Windows (core.autocrlf=true):
+# - bash dentro de Docker no ejecuta "bash\r" (infra/postgres/00_roles.sh);
+# - el checksum de sqlx/_sqlx_migrations es el del archivo con LF.
+*.sh   text eol=lf
+*.sql  text eol=lf
+Makefile text eol=lf

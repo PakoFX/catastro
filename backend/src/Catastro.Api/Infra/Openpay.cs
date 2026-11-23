@@ -1,0 +1,294 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Valores;
+
+namespace Catastro.Api.Infra;
+
+/// <summary>Rechazo de Openpay con su cuerpo de error (<c>http_code</c>, <c>error_code</c>, <c>category</c>…).</summary>
+public sealed class ErrorOpenpay : Exception
+{
+    public int HttpCode { get; }
+
+    /// <summary>Código crudo (1001 inválida, 1005 no existe, 1006 orden repetida, 3001 declinada…).</summary>
+    public int ErrorCode { get; }
+
+    /// <summary><c>request</c>, <c>internal</c> o <c>gateway</c>.</summary>
+    public string Categoria { get; }
+
+    public string? RequestId { get; }
+
+    public ErrorOpenpay(int httpCode, int errorCode, string categoria, string descripcion, string? requestId = null)
+        : base($"openpay {httpCode}/{errorCode} ({categoria}): {descripcion}") =>
+        (HttpCode, ErrorCode, Categoria, RequestId) = (httpCode, errorCode, categoria, requestId);
+
+    public ErrorOpenpay() : this(0, 0, "", "") { }
+
+    public ErrorOpenpay(string mensaje) : this(0, 0, "", mensaje) { }
+
+    public ErrorOpenpay(string mensaje, Exception interno) : base(mensaje, interno) => Categoria = "";
+
+    /// <summary>El banco o el antifraude declinó la tarjeta (gateway, 3xxx): respuesta de negocio, no caída.</summary>
+    public bool EsRechazo => Categoria == "gateway";
+
+    /// <summary>El <c>order_id</c> ya se cobró antes (1006): reintentar no duplica el cargo.</summary>
+    public bool EsOrdenRepetida => ErrorCode == 1006;
+}
+
+/// <summary>
+/// Openpay SOLO en sandbox (RF-PAG-02..05). Portado de infra/openpay.rs.
+/// Basic Auth con la llave privada; <c>order_id</c> en cada cargo (idempotencia); la tarjeta llega como
+/// <c>source_id</c> (Openpay.js); el importe viaja como número JSON con dos decimales, jamás flotante.
+/// Se registran solo identificadores, nunca nombre ni correo del cliente.
+/// </summary>
+public sealed partial class Openpay : IPasarelaPago
+{
+    /// <summary>Único host aceptado. Producción (<c>api.openpay.mx</c>) se rechaza al construir.</summary>
+    public const string HostSandbox = "sandbox-api.openpay.mx";
+
+    private readonly HttpClient _http;
+    private readonly ILogger _log;
+
+    /// <summary><c>{base}/v1/{merchant_id}</c>.</summary>
+    public string Raiz { get; }
+
+    private Openpay(HttpClient http, string raiz, ILogger log) => (_http, Raiz, _log) = (http, raiz, log);
+
+    /// <summary>Acepta <c>https://sandbox-api.openpay.mx</c> con o sin <c>/v1</c>. Otro host o <c>http</c> se rechaza.</summary>
+    public static Openpay Nuevo(string baseUrl, string merchantId, string llavePrivada, ILogger log, HttpMessageHandler? manejador = null, bool soloSandbox = true)
+    {
+        var raiz = NormalizarBase(baseUrl);
+        if (soloSandbox && (!Uri.TryCreate(raiz, UriKind.Absolute, out var u) || u.Scheme != "https" || u.Host != HostSandbox))
+        {
+            throw new InvalidOperationException($"solo se permite el sandbox ({HostSandbox})");
+        }
+        if (!EsIdentificador(merchantId))
+        {
+            throw new InvalidOperationException("OPENPAY_MERCHANT_ID inválido");
+        }
+        var http = manejador is null ? new HttpClient() : new HttpClient(manejador);
+        http.Timeout = TimeSpan.FromSeconds(20);
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{llavePrivada}:")));
+        return new Openpay(http, $"{raiz}/v1/{merchantId}", log);
+    }
+
+    /// <summary><c>OPENPAY_BASE_URL</c>, <c>OPENPAY_MERCHANT_ID</c>, <c>OPENPAY_PRIVATE_KEY</c>; <c>null</c> si falta alguna.</summary>
+    public static Openpay? DesdeEntorno(ILogger log)
+    {
+        string? V(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : null;
+        return V("OPENPAY_BASE_URL") is { } b && V("OPENPAY_MERCHANT_ID") is { } m && V("OPENPAY_PRIVATE_KEY") is { } k
+            ? Nuevo(b, m, k, log)
+            : null;
+    }
+
+    /// <summary>Quita <c>/</c> y <c>/v1</c> finales: el <c>.env</c> puede traer <c>https://sandbox-api.openpay.mx/v1/</c>.</summary>
+    private static string NormalizarBase(string b)
+    {
+        b = (b ?? "").Trim().TrimEnd('/');
+        if (b.EndsWith("/v1", StringComparison.Ordinal))
+        {
+            b = b[..^3];
+        }
+        return b.Length == 0 ? throw new InvalidOperationException("OPENPAY_BASE_URL vacío") : b;
+    }
+
+    public static bool EsIdentificador(string s) => s.Length is > 0 and <= 64 && s.All(char.IsAsciiLetterOrDigit);
+
+    public async Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default)
+    {
+        using var contenido = new StringContent(CuerpoCargo(solicitud), Encoding.UTF8, "application/json");
+        using var r = await _http.PostAsync(new Uri($"{Raiz}/charges"), contenido, ct);
+        return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
+    }
+
+    public async Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default)
+    {
+        // Va en la ruta: nada de `/`, `?` ni `..` que cambie el recurso consultado.
+        if (!EsIdentificador(openpayId))
+        {
+            throw new InvalidOperationException("openpay_id inválido");
+        }
+        using var r = await _http.GetAsync(new Uri($"{Raiz}/charges/{openpayId}"), ct);
+        return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
+    }
+
+    private CargoPasarela Registrar(CargoPasarela c)
+    {
+        Respondio(_log, c.OpenpayId, c.Estado);
+        return c;
+    }
+
+    /// <summary>Cuerpo JSON de <c>POST /charges</c>. El importe se escribe como número exacto (<c>350.00</c>).</summary>
+    public static string CuerpoCargo(SolicitudCargo s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        using var m = new MemoryStream();
+        using (var w = new Utf8JsonWriter(m, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            w.WriteStartObject();
+            w.WriteString("method", s.Metodo.Metodo.Texto());
+            w.WritePropertyName("amount");
+            w.WriteRawValue(s.Monto.ComoTexto());
+            w.WriteString("currency", "MXN");
+            w.WriteString("description", s.Descripcion);
+            w.WriteString("order_id", s.OrderId);
+            w.WriteStartObject("customer");
+            w.WriteString("name", s.Cliente.Nombre);
+            w.WriteString("email", s.Cliente.Correo.Valor);
+            w.WriteEndObject();
+            switch (s.Metodo)
+            {
+                // RF-PAG-02: siempre con 3D Secure; Openpay responde `charge_pending` y la URL.
+                case MetodoCargo.Tarjeta t:
+                    w.WriteString("source_id", t.SourceId);
+                    w.WriteString("device_session_id", t.DeviceSessionId);
+                    w.WriteBoolean("use_3d_secure", true);
+                    w.WriteString("redirect_url", t.UrlRetorno);
+                    break;
+                case MetodoCargo.Tienda t:
+                    w.WriteString("due_date", FechaOpenpay(t.FechaLimite));
+                    break;
+                default:
+                    break;
+            }
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(m.ToArray());
+    }
+
+    /// <summary>Openpay interpreta <c>due_date</c> sin zona en hora de la Ciudad de México: UTC−6 fijo.</summary>
+    public static string FechaOpenpay(DateTimeOffset f) =>
+        f.ToUniversalTime().AddHours(-6).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+
+    /// <summary>Traduce estado HTTP + cuerpo a un cargo o a un <see cref="ErrorOpenpay"/>.</summary>
+    public static CargoPasarela Interpretar(int estado, string cuerpo)
+    {
+        if (estado is < 200 or >= 300)
+        {
+            try
+            {
+                using var e = JsonDocument.Parse(cuerpo);
+                var r = e.RootElement;
+                string? S(string n) => r.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                if (r.ValueKind == JsonValueKind.Object && r.TryGetProperty("error_code", out var codigo))
+                {
+                    throw new ErrorOpenpay(
+                        r.TryGetProperty("http_code", out var h) && h.ValueKind == JsonValueKind.Number ? h.GetInt32() : estado,
+                        codigo.GetInt32(), S("category") ?? "", S("description") ?? "", S("request_id"));
+                }
+            }
+            catch (JsonException)
+            {
+            }
+            throw new HttpRequestException($"openpay: HTTP {estado} sin cuerpo de error reconocible");
+        }
+        using var d = JsonDocument.Parse(cuerpo);
+        var c = d.RootElement;
+        var status = c.GetProperty("status").GetString() ?? "";
+        if (!EnumBd.TryParse<EstadoCargo>(status, out var estadoCargo))
+        {
+            throw new InvalidOperationException($"openpay: estado de cargo desconocido: {status}");
+        }
+        var monto = Dinero.Parse(c.GetProperty("amount").GetRawText());
+        JsonElement? pm = c.TryGetProperty("payment_method", out var p) && p.ValueKind == JsonValueKind.Object ? p : null;
+        string? De(string tipo, string campo) =>
+            pm is { } x && x.TryGetProperty("type", out var t) && t.GetString() == tipo && x.TryGetProperty(campo, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString()
+                : null;
+        var autorizacion = c.TryGetProperty("authorization", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null;
+        return new CargoPasarela(
+            c.GetProperty("id").GetString()!,
+            estadoCargo,
+            monto,
+            De("bank_transfer", "clabe") ?? De("store", "reference"),
+            De("store", "barcode_url"),
+            De("redirect", "url"),
+            // Con 3D Secure llega "" hasta que el banco autoriza.
+            string.IsNullOrEmpty(autorizacion) ? null : autorizacion,
+            c.TryGetProperty("error_code", out var ec) && ec.ValueKind == JsonValueKind.Number ? ec.GetInt32() : null);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "openpay respondió {OpenpayId}: {Estado}")]
+    private static partial void Respondio(ILogger log, string openpayId, EstadoCargo estado);
+}
+
+/// <summary>
+/// Doble para pruebas y para local sin llaves. Imita lo observable de Openpay: tarjeta → <c>charge_pending</c>
+/// con URL de 3DS, SPEI/tienda → <c>in_progress</c> con referencia, <c>order_id</c> repetido → 409/1006 y, si se
+/// pide, tarjetas declinadas (3001).
+/// </summary>
+public sealed class PasarelaFalsa : IPasarelaPago
+{
+    private readonly ConcurrentDictionary<string, (string OrderId, CargoPasarela Cargo)> _cargos = new(StringComparer.Ordinal);
+    private readonly Lock _candado = new();
+    private long _contador;
+
+    public bool DeclinarTarjetas { get; set; }
+
+    /// <summary>Simula lo que confirmaría la re-consulta tras un webhook (3DS aprobado, SPEI recibido…).</summary>
+    public bool FijarEstado(string openpayId, EstadoCargo estado)
+    {
+        lock (_candado)
+        {
+            if (!_cargos.TryGetValue(openpayId, out var x))
+            {
+                return false;
+            }
+            _cargos[openpayId] = (x.OrderId, x.Cargo with
+            {
+                Estado = estado,
+                Autorizacion = estado == EstadoCargo.Completed ? "801585" : x.Cargo.Autorizacion,
+            });
+            return true;
+        }
+    }
+
+    /// <summary>Pone un cargo tal cual (con el <c>openpay_id</c> que se quiera) para pruebas de conciliación.</summary>
+    public void Sembrar(string orderId, CargoPasarela cargo)
+    {
+        ArgumentNullException.ThrowIfNull(cargo);
+        _cargos[cargo.OpenpayId] = (orderId, cargo);
+    }
+
+    public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(solicitud);
+        var s = solicitud;
+        if (s.Metodo is MetodoCargo.Tarjeta && DeclinarTarjetas)
+        {
+            throw new ErrorOpenpay(402, 3001, "gateway", "The card was declined by the bank");
+        }
+        lock (_candado)
+        {
+            if (_cargos.Values.Any(x => x.OrderId == s.OrderId))
+            {
+                throw new ErrorOpenpay(409, 1006, "request", "The order_id has already been processed");
+            }
+            var n = Interlocked.Increment(ref _contador);
+            // Único entre corridas: las pruebas comparten la base y `openpay_id` es UNIQUE.
+            var openpayId = $"trfalso{Guid.CreateVersion7():N}";
+            var c = s.Metodo switch
+            {
+                MetodoCargo.Tarjeta => new CargoPasarela(openpayId, EstadoCargo.ChargePending, s.Monto,
+                    Url3ds: $"https://{Openpay.HostSandbox}/falso/{openpayId}/redirect"),
+                MetodoCargo.Spei => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
+                    Referencia: n.ToString("D18", CultureInfo.InvariantCulture)),
+                _ => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
+                    Referencia: $"1010{n:D12}",
+                    UrlComprobante: $"https://{Openpay.HostSandbox}/barcode/1010{n:D12}"),
+            };
+            _cargos[openpayId] = (s.OrderId, c);
+            return Task.FromResult(c);
+        }
+    }
+
+    public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) =>
+        _cargos.TryGetValue(openpayId, out var x)
+            ? Task.FromResult(x.Cargo)
+            : throw new ErrorOpenpay(404, 1005, "request", "The requested resource doesn't exist");
+}

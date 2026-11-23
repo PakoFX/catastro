@@ -13,7 +13,7 @@ services:
 
   migraciones:
     image: ${IMAGEN_API:-catastro-api}:${ETIQUETA:-local}
-    build: { context: ., dockerfile: crates/api/Dockerfile }
+    build: { context: ., dockerfile: backend/Dockerfile }
     command: ["migrar"]
     environment:
       DATABASE_URL_MIGRACIONES: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/catastro
@@ -22,7 +22,7 @@ services:
 
   api:
     image: ${IMAGEN_API:-catastro-api}:${ETIQUETA:-local}
-    build: { context: ., dockerfile: crates/api/Dockerfile }
+    build: { context: ., dockerfile: backend/Dockerfile }
     # Todo el .env del ambiente (R2, Resend, Openpay, TOTP...); lo de abajo lo pisa.
     env_file: ${ENV_FILE:?ENV_FILE lo pone el Makefile}
     environment:
@@ -32,7 +32,8 @@ services:
       DATABASE_URL_MIGRACIONES: ""
       API_DIRECCION: 0.0.0.0:8080
       FIRMA_LLAVE_PRIVADA_PATH: /run/secrets/catastro/firma.key
-      RUST_LOG: ${RUST_LOG:-catastro_api=info,tower_http=info}
+      Logging__LogLevel__Default: ${LOG_NIVEL:-Information}
+      Logging__LogLevel__Microsoft.AspNetCore: Warning
     volumes: ["./secrets:/run/secrets/catastro:ro"]
     ports: ["127.0.0.1:${API_PUERTO:-8080}:8080"]
     depends_on: { migraciones: { condition: service_completed_successfully } }

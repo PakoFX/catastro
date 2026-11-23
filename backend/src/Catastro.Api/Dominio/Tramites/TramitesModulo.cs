@@ -1,0 +1,192 @@
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
+using Catastro.Core;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Catastro.Api.Dominio.Tramites;
+
+/// <summary>
+/// Trámites en línea (RF-TRA-01/02/04, RF-DOC): solicitar, mis trámites, bandeja, detalle, cancelar,
+/// expediente y firma. RLS (0010) decide qué ve cada quien; un trámite ajeno es 404.
+/// Portado de dominio/tramites/mod.rs.
+/// </summary>
+public sealed class TramitesModulo : IModulo
+{
+    private static readonly string[] Solicitar = ["tramite:solicitar:propios", "tramite:solicitar:instrumento"];
+    private static readonly string[] Ver = ["tramite:ver:todos", "tramite:solicitar:propios", "tramite:solicitar:instrumento"];
+    private const string Subir = "documento:subir:propios";
+    private const string Revisar = "documento:revisar:todos";
+    private const string FirmarPermiso = "cedula:firmar:todos";
+
+    public static void Registrar(IServiceCollection servicios)
+    {
+        // Archivos: R2 si hay credenciales (y no se pidió memoria); si no, en memoria.
+        servicios.AddSingleton<IArchivos>(_ =>
+            Environment.GetEnvironmentVariable("ARCHIVOS") != "memoria" && R2.DesdeEntorno() is { } r2
+                ? r2
+                : new ArchivosEnMemoria());
+        servicios.AddSingleton<Typst>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
+        // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
+        if (LlaveLocal.DesdeEntorno() is { } llave)
+        {
+            servicios.AddSingleton<IFirmador>(llave);
+            servicios.AddSingleton<EmisorDocumentos>();
+            servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorEmitirDocumento>();
+        }
+    }
+
+    public static void Mapear(RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var g = api.MapGroup("/tramites").WithTags("tramites");
+
+        g.MapPost("", SolicitarTramite).WithName("solicitar")
+            .WithSummary("Solicita una cédula catastral o una constancia de no adeudo sobre un predio propio o del instrumento.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/mios", MisTramites).WithName("mis_tramites")
+            .WithSummary("Trámites que yo solicité, del más reciente al más viejo (incluye los terminados).")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapGet("", Bandeja).WithName("bandeja")
+            .WithSummary("Bandeja de ventanilla y dirección: por omisión solo los abiertos.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapGet("/{folio}", Detalle).WithName("detalle")
+            .WithSummary("Detalle con historial y requisitos. Uno ajeno responde 404.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/{folio}/cancelar", Cancelar).WithName("cancelar")
+            .WithSummary("El solicitante cancela un trámite que sigue en «recibido».")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/{folio}/documentos", SubirDocumento).WithName("subir_documento")
+            .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")
+            .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/{folio}/documentos/{id:long}/revision", RevisarDocumento).WithName("revisar_documento")
+            .WithSummary("Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/{folio}/documentos/{id:long}/archivo", ArchivoDocumento).WithName("archivo_documento")
+            .WithSummary("El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.")
+            .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(404);
+        g.MapPost("/{folio}/firmar", Firmar).WithName("firmar")
+            .WithSummary("El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento se genera y firma en segundo plano.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/{folio}/regresar", Regresar).WithName("regresar")
+            .WithSummary("El Director regresa un trámite «por autorizar» a observaciones, con motivo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/{folio}/documento-emitido", DocumentoEmitidoDe).WithName("documento_emitido")
+            .WithSummary("La cédula o constancia emitida del trámite (404 mientras no se emite).")
+            .ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/{folio}/documento-emitido/pdf", PdfDocumentoEmitido).WithName("pdf_documento_emitido")
+            .WithSummary("PDF firmado de la cédula o constancia del trámite.")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+    }
+
+    /// <summary>Exige el primero de los permisos que el rol tenga (o el primero de la lista, para el mensaje).</summary>
+    private static void ExigirAlguno(Sesion s, string[] permisos) =>
+        s.Exigir(permisos.FirstOrDefault(s.Tiene) ?? permisos[0]);
+
+    private static async Task<Created<DetalleTramiteDto>> SolicitarTramite(SolicitudTramite cuerpo, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        ExigirAlguno(s, Solicitar);
+        var d = await ServicioTramites.Solicitar(pg, reloj, s.Ctx, ModeloTramites.Tipo(cuerpo.Tipo), cuerpo.Predio, ct);
+        return TypedResults.Created((string?)null, DetalleTramiteDto.De(d));
+    }
+
+    private static async Task<Ok<PaginaTramites>> MisTramites([AsParameters] ConsultaTramites c, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, Solicitar);
+        var p = await ServicioTramites.Listar(pg, s.Ctx, c.Filtro(abiertosPorOmision: false), ct);
+        return TypedResults.Ok(new PaginaTramites([.. p.Elementos.Select(ResumenTramiteDto.De)], p.Total));
+    }
+
+    private static async Task<Ok<PaginaTramites>> Bandeja([AsParameters] ConsultaTramites c, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir("tramite:ver:todos");
+        var p = await ServicioTramites.Listar(pg, s.Ctx, c.Filtro(abiertosPorOmision: true), ct);
+        return TypedResults.Ok(new PaginaTramites([.. p.Elementos.Select(ResumenTramiteDto.De)], p.Total));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> Detalle(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Detalle(pg, s.Ctx, folio, ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> Cancelar(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, Solicitar);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Cancelar(pg, s.Ctx, folio, ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> SubirDocumento(string folio, Sesion s, Pg pg, IArchivos archivos, HttpRequest req, CancellationToken ct)
+    {
+        s.Exigir(Subir);
+        IFormCollection form;
+        try
+        {
+            form = await req.ReadFormAsync(ct);
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException)
+        {
+            throw new Validacion("archivo", "No se pudo leer el envío");
+        }
+        var tipo = form["tipo"].ToString();
+        if (tipo.Length == 0)
+        {
+            throw new Validacion("tipo", "Elige el tipo de documento");
+        }
+        var archivo = form.Files.GetFile("archivo") ?? throw new Validacion("archivo", "Adjunta el archivo");
+        using var m = new MemoryStream();
+        await archivo.CopyToAsync(m, ct);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, m.ToArray(), ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> RevisarDocumento(string folio, long id, RevisionDocumento r, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        EventoDocumento evento = r.Aprobar ? new EventoDocumento.AprobarManual() : new EventoDocumento.Rechazar(r.Motivo ?? "");
+        return TypedResults.Ok(DetalleTramiteDto.De(
+            await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, ct)));
+    }
+
+    private static async Task<IResult> ArchivoDocumento(string folio, long id, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        var (datos, mime) = await ServicioTramites.ArchivoDocumento(pg, archivos, s.Ctx, folio, new DocumentoId(id), ct);
+        res.Headers.ContentDisposition = "inline";
+        res.Headers.CacheControl = "private, no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        return Results.Bytes(datos, mime);
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(FirmarPermiso);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, s.Ctx, folio, ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> Regresar(string folio, Regreso r, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(FirmarPermiso);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Regresar(pg, s.Ctx, folio, r.Motivo, ct)));
+    }
+
+    private static async Task<Ok<DocumentoEmitido>> DocumentoEmitidoDe(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        var d = await ServicioTramites.Documento(pg, s.Ctx, folio, ct) ?? throw new NoEncontrado("documento emitido");
+        return TypedResults.Ok(DocumentoEmitido.De(d));
+    }
+
+    private static async Task<IResult> PdfDocumentoEmitido(string folio, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        var (nombre, pdf) = await ServicioTramites.PdfDocumento(pg, archivos, s.Ctx, folio, ct);
+        res.Headers.ContentDisposition = $"inline; filename=\"{nombre}.pdf\"";
+        res.Headers.CacheControl = "private, no-store";
+        return Results.Bytes(pdf, "application/pdf");
+    }
+}

@@ -2,7 +2,7 @@
 #  Catastro Coatzacoalcos · todo pasa por aquí.   make  (sin nada) = ayuda
 #
 #  AMBIENTE=local (por omisión) | test | staging | produccion
-#    local       servicios en Docker, API en tu terminal (cargo run)    .env
+#    local       servicios en Docker, API en tu terminal (dotnet run)   .env
 #    test        base desechable en :5433 para las pruebas              .env.test
 #    staging     todo en Docker con imágenes de release                 .env.staging
 #    produccion  igual que staging, con confirmación en lo peligroso    .env.produccion
@@ -23,7 +23,7 @@ ENV_FILE := $(if $(filter local,$(AMBIENTE)),.env,.env.$(AMBIENTE))
 CARGA_ENV := set -a; . ./$(ENV_FILE); set +a;
 GDAL := ghcr.io/osgeo/gdal:alpine-small-3.10.3
 
-# staging/produccion corren la API en contenedor; local y test la corren con cargo.
+# staging/produccion corren la API en contenedor; local y test la corren con dotnet (backend/, ADR-0005).
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 COMPOSE_ARCHIVOS := -f docker-compose.yml -f infra/docker-compose.despliegue.yml
 else
@@ -100,7 +100,7 @@ migrar: ## Aplica las migraciones pendientes (con el dueño de las tablas)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(COMPOSE) run --rm migraciones
 else
-	@$(CARGA_ENV) cargo sqlx migrate run --source db/migrations --database-url "$$DATABASE_URL_MIGRACIONES"
+	@$(CARGA_ENV) dotnet run --project backend/src/Catastro.Api -- migrar
 endif
 
 psql: ## Consola SQL como la API (catastro_app). DUENO=1 para entrar como dueño
@@ -115,10 +115,10 @@ ifneq ($(AMBIENTE),local)
 	$(error all solo corre en local)
 endif
 	@[ -d apps/web/node_modules ] || (cd apps/web && bun install)
-	@$(CARGA_ENV) trap 'kill 0' EXIT; (cd apps/web && bun dev) & cargo run -p catastro-api
+	@$(CARGA_ENV) trap 'kill 0' EXIT; (cd apps/web && bun dev) & dotnet run --project backend/src/Catastro.Api
 
 dev: up migrar ## Local: levanta servicios, migra y corre la API con logs (Ctrl+C para)
-	@$(CARGA_ENV) cargo run -p catastro-api
+	@$(CARGA_ENV) dotnet run --project backend/src/Catastro.Api
 
 totp: ## Código TOTP actual para pruebas, sin app autenticadora: make totp CLAVE="ABCD EFGH ..."
 	@python3 -c 'import base64,hmac,hashlib,struct,sys,time; k=base64.b32decode(sys.argv[1].replace(" ","").upper()); h=hmac.new(k,struct.pack(">Q",int(time.time())//30),hashlib.sha1).digest(); o=h[-1]&15; print("%06d  (vence en %ds)"%((struct.unpack(">I",h[o:o+4])[0]&0x7fffffff)%10**6,30-int(time.time())%30))' "$(CLAVE)"
@@ -127,13 +127,13 @@ demo: ## Crea un usuario de demostración por rol (solo local/test)
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error demo no corre en $(AMBIENTE))
 endif
-	@$(CARGA_ENV) PERMITIR_DEMO=1 cargo run -q -p catastro-api -- demo
+	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- demo
 
 llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) registrada a nombre del Director demo
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error llave no corre en $(AMBIENTE): en producción la llave vive en un KMS)
 endif
-	@$(CARGA_ENV) cargo run -q -p catastro-api -- llave
+	@$(CARGA_ENV) dotnet run --project backend/src/Catastro.Api -- llave
 
 datos: demo ## Predios del levantamiento (GeoJSON) con padrón e historial sintéticos (solo local/test). Si ya hay, no regenera
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
@@ -150,18 +150,17 @@ inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip)
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@$(MAKE) --no-print-directory AMBIENTE=test up
 	@$(MAKE) --no-print-directory AMBIENTE=test migrar
-	@set -a; . ./.env.test; set +a; r=0; SQLX_OFFLINE=true cargo test --workspace || r=$$?; \
+	@set -a; . ./.env.test; set +a; r=0; dotnet test backend || r=$$?; \
 	  $(MAKE) --no-print-directory AMBIENTE=test borrar SI=1 >/dev/null; exit $$r
 
-check: ## Lo mismo que CI: formato, clippy y openapi al día (sin base de datos)
-	cargo fmt --check
-	SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings
-	SQLX_OFFLINE=true cargo test --workspace --test fase0 docs_api_openapi_json_esta_al_dia
+check: ## Lo mismo que CI: formato, compilación sin avisos y contrato openapi (sin base de datos)
+	cd backend && dotnet format --verify-no-changes && dotnet build -warnaserror
+	cd backend && dotnet test tests/Catastro.Api.Tests --filter "Category!=Integracion"
 	cd apps/web && bun run api:generar >/dev/null && git diff --exit-code --stat -- src/lib/api
 	cd apps/web && bun run typecheck && bun run test && bun run test:e2e && bun run build
 
 fmt: ## Formatea el código
-	cargo fmt
+	cd backend && dotnet format
 
 openapi: ## Regenera docs/api/openapi.json y la caché offline de sqlx (.sqlx/)
 	cargo run -q -p catastro-api -- openapi > docs/api/openapi.json

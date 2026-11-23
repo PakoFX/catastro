@@ -1,0 +1,193 @@
+using System.Globalization;
+using Catastro.Core;
+using Catastro.Core.Ordenes;
+
+namespace Catastro.Api.Dominio.Ordenes;
+
+// DTOs del editor cartográfico, del alta en línea y de los movimientos (portado de dominio/ordenes/modelo.rs y de
+// los cuerpos de propiedad.rs y zona.rs). Superficies como texto decimal ("250.00"); coordenadas [lng, lat] WGS84.
+
+/// <param name="TipoPredio"><c>urbano</c>, <c>suburbano</c> o <c>rural</c>.</param>
+/// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>).</param>
+public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio)
+{
+    public DatosAlta Datos() => new(
+        TipoPredio,
+        decimal.TryParse(SuperficieM2, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var s)
+            ? s
+            : throw new Validacion("superficie_m2", "El dato no tiene el formato esperado"),
+        ColoniaId,
+        Domicilio);
+}
+
+/// <param name="Tipo"><c>fusion</c>, <c>subdivision</c> o <c>baja</c>.</param>
+/// <param name="Predios">Fusión: dos o más predios colindantes; subdivisión y baja: uno.</param>
+public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios);
+
+/// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
+public sealed record Trazo(double[][][] Poligonos);
+
+/// <param name="Clave">Clave catastral de 22 dígitos del predio que compraste (los espacios se ignoran).</param>
+public sealed record SolicitudCambioPropietario(string Clave);
+
+/// <param name="Motivo">Por qué no reconoces la venta (10 a 2000 caracteres).</param>
+public sealed record CuerpoOposicion(string Motivo);
+
+/// <param name="AFavor"><c>comprador</c> o <c>propietario</c>.</param>
+public sealed record CuerpoControversia(string AFavor, string Motivo);
+
+/// <param name="Clave">Clave catastral de 22 dígitos (espacios y guiones se ignoran).</param>
+/// <param name="TipoZona"><c>urbana</c>, <c>suburbana</c> o <c>rural</c>.</param>
+/// <param name="Motivo">Por qué cambia (dictamen, obra, uso real…); queda en la ficha.</param>
+public sealed record SolicitudCambioZona(string Clave, string TipoZona, string Motivo);
+
+internal static class TextoOrden
+{
+    public static string Decimal(decimal d) => d.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Uno o varios estados separados por coma; por omisión las abiertas.</summary>
+    public static IReadOnlyList<EstadoOt> Estados(string? texto) =>
+        [.. (texto ?? "abierta,en_trazo,por_autorizar").Split(',').Select(e =>
+            EnumBd.TryParse<EstadoOt>(e.Trim(), out var x) ? x : throw new Validacion("estado", "Estado de orden desconocido"))];
+}
+
+/// <param name="Valida"><c>false</c> = el polígono se cruza consigo mismo.</param>
+/// <param name="Traslape">Clave del predio con el que se encima.</param>
+public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape);
+
+/// <summary>RF-EDI-03 / RF-MOV-04: cómo valida el trazo completo.</summary>
+/// <param name="Valida">Sin problema: se puede guardar y enviar.</param>
+/// <param name="AreaM2">Suma de los lotes en m² (UTM 15N).</param>
+/// <param name="ReferenciaM2">Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).</param>
+/// <param name="DentroMunicipio">Todos los lotes dentro del municipio.</param>
+/// <param name="Manzana">Manzana del primer lote.</param>
+/// <param name="Traslape">Primer predio con el que algún lote se encima.</param>
+/// <param name="DentroOrigen">Subdivisión: los lotes quedan dentro de la madre.</param>
+/// <param name="Cuadra">Subdivisión: la suma de los lotes cuadra con la madre.</param>
+/// <param name="Problema">Primer problema en lenguaje llano; <c>null</c> si el trazo se puede guardar.</param>
+public sealed record ValidacionTrazoDto(
+    bool Valida,
+    string AreaM2,
+    string ReferenciaM2,
+    bool DentroMunicipio,
+    string? Manzana,
+    string? Traslape,
+    bool? DentroOrigen,
+    bool? Cuadra,
+    string? Problema,
+    IReadOnlyList<ValidacionLote> Lotes)
+{
+    public static ValidacionTrazoDto De(ValidacionOt v)
+    {
+        ArgumentNullException.ThrowIfNull(v);
+        return new(
+            v.EsValida,
+            TextoOrden.Decimal(v.AreaM2),
+            TextoOrden.Decimal(v.ReferenciaM2),
+            v.Lotes.Count > 0 && v.Lotes.All(l => l.DentroMunicipio),
+            v.Lotes.Select(l => l.Manzana).FirstOrDefault(m => m is not null),
+            v.Lotes.Select(l => l.Traslape).FirstOrDefault(t => t is not null),
+            v.DentroOrigen,
+            v.Cuadra,
+            v.Problema,
+            [.. v.Lotes.Select(l => new ValidacionLote(l.Valida, TextoOrden.Decimal(l.AreaM2), l.DentroMunicipio, l.Manzana, l.Traslape))]);
+    }
+}
+
+/// <param name="Estado"><c>abierta</c>, <c>en_trazo</c>, <c>por_autorizar</c>, <c>cerrada</c> o <c>cancelada</c>.</param>
+public sealed record ResumenOrden(
+    long Id,
+    string Estado,
+    string Tipo,
+    string TramiteFolio,
+    string Titular,
+    string? Colonia,
+    DateTimeOffset AbiertaEn,
+    string? Editor)
+{
+    public static ResumenOrden De(ResumenOt r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Id, EnumBd.Texto(r.Estado), r.Tipo, r.TramiteFolio, r.Titular, r.Colonia, r.AbiertaEn, r.Editor);
+    }
+}
+
+/// <summary>Predio de la orden con su papel.</summary>
+/// <param name="Rol"><c>origen</c> (cambia o se da de baja) o <c>resultado</c> (queda).</param>
+/// <param name="Contorno">Geometría vigente: anillos <c>[lng, lat]</c>, uno por parte.</param>
+public sealed record PredioOrden(Guid Uuid, string Rol, string? Clave, string Estado, string SuperficieM2, IReadOnlyList<double[][]> Contorno);
+
+public sealed record ZonaOrden(string? Actual, string Propuesta, string Motivo);
+
+/// <param name="Plazo">Último día para que el propietario se oponga.</param>
+/// <param name="OpuestaPor">Propietario que se opuso, su motivo y cuándo.</param>
+/// <param name="AFavor"><c>comprador</c> o <c>propietario</c>, cuando el Director ya resolvió.</param>
+public sealed record OposicionOrden(
+    DateOnly Plazo,
+    bool PlazoVencido,
+    string? OpuestaPor,
+    string? Motivo,
+    DateTimeOffset? OpuestaEn,
+    string? AFavor,
+    string? MotivoResolucion)
+{
+    public static OposicionOrden De(Oposicion o)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        return new(o.Plazo, o.PlazoVencido, o.Opuesta?.Por, o.Opuesta?.Motivo, o.Opuesta?.En,
+            o.AFavor is { } a ? EnumBd.Texto(a) : null, o.MotivoResolucion);
+    }
+}
+
+/// <summary>Detalle de la orden (en Rust: el resumen aplanado con <c>serde(flatten)</c>).</summary>
+/// <param name="Observaciones">Motivo del último regreso del Director.</param>
+/// <param name="Predios">Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja. Subdivisión: la madre y, ya autorizada, los lotes nuevos.</param>
+/// <param name="CajaColonia"><c>[oeste, sur, este, norte]</c> de la colonia declarada, para centrar el mapa.</param>
+/// <param name="Lotes">Borrador: un anillo <c>[lng, lat]</c> por lote, sin vértice de cierre.</param>
+/// <param name="Validacion">Cómo valida hoy el borrador (solo con la orden abierta).</param>
+/// <param name="Oposicion">Cambio de propietario: plazo de oposición, oposición y resolución.</param>
+/// <param name="Zona">Cambio de zona: la vigente del predio, la propuesta y el motivo.</param>
+public sealed record DetalleOrden(
+    long Id,
+    string Estado,
+    string Tipo,
+    string TramiteFolio,
+    string Titular,
+    string? Colonia,
+    DateTimeOffset AbiertaEn,
+    string? Editor,
+    long AbiertaPor,
+    long? EditorId,
+    string? Observaciones,
+    IReadOnlyList<PredioOrden> Predios,
+    string? Domicilio,
+    double[]? CajaColonia,
+    IReadOnlyList<double[][]> Lotes,
+    ValidacionTrazoDto? Validacion,
+    OposicionOrden? Oposicion,
+    ZonaOrden? Zona)
+{
+    public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        var r = d.Resumen;
+        return new(
+            r.Id, EnumBd.Texto(r.Estado), r.Tipo, r.TramiteFolio, r.Titular, r.Colonia, r.AbiertaEn, r.Editor,
+            d.AbiertaPor.Valor,
+            d.EditorId?.Valor,
+            d.Observaciones,
+            [.. d.Predios.Select(p => new PredioOrden(p.Uuid, EnumBd.Texto(p.Rol), p.Clave, p.Estado, TextoOrden.Decimal(p.SuperficieM2), p.Contorno))],
+            d.Domicilio,
+            d.CajaColonia,
+            d.Lotes(),
+            v is null ? null : ValidacionTrazoDto.De(v),
+            d.Oposicion is null ? null : OposicionOrden.De(d.Oposicion),
+            d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null);
+    }
+}
+
+/// <summary>Cambio de propietario pedido sobre un predio tuyo.</summary>
+/// <param name="Comprador">Quien dice haber comprado.</param>
+/// <param name="Plazo">Último día para oponerte.</param>
+/// <param name="Opuesta">Ya te opusiste; espera la resolución del Director.</param>
+public sealed record OposicionAbierta(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);

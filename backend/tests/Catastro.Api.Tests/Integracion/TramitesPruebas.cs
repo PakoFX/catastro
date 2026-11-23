@@ -1,0 +1,219 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Catastro.Core;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>Portadas de crates/api/tests/{tramites,expediente}.rs: la API completa contra PostGIS.</summary>
+[Trait("Category", "Integracion")]
+public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+{
+    private static readonly byte[] Pdf = "%PDF-1.4\n% prueba\n"u8.ToArray();
+
+    private static Uri U(string ruta) => new(ruta, UriKind.Relative);
+
+    private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Leer(HttpResponseMessage r)
+    {
+        var texto = await r.Content.ReadAsStringAsync();
+        return (r.StatusCode, texto.Length > 0 && texto[0] is '{' or '[' ? JsonElement.Parse(texto) : default);
+    }
+
+    private static async Task<(HttpStatusCode, JsonElement)> Post(HttpClient http, string ruta, object? cuerpo = null) =>
+        await Leer(await http.PostAsync(U(ruta), cuerpo is null ? null : JsonContent.Create(cuerpo)));
+
+    private static async Task<(HttpStatusCode, JsonElement)> Get(HttpClient http, string ruta) =>
+        await Leer(await http.GetAsync(U(ruta)));
+
+    private static async Task<(HttpStatusCode, JsonElement)> Subir(HttpClient http, string folio, string tipo, byte[] datos)
+    {
+        using var form = new MultipartFormDataContent("XLIMITEX")
+        {
+            { new StringContent(tipo), "tipo" },
+        };
+        var archivo = new ByteArrayContent(datos);
+        archivo.Headers.ContentType = new("application/pdf");
+        form.Add(archivo, "archivo", "doc.pdf");
+        return await Leer(await http.PostAsync(U($"/api/v1/tramites/{folio}/documentos"), form));
+    }
+
+    private static JsonElement Documento(JsonElement t, string clave) =>
+        t.GetProperty("requisitos").EnumerateArray().First(r => r.GetProperty("clave").GetString() == clave).GetProperty("documento");
+
+    private async Task<(HttpClient Http, PersonaId Persona)> Ciudadano()
+    {
+        var (http, u) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        return (http, await Escenario.PersonaDe(u));
+    }
+
+    [Fact]
+    public async Task Rf_Tra_01_SolicitarCedulaYSeguirla()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, b) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (_, pa) = await Escenario.Predio(a);
+        var (_, pb) = await Escenario.Predio(b);
+
+        // Predio ajeno: 404, no 403 (no revela que existe).
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pb })).Item1);
+        // En línea solo cédula y no adeudo.
+        var (e, j) = await Post(ca, "/api/v1/tramites", new { tipo = "fusion", predio = pa });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.Equal(JsonValueKind.String, j.GetProperty("campos").GetProperty("tipo").ValueKind);
+
+        var (e2, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa });
+        Assert.Equal(HttpStatusCode.Created, e2);
+        var folio = t.GetProperty("folio").GetString()!;
+        Assert.StartsWith("CAT-", folio, StringComparison.Ordinal);
+        Assert.Equal("recibido", t.GetProperty("estado").GetString());
+        Assert.Equal(pa, t.GetProperty("predio_uuid").GetGuid());
+        Assert.Equal(1, t.GetProperty("eventos").GetArrayLength());
+        var claves = t.GetProperty("requisitos").EnumerateArray().Select(r => r.GetProperty("clave").GetString()).ToList();
+        Assert.Contains("INE", claves);
+        Assert.DoesNotContain("ACTA_CONSTITUTIVA", claves); // persona física
+        // 15 días hábiles son al menos 19 naturales (desde domingo), contados desde la fecha de Coatzacoalcos (UTC−6).
+        // La prueba de Rust exigía 20 desde la fecha UTC y fallaba los domingos.
+        var limite = DateOnly.Parse(t.GetProperty("fecha_limite").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        var hoyLocal = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        Assert.True(limite.DayNumber - hoyLocal.DayNumber >= 19, $"límite {limite} desde {hoyLocal}");
+        // Fechas en UTC con Z, como Rust.
+        Assert.EndsWith("Z", t.GetProperty("fecha_solicitud").GetString(), StringComparison.Ordinal);
+
+        // Otro igual mientras sigue abierto: 409. No adeudo sí se puede.
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
+        Assert.Equal(HttpStatusCode.Created, (await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio = pa })).Item1);
+
+        // Mis trámites: solo los míos.
+        Assert.Equal(2, (await Get(ca, "/api/v1/tramites/mios")).Item2.GetProperty("total").GetInt64());
+        Assert.Equal(0, (await Get(cb, "/api/v1/tramites/mios")).Item2.GetProperty("total").GetInt64());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(cb, $"/api/v1/tramites/{folio}")).Item1);
+
+        // Ventanilla: bandeja (con filtro) y detalle; el ciudadano no ve la bandeja.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ca, "/api/v1/tramites")).Item1);
+        var (e3, bandeja) = await Get(ven, "/api/v1/tramites?tipo=cedula&estado=recibido&por_pagina=100");
+        Assert.Equal(HttpStatusCode.OK, e3);
+        Assert.Contains(bandeja.GetProperty("elementos").EnumerateArray(), x => x.GetProperty("folio").GetString() == folio);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(ven, "/api/v1/tramites?estado=inventado")).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(ven, "/api/v1/tramites?por_pagina=500")).Item1);
+
+        // Ventanilla no cancela; el solicitante sí, una vez.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ven, $"/api/v1/tramites/{folio}/cancelar")).Item1);
+        var (e4, c) = await Post(ca, $"/api/v1/tramites/{folio}/cancelar");
+        Assert.Equal((HttpStatusCode.OK, "cancelado"), (e4, c.GetProperty("estado").GetString()));
+        Assert.Equal(2, c.GetProperty("eventos").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ca, $"/api/v1/tramites/{folio}/cancelar")).Item1);
+        // Cancelado ya no bloquea uno nuevo.
+        Assert.Equal(HttpStatusCode.Created, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
+    }
+
+    [Fact]
+    public async Task Rf_Doc_05_ExpedienteDePuntaAPunta()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, _) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (_, predio) = await Escenario.Predio(a);
+        var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+
+        // Archivo que no es PDF/JPG/PNG, tipo que no se pide, trámite ajeno.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "INE", "MZ ejecutable"u8.ToArray())).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "ACTA_CONSTITUTIVA", Pdf)).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Subir(cb, folio, "INE", Pdf)).Item1);
+
+        (e, t) = await Subir(ca, folio, "INE", Pdf);
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (e, t.GetProperty("estado").GetString()));
+        Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
+        await Subir(ca, folio, "ESCRITURA", Pdf);
+        // Ventanilla no revisa mientras falte algo.
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ven, Revision(ine), new { aprobar = true })).Item1);
+        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
+        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+
+        // El archivo: lo ve el solicitante y ventanilla; nadie más.
+        var archivo = await ven.GetAsync(U($"/api/v1/tramites/{folio}/documentos/{ine}/archivo"));
+        Assert.Equal(HttpStatusCode.OK, archivo.StatusCode);
+        Assert.Equal("application/pdf", archivo.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(Pdf, await archivo.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U($"/api/v1/tramites/{folio}/documentos/{ine}/archivo"))).StatusCode);
+
+        // El ciudadano no revisa; rechazar exige motivo.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, Revision(ine), new { aprobar = true })).Item1);
+        var predial = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ven, Revision(predial), new { aprobar = false })).Item1);
+        var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        foreach (var id in new[] { ine, escritura })
+        {
+            var (er, tr) = await Post(ven, Revision(id), new { aprobar = true });
+            Assert.Equal((HttpStatusCode.OK, "en_revision"), (er, tr.GetProperty("estado").GetString()));
+        }
+        (_, t) = await Post(ven, Revision(predial), new { aprobar = false, motivo = "El recibo está ilegible" });
+        Assert.Equal("observaciones", t.GetProperty("estado").GetString());
+        Assert.Equal("El recibo está ilegible", Documento(t, "PREDIAL").GetProperty("motivo_rechazo").GetString());
+
+        // Corrige: vuelve a revisión y, aprobado, queda por pagar.
+        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
+        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        var nuevo = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
+        Assert.NotEqual(predial, nuevo);
+        (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true });
+        Assert.Equal("por_pagar", t.GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1); // por pagar ya no recibe documentos
+    }
+
+    /// <summary>RF-PAG-08: un predio exento (ejido) no genera orden de pago: pasa directo a «por autorizar».</summary>
+    [Fact]
+    public async Task Rf_Pag_08_ExentoVaDirectoAFirma()
+    {
+        var (ca, a) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (predioId, predio) = await Escenario.Predio(a);
+        await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predioId", new { predioId });
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        foreach (var tipo in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        {
+            (_, t) = await Subir(ca, folio, tipo, Pdf);
+        }
+        foreach (var clave in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        {
+            var id = Documento(t, clave).GetProperty("id").GetInt64();
+            var (e, r) = await Post(ven, $"/api/v1/tramites/{folio}/documentos/{id}/revision", new { aprobar = true });
+            Assert.Equal(HttpStatusCode.OK, e);
+            t = r;
+        }
+        Assert.Equal("por_autorizar", t.GetProperty("estado").GetString());
+    }
+
+    /// <summary>RF-TRA-07: solo el Director firma o regresa; sin llave vigente no firma; regresar exige motivo.</summary>
+    [Fact]
+    public async Task Rf_Tra_07_FirmarYRegresarPorAutorizar()
+    {
+        var (ca, a) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (_, predio) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ven, $"/api/v1/tramites/{folio}/firmar")).Item1);
+        var (e, sinLlave) = await Post(dir, $"/api/v1/tramites/{folio}/firmar");
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        Assert.Contains("llave", sinLlave.GetProperty("detail").GetString(), StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(dir, $"/api/v1/tramites/{folio}/regresar", new { motivo = " " })).Item1);
+        var (e2, r) = await Post(dir, $"/api/v1/tramites/{folio}/regresar", new { motivo = "La superficie no coincide" });
+        Assert.Equal((HttpStatusCode.OK, "observaciones"), (e2, r.GetProperty("estado").GetString()));
+        Assert.Equal("La superficie no coincide", r.GetProperty("eventos").EnumerateArray().Last().GetProperty("motivo").GetString());
+
+        // Sin documento emitido todavía: 404 en el documento y su PDF.
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/tramites/{folio}/documento-emitido")).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/tramites/{folio}/documento-emitido/pdf")).Item1);
+    }
+}

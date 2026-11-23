@@ -1,0 +1,274 @@
+namespace Catastro.Core.Tramites;
+
+// Trámites: máquina de estados (ERS §8.1), separación de funciones (§4.2), días hábiles
+// (RF-TRA-04) y vigencias (RF-TRA-08). Portado de crates/core/src/tramites.rs.
+
+/// <summary>Lo que le pasa a un trámite. Cada evento dice quién puede dispararlo.</summary>
+public enum EventoTramite
+{
+    DocumentosCompletos,
+    Observar,
+    Corregir,
+    AprobarExpediente,
+    AprobarExento,
+    ConfirmarPago,
+    ExpirarOrden,
+    PasarAAutorizacion,
+    Firmar,
+    Regresar,
+    Rechazar,
+    Cancelar,
+    VencerPlazo,
+
+    /// <summary>RF-MOV-02: el Director resuelve la controversia a favor del propietario.</summary>
+    Denegar,
+
+    /// <summary>Movimiento que abre ventanilla sin expediente (cambio de zona): directo a autorizar.</summary>
+    DeOficio,
+}
+
+/// <summary>Quién puede disparar un evento: el sistema, el solicitante o un rol.</summary>
+public abstract record Quien
+{
+    /// <summary>Worker, webhook o la propia transición encadenada.</summary>
+    public sealed record Sistema : Quien;
+
+    /// <summary>El que inició el trámite (ciudadano o notaría).</summary>
+    public sealed record Solicitante : Quien;
+
+    public sealed record DelRol(Rol Rol) : Quien;
+}
+
+public static class Eventos
+{
+    public static string Nombre(this EventoTramite e) => e switch
+    {
+        EventoTramite.DocumentosCompletos => "documentos completos",
+        EventoTramite.Observar => "observar",
+        EventoTramite.Corregir => "corregir",
+        EventoTramite.AprobarExpediente => "aprobar expediente",
+        EventoTramite.AprobarExento => "aprobar exento",
+        EventoTramite.ConfirmarPago => "confirmar pago",
+        EventoTramite.ExpirarOrden => "expirar orden",
+        EventoTramite.PasarAAutorizacion => "pasar a autorización",
+        EventoTramite.Firmar => "firmar",
+        EventoTramite.Regresar => "regresar",
+        EventoTramite.Rechazar => "rechazar",
+        EventoTramite.Cancelar => "cancelar",
+        EventoTramite.VencerPlazo => "vencer plazo",
+        EventoTramite.Denegar => "denegar",
+        _ => "de oficio",
+    };
+
+    public static Quien Quien(this EventoTramite e) => e switch
+    {
+        EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
+            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo => new Quien.Sistema(),
+        EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
+        EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
+            or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Ventanilla),
+        _ => new Quien.DelRol(Rol.Director),
+    };
+
+    public static bool ExigeMotivo(this EventoTramite e) =>
+        e is EventoTramite.Observar or EventoTramite.Regresar or EventoTramite.Rechazar or EventoTramite.Denegar;
+}
+
+public static class MaquinaTramite
+{
+    /// <summary>La única tabla de transiciones (ERS §8.1). Lo que no está aquí es 409.</summary>
+    public static EstadoTramite Aplicar(EstadoTramite estado, EventoTramite evento) => (estado, evento) switch
+    {
+        (EstadoTramite.Recibido, EventoTramite.DocumentosCompletos) => EstadoTramite.EnRevision,
+        (EstadoTramite.Recibido, EventoTramite.Cancelar) => EstadoTramite.Cancelado,
+        (EstadoTramite.EnRevision, EventoTramite.Observar) => EstadoTramite.Observaciones,
+        (EstadoTramite.EnRevision, EventoTramite.AprobarExpediente) => EstadoTramite.PorPagar,
+        (EstadoTramite.EnRevision, EventoTramite.AprobarExento) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.EnRevision, EventoTramite.Rechazar) => EstadoTramite.Rechazado,
+        (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
+        (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
+        (EstadoTramite.PorPagar, EventoTramite.ConfirmarPago) => EstadoTramite.Pagado,
+        (EstadoTramite.PorPagar, EventoTramite.ExpirarOrden) => EstadoTramite.Vencido,
+        (EstadoTramite.Pagado, EventoTramite.PasarAAutorizacion) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.PorAutorizar, EventoTramite.Firmar) => EstadoTramite.Emitido,
+        (EstadoTramite.PorAutorizar, EventoTramite.Regresar) => EstadoTramite.Observaciones,
+        (EstadoTramite.PorAutorizar, EventoTramite.Denegar) => EstadoTramite.Rechazado,
+        (EstadoTramite.Recibido, EventoTramite.DeOficio) => EstadoTramite.PorAutorizar,
+        _ => throw new TransicionInvalida("trámite", estado.Texto(), evento.Nombre()),
+    };
+}
+
+/// <summary>Lo que el repositorio persiste: nuevo estado + renglón de <c>tramite_evento</c>.</summary>
+public sealed record CambioEstado(EstadoTramite De, EstadoTramite A, UsuarioId? UsuarioId, string? Motivo);
+
+public sealed class Tramite
+{
+    public required TramiteId Id { get; init; }
+    public required string Folio { get; init; }
+    public required TipoTramite Tipo { get; set; }
+    public required EstadoTramite Estado { get; set; }
+    public required UsuarioId SolicitanteId { get; set; }
+    public required PersonaId TitularId { get; init; }
+    public UsuarioId? AtendidoPor { get; set; }
+    public UsuarioId? AutorizadoPor { get; set; }
+    public required DateOnly FechaLimite { get; init; }
+
+    /// <summary>Bloqueo optimista.</summary>
+    public required int Version { get; init; }
+
+    /// <summary>Valida quién, separación de funciones y la transición; muta el trámite. <c>actor = null</c> es el sistema.</summary>
+    public CambioEstado Transicionar(EventoTramite evento, Actor? actor, string? motivo)
+    {
+        var permitido = (evento.Quien(), actor) switch
+        {
+            (Quien.Sistema, null) => true,
+            (Quien.Solicitante, { } x) => x.UsuarioId == SolicitanteId,
+            (Quien.DelRol r, { } x) => x.Rol == r.Rol,
+            _ => false,
+        };
+        if (!permitido)
+        {
+            throw new Prohibido("este evento no corresponde a quien lo intenta");
+        }
+        if (evento == EventoTramite.DeOficio && Tipo != TipoTramite.CambioZona)
+        {
+            throw new Conflicto("Solo el cambio de zona se abre de oficio");
+        }
+        motivo = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
+        if (evento.ExigeMotivo() && motivo is null)
+        {
+            throw new Validacion("motivo", "El motivo es obligatorio");
+        }
+        var a = MaquinaTramite.Aplicar(Estado, evento);
+        var usuario = actor?.UsuarioId;
+
+        switch (evento)
+        {
+            case EventoTramite.Firmar:
+                var firmante = usuario ?? throw new Prohibido("firma sin actor");
+                if (firmante == AtendidoPor || firmante == SolicitanteId)
+                {
+                    throw new SeparacionFunciones("quien atiende o solicita no autoriza");
+                }
+                AutorizadoPor = firmante;
+                break;
+            // De oficio: quien lo abre lo atiende, así no puede también autorizarlo.
+            case EventoTramite.DeOficio:
+                AtendidoPor = usuario;
+                break;
+            case EventoTramite.AprobarExpediente or EventoTramite.AprobarExento or EventoTramite.Observar:
+                if (usuario == SolicitanteId)
+                {
+                    throw new SeparacionFunciones("nadie revisa su propio trámite");
+                }
+                AtendidoPor = usuario;
+                break;
+            default:
+                break;
+        }
+
+        var cambio = new CambioEstado(Estado, a, usuario, motivo);
+        Estado = a;
+        return cambio;
+    }
+}
+
+public static class DiasHabiles
+{
+    public const int PlazoTramite = 15;
+
+    /// <summary>RF-MOV-02: plazo para que el propietario se oponga a un cambio de propietario.</summary>
+    public const int PlazoOposicion = 5;
+
+    /// <summary>Suma días hábiles (sin sábados, domingos ni <c>dia_inhabil</c>), RF-TRA-04.</summary>
+    public static DateOnly Sumar(DateOnly desde, int dias, IReadOnlySet<DateOnly> inhabiles)
+    {
+        ArgumentNullException.ThrowIfNull(inhabiles);
+        var fecha = desde;
+        while (dias > 0)
+        {
+            fecha = fecha.AddDays(1);
+            if (fecha.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !inhabiles.Contains(fecha))
+            {
+                dias--;
+            }
+        }
+        return fecha;
+    }
+}
+
+public sealed record NuevoTramite(TipoTramite Tipo, UsuarioId SolicitanteId, PersonaId TitularId, IReadOnlyList<PredioId> Predios, DateOnly FechaLimite);
+
+/// <summary>Predio visible para el actor (RLS) y la persona a cuyo nombre sale el trámite.</summary>
+public sealed record PredioParaTramite(PredioId PredioId, PersonaId TitularId);
+
+/// <summary>Documento que pide un trámite (RF-DOC-01), ya filtrado por tipo de persona del titular.</summary>
+public sealed record Requisito(string Clave, string Nombre, bool Obligatorio, string? Condicion);
+
+/// <summary>Renglón de «mis trámites» y de la bandeja.</summary>
+public sealed record ResumenTramite(
+    string Folio,
+    TipoTramite Tipo,
+    EstadoTramite Estado,
+    DateTimeOffset FechaSolicitud,
+    DateOnly FechaLimite,
+    string Titular,
+    Guid? PredioUuid,
+    string? Clave,
+    string? Direccion);
+
+/// <summary>Un cambio de estado tal como lo ve el historial.</summary>
+public sealed record EventoHistorial(EstadoTramite? De, EstadoTramite A, string? Motivo, DateTimeOffset CreadoEn);
+
+public sealed record DetalleTramite(
+    ResumenTramite Resumen,
+    string? Observaciones,
+    IReadOnlyList<EventoHistorial> Eventos,
+    IReadOnlyList<Requisito> Requisitos,
+    IReadOnlyList<DocumentoExpediente> Documentos);
+
+/// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
+public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion);
+
+/// <summary>Persistencia de trámites. La implementa la transacción.</summary>
+public interface IRepoTramites
+{
+    /// <summary>Inserta trámite + <c>tramite_predio</c> + primer <c>tramite_evento</c> y encola el aviso. Devuelve id y folio.</summary>
+    Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default);
+
+    /// <summary><c>SELECT … FOR UPDATE</c> por folio: nadie más lo cambia hasta el commit.</summary>
+    Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default);
+
+    /// <summary>UPDATE con <c>version</c> + INSERT en <c>tramite_evento</c>. <c>false</c> si otro lo cambió antes.</summary>
+    Task<bool> GuardarEstadoTramite(Tramite tramite, CambioEstado cambio, CancellationToken ct = default);
+
+    Task<IReadOnlySet<DateOnly>> DiasInhabiles(DateOnly desde, DateOnly hasta, CancellationToken ct = default);
+
+    /// <summary>Todos sus predios son exentos (municipal, ejido, institución): no se cobra (RF-PAG-08).</summary>
+    Task<bool> TramiteExento(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary><c>null</c> si el predio no existe o el actor no lo ve (RLS).</summary>
+    Task<PredioParaTramite?> PredioParaTramite(Guid uuid, CancellationToken ct = default);
+
+    /// <summary>Folio de un trámite abierto del mismo tipo sobre el predio.</summary>
+    Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default);
+
+    Task<Pagina<ResumenTramite>> ListarTramites(FiltroTramites filtro, CancellationToken ct = default);
+
+    /// <summary><c>null</c> si no existe o el actor no lo ve.</summary>
+    Task<DetalleTramite?> DetalleTramite(string folio, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Lo que la revisión del expediente abre para los movimientos (RF-MOV): la orden de trabajo y el plazo
+/// de oposición. En Rust vivía en los repos de órdenes y propiedad; aquí es una interfaz propia para que
+/// trámites no dependa del módulo de órdenes. Órdenes la reutiliza, no la duplica.
+/// </summary>
+public interface IRepoAperturaMovimientos
+{
+    /// <summary>Abre la OT del trámite con sus predios (origen/resultado). Devuelve el id de la OT.</summary>
+    Task<long> AbrirOrdenTrabajo(TramiteId tramite, TipoTramite tipo, UsuarioId abiertaPor, CancellationToken ct = default);
+
+    /// <summary>RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.</summary>
+    Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default);
+}

@@ -1,0 +1,356 @@
+using System.Globalization;
+using System.Text.Json;
+using Catastro.Core;
+using Catastro.Core.Administracion;
+using Catastro.Core.Catalogos;
+using Catastro.Core.Cuentas;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Requisito = Catastro.Core.Catalogos.Requisito;
+
+namespace Catastro.Api.Dominio.Administracion;
+
+/// <summary>Qué bloques del panel puede ver quien pregunta (según sus permisos).</summary>
+public sealed record BloquesPanel(bool Usuarios, bool Actividad);
+
+public sealed record ResumenPanelDatos(
+    (IReadOnlyList<ConteoRolEstado> PorRolEstado, IReadOnlyList<ConteoDia> Altas)? Usuarios,
+    ResumenSolicitudes? Solicitudes,
+    IReadOnlyList<ConteoEntidad>? Bitacora);
+
+/// <summary>Una edición de catálogo (RF-ADM-01). Cada una en su transacción, con bitácora por trigger.</summary>
+public abstract record EdicionCatalogo
+{
+    public sealed record AgregarDia(DiaInhabil Dia) : EdicionCatalogo;
+
+    public sealed record QuitarDia(DateOnly Fecha) : EdicionCatalogo;
+
+    public sealed record CrearTipoDocumento(TipoDocumento Tipo) : EdicionCatalogo;
+
+    public sealed record EditarTipoDocumento(TipoDocumento Tipo) : EdicionCatalogo;
+
+    public sealed record GuardarRequisito(Requisito Requisito) : EdicionCatalogo;
+
+    public sealed record QuitarRequisito(TipoTramite Tipo, string Documento) : EdicionCatalogo;
+}
+
+/// <summary>
+/// Casos de uso de administración (portado de dominio/administracion/servicio.rs). Cada uno, una transacción con
+/// el actor fijado (RLS y bitácora); las reglas viven en Catastro.Core.Administracion.
+/// </summary>
+public static class ServicioAdministracion
+{
+    private const string Usuario = "seguridad.usuario";
+    private const string Rol = "seguridad.rol";
+
+    public const int DiasAltas = 30;
+    public const int DiasBitacora = 7;
+
+    private static string Id(UsuarioId id) => id.Valor.ToString(CultureInfo.InvariantCulture);
+
+    private static string Json(object detalle) => JsonSerializer.Serialize(detalle);
+
+    public static async Task<Pagina<UsuarioResumen>> ListarUsuarios<TTx>(IAlmacen<TTx> a, Contexto ctx, FiltroUsuarios f, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.ListarUsuariosAdmin(f, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<UsuarioDetalle> DetalleUsuario<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.DetalleUsuarioAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>RF-ADM-01: cambia el rol y cierra sus sesiones (los permisos viejos no sobreviven).</summary>
+    public static async Task CambiarRol<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, string clave, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        var rol = await RolPorClave(tx, clave, ct);
+        ReglasAdministracion.ValidarCambioRol(actor, o, rol.Clave, rol.Base);
+        await tx.AsignarRolUsuario(id, rol.Clave, ct);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("CAMBIAR_ROL", Usuario, Id(id), Json(new Dictionary<string, string> { ["rol_anterior"] = o.Rol, ["rol_nuevo"] = rol.Clave }), ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>RF-ADM-01: bloqueo administrativo con motivo; cierra sus sesiones.</summary>
+    public static async Task Bloquear<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarBloqueo(actor, o);
+        await tx.FijarBloqueoUsuario(id, true, ct);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("BLOQUEAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
+        await tx.Confirmar(ct);
+    }
+
+    public static async Task Desbloquear<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarDesbloqueo(o, reloj.Ahora());
+        await tx.FijarBloqueoUsuario(id, false, ct);
+        await tx.RegistrarEventoBitacora("DESBLOQUEAR", Usuario, Id(id), "{}", ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>RF-CTA-08: quita el segundo factor para que el personal lo vuelva a enrolar.</summary>
+    public static async Task ReiniciarTotp<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarReinicioTotp(o);
+        await tx.QuitarTotpUsuario(id, ct);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("REINICIAR_TOTP", Usuario, Id(id), "{}", ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request (los permisos se leen en cada uno).</summary>
+    public static async Task FijarPermisos<TTx>(IAlmacen<TTx> a, Contexto ctx, string clave, IReadOnlyList<string> permisos, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var existentes = (await tx.PermisosExistentes(ct)).Select(p => p.Permiso).ToList();
+        var rol = await RolPorClave(tx, clave, ct);
+        var actuales = rol.Permisos.Select(p => p.Permiso).ToList();
+        var (agregar, quitar) = ReglasAdministracion.CambioPermisos(rol.Base, rol.Sistema, permisos, actuales, existentes);
+        if (agregar.Count == 0 && quitar.Count == 0)
+        {
+            return;
+        }
+        await tx.FijarPermisosRol(rol.Clave, agregar, quitar, ct);
+        await tx.RegistrarEventoBitacora("PERMISOS_ROL", Rol, rol.Clave, Json(new Dictionary<string, IReadOnlyList<string>> { ["agregados"] = agregar, ["quitados"] = quitar }), ct);
+        await tx.Confirmar(ct);
+    }
+
+    private static async Task<RolConPermisos> RolPorClave<TTx>(TTx tx, string clave, CancellationToken ct) where TTx : IRepoAdministracion
+    {
+        var c = (clave ?? "").Trim().ToUpperInvariant();
+        return (await tx.RolesConPermisos(ct)).FirstOrDefault(r => r.Clave == c)
+            ?? throw new Validacion("rol", $"No existe el rol {c}");
+    }
+
+    /// <summary>RF-ADM-01: crea un rol a partir de uno del personal, con sus permisos.</summary>
+    public static async Task CrearRol<TTx>(IAlmacen<TTx> a, Contexto ctx, NuevoRol nuevo, IReadOnlyList<string> permisos, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(nuevo);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var existentes = (await tx.PermisosExistentes(ct)).Select(p => p.Permiso).ToList();
+        var (agregar, _) = ReglasAdministracion.CambioPermisos(nuevo.Base, false, permisos, [], existentes);
+        if ((await tx.RolesConPermisos(ct)).Any(r => r.Clave == nuevo.Clave))
+        {
+            throw new Conflicto($"Ya existe el rol {nuevo.Clave}");
+        }
+        await tx.CrearRolNuevo(nuevo, ct);
+        await tx.FijarPermisosRol(nuevo.Clave, agregar, [], ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>RF-ADM-01: borra un rol creado que ya no tiene cuentas.</summary>
+    public static async Task BorrarRol<TTx>(IAlmacen<TTx> a, Contexto ctx, string clave, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var rol = await RolPorClave(tx, clave, ct);
+        ReglasAdministracion.ValidarBajaRol(rol);
+        await tx.BorrarRolCreado(rol.Clave, ct);
+        await tx.Confirmar(ct);
+    }
+
+    public static async Task<IReadOnlyList<PermisoDescrito>> Permisos<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var p = await tx.PermisosExistentes(ct);
+        await tx.Confirmar(ct);
+        return p;
+    }
+
+    public static async Task<IReadOnlyList<RolConPermisos>> Roles<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.RolesConPermisos(ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<Pagina<EventoBitacora>> Bitacora<TTx>(IAlmacen<TTx> a, Contexto ctx, FiltroBitacora f, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.ListarBitacora(f, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<VerificacionBitacora> VerificarBitacora<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.VerificarBitacora(ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<IReadOnlyList<string>> EntidadesBitacora<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.EntidadesBitacora(ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<Pagina<Solicitud>> Solicitudes<TTx>(IAlmacen<TTx> a, Contexto ctx, FiltroSolicitudes f, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoBitacora
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.ListarSolicitudes(f, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<Pagina<Tarifa>> Tarifas<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.ListarTarifas(tipo, vigentesEn, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<IReadOnlyList<Tarifa>> TarifasVigentes<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.TarifasVigentes(reloj.Hoy(), ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>RF-ADM-01: publica una versión nueva; la anterior solo se cierra (el historial queda).</summary>
+    public static async Task<Tarifa> PublicarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, NuevaTarifa nueva, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(nueva);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var traslapadas = await tx.TarifasTraslapadas(nueva.TipoTramite, nueva.Concepto, nueva.Desde, ct);
+        if (nueva.VersionACerrar(traslapadas) is { } id)
+        {
+            await tx.CerrarTarifa(id, nueva.Desde, ct);
+        }
+        var t = await tx.CrearTarifa(nueva, ct);
+        await tx.Confirmar(ct);
+        return t;
+    }
+
+    public static async Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> Catalogos<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.CatalogosConConteo(ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<TablaCatalogo> Catalogo<TTx>(IAlmacen<TTx> a, Contexto ctx, Catalogo c, Paginacion p, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = await tx.FilasCatalogo(c, p, ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    public static async Task<ResumenPanelDatos> Panel<TTx>(IAlmacen<TTx> a, Contexto ctx, BloquesPanel bloques, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPanel
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(bloques);
+        await using var tx = await a.Iniciar(ctx, ct);
+        (IReadOnlyList<ConteoRolEstado>, IReadOnlyList<ConteoDia>)? usuarios = bloques.Usuarios
+            ? (await tx.UsuariosPorRolEstado(ct), await tx.AltasPorDia(DiasAltas, ct))
+            : null;
+        ResumenSolicitudes? solicitudes = null;
+        IReadOnlyList<ConteoEntidad>? bitacora = null;
+        if (bloques.Actividad)
+        {
+            solicitudes = await tx.Solicitudes24h(ct);
+            bitacora = await tx.EventosPorEntidad(DiasBitacora, ct);
+        }
+        await tx.Confirmar(ct);
+        return new ResumenPanelDatos(usuarios, solicitudes, bitacora);
+    }
+
+    public static async Task EditarCatalogo<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, EdicionCatalogo e, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCatalogos
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(reloj);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var (hecho, siNo) = e switch
+        {
+            EdicionCatalogo.AgregarDia d => (await tx.AgregarDiaInhabil(d.Dia, ct), (ErrorDominio)new Conflicto("Esa fecha ya es inhábil")),
+            EdicionCatalogo.QuitarDia q => await QuitarDia(tx, reloj, q.Fecha, ct),
+            EdicionCatalogo.CrearTipoDocumento c => (await tx.CrearTipoDocumento(c.Tipo, ct), new Conflicto($"Ya existe el tipo de documento {c.Tipo.Clave}")),
+            EdicionCatalogo.EditarTipoDocumento ed => (await tx.EditarTipoDocumento(ed.Tipo, ct), new NoEncontrado("tipo de documento")),
+            EdicionCatalogo.GuardarRequisito g => (await tx.GuardarRequisitoTramite(g.Requisito, ct), new Validacion("documento", "Ese tipo de documento no existe")),
+            EdicionCatalogo.QuitarRequisito qr => (await tx.QuitarRequisitoTramite(qr.Tipo, qr.Documento, ct), new NoEncontrado("requisito")),
+            _ => throw new ArgumentOutOfRangeException(nameof(e)),
+        };
+        if (!hecho)
+        {
+            throw siNo;
+        }
+        await tx.Confirmar(ct);
+    }
+
+    private static async Task<(bool, ErrorDominio)> QuitarDia<TTx>(TTx tx, IReloj reloj, DateOnly fecha, CancellationToken ct) where TTx : IRepoCatalogos
+    {
+        ReglasCatalogos.PuedeQuitarDia(fecha, reloj.Hoy());
+        return (await tx.QuitarDiaInhabil(fecha, ct), new NoEncontrado("día inhábil"));
+    }
+}

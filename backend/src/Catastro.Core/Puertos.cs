@@ -1,0 +1,158 @@
+using System.Text.Json.Serialization;
+using Catastro.Core.Valores;
+
+namespace Catastro.Core.Puertos;
+
+// ---------------------------------------------------------------------
+// Unidad de trabajo: cada trámite, una transacción.
+//
+// Los repositorios de cada módulo (IRepoTramites, IRepoPagos…) viven en su módulo y
+// los implementa la MISMA transacción (PgTx, clase parcial: un archivo por módulo).
+// Un caso de uso pide justo los que usa con restricciones genéricas:
+//
+//   async Task<Folio> SolicitarCedula<TTx>(IAlmacen<TTx> almacen, Contexto ctx, …)
+//       where TTx : ITransaccion, IRepoTramites, IRepoPredios, IColaTrabajo
+//   {
+//       await using var tx = await almacen.Iniciar(ctx);   // BEGIN + set_config (RLS, bitácora)
+//       …                                                  // todo el trámite con tx
+//       await tx.Confirmar();                              // COMMIT; una excepción antes = ROLLBACK
+//   }
+// ---------------------------------------------------------------------
+
+/// <summary>Abre transacciones. En la API: el pool de Postgres.</summary>
+public interface IAlmacen<TTx> where TTx : ITransaccion
+{
+    /// <summary><c>BEGIN</c> y fija <c>app.usuario_id</c>, <c>app.rol</c> y <c>app.request_id</c> para RLS y bitácora.</summary>
+    Task<TTx> Iniciar(Contexto ctx, CancellationToken ct = default);
+}
+
+/// <summary>Una transacción abierta. Desecharla sin <see cref="Confirmar"/> hace ROLLBACK.</summary>
+public interface ITransaccion : IAsyncDisposable
+{
+    Task Confirmar(CancellationToken ct = default);
+}
+
+/// <summary>
+/// Outbox: lo externo (correo, Openpay, PDF) se encola DENTRO de la transacción y el worker
+/// lo ejecuta después del commit (<c>auditoria.cola_trabajo</c>).
+/// </summary>
+public interface IColaTrabajo
+{
+    Task Encolar(Trabajo trabajo, DateTimeOffset? ejecutarEn = null, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Trabajos en segundo plano. Se guardan como JSON en <c>cola_trabajo.payload</c> con el MISMO
+/// formato que la API de Rust (<c>{"tipo": "enviar_correo", …}</c>), para que ambos workers
+/// entiendan la cola durante la migración.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "tipo")]
+[JsonDerivedType(typeof(EnviarCorreo), "enviar_correo")]
+[JsonDerivedType(typeof(ValidarDocumento), "validar_documento")]
+[JsonDerivedType(typeof(ConsultarCargo), "consultar_cargo")]
+[JsonDerivedType(typeof(EmitirDocumento), "emitir_documento")]
+[JsonDerivedType(typeof(Vencimientos), "vencimientos")]
+[JsonDerivedType(typeof(Conciliar), "conciliar")]
+[JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
+[JsonDerivedType(typeof(AvisarTramite), "avisar_tramite")]
+public abstract record Trabajo;
+
+/// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
+public sealed record EnviarCorreo(Correo Para, string Asunto, string Html, string Texto = "") : Trabajo;
+
+/// <summary>Validación automática de un documento (RF-DOC-03).</summary>
+public sealed record ValidarDocumento(DocumentoId DocumentoId) : Trabajo;
+
+/// <summary>Re-consulta a Openpay antes de cambiar estados (webhook sin firma).</summary>
+public sealed record ConsultarCargo(string OpenpayId) : Trabajo;
+
+/// <summary>Generar, firmar y guardar el PDF del trámite (RF-TRA-05, RF-43).</summary>
+public sealed record EmitirDocumento(TramiteId TramiteId) : Trabajo;
+
+/// <summary>Vencimientos diarios: órdenes, documentos, plazos de observaciones.</summary>
+public sealed record Vencimientos : Trabajo;
+
+/// <summary>Conciliación diaria contra Openpay (RF-PAG-07); se agenda sola cada día.</summary>
+public sealed record Conciliar : Trabajo;
+
+/// <summary>Recibo oficial firmado de un cargo completado (RF-PAG-06).</summary>
+public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;
+
+/// <summary>Correo al solicitante: su trámite llegó a <paramref name="Estado"/>. Solo ids; el worker arma el mensaje.</summary>
+public sealed record AvisarTramite(TramiteId TramiteId, Tramites.EstadoTramite Estado) : Trabajo;
+
+// ---------------------------------------------------------------------
+// Reloj y aleatoriedad: fuera del dominio para que las pruebas sean deterministas.
+// ---------------------------------------------------------------------
+
+public interface IReloj
+{
+    DateTimeOffset Ahora();
+
+    /// <summary>
+    /// Fecha legal en Coatzacoalcos (America/Mexico_City). Desde 2022 no hay horario de verano: UTC−6 fijo.
+    /// </summary>
+    DateOnly Hoy() => DateOnly.FromDateTime(Ahora().UtcDateTime.AddHours(-6));
+}
+
+public interface IAleatorio
+{
+    /// <summary>Token de un solo uso, url-safe, ≥ 256 bits (verificación, recuperación).</summary>
+    string Token();
+
+    /// <summary>Código numérico de 6 dígitos para el celular (RF-CTA-04).</summary>
+    string Codigo6();
+}
+
+// ---------------------------------------------------------------------
+// Servicios externos (cada uno con su implementación real y un falso).
+// Los de pagos (IPasarelaPago) los declara el módulo de pagos.
+// ---------------------------------------------------------------------
+
+/// <summary>Argon2id (RF-CTA-03). Es CPU pesado: la implementación lo corre fuera del hilo de la petición.</summary>
+public interface IHashContrasenas
+{
+    Task<string> Hashear(Contrasena contrasena);
+
+    Task<bool> Verificar(Contrasena contrasena, string hash);
+}
+
+public abstract record RespuestaRenapo
+{
+    public sealed record Valida(string NombreCompleto) : RespuestaRenapo;
+
+    public sealed record NoEncontrada : RespuestaRenapo;
+}
+
+/// <summary>RENAPO vía proveedor (RF-CTA-05). Un timeout es excepción, nunca "no existe".</summary>
+public interface IValidadorCurp
+{
+    Task<RespuestaRenapo> Consultar(Curp curp, CancellationToken ct = default);
+}
+
+/// <summary>Correo transaccional: Resend (ADR-0002).</summary>
+public interface ICorreos
+{
+    Task Enviar(EnviarCorreo mensaje, CancellationToken ct = default);
+}
+
+/// <summary>Archivos: Cloudflare R2 vía API S3 (ADR-0001).</summary>
+public interface IAlmacenamiento
+{
+    /// <summary>URL firmada para que el navegador suba directo al bucket.</summary>
+    Task<string> UrlSubida(string llave, string mime, TimeSpan vigencia, CancellationToken ct = default);
+
+    Task<string> UrlDescarga(string llave, TimeSpan vigencia, CancellationToken ct = default);
+
+    /// <summary>Para lo que genera el servidor (PDF emitidos).</summary>
+    Task Guardar(string llave, string mime, byte[] datos, CancellationToken ct = default);
+}
+
+/// <summary>Firma Ed25519 sobre JSON canónico (RF-43). La llave privada vive fuera de la BD.</summary>
+public interface IFirmador
+{
+    /// <summary>Identificador de la llave (<c>seguridad.llave_firma</c>).</summary>
+    string Kid { get; }
+
+    Task<byte[]> Firmar(byte[] cargaCanonica, CancellationToken ct = default);
+}
