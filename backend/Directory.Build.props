@@ -1,0 +1,21 @@
+<Project>
+  <!-- Reglas comunes de toda la solución: equivalen a clippy -D warnings. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Formatos y comparaciones sin depender del idioma del servidor. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591: no toda API pública lleva comentario. CA1710: los nombres van en español (ErrorValor, no ValorException). -->
+    <NoWarn>$(NoWarn);CS1591;CS1573;CA1710</NoWarn>
+  </PropertyGroup>
+  <!-- En pruebas, el nombre lleva el RF como en Rust (CA1707) y los arreglos constantes en línea son normales (CA1861). -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+  </PropertyGroup>
+</Project>

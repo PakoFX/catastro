@@ -1,0 +1,603 @@
+using System.Text;
+using System.Text.Json;
+using Catastro.Core;
+using Catastro.Core.Estadisticas;
+using Catastro.Core.Ordenes;
+using Catastro.Core.Predios;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+
+namespace Catastro.Api.Dominio.Ordenes;
+
+/// <summary>Lo que declara el ciudadano al dar de alta su predio.</summary>
+public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio);
+
+/// <summary>Lo que ventanilla propone al abrir un cambio de zona.</summary>
+public sealed record DatosCambioZona(string Clave, string TipoZona, string Motivo);
+
+/// <summary>
+/// Casos de uso del editor cartográfico (RF-EDI-01..04), del alta en línea (RF-MOV-01), de los movimientos
+/// (RF-MOV-02..05) y del cambio de zona. Cada uno en una transacción con RLS. Portado de
+/// dominio/ordenes/{servicio,propiedad,zona}.rs.
+/// </summary>
+public static class ServicioOrdenes
+{
+    private static NoEncontrado SinOrden() => new("orden de trabajo");
+
+    private static Conflicto CambioMientras() => new("El trámite cambió mientras tanto");
+
+    private static async Task<DetalleTramite> CrearYDetallar<TTx>(TTx tx, IReloj reloj, TipoTramite tipo, UsuarioId solicitante, PersonaId titular, IReadOnlyList<PredioId> predios, CancellationToken ct)
+        where TTx : IRepoTramites
+    {
+        var hoy = reloj.Hoy();
+        var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+        var (_, folio) = await tx.CrearTramite(
+            new NuevoTramite(tipo, solicitante, titular, predios, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoTramite, inhabiles)), ct);
+        return await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+    }
+
+    /// <summary>
+    /// RF-MOV-01 / RF-MAP-05: el ciudadano pide el alta de un predio. Queda en trámite, sin geometría ni clave,
+    /// visible solo para él y el personal; sigue el expediente de siempre.
+    /// </summary>
+    public static async Task<DetalleTramite> SolicitarAlta<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, DatosAlta s, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoOrdenes
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(s);
+        var actor = ctx.ExigirActor();
+        if (s.TipoPredio is not ("urbano" or "suburbano" or "rural"))
+        {
+            throw new Validacion("tipo_predio", "Elige urbano, suburbano o rural");
+        }
+        if (s.SuperficieM2 <= 0 || s.SuperficieM2 > 10_000_000)
+        {
+            throw new Validacion("superficie_m2", "Escribe la superficie de tu escritura en m²");
+        }
+        var domicilio = s.Domicilio.Trim();
+        // Como Rust (`len()`): se cuentan bytes UTF-8, no letras.
+        if (Encoding.UTF8.GetByteCount(domicilio) < 5)
+        {
+            throw new Validacion("domicilio", "Escribe la calle y el número");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, domicilio, ct);
+        var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>
+    /// RF-MOV-03/04/05: el ciudadano pide fusionar predios colindantes suyos, subdividir uno o darlo de baja.
+    /// Se valida de entrada (colindancia, propietarios, adeudo); el expediente sigue igual.
+    /// </summary>
+    public static async Task<DetalleTramite> SolicitarMovimiento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, TipoTramite tipo, IReadOnlyList<Guid> predios, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoOrdenes
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(predios);
+        var actor = ctx.ExigirActor();
+        if (tipo is not (TipoTramite.Fusion or TipoTramite.Subdivision or TipoTramite.Baja))
+        {
+            throw new Validacion("tipo", "Elige fusión, subdivisión o baja");
+        }
+        if (predios.Count is 0 or > 10)
+        {
+            throw new Validacion("predios", "Elige de 1 a 10 predios");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var ids = new List<PredioId>();
+        PersonaId? titular = null;
+        foreach (var uuid in predios)
+        {
+            var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+            foreach (var abierto in new[] { TipoTramite.Fusion, TipoTramite.Subdivision, TipoTramite.Baja })
+            {
+                if (await tx.TramiteAbierto(p.PredioId, abierto, ct) is { } folio)
+                {
+                    throw new Conflicto($"Uno de los predios ya está en el trámite {folio}");
+                }
+            }
+            titular ??= p.TitularId;
+            if (!ids.Contains(p.PredioId))
+            {
+                ids.Add(p.PredioId);
+            }
+        }
+        if (await tx.MotivoNoMovimiento(tipo, ids, ct) is { } motivo)
+        {
+            throw new Validacion("predios", motivo);
+        }
+        var d = await CrearYDetallar(tx, reloj, tipo, actor.UsuarioId, titular ?? actor.PersonaId, ids, ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>Polígono de vértices <c>[longitud, latitud]</c> (WGS84, RF-EDI-02) a GeoJSON; cierra el anillo.</summary>
+    public static string Poligono(IReadOnlyList<double[]> vertices)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        if (vertices.Count is < 3 or > 500)
+        {
+            throw new Validacion("poligonos", "Cada polígono necesita de 3 a 500 vértices");
+        }
+        // En Rust el tipo `[f64; 2]` ya rechazaba (422) un vértice que no fuera un par.
+        if (vertices.Any(v => v is not { Length: 2 }))
+        {
+            throw new Validacion("poligonos", "Cada vértice es un par [longitud, latitud]");
+        }
+        if (vertices.Any(v => !double.IsFinite(v[0]) || !double.IsFinite(v[1]) || Math.Abs(v[0]) > 180 || Math.Abs(v[1]) > 90))
+        {
+            throw new Validacion("poligonos", "Hay una coordenada fuera de rango (longitud, latitud en grados)");
+        }
+        var anillo = vertices.ToList();
+        if (anillo[0][0] != anillo[^1][0] || anillo[0][1] != anillo[^1][1])
+        {
+            anillo.Add(vertices[0]);
+        }
+        if (anillo.Count < 4)
+        {
+            throw new Validacion("poligonos", "El polígono necesita al menos 3 vértices distintos");
+        }
+        // Llaves en orden alfabético, como serde_json.
+        using var m = new MemoryStream();
+        using (var w = new Utf8JsonWriter(m))
+        {
+            w.WriteStartObject();
+            w.WriteStartArray("coordinates");
+            w.WriteStartArray();
+            foreach (var v in anillo)
+            {
+                w.WriteStartArray();
+                w.WriteNumberValue(v[0]);
+                w.WriteNumberValue(v[1]);
+                w.WriteEndArray();
+            }
+            w.WriteEndArray();
+            w.WriteEndArray();
+            w.WriteString("type", "Polygon");
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(m.ToArray());
+    }
+
+    /// <summary>Los lotes del editor a GeoJSON (a lo más 50).</summary>
+    public static IReadOnlyList<string> Poligonos(IReadOnlyList<double[][]> lotes)
+    {
+        ArgumentNullException.ThrowIfNull(lotes);
+        return lotes.Count > 50
+            ? throw new Validacion("poligonos", "A lo más 50 lotes por orden")
+            : [.. lotes.Select(l => Poligono(l ?? []))];
+    }
+
+    /// <summary>Valida cada lote (municipio, manzana, traslape fuera de la OT) y luego el conjunto.</summary>
+    private static async Task<ValidacionOt> ValidarEn<TTx>(TTx tx, DetalleOt d, IReadOnlyList<string> lotes, CancellationToken ct)
+        where TTx : IRepoOrdenes
+    {
+        var excluir = d.Excluir();
+        var cada = new List<ValidacionTrazo>(lotes.Count);
+        foreach (var g in lotes)
+        {
+            cada.Add(await tx.ValidarTrazo(excluir, g, ct));
+        }
+        var origen = d.TipoTramite == TipoTramite.Subdivision ? d.Trazo()?.PredioId : null;
+        // Un polígono que se cruza consigo mismo no se compara con nada más (GEOS truena).
+        var (encimados, dentro) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
+            ? await tx.RevisarLotes(origen, lotes, ct)
+            : (false, null);
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia());
+    }
+
+    public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var l = await tx.ListarOrdenesTrabajo(estados, ct);
+        await tx.Confirmar(ct);
+        return l;
+    }
+
+    /// <summary>La orden y, si tiene borrador abierto, cómo valida hoy (otro predio pudo aparecer entretanto).</summary>
+    public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion)> Detalle<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        var abierta = d.Resumen.Estado is not (EstadoOt.Cerrada or EstadoOt.Cancelada);
+        var v = abierta && d.Lotes().Count > 0 ? await ValidarEn(tx, d, Poligonos(d.Lotes()), ct) : null;
+        await tx.Confirmar(ct);
+        return (d, v);
+    }
+
+    /// <summary>Validación en vivo mientras el editor dibuja; no guarda nada.</summary>
+    public static async Task<ValidacionOt> Validar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, IReadOnlyList<double[][]> lotes, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        var geo = Poligonos(lotes);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        var v = await ValidarEn(tx, d, geo, ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    /// <summary>
+    /// Aplica un evento de la OT con el bloqueo puesto; <paramref name="antes"/> corre dentro de la misma
+    /// transacción (guardar o borrar el borrador, autorizar el movimiento).
+    /// </summary>
+    private static async Task<DetalleOt> ConOt<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, EventoOt evento, Func<TTx, DetalleOt, Actor, Task> antes, CancellationToken ct)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw SinOrden();
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        ot.Aplicar(evento, actor, d.Lotes().Count > 0);
+        await antes(tx, d, actor);
+        await tx.GuardarOrdenTrabajo(ot, ct);
+        d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    private static PredioId RenglonTrazo(DetalleOt d) =>
+        d.Trazo()?.PredioId ?? throw new Conflicto("La orden no tiene predio que trazar");
+
+    /// <summary>RF-EDI-01/03: el editor guarda su borrador (uno o varios lotes); se rechaza si no valida.</summary>
+    public static Task<DetalleOt> Trazar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, IReadOnlyList<double[][]> lotes, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
+    {
+        var geo = Poligonos(lotes);
+        return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, _) =>
+        {
+            if ((await ValidarEn(tx, d, geo, ct)).Problema is { } p)
+            {
+                throw new Validacion("poligonos", p);
+            }
+            await tx.GuardarLotes(id, RenglonTrazo(d), geo, ct);
+        }, ct);
+    }
+
+    public static Task<DetalleOt> Descartar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
+        ConOt(almacen, ctx, id, new EventoOt.Descartar(), (tx, d, _) => tx.GuardarLotes(id, RenglonTrazo(d), [], ct), ct);
+
+    public static Task<DetalleOt> Enviar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
+        ConOt(almacen, ctx, id, new EventoOt.EnviarAAutorizacion(), (_, _, _) => Task.CompletedTask, ct);
+
+    public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
+        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), (_, _, _) => Task.CompletedTask, ct);
+
+    /// <summary>Manzana, siguiente lote y dígito verificador para un predio nuevo.</summary>
+    private static async Task<(UbicacionClave U, char Digito)> ClavePara<TTx>(TTx tx, string geojson, CancellationToken ct)
+        where TTx : IRepoOrdenes
+    {
+        var u = await tx.UbicacionParaClave(geojson, ct) ?? throw new Conflicto("El trazo ya no cae dentro de una manzana");
+        ClaveCatastral clave;
+        try
+        {
+            clave = ClaveCatastral.Componer(new PartesClave(u.Zona, "040", "0001", u.Region, u.Manzana, u.Lote, "00", "00"));
+        }
+        catch (ErrorValor e)
+        {
+            throw new Conflicto(e.Message);
+        }
+        return (u, clave.Valor[^1]);
+    }
+
+    /// <summary>
+    /// RF-EDI-04 / RF-MOV-01..05 / ERS §7.3: el Director autoriza y todo se aplica en la misma transacción; los
+    /// triggers de PostGIS revalidan cada geometría.
+    /// Alta: el predio se activa con clave nueva y el titular del trámite como propietario.
+    /// Fusión: los demás predios a baja y el lote menor conserva su clave con la geometría unida.
+    /// Subdivisión: la madre a baja; cada lote nace con su clave y los propietarios de la madre.
+    /// Baja, cambio de zona y de propietario: sin trazo.
+    /// </summary>
+    public static Task<DetalleOt> Autorizar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad =>
+        ConOt(almacen, ctx, id, new EventoOt.Autorizar(), async (tx, d, actor) =>
+        {
+            var folio = d.Resumen.TramiteFolio;
+            var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+            if (d.TipoTramite == TipoTramite.Baja)
+            {
+                // RF-MOV-05: sin trazo; se revalida que siga sin adeudo.
+                var ids = d.Excluir();
+                if (await tx.MotivoNoMovimiento(TipoTramite.Baja, ids, ct) is { } m)
+                {
+                    throw new Conflicto(m);
+                }
+                foreach (var p in ids)
+                {
+                    await tx.DarDeBajaPredio(t.Id, p, $"Baja de predio por el trámite {folio}", ct);
+                }
+                await Firmar(tx, t, actor, ct);
+                return;
+            }
+            if (d.TipoTramite == TipoTramite.CambioZona && d.Zona is { } z)
+            {
+                foreach (var p in d.Excluir())
+                {
+                    var causa = $"Cambio de zona a {EnumBd.Texto(z.Propuesta)} por el trámite {folio}: {z.Motivo}";
+                    await tx.AplicarZona(t.Id, p, z.Propuesta, causa, ct);
+                }
+                await Firmar(tx, t, actor, ct);
+                return;
+            }
+            if (d.TipoTramite == TipoTramite.CambioPropietario)
+            {
+                // RF-MOV-02: pasado el plazo sin oposición, o resuelta a favor del comprador.
+                (d.Oposicion ?? throw new Conflicto("El trámite no tiene plazo de oposición")).PermiteAutorizar();
+                foreach (var p in d.Excluir())
+                {
+                    var causa = $"Cambio de propietario a {d.Resumen.Titular} por el trámite {folio}";
+                    if (await tx.CambiarPropietario(t.Id, p, t.TitularId, causa, ct) is { } m)
+                    {
+                        throw new Conflicto(m);
+                    }
+                }
+                await Firmar(tx, t, actor, ct);
+                return;
+            }
+            var lotes = Poligonos(d.Lotes());
+            if ((await ValidarEn(tx, d, lotes, ct)).Problema is { } problema)
+            {
+                throw new Conflicto(problema);
+            }
+            var trazo = d.Trazo() ?? throw new Conflicto("La orden no tiene predio");
+            var claveTrazo = trazo.Clave ?? "";
+            string? rechazo;
+            switch (d.TipoTramite)
+            {
+                case TipoTramite.Alta:
+                    {
+                        var (u, dv) = await ClavePara(tx, lotes[0], ct);
+                        rechazo = await tx.ActivarPredio(id, t.Id, trazo.PredioId, lotes[0], u, dv, null, $"Alta de predio por el trámite {folio}", ct);
+                        break;
+                    }
+                case TipoTramite.Fusion:
+                    {
+                        if (await tx.MotivoNoMovimiento(TipoTramite.Fusion, d.Excluir(), ct) is { } m)
+                        {
+                            throw new Conflicto(m);
+                        }
+                        foreach (var p in d.Predios.Where(p => p.Rol == RolOt.Origen))
+                        {
+                            await tx.DarDeBajaPredio(t.Id, p.PredioId, $"Baja por fusión en el predio {claveTrazo} (trámite {folio})", ct);
+                        }
+                        rechazo = await tx.CambiarGeometriaPredio(id, t.Id, trazo.PredioId, lotes[0], $"Fusión por el trámite {folio}", ct);
+                        break;
+                    }
+                case TipoTramite.Subdivision:
+                    {
+                        var madre = trazo.PredioId;
+                        if (await tx.MotivoNoMovimiento(TipoTramite.Subdivision, [madre], ct) is { } m)
+                        {
+                            throw new Conflicto(m);
+                        }
+                        await tx.DarDeBajaPredio(t.Id, madre, $"Baja por subdivisión (trámite {folio})", ct);
+                        rechazo = null;
+                        // RF-EDI-05: los lotes nuevos se numeran en espiral horaria.
+                        var orden = await tx.OrdenEspiral(lotes, ct);
+                        for (var k = 0; k < orden.Count && rechazo is null; k++)
+                        {
+                            var g = lotes[orden[k]];
+                            var nuevo = await tx.NuevoLote(id, madre, g, ct);
+                            var (u, dv) = await ClavePara(tx, g, ct);
+                            var causa = $"Lote {k + 1} de la subdivisión de {claveTrazo} (trámite {folio})";
+                            rechazo = await tx.ActivarPredio(id, t.Id, nuevo, g, u, dv, madre, causa, ct);
+                        }
+                        break;
+                    }
+                default:
+                    throw new Conflicto("Este movimiento aún no se autoriza aquí");
+            }
+            if (rechazo is not null)
+            {
+                throw new Conflicto(rechazo);
+            }
+            await Firmar(tx, t, actor, ct);
+        }, ct);
+
+    /// <summary>El movimiento aplicado deja el trámite emitido.</summary>
+    private static async Task Firmar<TTx>(TTx tx, Tramite t, Actor actor, CancellationToken ct)
+        where TTx : IRepoTramites
+    {
+        var cambio = t.Transicionar(EventoTramite.Firmar, actor, null);
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Cambio de propietario (RF-MOV-02): el comprador lo pide con la clave catastral, el propietario
+    // vigente puede oponerse en su plazo y el Director resuelve la controversia.
+    // ---------------------------------------------------------------------
+
+    /// <summary>El comprador pide el cambio sobre un predio que aún no ve. Queda como titular del trámite.</summary>
+    public static async Task<DetalleTramite> SolicitarCambioPropietario<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string clave, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoPropiedad
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(clave);
+        var actor = ctx.ExigirActor();
+        var valida = ClaveDe(new string([.. clave.Where(c => !char.IsWhiteSpace(c))]));
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var predio = await tx.PredioParaCompra(valida.Valor, ct) switch
+        {
+            PredioCompra.Disponible p => p.Predio,
+            PredioCompra.NoSePuede n => throw new Conflicto(n.Motivo),
+            _ => throw new Validacion("clave", "No hay un predio con esa clave"),
+        };
+        var d = await CrearYDetallar(tx, reloj, TipoTramite.CambioPropietario, actor.UsuarioId, actor.PersonaId, [predio], ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    private static ClaveCatastral ClaveDe(string texto)
+    {
+        try
+        {
+            return ClaveCatastral.Nueva(texto);
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En("clave", e);
+        }
+    }
+
+    public static async Task<IReadOnlyList<OposicionPendiente>> Pendientes<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPropiedad
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var v = await tx.OposicionesPendientes(ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    /// <summary>El propietario vigente se opone dentro del plazo; el predio pasa a controversia.</summary>
+    public static async Task Oponerse<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPropiedad
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var m = motivo.Trim();
+        // Como Rust (`chars().count()`): se cuentan caracteres Unicode, no unidades UTF-16.
+        var largo = m.EnumerateRunes().Count();
+        if (largo < 10)
+        {
+            throw new Validacion("motivo", "Explica por qué te opones (mínimo 10 caracteres)");
+        }
+        if (largo > 2000)
+        {
+            throw new Validacion("motivo", "Máximo 2000 caracteres");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        switch (await tx.Oponerse(folio, m, ct))
+        {
+            case null:
+                break;
+            case "no_encontrado":
+                throw new NoEncontrado("trámite");
+            case var otro:
+                throw new Conflicto(otro);
+        }
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// El Director resuelve la controversia. A favor del comprador: el predio vuelve a activo y la orden sigue por
+    /// autorizar. A favor del propietario: la orden se cancela y el trámite se rechaza con el motivo.
+    /// </summary>
+    public static async Task<DetalleOt> Resolver<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, AFavor aFavor, string motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+
+        async Task ResolverEn(TTx tx, DetalleOt d)
+        {
+            if (d.TipoTramite != TipoTramite.CambioPropietario)
+            {
+                throw new Conflicto("Solo los cambios de propietario tienen controversia");
+            }
+            var o = (d.Oposicion ?? throw new Conflicto("No hay una controversia por resolver")).Resolver(aFavor, motivo);
+            var t = await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) ?? throw new NoEncontrado("trámite");
+            await tx.GuardarResolucion(t.Id, o, actor.UsuarioId, ct);
+            foreach (var p in d.Predios)
+            {
+                var estado = EnumBd.TryParse<EstadoPredio>(p.Estado, out var e) ? e : throw new Validacion("predio", "estado de predio desconocido");
+                await tx.CambiarEstadoPredio(p.PredioId, ReglasPredio.Aplicar(estado, EventoPredio.Resolver, actor), ct);
+            }
+        }
+
+        if (aFavor == AFavor.Propietario)
+        {
+            return await ConOt(almacen, ctx, id, new EventoOt.Cancelar(motivo), async (tx, d, a) =>
+            {
+                await ResolverEn(tx, d);
+                var t = await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) ?? throw new NoEncontrado("trámite");
+                var cambio = t.Transicionar(EventoTramite.Denegar, a, motivo);
+                if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+                {
+                    throw CambioMientras();
+                }
+            }, ct);
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        await ResolverEn(tx, d);
+        d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    // ---------------------------------------------------------------------
+    // Cambio de zona: ventanilla lo abre de oficio con la zona propuesta y el motivo; la orden nace por
+    // autorizar y el Director la autoriza (Autorizar).
+    // ---------------------------------------------------------------------
+
+    public static async Task<DetalleOt> AbrirCambioZona<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, DatosCambioZona c, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoAperturaMovimientos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(c);
+        var actor = ctx.ExigirActor();
+        var clave = ClaveDe(new string([.. c.Clave.Where(char.IsAsciiDigit)]));
+        var zona = EnumBd.TryParse<TipoZona>(c.TipoZona, out var z) ? z : throw new Validacion("tipo_zona", "Elige urbana, suburbana o rural");
+        var motivo = c.Motivo.Trim();
+        if (motivo.EnumerateRunes().Count() is < 10 or > 2000)
+        {
+            throw new Validacion("motivo", "Explica el motivo (10 a 2000 caracteres)");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var p = await tx.PredioParaZona(clave.Valor, ct) ?? throw new Validacion("clave", "No hay un predio con esa clave");
+        if (!p.Activo)
+        {
+            throw new Conflicto("El predio no está activo");
+        }
+        if (p.EnCurso)
+        {
+            throw new Conflicto("El predio ya tiene un movimiento en curso");
+        }
+        if (p.Zona == zona)
+        {
+            throw new Validacion("tipo_zona", "El predio ya está en esa zona");
+        }
+        var titular = p.Titular ?? throw new Conflicto("El predio no tiene propietario registrado");
+        var hoy = reloj.Hoy();
+        var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+        var (_, folio) = await tx.CrearTramite(
+            new NuevoTramite(TipoTramite.CambioZona, actor.UsuarioId, titular, [p.Predio], DiasHabiles.Sumar(hoy, DiasHabiles.PlazoTramite, inhabiles)), ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var cambio = t.Transicionar(EventoTramite.DeOficio, actor, null);
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var ot = await tx.AbrirOrdenTrabajo(t.Id, TipoTramite.CambioZona, actor.UsuarioId, ct);
+        await tx.ProponerZona(ot, zona, motivo, ct);
+        var d = await tx.DetalleOrdenTrabajo(ot, ct) ?? throw SinOrden();
+        await tx.Confirmar(ct);
+        return d;
+    }
+}

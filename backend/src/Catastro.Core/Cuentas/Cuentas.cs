@@ -1,0 +1,170 @@
+using Catastro.Core.Valores;
+
+namespace Catastro.Core.Cuentas;
+
+// Cuentas y bloqueo por intentos (RF-CTA). Portado de crates/core/src/cuentas.rs.
+
+/// <summary><c>seguridad.estado_usuario</c>.</summary>
+public enum EstadoUsuario
+{
+    Pendiente,
+    Verificada,
+    Bloqueada,
+    Baja,
+}
+
+/// <summary>Lo que el login necesita del usuario. El hash solo viaja al puerto <c>IHashContrasenas</c>.</summary>
+public sealed class Usuario
+{
+    public required UsuarioId Id { get; init; }
+    public required PersonaId PersonaId { get; init; }
+    public required Rol Rol { get; init; }
+    public required Correo Correo { get; init; }
+    public required string PasswordHash { get; init; }
+    public required EstadoUsuario Estado { get; init; }
+    public short IntentosFallidos { get; set; }
+    public DateTimeOffset? BloqueadoHasta { get; set; }
+    public required bool TieneTotp { get; init; }
+
+    /// <summary>Se distingue el bloqueo para avisar cuándo reintentar.</summary>
+    public void PuedeIntentar(DateTimeOffset ahora)
+    {
+        if (Estado == EstadoUsuario.Baja)
+        {
+            throw new Prohibido("cuenta dada de baja");
+        }
+        // RF-ADM-01: bloqueo del administrador, sin vencimiento.
+        if (Estado == EstadoUsuario.Bloqueada)
+        {
+            throw new Prohibido("cuenta bloqueada por la administración");
+        }
+        if (BloqueadoHasta is { } h && h > ahora)
+        {
+            throw new Prohibido("cuenta bloqueada temporalmente");
+        }
+    }
+
+    /// <summary>RF-CTA-06: al quinto fallo se bloquea 15 minutos.</summary>
+    public void RegistrarFallo(DateTimeOffset ahora)
+    {
+        IntentosFallidos++;
+        if (IntentosFallidos >= ReglasCuentas.MaxIntentos)
+        {
+            BloqueadoHasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo);
+            IntentosFallidos = 0;
+        }
+    }
+
+    public void RegistrarExito()
+    {
+        IntentosFallidos = 0;
+        BloqueadoHasta = null;
+    }
+
+    /// <summary>RF-CTA-08: TOTP obligatorio para el personal.</summary>
+    public bool RequiereMfa => Rol.EsPersonal();
+}
+
+/// <summary>Registro de persona física (RF-CTA-01). Los value objects ya vienen validados.</summary>
+public sealed record NuevaPersonaFisica
+{
+    public required string Nombre { get; init; }
+    public required string PrimerApellido { get; init; }
+    public string? SegundoApellido { get; init; }
+    public required Curp Curp { get; init; }
+    public Rfc? Rfc { get; init; }
+    public required DateOnly FechaNacimiento { get; init; }
+    public required Sexo Sexo { get; init; }
+
+    /// <summary>Nombre obligatorio y el RFC (si viene) coherente con la CURP (mismas 10 primeras).</summary>
+    public static NuevaPersonaFisica Nueva(string nombre, string primerApellido, string? segundoApellido, Curp curp, Rfc? rfc)
+    {
+        ArgumentNullException.ThrowIfNull(curp);
+        static string Limpio(string? s) =>
+            string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        var (n, p) = (Limpio(nombre), Limpio(primerApellido));
+        if (n.Length == 0)
+        {
+            throw new Validacion("nombre", "El nombre es obligatorio");
+        }
+        if (p.Length == 0)
+        {
+            throw new Validacion("primer_apellido", "El primer apellido es obligatorio");
+        }
+        if (rfc is not null && (rfc.EsPersonaMoral || rfc.Valor[..10] != curp.Valor[..10]))
+        {
+            throw new Validacion("rfc", "El RFC no corresponde a la CURP");
+        }
+        var s = Limpio(segundoApellido);
+        return new NuevaPersonaFisica
+        {
+            Nombre = n,
+            PrimerApellido = p,
+            SegundoApellido = s.Length > 0 ? s : null,
+            Curp = curp,
+            Rfc = rfc,
+            FechaNacimiento = curp.FechaNacimiento,
+            Sexo = curp.Sexo,
+        };
+    }
+}
+
+/// <param name="Persona">Datos de la persona física.</param>
+/// <param name="Correo">Correo de la cuenta.</param>
+/// <param name="Celular">Celular de la cuenta.</param>
+/// <param name="PasswordHash">Hash Argon2id en formato PHC.</param>
+/// <param name="Rol">Clave del rol (<c>seguridad.rol.clave</c>): de sistema o creado.</param>
+public sealed record NuevaCuenta(NuevaPersonaFisica Persona, Correo Correo, Celular Celular, string PasswordHash, string Rol);
+
+public enum PropositoToken
+{
+    VerificarCorreo,
+    RecuperarPassword,
+}
+
+public static class PropositoTokenExtensiones
+{
+    public static string Texto(this PropositoToken p) => EnumBd.Texto(p);
+
+    public static TimeSpan Vigencia(this PropositoToken p) => p == PropositoToken.VerificarCorreo
+        ? TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo)
+        : TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar);
+}
+
+/// <summary>Un rol tal como lo necesita el alta de personal.</summary>
+public sealed record RolCuenta(string Clave, string Nombre, Rol Base);
+
+public interface IRepoCuentas
+{
+    Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default);
+
+    Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default);
+
+    /// <summary>Inserta persona + usuario en la misma transacción.</summary>
+    Task<UsuarioId> CrearCuenta(NuevaCuenta cuenta, CancellationToken ct = default);
+
+    Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default);
+
+    Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>Secreto TOTP ya cifrado por la aplicación.</summary>
+    Task GuardarTotp(UsuarioId id, byte[] cifrado, CancellationToken ct = default);
+
+    Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>Persiste intentos y bloqueo tras un login.</summary>
+    Task GuardarAcceso(Usuario usuario, CancellationToken ct = default);
+
+    /// <summary>Guarda SOLO el sha256 del token.</summary>
+    Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default);
+
+    /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
+    Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    Task MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default);
+
+    Task CambiarPassword(UsuarioId id, string hash, CancellationToken ct = default);
+
+    /// <summary>Rol por su clave (de sistema o creado), para el alta de personal.</summary>
+    Task<RolCuenta?> RolPorClave(string clave, CancellationToken ct = default);
+}

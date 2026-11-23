@@ -1,0 +1,322 @@
+using Catastro.Core;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>
+/// <c>IRepoTramites</c> sobre la transacción (portado de infra/postgres/tramites.rs). RLS (0010) decide qué
+/// trámites ve cada quien: el solicitante los suyos, ventanilla y dirección todos.
+/// </summary>
+public sealed partial class PgTx : IRepoTramites
+{
+    private sealed record FilaResumen(
+        string Folio,
+        string Tipo,
+        string Estado,
+        DateTime FechaSolicitud,
+        DateOnly FechaLimite,
+        string Titular,
+        Guid? PredioUuid,
+        string? Clave,
+        string? Direccion);
+
+    private static ResumenTramite AResumen(FilaResumen f) => new(
+        f.Folio,
+        EnumBd.Parse<TipoTramite>(f.Tipo),
+        EnumBd.Parse<EstadoTramite>(f.Estado),
+        Utc(f.FechaSolicitud),
+        f.FechaLimite,
+        f.Titular,
+        f.PredioUuid,
+        f.Clave,
+        string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion);
+
+    private const string ColumnasResumen =
+        """
+        t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud, t.fecha_limite,
+        coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+        pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
+        concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion
+        """;
+
+    private const string JoinsResumen =
+        """
+        FROM tramites.tramite t
+        JOIN padron.persona pe ON pe.persona_id = t.titular_id
+        LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
+                            WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
+        LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
+        """;
+
+    public async Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(nuevo);
+        var (id, folio) = await Conexion.QuerySingleAsync<(long, string)>(Cmd(
+            """
+            INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)
+            VALUES (@tipo::text::catalogo.tipo_tramite, @solicitante, @titular, @limite)
+            RETURNING tramite_id, folio
+            """,
+            new { tipo = nuevo.Tipo.Texto(), solicitante = nuevo.SolicitanteId.Valor, titular = nuevo.TitularId.Valor, limite = nuevo.FechaLimite },
+            ct));
+        await Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO tramites.tramite_predio (tramite_id, predio_id) SELECT @id, unnest(@predios::bigint[])",
+            new { id, predios = nuevo.Predios.Select(p => p.Valor).ToArray() },
+            ct));
+        await Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO tramites.tramite_evento (tramite_id, a_estado, usuario_id) VALUES (@id, 'recibido', @u)",
+            new { id, u = nuevo.SolicitanteId.Valor },
+            ct));
+        var tramite = new TramiteId(id);
+        await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
+        return (tramite, folio);
+    }
+
+    private sealed record FilaTramite(
+        long TramiteId,
+        string Folio,
+        string Tipo,
+        string Estado,
+        long SolicitanteId,
+        long TitularId,
+        long? AtendidoPor,
+        long? AutorizadoPor,
+        DateOnly FechaLimite,
+        int Version);
+
+    public async Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaTramite>(Cmd(
+            """
+            SELECT tramite_id, folio, tipo::text AS tipo, estado::text AS estado, solicitante_id, titular_id,
+                   atendido_por, autorizado_por, fecha_limite, version
+              FROM tramites.tramite WHERE folio = @folio FOR UPDATE
+            """,
+            new { folio },
+            ct));
+        return f is null ? null : new Tramite
+        {
+            Id = new TramiteId(f.TramiteId),
+            Folio = f.Folio,
+            Tipo = EnumBd.Parse<TipoTramite>(f.Tipo),
+            Estado = EnumBd.Parse<EstadoTramite>(f.Estado),
+            SolicitanteId = new UsuarioId(f.SolicitanteId),
+            TitularId = new PersonaId(f.TitularId),
+            AtendidoPor = f.AtendidoPor is { } a ? new UsuarioId(a) : null,
+            AutorizadoPor = f.AutorizadoPor is { } z ? new UsuarioId(z) : null,
+            FechaLimite = f.FechaLimite,
+            Version = f.Version,
+        };
+    }
+
+    public Task<bool> TramiteExento(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT coalesce(bool_and(p.exento), false)
+              FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+             WHERE tp.tramite_id = @id
+            """,
+            new { id = tramite.Valor },
+            ct));
+
+    public async Task<bool> GuardarEstadoTramite(Tramite tramite, CambioEstado cambio, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tramite);
+        ArgumentNullException.ThrowIfNull(cambio);
+        var hecho = await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.tramite
+               SET estado = @a::text::catalogo.estado_tramite, atendido_por = @atendido, autorizado_por = @autorizado,
+                   version = version + 1
+             WHERE tramite_id = @id AND version = @version
+            """,
+            new
+            {
+                id = tramite.Id.Valor,
+                a = cambio.A.Texto(),
+                atendido = tramite.AtendidoPor?.Valor,
+                autorizado = tramite.AutorizadoPor?.Valor,
+                version = tramite.Version,
+            },
+            ct)) == 1;
+        if (hecho)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, usuario_id, motivo)
+                VALUES (@id, @de::text::catalogo.estado_tramite, @a::text::catalogo.estado_tramite, @u, @motivo)
+                """,
+                new { id = tramite.Id.Valor, de = cambio.De.Texto(), a = cambio.A.Texto(), u = cambio.UsuarioId?.Valor, motivo = cambio.Motivo },
+                ct));
+            // Lo que el solicitante hizo él mismo (cancelar, corregir) no se le avisa.
+            if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId)
+            {
+                await Encolar(new AvisarTramite(tramite.Id, cambio.A), null, ct);
+            }
+        }
+        return hecho;
+    }
+
+    public async Task<IReadOnlySet<DateOnly>> DiasInhabiles(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+        (await Conexion.QueryAsync<DateOnly>(Cmd(
+            "SELECT fecha FROM catalogo.dia_inhabil WHERE fecha BETWEEN @desde AND @hasta", new { desde, hasta }, ct)))
+        .ToHashSet();
+
+    public async Task<PredioParaTramite?> PredioParaTramite(Guid uuid, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioTramite>(Cmd(
+            """
+            SELECT predio_id, titular_id FROM cartografia.v_predio_ficha
+             WHERE uuid_publico = @uuid AND estado <> 'baja' AND titular_id IS NOT NULL
+            """,
+            new { uuid },
+            ct));
+        return f is null ? null : new PredioParaTramite(new PredioId(f.PredioId), new PersonaId(f.TitularId));
+    }
+
+    private sealed record FilaPredioTramite(long PredioId, long TitularId);
+
+    public Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default) =>
+        // RLS limita a los trámites que el actor ve; el de un copropietario no choca. Basta para cédula/no adeudo.
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
+            """
+            SELECT t.folio FROM tramites.tramite t
+              JOIN tramites.tramite_predio tp USING (tramite_id)
+             WHERE tp.predio_id = @predio AND t.tipo = @tipo::text::catalogo.tipo_tramite
+               AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+             LIMIT 1
+            """,
+            new { predio = predio.Valor, tipo = tipo.Texto() },
+            ct));
+
+    public async Task<Pagina<ResumenTramite>> ListarTramites(FiltroTramites filtro, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        const string donde =
+            """
+            WHERE (@estado::text IS NULL OR t.estado::text = @estado) AND (@tipo::text IS NULL OR t.tipo::text = @tipo)
+              AND (NOT @abiertos OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
+            """;
+        var p = new
+        {
+            estado = filtro.Estado?.Texto(),
+            tipo = filtro.Tipo?.Texto(),
+            abiertos = filtro.Abiertos,
+            limite = filtro.Paginacion.Limite,
+            desplazamiento = filtro.Paginacion.Desplazamiento,
+        };
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd($"SELECT count(*) FROM tramites.tramite t {donde}", p, ct));
+        var filas = await Conexion.QueryAsync<FilaResumen>(Cmd(
+            $"""
+            SELECT {ColumnasResumen}
+            {JoinsResumen}
+            {donde}
+            ORDER BY t.fecha_solicitud DESC, t.tramite_id DESC
+            LIMIT @limite OFFSET @desplazamiento
+            """,
+            p,
+            ct));
+        return new Pagina<ResumenTramite>([.. filas.Select(AResumen)], total);
+    }
+
+    private sealed record FilaDetalle(
+        long TramiteId,
+        string Folio,
+        string Tipo,
+        string Estado,
+        DateTime FechaSolicitud,
+        DateOnly FechaLimite,
+        string? Observaciones,
+        string Titular,
+        Guid? PredioUuid,
+        string? Clave,
+        string? Direccion);
+
+    private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn);
+
+    public async Task<DetalleTramite?> DetalleTramite(string folio, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaDetalle>(Cmd(
+            $"""
+            SELECT t.tramite_id, t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud,
+                   t.fecha_limite, t.observaciones,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+                   pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
+                   concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion
+            {JoinsResumen}
+            WHERE t.folio = @folio
+            """,
+            new { folio },
+            ct));
+        if (f is null)
+        {
+            return null;
+        }
+        var eventos = (await Conexion.QueryAsync<FilaEvento>(Cmd(
+                "SELECT de_estado::text AS de, a_estado::text AS a, motivo, creado_en FROM tramites.tramite_evento WHERE tramite_id = @id ORDER BY evento_id",
+                new { id = f.TramiteId },
+                ct)))
+            .Select(e => new EventoHistorial(
+                e.De is null ? null : EnumBd.Parse<EstadoTramite>(e.De), EnumBd.Parse<EstadoTramite>(e.A), e.Motivo, Utc(e.CreadoEn)))
+            .ToList();
+        var (requisitos, documentos) = await Expediente(folio, ct);
+        var resumen = AResumen(new FilaResumen(
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion));
+        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos);
+    }
+}
+
+/// <summary>
+/// Orden de trabajo y plazo de oposición que abre la revisión del expediente (RF-MOV). SQL portado de
+/// infra/postgres/{ordenes,propiedad}.rs; el módulo de órdenes reutiliza esto en vez de duplicarlo.
+/// </summary>
+public sealed partial class PgTx : IRepoAperturaMovimientos
+{
+    public async Task<long> AbrirOrdenTrabajo(TramiteId tramite, TipoTramite tipo, UsuarioId abiertaPor, CancellationToken ct = default)
+    {
+        // Baja, cambio de propietario y de zona: nada que trazar; la OT llega directo al Director.
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO tramites.orden_trabajo (tramite_id, tipo, abierta_por, estado)
+            VALUES (@tramite, @tipo::text::catalogo.movimiento, @por,
+                    CASE WHEN @tipo IN ('baja', 'cambio_propietario', 'cambio_zona') THEN 'por_autorizar'
+                         ELSE 'abierta' END::catalogo.estado_ot)
+            RETURNING ot_id
+            """,
+            new { tramite = tramite.Valor, tipo = tipo.Texto(), por = abiertaPor.Valor },
+            ct));
+        // Fusión: el lote menor conserva su clave (RF-MOV-03) y se propone la unión como borrador.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.ot_predio (ot_id, predio_id, rol)
+            SELECT @id, tp.predio_id,
+                   CASE WHEN @tipo IN ('subdivision', 'baja', 'cambio_propietario', 'cambio_zona') THEN 'origen'
+                        WHEN @tipo = 'fusion' AND row_number() OVER (ORDER BY p.lote, p.predio_id) > 1 THEN 'origen'
+                        ELSE 'resultado' END
+              FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+             WHERE tp.tramite_id = @tramite
+            """,
+            new { id, tramite = tramite.Valor, tipo = tipo.Texto() },
+            ct));
+        if (tipo == TipoTramite.Fusion)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE tramites.ot_predio
+                   SET lotes = ARRAY(SELECT (ST_Dump(u)).geom
+                                       FROM (SELECT ST_Union(p.geom) AS u FROM tramites.ot_predio x
+                                               JOIN cartografia.predio p USING (predio_id) WHERE x.ot_id = @id) s)
+                 WHERE ot_id = @id AND rol = 'resultado'
+                """,
+                new { id },
+                ct));
+        }
+        return id;
+    }
+
+    public Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@tramite, @plazo)", new { tramite = tramite.Valor, plazo }, ct));
+}

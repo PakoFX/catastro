@@ -1,0 +1,113 @@
+using Catastro.Core;
+using Catastro.Core.Tramites;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Catastro.Api.Dominio.Tramites;
+
+// DTOs de trámites (portado de dominio/tramites/modelo.rs). El folio es el identificador público.
+
+/// <param name="Tipo"><c>cedula</c> o <c>no_adeudo</c>.</param>
+/// <param name="Predio">Predio sobre el que se pide.</param>
+public sealed record SolicitudTramite(string Tipo, Guid Predio);
+
+public sealed record ResumenTramiteDto(
+    string Folio,
+    string Tipo,
+    string Estado,
+    DateTimeOffset FechaSolicitud,
+    DateOnly FechaLimite,
+    string Titular,
+    Guid? PredioUuid,
+    string? Clave,
+    string? Direccion)
+{
+    public static ResumenTramiteDto De(ResumenTramite r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion);
+    }
+}
+
+public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn);
+
+public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn);
+
+/// <param name="Documento">El último que se subió de este tipo; <c>null</c> si falta.</param>
+public sealed record RequisitoTramite(string Clave, string Nombre, bool Obligatorio, string? Condicion, DocumentoTramiteDto? Documento);
+
+/// <summary>Detalle con historial y requisitos (en Rust: el resumen aplanado con <c>serde(flatten)</c>).</summary>
+public sealed record DetalleTramiteDto(
+    string Folio,
+    string Tipo,
+    string Estado,
+    DateTimeOffset FechaSolicitud,
+    DateOnly FechaLimite,
+    string Titular,
+    Guid? PredioUuid,
+    string? Clave,
+    string? Direccion,
+    string? Observaciones,
+    IReadOnlyList<EventoTramiteDto> Eventos,
+    IReadOnlyList<RequisitoTramite> Requisitos)
+{
+    public static DetalleTramiteDto De(DetalleTramite d)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        var r = d.Resumen;
+        return new(
+            r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion,
+            d.Observaciones,
+            [.. d.Eventos.Select(e => new EventoTramiteDto(e.De?.Texto(), e.A.Texto(), e.Motivo, e.CreadoEn))],
+            [.. d.Requisitos.Select(q => new RequisitoTramite(q.Clave, q.Nombre, q.Obligatorio, q.Condicion,
+                d.Documentos.FirstOrDefault(x => x.Clave == q.Clave) is { } x
+                    ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn)
+                    : null))]);
+    }
+}
+
+public sealed record PaginaTramites(IReadOnlyList<ResumenTramiteDto> Elementos, long Total);
+
+/// <summary>Filtros de los listados (query string).</summary>
+public sealed record ConsultaTramites(
+    [property: FromQuery(Name = "estado")] string? Estado,
+    [property: FromQuery(Name = "tipo")] string? Tipo,
+    [property: FromQuery(Name = "abiertos")] bool? Abiertos,
+    [property: FromQuery(Name = "pagina")] int? Pagina,
+    [property: FromQuery(Name = "por_pagina")] int? PorPagina)
+{
+    public FiltroTramites Filtro(bool abiertosPorOmision) => new(
+        Estado is null ? null : ModeloTramites.Estado(Estado),
+        Tipo is null ? null : ModeloTramites.Tipo(Tipo),
+        Abiertos ?? abiertosPorOmision,
+        Paginacion.Nueva(Pagina, PorPagina));
+}
+
+/// <param name="Aprobar">Dictamen de ventanilla.</param>
+/// <param name="Motivo">Obligatorio al rechazar; lo ve el solicitante.</param>
+public sealed record RevisionDocumento(bool Aprobar, string? Motivo);
+
+/// <param name="Motivo">Lo que debe corregir el solicitante; obligatorio.</param>
+public sealed record Regreso(string Motivo);
+
+/// <summary>Cédula o constancia ya emitida y firmada.</summary>
+/// <param name="Folio">CED-AAAA-nnnnnn o NAD-AAAA-nnnnnn.</param>
+/// <param name="Uuid">UUID público del QR (<c>/v/{uuid}</c>).</param>
+/// <param name="VigenteHasta">Fecha de vencimiento.</param>
+/// <param name="Estado">Estado efectivo: vigente, vencido, sustituido o cancelado.</param>
+public sealed record DocumentoEmitido(string Folio, Guid Uuid, DateOnly? VigenteHasta, string Estado)
+{
+    public static DocumentoEmitido De(DocumentoTramite d)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        return new(d.Folio, d.Uuid, d.VigenteHasta, d.Estado);
+    }
+}
+
+public static class ModeloTramites
+{
+    public static TipoTramite Tipo(string s) =>
+        EnumBd.TryParse<TipoTramite>(s, out var t) ? t : throw new Validacion("tipo", "Tipo de trámite desconocido");
+
+    public static EstadoTramite Estado(string s) =>
+        EnumBd.TryParse<EstadoTramite>(s, out var e) ? e : throw new Validacion("estado", "Estado de trámite desconocido");
+}

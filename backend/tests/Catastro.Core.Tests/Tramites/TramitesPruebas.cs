@@ -1,0 +1,205 @@
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+
+namespace Catastro.Core.Tests.Tramites;
+
+// Portadas de crates/core/src/{tramites,documentos,emision}.rs.
+public class TramitesPruebas
+{
+    private static Actor A(long id, Rol rol) => new(new UsuarioId(id), new PersonaId(id), rol);
+
+    private static Tramite T(EstadoTramite estado) => new()
+    {
+        Id = new TramiteId(1),
+        Folio = "CAT-2026-000001",
+        Tipo = TipoTramite.Cedula,
+        Estado = estado,
+        SolicitanteId = new UsuarioId(10),
+        TitularId = new PersonaId(10),
+        AtendidoPor = new UsuarioId(20),
+        FechaLimite = new DateOnly(2026, 12, 1),
+        Version = 1,
+    };
+
+    [Fact]
+    public void CambioDeZonaSeAbreDeOficioYLoFirmaOtro()
+    {
+        var ven = A(30, Rol.Ventanilla);
+        var t = T(EstadoTramite.Recibido);
+        Assert.Throws<Conflicto>(() => t.Transicionar(EventoTramite.DeOficio, ven, null));
+        t.Tipo = TipoTramite.CambioZona;
+        t.SolicitanteId = new UsuarioId(30);
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.DeOficio, A(40, Rol.Director), null));
+        var c = t.Transicionar(EventoTramite.DeOficio, ven, null);
+        Assert.Equal((EstadoTramite.PorAutorizar, (UsuarioId?)new UsuarioId(30)), (c.A, t.AtendidoPor));
+        Assert.Equal(EstadoTramite.Emitido, t.Transicionar(EventoTramite.Firmar, A(40, Rol.Director), null).A);
+    }
+
+    [Fact]
+    public void Rf_Mov_02_ElDirectorDeniegaConMotivo()
+    {
+        var dir = A(20, Rol.Director);
+        var t = T(EstadoTramite.PorAutorizar);
+        Assert.Throws<Validacion>(() => t.Transicionar(EventoTramite.Denegar, dir, null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Denegar, A(20, Rol.Ventanilla), "x"));
+        Assert.Equal(EstadoTramite.Rechazado, t.Transicionar(EventoTramite.Denegar, dir, "Oposición fundada").A);
+        Assert.Throws<TransicionInvalida>(() => MaquinaTramite.Aplicar(EstadoTramite.EnRevision, EventoTramite.Denegar));
+    }
+
+    [Fact]
+    public void SoloLasTransicionesDeLaErs()
+    {
+        EventoTramite[] eventos =
+        [
+            EventoTramite.DocumentosCompletos, EventoTramite.Observar, EventoTramite.Corregir, EventoTramite.AprobarExpediente,
+            EventoTramite.AprobarExento, EventoTramite.ConfirmarPago, EventoTramite.ExpirarOrden, EventoTramite.PasarAAutorizacion,
+            EventoTramite.Firmar, EventoTramite.Regresar, EventoTramite.Rechazar, EventoTramite.Cancelar, EventoTramite.VencerPlazo,
+        ];
+        static bool Valida(EstadoTramite e, EventoTramite v)
+        {
+            try
+            {
+                MaquinaTramite.Aplicar(e, v);
+                return true;
+            }
+            catch (TransicionInvalida)
+            {
+                return false;
+            }
+        }
+        var estados = Enum.GetValues<EstadoTramite>();
+        Assert.Equal(13, estados.Sum(e => eventos.Count(v => Valida(e, v)))); // §8.1 tiene 13 flechas entre estados
+        foreach (var e in estados.Where(e => e.EsFinal()))
+        {
+            Assert.All(eventos, v => Assert.False(Valida(e, v)));
+        }
+    }
+
+    [Fact]
+    public void CaminoFelizDeCedula()
+    {
+        var t = T(EstadoTramite.Recibido);
+        t.Transicionar(EventoTramite.DocumentosCompletos, null, null);
+        t.Transicionar(EventoTramite.AprobarExpediente, A(20, Rol.Ventanilla), null);
+        t.Transicionar(EventoTramite.ConfirmarPago, null, null);
+        t.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
+        var c = t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null);
+        Assert.Equal((EstadoTramite.PorAutorizar, EstadoTramite.Emitido), (c.De, c.A));
+        Assert.Equal(new UsuarioId(30), t.AutorizadoPor);
+    }
+
+    [Fact]
+    public void QuienPuedeYSeparacionDeFunciones()
+    {
+        var t = T(EstadoTramite.PorAutorizar);
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Ventanilla), null));
+        Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Director), null));
+        Assert.Throws<Validacion>(() => t.Transicionar(EventoTramite.Regresar, A(30, Rol.Director), "  "));
+        var r = T(EstadoTramite.Recibido);
+        Assert.Throws<Prohibido>(() => r.Transicionar(EventoTramite.Cancelar, A(11, Rol.Ciudadano), null));
+        r.Transicionar(EventoTramite.Cancelar, A(10, Rol.Ciudadano), null);
+    }
+
+    [Fact]
+    public void QuinceDiasHabiles()
+    {
+        // Lunes 2 de noviembre de 2026; inhábil el lunes 16 (Revolución).
+        var lunes = new DateOnly(2026, 11, 2);
+        Assert.Equal(new DateOnly(2026, 11, 23), DiasHabiles.Sumar(lunes, 15, new HashSet<DateOnly>()));
+        Assert.Equal(new DateOnly(2026, 11, 24), DiasHabiles.Sumar(lunes, 15, new HashSet<DateOnly> { new(2026, 11, 16) }));
+        // Desde viernes, 1 día hábil = lunes.
+        Assert.Equal(new DateOnly(2026, 11, 9), DiasHabiles.Sumar(new DateOnly(2026, 11, 6), 1, new HashSet<DateOnly>()));
+    }
+}
+
+public class DocumentosPruebas
+{
+    private static readonly Actor Ven = new(new UsuarioId(2), new PersonaId(2), Rol.Ventanilla);
+
+    [Fact]
+    public void FallaDelProveedorVaARevisionYRechazoExigeMotivo()
+    {
+        Assert.Equal(EstadoDocumento.EnRevisionManual,
+            Documentos.Aplicar(EstadoDocumento.Validando, new EventoDocumento.EnviarARevision(), null).Estado);
+        Assert.Throws<Validacion>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar(" "), Ven));
+        var c = Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.Rechazar("ilegible"), Ven);
+        Assert.Equal((EstadoDocumento.Rechazado, (UsuarioId?)new UsuarioId(2)), (c.Estado, c.RevisadoPor));
+        // El worker no aprueba a mano; ventanilla no toma la validación.
+        Assert.Throws<Prohibido>(() => Documentos.Aplicar(EstadoDocumento.EnRevisionManual, new EventoDocumento.AprobarManual(), null));
+        Assert.Throws<Prohibido>(() => Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), Ven));
+        Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.Vencer(), null));
+    }
+
+    [Fact]
+    public void ArchivoPorContenido()
+    {
+        Assert.Throws<Validacion>(() => Documentos.ValidarArchivo("image/gif", 1024));
+        Assert.Throws<Validacion>(() => Documentos.ValidarArchivo("image/png", Documentos.BytesMaximo + 1));
+        Assert.Equal("application/pdf", Documentos.TipoArchivo("%PDF-1.7 ..."u8));
+        Assert.Equal("image/jpeg", Documentos.TipoArchivo([0xFF, 0xD8, 0xFF, 0xE0]));
+        Assert.Throws<Validacion>(() => Documentos.TipoArchivo("MZ\x90\x00 ejecutable"u8));
+        Assert.Throws<Validacion>(() => Documentos.TipoArchivo([]));
+    }
+
+    [Fact]
+    public void ExpedienteDePuntaAPunta()
+    {
+        static Requisito Req(string clave, bool obligatorio) => new(clave, clave, obligatorio, null);
+        static DocumentoExpediente Doc(string clave, EstadoDocumento estado) =>
+            new(new DocumentoId(1), clave, estado, "application/pdf", 10, estado == EstadoDocumento.Rechazado ? "Ilegible" : null, DateTimeOffset.MinValue);
+        Requisito[] r = [Req("INE", true), Req("PREDIAL", true), Req("CARTA_PODER", false)];
+
+        var s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.EnRevisionManual)]);
+        Assert.Equal(["PREDIAL"], s.Faltan);
+        Assert.False(s.Completo);
+        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "ACTA"));
+        Assert.Throws<Conflicto>(() => Documentos.PuedeSubir(r, [Doc("INE", EstadoDocumento.EnRevisionManual)], "INE"));
+
+        s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.EnRevisionManual), Doc("PREDIAL", EstadoDocumento.EnRevisionManual)]);
+        Assert.True(s.Completo);
+        Assert.Null(s.Dictamen);
+
+        s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.Rechazado)]);
+        Assert.False(s.Dictamen);
+        Assert.Equal("PREDIAL: Ilegible", s.Observaciones);
+        Documentos.PuedeSubir(r, [Doc("PREDIAL", EstadoDocumento.Rechazado)], "PREDIAL");
+
+        s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.AprobadoManual)]);
+        Assert.True(s.Dictamen);
+    }
+}
+
+public class ValuacionPruebas
+{
+    private static Construccion C(decimal area, long? valor) =>
+        new("Habitacional media (HMB)", "B", "C", 2008, area, valor is { } v ? Dinero.DesdeCentavos(v * 100) : null);
+
+    [Fact]
+    public void Rf_Tra_06_EjemploDelPrototipo()
+    {
+        // DocCedula: 200 m² × $1,500 = $300,000; 75 m² × $1,500 = $112,500.
+        var v = Valuar.Calcular(200m, Dinero.DesdeCentavos(150_000), true, [1.00m, 1.00m], [C(75m, 1_500)]);
+        Assert.Equal("$300,000.00", v.Terreno.ToString());
+        Assert.Equal("$112,500.00", v.Construcciones.ToString());
+        Assert.Equal("$412,500.00", v.Total.ToString());
+        Assert.False(v.Provisional);
+    }
+
+    [Fact]
+    public void Rf_Tra_06_CoeficientesYRedondeo()
+    {
+        // 123.45 × 987.65 × 0.95 = 115,829.122875 → $115,829.12
+        Assert.Equal("$115,829.12", Valuar.Calcular(123.45m, Dinero.Nuevo(987.65m), true, [0.95m], []).Terreno.ToString());
+    }
+
+    [Fact]
+    public void Rf_Tra_06_SinValorAutorizadoEsProvisional()
+    {
+        var b = Dinero.DesdeCentavos(100_000);
+        Assert.True(Valuar.Calcular(10m, b, false, [], []).Provisional);
+        Assert.True(Valuar.Calcular(10m, null, true, [], []).Provisional);
+        var v = Valuar.Calcular(10m, b, true, [], [C(5m, null)]);
+        Assert.True(v.Provisional);
+        Assert.Equal(Dinero.Cero, v.Construcciones);
+    }
+}

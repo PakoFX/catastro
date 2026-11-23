@@ -1,0 +1,625 @@
+using System.Globalization;
+using System.Text.Json;
+using Catastro.Core;
+using Catastro.Core.Estadisticas;
+using Catastro.Core.Ordenes;
+using Catastro.Core.Predios;
+using Catastro.Core.Tramites;
+using Dapper;
+using Npgsql;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>
+/// <c>IRepoOrdenes</c> sobre la transacción: órdenes de trabajo, borradores y alta del predio (portado de
+/// infra/postgres/ordenes.rs). Abrir la OT está en <c>IRepoAperturaMovimientos</c> (Tramites.cs).
+/// </summary>
+public sealed partial class PgTx : IRepoOrdenes
+{
+    /// <summary>Geometría de entrada: un Polygon GeoJSON en WGS84.</summary>
+    private const string GeomOrden = "ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326)";
+
+    /// <summary>Anillos exteriores de un JSON <c>[[[lng, lat], …], …]</c> (con vértice de cierre), sin el cierre.</summary>
+    private static List<double[][]> AnillosOrden(string json)
+    {
+        double[][][]? v;
+        try
+        {
+            v = JsonSerializer.Deserialize<double[][][]>(json);
+        }
+        catch (JsonException)
+        {
+            v = null;
+        }
+        return [.. (v ?? []).Select(a => a.Length > 0 ? a[..^1] : a)];
+    }
+
+    /// <summary>Los triggers de PostGIS (P0001..P0003) y la clave única dan un motivo para el Director.</summary>
+    private static async Task<string?> RechazoOrden(Func<Task> f)
+    {
+        try
+        {
+            await f();
+            return null;
+        }
+        catch (PostgresException e) when (e.SqlState.StartsWith("P000", StringComparison.Ordinal))
+        {
+            return e.MessageText;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return "Otro predio tomó esa clave mientras tanto; vuelve a autorizar";
+        }
+    }
+
+    /// <summary>El historial de geometría (fn_predio_geom_hist) toma la OT de aquí.</summary>
+    private async Task MarcarOrdenTrabajo(long ot, CancellationToken ct) =>
+        await Conexion.ExecuteScalarAsync(Cmd(
+            "SELECT set_config('app.ot_id', @ot, true)", new { ot = ot.ToString(CultureInfo.InvariantCulture) }, ct));
+
+    private async Task FichaMovimiento(PredioId predio, TramiteId tramite, string causa, CancellationToken ct) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.ficha_catastral (predio_id, tramite_id, movimiento, causa)
+            SELECT @predio, @tramite, tipo::text::catalogo.movimiento, @causa FROM tramites.tramite WHERE tramite_id = @tramite
+            """,
+            new { predio = predio.Valor, tramite = tramite.Valor, causa },
+            ct));
+
+    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, CancellationToken ct = default) =>
+        // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
+        new(await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado)
+            VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio) RETURNING predio_id
+            """,
+            new { tipoPredio, superficieM2, colonia, domicilio },
+            ct)));
+
+    private sealed record FilaOrdenResumen(
+        long OtId,
+        string Estado,
+        string Tipo,
+        string Folio,
+        string Titular,
+        string? Colonia,
+        DateTime FechaApertura,
+        string? Editor);
+
+    public async Task<IReadOnlyList<ResumenOt>> ListarOrdenesTrabajo(IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(estados);
+        var filas = await Conexion.QueryAsync<FilaOrdenResumen>(Cmd(
+            """
+            SELECT o.ot_id, o.estado::text AS estado, o.tipo::text AS tipo, t.folio,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+                   c.nombre AS colonia, o.fecha_apertura,
+                   nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor
+              FROM tramites.orden_trabajo o
+              JOIN tramites.tramite t USING (tramite_id)
+              JOIN padron.persona pe ON pe.persona_id = t.titular_id
+              LEFT JOIN LATERAL (SELECT predio_id FROM tramites.ot_predio WHERE ot_id = o.ot_id
+                                  ORDER BY predio_id LIMIT 1) op ON true
+              LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id
+              LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
+              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
+              LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
+             WHERE o.estado::text = ANY(@estados)
+             ORDER BY o.fecha_apertura
+            """,
+            new { estados = estados.Select(e => EnumBd.Texto(e)).ToArray() },
+            ct));
+        return [.. filas.Select(f => new ResumenOt(
+            f.OtId, EnumBd.Parse<EstadoOt>(f.Estado), f.Tipo, f.Folio, f.Titular, f.Colonia, Utc(f.FechaApertura), f.Editor))];
+    }
+
+    private sealed record FilaOrdenDetalle(
+        long OtId,
+        long TramiteId,
+        string Estado,
+        string Tipo,
+        string Folio,
+        string TipoTramite,
+        string Titular,
+        string? Colonia,
+        DateTime FechaApertura,
+        long AbiertaPor,
+        long? EditorId,
+        string? Observaciones,
+        string? Editor,
+        string? DomicilioDeclarado,
+        string? ZonaPropuesta,
+        string? MotivoZona,
+        string? ZonaActual,
+        double? X0,
+        double? Y0,
+        double? X1,
+        double? Y1);
+
+    private sealed record FilaOrdenPredio(
+        long PredioId,
+        Guid UuidPublico,
+        string Rol,
+        string? Clave,
+        string Estado,
+        decimal Superficie,
+        string Contorno,
+        string Lotes);
+
+    public async Task<DetalleOt?> DetalleOrdenTrabajo(long id, CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenDetalle>(Cmd(
+            """
+            SELECT o.ot_id, o.tramite_id, o.estado::text AS estado, o.tipo::text AS tipo, t.folio, t.tipo::text AS tipo_tramite,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+                   c.nombre AS colonia, o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,
+                   nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,
+                   p.domicilio_declarado, o.tipo_zona::text AS zona_propuesta, o.motivo_zona,
+                   coalesce(p.tipo_zona, r.tipo_zona)::text AS zona_actual,
+                   ST_XMin(c.geom::box2d) AS x0, ST_YMin(c.geom::box2d) AS y0,
+                   ST_XMax(c.geom::box2d) AS x1, ST_YMax(c.geom::box2d) AS y1
+              FROM tramites.orden_trabajo o
+              JOIN tramites.tramite t USING (tramite_id)
+              JOIN padron.persona pe ON pe.persona_id = t.titular_id
+              LEFT JOIN LATERAL (SELECT predio_id FROM tramites.ot_predio WHERE ot_id = o.ot_id
+                                  ORDER BY predio_id LIMIT 1) op ON true
+              LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id
+              LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
+              LEFT JOIN cartografia.manzana zz ON zz.manzana_id = p.manzana_id
+              LEFT JOIN cartografia.region r ON r.region_id = zz.region_id
+              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
+              LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
+             WHERE o.ot_id = @id
+            """,
+            new { id },
+            ct));
+        if (r is null)
+        {
+            return null;
+        }
+        var predios = (await Conexion.QueryAsync<FilaOrdenPredio>(Cmd(
+                """
+                SELECT op.predio_id, p.uuid_publico, op.rol, p.clave_catastral::text AS clave, p.estado::text AS estado,
+                       coalesce(p.superficie_calc_m2, p.superficie_m2) AS superficie,
+                       (SELECT coalesce(jsonb_agg(ST_AsGeoJSON(d.geom, 7)::jsonb -> 'coordinates' -> 0), '[]')
+                          FROM ST_Dump(p.geom) d)::text AS contorno,
+                       (SELECT coalesce(jsonb_agg(ST_AsGeoJSON(x, 7)::jsonb -> 'coordinates' -> 0 ORDER BY i), '[]')
+                          FROM unnest(op.lotes) WITH ORDINALITY u(x, i))::text AS lotes
+                  FROM tramites.ot_predio op JOIN cartografia.predio p USING (predio_id)
+                 WHERE op.ot_id = @id
+                 ORDER BY op.rol DESC, op.predio_id
+                """,
+                new { id },
+                ct)))
+            .Select(p => new PredioOt(
+                new PredioId(p.PredioId), p.UuidPublico, EnumBd.Parse<RolOt>(p.Rol), p.Clave, p.Estado, p.Superficie,
+                AnillosOrden(p.Contorno), AnillosOrden(p.Lotes)))
+            .ToList();
+        var oposicion = await OposicionDeTramite(new TramiteId(r.TramiteId), ct);
+        double[]? caja = (r.X0, r.Y0, r.X1, r.Y1) is (double a, double b, double c, double d) ? [a, b, c, d] : null;
+        var zona = (r.ZonaPropuesta, r.MotivoZona) is (string z, string motivo)
+            ? new CambioZona(r.ZonaActual is null ? null : EnumBd.Parse<TipoZona>(r.ZonaActual), EnumBd.Parse<TipoZona>(z), motivo)
+            : null;
+        return new DetalleOt(
+            new ResumenOt(r.OtId, EnumBd.Parse<EstadoOt>(r.Estado), r.Tipo, r.Folio, r.Titular, r.Colonia, Utc(r.FechaApertura), r.Editor),
+            EnumBd.Parse<TipoTramite>(r.TipoTramite),
+            new UsuarioId(r.AbiertaPor),
+            r.EditorId is { } e ? new UsuarioId(e) : null,
+            r.Observaciones,
+            predios,
+            r.DomicilioDeclarado,
+            caja,
+            oposicion,
+            zona);
+    }
+
+    private sealed record FilaOrdenTrabajo(
+        long OtId,
+        long TramiteId,
+        string Estado,
+        long AbiertaPor,
+        long? EditorId,
+        long? AutorizadaPor,
+        string? Observaciones);
+
+    public async Task<OrdenTrabajo?> OrdenTrabajoParaActualizar(long id, CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenTrabajo>(Cmd(
+            """
+            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones
+              FROM tramites.orden_trabajo WHERE ot_id = @id FOR UPDATE
+            """,
+            new { id },
+            ct));
+        return r is null ? null : new OrdenTrabajo
+        {
+            Id = r.OtId,
+            TramiteId = new TramiteId(r.TramiteId),
+            Estado = EnumBd.Parse<EstadoOt>(r.Estado),
+            AbiertaPor = new UsuarioId(r.AbiertaPor),
+            EditorId = r.EditorId is { } e ? new UsuarioId(e) : null,
+            AutorizadaPor = r.AutorizadaPor is { } a ? new UsuarioId(a) : null,
+            Observaciones = r.Observaciones,
+        };
+    }
+
+    public Task GuardarOrdenTrabajo(OrdenTrabajo ot, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ot);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.orden_trabajo
+               SET estado = @estado::text::catalogo.estado_ot, editor_id = @editor, autorizada_por = @autorizada,
+                   observaciones = @observaciones,
+                   fecha_cierre = CASE WHEN @estado IN ('cerrada', 'cancelada') THEN now() END
+             WHERE ot_id = @id
+            """,
+            new
+            {
+                id = ot.Id,
+                estado = EnumBd.Texto(ot.Estado),
+                editor = ot.EditorId?.Valor,
+                autorizada = ot.AutorizadaPor?.Valor,
+                observaciones = ot.Observaciones,
+            },
+            ct));
+    }
+
+    public Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(predios);
+        return Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT cartografia.motivo_no_movimiento(@tipo, @ids)",
+            new { tipo = tipo.Texto(), ids = predios.Select(p => p.Valor).ToArray() },
+            ct));
+    }
+
+    private sealed record FilaOrdenValidacion(decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape);
+
+    public async Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(excluir);
+        var valida = await Conexion.ExecuteScalarAsync<bool>(Cmd($"SELECT ST_IsValid({GeomOrden})", new { geojson }, ct));
+        if (!valida)
+        {
+            return new ValidacionTrazo(false, 0m, false, null, null);
+        }
+        var f = await Conexion.QuerySingleAsync<FilaOrdenValidacion>(Cmd(
+            $"SELECT area_m2, dentro_municipio, manzana, traslape FROM cartografia.validar_trazo({GeomOrden}, @ids)",
+            new { geojson, ids = excluir.Select(p => p.Valor).ToArray() },
+            ct));
+        return new ValidacionTrazo(true, f.AreaM2, f.DentroMunicipio, f.Manzana, f.Traslape);
+    }
+
+    private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro);
+
+    public async Task<(bool Encimados, bool? Dentro)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lotes);
+        var r = await Conexion.QuerySingleAsync<FilaOrdenLotes>(Cmd(
+            """
+            WITH l AS (SELECT i, ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) AS g
+                         FROM unnest(@lotes::text[]) WITH ORDINALITY u(x, i))
+            SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
+                            WHERE ST_Relate(a.g, b.g, '2********')) AS encimados,
+                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.5)::geometry)
+                      FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro
+            """,
+            new { lotes = lotes.ToArray(), origen = origen?.Valor },
+            ct));
+        return (r.Encimados, origen is null ? null : r.Dentro);
+    }
+
+    public Task GuardarLotes(long ot, PredioId predio, IReadOnlyList<string> lotes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lotes);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.ot_predio
+               SET lotes = ARRAY(SELECT ST_SetSRID(ST_GeomFromGeoJSON(x), 4326) FROM unnest(@lotes::text[]) WITH ORDINALITY u(x, i) ORDER BY i)
+             WHERE ot_id = @ot AND predio_id = @predio
+            """,
+            new { lotes = lotes.ToArray(), ot, predio = predio.Valor },
+            ct));
+    }
+
+    public async Task<IReadOnlyList<int>> OrdenEspiral(IReadOnlyList<string> lotes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lotes);
+        // Azimut desde el centro de la manzana (UTM, horario desde el norte); el noroeste (315°) va primero.
+        // ponytail (Rust): solo ordena los lotes nuevos entre sí; los ya numerados de la manzana no se renumeran.
+        var orden = await Conexion.QueryAsync<long>(Cmd(
+            """
+            SELECT l.i
+              FROM unnest(@lotes::text[]) WITH ORDINALITY u(x, i)
+              CROSS JOIN LATERAL (SELECT u.i, ST_Transform(ST_SetSRID(ST_GeomFromGeoJSON(u.x), 4326), 32615) AS g) l
+              LEFT JOIN LATERAL (SELECT ST_Transform(z.geom, 32615) AS geom FROM cartografia.manzana z
+                                  WHERE ST_Intersects(z.geom, ST_Transform(ST_PointOnSurface(l.g), 4326)) LIMIT 1) z ON true
+              CROSS JOIN LATERAL (SELECT degrees(ST_Azimuth(ST_Centroid(z.geom), ST_Centroid(l.g))) AS az) a
+             ORDER BY CASE WHEN a.az >= 315 THEN a.az - 360 ELSE a.az END NULLS LAST, l.i
+            """,
+            new { lotes = lotes.ToArray() },
+            ct));
+        return [.. orden.Select(i => (int)i - 1)];
+    }
+
+    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+
+    public async Task<UbicacionClave?> UbicacionParaClave(string geojson, CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenUbicacion>(Cmd(
+            $$"""
+            SELECT z.manzana_id, r.zona::text AS zona, r.numero::text AS region, z.numero::text AS manzana,
+                   lpad((coalesce(max(p.lote::int), 0) + 1)::text, 3, '0') AS lote
+              FROM cartografia.manzana z
+              JOIN cartografia.region r USING (region_id)
+              LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{3}$'
+             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.5)::geometry)
+             GROUP BY z.manzana_id, r.zona, r.numero, z.numero
+             LIMIT 1
+            """,
+            new { geojson },
+            ct));
+        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Lote);
+    }
+
+    public async Task<PredioId> NuevoLote(long ot, PredioId madre, string geojson, CancellationToken ct = default)
+    {
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            $"""
+            INSERT INTO cartografia.predio (tipo_predio, uso, estado_fisico, tipo_suelo, tipo_registro, superficie_m2, colonia_id)
+            SELECT tipo_predio, uso, estado_fisico, tipo_suelo, tipo_registro,
+                   round(ST_Area(ST_Transform({GeomOrden}, 32615))::numeric, 2), colonia_id
+              FROM cartografia.predio WHERE predio_id = @madre
+            RETURNING predio_id
+            """,
+            new { geojson, madre = madre.Valor },
+            ct));
+        await Conexion.ExecuteAsync(Cmd(
+            $"INSERT INTO tramites.ot_predio (ot_id, predio_id, rol, lotes) VALUES (@ot, @id, 'resultado', ARRAY[{GeomOrden}])",
+            new { geojson, ot, id },
+            ct));
+        return new PredioId(id);
+    }
+
+    public async Task<string?> ActivarPredio(long ot, TramiteId tramite, PredioId predio, string geojson, UbicacionClave u, char digito, PredioId? copiarDe, string causa, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(u);
+        await MarcarOrdenTrabajo(ot, ct);
+        // ponytail (Rust): localidad 0001 (cabecera); `cartografia.localidad` aún no tiene geometría.
+        var rechazo = await RechazoOrden(() => Conexion.ExecuteAsync(Cmd(
+            $"""
+            UPDATE cartografia.predio p
+               SET geom = ST_Multi({GeomOrden}), manzana_id = @manzana_id, zona = @zona, localidad = '0001', region = @region,
+                   manzana = @manzana, lote = @lote, digito_verificador = @digito, estado = 'activo', fecha_alta = current_date,
+                   colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
+                                           WHERE ST_Covers(c.geom, ST_PointOnSurface({GeomOrden})) LIMIT 1), p.colonia_id),
+                   tramo_frente_id = (SELECT t.tramo_id FROM cartografia.tramo_calle t
+                                       ORDER BY t.geom <-> ST_PointOnSurface({GeomOrden}) LIMIT 1)
+             WHERE p.predio_id = @predio
+            """,
+            new
+            {
+                geojson,
+                predio = predio.Valor,
+                manzana_id = u.ManzanaId,
+                zona = u.Zona,
+                region = u.Region,
+                manzana = u.Manzana,
+                lote = u.Lote,
+                digito = digito.ToString(),
+            },
+            ct)));
+        if (rechazo is not null)
+        {
+            return rechazo;
+        }
+        if (copiarDe is { } madre)
+        {
+            // Subdivisión: los propietarios de la madre al día de hoy (su vigencia cierra hoy).
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+                SELECT persona_id, @predio, tipo_vinculo, porcentaje, @tramite FROM padron.propietario_predio
+                 WHERE predio_id = @madre AND vigencia @> current_date
+                """,
+                new { predio = predio.Valor, madre = madre.Valor, tramite = tramite.Valor },
+                ct));
+        }
+        else
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+                SELECT titular_id, @predio, 'propietario', 100, tramite_id FROM tramites.tramite WHERE tramite_id = @tramite
+                """,
+                new { predio = predio.Valor, tramite = tramite.Valor },
+                ct));
+        }
+        await FichaMovimiento(predio, tramite, causa, ct);
+        return null;
+    }
+
+    public async Task<string?> CambiarGeometriaPredio(long ot, TramiteId tramite, PredioId predio, string geojson, string causa, CancellationToken ct = default)
+    {
+        await MarcarOrdenTrabajo(ot, ct);
+        var rechazo = await RechazoOrden(() => Conexion.ExecuteAsync(Cmd(
+            $"UPDATE cartografia.predio SET geom = ST_Multi({GeomOrden}) WHERE predio_id = @predio",
+            new { geojson, predio = predio.Valor },
+            ct)));
+        if (rechazo is not null)
+        {
+            return rechazo;
+        }
+        await FichaMovimiento(predio, tramite, causa, ct);
+        return null;
+    }
+
+    private sealed record FilaOrdenZona(long PredioId, long? TitularId, bool Activo, string? Zona, bool EnCurso);
+
+    public async Task<PredioZona?> PredioParaZona(string clave, CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenZona>(Cmd(
+            """
+            SELECT f.predio_id, f.titular_id, f.estado = 'activo' AS activo, f.tipo_zona::text AS zona,
+                   EXISTS (SELECT 1 FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
+                            WHERE tp.predio_id = f.predio_id
+                              AND t.tipo IN ('cambio_propietario', 'fusion', 'subdivision', 'baja', 'cambio_zona')
+                              AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')) AS en_curso
+              FROM cartografia.v_predio_ficha f WHERE f.clave_catastral = @clave
+            """,
+            new { clave },
+            ct));
+        return r is null ? null : new PredioZona(
+            new PredioId(r.PredioId),
+            r.TitularId is { } t ? new PersonaId(t) : null,
+            r.Activo,
+            r.Zona is null ? null : EnumBd.Parse<TipoZona>(r.Zona),
+            r.EnCurso);
+    }
+
+    public Task ProponerZona(long ot, TipoZona zona, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE tramites.orden_trabajo SET tipo_zona = @zona::text::catalogo.tipo_zona, motivo_zona = @motivo WHERE ot_id = @ot",
+            new { ot, zona = EnumBd.Texto(zona), motivo },
+            ct));
+
+    public async Task AplicarZona(TramiteId tramite, PredioId predio, TipoZona zona, string causa, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            "UPDATE cartografia.predio SET tipo_zona = @zona::text::catalogo.tipo_zona WHERE predio_id = @predio",
+            new { predio = predio.Valor, zona = EnumBd.Texto(zona) },
+            ct));
+        await FichaMovimiento(predio, tramite, causa, ct);
+    }
+
+    public async Task DarDeBajaPredio(TramiteId tramite, PredioId predio, string causa, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            "UPDATE cartografia.predio SET estado = 'baja' WHERE predio_id = @predio", new { predio = predio.Valor }, ct));
+        // Nada se borra (RF-MOV-05): la propiedad vigente cierra hoy, inclusive.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date, '[]')
+             WHERE predio_id = @predio AND upper_inf(vigencia)
+            """,
+            new { predio = predio.Valor },
+            ct));
+        await FichaMovimiento(predio, tramite, causa, ct);
+    }
+}
+
+/// <summary>
+/// <c>IRepoPropiedad</c>: plazo de oposición, controversia y cambio de propietario (RF-MOV-02, portado de
+/// infra/postgres/propiedad.rs). Lo que el comprador o el propietario no ven por RLS pasa por funciones de 0025.
+/// Abrir el plazo está en <c>IRepoAperturaMovimientos.AbrirOposicion</c> (Tramites.cs).
+/// </summary>
+public sealed partial class PgTx : IRepoPropiedad
+{
+    private sealed record FilaOrdenCompra(long PredioId, string? Motivo);
+
+    public async Task<PredioCompra> PredioParaCompra(string clave, CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenCompra>(Cmd(
+            "SELECT predio_id, motivo FROM tramites.predio_para_compra(@clave)", new { clave }, ct));
+        return r switch
+        {
+            null => new PredioCompra.NoExiste(),
+            { Motivo: { } m } => new PredioCompra.NoSePuede(m),
+            _ => new PredioCompra.Disponible(new PredioId(r.PredioId)),
+        };
+    }
+
+    private sealed record FilaOrdenOposicion(
+        DateOnly Plazo,
+        bool Vencido,
+        string? Motivo,
+        DateTime? OpuestaEn,
+        string? AFavor,
+        string? MotivoResolucion,
+        string Por);
+
+    public async Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default)
+    {
+        var o = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenOposicion>(Cmd(
+            """
+            SELECT o.plazo, o.plazo < current_date AS vencido, o.motivo, o.opuesta_en, o.a_favor,
+                   o.motivo_resolucion,
+                   concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por
+              FROM tramites.oposicion o
+              LEFT JOIN padron.persona pe ON pe.persona_id = o.persona_id
+             WHERE o.tramite_id = @tramite
+            """,
+            new { tramite = tramite.Valor },
+            ct));
+        if (o is null)
+        {
+            return null;
+        }
+        var opuesta = (o.Motivo, o.OpuestaEn) is (string motivo, DateTime en) ? new Opuesta(o.Por, motivo, Utc(en)) : null;
+        return new Oposicion(o.Plazo, o.Vencido, opuesta, o.AFavor is null ? null : EnumBd.Parse<AFavor>(o.AFavor), o.MotivoResolucion);
+    }
+
+    public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.oponerse(@folio, @motivo)", new { folio, motivo }, ct));
+
+    private sealed record FilaOrdenPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
+
+    public async Task<IReadOnlyList<OposicionPendiente>> OposicionesPendientes(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaOrdenPendiente>(Cmd(
+                "SELECT folio, clave, comprador, plazo, opuesta FROM tramites.oposiciones_pendientes()", null, ct)))
+            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta))];
+
+    public Task GuardarResolucion(TramiteId tramite, Oposicion oposicion, UsuarioId usuario, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(oposicion);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.oposicion
+               SET a_favor = @aFavor, motivo_resolucion = @motivo, resuelta_por = @usuario, resuelta_en = now()
+             WHERE tramite_id = @tramite AND a_favor IS NULL
+            """,
+            new
+            {
+                tramite = tramite.Valor,
+                aFavor = oposicion.AFavor is { } a ? EnumBd.Texto(a) : null,
+                motivo = oposicion.MotivoResolucion,
+                usuario = usuario.Valor,
+            },
+            ct));
+    }
+
+    public Task CambiarEstadoPredio(PredioId predio, EstadoPredio estado, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE cartografia.predio SET estado = @estado::text::catalogo.estado_predio WHERE predio_id = @predio",
+            new { predio = predio.Valor, estado = EnumBd.Texto(estado) },
+            ct));
+
+    public async Task<string?> CambiarPropietario(TramiteId tramite, PredioId predio, PersonaId nuevo, string causa, CancellationToken ct = default)
+    {
+        var activo = await Conexion.QuerySingleOrDefaultAsync<bool?>(Cmd(
+            "SELECT estado = 'activo' FROM cartografia.predio WHERE predio_id = @predio FOR UPDATE", new { predio = predio.Valor }, ct));
+        if (activo != true)
+        {
+            return "El predio ya no está activo";
+        }
+        // Nada se borra: la propiedad vigente termina ayer y el comprador entra hoy, así la suma de porcentajes
+        // nunca pasa de 100 (si entró hoy, su rango queda vacío pero el renglón sigue).
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+             WHERE predio_id = @predio AND upper_inf(vigencia)
+            """,
+            new { predio = predio.Valor },
+            ct));
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+            VALUES (@nuevo, @predio, 'propietario', 100, @tramite)
+            """,
+            new { nuevo = nuevo.Valor, predio = predio.Valor, tramite = tramite.Valor },
+            ct));
+        await FichaMovimiento(predio, tramite, causa, ct);
+        return null;
+    }
+}

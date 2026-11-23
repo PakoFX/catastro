@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Catastro.Core: dominio SIN IO (equivale a crates/core). Ningún paquete de red ni de BD. -->
+  <PropertyGroup>
+    <RootNamespace>Catastro.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Catastro.Core.Tests" />
+  </ItemGroup>
+</Project>

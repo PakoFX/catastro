@@ -1,0 +1,278 @@
+using Catastro.Core.Valores;
+
+namespace Catastro.Core.Predios;
+
+// Predios: estados (ERS §8.4), exentos (RF-PAG-08), vinculación (RF-VIN) y mapa (RF-MAP).
+// Portado de crates/core/src/predios.rs.
+
+/// <summary>Estado del predio (<c>catalogo.estado_predio</c>).</summary>
+public enum EstadoPredio
+{
+    EnTramite,
+    Activo,
+    EnControversia,
+    Baja,
+}
+
+public enum EventoPredio
+{
+    /// <summary>Director autoriza el alta y se asigna clave.</summary>
+    Autorizar,
+
+    /// <summary>Oposición a un cambio de propietario.</summary>
+    Oponerse,
+    Resolver,
+
+    /// <summary>Fusión, subdivisión o baja sin adeudo.</summary>
+    DarDeBaja,
+}
+
+/// <summary>Tipo de registro (<c>catalogo.tipo_registro</c>).</summary>
+public enum TipoRegistro
+{
+    Privado,
+    DominioPublicoMunicipal,
+    Ejido,
+    Institucion,
+}
+
+/// <summary>Vínculo con el predio (<c>catalogo.tipo_vinculo</c>).</summary>
+public enum TipoVinculo
+{
+    Propietario,
+    Copropietario,
+    Poseedor,
+}
+
+/// <summary>Tipo de predio (<c>catalogo.tipo_predio</c>).</summary>
+public enum TipoPredio
+{
+    Urbano,
+    Suburbano,
+    Rural,
+}
+
+/// <param name="Porcion">Porción en porcentaje (0–100).</param>
+public sealed record Copropietario(PersonaId PersonaId, string Nombre, decimal Porcion);
+
+/// <summary>Identificador del propietario para vincular: nunca solo el nombre (RF-VIN-01).</summary>
+public abstract record IdPropietario
+{
+    public sealed record PorCurp(Curp Curp) : IdPropietario;
+
+    public sealed record PorRfc(Rfc Rfc) : IdPropietario;
+}
+
+public static class ReglasPredio
+{
+    /// <summary>RF-VIN-02: tras 5 intentos fallidos en una hora se bloquea la vinculación (el folio es un secreto corto).</summary>
+    public const long MaxIntentosVincular = 5;
+
+    public const long VentanaVincularMin = 60;
+
+    /// <summary>Máquina de estados del predio. Todo lo que no es oposición lo decide el Director (§4.1).</summary>
+    public static EstadoPredio Aplicar(EstadoPredio estado, EventoPredio evento, Actor? actor)
+    {
+        if (evento != EventoPredio.Oponerse && actor?.Rol != Rol.Director)
+        {
+            throw new Prohibido("solo el Director autoriza movimientos del predio");
+        }
+        return (estado, evento) switch
+        {
+            (EstadoPredio.EnTramite, EventoPredio.Autorizar) => EstadoPredio.Activo,
+            (EstadoPredio.Activo, EventoPredio.Oponerse) => EstadoPredio.EnControversia,
+            (EstadoPredio.EnControversia, EventoPredio.Resolver) => EstadoPredio.Activo,
+            (EstadoPredio.Activo, EventoPredio.DarDeBaja) => EstadoPredio.Baja,
+            _ => throw new TransicionInvalida("predio", EnumBd.Texto(estado), evento switch
+            {
+                EventoPredio.Autorizar => "autorizar",
+                EventoPredio.Oponerse => "oponerse",
+                EventoPredio.Resolver => "resolver",
+                _ => "dar de baja",
+            }),
+        };
+    }
+
+    /// <summary>Exentos no generan orden de pago: van directo a autorización (RF-PAG-08).</summary>
+    public static bool EsExento(this TipoRegistro t) => t != TipoRegistro.Privado;
+
+    /// <summary>RF-VIN-04: titular = mayor porción (empate: el primero) + «y copropietario(s)».</summary>
+    public static string? TitularDe(IReadOnlyList<Copropietario> copropietarios)
+    {
+        ArgumentNullException.ThrowIfNull(copropietarios);
+        if (copropietarios.Count == 0)
+        {
+            return null;
+        }
+        var titular = copropietarios[0];
+        foreach (var c in copropietarios)
+        {
+            if (c.Porcion > titular.Porcion)
+            {
+                titular = c;
+            }
+        }
+        return TitularCon(titular.Nombre, copropietarios.Count - 1);
+    }
+
+    /// <summary>RF-VIN-04 cuando solo se conoce cuántos copropietarios más hay (<c>v_predio_ficha</c>).</summary>
+    public static string TitularCon(string nombre, long otros) => otros switch
+    {
+        <= 0 => nombre,
+        1 => $"{nombre} y copropietario",
+        _ => $"{nombre} y copropietarios",
+    };
+
+    public static void PuedeIntentarVincular(long fallidosEnVentana)
+    {
+        if (fallidosEnVentana >= MaxIntentosVincular)
+        {
+            throw new DemasiadosIntentos("Demasiados intentos de vinculación; espera una hora e inténtalo de nuevo");
+        }
+    }
+}
+
+/// <summary>Predio que coincide con propietario + folio (aún invisible para quien vincula).</summary>
+/// <param name="Medio"><c>curp</c> o <c>rfc</c>: con qué dato se probó.</param>
+public sealed record Candidato(PredioId PredioId, PersonaId PropietarioId, string Medio);
+
+/// <summary>Fila de «mis predios» (<c>cartografia.v_mis_predios</c>).</summary>
+public sealed record PredioMio(
+    Guid Uuid,
+    ClaveCatastral? Clave,
+    string? Colonia,
+    string? CalleFrente,
+    string? NumeroPostal,
+    decimal SuperficieM2,
+    EstadoPredio Estado,
+    bool AlCorriente,
+    string? CedulaFolio,
+    DateOnly? CedulaVence);
+
+/// <summary>Ficha del panel lateral (<c>cartografia.v_predio_ficha</c>).</summary>
+public sealed record FichaPredio
+{
+    public required Guid Uuid { get; init; }
+    public required ClaveCatastral? Clave { get; init; }
+    public required EstadoPredio Estado { get; init; }
+    public required TipoPredio TipoPredio { get; init; }
+    public required UsoPredio Uso { get; init; }
+    public required TipoRegistro TipoRegistro { get; init; }
+    public required decimal SuperficieM2 { get; init; }
+    public required decimal? SuperficieCalcM2 { get; init; }
+    public required string? Zona { get; init; }
+    public required string? Region { get; init; }
+    public required string? Manzana { get; init; }
+    public required string? Colonia { get; init; }
+    public required string? CodigoPostal { get; init; }
+    public required string? CalleFrente { get; init; }
+    public required string? NumeroPostal { get; init; }
+    public required Dinero? ValorSueloM2 { get; init; }
+    public required bool ValorAutorizado { get; init; }
+    /// <summary>Ya con «y copropietario(s)».</summary>
+    public required string? Titular { get; init; }
+    public required Dinero SaldoPredial { get; init; }
+    public required bool AlCorriente { get; init; }
+}
+
+/// <summary>Resultado de la búsqueda del personal (RF-MAP-04).</summary>
+public sealed record PredioEncontrado(
+    Guid Uuid,
+    ClaveCatastral? Clave,
+    string? Colonia,
+    string? CalleFrente,
+    string? NumeroPostal,
+    UsoPredio Uso,
+    EstadoPredio Estado,
+    string? Titular);
+
+/// <summary>Geometría en GeoJSON (WGS84) con su caja <c>[oeste, sur, este, norte]</c>.</summary>
+public sealed record GeometriaPredio(Guid Uuid, ClaveCatastral? Clave, UsoPredio Uso, string GeoJson, IReadOnlyList<double> Bbox);
+
+public sealed record Colonia(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox);
+
+/// <summary>Búsqueda del personal: <see cref="Texto"/> por clave (prefijo), titular, calle o colonia.</summary>
+public sealed record FiltroPredios
+{
+    public const uint MaxPorPagina = 100;
+
+    public string? Texto { get; }
+    public long? ColoniaId { get; }
+    public uint Pagina { get; }
+    public uint PorPagina { get; }
+
+    private FiltroPredios(string? texto, long? coloniaId, uint pagina, uint porPagina) =>
+        (Texto, ColoniaId, Pagina, PorPagina) = (texto, coloniaId, pagina, porPagina);
+
+    public static FiltroPredios Nuevo(string? texto, long? coloniaId, uint pagina, uint porPagina)
+    {
+        if (pagina == 0)
+        {
+            throw new Validacion("pagina", "La página empieza en 1");
+        }
+        if (porPagina is < 1 or > MaxPorPagina)
+        {
+            throw new Validacion("por_pagina", "Entre 1 y 100 resultados por página");
+        }
+        var t = texto?.Trim();
+        return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina);
+    }
+
+    public long Desplazamiento => (long)(Pagina - 1) * PorPagina;
+}
+
+/// <summary>Tesela XYZ (Web Mercator). Los predios se dibujan desde z15 (ERS §10.1).</summary>
+public readonly record struct Tesela
+{
+    public const byte ZoomMaximo = 22;
+
+    public byte Z { get; }
+    public uint X { get; }
+    public uint Y { get; }
+
+    private Tesela(byte z, uint x, uint y) => (Z, X, Y) = (z, x, y);
+
+    public static Tesela Nueva(byte z, uint x, uint y)
+    {
+        if (z > ZoomMaximo)
+        {
+            throw new Validacion("z", "Zoom fuera de rango (0-22)");
+        }
+        var n = 1UL << z;
+        return x >= n || y >= n ? throw new Validacion("x", "La tesela no existe en ese zoom") : new Tesela(z, x, y);
+    }
+}
+
+/// <summary>
+/// Puerto de predios y mapa. Las lecturas confían en RLS: quien no puede ver un predio recibe <c>null</c> o vacío,
+/// nunca un error que revele que existe.
+/// </summary>
+public interface IRepoPredios
+{
+    /// <summary>RF-VIN-03: predios propios o vinculados de quien está en sesión.</summary>
+    Task<IReadOnlyList<PredioMio>> MisPredios(CancellationToken ct = default);
+
+    Task<PredioMio?> MiPredio(PredioId predioId, CancellationToken ct = default);
+
+    Task<FichaPredio?> FichaPredio(Guid uuid, CancellationToken ct = default);
+
+    Task<Pagina<PredioEncontrado>> BuscarPredios(FiltroPredios filtro, CancellationToken ct = default);
+
+    /// <summary><c>null</c> = todos los visibles (ciudadano y notaría tienen pocos, ERS §10.1).</summary>
+    Task<IReadOnlyList<GeometriaPredio>> GeometriasPredios(Guid? uuid, CancellationToken ct = default);
+
+    /// <summary>MVT de <c>cartografia.mvt_predios</c> (RLS aplica dentro).</summary>
+    Task<byte[]> TeselaPredios(Tesela t, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default);
+
+    /// <summary>RF-VIN-01/02: predio cuyo propietario tiene esa CURP/RFC y cuyo último recibo predial tiene ese folio.</summary>
+    Task<Candidato?> PredioParaVincular(IdPropietario propietario, string folioRecibo, CancellationToken ct = default);
+
+    /// <summary>Idempotente: vincular dos veces no duplica.</summary>
+    Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
+
+    Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default);
+
+    Task RegistrarIntentoVinculacion(UsuarioId usuarioId, bool exito, CancellationToken ct = default);
+}

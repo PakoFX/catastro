@@ -1,0 +1,54 @@
+# CI del backend en C# (migración desde Rust, docs/adr/0005-migracion-backend-csharp.md).
+# Corre en la rama de integración de la migración y en las ramas de cada módulo.
+# No despliega nada: solo `main` despliega (desplegar.yml).
+name: CI C#
+
+on:
+  push:
+    branches: [feature/migracion-csharp, "feature/cs-*"]
+  pull_request:
+    branches: [feature/migracion-csharp]
+
+concurrency:
+  group: ci-csharp-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend C# (formato, compilación, pruebas)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # La misma versión que en local: un SDK más nuevo trae reglas del analizador nuevas.
+          global-json-file: backend/global.json
+
+      - name: Formato
+        run: dotnet format --verify-no-changes
+
+      # TreatWarningsAsErrors en Directory.Build.props: un aviso del analizador rompe la compilación.
+      - name: Compilación
+        run: dotnet build -c Release
+
+      - name: Pruebas unitarias
+        run: dotnet test -c Release --no-build --filter "Category!=Integracion"
+
+      # PostGIS desechable en :5433 con .env.test, migrado con el migrador de C# (compatible con sqlx).
+      - name: Base de pruebas
+        working-directory: .
+        run: |
+          make up AMBIENTE=test
+          set -a; . ./.env.test; set +a
+          dotnet run -c Release --no-build --project backend/src/Catastro.Api -- migrar
+
+      - name: Pruebas de integración
+        run: dotnet test -c Release --no-build --filter "Category=Integracion"
