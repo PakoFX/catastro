@@ -44,6 +44,22 @@ public static class Json
         // jsonb reordena las llaves: el discriminador "tipo" de la cola puede no venir primero.
         o.AllowOutOfOrderMetadataProperties = true;
         o.RespectNullableAnnotations = true;
+        // Como serde: un campo que no admite null y falta en el cuerpo es 422 con su campo (no un null que
+        // revienta después en 500); uno que admite null (`string?`, como `Option` en Rust) puede faltar.
+        o.RespectRequiredConstructorParameters = true;
+        o.TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                tipo =>
+                {
+                    foreach (var p in tipo.Properties.Where(p => p.IsRequired && p.IsSetNullable))
+                    {
+                        p.IsRequired = false;
+                    }
+                },
+            },
+        };
         return o;
     }
 }
