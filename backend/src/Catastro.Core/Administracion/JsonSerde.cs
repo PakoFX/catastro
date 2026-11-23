@@ -116,7 +116,7 @@ public static class JsonSerde
 
     /// <summary>
     /// <c>ryu::Buffer::format_finite</c>: dígitos más cortos que reconstruyen el valor; notación decimal si el
-    /// exponente decimal cae en (-5, 16], científica (<c>1e16</c>, <c>1.5e-7</c>) fuera de ahí; enteros con <c>.0</c>.
+    /// exponente decimal cae en (-5, 16], científica (<c>1e+16</c>, <c>1.5e-7</c>) fuera de ahí; enteros con <c>.0</c>.
     /// </summary>
     public static string Ryu(double d)
     {
@@ -170,7 +170,8 @@ public static class JsonSerde
             {
                 sb.Append('.').Append(digitos.AsSpan(1));
             }
-            sb.Append('e').Append((kk - 1).ToString(CultureInfo.InvariantCulture));
+            // serde_json escribe el signo del exponente positivo: 1e+16, 1.5e+300, 1e-6.
+            sb.Append('e').Append(kk - 1 > 0 ? "+" : "").Append((kk - 1).ToString(CultureInfo.InvariantCulture));
         }
         return sb.ToString();
     }

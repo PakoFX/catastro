@@ -168,9 +168,14 @@ public class AdministracionPruebas
     [InlineData("-7", "-7")]
     [InlineData("1e3", "1000.0")]
     [InlineData("0.001", "0.001")]
-    [InlineData("0.00001", "1e-5")]
+    // Verificados con serde_json real (Rust 1.x): la científica empieza en 1e-6 y en 1e16, con signo.
+    [InlineData("0.00001", "0.00001")]
+    [InlineData("0.000001", "1e-6")]
+    [InlineData("1e15", "1000000000000000.0")]
+    [InlineData("123456789012345680.0", "1.2345678901234568e+17")]
+    [InlineData("1.5e300", "1.5e+300")]
     [InlineData("12345678901234567890", "12345678901234567890")]
-    [InlineData("1e16", "1e16")]
+    [InlineData("1e16", "1e+16")]
     [InlineData("1234567890123456.0", "1234567890123456.0")]
     public void NumerosComoSerde(string crudo, string esperado) => Assert.Equal(esperado, JsonSerde.Numero(crudo));
 
