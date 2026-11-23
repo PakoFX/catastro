@@ -1,0 +1,107 @@
+using Catastro.Core;
+using Catastro.Core.Tramites;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary><c>IRepoDocumentos</c>: expediente de un trámite (portado de infra/postgres/documentos.rs). RLS (0014) decide quién ve y revisa.</summary>
+public sealed partial class PgTx : IRepoDocumentos
+{
+    private sealed record FilaDocumento(long DocumentoId, string Clave, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTime SubidoEn);
+
+    public async Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default)
+    {
+        var requisitos = (await Conexion.QueryAsync<Requisito>(Cmd(
+            """
+            SELECT d.clave, d.nombre, r.obligatorio, r.condicion
+              FROM tramites.tramite t
+              JOIN padron.persona pe ON pe.persona_id = t.titular_id
+              JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo
+              JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE t.folio = @folio AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
+             ORDER BY r.obligatorio DESC, d.tipo_documento_id
+            """,
+            new { folio },
+            ct))).ToList();
+        var vigentes = (await Conexion.QueryAsync<FilaDocumento>(Cmd(
+            """
+            SELECT DISTINCT ON (doc.tipo_documento_id)
+                   doc.documento_id, td.clave, doc.estado::text AS estado, doc.mime, doc.bytes,
+                   doc.motivo_rechazo, doc.subido_en
+              FROM tramites.documento doc
+              JOIN catalogo.tipo_documento td USING (tipo_documento_id)
+              JOIN tramites.tramite t ON t.tramite_id = doc.tramite_id
+             WHERE t.folio = @folio
+             ORDER BY doc.tipo_documento_id, doc.documento_id DESC
+            """,
+            new { folio },
+            ct)))
+            .Select(d => new DocumentoExpediente(
+                new DocumentoId(d.DocumentoId), d.Clave, EnumBd.Parse<EstadoDocumento>(d.Estado), d.Mime, d.Bytes, d.MotivoRechazo, Utc(d.SubidoEn)))
+            .ToList();
+        return (requisitos, vigentes);
+    }
+
+    public async Task<DocumentoId> RegistrarDocumento(NuevoDocumento nuevo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(nuevo);
+        return new DocumentoId(await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado)
+            SELECT @tramite, tipo_documento_id, @llave, @sha, @mime, @bytes, @estado::text::catalogo.estado_documento
+              FROM catalogo.tipo_documento WHERE clave = @clave
+            RETURNING documento_id
+            """,
+            new
+            {
+                tramite = nuevo.TramiteId.Valor,
+                clave = nuevo.Clave,
+                llave = nuevo.StorageKey,
+                sha = nuevo.Sha256,
+                mime = nuevo.Mime,
+                bytes = nuevo.Bytes,
+                estado = nuevo.Estado.Texto(),
+            },
+            ct)));
+    }
+
+    private sealed record FilaDocumentoActualizar(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia);
+
+    public async Task<Documento?> DocumentoParaActualizar(TramiteId tramite, DocumentoId id, CancellationToken ct = default)
+    {
+        var d = await Conexion.QuerySingleOrDefaultAsync<FilaDocumentoActualizar>(Cmd(
+            """
+            SELECT documento_id, tramite_id, tipo_documento_id, estado::text AS estado, fecha_vigencia
+              FROM tramites.documento WHERE documento_id = @id AND tramite_id = @tramite FOR UPDATE
+            """,
+            new { id = id.Valor, tramite = tramite.Valor },
+            ct));
+        return d is null ? null : new Documento(
+            new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia);
+    }
+
+    public Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cambio);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.documento
+               SET estado = @estado::text::catalogo.estado_documento, revisado_por = coalesce(@revisor, revisado_por),
+                   motivo_rechazo = @motivo
+             WHERE documento_id = @id
+            """,
+            new { id = id.Valor, estado = cambio.Estado.Texto(), revisor = cambio.RevisadoPor?.Valor, motivo = cambio.MotivoRechazo },
+            ct));
+    }
+
+    private sealed record FilaArchivo(string StorageKey, string Mime);
+
+    public async Task<(string Llave, string Mime)?> ArchivoDocumento(string folio, DocumentoId id, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<FilaArchivo>(Cmd(
+            """
+            SELECT d.storage_key, d.mime FROM tramites.documento d JOIN tramites.tramite t USING (tramite_id)
+             WHERE d.documento_id = @id AND t.folio = @folio
+            """,
+            new { id = id.Valor, folio },
+            ct)) is { } f ? (f.StorageKey, f.Mime) : null;
+}

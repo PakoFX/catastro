@@ -29,7 +29,8 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | Base compartida (errores, roles, sesión, RLS, auditoría, idempotencia, worker, migrador) | Pako | `core/src/{compartido,puertos}.rs`, `api/src/{app,error,sesion,idempotencia,trabajos,config}.rs`, `api/src/auditoria/` | ✅ hecho |
 | Value objects (`Dinero`, CURP, RFC, clave catastral, correo, celular, contraseña) | Pako | `core/src/valores/` | ✅ hecho |
 | `cuentas`: registro, login, verificación, recuperación, TOTP (AES-GCM), Argon2, correos (Resend), demo | Pako | `api/src/dominio/cuentas`, `core/src/cuentas.rs`, `infra/{argon,totp,resend}.rs`, `correos.rs`, `demo.rs` | ✅ hecho |
-| `tramites`: solicitud, bandeja, expediente, documentos, emisión, firmas Ed25519, PDF | Pako | `api/src/dominio/tramites`, `core/src/{tramites,documentos,emision,firmas}.rs`, `infra/{firma,pdf,archivos,r2}.rs` | ⏳ |
+| `tramites`: solicitud, bandeja, detalle, cancelar, expediente, firmar, regresar, documento emitido | Pako | `api/src/dominio/tramites`, `core/src/{tramites,documentos,emision}.rs`, `infra/{archivos,r2}.rs` | ✅ hecho |
+| `emision`: worker que genera y firma la cédula/constancia (Ed25519, Typst), comando `llave` | Pako | `dominio/tramites/emision.rs`, `core/src/firmas.rs`, `infra/{firma,pdf}.rs` | ⏳ |
 | `pagos`: Openpay, webhook, recibo oficial, conciliación | Pako | `api/src/dominio/pagos`, `core/src/pagos.rs`, `infra/openpay.rs` | ⏳ |
 | `verificador`: QR público | Pako | `api/src/dominio/verificador.rs` | ⏳ |
 | `trabajos`: administración de la cola | Pako | `api/src/dominio/trabajos`, `core/src/trabajos.rs` | ⏳ |
@@ -38,6 +39,10 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | `recibos`: luz, agua y predial por vivienda; archivos de convenio | Amigo | `api/src/dominio/recibos`, `core/src/recibos.rs`, `infra/postgres/recibos_servicio.rs` | ⏳ |
 | `estadisticas`: cobertura por colonia y calle, CSV | Amigo | `api/src/dominio/estadisticas`, `core/src/estadisticas.rs` | ⏳ |
 | `administracion`: usuarios, roles y permisos, tarifas, catálogos, bitácora, panel | Amigo | `api/src/dominio/administracion`, `core/src/{administracion,catalogos}.rs`, `infra/postgres/{administracion,catalogos}.rs` | ⏳ |
+
+**Para `ordenes`:** abrir la orden de trabajo y el plazo de oposición al aprobar un expediente ya existe en `IRepoAperturaMovimientos` (Core/Tramites/Tramites.cs, SQL en Infra/Postgres/Tramites.cs). Reutilízalo; no lo dupliques en tu repo.
+
+**Para todos:** `Escenario.Predio(persona)` crea un predio (sin geometría) con su propietario, y `Escenario.Sql(...)` corre SQL de preparación como dueño. No hace falta `datagen`.
 
 **Para `administracion`:** el alta de personal (RF-ADM-01) ya existe como `ServicioCuentas.AltaPersonal` (Dominio/Cuentas/Servicio.cs); la ruta de administración solo la llama.
 

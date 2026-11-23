@@ -1,0 +1,315 @@
+using System.Security.Cryptography;
+using Catastro.Api.Infra;
+using Catastro.Core;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+
+namespace Catastro.Api.Dominio.Tramites;
+
+/// <summary>Casos de uso de trámites (portado de dominio/tramites/servicio.rs). Cada uno en una transacción con RLS.</summary>
+public static class ServicioTramites
+{
+    private static Conflicto CambioMientras() => new("El trámite cambió mientras tanto; vuelve a cargarlo");
+
+    /// <summary>
+    /// RF-TRA-01/02/04: cédula o no adeudo sobre un predio que el actor ve (RLS), a nombre del titular
+    /// principal, con fecha límite a 15 días hábiles.
+    /// </summary>
+    public static async Task<DetalleTramite> Solicitar<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, TipoTramite tipo, Guid predio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        if (!tipo.SeSolicitaEnLinea())
+        {
+            throw new Validacion("tipo", "En línea solo se solicita cédula catastral o constancia de no adeudo");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var p = await tx.PredioParaTramite(predio, ct) ?? throw new NoEncontrado("predio");
+        if (await tx.TramiteAbierto(p.PredioId, tipo, ct) is { } folioAbierto)
+        {
+            throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
+        }
+        var hoy = reloj.Hoy();
+        // 15 hábiles caben de sobra en 45 naturales aunque caiga Semana Santa.
+        var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+        var (_, folio) = await tx.CrearTramite(
+            new NuevoTramite(tipo, actor.UsuarioId, p.TitularId, [p.PredioId], DiasHabiles.Sumar(hoy, DiasHabiles.PlazoTramite, inhabiles)), ct);
+        var detalle = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return detalle;
+    }
+
+    /// <summary>Mis trámites (solicitante) o la bandeja (personal): RLS decide cuáles.</summary>
+    public static async Task<Pagina<ResumenTramite>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, FiltroTramites filtro, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var pagina = await tx.ListarTramites(filtro, ct);
+        await tx.Confirmar(ct);
+        return pagina;
+    }
+
+    public static async Task<DetalleTramite> Detalle<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>El solicitante cancela mientras siga en «recibido» (ERS §8.1).</summary>
+    public static async Task<DetalleTramite> Cancelar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var cambio = t.Transicionar(EventoTramite.Cancelar, actor, null);
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    // -----------------------------------------------------------------
+    // Expediente (RF-DOC-01/02/05)
+    // -----------------------------------------------------------------
+
+    /// <summary>Antes de subir nada: es el solicitante, el trámite admite documentos y pide ese tipo.</summary>
+    private static async Task<Tramite> ValidarSubida<TTx>(TTx tx, Actor actor, string folio, string clave, CancellationToken ct)
+        where TTx : IRepoTramites, IRepoDocumentos
+    {
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.SolicitanteId != actor.UsuarioId)
+        {
+            throw new Prohibido("solo quien solicitó el trámite sube documentos");
+        }
+        if (t.Estado is not (EstadoTramite.Recibido or EstadoTramite.Observaciones))
+        {
+            throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no recibe documentos");
+        }
+        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+        Documentos.PuedeSubir(requisitos, vigentes, clave);
+        return t;
+    }
+
+    /// <summary>
+    /// El solicitante sube un documento. El archivo va al almacenamiento con la transacción cerrada; si la
+    /// segunda transacción falla, queda un objeto huérfano. Con todo lo obligatorio entregado, el trámite
+    /// pasa a revisión.
+    /// </summary>
+    public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(archivos);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(datos);
+        var actor = ctx.ExigirActor();
+        clave = (clave ?? "").Trim().ToUpperInvariant();
+        var mime = Documentos.TipoArchivo(datos);
+        var sha256 = SHA256.HashData(datos);
+
+        await using (var tx = await almacen.Iniciar(ctx, ct))
+        {
+            await ValidarSubida(tx, actor, folio, clave, ct);
+            await tx.Confirmar(ct);
+        }
+
+        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
+        await archivos.Guardar(llave, mime, datos, ct);
+
+        await using var tx2 = await almacen.Iniciar(ctx, ct);
+        var t = await ValidarSubida(tx2, actor, folio, clave, ct);
+        // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
+        var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
+        var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
+        await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
+        var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
+        if (Documentos.Situacion(requisitos, vigentes).Completo)
+        {
+            var cambio = t.Estado == EstadoTramite.Recibido
+                ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
+                : t.Transicionar(EventoTramite.Corregir, actor, null);
+            if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
+            {
+                throw CambioMientras();
+            }
+        }
+        var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx2.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>
+    /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
+    /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
+    /// </summary>
+    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Estado != EstadoTramite.EnRevision)
+        {
+            throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay documentos por revisar");
+        }
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("nadie revisa su propio trámite");
+        }
+        var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
+        await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
+
+        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+        var s = Documentos.Situacion(requisitos, vigentes);
+        CambioEstado? cambio = null;
+        switch (s.Dictamen)
+        {
+            // RF-MOV-01..05: los movimientos pasan a la orden de trabajo (editor o Director), sin orden de pago.
+            case true when t.Tipo is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision or TipoTramite.Baja
+                or TipoTramite.CambioPropietario:
+                await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                if (t.Tipo == TipoTramite.CambioPropietario)
+                {
+                    // RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.
+                    var hoy = reloj.Hoy();
+                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(30), ct);
+                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                }
+                cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
+                break;
+            // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
+            case true:
+                var aprobar = await tx.TramiteExento(t.Id, ct) ? EventoTramite.AprobarExento : EventoTramite.AprobarExpediente;
+                cambio = t.Transicionar(aprobar, actor, null);
+                break;
+            case false:
+                cambio = t.Transicionar(EventoTramite.Observar, actor, s.Observaciones);
+                break;
+            default:
+                break;
+        }
+        if (cambio is not null && !await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>El archivo de un documento, si quien pide ve el trámite (RLS).</summary>
+    public static async Task<(byte[] Datos, string Mime)> ArchivoDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, DocumentoId documento, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(archivos);
+        (string Llave, string Mime) archivo;
+        await using (var tx = await almacen.Iniciar(ctx, ct))
+        {
+            archivo = await tx.ArchivoDocumento(folio, documento, ct) ?? throw new NoEncontrado("documento");
+            await tx.Confirmar(ct);
+        }
+        return (await archivos.Leer(archivo.Llave, ct), archivo.Mime);
+    }
+
+    // -----------------------------------------------------------------
+    // Firma del Director (RF-TRA-07/09). La emisión del PDF la hace el worker.
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// RF-TRA-07/09: el Director firma un trámite «por autorizar» (pagado o exento, con expediente aprobado).
+    /// Necesita llave de firma vigente; la constancia, además, que el predio no deba nada. Encola la emisión.
+    /// </summary>
+    public static async Task<DetalleTramite> Firmar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoEmision, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Tipo is not (TipoTramite.Cedula or TipoTramite.NoAdeudo))
+        {
+            throw new Conflicto("Este trámite se autoriza desde su orden de trabajo");
+        }
+        var cambio = t.Transicionar(EventoTramite.Firmar, actor, null);
+        if (!await tx.TieneLlave(actor.UsuarioId, ct))
+        {
+            throw new Conflicto("No tienes una llave de firma vigente; pídela al administrador");
+        }
+        var datos = await tx.DatosEmision(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
+        if (datos.Clave is null)
+        {
+            throw new Conflicto("El predio aún no tiene clave catastral; no se puede emitir");
+        }
+        if (t.Tipo == TipoTramite.NoAdeudo && !datos.SinAdeudo)
+        {
+            throw new Conflicto("El predio tiene adeudo de predial; no procede la constancia");
+        }
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        await tx.Encolar(new EmitirDocumento(t.Id), null, ct);
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>El Director regresa el trámite a observaciones con motivo (ERS §8.1).</summary>
+    public static async Task<DetalleTramite> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var cambio = t.Transicionar(EventoTramite.Regresar, actor, motivo);
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>El documento emitido de un trámite visible (RLS), si ya existe.</summary>
+    public static async Task<DocumentoTramite?> Documento<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoEmision
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var d = await tx.DocumentoDelTramite(t.Id, ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>El PDF del documento emitido: (folio, bytes).</summary>
+    public static async Task<(string Folio, byte[] Pdf)> PdfDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoEmision
+    {
+        ArgumentNullException.ThrowIfNull(archivos);
+        var d = await Documento(almacen, ctx, folio, ct) ?? throw new NoEncontrado("documento emitido");
+        return (d.Folio, await archivos.Leer(d.PdfLlave, ct));
+    }
+}
