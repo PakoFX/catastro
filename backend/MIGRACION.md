@@ -31,7 +31,7 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | `cuentas`: registro, login, verificación, recuperación, TOTP (AES-GCM), Argon2, correos (Resend), demo | Pako | `api/src/dominio/cuentas`, `core/src/cuentas.rs`, `infra/{argon,totp,resend}.rs`, `correos.rs`, `demo.rs` | ✅ hecho |
 | `tramites`: solicitud, bandeja, detalle, cancelar, expediente, firmar, regresar, documento emitido | Pako | `api/src/dominio/tramites`, `core/src/{tramites,documentos,emision}.rs`, `infra/{archivos,r2}.rs` | ✅ hecho |
 | `emision`: worker que genera y firma la cédula/constancia (Ed25519, Typst), aviso por correo, comando `llave` | Pako | `dominio/tramites/emision.rs`, `core/src/firmas.rs`, `infra/{firma,pdf}.rs` | ✅ hecho |
-| `pagos`: Openpay, webhook, recibo oficial, conciliación | Pako | `api/src/dominio/pagos`, `core/src/pagos.rs`, `infra/openpay.rs` | ⏳ |
+| `pagos`: Openpay, webhook, recibo oficial, conciliación | Pako | `api/src/dominio/pagos`, `core/src/pagos.rs`, `infra/openpay.rs` | ✅ hecho |
 | `verificador`: QR público | Pako | `api/src/dominio/verificador.rs` | ✅ hecho |
 | `trabajos`: administración de la cola | Pako | `api/src/dominio/trabajos`, `core/src/trabajos.rs` | ⏳ |
 | `predios`: mis predios, ficha, búsqueda, vinculación, teselas MVT | Amigo | `api/src/dominio/predios`, `core/src/{predios,propiedad}.rs`, `infra/postgres/{predios,propiedad}.rs` | ⏳ |
@@ -85,7 +85,7 @@ Cada módulo toca SOLO sus archivos: `Core/<Modulo>/`, `Api/Dominio/<Modulo>/`, 
 
 1. **Lee el Rust completo** del módulo (tabla de arriba) y sus pruebas en `crates/api/tests/`.
 2. **Core**: tipos, máquina de estados (`aplicar`/`transicionar`) y la interfaz `IRepo<Modulo>`. Porta sus pruebas unitarias con los MISMOS casos.
-3. **Repo**: `public sealed partial class PgTx : IRepo<Modulo>` en `Infra/Postgres/<Modulo>.cs`. Copia el SQL de Rust; cambia `$1` por `@nombre`. Los nombres de método llevan el sustantivo (`CrearSesion`, no `Crear`) porque todos los repos viven en la misma clase.
+3. **Repo**: `public sealed partial class PgTx : IRepo<Modulo>` en `Infra/Postgres/<Modulo>.cs`. Copia el SQL de Rust; cambia `$1` por `@nombre`. Los nombres de método llevan el sustantivo (`CrearSesion`, no `Crear`) porque todos los repos viven en la misma clase. Por lo mismo, los `record` privados de filas llevan el módulo en el nombre (`FilaPredioFicha`, no `FilaResumen`): dos archivos con el mismo nombre de fila no compilan.
 4. **Servicio**: genérico sobre lo que usa, una transacción por trámite:
    ```csharp
    public static async Task<Ficha> Ficha<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Guid predio, CancellationToken ct)

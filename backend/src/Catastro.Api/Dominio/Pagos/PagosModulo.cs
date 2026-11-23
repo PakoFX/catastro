@@ -1,0 +1,292 @@
+using System.Text.Json;
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
+using Catastro.Api.Trabajos;
+using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Puertos;
+using Catastro.Core.Valores;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Catastro.Api.Dominio.Pagos;
+
+// DTOs (portado de dominio/pagos/modelo.rs).
+
+/// <summary>Renglón de la bandeja. Sin el cuerpo: puede traer nombre y correo del cliente.</summary>
+public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
+
+public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
+
+public sealed record ConceptoPago(string Descripcion, Dinero Monto);
+
+/// <param name="Estado"><c>pendiente</c>, <c>pagada</c>, <c>expirada</c> o <c>cancelada</c>.</param>
+public sealed record OrdenTramite(string Estado, DateTimeOffset FechaLimite);
+
+public sealed record CargoTramite(string OpenpayId, string Metodo, string Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn);
+
+public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
+
+/// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
+public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo)
+{
+    public static PagoTramite De(EstadoPago e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        return new(
+            e.Exento,
+            e.Monto,
+            [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))],
+            e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
+            [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
+            e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null);
+    }
+}
+
+/// <summary>Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el <c>device_session_id</c>.</summary>
+/// <param name="Metodo"><c>card</c>, <c>bank_account</c> (SPEI) o <c>store</c> (tienda).</param>
+public sealed record SolicitudPago(string Metodo, string? SourceId, string? DeviceSessionId);
+
+public sealed record CargoCreado(
+    string OpenpayId,
+    string Metodo,
+    string Estado,
+    Dinero Monto,
+    string? Referencia,
+    string? UrlComprobante,
+    // snake_case daría "url3ds"; el contrato (y el front, para 3D Secure) usa "url_3ds".
+    [property: System.Text.Json.Serialization.JsonPropertyName("url_3ds")] string? Url3ds);
+
+public sealed record DiscrepanciaPago(long PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo);
+
+public sealed record ReporteConciliacion(IReadOnlyList<DiscrepanciaPago> Discrepancias, long CargosAbiertos, DateTimeOffset? Siguiente);
+
+public sealed record CorridaConciliacionDto(int OrdenesExpiradas, int CargosPorConsultar);
+
+public sealed record ResolucionDiscrepancia(string Nota);
+
+/// <summary>Lo que se lee del cuerpo del webhook (lo demás se guarda tal cual, pero NO se cree).</summary>
+public sealed record EventoOpenpay(
+    [property: System.Text.Json.Serialization.JsonPropertyName("type")] string Tipo,
+    string? VerificationCode,
+    TransaccionOpenpay? Transaction);
+
+public sealed record TransaccionOpenpay(string Id);
+
+public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? Pagina, [property: FromQuery(Name = "por_pagina")] int? PorPagina);
+
+/// <summary>Pagos en línea, webhook de Openpay y conciliación (RF-PAG). Portado de dominio/pagos/mod.rs.</summary>
+public sealed class PagosModulo : IModulo
+{
+    private const string Pagar = "pago:pagar:propios";
+    private const string ConciliarPermiso = "pago:conciliar:todos";
+    private static readonly string[] VerPago = [Pagar, "tramite:ver:todos", ConciliarPermiso];
+
+    public static void Registrar(IServiceCollection servicios)
+    {
+        // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves).
+        // PASARELA=falsa fuerza el doble aunque haya llaves (pruebas).
+        servicios.AddSingleton<IPasarelaPago>(sp =>
+            Environment.GetEnvironmentVariable("PASARELA") != "falsa" && Openpay.DesdeEntorno(sp.GetRequiredService<ILogger<Openpay>>()) is { } o
+                ? o
+                : new PasarelaFalsa());
+        servicios.AddSingleton<ServicioPagos>();
+        servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
+        servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();
+        if (LlaveLocal.DesdeEntorno() is not null)
+        {
+            servicios.AddSingleton<EmisorRecibos>();
+            servicios.AddSingleton<IManejadorTrabajo, ManejadorEmitirRecibo>();
+        }
+    }
+
+    public static void Mapear(RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var g = api.MapGroup("").WithTags("pagos");
+        g.MapPost("/openpay/webhook", Webhook).WithName("webhook_openpay")
+            .WithSummary("Webhook de Openpay (RF-PAG-05). Público, autenticado con HTTP Basic.")
+            .Accepts<EventoOpenpay>("application/json")
+            .Produces(200).ProducesProblem(401).ProducesProblem(422);
+        g.MapGet("/webhooks", ListarWebhooks).WithName("listar_webhooks")
+            .WithSummary("Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapGet("/tramites/{folio}/recibo", ReciboPdf).WithName("recibo_tramite")
+            .WithSummary("PDF del recibo oficial firmado del trámite.")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/tramites/{folio}/orden-pago", OrdenPdf).WithName("orden_pago_tramite")
+            .WithSummary("PDF de la orden de pago vigente (RF-PAG-01).")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404).ProducesProblem(409);
+        g.MapGet("/tramites/{folio}/pago", PagoDelTramite).WithName("pago_tramite")
+            .WithSummary("Cuánto cuesta el trámite y cómo van sus intentos de pago.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/tramites/{folio}/pagos", PagarTramite).WithName("pagar_tramite")
+            .WithSummary("Paga un trámite «por pagar» con tarjeta (3D Secure), SPEI o tienda. Exige Idempotency-Key.")
+            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/tramites/{folio}/pagos/{openpay_id}/verificar", VerificarPago).WithName("verificar_pago")
+            .WithSummary("«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).")
+            .ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/pagos/conciliacion", Reporte).WithName("reporte_conciliacion")
+            .WithSummary("Cobros completados que no cuadran, cargos abiertos y la siguiente corrida.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/pagos/conciliacion", ConciliarAhora).WithName("conciliar_ahora")
+            .WithSummary("Corre la conciliación diaria ahora.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/pagos/{pago_id:long}/resolucion", Resolver).WithName("resolver_discrepancia")
+            .WithSummary("Caja marca resuelta una discrepancia.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422);
+    }
+
+    /// <summary>Exige el primer permiso de la lista que pase (o el primero, para el mensaje).</summary>
+    private static void ExigirAlguno(Sesion s, string[] permisos)
+    {
+        foreach (var p in permisos)
+        {
+            try
+            {
+                s.Exigir(p);
+                return;
+            }
+            catch (Prohibido)
+            {
+            }
+        }
+        s.Exigir(permisos[0]);
+    }
+
+    private static bool EsIdOpenpay(string? id) => id is not null && Openpay.EsIdentificador(id);
+
+    /// <summary>
+    /// Basic Auth antes que el cuerpo: sin credenciales no se lee nada. <c>verification</c> registra el código;
+    /// eventos con <c>transaction.id</c> van a la bandeja y se encola la re-consulta; el cuerpo NUNCA cambia estados.
+    /// </summary>
+    private static async Task<IResult> Webhook(HttpContext http, Configuracion config, ServicioPagos pagos, Anonimo anonimo, CancellationToken ct)
+    {
+        if (config.WebhookOpenpay is not { } credenciales || !credenciales.Aceptan(http.Request.Headers.Authorization.ToString()))
+        {
+            // Se responde aquí (no con excepción): el manejador de errores borra los encabezados y se perdería WWW-Authenticate.
+            http.Response.Headers.WWWAuthenticate = "Basic realm=\"openpay\"";
+            await Problemas.Escribir(http, Problemas.De(new NoAutenticado()));
+            return Results.Empty;
+        }
+        string crudo;
+        using (var lector = new StreamReader(http.Request.Body))
+        {
+            crudo = await lector.ReadToEndAsync(ct);
+        }
+        EventoOpenpay evento;
+        try
+        {
+            evento = JsonSerializer.Deserialize<EventoOpenpay>(crudo, Json.Opciones) ?? throw new JsonException();
+            if (evento.Tipo is null)
+            {
+                throw new JsonException();
+            }
+        }
+        catch (JsonException)
+        {
+            throw new Validacion("type", "No es un evento de Openpay");
+        }
+        if (evento.Tipo == ServicioPagos.Verificacion)
+        {
+            var codigo = EsIdOpenpay(evento.VerificationCode) ? evento.VerificationCode! : throw new Validacion("verification_code", "Falta el código de verificación");
+            await pagos.RecibirVerificacion(anonimo.Ctx, codigo, crudo, ct);
+            return Results.Ok();
+        }
+        if (evento.Transaction is not { } transaccion)
+        {
+            return Results.Ok(); // sin transacción (payouts, etc.): se ignora
+        }
+        if (!EsIdOpenpay(transaccion.Id) || evento.Tipo.Length > 64)
+        {
+            throw new Validacion("transaction.id", "Identificador de cargo inválido");
+        }
+        await pagos.RecibirEvento(anonimo.Ctx, evento.Tipo, transaccion.Id, crudo, ct);
+        return Results.Ok();
+    }
+
+    private static async Task<Ok<PaginaWebhooks>> ListarWebhooks([AsParameters] ConsultaPagina c, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir("webhook:leer:todos");
+        var (elementos, total) = await pagos.ListarWebhooks(s.Ctx, Pagina.Nueva(c.Pagina, c.PorPagina), ct);
+        return TypedResults.Ok(new PaginaWebhooks(
+            [.. elementos.Select(e => new EventoBandeja(e.Id.Valor, e.Tipo, e.OpenpayId, e.RecibidoEn, e.ProcesadoEn, e.Error))], total));
+    }
+
+    private static async Task<IResult> ReciboPdf(string folio, Sesion s, ServicioPagos pagos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        var (recibo, pdf) = await pagos.PdfRecibo(s.Ctx, folio, ct);
+        res.Headers.ContentDisposition = $"inline; filename=\"{recibo}.pdf\"";
+        res.Headers.CacheControl = "private, no-store";
+        return Results.Bytes(pdf, "application/pdf");
+    }
+
+    private static async Task<IResult> OrdenPdf(string folio, Sesion s, ServicioPagos pagos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        var (folioOp, pdf) = await pagos.PdfOrden(s.Ctx, folio, ct);
+        res.Headers.ContentDisposition = $"inline; filename=\"{folioOp}.pdf\"";
+        res.Headers.CacheControl = "private, no-store";
+        return Results.Bytes(pdf, "application/pdf");
+    }
+
+    private static async Task<Ok<PagoTramite>> PagoDelTramite(string folio, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        return TypedResults.Ok(PagoTramite.De(await pagos.Estado(s.Ctx, folio, ct)));
+    }
+
+    private static async Task<IResult> PagarTramite(string folio, SolicitudPago p, Sesion s, ClaveIdempotencia clave, Pg pg, ServicioPagos pagos, Configuracion config, CancellationToken ct)
+    {
+        s.Exigir(Pagar);
+        return await Idempotencia.UnaVez(pg, s.Ctx, clave, $"POST /tramites/{folio}/pagos", p, async () =>
+        {
+            MetodoCargo metodo = p.Metodo switch
+            {
+                "card" => new MetodoCargo.Tarjeta(
+                    string.IsNullOrEmpty(p.SourceId) ? throw new Validacion("source_id", "Falta el dato de Openpay.js") : p.SourceId,
+                    string.IsNullOrEmpty(p.DeviceSessionId) ? throw new Validacion("device_session_id", "Falta el dato de Openpay.js") : p.DeviceSessionId,
+                    $"{config.UrlPublica}/mis-tramites/{folio}/pago"),
+                "bank_account" => new MetodoCargo.Spei(),
+                // La fecha la fija el servicio con la de la orden.
+                "store" => new MetodoCargo.Tienda(DateTimeOffset.MinValue),
+                _ => throw new Validacion("metodo", "card, bank_account o store"),
+            };
+            var (cargo, tipo) = await pagos.Pagar(s.Ctx, folio, metodo, ct);
+            return (201, new CargoCreado(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante, cargo.Url3ds));
+        }, ct);
+    }
+
+    private static async Task<Ok<PagoTramite>> VerificarPago(string folio, [FromRoute(Name = "openpay_id")] string openpayId, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        await pagos.VerificarPago(s.Ctx, folio, openpayId, ct);
+        return TypedResults.Ok(PagoTramite.De(await pagos.Estado(s.Ctx, folio, ct)));
+    }
+
+    private static async Task<Ok<ReporteConciliacion>> Reporte(Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(ConciliarPermiso);
+        var r = await pagos.Reporte(s.Ctx, ct);
+        return TypedResults.Ok(new ReporteConciliacion(
+            [.. r.Discrepancias.Select(d => new DiscrepanciaPago(d.PagoId.Valor, d.OpenpayId, d.Folio, d.Metodo, d.Monto, d.MontoOrden, d.CompletadoEn, d.Motivo))],
+            r.CargosAbiertos,
+            r.Siguiente));
+    }
+
+    private static async Task<Ok<CorridaConciliacionDto>> ConciliarAhora(Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(ConciliarPermiso);
+        var r = await pagos.ConciliacionDiaria(s.Ctx, comoSistema: false, ct);
+        return TypedResults.Ok(new CorridaConciliacionDto(r.OrdenesExpiradas, r.CargosPorConsultar));
+    }
+
+    private static async Task<NoContent> Resolver([FromRoute(Name = "pago_id")] long pagoId, ResolucionDiscrepancia r, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(ConciliarPermiso);
+        await pagos.ResolverDiscrepancia(s.Ctx, new PagoId(pagoId), r.Nota, ct);
+        return TypedResults.NoContent();
+    }
+}
