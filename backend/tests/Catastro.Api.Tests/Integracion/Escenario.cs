@@ -69,13 +69,50 @@ public static class Escenario
             new { u = usuario.Valor, personal = rol.EsPersonal() });
     }
 
+    /// <summary>
+    /// Predio urbano de 64 m² sin geometría (la ficha y RLS no la necesitan). Con <paramref name="duenoDe"/>,
+    /// esa persona queda como propietaria al 100 %. Regresa (predio_id, uuid público).
+    /// </summary>
+    public static async Task<(long Id, Guid Uuid)> Predio(PersonaId? duenoDe)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.OpenAsync();
+        var (id, uuid) = await c.QuerySingleAsync<(long, Guid)>(
+            "INSERT INTO cartografia.predio (tipo_predio, superficie_m2) VALUES ('urbano', 64) RETURNING predio_id, uuid_publico");
+        if (duenoDe is { } persona)
+        {
+            await c.ExecuteAsync(
+                """
+                INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje)
+                VALUES (@persona, @id, 'propietario', 100)
+                """,
+                new { persona = persona.Valor, id });
+        }
+        return (id, uuid);
+    }
+
+    /// <summary>Persona del usuario (para hacerlo dueño de un predio).</summary>
+    public static async Task<PersonaId> PersonaDe(UsuarioId usuario)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        return new PersonaId(await c.ExecuteScalarAsync<long>(
+            "SELECT persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
+    }
+
+    /// <summary>SQL de preparación con el dueño de las tablas (no pasa por RLS).</summary>
+    public static async Task Sql(string sql, object? args = null)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.ExecuteAsync(sql, args);
+    }
+
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>
     public static async Task<(HttpClient Http, UsuarioId Usuario)> ClienteCon(ApiDePrueba api, Rol rol)
     {
         ArgumentNullException.ThrowIfNull(api);
         var usuario = await Usuario(rol);
         var sesion = await Sesion(usuario, rol);
-        var http = api.CreateClient();
+        var http = api.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = false });
         http.DefaultRequestHeaders.Add("Cookie", $"{Catastro.Api.Sesiones.Sesion.Cookie}={sesion}");
         return (http, usuario);
     }

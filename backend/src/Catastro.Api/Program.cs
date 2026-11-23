@@ -12,7 +12,7 @@ using Npgsql;
 
 // Arranque de la API (equivale a crates/api/src/main.rs + app.rs).
 Entorno.CargarDotEnv();
-DefaultTypeMap.MatchNamesWithUnderscores = true;
+ConfiguracionDapper.Registrar();
 
 // `catastro-api migrar`: aplica db/migrations con el DUEÑO de las tablas. La API nunca corre con ese usuario.
 if (args is ["migrar", ..])

@@ -40,9 +40,23 @@ public static class Json
         // Como serde_json: acentos y < > sin escapar (la huella de idempotencia hashea estos bytes).
         o.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
         o.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false));
+        o.Converters.Add(new FechaUtc());
         // jsonb reordena las llaves: el discriminador "tipo" de la cola puede no venir primero.
         o.AllowOutOfOrderMetadataProperties = true;
         o.RespectNullableAnnotations = true;
         return o;
+    }
+}
+
+/// <summary>Fechas y horas en UTC con <c>Z</c>, como chrono en Rust (<c>2026-11-22T19:00:00.123456Z</c>).</summary>
+public sealed class FechaUtc : JsonConverter<DateTimeOffset>
+{
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.GetDateTimeOffset();
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture));
     }
 }

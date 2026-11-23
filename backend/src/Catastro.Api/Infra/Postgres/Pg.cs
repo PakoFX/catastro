@@ -93,3 +93,41 @@ public sealed partial class PgTx : IColaTrabajo
             ct));
     }
 }
+
+/// <summary>
+/// Ajustes globales de Dapper: columnas snake_case → propiedades PascalCase y <see cref="DateOnly"/> para
+/// las columnas <c>date</c> (Dapper no lo trae). Se llama una vez al arrancar (Program).
+/// </summary>
+public static class ConfiguracionDapper
+{
+    private static int _hecho;
+
+    public static void Registrar()
+    {
+        if (Interlocked.Exchange(ref _hecho, 1) == 1)
+        {
+            return;
+        }
+        DefaultTypeMap.MatchNamesWithUnderscores = true;
+        SqlMapper.AddTypeHandler(new ManejadorDateOnly());
+    }
+
+    private sealed class ManejadorDateOnly : SqlMapper.TypeHandler<DateOnly>
+    {
+        public override void SetValue(System.Data.IDbDataParameter parameter, DateOnly value)
+        {
+            parameter.Value = value;
+            if (parameter is NpgsqlParameter p)
+            {
+                p.NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Date;
+            }
+        }
+
+        public override DateOnly Parse(object value) => value switch
+        {
+            DateOnly d => d,
+            DateTime t => DateOnly.FromDateTime(t),
+            _ => throw new InvalidCastException($"no se puede convertir {value.GetType().Name} a DateOnly"),
+        };
+    }
+}

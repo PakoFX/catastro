@@ -26,6 +26,7 @@ public sealed class ApiDePrueba : WebApplicationFactory<Program>
     {
         CargarEnvTest();
         Environment.SetEnvironmentVariable("WORKER", "0"); // el worker se corre a mano en las pruebas
+        Environment.SetEnvironmentVariable("ARCHIVOS", "memoria"); // nada sube al bucket de R2
     }
 
     public NpgsqlDataSource Fuente => Services.GetRequiredService<NpgsqlDataSource>();
@@ -275,7 +276,12 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
         {
             e = doc.GetProperty("components").GetProperty("schemas").GetProperty(r.GetString()!.Split('/')[^1]);
         }
-        return e.TryGetProperty("properties", out var p) ? [.. p.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)] : [];
+        // `serde(flatten)` en Rust sale como allOf: se juntan las propiedades de todas las partes.
+        var propias = e.TryGetProperty("properties", out var p) ? p.EnumerateObject().Select(x => x.Name) : [];
+        var heredadas = e.TryGetProperty("allOf", out var todas)
+            ? todas.EnumerateArray().SelectMany(x => Esquema(doc, x) ?? [])
+            : [];
+        return [.. propias.Concat(heredadas).Distinct().Order(StringComparer.Ordinal)];
     }
 
     private static void Comparar(string donde, string[]? rust, string[]? csharp, List<string> errores)
