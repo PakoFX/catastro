@@ -28,7 +28,7 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | --- | --- | --- | --- |
 | Base compartida (errores, roles, sesión, RLS, auditoría, idempotencia, worker, migrador) | Pako | `core/src/{compartido,puertos}.rs`, `api/src/{app,error,sesion,idempotencia,trabajos,config}.rs`, `api/src/auditoria/` | ✅ hecho |
 | Value objects (`Dinero`, CURP, RFC, clave catastral, correo, celular, contraseña) | Pako | `core/src/valores/` | ✅ hecho |
-| `cuentas`: registro, login, verificación, recuperación, TOTP (AES-GCM), Argon2, correos (Resend), demo | Pako | `api/src/dominio/cuentas`, `core/src/cuentas.rs`, `infra/{argon,totp,resend}.rs`, `correos.rs`, `demo.rs` | ⏳ |
+| `cuentas`: registro, login, verificación, recuperación, TOTP (AES-GCM), Argon2, correos (Resend), demo | Pako | `api/src/dominio/cuentas`, `core/src/cuentas.rs`, `infra/{argon,totp,resend}.rs`, `correos.rs`, `demo.rs` | ✅ hecho |
 | `tramites`: solicitud, bandeja, expediente, documentos, emisión, firmas Ed25519, PDF | Pako | `api/src/dominio/tramites`, `core/src/{tramites,documentos,emision,firmas}.rs`, `infra/{firma,pdf,archivos,r2}.rs` | ⏳ |
 | `pagos`: Openpay, webhook, recibo oficial, conciliación | Pako | `api/src/dominio/pagos`, `core/src/pagos.rs`, `infra/openpay.rs` | ⏳ |
 | `verificador`: QR público | Pako | `api/src/dominio/verificador.rs` | ⏳ |
@@ -38,6 +38,8 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | `recibos`: luz, agua y predial por vivienda; archivos de convenio | Amigo | `api/src/dominio/recibos`, `core/src/recibos.rs`, `infra/postgres/recibos_servicio.rs` | ⏳ |
 | `estadisticas`: cobertura por colonia y calle, CSV | Amigo | `api/src/dominio/estadisticas`, `core/src/estadisticas.rs` | ⏳ |
 | `administracion`: usuarios, roles y permisos, tarifas, catálogos, bitácora, panel | Amigo | `api/src/dominio/administracion`, `core/src/{administracion,catalogos}.rs`, `infra/postgres/{administracion,catalogos}.rs` | ⏳ |
+
+**Para `administracion`:** el alta de personal (RF-ADM-01) ya existe como `ServicioCuentas.AltaPersonal` (Dominio/Cuentas/Servicio.cs); la ruta de administración solo la llama.
 
 Orden sugerido para el amigo: `estadisticas` (el más chico, sirve para aprender el patrón) → `predios` → `recibos` → `administracion` → `ordenes`. No depende de nada de Pako: las pruebas crean usuarios y sesiones con `Escenario` sin pasar por el login.
 
@@ -129,4 +131,8 @@ Conventional Commits en español con el alcance del módulo: `feat(predios): por
 
 ## Avance
 
-La prueba `CadaRutaDeCSharpExisteEnElContratoDeRust` imprime cuántas operaciones del contrato ya cubre C# (hoy 2 de 98: `/salud` y `/salud/lista`).
+La prueba `CadaOperacionDeCSharpCoincideConElContratoDeRust` compara cada operación de C# con `docs/api/openapi.json`: misma ruta, `operationId`, códigos de respuesta y campos de entrada y salida. Imprime el avance:
+
+```
+dotnet test --filter CadaOperacion --logger "console;verbosity=detailed"
+```

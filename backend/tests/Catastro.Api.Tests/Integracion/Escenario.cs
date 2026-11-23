@@ -25,11 +25,7 @@ public static class Escenario
     {
         await using var c = new NpgsqlConnection(UrlDueno);
         await c.OpenAsync();
-        const string letras = "BCDFGHJKLMNPQRSTVWXZ";
-        var r = Random.Shared;
-        var curp = Curp.Completar(
-            "XEXX010101HVZ" + new string([.. Enumerable.Range(0, 3).Select(_ => letras[r.Next(letras.Length)])])
-            + (char)('A' + r.Next(26)));
+        var curp = CurpUnica();
         var persona = await c.ExecuteScalarAsync<long>(
             """
             INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
@@ -44,6 +40,16 @@ public static class Escenario
             """,
             new { persona, correo = $"prueba-{Guid.CreateVersion7():N}@correo.mx", rol = rol.Clave() });
         return new UsuarioId(id);
+    }
+
+    /// <summary>CURP válida (con su dígito verificador) y casi seguro no usada: 20³ × 26 combinaciones.</summary>
+    public static Curp CurpUnica()
+    {
+        const string letras = "BCDFGHJKLMNPQRSTVWXZ";
+        var r = Random.Shared;
+        return Curp.Completar(
+            "XEXX010101HVZ" + new string([.. Enumerable.Range(0, 3).Select(_ => letras[r.Next(letras.Length)])])
+            + (char)('A' + r.Next(26)));
     }
 
     /// <summary>

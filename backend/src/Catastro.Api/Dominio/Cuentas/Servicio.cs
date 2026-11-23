@@ -1,0 +1,263 @@
+using System.Security.Cryptography;
+using Catastro.Api.Infra;
+using Catastro.Core;
+using Catastro.Core.Cuentas;
+using Catastro.Core.Puertos;
+using Catastro.Core.Valores;
+
+namespace Catastro.Api.Dominio.Cuentas;
+
+/// <summary>Puertos que usan los casos de uso de cuentas.</summary>
+public sealed record PuertosCuentas(IHashContrasenas Hash, IAleatorio Azar, IReloj Reloj, string UrlPublica);
+
+/// <summary>Casos de uso de cuentas (portado de dominio/cuentas/servicio.rs). Genéricos sobre la transacción.</summary>
+public static class ServicioCuentas
+{
+    /// <summary>Duración máxima de una sesión; la inactividad la corta antes (30 min).</summary>
+    public const int HorasSesion = 12;
+
+    /// <summary>RF-CTA-01/03/04: cuenta pendiente + token de verificación + correo en la cola.</summary>
+    public static async Task<UsuarioId> Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(r);
+        // Argon2 antes de abrir la transacción: no se retiene una conexión mientras se hashea.
+        var hash = await p.Hash.Hashear(r.Contrasena);
+
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (await tx.ExisteCurp(r.Persona.Curp, ct))
+        {
+            throw new Conflicto("Ya existe una cuenta con esta CURP");
+        }
+        if (await tx.ExisteCorreo(r.Correo, ct))
+        {
+            throw new Conflicto("Ya existe una cuenta con este correo");
+        }
+        var id = await tx.CrearCuenta(new NuevaCuenta(r.Persona, r.Correo, r.Celular, hash, Rol.Ciudadano.Clave()), ct);
+
+        var token = p.Azar.Token();
+        var proposito = PropositoToken.VerificarCorreo;
+        await tx.CrearToken(id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
+        await tx.Encolar(Correos.Verificacion(r.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
+        await tx.Confirmar(ct);
+        return id;
+    }
+
+    /// <summary>
+    /// RF-ADM-01: el administrador da de alta una cuenta del personal. Sin contraseña utilizable:
+    /// llega un enlace de 72 h para elegirla (mismo flujo que restablecer). Lo llama el módulo de administración.
+    /// </summary>
+    public static async Task<UsuarioId> AltaPersonal<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, string claveRol, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(r);
+        // r.Contrasena es aleatoria y nadie la conoce: la cuenta no entra hasta usar el enlace.
+        var hash = await p.Hash.Hashear(r.Contrasena);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var rol = await tx.RolPorClave((claveRol ?? "").Trim(), ct) ?? throw new Validacion("rol", "Rol desconocido");
+        if (!rol.Base.EsPersonal())
+        {
+            throw new Validacion("rol", "Solo se dan de alta cuentas del personal");
+        }
+        if (await tx.ExisteCurp(r.Persona.Curp, ct))
+        {
+            throw new Conflicto("Ya existe una cuenta con esta CURP");
+        }
+        if (await tx.ExisteCorreo(r.Correo, ct))
+        {
+            throw new Conflicto("Ya existe una cuenta con este correo");
+        }
+        var id = await tx.CrearCuenta(new NuevaCuenta(r.Persona, r.Correo, r.Celular, hash, rol.Clave), ct);
+        // El correo se prueba al usar el enlace, que solo llega ahí.
+        await tx.MarcarCorreoVerificado(id, ct);
+        var token = p.Azar.Token();
+        await tx.CrearToken(id, PropositoToken.RecuperarPassword, Hash.Sha256(token), p.Reloj.Ahora().AddHours(72), ct);
+        await tx.Encolar(Correos.Invitacion(r.Correo, rol.Nombre, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
+        await tx.Confirmar(ct);
+        return id;
+    }
+
+    /// <summary>RF-CTA-04: el enlace del correo activa la cuenta. Un solo uso, 24 h.</summary>
+    public static async Task VerificarCorreo<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string token, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var id = await tx.ConsumirToken(PropositoToken.VerificarCorreo, Hash.Sha256((token ?? "").Trim()), reloj.Ahora(), ct)
+            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        await tx.MarcarCorreoVerificado(id, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>Login (RF-CTA-03/06). Mismo error para "no existe" y "contraseña mala".</summary>
+    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, Correo correo, Contrasena contrasena, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(hash);
+        ArgumentNullException.ThrowIfNull(reloj);
+        var ahora = reloj.Ahora();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var usuario = await tx.UsuarioPorCorreo(correo, ct);
+        if (usuario is null)
+        {
+            // Gasta lo mismo que un intento real para no revelar qué correos existen.
+            await hash.Hashear(contrasena);
+            throw new NoAutenticado();
+        }
+        usuario.PuedeIntentar(ahora);
+        if (!await hash.Verificar(contrasena, usuario.PasswordHash))
+        {
+            usuario.RegistrarFallo(ahora);
+            await tx.GuardarAcceso(usuario, ct);
+            await tx.Confirmar(ct); // el fallo cuenta aunque se responda error
+            throw new NoAutenticado();
+        }
+        if (usuario.Estado == EstadoUsuario.Pendiente)
+        {
+            throw new Prohibido("verifica tu correo antes de iniciar sesión");
+        }
+        usuario.RegistrarExito();
+        await tx.GuardarAcceso(usuario, ct);
+        var sesion = await tx.CrearSesion(usuario.Id, ahora.AddHours(HorasSesion), ct);
+        await tx.Confirmar(ct);
+        return sesion;
+    }
+
+    public static async Task CerrarSesion<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Guid sesion, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        await tx.RevocarSesion(sesion, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// RF-CTA-07: si el correo existe, manda un enlace de 30 min. La respuesta es la misma exista o no,
+    /// para no revelar qué correos tienen cuenta.
+    /// </summary>
+    public static async Task SolicitarRecuperacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Correo correo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var usuario = await tx.UsuarioPorCorreo(correo, ct);
+        if (usuario is null)
+        {
+            return;
+        }
+        var token = p.Azar.Token();
+        var proposito = PropositoToken.RecuperarPassword;
+        await tx.CrearToken(usuario.Id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
+        await tx.Encolar(Correos.Recuperacion(usuario.Correo, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>Cambia la contraseña con el token, desbloquea y revoca todas las sesiones.</summary>
+    public static async Task Restablecer<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, Contrasena contrasena, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        var hash = await p.Hash.Hashear(contrasena);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var id = await tx.ConsumirToken(PropositoToken.RecuperarPassword, Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
+            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        await tx.CambiarPassword(id, hash, ct);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>RF-CTA-08 paso 1: secreto nuevo para el QR. No se guarda hasta confirmarlo.</summary>
+    public static async Task<(string Secreto, string Uri)> IniciarTotp<TTx>(IAlmacen<TTx> almacen, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
+        if (u.TieneTotp)
+        {
+            throw new Conflicto("Ya tienes un segundo factor activo");
+        }
+        return Totp.NuevoSecreto(u.Correo.Valor);
+    }
+
+    /// <summary>RF-CTA-08 paso 2: el primer código válido guarda el secreto (cifrado) y eleva la sesión.</summary>
+    public static async Task ConfirmarTotp<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string secreto, string codigo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(totp);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var usuarioId = ctx.ExigirActor().UsuarioId;
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
+        if (u.TieneTotp)
+        {
+            throw new Conflicto("Ya tienes un segundo factor activo");
+        }
+        bool valido;
+        try
+        {
+            valido = Totp.Verificar(secreto ?? "", (codigo ?? "").Trim(), reloj.Ahora().ToUnixTimeSeconds());
+        }
+        catch (FormatException e)
+        {
+            throw Validacion.En("secreto", e);
+        }
+        if (!valido)
+        {
+            throw new Validacion("codigo", "El código no es correcto");
+        }
+        await tx.GuardarTotp(usuarioId, totp.Cifrar(secreto!), ct);
+        await tx.ElevarSesion(sesionId, reloj.Ahora(), ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// Código de la app autenticadora: eleva la sesión. Los fallos cuentan para el bloqueo de 5.
+    /// No impide reusar el mismo código dentro de su ventana de 30 s (igual que en Rust).
+    /// </summary>
+    public static async Task VerificarSegundoFactor<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string codigo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(totp);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var usuarioId = ctx.ExigirActor().UsuarioId;
+        var ahora = reloj.Ahora();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
+        u.PuedeIntentar(ahora);
+        var cifrado = await tx.TotpDe(usuarioId, ct) ?? throw new Conflicto("Primero activa tu segundo factor");
+        string secreto;
+        try
+        {
+            secreto = totp.Descifrar(cifrado);
+        }
+        catch (CryptographicException e)
+        {
+            throw new ErrorInfra("no se pudo descifrar el secreto TOTP", e);
+        }
+        if (!Totp.Verificar(secreto, (codigo ?? "").Trim(), ahora.ToUnixTimeSeconds()))
+        {
+            u.RegistrarFallo(ahora);
+            await tx.GuardarAcceso(u, ct);
+            await tx.Confirmar(ct);
+            throw new Validacion("codigo", "El código no es correcto");
+        }
+        u.RegistrarExito();
+        await tx.GuardarAcceso(u, ct);
+        await tx.ElevarSesion(sesionId, ahora, ct);
+        await tx.Confirmar(ct);
+    }
+}

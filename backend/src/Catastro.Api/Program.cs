@@ -24,6 +24,19 @@ if (args is ["migrar", ..])
     return;
 }
 
+// `catastro-api demo`: un usuario por rol. Solo con PERMITIR_DEMO=1 (local/test, o `make sembrar`).
+if (args is ["demo", ..])
+{
+    if (Environment.GetEnvironmentVariable("PERMITIR_DEMO") != "1")
+    {
+        throw new InvalidOperationException("usa `make demo` (solo local/test) o define PERMITIR_DEMO=1");
+    }
+    await using var fuente = NpgsqlDataSource.Create(Entorno.CadenaNpgsql(
+        Environment.GetEnvironmentVariable("DATABASE_URL") ?? throw new InvalidOperationException("falta DATABASE_URL")));
+    await Catastro.Api.Dominio.Cuentas.Demo.Sembrar(fuente, Console.Out);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var config = Configuracion.DesdeEntorno();
 builder.WebHost.UseUrls("http://" + config.Direccion.Replace("0.0.0.0", "+", StringComparison.Ordinal));
@@ -61,7 +74,16 @@ s.AddSingleton<PgSistema>();
 // Puertos del sistema.
 s.AddSingleton<IReloj, RelojSistema>();
 s.AddSingleton<IAleatorio, AleatorioSo>();
-s.AddSingleton<ICorreos, CorreoFalso>(); // ponytail: Resend real llega con el módulo de cuentas.
+// Correo: Resend si hay RESEND_API_KEY; si no, el doble que solo registra el asunto.
+if (config.ResendApiKey is { } llaveResend)
+{
+    s.AddSingleton<ICorreos>(sp => new Resend(
+        Resend.Cliente(), llaveResend, config.CorreoRemitente, sp.GetRequiredService<ILogger<Resend>>()));
+}
+else
+{
+    s.AddSingleton<ICorreos, CorreoFalso>();
+}
 
 // Auditoría: el sujeto y sus observadores.
 s.AddSingleton<ObservadorBd>();

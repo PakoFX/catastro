@@ -1,0 +1,183 @@
+using System.Text;
+using Catastro.Core.Puertos;
+using Catastro.Core.Valores;
+
+namespace Catastro.Api;
+
+/// <summary>
+/// Plantilla institucional de los correos (identidad SND: guinda #9B2247, dorado #A57F2C). Tablas y
+/// estilos en línea: es lo único que respetan Gmail, Outlook y Apple Mail. El logo va como imagen en
+/// línea <c>cid:logo</c> (lo adjunta el adaptador de Resend). Nunca lleva CURP, RFC ni datos del predio.
+/// Portado de crates/api/src/correos.rs: el HTML sale igual.
+/// </summary>
+public sealed record Plantilla(
+    string Asunto,
+    string Titulo,
+    IReadOnlyList<string> Parrafos,
+    (string Texto, string Url)? Boton,
+    string Nota)
+{
+    public const string LogoCid = "logo";
+    public const string Leyenda = "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL";
+
+    /// <summary>PNG del logo (recurso incrustado <c>Recursos/logo-correo.png</c>).</summary>
+    public static byte[] LogoPng { get; } = LeerLogo();
+
+    private static byte[] LeerLogo()
+    {
+        using var s = typeof(Plantilla).Assembly.GetManifestResourceStream("logo-correo.png")
+            ?? throw new InvalidOperationException("falta el recurso logo-correo.png");
+        using var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    }
+
+    /// <summary>Escapa como la función <c>esc</c> de Rust (incluye la comilla simple como <c>&amp;#39;</c>).</summary>
+    private static string Esc(string s) => s.Replace("&", "&amp;", StringComparison.Ordinal)
+        .Replace("<", "&lt;", StringComparison.Ordinal)
+        .Replace(">", "&gt;", StringComparison.Ordinal)
+        .Replace("\"", "&quot;", StringComparison.Ordinal)
+        .Replace("'", "&#39;", StringComparison.Ordinal);
+
+    public EnviarCorreo Mensaje(Correo para) => new(para, Asunto, Html(), Texto());
+
+    public string Html()
+    {
+        var parrafos = string.Concat(Parrafos.Select(p =>
+            $"""<p style="margin:0 0 16px;font-size:16px;line-height:24px;color:#161a1d">{Esc(p)}</p>"""));
+        var boton = "";
+        if (Boton is var (texto, url))
+        {
+            var (t, u) = (Esc(texto), Esc(url));
+            boton = $"""
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr>
+                <td style="background:#9B2247;border-radius:6px"><a href="{u}" style="display:inline-block;padding:14px 28px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none">{t}</a></td>
+                </tr></table>
+                <p style="margin:0 0 16px;font-size:13px;line-height:20px;color:#545454">Si el botón no funciona, copia este enlace en tu navegador:<br><a href="{u}" style="color:#9B2247;word-break:break-all">{u}</a></p>
+                """;
+        }
+        return $"""
+            <!doctype html>
+            <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>{Esc(Asunto)}</title></head>
+            <body style="margin:0;padding:0;background:#f6f2ea">
+            <div style="display:none;max-height:0;overflow:hidden">{Esc(Parrafos.Count > 0 ? Parrafos[0] : "")}</div>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f2ea"><tr><td align="center" style="padding:24px 12px">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
+            <tr><td style="background:#9B2247;border-bottom:4px solid #A57F2C;padding:20px 24px">
+            <img src="cid:{LogoCid}" width="240" alt="H. Ayuntamiento de Coatzacoalcos" style="display:block;width:240px;max-width:100%;height:auto;border:0">
+            </td></tr>
+            <tr><td style="padding:32px 32px 8px">
+            <p style="margin:0 0 4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#A57F2C;font-weight:bold">Catastro Municipal</p>
+            <h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:30px;color:#611232;font-weight:normal">{Esc(Titulo)}</h1>
+            {parrafos}{boton}
+            <p style="margin:0 0 24px;font-size:13px;line-height:20px;color:#545454">{Esc(Nota)}</p>
+            </td></tr>
+            <tr><td style="padding:16px 32px;background:#f3e4e9;font-size:12px;line-height:18px;color:#611232">
+            H. Ayuntamiento de Coatzacoalcos · Dirección de Catastro<br>
+            Este correo se envió automáticamente; no respondas a él.
+            </td></tr>
+            <tr><td style="padding:10px 32px;background:#611232;font-size:11px;letter-spacing:.5px;color:#ffffff;text-align:center;font-weight:bold">{Leyenda}</td></tr>
+            </table>
+            </td></tr></table>
+            </body></html>
+            """;
+    }
+
+    public string Texto()
+    {
+        var t = new StringBuilder($"{Titulo}\n\n");
+        foreach (var p in Parrafos)
+        {
+            t.Append(p).Append("\n\n");
+        }
+        if (Boton is var (texto, url))
+        {
+            t.Append(texto).Append(": ").Append(url).Append("\n\n");
+        }
+        t.Append(Nota).Append("\n\n--\nH. Ayuntamiento de Coatzacoalcos · Dirección de Catastro\n").Append(Leyenda).Append('\n');
+        return t.ToString();
+    }
+}
+
+/// <summary>Los correos del sistema. Un correo nuevo = una función aquí que arma la plantilla.</summary>
+public static class Correos
+{
+    /// <summary>RF-CTA-04: enlace de verificación (24 h).</summary>
+    public static EnviarCorreo Verificacion(Correo para, string enlace) => new Plantilla(
+        "Verifica tu correo · Catastro de Coatzacoalcos",
+        "Confirma tu correo",
+        ["Recibimos tu registro en el Catastro Municipal de Coatzacoalcos.", "Para activar tu cuenta confirma que este correo es tuyo:"],
+        ("Verificar mi correo", enlace),
+        "El enlace vence en 24 horas y sirve una sola vez. Si no creaste esta cuenta, ignora este correo.").Mensaje(para);
+
+    /// <summary>RF-CTA-07: enlace para restablecer la contraseña (30 min).</summary>
+    public static EnviarCorreo Recuperacion(Correo para, string enlace) => new Plantilla(
+        "Restablece tu contraseña · Catastro de Coatzacoalcos",
+        "Restablece tu contraseña",
+        ["Alguien pidió restablecer la contraseña de tu cuenta del Catastro Municipal.", "Si fuiste tú, elige una contraseña nueva:"],
+        ("Elegir contraseña nueva", enlace),
+        "El enlace vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.").Mensaje(para);
+
+    /// <summary>Invitación a una cuenta del personal: elige su contraseña con el mismo flujo de restablecer.</summary>
+    public static EnviarCorreo Invitacion(Correo para, string rol, string enlace) => new Plantilla(
+        "Tu cuenta del Catastro de Coatzacoalcos",
+        "Activa tu cuenta",
+        [$"La Dirección de Catastro te dio de alta en el sistema con el rol de {rol}.", "Elige tu contraseña para entrar. Después activarás el segundo factor (TOTP)."],
+        ("Elegir contraseña", enlace),
+        "El enlace vence en 72 horas y sirve una sola vez. Si vence, usa «¿Olvidaste tu contraseña?» en la página de ingreso.").Mensaje(para);
+}
+
+/// <summary>Correo transaccional con Resend (ADR-0002). Nunca se registra el destinatario ni el cuerpo: solo el asunto.</summary>
+public sealed partial class Resend(HttpClient http, string llave, string remitente, ILogger<Resend> log) : ICorreos
+{
+    public async Task Enviar(EnviarCorreo mensaje, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(mensaje);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "emails")
+        {
+            Content = JsonContent.Create(new Dictionary<string, object>
+            {
+                ["from"] = remitente,
+                ["to"] = new[] { mensaje.Para.Valor },
+                ["subject"] = mensaje.Asunto,
+                ["html"] = mensaje.Html,
+                ["text"] = mensaje.Texto,
+                // Logo como imagen en línea: la plantilla lo pide con `cid:logo`.
+                ["attachments"] = new[]
+                {
+                    new Dictionary<string, string>
+                    {
+                        ["filename"] = "logo-coatzacoalcos.png",
+                        ["content"] = Convert.ToBase64String(Plantilla.LogoPng),
+                        ["content_id"] = Plantilla.LogoCid,
+                        ["content_type"] = "image/png",
+                    },
+                },
+            }),
+        };
+        req.Headers.Authorization = new("Bearer", llave);
+        using var r = await http.SendAsync(req, ct);
+        if (!r.IsSuccessStatusCode)
+        {
+            // Resend explica el rechazo en `message` (dominio sin verificar, llave restringida…).
+            var detalle = "sin detalle";
+            try
+            {
+                var cuerpo = await r.Content.ReadFromJsonAsync<Dictionary<string, object>>(ct);
+                detalle = cuerpo?.GetValueOrDefault("message")?.ToString() ?? detalle;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+            throw new HttpRequestException($"resend rechazó el envío: {(int)r.StatusCode}: {detalle}", null, r.StatusCode);
+        }
+        Enviado(log, mensaje.Asunto);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "correo enviado: «{Asunto}»")]
+    private static partial void Enviado(ILogger log, string asunto);
+
+    /// <summary>HttpClient de Resend: base <c>https://api.resend.com/</c> y 5 s de espera.</summary>
+    public static HttpClient Cliente(string url = "https://api.resend.com/") =>
+        new() { BaseAddress = new Uri(url), Timeout = TimeSpan.FromSeconds(5) };
+}

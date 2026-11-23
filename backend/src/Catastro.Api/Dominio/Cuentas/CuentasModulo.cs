@@ -1,0 +1,163 @@
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
+using Catastro.Core;
+using Catastro.Core.Puertos;
+using Catastro.Core.Valores;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Catastro.Api.Dominio.Cuentas;
+
+/// <summary>Cuentas y acceso (RF-CTA). Portado de dominio/cuentas/mod.rs: mismas rutas y respuestas.</summary>
+public sealed class CuentasModulo : IModulo
+{
+    public static void Registrar(IServiceCollection servicios)
+    {
+        servicios.AddSingleton<IHashContrasenas, Argon>();
+        servicios.AddSingleton(_ => Totp.DesdeHex(Environment.GetEnvironmentVariable("TOTP_LLAVE") ?? ""));
+        servicios.AddSingleton(sp => new PuertosCuentas(
+            sp.GetRequiredService<IHashContrasenas>(),
+            sp.GetRequiredService<IAleatorio>(),
+            sp.GetRequiredService<IReloj>(),
+            sp.GetRequiredService<Configuracion>().UrlPublica));
+    }
+
+    public static void Mapear(RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var g = api.MapGroup("").WithTags("cuentas");
+
+        g.MapPost("/cuentas", RegistrarCuenta).WithName("registrar")
+            .WithSummary("Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.")
+            .ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/cuentas/verificar-correo", VerificarCorreo).WithName("verificar_correo")
+            .WithSummary("Verifica el correo con el token del enlace (24 h, un solo uso).")
+            .ProducesProblem(422);
+        g.MapPost("/sesiones", IniciarSesion).WithName("iniciar_sesion")
+            .WithSummary("Inicia sesión: cookie HttpOnly + SameSite=Strict. 5 fallos bloquean 15 min.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapGet("/sesiones/actual", SesionActual).WithName("sesion_actual")
+            .WithSummary("Rol y permisos de quien está en sesión (la web arma su menú con esto).")
+            .ProducesProblem(401);
+        g.MapDelete("/sesiones/actual", CerrarSesion).WithName("cerrar_sesion")
+            .WithSummary("Cierra la sesión y borra la cookie.")
+            .ProducesProblem(401);
+        g.MapPost("/cuentas/recuperar", SolicitarRecuperacion).WithName("solicitar_recuperacion")
+            .WithSummary("Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe.");
+        g.MapPost("/cuentas/restablecer", Restablecer).WithName("restablecer")
+            .WithSummary("Fija la contraseña nueva con el token del enlace y cierra todas las sesiones.")
+            .ProducesProblem(422);
+        g.MapPost("/sesiones/actual/totp", IniciarTotp).WithName("iniciar_totp")
+            .WithSummary("Genera un secreto TOTP para enrolar la app autenticadora (aún no se guarda).")
+            .ProducesProblem(409);
+        g.MapPut("/sesiones/actual/totp", ConfirmarTotp).WithName("confirmar_totp")
+            .WithSummary("Confirma el enrolamiento con el primer código y eleva la sesión.")
+            .ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/sesiones/actual/segundo-factor", SegundoFactor).WithName("segundo_factor")
+            .WithSummary("Segundo factor de la sesión: código de la app autenticadora.")
+            .ProducesProblem(403).ProducesProblem(422);
+    }
+
+    private static async Task<Created<CuentaCreada>> RegistrarCuenta(
+        SolicitudRegistro solicitud, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        await ServicioCuentas.Registrar(pg, p, anonimo.Ctx, solicitud.Validar(), ct);
+        return TypedResults.Created((string?)null,
+            new CuentaCreada("pendiente", "Te enviamos un enlace para verificar tu correo; vence en 24 horas."));
+    }
+
+    private static async Task<NoContent> VerificarCorreo(
+        SolicitudVerificacion s, Anonimo anonimo, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        await ServicioCuentas.VerificarCorreo(pg, reloj, anonimo.Ctx, s.Token, ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Misma cookie que Rust: <c>catastro_sesion=…; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=…</c>.</summary>
+    private static void Cookie(HttpContext http, string valor, long maxAge) =>
+        http.Response.Headers.SetCookie = $"{Sesion.Cookie}={valor}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={maxAge}";
+
+    private static async Task<NoContent> IniciarSesion(
+        SolicitudSesion s, Anonimo anonimo, Pg pg, IHashContrasenas hash, IReloj reloj, HttpContext http, CancellationToken ct)
+    {
+        // Un formato inválido es un intento fallido más, sin pistas.
+        Correo correo;
+        Contrasena contrasena;
+        try
+        {
+            (correo, contrasena) = (Correo.Nuevo(s.Correo ?? ""), Contrasena.Nueva(s.Contrasena ?? ""));
+        }
+        catch (ErrorValor)
+        {
+            throw new NoAutenticado();
+        }
+        var id = await ServicioCuentas.IniciarSesion(pg, hash, reloj, anonimo.Ctx, correo, contrasena, ct);
+        Cookie(http, id.ToString(), ServicioCuentas.HorasSesion * 3600L);
+        return TypedResults.NoContent();
+    }
+
+    private static Ok<SesionActual> SesionActual(Sesion s) => TypedResults.Ok(new SesionActual(
+        s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, [.. s.Permisos.Select(x => x.ToString())]));
+
+    private static async Task<NoContent> CerrarSesion(Sesion s, Pg pg, HttpContext http, CancellationToken ct)
+    {
+        await ServicioCuentas.CerrarSesion(pg, s.Ctx, s.Id, ct);
+        Cookie(http, "", 0);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Accepted> SolicitarRecuperacion(
+        SolicitudRecuperacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        Correo? correo = null;
+        try
+        {
+            correo = Correo.Nuevo(s.Correo ?? "");
+        }
+        catch (ErrorValor)
+        {
+            // Mismo 202: no se revela nada.
+        }
+        if (correo is not null)
+        {
+            await ServicioCuentas.SolicitarRecuperacion(pg, p, anonimo.Ctx, correo, ct);
+        }
+        return TypedResults.Accepted((string?)null);
+    }
+
+    private static async Task<NoContent> Restablecer(
+        SolicitudRestablecer s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        Contrasena contrasena;
+        try
+        {
+            contrasena = Contrasena.Nueva(s.Contrasena ?? "");
+        }
+        catch (ErrorValor e)
+        {
+            throw Validacion.En("contrasena", e);
+        }
+        await ServicioCuentas.Restablecer(pg, p, anonimo.Ctx, s.Token, contrasena, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<NuevoTotp>> IniciarTotp(Sesion s, Pg pg, CancellationToken ct)
+    {
+        var (secreto, uri) = await ServicioCuentas.IniciarTotp(pg, s.Ctx, s.Actor.UsuarioId, ct);
+        return TypedResults.Ok(new NuevoTotp(secreto, uri));
+    }
+
+    private static async Task<NoContent> ConfirmarTotp(
+        Sesion s, ConfirmarTotp c, Pg pg, Totp totp, IReloj reloj, CancellationToken ct)
+    {
+        await ServicioCuentas.ConfirmarTotp(pg, totp, reloj, s.Ctx, s.Id, c.Secreto, c.Codigo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> SegundoFactor(
+        Sesion s, CodigoTotp c, Pg pg, Totp totp, IReloj reloj, CancellationToken ct)
+    {
+        await ServicioCuentas.VerificarSegundoFactor(pg, totp, reloj, s.Ctx, s.Id, c.Codigo, ct);
+        return TypedResults.NoContent();
+    }
+}

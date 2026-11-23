@@ -1,0 +1,307 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Core;
+using Catastro.Core.Cuentas;
+using Catastro.Core.Valores;
+using Dapper;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>
+/// Portadas de crates/api/tests/{registro,login,sesion,totp,cuentas}.rs: la API completa contra PostGIS.
+/// La cookie es <c>Secure</c>, así que se pasa a mano (el cliente de pruebas habla http).
+/// </summary>
+[Trait("Category", "Integracion")]
+public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+{
+    private const string Clave = "una-contrasena-larga";
+
+    private HttpClient Cliente(string? cookie = null)
+    {
+        var http = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        if (cookie is not null)
+        {
+            http.DefaultRequestHeaders.Add("Cookie", cookie);
+        }
+        return http;
+    }
+
+    private static Uri U(string ruta) => new(ruta, UriKind.Relative);
+
+    private async Task<(HttpStatusCode Estado, string? Cookie)> Login(string correo, string clave)
+    {
+        using var http = Cliente();
+        var r = await http.PostAsJsonAsync(U("/api/v1/sesiones"), new { correo, contrasena = clave });
+        var cookie = r.Headers.TryGetValues("Set-Cookie", out var v) ? v.First().Split(';')[0] : null;
+        return (r.StatusCode, cookie);
+    }
+
+    private async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Pedir(string metodo, string ruta, string? cookie, object? cuerpo = null)
+    {
+        using var http = Cliente(cookie);
+        using var req = new HttpRequestMessage(new HttpMethod(metodo), U(ruta))
+        {
+            Content = cuerpo is null ? null : JsonContent.Create(cuerpo),
+        };
+        var r = await http.SendAsync(req);
+        var texto = await r.Content.ReadAsStringAsync();
+        return (r.StatusCode, texto.Length > 0 ? JsonDocument.Parse(texto).RootElement.Clone() : default);
+    }
+
+    /// <summary>Usuario verificado con contraseña real (Argon2) — equivale a comun::crear_usuario.</summary>
+    private static async Task<(UsuarioId Id, string Correo)> Usuario(Rol rol)
+    {
+        var id = await Escenario.Usuario(rol);
+        var hash = await new Argon().Hashear(Contrasena.Nueva(Clave));
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var correo = await c.ExecuteScalarAsync<string>(
+            "UPDATE seguridad.usuario SET password_hash = @hash, estado = 'verificada' WHERE usuario_id = @id RETURNING correo::text",
+            new { hash, id = id.Valor });
+        return (id, correo!);
+    }
+
+    private async Task<string> UltimoHtmlPara(string correo)
+    {
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        return await c.ExecuteScalarAsync<string>(
+            "SELECT payload->>'html' FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1",
+            new { correo }) ?? throw new InvalidOperationException("no hay correo en la cola");
+    }
+
+    private static string Token(string html) => html.Split("token=")[1].Split('"')[0];
+
+    [Fact]
+    public async Task Rf_Cta_01_RegistraEncolaVerificacionYRechazaDuplicados()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        var curp = Escenario.CurpUnica().Valor;
+        var cuerpo = new
+        {
+            nombre = "ana",
+            primer_apellido = "pérez",
+            curp,
+            correo,
+            celular = "229 123 4567",
+            contrasena = "una-contrasena-larga",
+        };
+
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        Assert.Equal(HttpStatusCode.Created, estado);
+        Assert.Equal("pendiente", r.GetProperty("estado").GetString());
+
+        // El correo salió a la cola con un enlace; el token no está en claro en la BD.
+        var html = await UltimoHtmlPara(correo);
+        Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/cuentas", null, cuerpo)).Estado);
+
+        // El enlace verifica una sola vez.
+        var token = Token(html);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
+            "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
+    }
+
+    [Fact]
+    public async Task Rf_Cta_01_ReportaTodosLosCamposInvalidosJuntos()
+    {
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            nombre = "Ana",
+            primer_apellido = "Pérez",
+            curp = "NOESCURP",
+            correo = "ana@",
+            celular = "123",
+            contrasena = "corta",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        foreach (var campo in new[] { "curp", "correo", "celular", "contrasena" })
+        {
+            Assert.Equal(JsonValueKind.String, r.GetProperty("campos").GetProperty(campo).ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task Rf_Cta_03_LoginSesionActualYLogout()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login("nadie@correo.mx", Clave)).Estado);
+        var (estado, cookie) = await Login(u.Correo.ToUpperInvariant(), Clave);
+        Assert.Equal(HttpStatusCode.NoContent, estado);
+        Assert.NotNull(cookie);
+
+        var (e, yo) = await Pedir("GET", "/api/v1/sesiones/actual", cookie);
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal("CIU", yo.GetProperty("rol").GetString());
+        Assert.Contains(yo.GetProperty("permisos").EnumerateArray(), p => p.GetString() == "predio:ver:propios");
+        Assert.False(yo.GetProperty("segundo_factor").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", "/api/v1/sesiones/actual", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Estado);
+    }
+
+    [Fact]
+    public async Task Rf_Cta_03_LaCookieEsIgualALaDeRust()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        using var http = Cliente();
+        var r = await http.PostAsJsonAsync(U("/api/v1/sesiones"), new { correo = u.Correo, contrasena = Clave });
+        var cookie = r.Headers.GetValues("Set-Cookie").Single();
+        Assert.Matches("^catastro_sesion=[0-9a-f-]{36}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200$", cookie);
+    }
+
+    [Fact]
+    public async Task Rf_Cta_06_CincoFallosBloqueanAunqueDespuesAcierte()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, "otra-contrasena-mala")).Estado);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(u.Correo, Clave)).Estado);
+    }
+
+    [Fact]
+    public async Task Rf_Cta_07_RecuperarCambiaLaClaveYCierraSesiones()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        var (_, cookie) = await Login(u.Correo, Clave);
+
+        // Mismo 202 exista o no el correo.
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = "nadie@correo.mx" })).Estado);
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+
+        var token = Token(await UltimoHtmlPara(u.Correo));
+        const string nueva = "otra-contrasena-nueva";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/restablecer", null, new { token, contrasena = nueva })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/restablecer", null, new { token, contrasena = nueva })).Estado);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(u.Correo, nueva)).Estado);
+    }
+
+    private static string CodigoActual(string secreto) =>
+        Totp.Codigo(Base32.Decodificar(secreto), DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+
+    private async Task<bool> SegundoFactor(string cookie) =>
+        (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("segundo_factor").GetBoolean();
+
+    [Fact]
+    public async Task Rf_Cta_08_EnrolaVerificaYBloquea()
+    {
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        Assert.False(await SegundoFactor(cookie!));
+
+        // Enrolar: secreto → código malo 422 → código bueno 204 y sesión con segundo factor.
+        var (e, nuevo) = await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie);
+        Assert.Equal(HttpStatusCode.OK, e);
+        var secreto = nuevo.GetProperty("secreto").GetString()!;
+        Assert.StartsWith("otpauth://totp/", nuevo.GetProperty("uri").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = "000000" })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
+        Assert.True(await SegundoFactor(cookie!));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Estado);
+
+        // Sesión nueva: sin segundo factor hasta dar el código.
+        var (_, otra) = await Login(u.Correo, Clave);
+        Assert.False(await SegundoFactor(otra!));
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoActual(secreto) })).Estado);
+        Assert.True(await SegundoFactor(otra!));
+
+        // Cinco códigos malos bloquean, aunque luego llegue uno bueno.
+        var (_, tercera) = await Login(u.Correo, Clave);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "000000" })).Estado);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+    }
+
+    /// <summary>Portada de sesion.rs: permisos por rol, segundo factor del personal y 401 sin sesión vigente.</summary>
+    [Fact]
+    public async Task PermisosPorRolY401SinSesion()
+    {
+        async Task<Guid> SesionCon(Rol rol, string expira, bool mfa)
+        {
+            var u = await Escenario.Usuario(rol);
+            await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+            return await c.ExecuteScalarAsync<Guid>(
+                $"INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES (@u, now() + interval '{expira}', {(mfa ? "now()" : "NULL")}) RETURNING sesion_id",
+                new { u = u.Valor });
+        }
+        async Task<int> Firmar(Guid? sesion)
+        {
+            var http = new DefaultHttpContext { RequestServices = api.Services };
+            if (sesion is { } s)
+            {
+                http.Request.Headers.Cookie = $"otra=1; {Catastro.Api.Sesiones.Sesion.Cookie}={s}";
+            }
+            try
+            {
+                _ = (await Catastro.Api.Sesiones.Sesion.BindAsync(http))!.Exigir("cedula:firmar:todos");
+                return 200;
+            }
+            catch (Exception e) when (e is NoAutenticado or Prohibido)
+            {
+                return Problemas.De(e).Status;
+            }
+        }
+
+        var director = await SesionCon(Rol.Director, "1 hour", true);
+        Assert.Equal(200, await Firmar(director));
+        Assert.Equal(403, await Firmar(await SesionCon(Rol.Ventanilla, "1 hour", true)));
+        Assert.Equal(403, await Firmar(await SesionCon(Rol.Director, "1 hour", false)));
+        Assert.Equal(401, await Firmar(await SesionCon(Rol.Director, "-1 minute", true)));
+        Assert.Equal(401, await Firmar(Guid.CreateVersion7()));
+        Assert.Equal(401, await Firmar(null));
+    }
+
+    /// <summary>Portada de cuentas.rs: el repositorio contra PostgreSQL (sin confirmar: rollback).</summary>
+    [Fact]
+    public async Task RepoAltaBusquedaBloqueoYTokens()
+    {
+        var curp = Escenario.CurpUnica();
+        var correo = Correo.Nuevo($"{Guid.CreateVersion7():N}@Prueba.MX");
+        var cuenta = new NuevaCuenta(
+            NuevaPersonaFisica.Nueva("ana", "pérez", null, curp, null), correo, Celular.Nuevo("229 123 4567"), "$argon2id$falso", "CIU");
+
+        await using var tx = await api.Pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));
+        Assert.False(await tx.ExisteCurp(curp));
+        var id = await tx.CrearCuenta(cuenta);
+        Assert.True(await tx.ExisteCurp(curp));
+        Assert.True(await tx.ExisteCorreo(correo));
+
+        var u = (await tx.UsuarioPorCorreo(correo))!;
+        Assert.Equal((id, Rol.Ciudadano, EstadoUsuario.Pendiente), (u.Id, u.Rol, u.Estado));
+        var ahora = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 5; i++)
+        {
+            u.RegistrarFallo(ahora);
+        }
+        await tx.GuardarAcceso(u);
+        Assert.Throws<Prohibido>(() => tx.UsuarioPorCorreo(correo).Result!.PuedeIntentar(ahora));
+
+        // Token: se consume una sola vez y no después de expirar.
+        var (bueno, viejo) = (Hash.Sha256($"bueno-{id}"), Hash.Sha256($"viejo-{id}"));
+        var p = PropositoToken.VerificarCorreo;
+        await tx.CrearToken(id, p, bueno, ahora + p.Vigencia());
+        await tx.CrearToken(id, p, viejo, ahora.AddMinutes(-1));
+        Assert.Equal(id, await tx.ConsumirToken(p, bueno, ahora));
+        Assert.Null(await tx.ConsumirToken(p, bueno, ahora));
+        Assert.Null(await tx.ConsumirToken(p, viejo, ahora));
+        Assert.Null(await tx.ConsumirToken(PropositoToken.RecuperarPassword, bueno, ahora));
+
+        Assert.Equal(Rol.Director, (await tx.RolPorClave("DIR"))!.Base);
+        Assert.Null(await tx.RolPorClave("XYZ"));
+    }
+}
