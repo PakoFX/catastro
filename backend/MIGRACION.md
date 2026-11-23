@@ -52,7 +52,8 @@ backend/
   Directory.Build.props            .NET 10, nullable, analizadores, avisos = errores
   src/Catastro.Core/               dominio SIN IO (= crates/core)
     Valores/                       value objects
-    Compartido.cs                  ids tipados, Rol, Permiso, Actor, Contexto, Pagina, EnumBd
+    Compartido.cs                  ids tipados, Rol, Permiso, Actor, Contexto, EnumBd, Paginacion
+                                   (lo que pide el cliente; 422 fuera de rango) y Pagina<T> ({elementos, total})
     Errores.cs                     ErrorDominio y sus casos (Validacion, NoEncontrado, Prohibido…)
     Puertos.cs                     IAlmacen/ITransaccion, IColaTrabajo, Trabajo, IReloj, servicios externos
     <Modulo>/                      entidades, máquina de estados, IRepo<Modulo>
