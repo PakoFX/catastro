@@ -10,7 +10,7 @@ anyhow = "1.0.104"
 argon2 = { version = "0.5", features = ["std"] }
 axum = { version = "0.8", features = ["macros", "multipart"] }
 base64 = "0.22"
-catastro-core = { version = "0.3.1", path = "../core" }
+catastro-core = { version = "0.4.0", path = "../core" }
 chrono = { version = "0.4.45", features = ["serde"] }
 dotenvy = "0.15.7"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
@@ -42,5 +42,5 @@ uuid = { version = "1.29.2", features = ["v7", "serde"] }
 workspace = true
 
 [dev-dependencies]
-catastro-datagen = { version = "0.3.1", path = "../datagen" }
+catastro-datagen = { version = "0.4.0", path = "../datagen" }
 http-body-util = "0.1.5"
