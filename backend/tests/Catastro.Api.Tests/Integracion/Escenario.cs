@@ -42,14 +42,16 @@ public static class Escenario
         return new UsuarioId(id);
     }
 
-    /// <summary>CURP válida (con su dígito verificador) y casi seguro no usada: 20³ × 26 combinaciones.</summary>
+    /// <summary>
+    /// CURP válida (con su dígito verificador) y prácticamente única: letras y fecha aleatorias, como
+    /// comun::curp_unica de Rust (~10¹³ combinaciones; la base de pruebas acumula miles de usuarios).
+    /// </summary>
     public static Curp CurpUnica()
     {
-        const string letras = "BCDFGHJKLMNPQRSTVWXZ";
         var r = Random.Shared;
-        return Curp.Completar(
-            "XEXX010101HVZ" + new string([.. Enumerable.Range(0, 3).Select(_ => letras[r.Next(letras.Length)])])
-            + (char)('A' + r.Next(26)));
+        char L() => (char)('A' + r.Next(26));
+        var fecha = $"{r.Next(100):00}{1 + r.Next(12):00}{1 + r.Next(28):00}";
+        return Curp.Completar($"{L()}A{L()}{L()}{fecha}HVZ{L()}{L()}{L()}0");
     }
 
     /// <summary>
