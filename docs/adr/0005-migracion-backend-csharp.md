@@ -2,6 +2,8 @@
 
 **Estado:** aceptada · 22 nov 2026
 
+**Resultado:** completada. La v0.4.0 (23 nov 2026) puso la API en C# en producción con las 98 operaciones del contrato. Después se borró el código de Rust del repo, `datagen` incluido (portado a `backend/src/Catastro.Datagen`, que genera exactamente los mismos datos con la misma semilla). El Rust queda en la etiqueta `v0.3.1`, y su imagen en GHCR (`8f2d6c3`) sirve de plan de regreso.
+
 ## Contexto
 
 El backend en Rust (Axum 0.8, SQLx 0.8) funciona y está en producción, pero al equipo le cuesta mantenerlo: el sistema de préstamos, el código asíncrono y los tiempos de compilación frenan a quien no domina el lenguaje. El front, la base de datos y el contrato OpenAPI no tienen ese problema. La base hace buena parte del trabajo (RLS, triggers de bitácora encadenada, vistas, PostGIS), así que la lógica que hay que reescribir es acotada: unas 24 mil líneas entre `crates/core` y `crates/api`.

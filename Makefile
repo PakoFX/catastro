@@ -139,7 +139,7 @@ datos: demo ## Predios del levantamiento (GeoJSON) con padrón e historial sint�
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error datos no corre en $(AMBIENTE))
 endif
-	@$(CARGA_ENV) PERMITIR_DATOS=1 cargo run -q -p catastro-datagen
+	@$(CARGA_ENV) PERMITIR_DATOS=1 dotnet run --project backend/src/Catastro.Datagen
 
 inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a los GeoJSON que usa datagen
 	@for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
@@ -153,7 +153,7 @@ test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@set -a; . ./.env.test; set +a; r=0; dotnet test backend || r=$$?; \
 	  $(MAKE) --no-print-directory AMBIENTE=test borrar SI=1 >/dev/null; exit $$r
 
-check: ## Lo mismo que CI: formato, compilación sin avisos y contrato openapi (sin base de datos)
+check: ## Lo mismo que CI sin base de datos: formato, compilación sin avisos, pruebas unitarias y web
 	cd backend && dotnet format --verify-no-changes && dotnet build -warnaserror
 	cd backend && dotnet test tests/Catastro.Api.Tests --filter "Category!=Integracion"
 	cd apps/web && bun run api:generar >/dev/null && git diff --exit-code --stat -- src/lib/api
@@ -162,9 +162,8 @@ check: ## Lo mismo que CI: formato, compilación sin avisos y contrato openapi (
 fmt: ## Formatea el código
 	cd backend && dotnet format
 
-openapi: ## Regenera docs/api/openapi.json y la caché offline de sqlx (.sqlx/)
-	cargo run -q -p catastro-api -- openapi > docs/api/openapi.json
-	@$(CARGA_ENV) cargo sqlx prepare --workspace -- --all-targets
+openapi: ## Regenera el cliente de la web (orval) desde el contrato docs/api/openapi.json
+	cd apps/web && bun run api:generar
 
 # ---------------------------------------------------------------------
 #  Carga (k6 en Docker, sin instalar nada)

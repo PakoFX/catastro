@@ -7,6 +7,21 @@ Catastro Municipal de Coatzacoalcos · versión 0.3.0 · 18 de noviembre de 2026
 > Versión formal en PDF: `docs/especificacion/arquitectura.tex`. Se compila desde `docs/plantillas` con
 > `latexmk -lualatex -outdir=../especificacion ../especificacion/arquitectura.tex`.
 
+> **Desde la v0.4.0 el backend es C# (.NET 10), ADR-0005.** Este documento describe la v0.3.0 en Rust.
+> La arquitectura no cambió: mismas capas, misma base, mismo contrato. Equivalencias:
+>
+> | En Rust (v0.3.0) | En C# (v0.4.0) |
+> | --- | --- |
+> | Axum + Tower, Tokio | ASP.NET Core Minimal APIs (`backend/src/Catastro.Api`) |
+> | sqlx con `.sqlx/` offline | Npgsql + Dapper con SQL plano (`Infra/Postgres/`) |
+> | `crates/core` (catastro-core) | `backend/src/Catastro.Core` |
+> | `crates/datagen` | `backend/src/Catastro.Datagen` (mismos datos con la misma semilla) |
+> | utoipa genera `docs/api/openapi.json` | `docs/api/openapi.json` es el contrato; una prueba exige que la API coincida |
+> | Typst embebido (typst-as-lib) | CLI de Typst 0.15.0 (`Infra/Pdf.cs`, `Plantillas/`) |
+> | ed25519-dalek, rust_decimal | BouncyCastle (Ed25519), `decimal` dentro de `Dinero` |
+> | reqwest (Openpay) | `HttpClient` (`Infra/Openpay.cs`) |
+> | `cargo test` | xUnit (`backend/tests/`) |
+
 ## 1. Resumen ejecutivo
 
 El sistema es un monolito modular en Rust (Axum) con arquitectura hexagonal ligera, una SPA en React y PostgreSQL + PostGIS como núcleo. La base no solo guarda datos: también aplica seguridad (RLS), auditoría (triggers) y la cola de trabajos (outbox). Versión 0.3.0, unas 31 000 líneas de Rust en 3 crates y 29 migraciones.

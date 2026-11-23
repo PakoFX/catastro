@@ -43,15 +43,15 @@ El Director y el personal con permiso tienen además un **visor municipal** (`/p
 
 | Capa | Tecnología |
 | --- | --- |
-| API | Rust · Axum 0.8 · SQLx 0.8 · utoipa (OpenAPI) |
-| Reglas de negocio | `catastro-core`: clave catastral, CURP/RFC, valuación, vigencias, firmas (sin IO) |
+| API | C# · .NET 10 · ASP.NET Core Minimal APIs · Npgsql + Dapper · xUnit |
+| Reglas de negocio | `Catastro.Core`: clave catastral, CURP/RFC, valuación, vigencias, firmas (sin IO) |
 | Base de datos | PostgreSQL 17 + PostGIS 3.5, con Row-Level Security |
 | Teselas | `ST_AsMVT` desde la API para predios (con RLS); Martin para capas públicas |
 | Web | React 19 · TypeScript · Vite · Tailwind 4 · shadcn/ui |
 | Mapa | MapLibre GL · Terra Draw |
 | Datos en la web | TanStack Router y Query · react-hook-form · Zod |
-| Cliente de la API | orval: hooks y esquemas Zod generados desde el OpenAPI |
-| Integraciones | Openpay (sandbox) · Resend (correo) · Cloudflare R2 (archivos) |
+| Cliente de la API | orval: hooks y esquemas Zod generados desde el contrato OpenAPI |
+| Integraciones | Openpay (sandbox) · Resend (correo) · Cloudflare R2 (archivos) · Typst (PDF) |
 | Despliegue | Docker Compose · Caddy · imágenes en GHCR · GitHub Actions |
 | Carga | k6 |
 
@@ -59,15 +59,16 @@ El Director y el personal con permiso tienen además un **visor municipal** (`/p
 
 ## Arquitectura
 
-Un monolito modular en Rust concentra reglas, permisos y llamadas a proveedores. PostgreSQL con PostGIS es la única fuente de verdad. La API y el worker comparten binario y base de datos: la cola de trabajos vive en Postgres (`FOR UPDATE SKIP LOCKED`), sin broker aparte.
+Un monolito modular en C# concentra reglas, permisos y llamadas a proveedores. PostgreSQL con PostGIS es la única fuente de verdad. La API y el worker comparten binario y base de datos: la cola de trabajos vive en Postgres (`FOR UPDATE SKIP LOCKED`), sin broker aparte.
 
 ```
 apps/web/              SPA React + TS
-crates/
-  api/                 Axum: rutas, servicios, repositorios, worker, OpenAPI
-  core/                catastro-core: reglas puras, con pruebas unitarias
-  datagen/             Generador del padrón y la cartografía de prueba
-db/migrations/         29 migraciones SQLx, solo hacia adelante
+backend/
+  src/Catastro.Api/    ASP.NET Core: rutas, servicios, repositorios, worker, PDF
+  src/Catastro.Core/   reglas puras, con pruebas unitarias
+  src/Catastro.Datagen/ generador del padrón y la cartografía de prueba
+  tests/               xUnit: unitarias e integración contra PostGIS
+db/migrations/         29 migraciones, solo hacia adelante
 tests/k6/              Escenarios: humo, carga, estrés, pico y resistencia
 tests/fixtures/        Respuestas grabadas de los sandboxes
 infra/                 Compose de despliegue, Caddy, Dockerfile de la web
@@ -79,10 +80,10 @@ docs/                  ERS, ADRs, diagramas, OpenAPI, prototipo, identidad
 - REST bajo `/api/v1`; errores en `application/problem+json` (RFC 9457) con extensión `campos`.
 - Cada request abre una transacción y fija `app.usuario_id` y `app.rol` antes de cualquier consulta. Si la API olvida un filtro, RLS sigue sin devolver predios ajenos.
 - Cada trámite corre completo en una transacción. Nada externo (Openpay, R2, correo) con la transacción abierta: va por el outbox en `auditoria.cola_trabajo`.
-- Todo UUID es v7 (`uuidv7()` en la base, `Uuid::now_v7()` en Rust).
-- Dinero con el value object `Dinero`; nunca `f64`.
+- Todo UUID es v7 (`uuidv7()` en la base, `Guid.CreateVersion7()` en C#).
+- Dinero con el value object `Dinero`; nunca `double`.
 - Todo dato que cruza una frontera en la web se valida con Zod.
-- El OpenAPI, el cliente TypeScript y los esquemas Zod se generan; nada se escribe a mano.
+- `docs/api/openapi.json` es el contrato: la API debe coincidir con él (lo revisa una prueba) y el cliente TypeScript y los esquemas Zod se generan de él.
 
 ---
 
@@ -121,17 +122,17 @@ La base guarda los componentes y genera la clave como columna `UNIQUE`: no se pu
 
 - Manzanas, regiones (AGEB) y calles del Marco Geoestadístico 2025 de INEGI.
 - 1,264 polígonos del levantamiento catastral del Fraccionamiento Paraíso, con número exterior, calle y estado físico.
-- En local, `crates/datagen` lotifica el resto del municipio: **184,028 predios**, 5,463 manzanas, 14,532 tramos de calle y 152 regiones, con un padrón ficticio de 141,701 personas. En producción solo se carga la cartografía de INEGI.
+- En local, `Catastro.Datagen` lotifica el resto del municipio: **184,028 predios**, 5,463 manzanas, 14,532 tramos de calle y 152 regiones, con un padrón ficticio de 141,701 personas. En producción solo se carga la cartografía de INEGI.
 - El mapa cambia de capa con el zoom: municipio, regiones, colonias, manzanas y, desde z 16.5, los lotes con su clave.
 
 ---
 
 ## Levantar en local
 
-**Requisitos:** Docker Desktop, Rust (`rustup`), `bun` y `make`.
+**Requisitos:** Docker Desktop, .NET 10 SDK, `bun` y `make`.
 
 ```bash
-git clone https://github.com/WanderTheWeeb/catastro.git
+git clone https://github.com/PakoFX/catastro.git
 cd catastro
 cp .env.example .env     # llaves de sandbox: Openpay, Resend, R2
 
@@ -170,8 +171,8 @@ El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `ma
 | `make dev` | PostGIS en Docker, migraciones y API con logs |
 | `make datos` | Padrón y cartografía de prueba (idempotente, semilla 2026) |
 | `make test` | Todas las pruebas sobre una base desechable en `:5433` |
-| `make check` | Lo mismo que el CI: formato, clippy, OpenAPI y cliente al día |
-| `make openapi` | Regenera `docs/api/openapi.json` y la caché offline de SQLx |
+| `make check` | Lo mismo que el CI sin base: formato, compilación sin avisos, pruebas unitarias y web |
+| `make openapi` | Regenera el cliente de la web desde `docs/api/openapi.json` |
 | `make psql` | Consola SQL como la API (`DUENO=1` para entrar como dueño) |
 | `make estres PERFIL=humo` | Prueba de carga con k6 (`carga`, `estres`, `pico`, `resistencia`) |
 | `make up`, `down`, `logs`, `ps`, `borrar` | Ciclo de vida del ambiente (`AMBIENTE=local\|test\|staging\|produccion`) |
