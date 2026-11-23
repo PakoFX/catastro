@@ -1,0 +1,223 @@
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+
+namespace Catastro.Core.Pagos;
+
+// Orden de pago y cargo de Openpay (ERS §8.3, RF-PAG). Portado de crates/core/src/pagos.rs.
+
+public enum EstadoOrdenPago
+{
+    Pendiente,
+    Pagada,
+    Expirada,
+    Cancelada,
+}
+
+/// <summary>Mismos nombres que Openpay: la conciliación compara sin traducir.</summary>
+public enum EstadoCargo
+{
+    InProgress,
+    ChargePending,
+    Completed,
+    Failed,
+    Cancelled,
+    Refunded,
+}
+
+public enum MetodoPago
+{
+    [Etiqueta("card")] Tarjeta,
+    [Etiqueta("bank_account")] Spei,
+    [Etiqueta("store")] Tienda,
+}
+
+public static class PagosExtensiones
+{
+    /// <summary>Openpay manda eventos repetidos y fuera de orden: solo se avanza.</summary>
+    public static bool PuedePasarA(this EstadoCargo actual, EstadoCargo nuevo) => (actual, nuevo) switch
+    {
+        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed) => true,
+        (EstadoCargo.InProgress, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
+        (EstadoCargo.Completed, EstadoCargo.Refunded) => true,
+        _ => false,
+    };
+
+    public static string Texto(this EstadoCargo e) => EnumBd.Texto(e);
+
+    public static string Texto(this EstadoOrdenPago e) => EnumBd.Texto(e);
+
+    public static string Texto(this MetodoPago m) => EnumBd.Texto(m);
+
+    /// <summary>Forma de pago del catálogo del SAT (c_FormaPago).</summary>
+    public static string FormaPagoSat(this MetodoPago m) => m switch
+    {
+        MetodoPago.Tarjeta => "04/28 · Tarjeta bancaria",
+        MetodoPago.Spei => "03 · Transferencia electrónica de fondos (SPEI)",
+        _ => "01 · Efectivo en tienda (Paynet)",
+    };
+}
+
+public abstract record EventoOrden
+{
+    public sealed record CargoCompletado : EventoOrden;
+
+    public sealed record Expirar : EventoOrden;
+
+    public sealed record Cancelar(string Justificacion) : EventoOrden;
+}
+
+/// <param name="OrderId">Se manda a Openpay como <c>order_id</c> (idempotencia).</param>
+public sealed record OrdenPago(OrdenPagoId Id, TramiteId TramiteId, string OrderId, Dinero Monto, DateTimeOffset FechaLimite, EstadoOrdenPago Estado)
+{
+    public EstadoOrdenPago Estado { get; private set; } = Estado;
+
+    /// <summary><c>actor = null</c> es el sistema (webhook re-consultado, vencimientos).</summary>
+    public void Aplicar(EventoOrden evento, Actor? actor)
+    {
+        ArgumentNullException.ThrowIfNull(evento);
+        var cajero = actor?.Rol == Rol.Cajero;
+        Estado = (Estado, evento, actor) switch
+        {
+            (EstadoOrdenPago.Pendiente, EventoOrden.CargoCompletado, null) => EstadoOrdenPago.Pagada,
+            (EstadoOrdenPago.Pendiente, EventoOrden.Expirar, null) => EstadoOrdenPago.Expirada,
+            (EstadoOrdenPago.Pendiente, EventoOrden.Cancelar c, not null) when cajero => string.IsNullOrWhiteSpace(c.Justificacion)
+                ? throw new Validacion("justificacion", "La cancelación requiere justificación")
+                : EstadoOrdenPago.Cancelada,
+            (_, EventoOrden.Cancelar, _) when !cajero => throw new Prohibido("solo caja cancela órdenes"),
+            _ => throw new TransicionInvalida("orden de pago", Estado.Texto(), evento switch
+            {
+                EventoOrden.CargoCompletado => "cargo completado",
+                EventoOrden.Expirar => "expirar",
+                _ => "cancelar",
+            }),
+        };
+    }
+
+    /// <summary>¿El cargo que reporta Openpay paga ESTA orden? Monto exacto, nunca "aproximado".</summary>
+    public bool Cubre(CargoPasarela cargo) => cargo is not null && cargo.Estado == EstadoCargo.Completed && cargo.Monto == Monto;
+}
+
+/// <summary>Cómo paga el ciudadano. La tarjeta llega tokenizada por Openpay.js (RF-PAG-02).</summary>
+public abstract record MetodoCargo
+{
+    public abstract MetodoPago Metodo { get; }
+
+    public sealed record Tarjeta(string SourceId, string DeviceSessionId, string UrlRetorno) : MetodoCargo
+    {
+        public override MetodoPago Metodo => MetodoPago.Tarjeta;
+    }
+
+    public sealed record Spei : MetodoCargo
+    {
+        public override MetodoPago Metodo => MetodoPago.Spei;
+    }
+
+    public sealed record Tienda(DateTimeOffset FechaLimite) : MetodoCargo
+    {
+        public override MetodoPago Metodo => MetodoPago.Tienda;
+    }
+}
+
+/// <summary>
+/// A quién se le cobra. Openpay lo exige en todo cargo sin cliente registrado. Solo nombre y correo:
+/// nada más de la persona sale hacia la pasarela.
+/// </summary>
+public sealed record ClienteCargo(string Nombre, Correo Correo);
+
+public sealed record SolicitudCargo(string OrderId, Dinero Monto, string Descripcion, MetodoCargo Metodo, ClienteCargo Cliente);
+
+/// <summary>Lo que Openpay dice de un cargo (al crearlo o al re-consultarlo).</summary>
+/// <param name="Referencia">Referencia Paynet o CLABE SPEI.</param>
+/// <param name="Url3ds">Redirección de 3D Secure (tarjeta).</param>
+public sealed record CargoPasarela(
+    string OpenpayId,
+    EstadoCargo Estado,
+    Dinero Monto,
+    string? Referencia = null,
+    string? UrlComprobante = null,
+    string? Url3ds = null,
+    string? Autorizacion = null,
+    int? ErrorCode = null);
+
+/// <summary>Renglón de la orden: una tarifa vigente del tipo de trámite (RF-PAG-01).</summary>
+/// <param name="Unidad"><c>MXN</c> o <c>UMA</c>.</param>
+public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad);
+
+public static class Cobro
+{
+    /// <summary>Total de la orden. El navegador nunca calcula montos: sale de aquí. Solo tarifas en MXN.</summary>
+    public static Dinero MontoOrden(IReadOnlyList<Concepto> conceptos)
+    {
+        ArgumentNullException.ThrowIfNull(conceptos);
+        if (conceptos.Count == 0)
+        {
+            throw new Conflicto("No hay tarifa vigente para este trámite");
+        }
+        if (conceptos.Any(c => c.Unidad != "MXN"))
+        {
+            throw new Conflicto("Hay tarifas en UMA; todavía no se cobran en línea");
+        }
+        var total = Dinero.Sumar(conceptos.Select(c => c.Monto));
+        return total == Dinero.Cero ? throw new Conflicto("El trámite no tiene costo") : total;
+    }
+
+    /// <summary>
+    /// <c>order_id</c> que va a Openpay en cada intento: Openpay no acepta repetirlo, y eso mismo frena el
+    /// doble clic (dos intentos simultáneos piden el mismo número).
+    /// </summary>
+    public static string OrderIdIntento(OrdenPago orden, long intentosPrevios)
+    {
+        ArgumentNullException.ThrowIfNull(orden);
+        return $"{orden.OrderId}-{intentosPrevios + 1}";
+    }
+}
+
+/// <summary>Un cargo de la orden, para mostrarlo.</summary>
+public sealed record CargoResumen(string OpenpayId, MetodoPago Metodo, EstadoCargo Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn);
+
+/// <summary>Un cargo ya registrado, tal como lo tenemos (no como lo cuenta el webhook).</summary>
+public sealed record PagoRegistrado(PagoId Id, OrdenPagoId OrdenId, EstadoCargo Estado);
+
+/// <summary>Renglón de la bandeja del webhook. Sin cuerpo: puede traer nombre y correo del cliente.</summary>
+public sealed record EventoWebhook(WebhookId Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
+
+/// <summary>Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
+public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo);
+
+/// <summary>Lo que hizo una corrida de la conciliación diaria.</summary>
+public sealed record CorridaConciliacion(int OrdenesExpiradas, int CargosPorConsultar);
+
+/// <summary>Lo que lleva el recibo oficial de un cargo completado (RF-PAG-06), ya leído de la BD.</summary>
+public sealed record DatosRecibo
+{
+    public required TramiteId TramiteId { get; init; }
+    public required string TramiteFolio { get; init; }
+    public required TipoTramite TipoTramite { get; init; }
+    public PredioId? PredioId { get; init; }
+    public string? Clave { get; init; }
+    public string? Direccion { get; init; }
+    public required string Contribuyente { get; init; }
+    public string? Curp { get; init; }
+
+    /// <summary>(descripción, clave de tarifa, importe).</summary>
+    public required IReadOnlyList<(string Descripcion, string Clave, Dinero Importe)> Conceptos { get; init; }
+
+    public required Dinero Total { get; init; }
+    public required MetodoPago Metodo { get; init; }
+    public required string OpenpayId { get; init; }
+    public string? Autorizacion { get; init; }
+    public required string OrderId { get; init; }
+    public required DateTimeOffset PagadoEn { get; init; }
+}
+
+/// <summary>Recibo ya emitido, para mostrarlo y descargarlo.</summary>
+public sealed record ReciboEmitido(string Folio, Guid Uuid, string PdfLlave, bool Cancelado);
+
+/// <summary>Openpay en sandbox (RF-PAG-02..05). Nombres de estado iguales a los de Openpay.</summary>
+public interface IPasarelaPago
+{
+    Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default);
+
+    /// <summary>La verdad sobre un cargo: se consulta SIEMPRE antes de creerle a un webhook.</summary>
+    Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default);
+}
