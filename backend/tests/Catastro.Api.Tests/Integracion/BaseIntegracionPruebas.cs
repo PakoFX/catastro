@@ -33,6 +33,13 @@ public sealed class ApiDePrueba : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_PASSWORD", "secreto-de-prueba");
     }
 
+    /// <summary>
+    /// Las pruebas corren como producción: ASP.NET se porta distinto en Development (por ejemplo,
+    /// solo ahí lanza excepción ante un cuerpo inválido), y eso escondía un 400 vacío en lugar del 422.
+    /// </summary>
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseEnvironment(builder, "Production");
+
     public NpgsqlDataSource Fuente => Services.GetRequiredService<NpgsqlDataSource>();
 
     public Pg Pg => Services.GetRequiredService<Pg>();

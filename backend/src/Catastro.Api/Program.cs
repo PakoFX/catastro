@@ -59,6 +59,9 @@ s.AddSingleton(config);
 s.ConfigureHttpJsonOptions(o => Json.Configurar(o.SerializerOptions));
 s.AddProblemDetails();
 s.AddExceptionHandler<ManejadorErrores>();
+// Fuera de Development, ASP.NET responde un 400 vacío ante un cuerpo inválido o un campo que falta.
+// Con la excepción, ManejadorErrores lo convierte en el 422 problem+json del contrato.
+s.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 s.AddOpenApi("v1", o => o.AddDocumentTransformer((doc, _, _) =>
 {
     doc.Info = new()

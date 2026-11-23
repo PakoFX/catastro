@@ -9,3 +9,8 @@ _sin-clasificar
 .env.*
 secrets
 *.zip
+
+# .NET: lo compila la imagen; bin/obj locales (Windows) pisarían el restore del contenedor.
+**/bin
+**/obj
+backend/tests
