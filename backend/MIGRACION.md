@@ -33,7 +33,7 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | `emision`: worker que genera y firma la cédula/constancia (Ed25519, Typst), aviso por correo, comando `llave` | Pako | `dominio/tramites/emision.rs`, `core/src/firmas.rs`, `infra/{firma,pdf}.rs` | ✅ hecho |
 | `pagos`: Openpay, webhook, recibo oficial, conciliación | Pako | `api/src/dominio/pagos`, `core/src/pagos.rs`, `infra/openpay.rs` | ✅ hecho |
 | `verificador`: QR público | Pako | `api/src/dominio/verificador.rs` | ✅ hecho |
-| `trabajos`: administración de la cola | Pako | `api/src/dominio/trabajos`, `core/src/trabajos.rs` | ⏳ |
+| `trabajos`: administración de la cola | Pako | `api/src/dominio/trabajos`, `core/src/trabajos.rs` | ✅ hecho |
 | `predios`: mis predios, ficha, búsqueda, vinculación, teselas MVT | Amigo | `api/src/dominio/predios`, `core/src/{predios,propiedad}.rs`, `infra/postgres/{predios,propiedad}.rs` | ⏳ |
 | `ordenes`: alta en línea, editor cartográfico, fusión/subdivisión, baja, cambio de zona y de propietario | Amigo | `api/src/dominio/ordenes`, `core/src/ordenes.rs`, `infra/postgres/ordenes.rs` | ⏳ |
 | `recibos`: luz, agua y predial por vivienda; archivos de convenio | Amigo | `api/src/dominio/recibos`, `core/src/recibos.rs`, `infra/postgres/recibos_servicio.rs` | ⏳ |
