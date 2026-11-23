@@ -1,0 +1,510 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+using Catastro.Core;
+using Catastro.Core.Administracion;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Catastro.Api.Dominio.Administracion;
+
+// DTOs de administración (portado de dominio/administracion/modelo.rs). Las listas responden { elementos, total };
+// los filtros llegan por query string y se validan TODOS a la vez (422 con `campos`).
+
+/// <summary>Junta los errores de varios campos en un solo 422 (como <c>Errores</c> de Rust).</summary>
+internal sealed class Errores
+{
+    private readonly SortedDictionary<string, string> _campos = new(StringComparer.Ordinal);
+
+    public T? Revisar<T>(Func<T> f) where T : struct
+    {
+        try
+        {
+            return f();
+        }
+        catch (Validacion v)
+        {
+            _campos[v.Campo] = v.Mensaje;
+            return null;
+        }
+        catch (ErrorDominio e)
+        {
+            _campos["consulta"] = e.Message;
+            return null;
+        }
+    }
+
+    public T? RevisarRef<T>(Func<T> f) where T : class
+    {
+        try
+        {
+            return f();
+        }
+        catch (Validacion v)
+        {
+            _campos[v.Campo] = v.Mensaje;
+            return null;
+        }
+        catch (ErrorDominio e)
+        {
+            _campos["consulta"] = e.Message;
+            return null;
+        }
+    }
+
+    public void Agregar(string campo, string mensaje) => _campos[campo] = mensaje;
+
+    public void Terminar()
+    {
+        if (_campos.Count > 0)
+        {
+            throw new ValidacionCampos(_campos);
+        }
+    }
+}
+
+/// <summary>
+/// Lectura de la query string con los tipos de Rust. Como el extractor <c>Consulta</c>, un valor que no es de su tipo
+/// es 422 en <c>consulta</c> ANTES de revisar permisos (el extractor corre antes del handler).
+/// </summary>
+internal static class Query
+{
+    private static Validacion Mal(string campo) => new("consulta", $"{campo}: valor inválido");
+
+    public static uint? U32(string? v, string campo) =>
+        v is null ? null : uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Mal(campo);
+
+    public static long? I64(string? v, string campo) =>
+        v is null ? null : long.TryParse(v, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) ? n : throw Mal(campo);
+
+    public static bool? Bool(string? v, string campo) => v switch
+    {
+        null => null,
+        "true" => true,
+        "false" => false,
+        _ => throw Mal(campo),
+    };
+
+    public static DateOnly? Fecha(string? v, string campo) =>
+        v is null ? null : DateOnly.TryParseExact(v, "yyyy-M-d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f : throw Mal(campo);
+
+    public static string? NoVacio(string? v) => v?.Trim() is { Length: > 0 } t ? t : null;
+
+    /// <summary><c>Paginacion::nueva</c> con u32 (los valores enormes se acotan a int: igual quedan fuera de rango).</summary>
+    public static Paginacion Pagina(uint? pagina, uint? porPagina) =>
+        Paginacion.Nueva(pagina is { } p ? (int)Math.Min(p, int.MaxValue) : null, porPagina is { } n ? (int)Math.Min(n, int.MaxValue) : null);
+
+    public static void RangoFechas(Errores e, DateOnly? desde, DateOnly? hasta)
+    {
+        if (desde is { } d && hasta is { } h && d > h)
+        {
+            e.Agregar("hasta", "La fecha final es anterior a la inicial");
+        }
+    }
+
+    /// <summary><c>opcional::&lt;T&gt;</c>: vacío = sin filtro; si no, el enum o un error en el campo.</summary>
+    public static T? Enum<T>(Errores e, string campo, string? v) where T : struct, System.Enum
+    {
+        var t = NoVacio(v);
+        if (t is null)
+        {
+            return null;
+        }
+        if (EnumBd.TryParse<T>(t, out var r))
+        {
+            return r;
+        }
+        e.Agregar(campo, $"valor desconocido de {typeof(T).Name}");
+        return null;
+    }
+}
+
+public sealed record ConsultaPagina(
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (uint?, uint?) Leer() => (Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal static Paginacion Validar((uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return p!.Value;
+    }
+}
+
+/// <param name="Q">Texto a buscar en nombre o correo.</param>
+/// <param name="Rol">Clave del rol: CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM o uno creado.</param>
+/// <param name="Estado">activo | bloqueado | sin_verificar | baja</param>
+public sealed record ConsultaUsuarios(
+    [property: FromQuery(Name = "q")] string? Q,
+    [property: FromQuery(Name = "rol")] string? Rol,
+    [property: FromQuery(Name = "estado")] string? Estado,
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (uint?, uint?) Leer() => (Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal (FiltroUsuarios, Paginacion) Validar((uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        var rol = Query.NoVacio(Rol)?.ToUpperInvariant();
+        if (rol is not null && (rol.Length != 3 || !rol.All(char.IsAsciiLetterUpper)))
+        {
+            e.Agregar("rol", "La clave del rol son 3 letras");
+        }
+        var estado = Query.Enum<EstadoCuenta>(e, "estado", Estado);
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return (new FiltroUsuarios(Query.NoVacio(Q), rol, estado), p!.Value);
+    }
+}
+
+/// <param name="Entidad">Tabla afectada (<c>esquema.tabla</c>), de <c>GET /bitacora/entidades</c>.</param>
+/// <param name="EntidadId">Id del registro afectado (para ver la historia de uno, junto con <c>entidad</c>).</param>
+/// <param name="Accion">INSERT, UPDATE, DELETE o evento de dominio (BLOQUEAR, CAMBIAR_ROL…).</param>
+/// <param name="Usuario">Id del usuario que hizo el cambio.</param>
+/// <param name="Desde">Día inicial (inclusive, hora de Coatzacoalcos).</param>
+/// <param name="Hasta">Día final (inclusive).</param>
+public sealed record ConsultaBitacora(
+    [property: FromQuery(Name = "entidad")] string? Entidad,
+    [property: FromQuery(Name = "entidad_id")] string? EntidadId,
+    [property: FromQuery(Name = "accion")] string? Accion,
+    [property: FromQuery(Name = "usuario")] string? Usuario,
+    [property: FromQuery(Name = "desde")] string? Desde,
+    [property: FromQuery(Name = "hasta")] string? Hasta,
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (long? Usuario, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) Leer() =>
+        (Query.I64(Usuario, "usuario"), Query.Fecha(Desde, "desde"), Query.Fecha(Hasta, "hasta"),
+            Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal (FiltroBitacora, Paginacion) Validar((long? Usuario, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        Query.RangoFechas(e, l.Desde, l.Hasta);
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return (new FiltroBitacora(
+            Query.NoVacio(Entidad), Query.NoVacio(EntidadId), Query.NoVacio(Accion)?.ToUpperInvariant(),
+            l.Usuario is { } u ? new UsuarioId(u) : null, l.Desde, l.Hasta), p!.Value);
+    }
+}
+
+/// <param name="Metodo">GET, POST, PUT, PATCH, DELETE.</param>
+/// <param name="EstadoHttp">Código exacto (<c>404</c>) o clase (<c>5xx</c>).</param>
+/// <param name="Usuario">Id del usuario que hizo la solicitud.</param>
+public sealed record ConsultaSolicitudes(
+    [property: FromQuery(Name = "metodo")] string? Metodo,
+    [property: FromQuery(Name = "estado_http")] string? EstadoHttp,
+    [property: FromQuery(Name = "usuario")] string? Usuario,
+    [property: FromQuery(Name = "desde")] string? Desde,
+    [property: FromQuery(Name = "hasta")] string? Hasta,
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (long? Usuario, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) Leer() =>
+        (Query.I64(Usuario, "usuario"), Query.Fecha(Desde, "desde"), Query.Fecha(Hasta, "hasta"),
+            Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal (FiltroSolicitudes, Paginacion) Validar((long? Usuario, DateOnly? Desde, DateOnly? Hasta, uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        var estado = Query.NoVacio(EstadoHttp) is { } s ? e.Revisar(() => RangoEstado.Parse(s)) : null;
+        Query.RangoFechas(e, l.Desde, l.Hasta);
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return (new FiltroSolicitudes(Query.NoVacio(Metodo), estado, l.Usuario is { } u ? new UsuarioId(u) : null, l.Desde, l.Hasta), p!.Value);
+    }
+}
+
+/// <param name="TipoTramite">cedula, no_adeudo, alta…</param>
+/// <param name="Vigentes"><c>true</c> = solo las vigentes hoy.</param>
+public sealed record ConsultaTarifas(
+    [property: FromQuery(Name = "tipo_tramite")] string? TipoTramite,
+    [property: FromQuery(Name = "vigentes")] string? Vigentes,
+    [property: FromQuery(Name = "pagina")] string? Pagina,
+    [property: FromQuery(Name = "por_pagina")] string? PorPagina)
+{
+    internal (bool? Vigentes, uint? Pagina, uint? PorPagina) Leer() =>
+        (Query.Bool(Vigentes, "vigentes"), Query.U32(Pagina, "pagina"), Query.U32(PorPagina, "por_pagina"));
+
+    internal (TipoTramite?, bool, Paginacion) Validar((bool? Vigentes, uint? Pagina, uint? PorPagina) l)
+    {
+        var e = new Errores();
+        var tipo = Query.Enum<TipoTramite>(e, "tipo_tramite", TipoTramite);
+        var p = e.Revisar(() => Query.Pagina(l.Pagina, l.PorPagina));
+        e.Terminar();
+        return (tipo, l.Vigentes ?? false, p!.Value);
+    }
+}
+
+// ---------------------------------------------------------------------
+// Usuarios y roles
+// ---------------------------------------------------------------------
+
+public sealed record RolRef(string Clave, string Nombre);
+
+/// <summary>Renglón de la tabla de usuarios. Sin contraseñas, secretos ni CURP.</summary>
+/// <param name="Estado">activo | bloqueado | sin_verificar | baja</param>
+/// <param name="UltimoAcceso">Último uso de alguna de sus sesiones.</param>
+public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef Rol, string Estado, bool TieneTotp, DateTimeOffset? UltimoAcceso, DateTimeOffset CreadoEn)
+{
+    public static UsuarioFila De(UsuarioResumen u)
+    {
+        ArgumentNullException.ThrowIfNull(u);
+        return new(u.Id.Valor, u.Nombre, u.Correo, new RolRef(u.Rol, u.RolNombre), EnumBd.Texto(u.Estado), u.TieneTotp, u.UltimoAcceso, u.CreadoEn);
+    }
+}
+
+/// <param name="BloqueadoHasta">Fin del bloqueo temporal por intentos, si lo hay.</param>
+/// <param name="SesionesActivas">Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).</param>
+/// <param name="Permisos">Permisos de su rol.</param>
+public sealed record UsuarioDetalleDto(
+    UsuarioFila Usuario,
+    bool CorreoVerificado,
+    bool CelularVerificado,
+    short IntentosFallidos,
+    DateTimeOffset? BloqueadoHasta,
+    long SesionesActivas,
+    IReadOnlyList<string> Permisos)
+{
+    public static UsuarioDetalleDto De(UsuarioDetalle d)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos);
+    }
+}
+
+/// <summary>Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.</summary>
+/// <param name="Rol">Clave de un rol del personal: VEN, EDI, DIR, CAJ, ANA, ADM o uno creado sobre ellos.</param>
+public sealed record AltaPersonal(string Nombre, string PrimerApellido, string? SegundoApellido, string Curp, string? Rfc, string Correo, string Celular, string Rol);
+
+public sealed record PersonalCreado(long Id);
+
+/// <param name="Rol">Clave del rol nuevo.</param>
+public sealed record CambioRol(string Rol);
+
+/// <param name="Motivo">Justificación (5 a 500 caracteres); queda en la bitácora.</param>
+public sealed record SolicitudBloqueo(string Motivo);
+
+public sealed record PermisoDescritoDto(string Permiso, string Descripcion)
+{
+    public static PermisoDescritoDto De(PermisoDescrito p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Permiso, p.Descripcion);
+    }
+}
+
+/// <param name="Base">Rol de sistema del que parte: decide qué ve en la base y qué pasos del flujo da.</param>
+/// <param name="Sistema">Uno de los 8 de la ERS: no se borra.</param>
+/// <param name="Usuarios">Cuántas cuentas tienen este rol.</param>
+public sealed record RolDetalle(string Clave, string Base, bool Sistema, string Nombre, string? Descripcion, long Usuarios, IReadOnlyList<PermisoDescritoDto> Permisos)
+{
+    public static RolDetalle De(RolConPermisos r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Clave, r.Base.Clave(), r.Sistema, r.Nombre, r.Descripcion, r.Usuarios, [.. r.Permisos.Select(PermisoDescritoDto.De)]);
+    }
+}
+
+// ---------------------------------------------------------------------
+// Bitácora y solicitudes
+// ---------------------------------------------------------------------
+
+/// <param name="Correo"><c>null</c> si la cuenta ya no existe.</param>
+public sealed record UsuarioRef(long Id, string? Correo)
+{
+    public static UsuarioRef? De(UsuarioId? id, string? correo) => id is { } i ? new UsuarioRef(i.Valor, correo) : null;
+}
+
+/// <summary>Un campo cambiado. Hashes, secretos y tokens salen como <c>[protegido]</c>.</summary>
+public sealed record CambioCampo(string Campo, string? Anterior, string? Nuevo);
+
+/// <param name="Usuario">Quién hizo el cambio; <c>null</c> = el sistema.</param>
+/// <param name="RequestId">Une el cambio con su solicitud en <c>GET /solicitudes</c>.</param>
+public sealed record EventoBitacoraDto(long Id, DateTimeOffset Fecha, UsuarioRef? Usuario, string Accion, string Entidad, string EntidadId, Guid? RequestId, IReadOnlyList<CambioCampo> Cambios)
+{
+    public static EventoBitacoraDto De(EventoBitacora b)
+    {
+        ArgumentNullException.ThrowIfNull(b);
+        return new(b.Id, b.Fecha, UsuarioRef.De(b.UsuarioId, b.UsuarioCorreo), b.Accion, b.Entidad, b.EntidadId, b.RequestId,
+            [.. ReglasAdministracion.ResumirCambios(b.Anterior, b.Nuevo).Select(c => new CambioCampo(c.Campo, c.Anterior, c.Nuevo))]);
+    }
+}
+
+/// <summary>Renglón del registro de solicitudes HTTP: sin cuerpo, query string, IP ni agente.</summary>
+/// <param name="Ruta">Patrón de la ruta, no la URL real.</param>
+public sealed record SolicitudHttp(Guid Id, Guid RequestId, string Metodo, string Ruta, short EstadoHttp, int DuracionMs, UsuarioRef? Usuario, string? Rol, DateTimeOffset Fecha)
+{
+    public static SolicitudHttp De(Solicitud s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return new(s.Id, s.RequestId, s.Metodo, s.Ruta, s.EstadoHttp, s.DuracionMs, UsuarioRef.De(s.UsuarioId, s.UsuarioCorreo), s.Rol, s.Fecha);
+    }
+}
+
+// ---------------------------------------------------------------------
+// Tarifas y catálogos
+// ---------------------------------------------------------------------
+
+/// <param name="Monto">Importe exacto como texto decimal (nunca flotante).</param>
+/// <param name="UnidadCobro">MXN | UMA</param>
+/// <param name="VigenciaDesde">Primer día de vigencia.</param>
+/// <param name="VigenciaHasta">Último día de vigencia (inclusive); <c>null</c> = sin fin.</param>
+/// <param name="Vigente">Rige hoy (hora de Coatzacoalcos).</param>
+public sealed record TarifaFila(long Id, string TipoTramite, string Concepto, Dinero Monto, string UnidadCobro, DateOnly VigenciaDesde, DateOnly? VigenciaHasta, bool Vigente)
+{
+    public static TarifaFila De(Tarifa t, DateOnly hoy)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return new(t.Id, EnumBd.Texto(t.TipoTramite), t.Concepto, t.Monto, EnumBd.Texto(t.UnidadCobro), t.Desde, t.Hasta?.AddDays(-1), t.Vigente(hoy));
+    }
+}
+
+/// <summary>Tarifa vigente para la página pública.</summary>
+public sealed record TarifaVigente(string TipoTramite, string Concepto, Dinero Monto, string UnidadCobro, DateOnly VigenciaDesde)
+{
+    public static TarifaVigente De(Tarifa t)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return new(EnumBd.Texto(t.TipoTramite), t.Concepto, t.Monto, EnumBd.Texto(t.UnidadCobro), t.Desde);
+    }
+}
+
+/// <summary>
+/// Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se cierra el día anterior a
+/// <c>vigente_desde</c>; nunca se edita su monto.
+/// </summary>
+/// <param name="Monto">Texto decimal con hasta dos decimales.</param>
+/// <param name="UnidadCobro">MXN (por omisión) o UMA.</param>
+/// <param name="VigenteDesde">Desde hoy en adelante.</param>
+public sealed record SolicitudTarifa(string TipoTramite, string Concepto, string Monto, string? UnidadCobro, DateOnly VigenteDesde)
+{
+    public NuevaTarifa Validar(DateOnly hoy)
+    {
+        var e = new Errores();
+        TipoTramite? tipo = EnumBd.TryParse<TipoTramite>((TipoTramite ?? "").Trim(), out var t) ? t : null;
+        if (tipo is null)
+        {
+            e.Agregar("tipo_tramite", "valor desconocido de TipoTramite");
+        }
+        Dinero? monto = null;
+        try
+        {
+            monto = Dinero.Parse(Monto ?? "");
+        }
+        catch (ErrorValor v)
+        {
+            e.Agregar("monto", v.Message);
+        }
+        var unidadOk = true;
+        var unidad = Core.Administracion.UnidadCobro.Pesos;
+        if (Query.NoVacio(UnidadCobro) is { } u)
+        {
+            unidadOk = EnumBd.TryParse(u, out unidad);
+            if (!unidadOk)
+            {
+                e.Agregar("unidad_cobro", "valor desconocido de UnidadCobro");
+            }
+        }
+        NuevaTarifa? nueva = null;
+        if (tipo is { } tt && monto is { } m && unidadOk)
+        {
+            nueva = e.RevisarRef(() => NuevaTarifa.Nueva(tt, Concepto ?? "", m, unidad, VigenteDesde, hoy));
+        }
+        e.Terminar();
+        return nueva!;
+    }
+}
+
+public sealed record CatalogoResumen(string Clave, string Nombre, long Registros);
+
+/// <summary>Contenido de un catálogo como tabla genérica (celdas en texto, <c>null</c> = vacío).</summary>
+public sealed record TablaCatalogoDto(string Clave, string Nombre, IReadOnlyList<string> Columnas, IReadOnlyList<IReadOnlyList<string?>> Elementos, long Total)
+{
+    public static TablaCatalogoDto De(Catalogo c, TablaCatalogo t)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return new(EnumBd.Texto(c), c.Nombre(), t.Columnas, t.Filas, t.Total);
+    }
+}
+
+// ---------------------------------------------------------------------
+// Panel
+// ---------------------------------------------------------------------
+
+public sealed record ConteoRolEstadoDto(string Rol, string Estado, long Total);
+
+public sealed record ConteoDiaDto(DateOnly Fecha, long Total);
+
+/// <param name="Altas30Dias">Una entrada por día (con ceros), del más antiguo a hoy.</param>
+public sealed record PanelUsuarios(
+    IReadOnlyList<ConteoRolEstadoDto> PorRolEstado,
+    [property: JsonPropertyName("altas_30_dias")] IReadOnlyList<ConteoDiaDto> Altas30Dias);
+
+/// <param name="P95Ms">Percentil 95 de la duración; <c>null</c> si no hubo solicitudes.</param>
+public sealed record PanelSolicitudes(
+    long Total,
+    [property: JsonPropertyName("errores_5xx")] long Errores5xx,
+    [property: JsonPropertyName("p95_ms")] int? P95Ms);
+
+public sealed record ConteoEntidadDto(string Entidad, long Total);
+
+/// <summary>Bloques del panel; cada uno es <c>null</c> si el rol no tiene el permiso que lo muestra.</summary>
+/// <param name="Usuarios">Con <c>usuario:administrar:todos</c>.</param>
+/// <param name="Solicitudes24h">Últimas 24 h. Con <c>bitacora:leer:todos</c>.</param>
+/// <param name="Bitacora7Dias">Eventos de los últimos 7 días por entidad. Con <c>bitacora:leer:todos</c>.</param>
+public sealed record ResumenPanel(
+    PanelUsuarios? Usuarios,
+    [property: JsonPropertyName("solicitudes_24h")] PanelSolicitudes? Solicitudes24h,
+    [property: JsonPropertyName("bitacora_7_dias")] IReadOnlyList<ConteoEntidadDto>? Bitacora7Dias);
+
+// ---------------------------------------------------------------------
+// Listas y cuerpos
+// ---------------------------------------------------------------------
+
+/// <summary>Una lista <c>{ elementos, total }</c>.</summary>
+/// <param name="Total">Total que cumple el filtro (no solo esta página).</param>
+public sealed record Lista<T>(IReadOnlyList<T> Elementos, long Total);
+
+public static class Listas
+{
+    /// <summary>Lista completa: el total es su largo.</summary>
+    public static Lista<T> Todos<T>(IReadOnlyList<T> v)
+    {
+        ArgumentNullException.ThrowIfNull(v);
+        return new(v, v.Count);
+    }
+}
+
+/// <summary>Resultado de verificar la cadena de hashes de la bitácora.</summary>
+/// <param name="Integra"><c>true</c> si todas las filas cuadran.</param>
+/// <param name="PrimerRoto">Id de la primera fila alterada.</param>
+public sealed record Verificacion(bool Integra, long Total, long Rotos, long? PrimerRoto);
+
+/// <summary>Rol nuevo (RF-ADM-01). Parte de un rol del personal y lleva sus propios permisos.</summary>
+/// <param name="Clave">Tres letras que no sean de un rol de sistema.</param>
+/// <param name="Base">VEN, EDI, DIR, CAJ, ANA o ADM.</param>
+public sealed record CuerpoNuevoRol(string Clave, string Base, string Nombre, string? Descripcion, IReadOnlyList<string> Permisos);
+
+/// <summary>Permisos completos del rol: lo que no venga se quita.</summary>
+public sealed record CuerpoPermisosRol(IReadOnlyList<string> Permisos);
+
+/// <summary>Día inhábil nuevo (solo a partir de mañana).</summary>
+public sealed record CuerpoDiaInhabil(DateOnly Fecha, string Motivo);
+
+/// <summary>Tipo de documento. La clave (<c>INE</c>, <c>ESCRITURA</c>…) va en la ruta al editar y no cambia.</summary>
+/// <param name="Clave">Solo al crear.</param>
+/// <param name="AplicaA"><c>ambas</c>, <c>fisica</c> o <c>moral</c>.</param>
+/// <param name="Validador"><c>ine</c>, <c>predial</c> o nada (revisión manual).</param>
+/// <param name="VigenciaDias">Antigüedad máxima aceptada, en días.</param>
+public sealed record CuerpoTipoDocumento(string? Clave, string Nombre, string AplicaA, bool RequiereAmbosLados, string? Validador, int? VigenciaDias);
+
+/// <summary>Requisito de un trámite: alta o cambio.</summary>
+/// <param name="Documento">Clave del tipo de documento.</param>
+/// <param name="TipoPersona"><c>fisica</c>, <c>moral</c> o nada (ambas).</param>
+public sealed record CuerpoRequisito(string TipoTramite, string Documento, string? TipoPersona, bool Obligatorio, string? Condicion);

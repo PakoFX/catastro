@@ -1,0 +1,587 @@
+using System.Text.Json;
+using Catastro.Core;
+using Catastro.Core.Administracion;
+using Catastro.Core.Cuentas;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>
+/// Repos de administración (RF-ADM) sobre la transacción: usuarios, roles, bitácora, registro de solicitudes,
+/// tarifas, catálogos y panel. Los usuarios se leen de <c>seguridad.v_usuario_admin</c> (sin hash ni secreto TOTP).
+/// Portado de infra/postgres/administracion.rs.
+/// </summary>
+public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTarifas, IRepoPanel
+{
+    private class FilaAdmUsuario
+    {
+        public long UsuarioId { get; init; }
+        public string Nombre { get; init; } = "";
+        public string Correo { get; init; } = "";
+        public string Rol { get; init; } = "";
+        public string RolNombre { get; init; } = "";
+        public string Estado { get; init; } = "";
+        public bool TieneTotp { get; init; }
+        public DateTime? UltimoAcceso { get; init; }
+        public DateTime CreadoEn { get; init; }
+
+        public UsuarioResumen Resumen() => new(
+            new UsuarioId(UsuarioId), Nombre, Correo, Rol, RolNombre, EnumBd.Parse<EstadoCuenta>(Estado), TieneTotp,
+            UltimoAcceso is { } u ? Utc(u) : null, Utc(CreadoEn));
+    }
+
+    private sealed class FilaAdmDetalle : FilaAdmUsuario
+    {
+        public bool CorreoVerificado { get; init; }
+        public bool CelularVerificado { get; init; }
+        public short IntentosFallidos { get; init; }
+        public DateTime? BloqueadoHasta { get; init; }
+        public long SesionesActivas { get; init; }
+        public string[] Permisos { get; init; } = [];
+    }
+
+    private sealed class FilaAdmObjetivo
+    {
+        public long UsuarioId { get; init; }
+        public string Rol { get; init; } = "";
+        public string Estado { get; init; } = "";
+        public DateTime? BloqueadoHasta { get; init; }
+        public bool TieneTotp { get; init; }
+        public bool TieneNotaria { get; init; }
+    }
+
+    private sealed class FilaAdmRol
+    {
+        public long RolId { get; init; }
+        public string Clave { get; init; } = "";
+        public string Base { get; init; } = "";
+        public string Nombre { get; init; } = "";
+        public string? Descripcion { get; init; }
+        public long Usuarios { get; init; }
+    }
+
+    private sealed class FilaAdmRolPermiso
+    {
+        public long RolId { get; init; }
+        public string Permiso { get; init; } = "";
+        public string Descripcion { get; init; } = "";
+    }
+
+    private const string FiltroAdmUsuarios =
+        """
+         WHERE (@q::text IS NULL OR strpos(lower(v.nombre || ' ' || v.correo), lower(@q)) > 0)
+           AND (@rol::text IS NULL OR v.rol = @rol) AND (@estado::text IS NULL OR v.estado = @estado)
+        """;
+
+    public async Task<Pagina<UsuarioResumen>> ListarUsuariosAdmin(FiltroUsuarios filtro, Paginacion pag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var args = new
+        {
+            q = filtro.Q?.Trim() is { Length: > 0 } q ? q : null,
+            rol = filtro.Rol,
+            estado = filtro.Estado is { } e ? EnumBd.Texto(e) : null,
+            limite = pag.Limite,
+            desplazamiento = pag.Desplazamiento,
+        };
+        // strpos en lugar de LIKE: lo que escriba el administrador no se interpreta como patrón.
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            "SELECT count(*) FROM seguridad.v_usuario_admin v" + FiltroAdmUsuarios, args, ct));
+        var filas = await Conexion.QueryAsync<FilaAdmUsuario>(Cmd(
+            """
+            SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp,
+                   v.ultimo_acceso, v.creado_en
+              FROM seguridad.v_usuario_admin v
+            """ + FiltroAdmUsuarios +
+            """
+
+             ORDER BY v.creado_en DESC, v.usuario_id DESC
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<UsuarioResumen>([.. filas.Select(f => f.Resumen())], total);
+    }
+
+    public async Task<UsuarioDetalle?> DetalleUsuarioAdmin(UsuarioId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmDetalle>(Cmd(
+            """
+            SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp,
+                   v.ultimo_acceso, v.creado_en, v.correo_verificado,
+                   v.celular_verificado, v.intentos_fallidos,
+                   v.bloqueado_hasta,
+                   (SELECT count(*) FROM seguridad.sesion s
+                     WHERE s.usuario_id = v.usuario_id AND s.revocada_en IS NULL AND s.expira > now()
+                       AND s.ultimo_uso > now() - interval '30 minutes') AS sesiones_activas,
+                   ARRAY(SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id)
+                          WHERE r.clave = v.rol ORDER BY rp.permiso) AS permisos
+              FROM seguridad.v_usuario_admin v WHERE v.usuario_id = @id
+            """,
+            new { id = id.Valor },
+            ct));
+        return f is null ? null : new UsuarioDetalle(
+            f.Resumen(), f.CorreoVerificado, f.CelularVerificado, f.IntentosFallidos,
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos);
+    }
+
+    public async Task<Objetivo?> ObjetivoAdmin(UsuarioId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmObjetivo>(Cmd(
+            """
+            SELECT u.usuario_id, r.clave::text AS rol, u.estado::text AS estado, u.bloqueado_hasta,
+                   u.totp_secreto_cifrado IS NOT NULL AS tiene_totp, u.notaria_id IS NOT NULL AS tiene_notaria
+              FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+             WHERE u.usuario_id = @id
+               FOR UPDATE OF u
+            """,
+            new { id = id.Valor },
+            ct));
+        return f is null ? null : new Objetivo(
+            new UsuarioId(f.UsuarioId), f.Rol, EnumBd.Parse<EstadoUsuario>(f.Estado),
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneNotaria);
+    }
+
+    public Task AsignarRolUsuario(UsuarioId id, string clave, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario SET rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = @clave)
+             WHERE usuario_id = @id
+            """,
+            new { id = id.Valor, clave },
+            ct));
+
+    public Task FijarBloqueoUsuario(UsuarioId id, bool bloquear, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario
+               SET estado = CASE WHEN @bloquear THEN 'bloqueada'
+                                 WHEN correo_verificado_en IS NOT NULL THEN 'verificada'
+                                 ELSE 'pendiente' END::catalogo.estado_usuario,
+                   intentos_fallidos = CASE WHEN @bloquear THEN intentos_fallidos ELSE 0 END,
+                   bloqueado_hasta = CASE WHEN @bloquear THEN bloqueado_hasta END
+             WHERE usuario_id = @id
+            """,
+            new { id = id.Valor, bloquear },
+            ct));
+
+    public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
+
+    public async Task<IReadOnlyList<RolConPermisos>> RolesConPermisos(CancellationToken ct = default)
+    {
+        var roles = await Conexion.QueryAsync<FilaAdmRol>(Cmd(
+            """
+            SELECT r.rol_id, r.clave::text AS clave, r.base::text AS base, r.nombre, r.descripcion,
+                   (SELECT count(*) FROM seguridad.usuario u WHERE u.rol_id = r.rol_id) AS usuarios
+              FROM seguridad.rol r ORDER BY r.rol_id
+            """,
+            null,
+            ct));
+        var permisos = (await Conexion.QueryAsync<FilaAdmRolPermiso>(Cmd(
+            """
+            SELECT rp.rol_id, p.permiso, p.descripcion
+              FROM seguridad.rol_permiso rp JOIN seguridad.permiso p USING (permiso)
+             ORDER BY rp.rol_id, p.permiso
+            """,
+            null,
+            ct))).ToList();
+        return [.. roles.Select(r => new RolConPermisos(
+            r.Clave, EnumBd.Parse<Rol>(r.Base), r.Nombre, r.Descripcion,
+            [.. permisos.Where(p => p.RolId == r.RolId).Select(p => new PermisoDescrito(p.Permiso, p.Descripcion))],
+            r.Usuarios))];
+    }
+
+    public async Task<IReadOnlyList<PermisoDescrito>> PermisosExistentes(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<PermisoDescrito>(Cmd(
+            "SELECT permiso, descripcion FROM seguridad.permiso ORDER BY permiso", null, ct))];
+
+    public Task CrearRolNuevo(NuevoRol r, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO seguridad.rol (clave, base, nombre, descripcion) VALUES (@clave, @base, @nombre, @descripcion)",
+            new { clave = r.Clave, @base = r.Base.Clave(), nombre = r.Nombre, descripcion = r.Descripcion },
+            ct));
+    }
+
+    public Task BorrarRolCreado(string clave, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            WITH r AS (SELECT rol_id FROM seguridad.rol WHERE clave = @clave),
+                 p AS (DELETE FROM seguridad.rol_permiso WHERE rol_id IN (SELECT rol_id FROM r))
+            DELETE FROM seguridad.rol WHERE rol_id IN (SELECT rol_id FROM r)
+            """,
+            new { clave },
+            ct));
+
+    public async Task FijarPermisosRol(string clave, IReadOnlyList<string> agregar, IReadOnlyList<string> quitar, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM seguridad.rol_permiso
+             WHERE rol_id = (SELECT rol_id FROM seguridad.rol WHERE clave = @clave) AND permiso = ANY(@quitar)
+            """,
+            new { clave, quitar = quitar.ToArray() },
+            ct));
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.rol_permiso (rol_id, permiso)
+            SELECT rol_id, unnest(@agregar::text[]) FROM seguridad.rol WHERE clave = @clave
+            """,
+            new { clave, agregar = agregar.ToArray() },
+            ct));
+    }
+
+    public Task RegistrarEventoBitacora(string accion, string entidad, string entidadId, string detalle, CancellationToken ct = default) =>
+        // El hash lo calcula el trigger de la cadena; '\x00' solo llena el NOT NULL.
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO auditoria.bitacora (usuario_id, request_id, accion, entidad, entidad_id, valor_nuevo, hash)
+            VALUES (nullif(current_setting('app.usuario_id', true), '')::bigint,
+                    nullif(current_setting('app.request_id', true), '')::uuid,
+                    @accion, @entidad, @entidadId, @detalle::jsonb, '\x00'::bytea)
+            """,
+            new { accion, entidad, entidadId, detalle },
+            ct));
+
+    // -----------------------------------------------------------------
+    // Bitácora y registro de solicitudes
+    // -----------------------------------------------------------------
+
+    private sealed class FilaAdmBitacora
+    {
+        public long BitacoraId { get; init; }
+        public DateTime FechaHora { get; init; }
+        public long? UsuarioId { get; init; }
+        public string? UsuarioCorreo { get; init; }
+        public string Accion { get; init; } = "";
+        public string Entidad { get; init; } = "";
+        public string EntidadId { get; init; } = "";
+        public Guid? RequestId { get; init; }
+        public string? ValorAnterior { get; init; }
+        public string? ValorNuevo { get; init; }
+    }
+
+    private sealed class FilaAdmSolicitud
+    {
+        public Guid RegistroId { get; init; }
+        public Guid RequestId { get; init; }
+        public string Metodo { get; init; } = "";
+        public string Ruta { get; init; } = "";
+        public short Estado { get; init; }
+        public int DuracionMs { get; init; }
+        public long? UsuarioId { get; init; }
+        public string? UsuarioCorreo { get; init; }
+        public string? Rol { get; init; }
+        public DateTime OcurridoEn { get; init; }
+    }
+
+    private static JsonElement? Jsonb(string? texto) => texto is null ? null : JsonElement.Parse(texto);
+
+    private const string FiltroAdmBitacora =
+        """
+         WHERE (@entidad::text IS NULL OR b.entidad = @entidad) AND (@accion::text IS NULL OR b.accion = @accion)
+           AND (@usuario::bigint IS NULL OR b.usuario_id = @usuario)
+           AND (@desde::date IS NULL OR b.fecha_hora >= @desde::date::timestamp AT TIME ZONE 'America/Mexico_City')
+           AND (@hasta::date IS NULL OR b.fecha_hora < (@hasta::date + 1)::timestamp AT TIME ZONE 'America/Mexico_City')
+           AND (@entidadId::text IS NULL OR b.entidad_id = @entidadId)
+        """;
+
+    public async Task<Pagina<EventoBitacora>> ListarBitacora(FiltroBitacora filtro, Paginacion pag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var args = new
+        {
+            entidad = filtro.Entidad,
+            accion = filtro.Accion,
+            usuario = filtro.Usuario?.Valor,
+            desde = filtro.Desde,
+            hasta = filtro.Hasta,
+            entidadId = filtro.EntidadId,
+            limite = pag.Limite,
+            desplazamiento = pag.Desplazamiento,
+        };
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM auditoria.bitacora b" + FiltroAdmBitacora, args, ct));
+        var filas = await Conexion.QueryAsync<FilaAdmBitacora>(Cmd(
+            """
+            SELECT b.bitacora_id, b.fecha_hora, b.usuario_id, u.correo::text AS usuario_correo, b.accion,
+                   b.entidad, b.entidad_id, b.request_id, b.valor_anterior::text AS valor_anterior, b.valor_nuevo::text AS valor_nuevo
+              FROM auditoria.bitacora b LEFT JOIN seguridad.usuario u ON u.usuario_id = b.usuario_id
+            """ + FiltroAdmBitacora +
+            """
+
+             ORDER BY b.bitacora_id DESC
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<EventoBitacora>(
+            [.. filas.Select(b => new EventoBitacora(
+                b.BitacoraId, Utc(b.FechaHora), b.UsuarioId is { } u ? new UsuarioId(u) : null, b.UsuarioCorreo,
+                b.Accion, b.Entidad, b.EntidadId, b.RequestId, Jsonb(b.ValorAnterior), Jsonb(b.ValorNuevo)))],
+            total);
+    }
+
+    public async Task<IReadOnlyList<string>> EntidadesBitacora(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<string>(Cmd("SELECT DISTINCT entidad FROM auditoria.bitacora ORDER BY entidad", null, ct))];
+
+    private sealed class FilaAdmVerificacion
+    {
+        public long Total { get; init; }
+        public long Rotos { get; init; }
+        public long? PrimerRoto { get; init; }
+    }
+
+    public async Task<VerificacionBitacora> VerificarBitacora(CancellationToken ct = default)
+    {
+        var v = await Conexion.QuerySingleAsync<FilaAdmVerificacion>(Cmd(
+            "SELECT total, rotos, primer_roto FROM auditoria.verificar_bitacora()", null, ct));
+        return new VerificacionBitacora(v.Total, v.Rotos, v.PrimerRoto);
+    }
+
+    private const string FiltroAdmSolicitudes =
+        """
+         WHERE (@metodo::text IS NULL OR r.metodo = @metodo)
+           AND (@min::smallint IS NULL OR r.estado BETWEEN @min AND @max)
+           AND (@usuario::bigint IS NULL OR r.usuario_id = @usuario)
+           AND (@desde::date IS NULL OR r.ocurrido_en >= @desde::date::timestamp AT TIME ZONE 'America/Mexico_City')
+           AND (@hasta::date IS NULL OR r.ocurrido_en < (@hasta::date + 1)::timestamp AT TIME ZONE 'America/Mexico_City')
+        """;
+
+    public async Task<Pagina<Solicitud>> ListarSolicitudes(FiltroSolicitudes filtro, Paginacion pag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var args = new
+        {
+            metodo = filtro.Metodo?.ToUpperInvariant(),
+            min = filtro.Estado?.Min,
+            max = filtro.Estado?.Max,
+            usuario = filtro.Usuario?.Valor,
+            desde = filtro.Desde,
+            hasta = filtro.Hasta,
+            limite = pag.Limite,
+            desplazamiento = pag.Desplazamiento,
+        };
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM auditoria.registro_solicitud r" + FiltroAdmSolicitudes, args, ct));
+        var filas = await Conexion.QueryAsync<FilaAdmSolicitud>(Cmd(
+            """
+            SELECT r.registro_id, r.request_id, r.metodo, r.ruta, r.estado, r.duracion_ms, r.usuario_id,
+                   u.correo::text AS usuario_correo, r.rol, r.ocurrido_en
+              FROM auditoria.registro_solicitud r LEFT JOIN seguridad.usuario u ON u.usuario_id = r.usuario_id
+            """ + FiltroAdmSolicitudes +
+            """
+
+             ORDER BY r.ocurrido_en DESC, r.registro_id DESC
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<Solicitud>(
+            [.. filas.Select(r => new Solicitud(
+                r.RegistroId, r.RequestId, r.Metodo, r.Ruta, r.Estado, r.DuracionMs,
+                r.UsuarioId is { } u ? new UsuarioId(u) : null, r.UsuarioCorreo, r.Rol, Utc(r.OcurridoEn)))],
+            total);
+    }
+
+    // -----------------------------------------------------------------
+    // Tarifas y catálogos
+    // -----------------------------------------------------------------
+
+    private sealed class FilaAdmTarifa
+    {
+        public long TarifaId { get; init; }
+        public string TipoTramite { get; init; } = "";
+        public string Concepto { get; init; } = "";
+        public decimal Monto { get; init; }
+        public string UnidadCobro { get; init; } = "";
+        public DateOnly Desde { get; init; }
+        public DateOnly? Hasta { get; init; }
+
+        public Tarifa Dominio() => new(
+            TarifaId, EnumBd.Parse<TipoTramite>(TipoTramite), Concepto, Dinero.Nuevo(Monto),
+            EnumBd.Parse<UnidadCobro>(UnidadCobro), Desde, Hasta);
+    }
+
+    private const string ColumnasAdmTarifa =
+        """
+        t.tarifa_id, t.tipo_tramite::text AS tipo_tramite, t.concepto, t.monto, t.unidad_cobro,
+               lower(t.vigencia) AS desde, upper(t.vigencia) AS hasta
+        """;
+
+    public async Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, Paginacion pag, CancellationToken ct = default)
+    {
+        var args = new
+        {
+            tipo = tipo is { } t ? EnumBd.Texto(t) : null,
+            vigentes = vigentesEn,
+            limite = pag.Limite,
+            desplazamiento = pag.Desplazamiento,
+        };
+        const string donde = " WHERE (@tipo::text IS NULL OR t.tipo_tramite::text = @tipo) AND (@vigentes::date IS NULL OR t.vigencia @> @vigentes::date)";
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM catalogo.tarifa t" + donde, args, ct));
+        var filas = await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+            {donde}
+             ORDER BY t.tipo_tramite, t.concepto, lower(t.vigencia) DESC, t.tarifa_id DESC
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<Tarifa>([.. filas.Select(f => f.Dominio())], total);
+    }
+
+    public async Task<IReadOnlyList<Tarifa>> TarifasVigentes(DateOnly hoy, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+             WHERE t.vigencia @> @hoy::date
+             ORDER BY t.tipo_tramite, t.concepto
+            """,
+            new { hoy },
+            ct))).Select(f => f.Dominio())];
+
+    public async Task<IReadOnlyList<Tarifa>> TarifasTraslapadas(TipoTramite tipo, string concepto, DateOnly desde, CancellationToken ct = default)
+    {
+        var t = EnumBd.Texto(tipo);
+        // Serializa las publicaciones del mismo concepto: la segunda ve la versión que dejó la primera.
+        await Conexion.ExecuteAsync(Cmd(
+            "SELECT pg_advisory_xact_lock(hashtext('catalogo.tarifa|' || @tipo || '|' || @concepto))", new { tipo = t, concepto }, ct));
+        return [.. (await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+             WHERE t.tipo_tramite::text = @tipo AND t.concepto = @concepto AND t.vigencia && daterange(@desde::date, NULL)
+             ORDER BY lower(t.vigencia)
+               FOR UPDATE
+            """,
+            new { tipo = t, concepto, desde },
+            ct))).Select(f => f.Dominio())];
+    }
+
+    public Task CerrarTarifa(long id, DateOnly hasta, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE catalogo.tarifa SET vigencia = daterange(lower(vigencia), @hasta::date) WHERE tarifa_id = @id",
+            new { id, hasta },
+            ct));
+
+    public async Task<Tarifa> CrearTarifa(NuevaTarifa t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        var f = await Conexion.QuerySingleAsync<FilaAdmTarifa>(Cmd(
+            """
+            INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, unidad_cobro, vigencia)
+            VALUES (@tipo::text::catalogo.tipo_tramite, @concepto, @monto, @unidad, daterange(@desde::date, NULL))
+            RETURNING tarifa_id, tipo_tramite::text AS tipo_tramite, concepto, monto, unidad_cobro,
+                      lower(vigencia) AS desde, upper(vigencia) AS hasta
+            """,
+            new
+            {
+                tipo = EnumBd.Texto(t.TipoTramite),
+                concepto = t.Concepto,
+                monto = t.Monto.ComoDecimal,
+                unidad = EnumBd.Texto(t.UnidadCobro),
+                desde = t.Desde,
+            },
+            ct));
+        return f.Dominio();
+    }
+
+    public async Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> CatalogosConConteo(CancellationToken ct = default)
+    {
+        var filas = await Conexion.QueryAsync<(string Clave, long N)>(Cmd(
+            """
+            SELECT 'tarifa' AS clave, count(*) AS n FROM catalogo.tarifa
+            UNION ALL SELECT 'tipo_documento', count(*) FROM catalogo.tipo_documento
+            UNION ALL SELECT 'requisito_tramite', count(*) FROM catalogo.requisito_tramite
+            UNION ALL SELECT 'tipologia_construccion', count(*) FROM catalogo.tipologia_construccion
+            UNION ALL SELECT 'valor_construccion', count(*) FROM catalogo.valor_construccion
+            UNION ALL SELECT 'coeficiente', count(*) FROM catalogo.coeficiente
+            UNION ALL SELECT 'dia_inhabil', count(*) FROM catalogo.dia_inhabil
+            UNION ALL SELECT 'proveedor_servicio', count(*) FROM catalogo.proveedor_servicio
+            """,
+            null,
+            ct));
+        return [.. filas.Select(f => (EnumBd.Parse<Catalogo>(f.Clave), f.N))];
+    }
+
+    public async Task<TablaCatalogo> FilasCatalogo(Catalogo catalogo, Paginacion pag, CancellationToken ct = default)
+    {
+        var tabla = EnumBd.Texto(catalogo);
+        var columnas = (await Conexion.QueryAsync<string>(Cmd(
+            """
+            SELECT column_name::text AS c FROM information_schema.columns
+             WHERE table_schema = 'catalogo' AND table_name = @tabla ORDER BY ordinal_position
+            """,
+            new { tabla },
+            ct))).ToList();
+        // Única consulta dinámica del módulo: el nombre de tabla sale de la lista blanca `Catalogo`
+        // (nunca del cliente) y los valores van como parámetros.
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd($"SELECT count(*) FROM catalogo.{tabla}", null, ct));
+        var objetos = await Conexion.QueryAsync<string>(Cmd(
+            $"SELECT to_jsonb(t)::text FROM (SELECT * FROM catalogo.{tabla} ORDER BY 1, 2 LIMIT @limite OFFSET @desplazamiento) t",
+            new { limite = pag.Limite, desplazamiento = pag.Desplazamiento },
+            ct));
+        return TablaCatalogo.DesdeObjetos(columnas, [.. objetos.Select(o => JsonElement.Parse(o))], total);
+    }
+
+    // -----------------------------------------------------------------
+    // Panel
+    // -----------------------------------------------------------------
+
+    public async Task<IReadOnlyList<ConteoRolEstado>> UsuariosPorRolEstado(CancellationToken ct = default)
+    {
+        var filas = await Conexion.QueryAsync<(string Rol, string Estado, long Total)>(Cmd(
+            "SELECT v.rol, v.estado, count(*) AS total FROM seguridad.v_usuario_admin v GROUP BY 1, 2 ORDER BY 1, 2", null, ct));
+        return [.. filas.Select(f => new ConteoRolEstado(f.Rol, EnumBd.Parse<EstadoCuenta>(f.Estado), f.Total))];
+    }
+
+    private sealed class FilaAdmDia
+    {
+        public DateOnly Fecha { get; init; }
+        public long Total { get; init; }
+    }
+
+    public async Task<IReadOnlyList<ConteoDia>> AltasPorDia(int dias, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAdmDia>(Cmd(
+            """
+            WITH hoy AS (SELECT (now() AT TIME ZONE 'America/Mexico_City')::date AS d)
+            SELECT dia::date AS fecha, count(u.usuario_id) AS total
+              FROM hoy, generate_series(hoy.d - (@dias::int - 1), hoy.d, interval '1 day') AS dia
+              LEFT JOIN seguridad.usuario u
+                ON u.creado_en >= dia AT TIME ZONE 'America/Mexico_City'
+               AND u.creado_en < (dia + interval '1 day') AT TIME ZONE 'America/Mexico_City'
+             GROUP BY dia ORDER BY dia
+            """,
+            new { dias },
+            ct))).Select(f => new ConteoDia(f.Fecha, f.Total))];
+
+    public async Task<ResumenSolicitudes> Solicitudes24h(CancellationToken ct = default)
+    {
+        var (total, errores, p95) = await Conexion.QuerySingleAsync<(long, long, int?)>(Cmd(
+            """
+            SELECT count(*) AS total, count(*) FILTER (WHERE estado >= 500) AS errores,
+                   percentile_disc(0.95) WITHIN GROUP (ORDER BY duracion_ms) AS p95
+              FROM auditoria.registro_solicitud WHERE ocurrido_en > now() - interval '24 hours'
+            """,
+            null,
+            ct));
+        return new ResumenSolicitudes(total, errores, p95);
+    }
+
+    public async Task<IReadOnlyList<ConteoEntidad>> EventosPorEntidad(int dias, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<(string Entidad, long Total)>(Cmd(
+            """
+            SELECT entidad, count(*) AS total FROM auditoria.bitacora
+             WHERE fecha_hora > now() - make_interval(days => @dias)
+             GROUP BY entidad ORDER BY 2 DESC, 1
+            """,
+            new { dias },
+            ct))).Select(f => new ConteoEntidad(f.Entidad, f.Total))];
+}

@@ -14,8 +14,8 @@
     <!-- CS1591: no toda API pública lleva comentario. CA1710: los nombres van en español (ErrorValor, no ValorException). -->
     <NoWarn>$(NoWarn);CS1591;CS1573;CA1710</NoWarn>
   </PropertyGroup>
-  <!-- En pruebas, el nombre lleva el RF como en Rust: Rf_Cta_03_LoginSesionActualYLogout. -->
+  <!-- En pruebas, el nombre lleva el RF como en Rust (CA1707) y los arreglos constantes en línea son normales (CA1861). -->
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
-    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
   </PropertyGroup>
 </Project>

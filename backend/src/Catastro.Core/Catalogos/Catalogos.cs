@@ -1,0 +1,113 @@
+using Catastro.Core.Tramites;
+
+namespace Catastro.Core.Catalogos;
+
+// Catálogos que alimentan los trámites y que el administrador edita (RF-ADM-01): días inhábiles (plazos,
+// RF-TRA-04), tipos de documento y requisitos (RF-DOC-01). Las tarifas viven en Administracion porque se
+// versionan por vigencia. Portado de crates/core/src/catalogos.rs.
+
+/// <summary><c>catalogo.aplica_a</c> (y <c>catalogo.tipo_persona</c> para requisitos, salvo <c>ambas</c>).</summary>
+public enum AplicaA
+{
+    Ambas,
+    Fisica,
+    Moral,
+}
+
+/// <summary>Validadores automáticos que existen en el código (RF-DOC-03). Sin validador = revisión manual.</summary>
+public enum Validador
+{
+    Ine,
+    Predial,
+}
+
+/// <summary>Un día inhábil nuevo. Solo a futuro: los plazos ya calculados no se mueven.</summary>
+public sealed record DiaInhabil
+{
+    public DateOnly Fecha { get; }
+    public string Motivo { get; }
+
+    private DiaInhabil(DateOnly fecha, string motivo) => (Fecha, Motivo) = (fecha, motivo);
+
+    public static DiaInhabil Nuevo(DateOnly fecha, string motivo, DateOnly hoy) =>
+        fecha <= hoy
+            ? throw new Validacion("fecha", "Solo se agregan días a partir de mañana")
+            : new DiaInhabil(fecha, ReglasCatalogos.Texto("motivo", motivo, 120));
+}
+
+/// <param name="Clave"><c>INE</c>, <c>ESCRITURA</c>… No cambia: los requisitos la usan.</param>
+/// <param name="VigenciaDias">Antigüedad máxima aceptada, en días.</param>
+public sealed record TipoDocumento(string Clave, string Nombre, AplicaA AplicaA, bool RequiereAmbosLados, Validador? Validador, int? VigenciaDias)
+{
+    public static TipoDocumento Nuevo(string clave, string nombre, AplicaA aplicaA, bool requiereAmbosLados, Validador? validador, int? vigenciaDias)
+    {
+        ArgumentNullException.ThrowIfNull(clave);
+        clave = clave.Trim().ToUpperInvariant();
+        var valida = clave.Length is >= 2 and <= 30
+            && char.IsAsciiLetterUpper(clave[0])
+            && clave.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c) || c == '_');
+        if (!valida)
+        {
+            throw new Validacion("clave", "Mayúsculas, dígitos y _; empieza con letra (2 a 30)");
+        }
+        if (vigenciaDias is { } d && d is < 1 or > 3650)
+        {
+            throw new Validacion("vigencia_dias", "Entre 1 y 3650 días");
+        }
+        return new TipoDocumento(clave, ReglasCatalogos.Texto("nombre", nombre, 120), aplicaA, requiereAmbosLados, validador, vigenciaDias);
+    }
+}
+
+/// <param name="Documento">Clave del tipo de documento.</param>
+/// <param name="TipoPersona"><c>null</c> = persona física y moral.</param>
+public sealed record Requisito(TipoTramite TipoTramite, string Documento, AplicaA? TipoPersona, bool Obligatorio, string? Condicion)
+{
+    public static Requisito Nuevo(TipoTramite tipoTramite, string documento, AplicaA? tipoPersona, bool obligatorio, string? condicion)
+    {
+        ArgumentNullException.ThrowIfNull(documento);
+        var c = condicion?.Trim() is { Length: > 0 } t ? ReglasCatalogos.Texto("condicion", t, 200) : null;
+        // «ambas» como persona es lo mismo que no decir.
+        return new Requisito(tipoTramite, documento.Trim().ToUpperInvariant(), tipoPersona == AplicaA.Ambas ? null : tipoPersona, obligatorio, c);
+    }
+}
+
+public static class ReglasCatalogos
+{
+    internal static string Texto(string campo, string? s, int max)
+    {
+        var t = string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var n = t.EnumerateRunes().Count();
+        return n < 3 || n > max ? throw new Validacion(campo, $"Entre 3 y {max} caracteres") : t;
+    }
+
+    /// <summary>Quitar un día inhábil: igual que agregarlo, solo a futuro.</summary>
+    public static void PuedeQuitarDia(DateOnly fecha, DateOnly hoy)
+    {
+        if (fecha <= hoy)
+        {
+            throw new Conflicto("Un día inhábil de hoy o del pasado ya contó en los plazos; no se quita");
+        }
+    }
+}
+
+/// <summary>Escritura de catálogos. Leerlos es <c>IRepoTarifas.FilasCatalogo</c>.</summary>
+public interface IRepoCatalogos
+{
+    /// <summary><c>false</c> si la fecha ya estaba.</summary>
+    Task<bool> AgregarDiaInhabil(DiaInhabil d, CancellationToken ct = default);
+
+    /// <summary><c>false</c> si no existía.</summary>
+    Task<bool> QuitarDiaInhabil(DateOnly fecha, CancellationToken ct = default);
+
+    /// <summary><c>false</c> si la clave ya existe.</summary>
+    Task<bool> CrearTipoDocumento(TipoDocumento t, CancellationToken ct = default);
+
+    /// <summary><c>false</c> si la clave no existe.</summary>
+    Task<bool> EditarTipoDocumento(TipoDocumento t, CancellationToken ct = default);
+
+    /// <summary>Alta o cambio. <c>false</c> si el tipo de documento no existe.</summary>
+    Task<bool> GuardarRequisitoTramite(Requisito r, CancellationToken ct = default);
+
+    /// <summary><c>false</c> si no existía.</summary>
+    Task<bool> QuitarRequisitoTramite(TipoTramite tipo, string documento, CancellationToken ct = default);
+}

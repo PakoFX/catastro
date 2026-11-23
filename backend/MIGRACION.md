@@ -38,7 +38,7 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | `ordenes`: alta en línea, editor cartográfico, fusión/subdivisión, baja, cambio de zona y de propietario | Amigo | `api/src/dominio/ordenes`, `core/src/ordenes.rs`, `infra/postgres/ordenes.rs` | ⏳ |
 | `recibos`: luz, agua y predial por vivienda; archivos de convenio | Amigo | `api/src/dominio/recibos`, `core/src/recibos.rs`, `infra/postgres/recibos_servicio.rs` |✅ hecho |
 | `estadisticas`: cobertura por colonia y calle, CSV | Amigo | `api/src/dominio/estadisticas`, `core/src/estadisticas.rs` | ✅ hecho |
-| `administracion`: usuarios, roles y permisos, tarifas, catálogos, bitácora, panel | Amigo | `api/src/dominio/administracion`, `core/src/{administracion,catalogos}.rs`, `infra/postgres/{administracion,catalogos}.rs` | ⏳ |
+| `administracion`: usuarios, roles y permisos, tarifas, catálogos, bitácora, panel | Amigo (lo terminó Pako) | `api/src/dominio/administracion`, `core/src/{administracion,catalogos}.rs`, `infra/postgres/{administracion,catalogos}.rs` | ✅ hecho |
 
 **Para `ordenes`:** abrir la orden de trabajo y el plazo de oposición al aprobar un expediente ya existe en `IRepoAperturaMovimientos` (Core/Tramites/Tramites.cs, SQL en Infra/Postgres/Tramites.cs). Reutilízalo; no lo dupliques en tu repo.
 
