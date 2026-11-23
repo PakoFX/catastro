@@ -6,6 +6,10 @@ Proyecto escolar con datos ficticios. Monorepo: API en Rust + Axum, web en React
 - Prototipo de referencia visual: `docs/prototipo/`.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
+## Migración del backend a C#
+
+El backend se está migrando de Rust (`crates/`) a C# .NET 10 (`backend/`), ADR-0005. Producción sigue en Rust. Antes de tocar `backend/` lee `backend/MIGRACION.md`: reparto de módulos por persona, ramas `feature/cs-<modulo>` que van a `feature/migracion-csharp` (nunca a `develop` ni `main`), convenciones y comandos.
+
 ## Skills del proyecto (léelas antes de tocar su área)
 
 Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Codex, Antigravity y compañía). Para las demás herramientas hay enlaces simbólicos a la misma carpeta: `.claude/skills` (Claude Code) y `.agent` (Antigravity antiguo). Estas instrucciones viven en `AGENTS.md`; `CLAUDE.md` lo importa y `GEMINI.md` es un enlace. Se edita solo el original. En Windows: `git config core.symlinks true` antes de clonar.

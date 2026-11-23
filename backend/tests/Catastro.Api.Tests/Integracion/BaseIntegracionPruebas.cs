@@ -1,0 +1,238 @@
+using System.Net;
+using System.Text.Json;
+using Catastro.Api.Auditoria;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
+using Catastro.Api.Trabajos;
+using Catastro.Core;
+using Catastro.Core.Puertos;
+using Catastro.Core.Valores;
+using Dapper;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>
+/// La API completa en memoria contra el PostGIS de pruebas (<c>make up AMBIENTE=test</c> + migrar).
+/// Toma las variables de <c>.env.test</c>. Solo pruebas unitarias: <c>dotnet test --filter Category!=Integracion</c>.
+/// </summary>
+public sealed class ApiDePrueba : WebApplicationFactory<Program>
+{
+    public ApiDePrueba()
+    {
+        CargarEnvTest();
+        Environment.SetEnvironmentVariable("WORKER", "0"); // el worker se corre a mano en las pruebas
+    }
+
+    public NpgsqlDataSource Fuente => Services.GetRequiredService<NpgsqlDataSource>();
+
+    public Pg Pg => Services.GetRequiredService<Pg>();
+
+    private static void CargarEnvTest()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var ruta = Path.Combine(dir.FullName, ".env.test");
+            if (!File.Exists(ruta))
+            {
+                continue;
+            }
+            foreach (var l in File.ReadAllLines(ruta).Select(x => x.Trim()))
+            {
+                var i = l.IndexOf('=', StringComparison.Ordinal);
+                if (!l.StartsWith('#') && i > 0 && Environment.GetEnvironmentVariable(l[..i].Trim()) is null)
+                {
+                    Environment.SetEnvironmentVariable(l[..i].Trim(), l[(i + 1)..].Trim().Trim('"'));
+                }
+            }
+            return;
+        }
+    }
+}
+
+[Trait("Category", "Integracion")]
+public sealed class BaseIntegracionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+{
+    [Fact]
+    public async Task SaludListaConsultaPostgis()
+    {
+        using var http = api.CreateClient();
+        var r = await http.GetAsync(new Uri("/api/v1/salud/lista", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        using var json = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Equal("lista", json.RootElement.GetProperty("estado").GetString());
+        Assert.StartsWith("3.5", json.RootElement.GetProperty("postgis").GetString(), StringComparison.Ordinal);
+        Assert.True(r.Headers.Contains("x-request-id"));
+    }
+
+    [Fact]
+    public async Task SinCookieOSesionInexistenteEsNoAutenticado()
+    {
+        var http = new DefaultHttpContext { RequestServices = api.Services };
+        await Assert.ThrowsAsync<NoAutenticado>(async () => await Sesion.BindAsync(http));
+        http.Request.Headers.Cookie = $"{Sesion.Cookie}={Guid.CreateVersion7()}";
+        await Assert.ThrowsAsync<NoAutenticado>(async () => await Sesion.BindAsync(http));
+    }
+
+    [Fact]
+    public async Task UnaSesionVigenteArmaElActorConSusPermisos()
+    {
+        var usuario = await Escenario.Usuario(Rol.Ciudadano);
+        Guid sesionId;
+        await using (var tx = await api.Pg.Iniciar(new Contexto(null, Guid.CreateVersion7())))
+        {
+            sesionId = await tx.CrearSesion(usuario, DateTimeOffset.UtcNow.AddHours(8));
+            await tx.Confirmar();
+        }
+        var http = new DefaultHttpContext { RequestServices = api.Services };
+        http.Request.Headers.Cookie = $"otra=1; {Sesion.Cookie}={sesionId}";
+
+        var s = await Sesion.BindAsync(http);
+
+        Assert.NotNull(s);
+        Assert.Equal((usuario, Rol.Ciudadano), (s.Actor.UsuarioId, s.Actor.Rol));
+        Assert.NotEmpty(s.Permisos);
+        Assert.False(s.SegundoFactor);
+        Assert.Throws<Prohibido>(() => s.ExigirPersonal());
+
+        await using (var tx = await api.Pg.Iniciar(s.Ctx))
+        {
+            await tx.RevocarSesion(sesionId);
+            await tx.Confirmar();
+        }
+        await Assert.ThrowsAsync<NoAutenticado>(async () => await Sesion.BindAsync(http));
+    }
+
+    [Fact]
+    public async Task LaTransaccionFijaElContextoDeRls()
+    {
+        var ctx = new Contexto(new Actor(new UsuarioId(42), new PersonaId(7), Rol.Director), Guid.CreateVersion7());
+        await using var tx = await api.Pg.Iniciar(ctx);
+        var (u, r, q) = await tx.Conexion.QuerySingleAsync<(string, string, string)>(tx.Cmd(
+            "SELECT current_setting('app.usuario_id'), current_setting('app.rol'), current_setting('app.request_id')"));
+        Assert.Equal(("42", "DIR", ctx.RequestId.ToString()), (u, r, q));
+    }
+
+    [Fact]
+    public async Task LaCuentaDeLaApiNoEsDuenaDeLasTablas()
+    {
+        // Si catastro_app fuera dueño, RLS no le aplicaría.
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        var (usuario, dueno) = await c.QuerySingleAsync<(string, string)>(
+            "SELECT current_user::text, tableowner::text FROM pg_tables WHERE schemaname = 'cartografia' AND tablename = 'predio'");
+        Assert.Equal("catastro_app", usuario);
+        Assert.NotEqual(usuario, dueno);
+    }
+
+    [Fact]
+    public async Task RollbackSiNoSeConfirma()
+    {
+        var ctx = Contexto.Sistema();
+        var marca = $"rollback-{Guid.CreateVersion7()}";
+        await using (var tx = await api.Pg.Iniciar(ctx))
+        {
+            await tx.Encolar(new ConsultarCargo(marca));
+            // sin Confirmar: al desecharse hace ROLLBACK
+        }
+        Assert.Equal(0, await Contar(marca));
+    }
+
+    [Fact]
+    public async Task ElWorkerEjecutaLoEncoladoYLoMarcaTerminado()
+    {
+        var correos = new CorreosEnMemoria();
+        var worker = new Worker(api.Fuente, [new ManejadorCorreo(correos)], NullLogger<Worker>.Instance);
+        // Vacía lo que haya quedado de otras corridas.
+        while (await worker.UnaVez(CancellationToken.None))
+        {
+        }
+
+        var asunto = $"prueba {Guid.CreateVersion7()}";
+        await using (var tx = await api.Services.GetRequiredService<PgSistema>().Iniciar(Contexto.Sistema()))
+        {
+            await tx.Encolar(new EnviarCorreo(Correo.Nuevo("ana@correo.mx"), asunto, "<p>hola</p>", "hola"));
+            await tx.Confirmar();
+        }
+
+        Assert.True(await worker.UnaVez(CancellationToken.None));
+        Assert.Contains(correos.Enviados, m => m.Asunto == asunto);
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        var terminado = await c.ExecuteScalarAsync<bool>(
+            "SELECT terminado_en IS NOT NULL FROM auditoria.cola_trabajo WHERE payload->>'asunto' = @asunto", new { asunto });
+        Assert.True(terminado);
+    }
+
+    [Fact]
+    public async Task ElRegistroDeSolicitudesLlegaALaBd()
+    {
+        var auditor = api.Services.GetRequiredService<Auditor>();
+        var id = Guid.CreateVersion7();
+        auditor.Notificar(new EventoSolicitud(Guid.CreateVersion7(), id, null, null, "GET", "/api/v1/prueba/{id}", 200, 1,
+            IPAddress.Loopback, "pruebas", DateTimeOffset.UtcNow));
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        for (var i = 0; i < 50; i++)
+        {
+            if (await c.ExecuteScalarAsync<long>(
+                    "SELECT count(*) FROM auditoria.registro_solicitud WHERE request_id = @id", new { id }) == 1)
+            {
+                return;
+            }
+            await Task.Delay(100);
+        }
+        Assert.Fail("el ObservadorBd no guardó el evento");
+    }
+
+    [Fact]
+    public async Task ElPersonalDelEscenarioTraeSegundoFactor()
+    {
+        var usuario = await Escenario.Usuario(Rol.Director);
+        var http = new DefaultHttpContext { RequestServices = api.Services };
+        http.Request.Headers.Cookie = $"{Sesion.Cookie}={await Escenario.Sesion(usuario, Rol.Director)}";
+        var s = await Sesion.BindAsync(http);
+        Assert.Equal(Rol.Director, s!.Actor.Rol);
+        Assert.Equal(usuario, s.ExigirPersonal().UsuarioId);
+    }
+
+    /// <summary>
+    /// La API de C# no inventa rutas: cada ruta que publica existe en el contrato de Rust
+    /// (docs/api/openapi.json). Imprime el avance de la migración.
+    /// </summary>
+    [Fact]
+    public async Task CadaRutaDeCSharpExisteEnElContratoDeRust()
+    {
+        using var http = api.CreateClient();
+        using var csharp = JsonDocument.Parse(await http.GetStringAsync(new Uri("/api/v1/openapi.json", UriKind.Relative)));
+        var rutaContrato = Path.Combine(Migrador.Carpeta(), "..", "..", "docs", "api", "openapi.json");
+        using var rust = JsonDocument.Parse(await File.ReadAllTextAsync(rutaContrato));
+        static HashSet<string> Operaciones(JsonDocument d) =>
+        [
+            .. d.RootElement.GetProperty("paths").EnumerateObject()
+                .SelectMany(p => p.Value.EnumerateObject().Select(m => $"{m.Name.ToUpperInvariant()} {p.Name}")),
+        ];
+        var (enCSharp, enRust) = (Operaciones(csharp), Operaciones(rust));
+        Assert.Empty(enCSharp.Except(enRust));
+        Console.WriteLine($"Migración: {enCSharp.Count} de {enRust.Count} operaciones del contrato");
+    }
+
+    private async Task<long> Contar(string openpayId)
+    {
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        return await c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'openpay_id' = @openpayId", new { openpayId });
+    }
+
+    private sealed class CorreosEnMemoria : ICorreos
+    {
+        public List<EnviarCorreo> Enviados { get; } = [];
+
+        public Task Enviar(EnviarCorreo mensaje, CancellationToken ct = default)
+        {
+            Enviados.Add(mensaje);
+            return Task.CompletedTask;
+        }
+    }
+}
