@@ -27,6 +27,9 @@ public sealed class ApiDePrueba : WebApplicationFactory<Program>
         CargarEnvTest();
         Environment.SetEnvironmentVariable("WORKER", "0"); // el worker se corre a mano en las pruebas
         Environment.SetEnvironmentVariable("ARCHIVOS", "memoria"); // nada sube al bucket de R2
+        Environment.SetEnvironmentVariable("PASARELA", "falsa"); // nunca se llama al sandbox de Openpay
+        Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_USER", "openpay");
+        Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_PASSWORD", "secreto-de-prueba");
     }
 
     public NpgsqlDataSource Fuente => Services.GetRequiredService<NpgsqlDataSource>();

@@ -1,0 +1,415 @@
+using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>
+/// Pagos sobre la transacción (portado de infra/postgres/{pagos,recibos}.rs): bandeja del webhook, órdenes,
+/// cargos, conciliación diaria y recibo oficial.
+/// </summary>
+public sealed partial class PgTx
+{
+    // -----------------------------------------------------------------
+    // Bandeja del webhook y estados del cargo (RF-PAG-05)
+    // -----------------------------------------------------------------
+
+    /// <summary>Idempotente por (tipo, openpay_id): un reenvío no inserta ni encola nada. <c>true</c> si era nuevo.</summary>
+    public async Task<bool> RegistrarWebhook(string tipo, string openpayId, string cuerpo, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            """
+            INSERT INTO pagos.webhook_evento (tipo, openpay_id, cuerpo) VALUES (@tipo, @openpayId, @cuerpo::jsonb)
+            ON CONFLICT (tipo, openpay_id) DO NOTHING RETURNING webhook_id
+            """,
+            new { tipo, openpayId, cuerpo },
+            ct)) is not null;
+
+    /// <summary>Marca procesados los eventos pendientes de ese cargo, con el error si lo hubo.</summary>
+    public Task CerrarWebhooks(string openpayId, string? error, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE pagos.webhook_evento SET procesado_en = now(), error = @error WHERE openpay_id = @openpayId AND procesado_en IS NULL",
+            new { openpayId, error },
+            ct));
+
+    private sealed record FilaWebhook(long WebhookId, string Tipo, string OpenpayId, DateTime RecibidoEn, DateTime? ProcesadoEn, string? Error);
+
+    public async Task<(IReadOnlyList<EventoWebhook> Elementos, long Total)> ListarWebhooks(Pagina pagina, CancellationToken ct = default)
+    {
+        var filas = await Conexion.QueryAsync<FilaWebhook>(Cmd(
+            """
+            SELECT webhook_id, tipo, openpay_id, recibido_en, procesado_en, error FROM pagos.webhook_evento
+             ORDER BY recibido_en DESC, webhook_id DESC LIMIT @limite OFFSET @desplazamiento
+            """,
+            new { limite = pagina.Limite, desplazamiento = pagina.Desplazamiento },
+            ct));
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM pagos.webhook_evento", null, ct));
+        return ([.. filas.Select(f => new EventoWebhook(
+            new WebhookId(f.WebhookId), f.Tipo, f.OpenpayId, Utc(f.RecibidoEn), f.ProcesadoEn is { } p ? Utc(p) : null, f.Error))], total);
+    }
+
+    private sealed record FilaPago(long PagoId, long OrdenPagoId, string Estado);
+
+    /// <summary>Bloquea la fila del pago (<c>FOR UPDATE</c>): dos webhooks del mismo cargo no se pisan.</summary>
+    public async Task<PagoRegistrado?> PagoParaActualizar(string openpayId, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPago>(Cmd(
+            "SELECT pago_id, orden_pago_id, estado::text AS estado FROM pagos.pago WHERE openpay_id = @openpayId FOR UPDATE",
+            new { openpayId },
+            ct));
+        return f is null ? null : new PagoRegistrado(new PagoId(f.PagoId), new OrdenPagoId(f.OrdenPagoId), EnumBd.Parse<EstadoCargo>(f.Estado));
+    }
+
+    /// <summary>Guarda lo que confirmó Openpay; <c>completado_en</c> al pasar a <c>completed</c>.</summary>
+    public Task ActualizarPago(PagoId id, CargoPasarela cargo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.pago
+               SET estado = @estado::text::catalogo.estado_pago,
+                   autorizacion = coalesce(@autorizacion, autorizacion),
+                   error_code = coalesce(@errorCode, error_code),
+                   completado_en = CASE WHEN @estado = 'completed' THEN coalesce(completado_en, now()) ELSE completado_en END
+             WHERE pago_id = @id
+            """,
+            new { id = id.Valor, estado = cargo.Estado.Texto(), autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
+            ct));
+
+    private sealed record FilaOrden(long OrdenPagoId, long TramiteId, string OrderId, decimal Monto, DateTime FechaLimite, string Estado);
+
+    public async Task<OrdenPago?> OrdenParaActualizar(OrdenPagoId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaOrden>(Cmd(
+            """
+            SELECT orden_pago_id, tramite_id, order_id, monto, fecha_limite, estado::text AS estado
+              FROM pagos.orden_pago WHERE orden_pago_id = @id FOR UPDATE
+            """,
+            new { id = id.Valor },
+            ct));
+        return f is null ? null : new OrdenPago(
+            new OrdenPagoId(f.OrdenPagoId), new TramiteId(f.TramiteId), f.OrderId, Dinero.Nuevo(f.Monto), Utc(f.FechaLimite),
+            EnumBd.Parse<EstadoOrdenPago>(f.Estado));
+    }
+
+    public Task GuardarOrden(OrdenPago orden, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE pagos.orden_pago SET estado = @estado::text::catalogo.estado_orden_pago WHERE orden_pago_id = @id",
+            new { id = orden.Id.Valor, estado = orden.Estado.Texto() },
+            ct));
+
+    // -----------------------------------------------------------------
+    // Cobro (RF-PAG-01..04)
+    // -----------------------------------------------------------------
+
+    private sealed record FilaTarifa(long TarifaId, string Concepto, decimal Monto, string UnidadCobro);
+
+    public async Task<IReadOnlyList<Concepto>> ConceptosVigentes(TipoTramite tipo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaTarifa>(Cmd(
+            """
+            SELECT tarifa_id, concepto, monto, unidad_cobro FROM catalogo.tarifa
+             WHERE tipo_tramite::text = @tipo AND vigencia @> (now() AT TIME ZONE 'America/Mexico_City')::date
+             ORDER BY tarifa_id
+            """,
+            new { tipo = tipo.Texto() },
+            ct))).Select(t => new Concepto(t.TarifaId, t.Concepto, Dinero.Nuevo(t.Monto), t.UnidadCobro))];
+
+    /// <summary>La orden más reciente del trámite (cualquier estado), bloqueada.</summary>
+    public async Task<OrdenPago?> OrdenDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT orden_pago_id FROM pagos.orden_pago WHERE tramite_id = @id ORDER BY orden_pago_id DESC LIMIT 1",
+            new { id = tramite.Valor },
+            ct)) is { } orden
+            ? await OrdenParaActualizar(new OrdenPagoId(orden), ct)
+            : null;
+
+    public async Task<OrdenPago> CrearOrden(TramiteId tramite, IReadOnlyList<Concepto> conceptos, Dinero monto, DateTimeOffset fechaLimite, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(conceptos);
+        var orderId = $"OP{Guid.CreateVersion7():N}";
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            "INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite) VALUES (@tramite, @orderId, @monto, @fechaLimite) RETURNING orden_pago_id",
+            new { tramite = tramite.Valor, orderId, monto = monto.ComoDecimal, fechaLimite },
+            ct));
+        for (var i = 0; i < conceptos.Count; i++)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, descripcion, monto)
+                VALUES (@id, @renglon, @tarifa, @descripcion, @monto)
+                """,
+                new { id, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
+                ct));
+        }
+        return new OrdenPago(new OrdenPagoId(id), tramite, orderId, monto, fechaLimite, EstadoOrdenPago.Pendiente);
+    }
+
+    private sealed record FilaContribuyente(string Contribuyente, string? Curp, string? Clave);
+
+    /// <summary>Para imprimir la orden: (contribuyente, CURP, clave del primer predio).</summary>
+    public async Task<(string Contribuyente, string? Curp, string? Clave)> ContribuyenteDelTramite(TramiteId tramite, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleAsync<FilaContribuyente>(Cmd(
+            """
+            SELECT coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS contribuyente,
+                   pe.curp::text AS curp,
+                   (SELECT p.clave_catastral::text FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+                     WHERE tp.tramite_id = t.tramite_id ORDER BY tp.predio_id LIMIT 1) AS clave
+              FROM tramites.tramite t JOIN padron.persona pe ON pe.persona_id = t.titular_id
+             WHERE t.tramite_id = @id
+            """,
+            new { id = tramite.Valor },
+            ct));
+        return (f.Contribuyente, f.Curp, f.Clave);
+    }
+
+    private sealed record FilaCargo(string OpenpayId, string Metodo, string Estado, decimal Monto, string? Referencia, string? UrlComprobante, DateTime CreadoEn);
+
+    /// <summary>Cargos de la orden, del más reciente al más viejo.</summary>
+    public async Task<IReadOnlyList<CargoResumen>> Cargos(OrdenPagoId orden, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCargo>(Cmd(
+            """
+            SELECT openpay_id, metodo::text AS metodo, estado::text AS estado, monto, referencia, url_comprobante, creado_en
+              FROM pagos.pago WHERE orden_pago_id = @id ORDER BY pago_id DESC
+            """,
+            new { id = orden.Valor },
+            ct))).Select(p => new CargoResumen(
+                p.OpenpayId, EnumBd.Parse<MetodoPago>(p.Metodo), EnumBd.Parse<EstadoCargo>(p.Estado), Dinero.Nuevo(p.Monto),
+                p.Referencia, p.UrlComprobante, Utc(p.CreadoEn)))];
+
+    /// <summary>Upsert por <c>openpay_id</c>: repetirlo no duplica.</summary>
+    public async Task<PagoId> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>
+        new(await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, referencia, url_comprobante,
+                                    autorizacion, error_code, completado_en)
+            VALUES (@orden, @openpayId, @metodo::text::catalogo.metodo_pago, @estado::text::catalogo.estado_pago, @monto,
+                    @referencia, @urlComprobante, @autorizacion, @errorCode, CASE WHEN @estado = 'completed' THEN now() END)
+            ON CONFLICT (openpay_id) DO UPDATE SET openpay_id = EXCLUDED.openpay_id
+            RETURNING pago_id
+            """,
+            new
+            {
+                orden = orden.Valor,
+                openpayId = c.OpenpayId,
+                metodo = metodo.Texto(),
+                estado = c.Estado.Texto(),
+                monto = c.Monto.ComoDecimal,
+                referencia = c.Referencia,
+                urlComprobante = c.UrlComprobante,
+                autorizacion = c.Autorizacion,
+                errorCode = c.ErrorCode,
+            },
+            ct)));
+
+    private sealed record FilaCliente(string Nombre, string Correo);
+
+    /// <summary>Nombre y correo de quien paga (Openpay los pide en el cargo).</summary>
+    public async Task<ClienteCargo?> ClienteDe(UsuarioId usuario, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<FilaCliente>(Cmd(
+            """
+            SELECT concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno) AS nombre, u.correo::text AS correo
+              FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u
+            """,
+            new { u = usuario.Valor },
+            ct)) is { } f
+            ? new ClienteCargo(f.Nombre, Correo.Nuevo(f.Correo))
+            : null;
+
+    /// <summary>Folio del trámite de la orden (para avanzarlo al confirmarse el pago).</summary>
+    public Task<string?> FolioDeOrden(OrdenPagoId orden, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
+            "SELECT t.folio FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE o.orden_pago_id = @id",
+            new { id = orden.Valor },
+            ct));
+
+    // -----------------------------------------------------------------
+    // Conciliación diaria (RF-PAG-07)
+    // -----------------------------------------------------------------
+
+    private sealed record FilaCorrida(int Expiradas, int Consultas);
+
+    /// <summary>Expira órdenes vencidas, encola la re-consulta de cada cargo abierto y agenda la siguiente.</summary>
+    public async Task<CorridaConciliacion> ConciliacionDiaria(CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleAsync<FilaCorrida>(Cmd("SELECT expiradas, consultas FROM pagos.conciliacion_diaria()", null, ct));
+        return new CorridaConciliacion(r.Expiradas, r.Consultas);
+    }
+
+    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo);
+
+    public async Task<IReadOnlyList<Discrepancia>> Discrepancias(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaDiscrepancia>(Cmd(
+            """
+            SELECT pago_id, openpay_id, folio, metodo, monto, monto_orden, completado_en, motivo
+              FROM pagos.v_discrepancia ORDER BY completado_en DESC NULLS LAST
+            """,
+            null,
+            ct))).Select(f => new Discrepancia(
+                new PagoId(f.PagoId), f.OpenpayId, f.Folio, f.Metodo, Dinero.Nuevo(f.Monto), Dinero.Nuevo(f.MontoOrden),
+                f.CompletadoEn is { } c ? Utc(c) : null, f.Motivo))];
+
+    /// <summary><c>false</c> si ya no estaba entre las discrepancias.</summary>
+    public async Task<bool> ResolverDiscrepancia(PagoId pago, UsuarioId por, string nota, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.pago SET resuelto_en = now(), resuelto_por = @por, nota_resolucion = @nota
+             WHERE pago_id = @pago AND pago_id IN (SELECT pago_id FROM pagos.v_discrepancia)
+            """,
+            new { pago = pago.Valor, por = por.Valor, nota },
+            ct)) == 1;
+
+    private sealed record FilaResumenConciliacion(long Abiertos, DateTime? Siguiente);
+
+    /// <summary>Cargos que esperan a Openpay y cuándo corre la siguiente conciliación.</summary>
+    public async Task<(long Abiertos, DateTimeOffset? Siguiente)> ResumenConciliacion(CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleAsync<FilaResumenConciliacion>(Cmd(
+            """
+            SELECT (SELECT count(*) FROM pagos.pago WHERE estado IN ('in_progress', 'charge_pending')) AS abiertos,
+                   (SELECT min(ejecutar_en) FROM auditoria.cola_trabajo WHERE tipo = 'conciliar' AND terminado_en IS NULL) AS siguiente
+            """,
+            null,
+            ct));
+        return (r.Abiertos, r.Siguiente is { } s ? Utc(s) : null);
+    }
+
+    // -----------------------------------------------------------------
+    // Recibo oficial (RF-PAG-06)
+    // -----------------------------------------------------------------
+
+    private sealed record FilaRecibo(string Folio, Guid CodigoVerificacion, string PdfStorageKey, bool Cancelado);
+
+    private static ReciboEmitido? ARecibo(FilaRecibo? r) => r is null ? null : new(r.Folio, r.CodigoVerificacion, r.PdfStorageKey, r.Cancelado);
+
+    public async Task<ReciboEmitido?> ReciboDePago(PagoId pago, CancellationToken ct = default) =>
+        ARecibo(await Conexion.QuerySingleOrDefaultAsync<FilaRecibo>(Cmd(
+            "SELECT folio, codigo_verificacion, pdf_storage_key, cancelado_en IS NOT NULL AS cancelado FROM pagos.recibo_oficial WHERE pago_id = @id",
+            new { id = pago.Valor },
+            ct)));
+
+    /// <summary>El recibo vigente (o cancelado) más reciente del trámite.</summary>
+    public async Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+        ARecibo(await Conexion.QuerySingleOrDefaultAsync<FilaRecibo>(Cmd(
+            """
+            SELECT r.folio, r.codigo_verificacion, r.pdf_storage_key, r.cancelado_en IS NOT NULL AS cancelado
+              FROM pagos.recibo_oficial r JOIN pagos.pago p USING (pago_id) JOIN pagos.orden_pago o USING (orden_pago_id)
+             WHERE o.tramite_id = @id ORDER BY r.emitido_en DESC LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct)));
+
+    private sealed record FilaDatosRecibo(
+        long TramiteId, string Folio, string Tipo, long? PredioId, string? Clave, string? Direccion, string Contribuyente,
+        string? Curp, decimal Monto, string Metodo, string OpenpayId, string? Autorizacion, string OrderId, long OrdenPagoId,
+        DateTime CompletadoEn);
+
+    private sealed record FilaConceptoRecibo(string Descripcion, decimal Monto, string Clave);
+
+    /// <summary><c>null</c> si el pago no existe o no está completado.</summary>
+    public async Task<DatosRecibo?> DatosRecibo(PagoId pago, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaDatosRecibo>(Cmd(
+            """
+            SELECT t.tramite_id, t.folio, t.tipo::text AS tipo, tp.predio_id, pf.clave_catastral::text AS clave,
+                   concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS contribuyente,
+                   pe.curp::text AS curp, pg.monto, pg.metodo::text AS metodo, pg.openpay_id, pg.autorizacion,
+                   o.order_id, o.orden_pago_id, pg.completado_en
+              FROM pagos.pago pg
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id)
+              JOIN padron.persona pe ON pe.persona_id = t.titular_id
+              LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
+                                  WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
+              LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
+             WHERE pg.pago_id = @id AND pg.estado = 'completed'
+            """,
+            new { id = pago.Valor },
+            ct));
+        if (f is null)
+        {
+            return null;
+        }
+        var conceptos = (await Conexion.QueryAsync<FilaConceptoRecibo>(Cmd(
+            """
+            SELECT c.descripcion, c.monto,
+                   'TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY') AS clave
+              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa ta USING (tarifa_id)
+             WHERE c.orden_pago_id = @orden ORDER BY c.renglon
+            """,
+            new { orden = f.OrdenPagoId },
+            ct))).Select(c => (c.Descripcion, c.Clave, Dinero.Nuevo(c.Monto))).ToList();
+        return new DatosRecibo
+        {
+            TramiteId = new TramiteId(f.TramiteId),
+            TramiteFolio = f.Folio,
+            TipoTramite = EnumBd.Parse<TipoTramite>(f.Tipo),
+            PredioId = f.PredioId is { } p ? new PredioId(p) : null,
+            Clave = f.Clave,
+            Direccion = string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion,
+            Contribuyente = f.Contribuyente,
+            Curp = f.Curp,
+            Conceptos = conceptos,
+            Total = Dinero.Nuevo(f.Monto),
+            Metodo = EnumBd.Parse<MetodoPago>(f.Metodo),
+            OpenpayId = f.OpenpayId,
+            Autorizacion = f.Autorizacion,
+            OrderId = f.OrderId,
+            PagadoEn = Utc(f.CompletadoEn),
+        };
+    }
+
+    /// <summary>Siguiente folio <c>REC-AAAA-nnnnnnn</c> (una secuencia: un reintento deja hueco).</summary>
+    public async Task<string> ReservarFolioRecibo(CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<string>(Cmd(
+            """
+            SELECT 'REC-' || to_char(now() AT TIME ZONE 'America/Mexico_City', 'YYYY') || '-'
+                   || lpad(nextval('pagos.folio_recibo_seq')::text, 7, '0')
+            """,
+            null,
+            ct)) ?? throw new ErrorInfra("no se pudo reservar el folio del recibo");
+
+    /// <summary><c>false</c> si ese pago ya tenía recibo (otra corrida ganó): no se inserta nada.</summary>
+    public async Task<bool> GuardarRecibo(
+        PagoId pago, TramiteId tramite, PredioId? predio, Guid uuid, string folio, string pdfLlave, byte[] pdfSha256,
+        CargaFirmada carga, byte[] firma, short llaveId, UsuarioId firmadoPor, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(carga);
+        // El pago bloqueado: dos corridas del mismo recibo se forman y la segunda ve la primera.
+        await Conexion.ExecuteAsync(Cmd("SELECT pago_id FROM pagos.pago WHERE pago_id = @id FOR UPDATE", new { id = pago.Valor }, ct));
+        if (await ReciboDePago(pago, ct) is not null)
+        {
+            return false;
+        }
+        var documento = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO tramites.documento_emitido
+                (uuid_publico, tipo, folio, tramite_id, predio_id, pdf_storage_key, pdf_sha256, carga_firmada, firma, llave_id, firmado_por)
+            VALUES (@uuid, 'recibo_oficial', @folio, @tramite, @predio, @pdfLlave, @pdfSha256, @carga::jsonb, @firma, @llaveId, @firmadoPor)
+            RETURNING documento_emitido_id
+            """,
+            new
+            {
+                uuid,
+                folio,
+                tramite = tramite.Valor,
+                predio = predio?.Valor,
+                pdfLlave,
+                pdfSha256,
+                carga = carga.Json(),
+                firma,
+                llaveId,
+                firmadoPor = firmadoPor.Valor,
+            },
+            ct));
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO pagos.recibo_oficial
+                (codigo_verificacion, folio, pago_id, tipo_recibo, firma_autoridad, pdf_storage_key, documento_emitido_id)
+            VALUES (@uuid, @folio, @pago, 'Derechos catastrales', 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
+            """,
+            new { uuid, folio, pago = pago.Valor, pdfLlave, documento },
+            ct));
+        return true;
+    }
+}
