@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Catastro.Api.Auditoria;
 using Catastro.Api.Infra.Postgres;
@@ -296,6 +297,40 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
         if (csharp is null || !rust.SequenceEqual(csharp))
         {
             errores.Add($"{donde}: campos [{string.Join(", ", csharp ?? [])}] en vez de [{string.Join(", ", rust)}]");
+        }
+    }
+
+    /// <summary>
+    /// El registro de solicitudes guarda el código REAL de la respuesta también cuando la solicitud termina en
+    /// excepción (401, 422…). Antes quedaba 200: el manejador de errores va afuera del middleware.
+    /// </summary>
+    [Fact]
+    public async Task ElRegistroDeSolicitudesGuardaElCodigoRealDeLosErrores()
+    {
+        using var http = api.CreateClient();
+        var casos = new (Func<Task<HttpResponseMessage>> Pedir, int Esperado)[]
+        {
+            (() => http.GetAsync(new Uri("/api/v1/sesiones/actual", UriKind.Relative)), 401),
+            (() => http.PostAsJsonAsync(new Uri("/api/v1/cuentas", UriKind.Relative), new { nombre = "x" }), 422),
+        };
+        foreach (var (pedir, esperado) in casos)
+        {
+            var id = Guid.CreateVersion7();
+            http.DefaultRequestHeaders.Remove("x-request-id");
+            http.DefaultRequestHeaders.Add("x-request-id", id.ToString());
+            Assert.Equal(esperado, (int)(await pedir()).StatusCode);
+            await using var c = await api.Fuente.OpenConnectionAsync();
+            short? guardado = null;
+            for (var i = 0; i < 50 && guardado is null; i++)
+            {
+                guardado = await c.ExecuteScalarAsync<short?>(
+                    "SELECT estado FROM auditoria.registro_solicitud WHERE request_id = @id", new { id });
+                if (guardado is null)
+                {
+                    await Task.Delay(100);
+                }
+            }
+            Assert.Equal((short)esperado, guardado);
         }
     }
 

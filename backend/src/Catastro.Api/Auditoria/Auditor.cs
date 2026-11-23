@@ -72,9 +72,17 @@ public static class MiddlewareAuditoria
             }
             var reloj = Stopwatch.StartNew();
             var ocurrido = DateTimeOffset.UtcNow;
+            // El manejador de errores va AFUERA de este middleware: si la solicitud termina en excepción, aquí la
+            // respuesta todavía dice 200. El código real es el que le dará el manejador (como en Rust).
+            int? estado = null;
             try
             {
                 await siguiente(http);
+            }
+            catch (Exception e)
+            {
+                estado = Problemas.De(Problemas.Desenvolver(e)).Status;
+                throw;
             }
             finally
             {
@@ -87,7 +95,7 @@ public static class MiddlewareAuditoria
                     actor?.Rol,
                     http.Request.Method,
                     ruta,
-                    http.Response.StatusCode,
+                    estado ?? http.Response.StatusCode,
                     (int)Math.Min(reloj.ElapsedMilliseconds, int.MaxValue),
                     http.Connection.RemoteIpAddress,
                     agente,
