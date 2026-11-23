@@ -111,3 +111,19 @@ public class TrabajoJsonPruebas
         Assert.Equal(new EmitirRecibo(new PagoId(7)), t);
     }
 }
+
+public class PaginacionPruebas
+{
+    [Fact]
+    public void PaginacionValidaSinAcotar()
+    {
+        var p = Paginacion.Nueva(3, 50);
+        Assert.Equal((50L, 100L), (p.Limite, p.Desplazamiento));
+        Assert.Equal(20L, Paginacion.Nueva(null, null).Limite);
+        Assert.Equal("pagina", Assert.Throws<Validacion>(() => Paginacion.Nueva(0, null)).Campo);
+        Assert.Equal("por_pagina", Assert.Throws<Validacion>(() => Paginacion.Nueva(1, 101)).Campo);
+        var m = new Pagina<int>([2, 3], 9).Mapear(x => x * 10);
+        Assert.Equal([20, 30], m.Elementos);
+        Assert.Equal(9L, m.Total);
+    }
+}

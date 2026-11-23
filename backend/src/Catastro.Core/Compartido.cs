@@ -211,3 +211,43 @@ public readonly record struct Pagina
 
     public long Desplazamiento => (long)(_pagina - 1) * _porPagina;
 }
+
+/// <summary>
+/// Paginación que pide el cliente (página 1-based; <c>por_pagina</c> entre 1 y 100, 20 si no viene).
+/// A diferencia de <see cref="Pagina"/>, NO acota en silencio: un valor fuera de rango es 422 con su campo.
+/// La usan los listados de trámites y de administración (crates/core/src/administracion.rs).
+/// </summary>
+public readonly record struct Paginacion
+{
+    public const int PorPagina = 20;
+    public const int PorPaginaMax = 100;
+
+    public int Numero { get; }
+    public int Tamano { get; }
+
+    private Paginacion(int numero, int tamano) => (Numero, Tamano) = (numero, tamano);
+
+    public static Paginacion Defecto { get; } = new(1, PorPagina);
+
+    public static Paginacion Nueva(int? pagina, int? porPagina)
+    {
+        var (p, n) = (pagina ?? 1, porPagina ?? PorPagina);
+        if (p < 1)
+        {
+            throw new Validacion("pagina", "La página empieza en 1");
+        }
+        return n is < 1 or > PorPaginaMax
+            ? throw new Validacion("por_pagina", "Entre 1 y 100 elementos por página")
+            : new Paginacion(p, n);
+    }
+
+    public long Limite => Tamano;
+
+    public long Desplazamiento => (long)(Numero - 1) * Tamano;
+}
+
+/// <summary>Una página de resultados y el total que cumple el filtro. En JSON: <c>{ "elementos": [...], "total": n }</c>.</summary>
+public sealed record Pagina<T>(IReadOnlyList<T> Elementos, long Total)
+{
+    public Pagina<TU> Mapear<TU>(Func<T, TU> f) => new([.. Elementos.Select(f)], Total);
+}
