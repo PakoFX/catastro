@@ -30,9 +30,9 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 | Value objects (`Dinero`, CURP, RFC, clave catastral, correo, celular, contraseña) | Pako | `core/src/valores/` | ✅ hecho |
 | `cuentas`: registro, login, verificación, recuperación, TOTP (AES-GCM), Argon2, correos (Resend), demo | Pako | `api/src/dominio/cuentas`, `core/src/cuentas.rs`, `infra/{argon,totp,resend}.rs`, `correos.rs`, `demo.rs` | ✅ hecho |
 | `tramites`: solicitud, bandeja, detalle, cancelar, expediente, firmar, regresar, documento emitido | Pako | `api/src/dominio/tramites`, `core/src/{tramites,documentos,emision}.rs`, `infra/{archivos,r2}.rs` | ✅ hecho |
-| `emision`: worker que genera y firma la cédula/constancia (Ed25519, Typst), comando `llave` | Pako | `dominio/tramites/emision.rs`, `core/src/firmas.rs`, `infra/{firma,pdf}.rs` | ⏳ |
+| `emision`: worker que genera y firma la cédula/constancia (Ed25519, Typst), aviso por correo, comando `llave` | Pako | `dominio/tramites/emision.rs`, `core/src/firmas.rs`, `infra/{firma,pdf}.rs` | ✅ hecho |
 | `pagos`: Openpay, webhook, recibo oficial, conciliación | Pako | `api/src/dominio/pagos`, `core/src/pagos.rs`, `infra/openpay.rs` | ⏳ |
-| `verificador`: QR público | Pako | `api/src/dominio/verificador.rs` | ⏳ |
+| `verificador`: QR público | Pako | `api/src/dominio/verificador.rs` | ✅ hecho |
 | `trabajos`: administración de la cola | Pako | `api/src/dominio/trabajos`, `core/src/trabajos.rs` | ⏳ |
 | `predios`: mis predios, ficha, búsqueda, vinculación, teselas MVT | Amigo | `api/src/dominio/predios`, `core/src/{predios,propiedad}.rs`, `infra/postgres/{predios,propiedad}.rs` | ⏳ |
 | `ordenes`: alta en línea, editor cartográfico, fusión/subdivisión, baja, cambio de zona y de propietario | Amigo | `api/src/dominio/ordenes`, `core/src/ordenes.rs`, `infra/postgres/ordenes.rs` | ⏳ |
@@ -42,7 +42,9 @@ Cada módulo es de UNA persona. Si necesitas algo del módulo de otro, pídelo; 
 
 **Para `ordenes`:** abrir la orden de trabajo y el plazo de oposición al aprobar un expediente ya existe en `IRepoAperturaMovimientos` (Core/Tramites/Tramites.cs, SQL en Infra/Postgres/Tramites.cs). Reutilízalo; no lo dupliques en tu repo.
 
-**Para todos:** `Escenario.Predio(persona)` crea un predio (sin geometría) con su propietario, y `Escenario.Sql(...)` corre SQL de preparación como dueño. No hace falta `datagen`.
+**PDF:** `Infra/Pdf.cs` (`Typst`) compila las plantillas de `Plantillas/` con el CLI de Typst 0.15.0: `TYPST_BIN` o, si no, Docker con `ghcr.io/typst/typst:0.15.0`. Estadísticas tiene ya `Typst.Estadisticas(datos)`.
+
+**Para todos:** `Escenario.Predio(persona)` crea un predio (sin geometría) con su propietario, y `Escenario.AsignarClave(predioId)` le pone clave y geometría (y crea el municipio si falta), y `Escenario.Sql(...)` corre SQL de preparación como dueño. No hace falta `datagen`.
 
 **Para `administracion`:** el alta de personal (RF-ADM-01) ya existe como `ServicioCuentas.AltaPersonal` (Dominio/Cuentas/Servicio.cs); la ruta de administración solo la llama.
 

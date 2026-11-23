@@ -29,6 +29,15 @@ public sealed class TramitesModulo : IModulo
             Environment.GetEnvironmentVariable("ARCHIVOS") != "memoria" && R2.DesdeEntorno() is { } r2
                 ? r2
                 : new ArchivosEnMemoria());
+        servicios.AddSingleton<Typst>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
+        // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
+        if (LlaveLocal.DesdeEntorno() is { } llave)
+        {
+            servicios.AddSingleton<IFirmador>(llave);
+            servicios.AddSingleton<EmisorDocumentos>();
+            servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorEmitirDocumento>();
+        }
     }
 
     public static void Mapear(RouteGroupBuilder api)

@@ -24,6 +24,19 @@ if (args is ["migrar", ..])
     return;
 }
 
+// `catastro-api llave`: crea la llave Ed25519 de desarrollo y registra su clave pública (con el dueño).
+if (args is ["llave", ..])
+{
+    string Exigir(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : throw new InvalidOperationException($"falta {n}");
+    await LlaveLocal.Registrar(
+        Entorno.CadenaNpgsql(Exigir("DATABASE_URL_MIGRACIONES")),
+        Exigir("FIRMA_LLAVE_PRIVADA_PATH"),
+        Exigir("FIRMA_KID"),
+        Environment.GetEnvironmentVariable("FIRMA_TITULAR") ?? "dir@demo.catastro.example",
+        Console.Out);
+    return;
+}
+
 // `catastro-api demo`: un usuario por rol. Solo con PERMITIR_DEMO=1 (local/test, o `make sembrar`).
 if (args is ["demo", ..])
 {
