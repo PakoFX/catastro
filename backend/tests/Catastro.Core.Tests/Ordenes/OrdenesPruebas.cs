@@ -1,0 +1,124 @@
+using Catastro.Core.Ordenes;
+using Catastro.Core.Tramites;
+
+namespace Catastro.Core.Tests.Ordenes;
+
+// Portadas de crates/core/src/{ordenes,propiedad}.rs con los mismos casos.
+public class OrdenesPruebas
+{
+    private static Actor A(long id, Rol rol) => new(new UsuarioId(id), new PersonaId(id), rol);
+
+    private static OrdenTrabajo Ot() => new()
+    {
+        Id = 1,
+        TramiteId = new TramiteId(1),
+        Estado = EstadoOt.Abierta,
+        AbiertaPor = new UsuarioId(10),
+    };
+
+    [Fact]
+    public void Rf_Edi_CaminoFelizYRegreso()
+    {
+        var (edi, dir) = (A(20, Rol.Editor), A(30, Rol.Director));
+        var o = Ot();
+        o.Aplicar(new EventoOt.Trazar(), edi, false);
+        Assert.Equal((EstadoOt.EnTrazo, (UsuarioId?)new UsuarioId(20)), (o.Estado, o.EditorId));
+        Assert.Throws<Conflicto>(() => o.Aplicar(new EventoOt.EnviarAAutorizacion(), edi, false)); // sin borrador
+        o.Aplicar(new EventoOt.EnviarAAutorizacion(), edi, true);
+        Assert.Throws<Validacion>(() => o.Aplicar(new EventoOt.Regresar(" "), dir, true));
+        o.Aplicar(new EventoOt.Regresar("Cierra el polígono"), dir, true);
+        Assert.Equal(EstadoOt.EnTrazo, o.Estado);
+        o.Aplicar(new EventoOt.EnviarAAutorizacion(), edi, true);
+        o.Aplicar(new EventoOt.Autorizar(), dir, true);
+        Assert.Equal((EstadoOt.Cerrada, (UsuarioId?)new UsuarioId(30)), (o.Estado, o.AutorizadaPor));
+    }
+
+    [Fact]
+    public void Rf_Edi_04_SeparacionDeFunciones()
+    {
+        var o = Ot();
+        o.Aplicar(new EventoOt.Trazar(), A(20, Rol.Editor), false);
+        // Otro editor no toma una OT ajena; el Director no traza; el editor no autoriza.
+        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOt.Trazar(), A(21, Rol.Editor), false));
+        Assert.ThrowsAny<ErrorDominio>(() => o.Aplicar(new EventoOt.Trazar(), A(30, Rol.Director), false));
+        o.Aplicar(new EventoOt.EnviarAAutorizacion(), A(20, Rol.Editor), true);
+        Assert.ThrowsAny<ErrorDominio>(() => o.Aplicar(new EventoOt.Autorizar(), A(20, Rol.Editor), true));
+        // Un Director que trazó (mismo usuario) o abrió la OT no autoriza.
+        Assert.Throws<SeparacionFunciones>(() => o.Aplicar(new EventoOt.Autorizar(), A(10, Rol.Director), true));
+    }
+
+    [Fact]
+    public void Rf_Edi_03_ProblemaDelTrazo()
+    {
+        var v = new ValidacionTrazo(true, 1m, true, "001", null);
+        Assert.True(v.EsValido);
+        Assert.Null(v.Problema());
+        v = v with { Traslape = "0104000010605800200007" };
+        Assert.Equal("El trazo se encima con el predio 0104000010605800200007", v.Problema());
+        v = v with { DentroMunicipio = false };
+        Assert.Equal("El trazo queda fuera del límite municipal", v.Problema());
+    }
+
+    private static ValidacionTrazo Lote(long area) => new(true, area, true, "001", null);
+
+    [Fact]
+    public void Rf_Mov_04_LaSubdivisionCuadraConLaMadre()
+    {
+        var sub = TipoTramite.Subdivision;
+        var v = ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(100)], false, true, 200m);
+        Assert.True(v.EsValida, v.Problema);
+        Assert.True(v.Cuadra);
+        v = ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(90)], false, true, 200m);
+        Assert.StartsWith("La suma de los lotes (190 m²)", v.Problema, StringComparison.Ordinal);
+        v = ReglasOrdenes.Evaluar(sub, [Lote(200)], false, true, 200m);
+        Assert.Equal("La subdivisión necesita al menos dos lotes", v.Problema);
+        v = ReglasOrdenes.Evaluar(sub, [Lote(100), Lote(100)], true, true, 200m);
+        Assert.Equal("Los lotes se enciman entre sí", v.Problema);
+        var fuera = Lote(100) with { Manzana = null };
+        v = ReglasOrdenes.Evaluar(sub, [Lote(100), fuera], false, false, 200m);
+        Assert.Equal("Lote 2: El trazo no cae dentro de una manzana", v.Problema);
+    }
+
+    [Fact]
+    public void Rf_Mov_03_AltaYFusionSonUnPoligono()
+    {
+        foreach (var tipo in new[] { TipoTramite.Alta, TipoTramite.Fusion })
+        {
+            var v = ReglasOrdenes.Evaluar(tipo, [Lote(150)], false, null, 200m);
+            Assert.True(v.EsValida && v.Cuadra is null, "la diferencia con la escritura solo se informa");
+            v = ReglasOrdenes.Evaluar(tipo, [Lote(100), Lote(100)], false, null, 200m);
+            Assert.Equal("Traza un solo polígono", v.Problema);
+            Assert.Equal("Traza el predio", ReglasOrdenes.Evaluar(tipo, [], false, null, 0m).Problema);
+        }
+    }
+
+    private static Oposicion Oposicion(bool vencido, bool opuesta) => new(
+        new DateOnly(2026, 11, 20),
+        vencido,
+        opuesta ? new Opuesta("ANA", "No vendí", DateTimeOffset.UnixEpoch) : null,
+        null,
+        null);
+
+    [Fact]
+    public void Rf_Mov_02_AutorizarEsperaElPlazoYLaControversia()
+    {
+        var e = Assert.Throws<Conflicto>(() => Oposicion(false, false).PermiteAutorizar());
+        Assert.Contains("20/11/2026", e.Message, StringComparison.Ordinal);
+        Oposicion(true, false).PermiteAutorizar();
+        Assert.Throws<Conflicto>(() => Oposicion(true, true).PermiteAutorizar()); // oposición sin resolver
+
+        Oposicion(false, true).Resolver(AFavor.Comprador, "Escritura válida").PermiteAutorizar();
+        var o = Oposicion(false, true).Resolver(AFavor.Propietario, "Firma falsa");
+        Assert.Throws<Conflicto>(o.PermiteAutorizar);
+    }
+
+    [Fact]
+    public void Rf_Mov_02_SoloSeResuelveUnaOposicionPresentada()
+    {
+        Assert.ThrowsAny<ErrorDominio>(() => Oposicion(true, false).Resolver(AFavor.Comprador, "x"));
+        var o = Oposicion(false, true);
+        Assert.Throws<Validacion>(() => o.Resolver(AFavor.Comprador, "  ")); // sin motivo
+        o = o.Resolver(AFavor.Comprador, "ok");
+        Assert.ThrowsAny<ErrorDominio>(() => o.Resolver(AFavor.Propietario, "otra vez"));
+    }
+}
