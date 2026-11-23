@@ -27,7 +27,7 @@ env:
 
 jobs:
   api:
-    name: API (fmt, clippy, pruebas)
+    name: API Rust de respaldo (fmt, clippy, pruebas)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -53,8 +53,14 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # PostGIS desechable en :5433 con .env.test; incluye la prueba de openapi al día.
+      # Directo con cargo: `make test` ya corre el backend en C# (ADR-0005). Este job cuida el
+      # código de Rust mientras siga en el repo como respaldo del corte.
       - name: Pruebas
-        run: make test
+        run: |
+          make up AMBIENTE=test
+          set -a; . ./.env.test; set +a
+          cargo sqlx migrate run --source db/migrations --database-url "$DATABASE_URL_MIGRACIONES"
+          cargo test --workspace
 
   web:
     name: Web (contrato, tipos, pruebas, build)
