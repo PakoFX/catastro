@@ -27,8 +27,11 @@ public sealed class ValidacionCampos(SortedDictionary<string, string> campos) : 
     public SortedDictionary<string, string> Campos { get; } = campos;
 }
 
-public static class Problemas
+public static partial class Problemas
 {
+    [System.Text.RegularExpressions.GeneratedRegex("'([^']+)'")]
+    private static partial System.Text.RegularExpressions.Regex CamposFaltantes();
+
     public const string ContentType = "application/problem+json";
 
     /// <summary>Traduce cualquier excepción al problema que ve el cliente (equivale a <c>IntoResponse for AppError</c>).</summary>
@@ -65,6 +68,19 @@ public static class Problemas
             }
             if (x is JsonException j)
             {
+                // Campos obligatorios que faltan: System.Text.Json los nombra (ya en snake_case) en el mensaje
+                // «… missing required properties including: 'primer_apellido', 'curp'.». Un error por campo.
+                if (j.Message.Contains("missing required properties", StringComparison.Ordinal))
+                {
+                    var faltan = CamposFaltantes().Matches(j.Message[j.Message.IndexOf(':', StringComparison.Ordinal)..])
+                        .Select(m => m.Groups[1].Value)
+                        .ToList();
+                    if (faltan.Count > 0)
+                    {
+                        return new ValidacionCampos(new SortedDictionary<string, string>(
+                            faltan.ToDictionary(c => c, _ => "Este dato es obligatorio"), StringComparer.Ordinal));
+                    }
+                }
                 var campo = (j.Path ?? "$").TrimStart('$', '.');
                 return new Validacion(campo.Length > 0 ? campo : "cuerpo", "El dato no tiene el formato esperado");
             }
