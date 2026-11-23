@@ -1,21 +1,19 @@
 # Catastro Municipal de Coatzacoalcos
 
-Proyecto escolar con datos ficticios. Monorepo: API en Rust + Axum, web en React + TS + Vite + Tailwind 4, BD PostgreSQL 17 + PostGIS 3.5.
+Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core), web en React + TS + Vite + Tailwind 4, BD PostgreSQL 17 + PostGIS 3.5.
 
 - Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
 - Prototipo de referencia visual: `docs/prototipo/`.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
-## Migración del backend a C#
-
-El backend se está migrando de Rust (`crates/`) a C# .NET 10 (`backend/`), ADR-0005. Producción sigue en Rust. Antes de tocar `backend/` lee `backend/MIGRACION.md`: reparto de módulos por persona, ramas `feature/cs-<modulo>` que van a `feature/migracion-csharp` (nunca a `develop` ni `main`), convenciones y comandos.
+El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El código de Rust ya no está en el repo: vive en la etiqueta `v0.3.1`.
 
 ## Skills del proyecto (léelas antes de tocar su área)
 
 Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Codex, Antigravity y compañía). Para las demás herramientas hay enlaces simbólicos a la misma carpeta: `.claude/skills` (Claude Code) y `.agent` (Antigravity antiguo). Estas instrucciones viven en `AGENTS.md`; `CLAUDE.md` lo importa y `GEMINI.md` es un enlace. Se edita solo el original. En Windows: `git config core.symlinks true` antes de clonar.
 
 - `catastro-flujo`: cómo se trabaja de punta a punta (ramas, orden, pruebas, commits, PR). Empieza aquí.
-- `catastro-backend`: todo bajo `crates/` y `db/migrations/`.
+- `catastro-backend`: todo bajo `backend/` y `db/migrations/`.
 - `catastro-frontend`: todo bajo `apps/web/` (Tailwind sin clases propias, composición, Context solo entre hermanos, Zod en toda frontera).
 - `catastro-docs`: `docs/`, documentos LaTeX con la plantilla institucional, ADRs, diagramas (diagram-design, nunca Mermaid) y OpenAPI/Swagger.
 
@@ -23,10 +21,11 @@ Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Cod
 
 ```
 apps/web/              SPA React + TS (shadcn/ui + tema de src/styles/theme.css)
-crates/api/            Axum: rutas, servicios, repos, worker, OpenAPI
-crates/core/           catastro-core: reglas puras (clave, CURP/RFC, valuación, vigencias, firmas). Sin IO
-crates/datagen/        generador de datos sintéticos
-db/migrations/         sqlx migrate. Una migración aplicada no se edita; lo nuevo va en la siguiente (0006+)
+backend/src/Catastro.Api/      ASP.NET Core: rutas, servicios, repos (Npgsql + Dapper), worker, PDF
+backend/src/Catastro.Core/     reglas puras (clave, CURP/RFC, valuación, vigencias, firmas). Sin IO
+backend/src/Catastro.Datagen/  cartografía de INEGI y datos sintéticos
+backend/tests/                 xUnit: unitarias e integración contra PostGIS
+db/migrations/         `catastro-api migrar`. Una migración aplicada no se edita; lo nuevo va en la siguiente
 tests/k6/              escenarios de carga
 tests/fixtures/        respuestas grabadas de sandboxes
 docker-compose.yml     postgis, martin (+ api en staging/produccion); archivos en R2, correo con Resend
@@ -39,8 +38,8 @@ docs/                  ERS, plantillas LaTeX, ADRs, diagramas, OpenAPI, prototip
 make all                                   # local completo: PostGIS, datos, Martin, API (:8080) y web (:5173)
 make dev                                   # local: PostGIS en Docker, migra y corre la API (:8080, Swagger en /api/v1/docs)
 make test                                  # pruebas sobre una base desechable en :5433 (se borra al final)
-make check                                 # lo que corre CI: fmt, clippy, openapi al día
-make openapi                               # regenera docs/api/openapi.json y .sqlx/
+make check                                 # lo que corre CI sin base: formato, compilación, unitarias y web
+make openapi                               # regenera el cliente de la web desde docs/api/openapi.json
 make up|down|reiniciar|logs|ps|borrar AMBIENTE=local|test|staging|produccion
 make desplegar AMBIENTE=staging            # imagen release + migraciones + API en Docker
 make estres PERFIL=humo|carga|estres|pico|resistencia AMBIENTE=staging
@@ -51,13 +50,13 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 - API REST bajo `/api/v1`; errores `application/problem+json` (RFC 9457) con extensión `campos`.
 - RLS: transacción por request con `set_config('app.usuario_id')` y `set_config('app.rol')` antes de cualquier consulta.
-- OpenAPI generado con utoipa; cliente TS y esquemas Zod generados de él con orval. Nada se escribe a mano.
-- Todo UUID es v7 (`uuidv7()` en la BD, `Uuid::now_v7()` en Rust).
+- `docs/api/openapi.json` es el contrato: una prueba exige que cada operación de la API coincida con él, y el cliente TS y los esquemas Zod se generan de él con orval. Los tipos TS no se escriben a mano.
+- Todo UUID es v7 (`uuidv7()` en la BD, `Guid.CreateVersion7()` en C#).
 - Todo dato que cruza una frontera en la web se valida con Zod.
 - Openpay SOLO sandbox; nunca se guardan datos de tarjeta.
 - Secretos solo en `.env` (en `.gitignore`); plantilla en `.env.example`.
 - Cada trámite corre completo en UNA transacción; nada externo (Openpay, S3, correo) con la transacción abierta: outbox en `auditoria.cola_trabajo`.
-- Value objects en `catastro-core` (`Dinero`, CURP, RFC, clave catastral…); nunca `f64` para dinero.
+- Value objects en `Catastro.Core` (`Dinero`, CURP, RFC, clave catastral…); nunca `double` para dinero.
 - Auditoría: `auditoria.bitacora` (triggers) + `auditoria.registro_solicitud` (middleware con patrón observer).
 - Logotipo: el del H. Ayuntamiento de Coatzacoalcos. Documentos con "PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL".
 

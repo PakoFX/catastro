@@ -105,11 +105,11 @@ public static class Escenario
         return Sql(
             """
             -- Sin datagen no hay municipio y un trigger exige el predio dentro del límite: se crea uno que cubre
-            -- la franja de prueba (solo si falta; `make test` de Rust usa una base nueva cada vez).
+            -- la franja de prueba (solo si falta). ON CONFLICT y no NOT EXISTS: las clases corren en paralelo.
             INSERT INTO cartografia.municipio (municipio_id, nombre, geom)
             SELECT '040', 'Coatzacoalcos (pruebas)',
                    ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326))
-             WHERE NOT EXISTS (SELECT 1 FROM cartografia.municipio WHERE municipio_id = '040');
+             ON CONFLICT (municipio_id) DO NOTHING;
 
             UPDATE cartografia.predio
                SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote,
