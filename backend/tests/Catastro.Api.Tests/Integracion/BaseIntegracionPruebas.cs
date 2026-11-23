@@ -55,7 +55,7 @@ public sealed class ApiDePrueba : WebApplicationFactory<Program>
 }
 
 [Trait("Category", "Integracion")]
-public sealed class BaseIntegracionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.ITestOutputHelper salida) : IClassFixture<ApiDePrueba>
 {
     [Fact]
     public async Task SaludListaConsultaPostgis()
@@ -198,24 +198,96 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api) : IClassFixture<ApiD
     }
 
     /// <summary>
-    /// La API de C# no inventa rutas: cada ruta que publica existe en el contrato de Rust
-    /// (docs/api/openapi.json). Imprime el avance de la migración.
+    /// El contrato no cambia: cada operación que publica C# existe en el de Rust (docs/api/openapi.json)
+    /// con el mismo operationId, los mismos códigos de respuesta y los mismos campos de entrada y salida.
+    /// Imprime el avance de la migración.
     /// </summary>
     [Fact]
-    public async Task CadaRutaDeCSharpExisteEnElContratoDeRust()
+    public async Task CadaOperacionDeCSharpCoincideConElContratoDeRust()
     {
         using var http = api.CreateClient();
         using var csharp = JsonDocument.Parse(await http.GetStringAsync(new Uri("/api/v1/openapi.json", UriKind.Relative)));
         var rutaContrato = Path.Combine(Migrador.Carpeta(), "..", "..", "docs", "api", "openapi.json");
         using var rust = JsonDocument.Parse(await File.ReadAllTextAsync(rutaContrato));
-        static HashSet<string> Operaciones(JsonDocument d) =>
-        [
-            .. d.RootElement.GetProperty("paths").EnumerateObject()
-                .SelectMany(p => p.Value.EnumerateObject().Select(m => $"{m.Name.ToUpperInvariant()} {p.Name}")),
-        ];
-        var (enCSharp, enRust) = (Operaciones(csharp), Operaciones(rust));
-        Assert.Empty(enCSharp.Except(enRust));
-        Console.WriteLine($"Migración: {enCSharp.Count} de {enRust.Count} operaciones del contrato");
+        var (cs, ru) = (csharp.RootElement, rust.RootElement);
+
+        var errores = new List<string>();
+        var total = ru.GetProperty("paths").EnumerateObject().Sum(p => p.Value.EnumerateObject().Count());
+        var migradas = 0;
+        foreach (var ruta in cs.GetProperty("paths").EnumerateObject())
+        {
+            foreach (var op in ruta.Value.EnumerateObject())
+            {
+                var nombre = $"{op.Name.ToUpperInvariant()} {ruta.Name}";
+                if (!ru.GetProperty("paths").TryGetProperty(ruta.Name, out var rr) || !rr.TryGetProperty(op.Name, out var o))
+                {
+                    errores.Add($"{nombre}: no existe en el contrato de Rust");
+                    continue;
+                }
+                migradas++;
+                var c = op.Value;
+                if (Texto(c, "operationId") != Texto(o, "operationId"))
+                {
+                    errores.Add($"{nombre}: operationId {Texto(c, "operationId")} en vez de {Texto(o, "operationId")}");
+                }
+                var codigosRust = o.GetProperty("responses").EnumerateObject().Select(x => x.Name).Order().ToList();
+                var codigosCs = c.GetProperty("responses").EnumerateObject().Select(x => x.Name).ToHashSet();
+                foreach (var falta in codigosRust.Where(x => !codigosCs.Contains(x)))
+                {
+                    errores.Add($"{nombre}: falta la respuesta {falta}");
+                }
+                Comparar(nombre + " (cuerpo)", Esquema(ru, Cuerpo(o)), Esquema(cs, Cuerpo(c)), errores);
+                foreach (var r in o.GetProperty("responses").EnumerateObject())
+                {
+                    if (c.GetProperty("responses").TryGetProperty(r.Name, out var rc))
+                    {
+                        Comparar($"{nombre} ({r.Name})", Esquema(ru, Json(r.Value)), Esquema(cs, Json(rc)), errores);
+                    }
+                }
+            }
+        }
+        salida.WriteLine($"Migración: {migradas} de {total} operaciones del contrato");
+        Assert.True(errores.Count == 0, string.Join(Environment.NewLine, errores));
+    }
+
+    private static string? Texto(JsonElement e, string p) => e.TryGetProperty(p, out var v) ? v.GetString() : null;
+
+    private static JsonElement? Cuerpo(JsonElement op) =>
+        op.TryGetProperty("requestBody", out var b) ? Json(b) : null;
+
+    /// <summary>Esquema de <c>content.application/json.schema</c>, si lo hay.</summary>
+    private static JsonElement? Json(JsonElement e) =>
+        e.TryGetProperty("content", out var c) && c.TryGetProperty("application/json", out var j) && j.TryGetProperty("schema", out var s)
+            ? s : null;
+
+    /// <summary>Nombres de las propiedades del esquema (sigue <c>$ref</c> y arreglos).</summary>
+    private static string[]? Esquema(JsonElement doc, JsonElement? s)
+    {
+        if (s is not { } e)
+        {
+            return null;
+        }
+        if (e.TryGetProperty("items", out var items))
+        {
+            return Esquema(doc, items);
+        }
+        if (e.TryGetProperty("$ref", out var r))
+        {
+            e = doc.GetProperty("components").GetProperty("schemas").GetProperty(r.GetString()!.Split('/')[^1]);
+        }
+        return e.TryGetProperty("properties", out var p) ? [.. p.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal)] : [];
+    }
+
+    private static void Comparar(string donde, string[]? rust, string[]? csharp, List<string> errores)
+    {
+        if (rust is null)
+        {
+            return;
+        }
+        if (csharp is null || !rust.SequenceEqual(csharp))
+        {
+            errores.Add($"{donde}: campos [{string.Join(", ", csharp ?? [])}] en vez de [{string.Join(", ", rust)}]");
+        }
     }
 
     private async Task<long> Contar(string openpayId)
