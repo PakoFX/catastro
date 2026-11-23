@@ -144,3 +144,12 @@ La prueba `CadaOperacionDeCSharpCoincideConElContratoDeRust` compara cada operac
 ```
 dotnet test --filter CadaOperacion --logger "console;verbosity=detailed"
 ```
+
+## Corte a producción
+
+- Imagen: `backend/Dockerfile` (API en C#, `catastro-datagen` en Rust para `make sembrar` y Typst 0.15.0). `desplegar.yml` y `infra/docker-compose.despliegue.yml` ya apuntan a ella; el `Makefile` corre la API local con `dotnet`.
+- Migraciones: `catastro-api migrar` usa la misma tabla `_sqlx_migrations`; en la base de producción no aplica nada nuevo.
+- Ensayo en local (`make desplegar` y `make sembrar AMBIENTE=staging`): 29 migraciones desde cero, usuarios demo, llave, cartografía, login, Martin, Caddy y PDF con Typst dentro del contenedor.
+- Lo que destapó el ensayo: fuera de `Development`, ASP.NET devolvía un 400 vacío ante un cuerpo inválido. Ahora `ThrowOnBadRequest` está activo y las pruebas corren con `UseEnvironment("Production")`.
+- Regreso: Actions → *Desplegar* → *Run workflow* con `etiqueta = 8f2d6c38a2ce4271af423828197b997a5c88db7c` (la última imagen de Rust, v0.3.1). La base no cambia, así que el regreso es inmediato.
+- `crates/` se queda en el repo hasta que C# lleve un tiempo estable en producción; después se borra en un PR aparte.
