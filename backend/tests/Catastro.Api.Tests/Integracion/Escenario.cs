@@ -91,6 +91,37 @@ public static class Escenario
         return (id, uuid);
     }
 
+    /// <summary>
+    /// Le da al predio una clave única y válida (localidad 0099, fuera de las que genera datagen) y lo activa
+    /// (como comun::asignar_clave de Rust).
+    /// </summary>
+    public static Task AsignarClave(long predioId)
+    {
+        var manzana = (predioId / 1000 % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+        var lote = (predioId % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+        var clave = ClaveCatastral.Componer(new PartesClave("01", "040", "0099", "99", manzana, lote, "00", "00"));
+        return Sql(
+            """
+            -- Sin datagen no hay municipio y un trigger exige el predio dentro del límite: se crea uno que cubre
+            -- la franja de prueba (solo si falta; `make test` de Rust usa una base nueva cada vez).
+            INSERT INTO cartografia.municipio (municipio_id, nombre, geom)
+            SELECT '040', 'Coatzacoalcos (pruebas)',
+                   ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326))
+             WHERE NOT EXISTS (SELECT 1 FROM cartografia.municipio WHERE municipio_id = '040');
+
+            UPDATE cartografia.predio
+               SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote,
+                   digito_verificador = right(@clave, 1), estado = 'activo',
+                   -- Activo exige geometría: 8×8 m en UTM 15N por Coatzacoalcos; la posición sale del id
+                   -- (nunca se traslapan entre sí).
+                   geom = coalesce(geom, ST_Multi(ST_Transform(ST_MakeEnvelope(
+                       330000 + (@predioId % 200) * 10, 2000000 + ((@predioId / 200) % 200) * 10,
+                       330008 + (@predioId % 200) * 10, 2000008 + ((@predioId / 200) % 200) * 10, 32615), 4326)))
+             WHERE predio_id = @predioId
+            """,
+            new { predioId, manzana, lote, clave = clave.Valor });
+    }
+
     /// <summary>Persona del usuario (para hacerlo dueño de un predio).</summary>
     public static async Task<PersonaId> PersonaDe(UsuarioId usuario)
     {

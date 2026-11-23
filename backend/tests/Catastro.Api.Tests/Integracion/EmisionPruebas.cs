@@ -1,0 +1,133 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Catastro.Api.Dominio.Tramites;
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Core;
+using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>
+/// Portada de crates/api/tests/emision.rs (RF-TRA-05..09, RF-43, RF-44): el Director firma, el worker emite la
+/// cédula o la constancia firmada con QR, el verificador la reconoce y la nueva sustituye a la vigente.
+/// Genera PDF con Typst (Docker o TYPST_BIN).
+/// </summary>
+[Trait("Category", "Integracion")]
+public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+{
+    private static Uri U(string r) => new(r, UriKind.Relative);
+
+    private static async Task<(HttpStatusCode, JsonElement)> Leer(HttpResponseMessage r)
+    {
+        var t = await r.Content.ReadAsStringAsync();
+        return (r.StatusCode, t.Length > 0 && t[0] == '{' ? JsonElement.Parse(t) : default);
+    }
+
+    private static async Task<(HttpStatusCode, JsonElement)> Post(HttpClient h, string ruta, object? c = null) =>
+        await Leer(await h.PostAsync(U(ruta), c is null ? null : JsonContent.Create(c)));
+
+    private static async Task<(HttpStatusCode, JsonElement)> Get(HttpClient h, string ruta) => await Leer(await h.GetAsync(U(ruta)));
+
+    private static async Task<(string Folio, long Id)> PorAutorizar(HttpClient ciudadano, string tipo, Guid predio)
+    {
+        var (e, t) = await Post(ciudadano, "/api/v1/tramites", new { tipo, predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var id = await c.ExecuteScalarAsync<long>(
+            "UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio RETURNING tramite_id", new { folio });
+        return (folio, id);
+    }
+
+    [Fact]
+    public async Task Rf_Tra_05_CedulaYConstanciaFirmadasPorElDirector()
+    {
+        var dueno = Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
+        // Director con llave registrada; otro Director sin llave.
+        var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        await using var conexion = new NpgsqlConnection(dueno);
+        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
+        await LlaveLocal.Registrar(dueno, ruta, kid, correoDir!, TextWriter.Null);
+        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
+        File.Delete(ruta);
+        var (cSinLlave, _) = await Escenario.ClienteCon(api, Rol.Director);
+
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+
+        var emisor = new EmisorDocumentos(
+            api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+
+        // --- Cédula ---
+        var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+        var firmar = $"/api/v1/tramites/{folio}/firmar";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, firmar)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cSinLlave, firmar)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, firmar)).Item1); // predio sin clave
+        await Escenario.AsignarClave(predioId);
+        var (e, d) = await Post(cDir, firmar);
+        Assert.Equal((HttpStatusCode.OK, "emitido"), (e, d.GetProperty("estado").GetString()));
+        Assert.True(await conexion.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_documento' AND (payload->>'tramite_id')::bigint = @tramite)",
+            new { tramite }), "la emisión va al outbox en la misma transacción");
+
+        var rutaDoc = $"/api/v1/tramites/{folio}/documento-emitido";
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, rutaDoc)).Item1); // aún no lo emite el worker
+        var cedula = await emisor.Emitir(new TramiteId(tramite));
+        Assert.StartsWith("CED-", cedula.Folio, StringComparison.Ordinal);
+        Assert.Equal(cedula, await emisor.Emitir(new TramiteId(tramite))); // idempotente
+
+        var (e2, doc) = await Get(ca, rutaDoc);
+        Assert.Equal((HttpStatusCode.OK, "vigente"), (e2, doc.GetProperty("estado").GetString()));
+        var (hoyMas90, tipoValor) = await conexion.QuerySingleAsync<(DateTime, string)>(
+            "SELECT (now() AT TIME ZONE 'America/Mexico_City')::date + 90, tipo_valor FROM tramites.cedula_catastral WHERE tramite_id = @tramite",
+            new { tramite });
+        Assert.Equal(hoyMas90.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), doc.GetProperty("vigente_hasta").GetString()); // RF-TRA-08
+        Assert.Equal("provisional", tipoValor); // sin valor de suelo autorizado
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(cb, rutaDoc)).Item1); // ajeno
+        var pdf = await ca.GetAsync(U($"{rutaDoc}/pdf"));
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
+
+        using var anonimo = api.CreateClient();
+        var (_, v) = await Get(anonimo, $"/api/v1/verificar/{cedula.Uuid}");
+        Assert.Equal(("vigente", "cedula"), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(anonimo, $"/api/v1/verificar/{Guid.CreateVersion7()}")).Item1);
+
+        // --- Constancia: con adeudo no procede; al corriente sí ---
+        var (folioNad, tramiteNad) = await PorAutorizar(ca, "no_adeudo", predio);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predioId, extract(year FROM now())::smallint, 1, 300, 0)",
+            new { predioId });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, $"/api/v1/tramites/{folioNad}/firmar")).Item1);
+        await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @predioId", new { predioId });
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folioNad}/firmar")).Item1);
+        var constancia = await emisor.Emitir(new TramiteId(tramiteNad));
+        Assert.StartsWith("NAD-", constancia.Folio, StringComparison.Ordinal);
+        var periodos = await conexion.ExecuteScalarAsync<string>(
+            "SELECT periodos_verificados::text FROM tramites.constancia_no_adeudo WHERE tramite_id = @tramiteNad", new { tramiteNad });
+        Assert.Equal("$0.00", JsonElement.Parse(periodos!)[0].GetProperty("saldo").GetString());
+
+        // --- RF-44: otra cédula del mismo predio sustituye a la anterior ---
+        var (_, tramite2) = await PorAutorizar(ca, "cedula", predio);
+        await Escenario.Sql("UPDATE tramites.tramite SET autorizado_por = @dir, estado = 'emitido' WHERE tramite_id = @tramite2", new { dir = dir.Valor, tramite2 });
+        await emisor.Emitir(new TramiteId(tramite2));
+        Assert.Equal("sustituido", (await Get(anonimo, $"/api/v1/verificar/{cedula.Uuid}")).Item2.GetProperty("resultado").GetString());
+
+        // La firma guardada la verifica cualquiera con la clave pública: carga canónica idéntica a la de Rust.
+        var guardada = await conexion.ExecuteScalarAsync<string>(
+            "SELECT carga_firmada::text FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = constancia.Uuid });
+        var firma = await conexion.ExecuteScalarAsync<byte[]>(
+            "SELECT firma FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = constancia.Uuid });
+        Assert.True(Ed25519.Verificar(firmador.ClavePublica, Catastro.Core.Tramites.CargaFirmada.DesdeJson(guardada!).Canonica(), firma!));
+    }
+}

@@ -1,5 +1,6 @@
 using System.Text;
 using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 
 namespace Catastro.Api;
@@ -125,6 +126,54 @@ public static class Correos
         [$"La Dirección de Catastro te dio de alta en el sistema con el rol de {rol}.", "Elige tu contraseña para entrar. Después activarás el segundo factor (TOTP)."],
         ("Elegir contraseña", enlace),
         "El enlace vence en 72 horas y sirve una sola vez. Si vence, usa «¿Olvidaste tu contraseña?» en la página de ingreso.").Mensaje(para);
+
+    private static string NombreTramite(TipoTramite t) => t switch
+    {
+        TipoTramite.Cedula => "cédula catastral",
+        TipoTramite.NoAdeudo => "constancia de no adeudo",
+        TipoTramite.Alta => "alta de predio",
+        TipoTramite.CambioPropietario => "cambio de propietario",
+        TipoTramite.Fusion => "fusión de predios",
+        TipoTramite.Subdivision => "subdivisión de predio",
+        TipoTramite.Baja => "baja de predio",
+        _ => "cambio de zona",
+    };
+
+    /// <summary>
+    /// Aviso al solicitante: su trámite cambió de estado. Solo folio y tipo; el detalle (motivos, montos, predio)
+    /// se ve dentro del sistema. <c>null</c> si el estado no se avisa.
+    /// </summary>
+    public static EnviarCorreo? AvisoTramite(Correo para, string folio, TipoTramite tipo, EstadoTramite estado, string enlace)
+    {
+        var documento = tipo is TipoTramite.Cedula or TipoTramite.NoAdeudo;
+        (string Asunto, string Titulo, string Detalle)? t = estado switch
+        {
+            EstadoTramite.Recibido => ("Recibimos tu trámite", "Recibimos tu trámite",
+                "Te avisaremos por este medio cada vez que cambie de estado."),
+            EstadoTramite.Observaciones => ("Tu trámite tiene observaciones", "Tu trámite tiene observaciones",
+                "Ventanilla revisó tu solicitud y hay algo que corregir. Entra para ver qué falta y corrígelo antes de que venza el plazo."),
+            EstadoTramite.PorPagar => ("Tu orden de pago está lista", "Ya puedes pagar",
+                "Ventanilla aprobó tu expediente. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+            EstadoTramite.Emitido when documento => ("Tu documento está listo", "Tu documento está listo",
+                "Tu trámite fue autorizado y firmado. Ya puedes descargar el documento."),
+            EstadoTramite.Emitido => ("Tu trámite fue autorizado", "Tu trámite fue autorizado",
+                "La Dirección de Catastro autorizó tu trámite y el padrón ya está actualizado."),
+            EstadoTramite.Rechazado => ("Tu trámite fue rechazado", "Tu trámite fue rechazado",
+                "Entra para ver el motivo. Si corresponde, puedes iniciar una solicitud nueva."),
+            EstadoTramite.Vencido => ("Tu trámite venció", "Tu trámite venció",
+                "El plazo terminó sin que el trámite se completara. Puedes iniciar uno nuevo cuando quieras."),
+            EstadoTramite.Cancelado => ("Tu trámite fue cancelado", "Tu trámite fue cancelado", "Entra para ver el detalle."),
+            _ => null,
+        };
+        return t is var (asunto, titulo, detalle)
+            ? new Plantilla(
+                $"{asunto} · {folio}",
+                titulo,
+                [$"Tu solicitud de {NombreTramite(tipo)} con folio {folio}:", detalle],
+                ("Ver mi trámite", enlace),
+                "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para)
+            : null;
+    }
 }
 
 /// <summary>Correo transaccional con Resend (ADR-0002). Nunca se registra el destinatario ni el cuerpo: solo el asunto.</summary>
