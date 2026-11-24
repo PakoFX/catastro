@@ -77,32 +77,17 @@ public sealed record TransaccionOpenpay(string Id);
 public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? Pagina, [property: FromQuery(Name = "por_pagina")] int? PorPagina);
 
 /// <summary>Pagos en línea, webhook de Openpay y conciliación (RF-PAG). Portado de dominio/pagos/mod.rs.</summary>
-public sealed partial class PagosModulo : IModulo
+public sealed class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
-    private static readonly string[] LlavesOpenpay = ["OPENPAY_BASE_URL", "OPENPAY_MERCHANT_ID", "OPENPAY_PRIVATE_KEY"];
     private const string ConciliarPermiso = "pago:conciliar:todos";
     private static readonly string[] VerPago = [Pagar, "tramite:ver:todos", ConciliarPermiso];
 
     public static void Registrar(IServiceCollection servicios)
     {
-        // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves).
-        // PASARELA=falsa fuerza el doble aunque haya llaves (pruebas).
-        servicios.AddSingleton<IPasarelaPago>(sp =>
-        {
-            if (Environment.GetEnvironmentVariable("PASARELA") == "falsa")
-            {
-                PasarelaFalsaForzada(sp.GetRequiredService<ILogger<PasarelaFalsa>>());
-                return new PasarelaFalsa();
-            }
-            if (Openpay.DesdeEntorno(sp.GetRequiredService<ILogger<Openpay>>()) is { } o)
-            {
-                return o;
-            }
-            string[] faltan = [.. LlavesOpenpay.Where(n => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(n)))];
-            PasarelaFalsaSinLlaves(sp.GetRequiredService<ILogger<PasarelaFalsa>>(), string.Join(", ", faltan));
-            return new PasarelaFalsa();
-        });
+        // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves). Program.cs la resuelve al
+        // arrancar para que su línea en el log salga de inmediato.
+        servicios.AddSingleton(sp => ElegirPasarela.Desde(Environment.GetEnvironmentVariable, sp.GetRequiredService<ILoggerFactory>()));
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();
@@ -301,10 +286,4 @@ public sealed partial class PagosModulo : IModulo
         await pagos.ResolverDiscrepancia(s.Ctx, new PagoId(pagoId), r.Nota, ct);
         return TypedResults.NoContent();
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Pagos con la pasarela FALSA: PASARELA=falsa. Ningún cargo llega a Openpay")]
-    private static partial void PasarelaFalsaForzada(ILogger log);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Pagos con la pasarela FALSA: faltan {Variables}. Ningún cargo llega a Openpay")]
-    private static partial void PasarelaFalsaSinLlaves(ILogger log, string variables);
 }

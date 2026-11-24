@@ -77,15 +77,6 @@ public sealed partial class Openpay : IPasarelaPago
         return new Openpay(http, $"{raiz}/v1/{merchantId}", log);
     }
 
-    /// <summary><c>OPENPAY_BASE_URL</c>, <c>OPENPAY_MERCHANT_ID</c>, <c>OPENPAY_PRIVATE_KEY</c>; <c>null</c> si falta alguna.</summary>
-    public static Openpay? DesdeEntorno(ILogger log)
-    {
-        string? V(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : null;
-        return V("OPENPAY_BASE_URL") is { } b && V("OPENPAY_MERCHANT_ID") is { } m && V("OPENPAY_PRIVATE_KEY") is { } k
-            ? Nuevo(b, m, k, log)
-            : null;
-    }
-
     /// <summary>Quita <c>/</c> y <c>/v1</c> finales: el <c>.env</c> puede traer <c>https://sandbox-api.openpay.mx/v1/</c>.</summary>
     private static string NormalizarBase(string b)
     {
