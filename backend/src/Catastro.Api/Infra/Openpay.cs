@@ -101,7 +101,9 @@ public sealed partial class Openpay : IPasarelaPago
 
     public async Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default)
     {
-        using var contenido = new StringContent(CuerpoCargo(solicitud), Encoding.UTF8, "application/json");
+        // Exactamente `application/json`, como la API de Rust: sin `; charset=utf-8` (el cuerpo ya va en UTF-8).
+        using var contenido = new StringContent(CuerpoCargo(solicitud), Encoding.UTF8);
+        contenido.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         using var r = await _http.PostAsync(new Uri($"{Raiz}/charges"), contenido, ct);
         return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
     }
