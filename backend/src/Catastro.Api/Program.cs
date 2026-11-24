@@ -122,6 +122,8 @@ foreach (var m in modulos)
 }
 
 var app = builder.Build();
+// Resuelve la pasarela al arrancar: si cae en la falsa, el aviso sale en el log desde el inicio.
+app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
 app.UseExceptionHandler();
 app.UsarSolicitudId();
 app.UseCors();
