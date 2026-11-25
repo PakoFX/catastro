@@ -55,6 +55,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
 [JsonDerivedType(typeof(AvisarTramite), "avisar_tramite")]
+[JsonDerivedType(typeof(AvisarReciboCancelado), "avisar_recibo_cancelado")]
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
@@ -80,6 +81,9 @@ public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;
 
 /// <summary>Correo al solicitante: su trámite llegó a <paramref name="Estado"/>. Solo ids; el worker arma el mensaje.</summary>
 public sealed record AvisarTramite(TramiteId TramiteId, Tramites.EstadoTramite Estado) : Trabajo;
+
+/// <summary>Aviso al solicitante: Caja canceló el recibo oficial de su trámite. Solo el id; el correo se busca al enviar.</summary>
+public sealed record AvisarReciboCancelado(long ReciboId) : Trabajo;
 
 // ---------------------------------------------------------------------
 // Reloj y aleatoriedad: fuera del dominio para que las pruebas sean deterministas.

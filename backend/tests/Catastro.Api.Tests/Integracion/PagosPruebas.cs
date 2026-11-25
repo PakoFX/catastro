@@ -8,6 +8,7 @@ using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
+using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
@@ -371,11 +372,59 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, pago) = await Get(ca, $"/api/v1/tramites/{folio}/pago");
         Assert.True(pago.GetProperty("recibo").GetProperty("cancelado").GetBoolean());
 
+        // Se avisa al solicitante por la cola (outbox), una sola vez: ni el 422 ni el 409 encolaron otro aviso.
+        Assert.Equal(1, await c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'avisar_recibo_cancelado' AND (payload ->> 'recibo_id')::bigint = @id",
+            new { id = reciboId }));
+        var correos = new CorreosEnMemoria();
+        var aviso = new ManejadorAvisarReciboCancelado(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>());
+        await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None);
+        var correoSolicitante = await c.ExecuteScalarAsync<string>(
+            "SELECT u.correo::text FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id WHERE t.folio = @folio", new { folio });
+        var m = Assert.Single(correos.Enviados);
+        Assert.Equal(correoSolicitante, m.Para.Valor);
+        Assert.Equal($"Se canceló tu recibo oficial · {recibo.Folio}", m.Asunto);
+        Assert.Contains(folio, m.Texto, StringComparison.Ordinal);
+        Assert.Contains($"/mis-tramites/{folio}", m.Texto, StringComparison.Ordinal);
+        Assert.DoesNotContain(motivo, m.Texto, StringComparison.Ordinal); // el motivo no viaja por correo
+
         // Solo cambia el recibo: el trámite, la orden y el pago siguen igual (pendiente de definir si debe afectar algo más).
         Assert.Equal(tramiteAntes, await c.ExecuteScalarAsync<string>(sqlTramite, new { folio }));
         Assert.Equal("pagada", pago.GetProperty("orden").GetProperty("estado").GetString());
         Assert.Equal("completed", await c.ExecuteScalarAsync<string>(
             "SELECT p.estado::text FROM pagos.pago p JOIN pagos.recibo_oficial r ON r.pago_id = p.pago_id WHERE r.folio = @f", new { f = recibo.Folio }));
+    }
+
+    [Fact]
+    public async Task ElAvisoDeReciboCanceladoNoSeMandaSinCorreoVerificadoNiSiSigueVigente()
+    {
+        var (_, folio, recibo) = await TramiteConRecibo();
+        await using var c = Dueno();
+        var reciboId = await c.ExecuteScalarAsync<long>("SELECT recibo_id FROM pagos.recibo_oficial WHERE folio = @f", new { f = recibo.Folio });
+        var correos = new CorreosEnMemoria();
+        var aviso = new ManejadorAvisarReciboCancelado(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>());
+
+        await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None); // sigue vigente
+        Assert.Empty(correos.Enviados);
+
+        var (caja, _) = await Escenario.ClienteCon(api, Rol.Cajero);
+        Assert.Equal(HttpStatusCode.OK, (await Post(caja, $"/api/v1/recibos-oficiales/{recibo.Folio}/cancelar", new { motivo = "Pago aplicado a otro trámite" })).Item1);
+        await c.ExecuteAsync(
+            "UPDATE seguridad.usuario SET correo_verificado_en = NULL WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio)",
+            new { folio });
+        await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None); // correo sin verificar
+        Assert.Empty(correos.Enviados);
+    }
+
+    private sealed class CorreosEnMemoria : ICorreos
+    {
+        public List<EnviarCorreo> Enviados { get; } = [];
+
+        public Task Enviar(EnviarCorreo mensaje, CancellationToken ct = default)
+        {
+            Enviados.Add(mensaje);
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]

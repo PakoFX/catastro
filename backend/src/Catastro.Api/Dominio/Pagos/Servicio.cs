@@ -407,7 +407,8 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
 
     /// <summary>
     /// Caja cancela un recibo oficial con justificación (ERS §4.1, §4.2, RF-PAG-07). En la misma transacción se
-    /// marcan el recibo y su documento firmado; el trámite, la cédula y el pago no cambian.
+    /// marcan el recibo y su documento firmado y se encola el aviso al solicitante (outbox: el correo sale después,
+    /// sin la transacción abierta). El trámite, la cédula y el pago no cambian.
     /// </summary>
     public async Task<ReciboOficialGuardado> CancelarRecibo(Contexto ctx, string folio, string? motivo, CancellationToken ct)
     {
@@ -421,6 +422,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             throw new Conflicto("El recibo ya está cancelado");
         }
+        await tx.Encolar(new AvisarReciboCancelado(recibo.ReciboId), null, ct);
         var cancelado = await tx.ReciboOficial(folio, bloquear: false, ct) ?? throw new NoEncontrado("recibo");
         await tx.Confirmar(ct);
         return cancelado;
