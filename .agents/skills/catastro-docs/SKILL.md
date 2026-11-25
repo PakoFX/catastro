@@ -14,7 +14,7 @@ docs/
   especificacion/         documentos formales .tex (especificación, plan de pruebas, manuales…)
   adr/NNNN-titulo.md      una decisión por archivo
   diagramas/              diagramas de diagram-design (.html fuente + .svg/.png exportados)
-  api/openapi.json        GENERADO por la API (utoipa); nunca a mano
+  api/openapi.json        el contrato de la API; una prueba exige que la API coincida con él
   prototipo/              pantallas .dc.html de referencia visual
   identidad/              guía y assets de identidad gráfica
 ```
@@ -44,7 +44,7 @@ Tono: registro formal, títulos nominales, sin emojis ni superlativos. Un requis
 
 ## API: OpenAPI / Swagger
 
-La documentación de la API es la especificación generada por utoipa. Swagger UI en `/api/v1/docs`. Cada endpoint describe permiso, errores y ejemplo en su `#[utoipa::path]`, no en un documento aparte. `docs/api/openapi.json` se regenera y se commitea con el cambio.
+La documentación de la API es el contrato `docs/api/openapi.json` (ADR-0005): una prueba de integración exige que cada operación que publica la API exista en él con sus mismas respuestas. Swagger UI en `/api/v1/docs`. Cada endpoint describe permiso, errores y ejemplo donde se registra (`WithSummary`, `WithDescription`, `Produces` de las Minimal APIs), no en un documento aparte. Si un cambio toca el contrato, `docs/api/openapi.json` se actualiza en el mismo PR y el cliente de la web se regenera con `make openapi`.
 
 ## Reglas
 
