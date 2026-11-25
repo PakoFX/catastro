@@ -60,3 +60,15 @@ for (const [tipo, monto] of [
     await expect(page.getByRole('link', { name: new RegExp(`Pagar \\$${monto.replace('.', '\\.')}`) })).toBeVisible()
   })
 }
+
+test('si Caja canceló el recibo oficial, el ciudadano lo ve en el botón del recibo', async ({ page }) => {
+  const folio = 'CAT-2026-000403'
+  const pagado = {
+    ...pagoPendiente('969.98'),
+    orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
+    recibo: { folio: 'REC-2026-0000451', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0070d', cancelado: true },
+  }
+  await simularApi(page, folio, 'cedula', 'por_autorizar', { status: 200, json: pagado })
+  await page.goto(`/mis-tramites/${folio}`)
+  await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000451 · cancelado/ })).toBeVisible()
+})
