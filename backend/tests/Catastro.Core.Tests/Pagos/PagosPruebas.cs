@@ -11,6 +11,30 @@ public class PagosPruebas
 
     private static Actor A(Rol rol) => new(new UsuarioId(1), new PersonaId(1), rol);
 
+    private static ReciboOficialGuardado Recibo(DateTimeOffset? canceladoEn = null) =>
+        new(1, 2, "REC-2026-0000001", "CAT-2026-000001", Dinero.Nuevo(969.98m), DateTimeOffset.UnixEpoch, canceladoEn, canceladoEn is null ? null : "Cobro duplicado");
+
+    [Fact]
+    public void Rf_Pag_07_CancelarUnReciboExigeJustificacionSiempre()
+    {
+        // ERS §4.2: sin justificación registrada no se cancela (ni el propio ni ninguno).
+        foreach (var m in new string?[] { null, "", "    ", "nada", " ñoño " })
+        {
+            Assert.Equal("motivo", Assert.Throws<Validacion>(() => CancelacionRecibo.Justificacion(m)).Campo);
+        }
+        Assert.Equal("Cobro duplicado", CancelacionRecibo.Justificacion("  Cobro duplicado \n"));
+        Assert.Equal("ñandú", CancelacionRecibo.Justificacion("ñandú")); // cuenta letras, no bytes
+    }
+
+    [Fact]
+    public void Rf_Pag_07_UnReciboCanceladoNoSeVuelveACancelar()
+    {
+        CancelacionRecibo.ExigirVigente(Recibo());
+        Assert.False(Recibo().Cancelado);
+        Assert.True(Recibo(DateTimeOffset.UnixEpoch).Cancelado);
+        Assert.Throws<Conflicto>(() => CancelacionRecibo.ExigirVigente(Recibo(DateTimeOffset.UnixEpoch)));
+    }
+
     [Fact]
     public void OrdenYCancelacion()
     {

@@ -66,6 +66,21 @@ public sealed record CorridaConciliacionDto(int OrdenesExpiradas, int CargosPorC
 
 public sealed record ResolucionDiscrepancia(string Nota);
 
+/// <summary>Recibo oficial para Caja: qué ampara y si sigue vigente. Sin datos personales.</summary>
+/// <param name="Estado"><c>vigente</c> o <c>cancelado</c>.</param>
+public sealed record ReciboOficial(
+    string Folio, string FolioTramite, Dinero Monto, DateTimeOffset EmitidoEn, string Estado, DateTimeOffset? CanceladoEn, string? MotivoCancelacion)
+{
+    public static ReciboOficial De(ReciboOficialGuardado r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Folio, r.FolioTramite, r.Monto, r.EmitidoEn, r.Cancelado ? "cancelado" : "vigente", r.CanceladoEn, r.MotivoCancelacion);
+    }
+}
+
+/// <param name="Motivo">Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.</param>
+public sealed record SolicitudCancelacionRecibo(string Motivo);
+
 /// <summary>Lo que se lee del cuerpo del webhook (lo demás se guarda tal cual, pero NO se cree).</summary>
 public sealed record EventoOpenpay(
     [property: System.Text.Json.Serialization.JsonPropertyName("type")] string Tipo,
@@ -81,6 +96,7 @@ public sealed class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
     private const string ConciliarPermiso = "pago:conciliar:todos";
+    private const string CancelarReciboPermiso = "recibo:cancelar:todos";
     private static readonly string[] VerPago = [Pagar, "tramite:ver:todos", ConciliarPermiso];
 
     public static void Registrar(IServiceCollection servicios)
@@ -91,6 +107,7 @@ public sealed class PagosModulo : IModulo
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();
+        servicios.AddSingleton<IManejadorTrabajo, ManejadorAvisarReciboCancelado>();
         if (LlaveLocal.DesdeEntorno() is not null)
         {
             servicios.AddSingleton<EmisorRecibos>();
@@ -133,6 +150,12 @@ public sealed class PagosModulo : IModulo
         g.MapPost("/pagos/{pago_id:long}/resolucion", Resolver).WithName("resolver_discrepancia")
             .WithSummary("Caja marca resuelta una discrepancia.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422);
+        g.MapGet("/recibos-oficiales/{folio}", ReciboOficialPorFolio).WithName("recibo_oficial")
+            .WithSummary("Recibo oficial por su folio, para revisarlo antes de cancelarlo. Permiso `recibo:cancelar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/recibos-oficiales/{folio}/cancelar", CancelarRecibo).WithName("cancelar_recibo")
+            .WithSummary("Caja cancela un recibo oficial con justificación obligatoria (queda en bitácora). Marca cancelados el recibo y su documento firmado; no cambia el trámite, la cédula ni el pago. Permiso `recibo:cancelar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
 
     /// <summary>Exige el primer permiso de la lista que pase (o el primero, para el mensaje).</summary>
@@ -278,6 +301,18 @@ public sealed class PagosModulo : IModulo
         s.Exigir(ConciliarPermiso);
         var r = await pagos.ConciliacionDiaria(s.Ctx, comoSistema: false, ct);
         return TypedResults.Ok(new CorridaConciliacionDto(r.OrdenesExpiradas, r.CargosPorConsultar));
+    }
+
+    private static async Task<Ok<ReciboOficial>> ReciboOficialPorFolio(string folio, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(CancelarReciboPermiso);
+        return TypedResults.Ok(ReciboOficial.De(await pagos.ReciboOficial(s.Ctx, folio, ct)));
+    }
+
+    private static async Task<Ok<ReciboOficial>> CancelarRecibo(string folio, SolicitudCancelacionRecibo c, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(CancelarReciboPermiso);
+        return TypedResults.Ok(ReciboOficial.De(await pagos.CancelarRecibo(s.Ctx, folio, c.Motivo, ct)));
     }
 
     private static async Task<NoContent> Resolver([FromRoute(Name = "pago_id")] long pagoId, ResolucionDiscrepancia r, Sesion s, ServicioPagos pagos, CancellationToken ct)
