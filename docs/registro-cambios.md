@@ -10,7 +10,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-11-25 · Registro de cambios (PR pendiente)
+## 2026-11-25 · Registro de cambios (#69)
 
 - **Qué cambió:** se crea este archivo con lo ya fusionado (#64, #66, #67 y #68) y se enlaza desde `AGENTS.md`.
 - **Por qué:** regla nueva de Pako: cada cambio en `develop` queda registrado con la forma de revertirlo.
