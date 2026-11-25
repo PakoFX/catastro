@@ -4,7 +4,7 @@ Nov 15, 2026 · @Daniel · Actualizado con la implementación completa
 
 ## 1. Introducción
 
-El sistema es una SPA en React 19 + TypeScript con MapLibre GL, una API en Rust con Axum 0.8 y PostgreSQL 17 con PostGIS 3.5. Los pagos operan con Openpay en modo sandbox y las integraciones externas (Cloudflare R2, Resend, Openpay) se prueban contra servicios reales sin mocks inventados. Este documento es la fuente de verdad del proyecto.
+El sistema es una SPA en React 19 + TypeScript con MapLibre GL, una API en C# (.NET 10, ASP.NET Core) y PostgreSQL 17 con PostGIS 3.5. Los pagos operan con Openpay en modo sandbox y las integraciones externas (Cloudflare R2, Resend, Openpay) se prueban contra servicios reales sin mocks inventados. Este documento es la fuente de verdad del proyecto.
 
 ### 1.1 Alcance
 
@@ -20,7 +20,7 @@ El sistema es una SPA en React 19 + TypeScript con MapLibre GL, una API en Rust 
 | --- | --- | --- |
 | Pasarela de pago | Openpay (BBVA): tarjeta, SPEI y efectivo en tienda (Paynet) en sandbox con re-consulta y outbox | Implementado |
 | Mapa | MapLibre GL JS + teselas vectoriales MVT (`ST_AsMVT` en API y Martin para capas públicas) | Implementado |
-| API | Rust + Axum 0.8 + SQLx 0.8 con RLS (`set_config`) | Implementado |
+| API | C# .NET 10 + ASP.NET Core (Minimal APIs) + Npgsql y Dapper con RLS (`set_config`); en Rust hasta la v0.3.1 (ADR-0005) | Implementado |
 | Base de datos | PostgreSQL 17 + PostGIS 3.5 (29 migraciones incrementales) | Implementado |
 | Frontend | React 19 + TypeScript + Vite + Tailwind 4 + shadcn/ui + TanStack Router y Query | Implementado |
 | Integraciones | Sandboxes reales: Openpay, Resend (notificaciones y verificación) y Cloudflare R2 | Implementado |
@@ -56,7 +56,7 @@ El navegador habla con Openpay solo para tokenizar la tarjeta y con MapTiler par
 
 ## 3. Stack tecnológico
 
-El rendimiento del mapa depende de cuántos datos viajan al navegador, no del lenguaje del frontend. Por eso la apuesta es teselas vectoriales generadas en PostGIS y servidas por Rust, con un frontend en TypeScript.
+El rendimiento del mapa depende de cuántos datos viajan al navegador, no del lenguaje del frontend. Por eso la apuesta es teselas vectoriales generadas en PostGIS y servidas por la API, con un frontend en TypeScript.
 
 ### 3.1 Componentes
 
@@ -64,19 +64,19 @@ El rendimiento del mapa depende de cuántos datos viajan al navegador, no del le
 | --- | --- | --- |
 | SPA | React + TypeScript + Vite, TanStack Router y TanStack Query, Tailwind | Pantallas, formularios, caché de datos del servidor |
 | Mapa | MapLibre GL JS + Terra Draw | Render WebGL de capas; trazo y edición de polígonos |
-| API | Rust estable, Axum, Tokio, tower-http, sqlx, utoipa (OpenAPI) | Endpoints REST, RBAC, reglas de negocio |
+| API | C# .NET 10, ASP.NET Core (Minimal APIs), Npgsql + Dapper, contrato OpenAPI (`docs/api/openapi.json`) con Swagger UI | Endpoints REST, RBAC, reglas de negocio |
 | Teselas | `ST_AsMVT` desde la API para capas con permisos; [Martin](https://github.com/maplibre/martin) para capas públicas (regiones, colonias, calles) | Mandar al navegador solo lo visible en cada zoom |
 | Datos | PostgreSQL 17 + PostGIS 3.5, `btree_gist`, `pgcrypto`, `citext` | Datos, geometrías, restricciones de no traslape |
-| Trabajos en segundo plano | Worker en el mismo binario Rust, cola en Postgres con `FOR UPDATE SKIP LOCKED` | Vencimientos, conciliación de pagos, validación de documentos |
+| Trabajos en segundo plano | Worker en el mismo proceso de la API (`BackgroundService`), cola en Postgres con `FOR UPDATE SKIP LOCKED` | Vencimientos, conciliación de pagos, validación de documentos |
 | Archivos | Cloudflare R2 (API compatible con S3), un bucket por ambiente (ADR-0001) | Expedientes, PDFs emitidos |
-| PDF y QR | Typst embebido en Rust + crate `qrcode` | Cédula DGCV-015, constancia y recibo con QR |
-| Observabilidad | `tracing` + OpenTelemetry, Prometheus, Grafana | Latencias, errores, consultas lentas |
+| PDF y QR | Typst como proceso externo (`TYPST_BIN` o la imagen oficial `ghcr.io/typst/typst`) + QRCoder | Cédula DGCV-015, constancia y recibo con QR |
+| Observabilidad | `ILogger` de ASP.NET Core + OpenTelemetry, Prometheus, Grafana | Latencias, errores, consultas lentas |
 | Pruebas de carga | k6 | Escenarios de estrés (sección 10) |
 | Entorno | Docker Compose; Caddy como proxy inverso con HTTPS | Mismo entorno para los 7 integrantes |
 
 ### 3.2 ¿Y WASM?
 
-No en el MVP. MapLibre ya pinta con WebGL y decodifica las teselas en Web Workers, así que un frontend en Rust/WASM no acelera el mapa: solo añade un puente Rust↔JS alrededor de una librería JavaScript.
+No en el MVP. MapLibre ya pinta con WebGL y decodifica las teselas en Web Workers, así que un frontend en WASM no acelera el mapa: solo añade un puente WASM↔JS alrededor de una librería JavaScript.
 
 Los cuellos de botella reales son tres, y cada uno tiene su solución fuera del frontend:
 
@@ -84,11 +84,11 @@ Los cuellos de botella reales son tres, y cada uno tiene su solución fuera del 
 2. Consultas espaciales: índices GiST y geometría simplificada por zoom en PostGIS.
 3. Listas largas en el panel de capas: virtualización de listas (TanStack Virtual) y paginación en la API.
 
-WASM entra solo si el perfilado demuestra un cómputo pesado en el cliente, por ejemplo validar traslapes mientras el editor dibuja. En ese caso se compila a WASM el crate `catastro-core` y se usa desde un Web Worker.
+WASM entra solo si el perfilado demuestra un cómputo pesado en el cliente, por ejemplo validar traslapes mientras el editor dibuja. En ese caso esa lógica se compila a WASM y se usa desde un Web Worker.
 
-### 3.3 Crate compartido `catastro-core`
+### 3.3 Núcleo compartido `Catastro.Core`
 
-Un crate de Rust sin dependencias de red ni de base de datos con la lógica que debe ser idéntica en todos lados: dígito verificador de la clave catastral, validación estructural de CURP y RFC, fórmula de valuación y reglas de vigencia. La API lo usa nativo; el frontend puede usarlo como WASM más adelante sin reescribir nada.
+Una biblioteca de C# (`backend/src/Catastro.Core`) sin dependencias de red ni de base de datos con la lógica que debe ser idéntica en todos lados: dígito verificador de la clave catastral, validación estructural de CURP y RFC, fórmula de valuación y reglas de vigencia. La API la usa directamente; la web repite las validaciones de formulario en `apps/web/src/lib/esquemas/comunes.ts`, con pruebas de los mismos casos.
 
 ## 4. Roles y control de acceso (RBAC)
 
@@ -127,8 +127,8 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 ### 4.3 Implementación
 
-- Permisos como cadenas canónicas `recurso:acción:alcance` (por ejemplo `predio:ver:propios`, `predio:ver:todos`, `movimiento:autorizar:todos`), guardados en `identidad.permiso` y asociados tanto a roles base como a roles personalizados.
-- **Roles personalizados (migración 0027):** El esquema soporta `identidad.rol_personalizado` y `identidad.usuario_rol_personalizado`. El Administrador puede crear perfiles con nombre y descripción propia (ej. "Coordinador de Cartografía", "Auditor Externo") asignando subconjuntos específicos de permisos, los cuales se combinan con la sesión del usuario.
+- Permisos como cadenas canónicas `recurso:acción:alcance` (por ejemplo `predio:ver:propios`, `predio:ver:todos`, `movimiento:autorizar:todos`), guardados en `seguridad.permiso` y asociados a cada rol en `seguridad.rol_permiso`, tanto a los 8 roles de sistema como a los personalizados.
+- **Roles personalizados (migración 0027):** no hay tablas aparte: viven en `seguridad.rol` junto a los 8 de sistema, con una columna `base` que dice de cuál de los 8 parten (en los de sistema, `base` es su propia clave). El Administrador puede crear perfiles con nombre y descripción propia (ej. "Coordinador de Cartografía", "Auditor Externo") asignando subconjuntos específicos de permisos. La `base` decide qué ve en la base de datos (RLS lee el rol base) y qué pasos del flujo puede dar.
 - Cada request abre una transacción con `SET LOCAL app.usuario_id` y `SET LOCAL app.rol` antes de cualquier consulta; las políticas RLS de `cartografia.predio`, `tramites.tramite` y `tramites.documento` leen esas variables en el motor de PostgreSQL.
 - Sesiones del lado del servidor en cookie `HttpOnly` + `SameSite=Strict`; expiración por inactividad y renovación de token.
 - Segundo factor TOTP obligatorio para todo el personal (`VEN`, `EDI`, `DIR`, `CAJ`, `ANA`, `ADM` y roles personalizados) con códigos de 6 dígitos validados mediante HMAC-SHA1 (RFC 6238).
