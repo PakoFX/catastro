@@ -12,4 +12,5 @@
 | Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
 | Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend · 0003 Git Flow · 0004 despliegue en VPS con GHCR · 0005 backend de Rust a C# |
 | Diagramas (skill diagram-design) | [diagramas/](diagramas/) |
+| Registro de cambios (qué, por qué, commit y cómo revertir) | [registro-cambios.md](registro-cambios.md) |
 | Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) · [v0.3.1](versiones/v0.3.1.md) · [v0.4.0](versiones/v0.4.0.md) · [v0.4.1](versiones/v0.4.1.md) |
