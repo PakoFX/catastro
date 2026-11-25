@@ -5,11 +5,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Fechas** en hora de Coatzacoalcos (UTC−6).
 - **Commit:** el hash corto en `develop`. Los PR fusionados con squash dejan un solo commit, que se revierte con `git revert <hash>`.
 - **Revertir código no revierte datos.** Si un cambio escribió en la base (estados, filas en la cola), se dice aparte qué queda.
-- El commit que solo anota el hash de una entrada en este archivo no lleva entrada propia.
+- Una entrada no puede llevar el hash de su propio commit (y con squash el hash final sale al fusionar): queda `pendiente` y se completa con el siguiente cambio.
+- `develop` está protegida: cada cambio entra por PR, con los dos checks de CI en verde, y se fusiona con squash.
 
 ---
 
-## 2026-11-25 · Registro de cambios
+## 2026-11-25 · Registro de cambios (PR pendiente)
 
 - **Qué cambió:** se crea este archivo con lo ya fusionado (#64, #66, #67 y #68) y se enlaza desde `AGENTS.md`.
 - **Por qué:** regla nueva de Pako: cada cambio en `develop` queda registrado con la forma de revertirlo.
