@@ -279,6 +279,57 @@ public sealed partial class PgTx
 
     private sealed record FilaRecibo(string Folio, Guid CodigoVerificacion, string PdfStorageKey, bool Cancelado);
 
+    private sealed record FilaReciboOficial(
+        long ReciboId, long? DocumentoEmitidoId, string Folio, string FolioTramite, decimal Monto, DateTime EmitidoEn,
+        DateTime? CanceladoEn, string? MotivoCancelacion);
+
+    /// <summary>Recibo oficial por su folio. Con <paramref name="bloquear"/>, <c>FOR UPDATE</c> para cancelarlo.</summary>
+    public async Task<ReciboOficialGuardado?> ReciboOficial(string folio, bool bloquear, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<FilaReciboOficial>(Cmd(
+            $"""
+            SELECT r.recibo_id, r.documento_emitido_id, r.folio, t.folio AS folio_tramite, p.monto, r.emitido_en,
+                   r.cancelado_en, r.motivo_cancelacion
+              FROM pagos.recibo_oficial r
+              JOIN pagos.pago p ON p.pago_id = r.pago_id
+              JOIN pagos.orden_pago o ON o.orden_pago_id = p.orden_pago_id
+              JOIN tramites.tramite t ON t.tramite_id = o.tramite_id
+             WHERE r.folio = @folio
+            {(bloquear ? "FOR UPDATE OF r" : "")}
+            """,
+            new { folio },
+            ct)) is { } f
+            ? new ReciboOficialGuardado(
+                f.ReciboId, f.DocumentoEmitidoId, f.Folio, f.FolioTramite, Dinero.Nuevo(f.Monto), Utc(f.EmitidoEn),
+                f.CanceladoEn is { } c ? Utc(c) : null, f.MotivoCancelacion)
+            : null;
+
+    /// <summary>
+    /// Marca cancelados el recibo (quién, cuándo y por qué) y su documento firmado, para que el verificador
+    /// público lo muestre «cancelado». <c>false</c> si el recibo ya estaba cancelado.
+    /// </summary>
+    public async Task<bool> CancelarReciboOficial(ReciboOficialGuardado recibo, UsuarioId por, string motivo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        var marcado = await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.recibo_oficial SET cancelado_en = now(), cancelado_por = @por, motivo_cancelacion = @motivo
+             WHERE recibo_id = @id AND cancelado_en IS NULL
+            """,
+            new { id = recibo.ReciboId, por = por.Valor, motivo },
+            ct)) == 1;
+        if (marcado && recibo.DocumentoEmitidoId is { } documento)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE tramites.documento_emitido SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = @motivo
+                 WHERE documento_emitido_id = @documento AND estado = 'vigente'
+                """,
+                new { documento, motivo },
+                ct));
+        }
+        return marcado;
+    }
+
     private static ReciboEmitido? ARecibo(FilaRecibo? r) => r is null ? null : new(r.Folio, r.CodigoVerificacion, r.PdfStorageKey, r.Cancelado);
 
     public async Task<ReciboEmitido?> ReciboDePago(PagoId pago, CancellationToken ct = default) =>

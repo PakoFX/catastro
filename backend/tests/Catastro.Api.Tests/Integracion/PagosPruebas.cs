@@ -251,17 +251,8 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, p) = await Get(ca, $"/api/v1/tramites/{folio}/pago");
         Assert.Equal(JsonValueKind.Null, p.GetProperty("recibo").ValueKind); // el recibo lo emite el worker
 
-        // Llave del Director (titular) y emisión como la haría el worker.
-        var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var (emisor, firmador) = await EmisorDePrueba();
         await using var c = Dueno();
-        var correo = await c.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!), ruta, kid, correo!, TextWriter.Null);
-        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
-        File.Delete(ruta);
-        var emisor = new EmisorRecibos(api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
-            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorRecibos>.Instance);
         var pagoId = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id }));
         var primero = await emisor.Emitir(pagoId);
         Assert.Equal(primero, await emisor.Emitir(pagoId)); // idempotente
@@ -284,6 +275,107 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         using var anonimo = api.CreateClient();
         var (ev, v) = await Get(anonimo, $"/api/v1/verificar/{primero.Uuid}");
         Assert.Equal((HttpStatusCode.OK, "vigente", "recibo_oficial"), (ev, v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
+    }
+
+    /// <summary>Llave nueva del Director (titular) y un emisor de recibos como el del worker.</summary>
+    private async Task<(EmisorRecibos Emisor, LlaveLocal Firmador)> EmisorDePrueba()
+    {
+        var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        await using var c = Dueno();
+        var correo = await c.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
+        await LlaveLocal.Registrar(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!), ruta, kid, correo!, TextWriter.Null);
+        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
+        File.Delete(ruta);
+        var emisor = new EmisorRecibos(api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorRecibos>.Instance);
+        return (emisor, firmador);
+    }
+
+    /// <summary>Cédula pagada por SPEI con su recibo oficial ya emitido por el sistema.</summary>
+    private async Task<(HttpClient Ciudadano, string Folio, ReciboEmitido Recibo)> TramiteConRecibo()
+    {
+        var (ca, folio, predioId) = await TramitePorPagar();
+        await Escenario.AsignarClave(predioId);
+        var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        Falsa.FijarEstado(id, EstadoCargo.Completed);
+        await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None);
+        var (emisor, _) = await EmisorDePrueba();
+        await using var c = Dueno();
+        var pagoId = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id }));
+        return (ca, folio, await emisor.Emitir(pagoId));
+    }
+
+    [Fact]
+    public async Task Rf_Pag_07_CajaCancelaUnReciboConJustificacion()
+    {
+        var (ca, folio, recibo) = await TramiteConRecibo();
+        var (caja, cajero) = await Escenario.ClienteCon(api, Rol.Cajero);
+        var ruta = $"/api/v1/recibos-oficiales/{recibo.Folio}";
+        var cancelar = $"{ruta}/cancelar";
+        const string motivo = "Cobro duplicado; se devolvió en Openpay";
+        await using var c = Dueno();
+        const string sqlTramite = "SELECT estado::text FROM tramites.tramite WHERE folio = @folio";
+        var tramiteAntes = await c.ExecuteScalarAsync<string>(sqlTramite, new { folio });
+
+        // Solo Caja (recibo:cancelar:todos) consulta y cancela (ERS §4.1).
+        foreach (var rol in new[] { Rol.Ciudadano, Rol.Ventanilla, Rol.Director, Rol.Analista, Rol.Administrador })
+        {
+            var (h, _) = await Escenario.ClienteCon(api, rol);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Get(h, ruta)).Item1);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(h, cancelar, new { motivo })).Item1);
+        }
+        using var anonimo = api.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get(anonimo, ruta)).Item1);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Post(anonimo, cancelar, new { motivo })).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(caja, "/api/v1/recibos-oficiales/REC-1900-0000000")).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(caja, "/api/v1/recibos-oficiales/REC-1900-0000000/cancelar", new { motivo })).Item1);
+
+        var (e, r) = await Get(caja, ruta);
+        Assert.Equal((HttpStatusCode.OK, "vigente", folio, "969.98"),
+            (e, r.GetProperty("estado").GetString(), r.GetProperty("folio_tramite").GetString(), r.GetProperty("monto").GetString()));
+
+        // Justificación obligatoria SIEMPRE (§4.2): sin ella no se cancela nada.
+        var (e422, problema) = await Post(caja, cancelar, new { motivo = "  no  " });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e422);
+        Assert.True(problema.GetProperty("campos").TryGetProperty("motivo", out _));
+        Assert.Equal("vigente", (await Get(caja, ruta)).Item2.GetProperty("estado").GetString());
+
+        var (e200, cancelado) = await Post(caja, cancelar, new { motivo = $"  {motivo} " });
+        Assert.Equal((HttpStatusCode.OK, "cancelado", motivo),
+            (e200, cancelado.GetProperty("estado").GetString(), cancelado.GetProperty("motivo_cancelacion").GetString()));
+        Assert.Equal(JsonValueKind.String, cancelado.GetProperty("cancelado_en").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(caja, cancelar, new { motivo = "Otra vez, por si acaso" })).Item1);
+
+        // Quién y por qué quedan en el recibo, en su documento firmado y en la bitácora.
+        var (reciboId, por, estadoDoc, motivoDoc) = await c.QuerySingleAsync<(long, long, string, string)>(
+            """
+            SELECT r.recibo_id, r.cancelado_por, d.estado::text, d.motivo_cancelacion
+              FROM pagos.recibo_oficial r JOIN tramites.documento_emitido d ON d.documento_emitido_id = r.documento_emitido_id
+             WHERE r.folio = @f
+            """,
+            new { f = recibo.Folio });
+        Assert.Equal((cajero.Valor, "cancelado", motivo), (por, estadoDoc, motivoDoc));
+        Assert.True(await c.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS (SELECT 1 FROM auditoria.bitacora
+                            WHERE entidad = 'pagos.recibo_oficial' AND entidad_id = @id AND accion = 'UPDATE'
+                              AND usuario_id = @u AND valor_nuevo ->> 'motivo_cancelacion' = @motivo)
+            """,
+            new { id = reciboId.ToString(System.Globalization.CultureInfo.InvariantCulture), u = cajero.Valor, motivo }));
+
+        // El verificador público y el ciudadano lo ven cancelado.
+        Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
+        var (_, pago) = await Get(ca, $"/api/v1/tramites/{folio}/pago");
+        Assert.True(pago.GetProperty("recibo").GetProperty("cancelado").GetBoolean());
+
+        // Solo cambia el recibo: el trámite, la orden y el pago siguen igual (pendiente de definir si debe afectar algo más).
+        Assert.Equal(tramiteAntes, await c.ExecuteScalarAsync<string>(sqlTramite, new { folio }));
+        Assert.Equal("pagada", pago.GetProperty("orden").GetProperty("estado").GetString());
+        Assert.Equal("completed", await c.ExecuteScalarAsync<string>(
+            "SELECT p.estado::text FROM pagos.pago p JOIN pagos.recibo_oficial r ON r.pago_id = p.pago_id WHERE r.folio = @f", new { f = recibo.Folio }));
     }
 
     [Fact]

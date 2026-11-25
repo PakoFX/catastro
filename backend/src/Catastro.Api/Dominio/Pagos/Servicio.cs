@@ -396,6 +396,36 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         return new ReporteConciliacionPagos(discrepancias, abiertos, siguiente);
     }
 
+    /// <summary>Recibo oficial por su folio, para que Caja lo revise antes de cancelarlo.</summary>
+    public async Task<ReciboOficialGuardado> ReciboOficial(Contexto ctx, string folio, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var recibo = await tx.ReciboOficial(folio, bloquear: false, ct) ?? throw new NoEncontrado("recibo");
+        await tx.Confirmar(ct);
+        return recibo;
+    }
+
+    /// <summary>
+    /// Caja cancela un recibo oficial con justificación (ERS §4.1, §4.2, RF-PAG-07). En la misma transacción se
+    /// marcan el recibo y su documento firmado; el trámite, la cédula y el pago no cambian.
+    /// </summary>
+    public async Task<ReciboOficialGuardado> CancelarRecibo(Contexto ctx, string folio, string? motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var justificacion = CancelacionRecibo.Justificacion(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var recibo = await tx.ReciboOficial(folio, bloquear: true, ct) ?? throw new NoEncontrado("recibo");
+        CancelacionRecibo.ExigirVigente(recibo);
+        if (!await tx.CancelarReciboOficial(recibo, actor.UsuarioId, justificacion, ct))
+        {
+            throw new Conflicto("El recibo ya está cancelado");
+        }
+        var cancelado = await tx.ReciboOficial(folio, bloquear: false, ct) ?? throw new NoEncontrado("recibo");
+        await tx.Confirmar(ct);
+        return cancelado;
+    }
+
     /// <summary>Caja marca resuelta una discrepancia (p. ej. ya devolvió en el panel de Openpay).</summary>
     public async Task ResolverDiscrepancia(Contexto ctx, PagoId pago, string nota, CancellationToken ct)
     {
