@@ -5,7 +5,7 @@ description: Flujo de trabajo del Catastro de punta a punta - cómo tomar una fa
 
 # Flujo de trabajo
 
-Repo: https://github.com/WanderTheWeeb/catastro · Git Flow (`docs/adr/0003-git-flow.md`): integración en `develop`, versiones en `main` · 7 personas.
+Repo: https://github.com/PakoFX/catastro · Git Flow (`docs/adr/0003-git-flow.md`): integración en `develop`, versiones en `main` · 7 personas.
 
 ## 1. Tomar el trabajo
 
