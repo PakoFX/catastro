@@ -8,8 +8,8 @@
 | Design System (SND) | https://claude.ai/artifact/7Ywoj4biPk9aWZjA7zEXuw · tokens en `apps/web/src/styles/theme.css` |
 | Arquitectura y tecnologías | [arquitectura.md](arquitectura.md) · PDF formal: [especificacion/arquitectura.tex](especificacion/arquitectura.tex) · diagrama: [diagramas/arquitectura.svg](diagramas/arquitectura.svg) |
 | Identidad gráfica | [identidad/](identidad/) |
-| API (OpenAPI generado) | [api/openapi.json](api/) · Swagger UI en `/api/v1/docs` |
+| API (contrato OpenAPI) | [api/openapi.json](api/openapi.json) · la API debe coincidir con él (ADR-0005) · Swagger UI en `/api/v1/docs` |
 | Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
-| Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend |
+| Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend · 0003 Git Flow · 0004 despliegue en VPS con GHCR · 0005 backend de Rust a C# |
 | Diagramas (skill diagram-design) | [diagramas/](diagramas/) |
-| Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) · [v0.3.1](versiones/v0.3.1.md) |
+| Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) · [v0.3.1](versiones/v0.3.1.md) · [v0.4.0](versiones/v0.4.0.md) · [v0.4.1](versiones/v0.4.1.md) |
