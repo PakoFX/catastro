@@ -55,7 +55,7 @@ export function CancelarRecibo() {
       <DialogoMotivo
         disparador={<Button variant="destructive">Cancelar recibo</Button>}
         titulo={`Cancelar el recibo ${r.folio}`}
-        descripcion="Explica por qué se cancela; queda en la bitácora. Solo se cancelan el recibo y su documento firmado: el trámite, la cédula y el pago no cambian."
+        descripcion="Explica por qué se cancela; queda en la bitácora. Se cancelan el recibo y su documento firmado y se avisa al solicitante por correo; el trámite, la cédula y el pago no cambian."
         confirmar="Cancelar recibo"
         minimo={5}
         accion={anular}
