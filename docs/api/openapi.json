@@ -2907,6 +2907,160 @@
         }
       }
     },
+    "/api/v1/recibos-oficiales/{folio}": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Recibo oficial por su folio, para revisarlo antes de cancelarlo.\nPermiso `recibo:cancelar:todos`.",
+        "operationId": "recibo_oficial",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "REC-2026-0000451"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciboOficial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe un recibo con ese folio",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recibos-oficiales/{folio}/cancelar": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Caja cancela un recibo oficial con justificación obligatoria (queda en bitácora). Marca cancelados el recibo y su documento firmado (el verificador lo muestra «cancelado»); no cambia el trámite, la cédula ni el pago.\nPermiso `recibo:cancelar:todos`.",
+        "operationId": "cancelar_recibo",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "REC-2026-0000451"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCancelacionRecibo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciboOficial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe un recibo con ese folio",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El recibo ya está cancelado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta la justificación (mínimo 5 caracteres)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/recibos/convenio": {
       "post": {
         "tags": [
@@ -8553,6 +8707,54 @@
           }
         }
       },
+      "ReciboOficial": {
+        "type": "object",
+        "description": "Recibo oficial para Caja: qué ampara y si sigue vigente. Sin datos personales.",
+        "required": [
+          "folio",
+          "folio_tramite",
+          "monto",
+          "emitido_en",
+          "estado"
+        ],
+        "properties": {
+          "cancelado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "emitido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`vigente` o `cancelado`.",
+            "example": "vigente"
+          },
+          "folio": {
+            "type": "string",
+            "example": "REC-2026-0000451"
+          },
+          "folio_tramite": {
+            "type": "string",
+            "example": "CAT-2026-000123"
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "motivo_cancelacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Cobro duplicado; se devolvió en el panel de Openpay"
+          }
+        }
+      },
       "ReciboTramite": {
         "type": "object",
         "required": [
@@ -9216,6 +9418,19 @@
             "type": "string",
             "description": "`urbana`, `suburbana` o `rural`.",
             "example": "suburbana"
+          }
+        }
+      },
+      "SolicitudCancelacionRecibo": {
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.",
+            "example": "Cobro duplicado; se devolvió en el panel de Openpay"
           }
         }
       },
