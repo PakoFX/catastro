@@ -3,19 +3,28 @@
 Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fecha, qué cambió, por qué, el commit y cómo revertirlo. Las notas de cada versión publicada siguen en [versiones/](versiones/).
 
 - **Fechas** en hora de Coatzacoalcos (UTC−6).
-- **Commit:** el hash corto en `develop`. Los PR fusionados con squash dejan un solo commit, que se revierte con `git revert <hash>`.
+- **Commit:** el hash corto del **último** commit del cambio en `develop`.
+  - Hasta #69 los PR se fusionaron con squash: un solo commit por cambio, que se revierte con `git revert <hash>`.
+  - Desde #70 se fusionan con «Rebase and merge»: cada commit pequeño llega por separado y un cambio de varios commits se revierte con `git revert <primero>^..<último>`. Si se anota «N commits», el primero es el que está N−1 commits antes del último (`git log --oneline -N <último>`).
 - **Revertir código no revierte datos.** Si un cambio escribió en la base (estados, filas en la cola), se dice aparte qué queda.
-- Una entrada no puede llevar el hash de su propio commit (y con squash el hash final sale al fusionar): queda `pendiente` y se completa con el siguiente cambio.
-- `develop` está protegida: cada cambio entra por PR, con los dos checks de CI en verde, y se fusiona con squash.
+- Una entrada no puede llevar el hash de su propio commit, y GitHub los reescribe al fusionar: queda `pendiente` y se completa con el siguiente cambio.
+- `develop` está protegida: cada cambio va en una rama corta con PR, espera los dos checks de CI en verde y se fusiona con `gh pr merge --rebase`. Cada commit compila y pasa las pruebas por sí solo.
 
 ---
+
+## 2026-11-25 · El registro sigue el flujo con «Rebase and merge» (#70)
+
+- **Qué cambió:** el encabezado de este registro explica el flujo nuevo (rama corta, PR, checks y `gh pr merge --rebase`), que el hash anotado es el del último commit del cambio y cómo revertir un cambio de varios commits. Se completa el hash de #69.
+- **Por qué:** Pako pidió fusionar con «Rebase and merge» en lugar de squash, para que cada commit pequeño llegue a `develop` por separado.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
 
 ## 2026-11-25 · Registro de cambios (#69)
 
 - **Qué cambió:** se crea este archivo con lo ya fusionado (#64, #66, #67 y #68) y se enlaza desde `AGENTS.md`.
 - **Por qué:** regla nueva de Pako: cada cambio en `develop` queda registrado con la forma de revertirlo.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+- **Commit:** `0e81371`
+- **Cómo revertirlo:** `git revert 0e81371`. Solo es documentación.
 
 ## 2026-11-25 · Caja cancela recibos oficiales y se avisa al ciudadano (#68)
 
