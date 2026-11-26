@@ -109,12 +109,57 @@ public sealed record NuevaPersonaFisica
     }
 }
 
-/// <param name="Persona">Datos de la persona física.</param>
+/// <summary>Registro de persona moral (RF-CTA-02). Razón social, RFC de 12 y representante legal.</summary>
+public sealed record NuevaPersonaMoral
+{
+    public required string RazonSocial { get; init; }
+    public required Rfc Rfc { get; init; }
+    public required NuevaPersonaFisica Representante { get; init; }
+
+    public static NuevaPersonaMoral Nueva(string razonSocial, Rfc rfc, NuevaPersonaFisica representante)
+    {
+        ArgumentNullException.ThrowIfNull(rfc);
+        ArgumentNullException.ThrowIfNull(representante);
+        static string Limpio(string? s) =>
+            string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+        var r = Limpio(razonSocial);
+        if (r.Length == 0)
+        {
+            throw new Validacion("razon_social", "La razón social es obligatoria");
+        }
+        if (!rfc.EsPersonaMoral)
+        {
+            throw new Validacion("rfc", "El RFC de persona moral debe tener 12 caracteres");
+        }
+        return new NuevaPersonaMoral
+        {
+            RazonSocial = r,
+            Rfc = rfc,
+            Representante = representante,
+        };
+    }
+}
+
+/// <param name="PersonaFisica">Datos de la persona física (si es cuenta de persona física).</param>
+/// <param name="PersonaMoral">Datos de la persona moral y su representante (si es cuenta de persona moral).</param>
 /// <param name="Correo">Correo de la cuenta.</param>
 /// <param name="Celular">Celular de la cuenta.</param>
 /// <param name="PasswordHash">Hash Argon2id en formato PHC.</param>
 /// <param name="Rol">Clave del rol (<c>seguridad.rol.clave</c>): de sistema o creado.</param>
-public sealed record NuevaCuenta(NuevaPersonaFisica Persona, Correo Correo, Celular Celular, string PasswordHash, string Rol);
+public sealed record NuevaCuenta(
+    NuevaPersonaFisica? PersonaFisica,
+    NuevaPersonaMoral? PersonaMoral,
+    Correo Correo,
+    Celular Celular,
+    string PasswordHash,
+    string Rol)
+{
+    public NuevaCuenta(NuevaPersonaFisica persona, Correo correo, Celular celular, string passwordHash, string rol)
+        : this(persona, null, correo, celular, passwordHash, rol) { }
+
+    public bool EsPersonaMoral => PersonaMoral is not null;
+    public NuevaPersonaFisica? Persona => PersonaFisica ?? PersonaMoral?.Representante;
+}
 
 public enum PropositoToken
 {
@@ -137,6 +182,8 @@ public sealed record RolCuenta(string Clave, string Nombre, Rol Base);
 public interface IRepoCuentas
 {
     Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default);
+
+    Task<bool> ExisteRfc(Rfc rfc, CancellationToken ct = default);
 
     Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default);
 

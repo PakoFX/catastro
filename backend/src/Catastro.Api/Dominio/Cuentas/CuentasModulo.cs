@@ -144,7 +144,7 @@ public sealed class CuentasModulo : IModulo
     private static async Task<Ok<NuevoTotp>> IniciarTotp(Sesion s, Pg pg, CancellationToken ct)
     {
         var (secreto, uri) = await ServicioCuentas.IniciarTotp(pg, s.Ctx, s.Actor.UsuarioId, ct);
-        return TypedResults.Ok(new NuevoTotp(secreto, uri));
+        return TypedResults.Ok(new NuevoTotp(secreto, uri, Totp.GenerarQr(uri)));
     }
 
     private static async Task<NoContent> ConfirmarTotp(
