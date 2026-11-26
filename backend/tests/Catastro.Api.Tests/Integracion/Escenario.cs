@@ -55,6 +55,20 @@ public static class Escenario
     }
 
     /// <summary>
+    /// RFC de persona moral (12 caracteres) único por llamada: 3 letras + 6 dígitos de fecha + 3 alfanuméricos.
+    /// Usa el prefijo "ZZZ" (reservado a pruebas) para no colisionar con RFCs reales.
+    /// </summary>
+    public static string RfcMoralUnico()
+    {
+        var r = Random.Shared;
+        char L() => (char)('A' + r.Next(26));
+        char N() => (char)('0' + r.Next(10));
+        // 3 letras + 6 dígitos de fecha fija "010101" + 3 alfanuméricos
+        var fecha = $"{r.Next(100):00}{1 + r.Next(12):00}{1 + r.Next(28):00}";
+        return $"Z{L()}{L()}{fecha}{L()}{L()}{N()}";
+    }
+
+    /// <summary>
     /// Sesión vigente de 8 h. El personal la recibe con segundo factor confirmado (RF-CTA-08),
     /// así las pruebas de cada módulo no tienen que pasar por TOTP.
     /// </summary>

@@ -12,6 +12,11 @@ public sealed partial class PgTx : IRepoCuentas
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE curp = @curp)", new { curp = curp.Valor }, ct));
 
+    public Task<bool> ExisteRfc(Rfc rfc, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE rfc = @rfc)",
+            new { rfc = rfc.Valor }, ct));
+
     public Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE correo = @correo::text::citext)", new { correo = correo.Valor }, ct));
@@ -19,14 +24,54 @@ public sealed partial class PgTx : IRepoCuentas
     public async Task<UsuarioId> CrearCuenta(NuevaCuenta cuenta, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cuenta);
-        var p = cuenta.Persona;
-        var personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
-            """
-            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
-            VALUES ('fisica', @nombre, @paterno, @materno, @curp, @rfc) RETURNING persona_id
-            """,
-            new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
-            ct));
+        long personaId;
+        if (cuenta.EsPersonaMoral)
+        {
+            var rep = cuenta.PersonaMoral!.Representante;
+            var repId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+                """
+                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
+                VALUES ('fisica', @nombre, @paterno, @materno, @curp)
+                ON CONFLICT (curp) DO UPDATE SET
+                    nombres = EXCLUDED.nombres,
+                    apellido_paterno = EXCLUDED.apellido_paterno,
+                    apellido_materno = EXCLUDED.apellido_materno
+                RETURNING persona_id
+                """,
+                new { nombre = rep.Nombre, paterno = rep.PrimerApellido, materno = rep.SegundoApellido, curp = rep.Curp.Valor },
+                ct));
+
+            var m = cuenta.PersonaMoral;
+            personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+                """
+                INSERT INTO padron.persona (tipo_persona, razon_social, rfc, representante_id)
+                VALUES ('moral', @razonSocial, @rfc, @repId)
+                ON CONFLICT (rfc) DO UPDATE SET
+                    razon_social = EXCLUDED.razon_social,
+                    representante_id = EXCLUDED.representante_id
+                RETURNING persona_id
+                """,
+                new { razonSocial = m.RazonSocial, rfc = m.Rfc.Valor, repId },
+                ct));
+        }
+        else
+        {
+            var p = cuenta.PersonaFisica!;
+            personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+                """
+                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
+                VALUES ('fisica', @nombre, @paterno, @materno, @curp, @rfc)
+                ON CONFLICT (curp) DO UPDATE SET
+                    nombres = EXCLUDED.nombres,
+                    apellido_paterno = EXCLUDED.apellido_paterno,
+                    apellido_materno = EXCLUDED.apellido_materno,
+                    rfc = COALESCE(EXCLUDED.rfc, padron.persona.rfc)
+                RETURNING persona_id
+                """,
+                new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
+                ct));
+        }
+
         var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
             INSERT INTO seguridad.usuario (persona_id, rol_id, correo, celular, password_hash)

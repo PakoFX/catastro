@@ -8202,7 +8202,8 @@
         "type": "object",
         "required": [
           "secreto",
-          "uri"
+          "uri",
+          "qr_png"
         ],
         "properties": {
           "secreto": {
@@ -8212,6 +8213,10 @@
           "uri": {
             "type": "string",
             "description": "URI `otpauth://` para mostrar como QR."
+          },
+          "qr_png": {
+            "type": "string",
+            "description": "Codigo QR como PNG en base64."
           }
         }
       },
@@ -9569,7 +9574,7 @@
       },
       "SolicitudRegistro": {
         "type": "object",
-        "description": "Registro de persona física (RF-CTA-01).",
+        "description": "Registro de persona física (RF-CTA-01) o persona moral (RF-CTA-02).",
         "required": [
           "nombre",
           "primer_apellido",
@@ -9579,6 +9584,21 @@
           "contrasena"
         ],
         "properties": {
+          "tipo_persona": {
+            "type": "string",
+            "enum": [
+              "fisica",
+              "moral"
+            ],
+            "default": "fisica"
+          },
+          "razon_social": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Razón social para persona moral."
+          },
           "celular": {
             "type": "string",
             "example": "229 123 4567"
