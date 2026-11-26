@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Catastro.Core;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Valores;
@@ -7,17 +8,31 @@ namespace Catastro.Api.Dominio.Cuentas;
 // DTOs de cuentas (portado de dominio/cuentas/modelo.rs). Lo que entra se convierte en value
 // objects; si algo no es válido se responden TODOS los campos con error a la vez.
 
-/// <summary>Registro de persona física (RF-CTA-01).</summary>
+/// <summary>Registro de persona física (RF-CTA-01) o persona moral (RF-CTA-02).</summary>
+[method: JsonConstructor]
 public sealed record SolicitudRegistro(
-    string Nombre,
-    string PrimerApellido,
+    string? TipoPersona,
+    string? RazonSocial,
+    string? Nombre,
+    string? PrimerApellido,
     string? SegundoApellido,
-    string Curp,
+    string? Curp,
     string? Rfc,
     string Correo,
     string Celular,
     string Contrasena)
 {
+    public SolicitudRegistro(
+        string nombre,
+        string primerApellido,
+        string? segundoApellido,
+        string curp,
+        string? rfc,
+        string correo,
+        string celular,
+        string contrasena)
+        : this(null, null, nombre, primerApellido, segundoApellido, curp, rfc, correo, celular, contrasena) { }
+
     public Registro Validar()
     {
         var errores = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -33,21 +48,97 @@ public sealed record SolicitudRegistro(
                 return null;
             }
         }
-        var curp = Campo("curp", () => Core.Valores.Curp.Nueva(Curp));
-        var rfc = string.IsNullOrWhiteSpace(Rfc) ? null : Campo("rfc", () => Core.Valores.Rfc.Nuevo(Rfc));
-        var correo = Campo("correo", () => Core.Valores.Correo.Nuevo(Correo));
-        var celular = Campo("celular", () => Core.Valores.Celular.Nuevo(Celular));
-        var contrasena = Campo("contrasena", () => Core.Valores.Contrasena.Nueva(Contrasena));
-        if (errores.Count > 0)
+
+        var correo = Campo("correo", () => Core.Valores.Correo.Nuevo(Correo ?? ""));
+        var celular = Campo("celular", () => Core.Valores.Celular.Nuevo(Celular ?? ""));
+        var contrasena = Campo("contrasena", () => Core.Valores.Contrasena.Nueva(Contrasena ?? ""));
+
+        var esMoral = string.Equals(TipoPersona?.Trim(), "moral", StringComparison.OrdinalIgnoreCase);
+
+        if (esMoral)
         {
-            throw new ValidacionCampos(errores);
+            var razon = (RazonSocial ?? "").Trim();
+            if (razon.Length == 0)
+            {
+                errores["razon_social"] = "La razón social es obligatoria";
+            }
+
+            var rfc = string.IsNullOrWhiteSpace(Rfc)
+                ? null
+                : Campo("rfc", () =>
+                {
+                    var r = Core.Valores.Rfc.Nuevo(Rfc);
+                    if (!r.EsPersonaMoral)
+                    {
+                        throw new ErrorValor("El RFC de persona moral debe tener 12 caracteres");
+                    }
+                    return r;
+                });
+            if (string.IsNullOrWhiteSpace(Rfc))
+            {
+                errores["rfc"] = "El RFC es obligatorio para persona moral";
+            }
+
+            var curp = Campo("curp", () => Core.Valores.Curp.Nueva(Curp ?? ""));
+            var nombre = (Nombre ?? "").Trim();
+            var primerApellido = (PrimerApellido ?? "").Trim();
+            if (nombre.Length == 0)
+            {
+                errores["nombre"] = "El nombre del representante es obligatorio";
+            }
+            if (primerApellido.Length == 0)
+            {
+                errores["primer_apellido"] = "El primer apellido del representante es obligatorio";
+            }
+
+            if (errores.Count > 0)
+            {
+                throw new ValidacionCampos(errores);
+            }
+
+            var representante = NuevaPersonaFisica.Nueva(nombre, primerApellido, SegundoApellido, curp!, null);
+            var moral = NuevaPersonaMoral.Nueva(razon, rfc!, representante);
+            return new Registro(null, moral, correo!, celular!, contrasena!);
         }
-        var persona = NuevaPersonaFisica.Nueva(Nombre, PrimerApellido, SegundoApellido, curp!, rfc);
-        return new Registro(persona, correo!, celular!, contrasena!);
+        else
+        {
+            var curp = Campo("curp", () => Core.Valores.Curp.Nueva(Curp ?? ""));
+            var rfc = string.IsNullOrWhiteSpace(Rfc) ? null : Campo("rfc", () => Core.Valores.Rfc.Nuevo(Rfc));
+            var nombre = (Nombre ?? "").Trim();
+            var primerApellido = (PrimerApellido ?? "").Trim();
+            if (nombre.Length == 0)
+            {
+                errores["nombre"] = "El nombre es obligatorio";
+            }
+            if (primerApellido.Length == 0)
+            {
+                errores["primer_apellido"] = "El primer apellido es obligatorio";
+            }
+
+            if (errores.Count > 0)
+            {
+                throw new ValidacionCampos(errores);
+            }
+
+            var persona = NuevaPersonaFisica.Nueva(nombre, primerApellido, SegundoApellido, curp!, rfc);
+            return new Registro(persona, null, correo!, celular!, contrasena!);
+        }
     }
 }
 
-public sealed record Registro(NuevaPersonaFisica Persona, Correo Correo, Celular Celular, Contrasena Contrasena);
+public sealed record Registro(
+    NuevaPersonaFisica? PersonaFisica,
+    NuevaPersonaMoral? PersonaMoral,
+    Correo Correo,
+    Celular Celular,
+    Contrasena Contrasena)
+{
+    public Registro(NuevaPersonaFisica persona, Correo correo, Celular celular, Contrasena contrasena)
+        : this(persona, null, correo, celular, contrasena) { }
+
+    public bool EsPersonaMoral => PersonaMoral is not null;
+    public NuevaPersonaFisica? Persona => PersonaFisica ?? PersonaMoral?.Representante;
+}
 
 public sealed record CuentaCreada(string Estado, string Mensaje);
 
@@ -68,7 +159,8 @@ public sealed record SolicitudRestablecer(string Token, string Contrasena);
 
 /// <param name="Secreto">Secreto en base32 (captura manual).</param>
 /// <param name="Uri">URI <c>otpauth://</c> para mostrar como QR.</param>
-public sealed record NuevoTotp(string Secreto, string Uri);
+/// <param name="QrPng">Codigo QR como PNG en base64.</param>
+public sealed record NuevoTotp(string Secreto, string Uri, string QrPng);
 
 public sealed record ConfirmarTotp(string Secreto, string Codigo);
 

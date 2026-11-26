@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using QRCoder;
 
 namespace Catastro.Api.Infra;
 
@@ -14,6 +15,13 @@ namespace Catastro.Api.Infra;
 public sealed class Totp
 {
     private readonly byte[] _llave;
+
+    public static string GenerarQr(string uri)
+    {
+        using var datos = QRCodeGenerator.GenerateQrCode(uri, QRCodeGenerator.ECCLevel.M);
+        using var qr = new PngByteQRCode(datos);
+        return Convert.ToBase64String(qr.GetGraphic(6));
+    }
 
     private Totp(byte[] llave) => _llave = llave;
 
@@ -36,7 +44,7 @@ public sealed class Totp
     public static (string Secreto, string Uri) NuevoSecreto(string cuenta)
     {
         var b32 = Base32.Codificar(RandomNumberGenerator.GetBytes(20));
-        var uri = $"otpauth://totp/Catastro%20Coatzacoalcos:{cuenta}?secret={b32}&issuer=Catastro%20Coatzacoalcos&algorithm=SHA1&digits=6&period=30";
+        var uri = $"otpauth://totp/Catastro%20Coatzacoalcos:{Uri.EscapeDataString(cuenta)}?secret={b32}&issuer=Catastro%20Coatzacoalcos&algorithm=SHA1&digits=6&period=30";
         return (b32, uri);
     }
 

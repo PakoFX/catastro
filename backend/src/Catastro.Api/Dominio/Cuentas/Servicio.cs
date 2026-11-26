@@ -16,7 +16,7 @@ public static class ServicioCuentas
     /// <summary>Duración máxima de una sesión; la inactividad la corta antes (30 min).</summary>
     public const int HorasSesion = 12;
 
-    /// <summary>RF-CTA-01/03/04: cuenta pendiente + token de verificación + correo en la cola.</summary>
+    /// <summary>RF-CTA-01/02/03/04: cuenta pendiente + token de verificación + correo en la cola.</summary>
     public static async Task<UsuarioId> Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
@@ -27,15 +27,25 @@ public static class ServicioCuentas
         var hash = await p.Hash.Hashear(r.Contrasena);
 
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (await tx.ExisteCurp(r.Persona.Curp, ct))
+        if (r.EsPersonaMoral)
         {
-            throw new Conflicto("Ya existe una cuenta con esta CURP");
+            if (await tx.ExisteRfc(r.PersonaMoral!.Rfc, ct))
+            {
+                throw new Conflicto("Ya existe una cuenta con este RFC");
+            }
+        }
+        else
+        {
+            if (await tx.ExisteCurp(r.PersonaFisica!.Curp, ct))
+            {
+                throw new Conflicto("Ya existe una cuenta con esta CURP");
+            }
         }
         if (await tx.ExisteCorreo(r.Correo, ct))
         {
             throw new Conflicto("Ya existe una cuenta con este correo");
         }
-        var id = await tx.CrearCuenta(new NuevaCuenta(r.Persona, r.Correo, r.Celular, hash, Rol.Ciudadano.Clave()), ct);
+        var id = await tx.CrearCuenta(new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, Rol.Ciudadano.Clave()), ct);
 
         var token = p.Azar.Token();
         var proposito = PropositoToken.VerificarCorreo;
@@ -63,7 +73,7 @@ public static class ServicioCuentas
         {
             throw new Validacion("rol", "Solo se dan de alta cuentas del personal");
         }
-        if (await tx.ExisteCurp(r.Persona.Curp, ct))
+        if (await tx.ExisteCurp(r.Persona!.Curp, ct))
         {
             throw new Conflicto("Ya existe una cuenta con esta CURP");
         }
@@ -71,7 +81,7 @@ public static class ServicioCuentas
         {
             throw new Conflicto("Ya existe una cuenta con este correo");
         }
-        var id = await tx.CrearCuenta(new NuevaCuenta(r.Persona, r.Correo, r.Celular, hash, rol.Clave), ct);
+        var id = await tx.CrearCuenta(new NuevaCuenta(r.Persona!, r.Correo, r.Celular, hash, rol.Clave), ct);
         // El correo se prueba al usar el enlace, que solo llega ahí.
         await tx.MarcarCorreoVerificado(id, ct);
         var token = p.Azar.Token();

@@ -7,7 +7,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   // El plugin del router va antes que react(): genera src/routeTree.gen.ts.
   plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss()],
-  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') }, dedupe: ['react', 'react-dom'] },
   // Las rutas se cargan en trozos: sin esto, Vite descubre el mapa al abrir la pantalla y recarga la página.
   optimizeDeps: { include: ['maplibre-gl', 'terra-draw', 'terra-draw-maplibre-gl-adapter'] },
   server: {

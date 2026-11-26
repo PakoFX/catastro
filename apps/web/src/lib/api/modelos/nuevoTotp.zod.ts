@@ -9,7 +9,8 @@ import * as zod from 'zod';
 
 export const NuevoTotp = zod.object({
   "secreto": zod.string().describe('Secreto en base32 (captura manual).'),
-  "uri": zod.string().describe('URI `otpauth://` para mostrar como QR.')
+  "uri": zod.string().describe('URI `otpauth://` para mostrar como QR.'),
+  "qr_png": zod.string().describe('Codigo QR como PNG en base64.')
 })
 
 export type NuevoTotp = zod.input<typeof NuevoTotp>;

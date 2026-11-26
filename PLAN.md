@@ -68,7 +68,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] Recuperar contraseña (enlace de 30 min, revoca sesiones); e.firma para personal queda como fase 9
 - [x] TOTP obligatorio para el personal (RF-CTA-08): enrolamiento, segundo factor por sesión, secreto cifrado AES-256-GCM
 - [ ] Celular con código de 6 dígitos (Twilio con credenciales de prueba) y código en la recuperación (RF-CTA-04/07)
-- [ ] Persona moral con representante (RF-CTA-02)
+- [x] Persona moral con representante (RF-CTA-02)
 - [ ] CURP contra RENAPO vía proveedor (RF-CTA-05) — **falta elegir proveedor: Didit o Argos**
 - [x] Web: pantallas Login (plantilla SND) e Ingreso, registro, recuperación y segundo factor
 - **Listo cuando:** Playwright hace registro → login → logout, y la prueba de "sin brincos" pasa.
