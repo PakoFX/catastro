@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.5.0
  */
 
 export * from './abrirCambioZonaBody.zod';
@@ -17,6 +17,7 @@ export * from './calleServicios.zod';
 export * from './cambiarRolBody.zod';
 export * from './cambioCampo.zod';
 export * from './cambioRol.zod';
+export * from './cancelarReciboBody.zod';
 export * from './cargarConvenioBody.zod';
 export * from './cargoCreado.zod';
 export * from './cargoTramite.zod';
@@ -107,6 +108,7 @@ export * from './problema.zod';
 export * from './propiedadesPredio.zod';
 export * from './publicarTarifaBody.zod';
 export * from './reciboCreado.zod';
+export * from './reciboOficial.zod';
 export * from './reciboTramite.zod';
 export * from './reciboVivienda.zod';
 export * from './recibosPredio.zod';
@@ -142,6 +144,7 @@ export * from './solicitudAlta.zod';
 export * from './solicitudBloqueo.zod';
 export * from './solicitudCambioPropietario.zod';
 export * from './solicitudCambioZona.zod';
+export * from './solicitudCancelacionRecibo.zod';
 export * from './solicitudDescarte.zod';
 export * from './solicitudHttp.zod';
 export * from './solicitudMovimiento.zod';

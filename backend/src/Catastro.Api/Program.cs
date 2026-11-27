@@ -122,6 +122,8 @@ foreach (var m in modulos)
 }
 
 var app = builder.Build();
+// Resuelve la pasarela al arrancar: el log dice desde el inicio cuál usa (real, falsa o mal configurada).
+app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
 app.UseExceptionHandler();
 app.UsarSolicitudId();
 app.UseCors();

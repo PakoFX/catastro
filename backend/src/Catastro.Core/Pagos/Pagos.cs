@@ -184,6 +184,45 @@ public sealed record EventoWebhook(WebhookId Id, string Tipo, string OpenpayId, 
 /// <summary>Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
 public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo);
 
+/// <summary>Recibo oficial tal como está guardado, para consultarlo o cancelarlo. Sin datos personales.</summary>
+public sealed record ReciboOficialGuardado(
+    long ReciboId, long? DocumentoEmitidoId, string Folio, string FolioTramite, Dinero Monto, DateTimeOffset EmitidoEn,
+    DateTimeOffset? CanceladoEn, string? MotivoCancelacion)
+{
+    public bool Cancelado => CanceladoEn is not null;
+}
+
+/// <summary>
+/// Caja cancela un recibo oficial (ERS §4.1, RF-PAG-07). La justificación se exige SIEMPRE: así se cumple
+/// también «el cajero no cancela un recibo que él mismo emitió sin justificación registrada» (§4.2), aunque
+/// aquí los recibos los emite el sistema al confirmarse el pago, no el cajero.
+/// Cancelar solo marca el recibo y su documento firmado: no regresa el trámite, no cancela la cédula, no toca
+/// el pago ni reembolsa.
+/// </summary>
+public static class CancelacionRecibo
+{
+    public const int MinimoMotivo = 5;
+
+    /// <summary>El motivo sin espacios de sobra, o <see cref="Validacion"/> si no alcanza el mínimo.</summary>
+    public static string Justificacion(string? motivo)
+    {
+        var m = (motivo ?? "").Trim();
+        return m.EnumerateRunes().Count() < MinimoMotivo
+            ? throw new Validacion("motivo", $"Explica por qué se cancela (mínimo {MinimoMotivo} caracteres)")
+            : m;
+    }
+
+    /// <summary>Un recibo ya cancelado no se vuelve a cancelar.</summary>
+    public static void ExigirVigente(ReciboOficialGuardado recibo)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        if (recibo.Cancelado)
+        {
+            throw new Conflicto("El recibo ya está cancelado");
+        }
+    }
+}
+
 /// <summary>Lo que hizo una corrida de la conciliación diaria.</summary>
 public sealed record CorridaConciliacion(int OrdenesExpiradas, int CargosPorConsultar);
 

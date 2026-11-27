@@ -96,6 +96,7 @@ public class TrabajoJsonPruebas
     [InlineData("""{"tipo":"emitir_recibo","pago_id":7}""")]
     [InlineData("""{"tipo":"conciliar"}""")]
     [InlineData("""{"tipo":"avisar_tramite","tramite_id":3,"estado":"en_revision"}""")]
+    [InlineData("""{"tipo":"avisar_recibo_cancelado","recibo_id":12}""")]
     [InlineData("""{"tipo":"enviar_correo","para":"ana@correo.mx","asunto":"Hola","html":"<p>x</p>","texto":"x"}""")]
     public void IdaYVueltaIgualQueSerde(string json)
     {

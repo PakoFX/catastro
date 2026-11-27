@@ -26,3 +26,10 @@ export const claveCatastral = z
   .string()
   .transform((v) => v.replace(/[\s-]/g, ''))
   .pipe(z.string().regex(/^\d{22}$/, 'La clave catastral son 22 dígitos'))
+
+/** Folio del recibo oficial como lo arma la base (`REC-` + año + 7 dígitos); acepta minúsculas y espacios. */
+export const folioRecibo = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^REC-\d{4}-\d{7}$/, 'El folio es como REC-2026-0000451')

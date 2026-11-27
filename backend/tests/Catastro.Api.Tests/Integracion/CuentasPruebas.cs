@@ -92,6 +92,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         };
 
         var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        if (estado != HttpStatusCode.Created)
+        {
+            throw new InvalidOperationException("ERROR RESPUESTA: " + r.ToString());
+        }
         Assert.Equal(HttpStatusCode.Created, estado);
         Assert.Equal("pendiente", r.GetProperty("estado").GetString());
 
@@ -108,6 +112,47 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
             "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
+    }
+
+    [Fact]
+    public async Task Rf_Cta_02_RegistraPersonaMoral()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@empresa.com";
+        var rfc = Escenario.RfcMoralUnico();
+        var curp = Escenario.CurpUnica().Valor;
+        var cuerpo = new
+        {
+            tipo_persona = "moral",
+            razon_social = "Constructora del Golfo S.A. de C.V.",
+            rfc,
+            nombre = "Roberto",
+            primer_apellido = "Hernández",
+            segundo_apellido = "Morales",
+            curp,
+            correo,
+            celular = "921 123 4567",
+            contrasena = "una-contrasena-larga",
+        };
+
+        var (estado, r) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        Assert.Equal(HttpStatusCode.Created, estado);
+        Assert.Equal("pendiente", r.GetProperty("estado").GetString());
+
+        var html = await UltimoHtmlPara(correo);
+        Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/cuentas", null, cuerpo)).Estado);
+
+        var token = Token(html);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        var tipoPersona = await c.ExecuteScalarAsync<string>(
+            """
+            SELECT p.tipo_persona::text FROM seguridad.usuario u
+            JOIN padron.persona p ON p.persona_id = u.persona_id
+            WHERE u.correo = @correo::citext
+            """, new { correo });
+        Assert.Equal("moral", tipoPersona);
     }
 
     [Fact]
@@ -207,6 +252,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, e);
         var secreto = nuevo.GetProperty("secreto").GetString()!;
         Assert.StartsWith("otpauth://totp/", nuevo.GetProperty("uri").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("iVBORw0KGgo", nuevo.GetProperty("qr_png").GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = "000000" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
         Assert.True(await SegundoFactor(cookie!));

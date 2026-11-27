@@ -1,7 +1,8 @@
 import { defineConfig } from 'orval'
 
-// `bun run api:generar`: hooks de TanStack Query + esquemas Zod desde el OpenAPI
-// que genera la API (utoipa). Lo de src/lib/api/{endpoints,modelos} NO se edita a mano.
+// `bun run api:generar`: hooks de TanStack Query + esquemas Zod desde el contrato
+// docs/api/openapi.json (una prueba exige que la API coincida con él). Lo de
+// src/lib/api/{endpoints,modelos} NO se edita a mano.
 export default defineConfig({
   catastro: {
     input: '../../docs/api/openapi.json',

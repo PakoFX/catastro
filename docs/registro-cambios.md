@@ -1,0 +1,92 @@
+# Registro de cambios
+
+Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fecha, qué cambió, por qué, el commit y cómo revertirlo. Las notas de cada versión publicada siguen en [versiones/](versiones/).
+
+- **Fechas** en hora de Coatzacoalcos (UTC−6).
+- **Commit:** el hash corto del **último** commit del cambio en `develop`.
+  - Hasta #69 los PR se fusionaron con squash: un solo commit por cambio, que se revierte con `git revert <hash>`.
+  - Desde #70 se fusionan con «Rebase and merge»: cada commit pequeño llega por separado y un cambio de varios commits se revierte con `git revert <primero>^..<último>`. Si se anota «N commits», el primero es el que está N−1 commits antes del último (`git log --oneline -N <último>`).
+- **Revertir código no revierte datos.** Si un cambio escribió en la base (estados, filas en la cola), se dice aparte qué queda.
+- Una entrada no puede llevar el hash de su propio commit, y GitHub los reescribe al fusionar: queda `pendiente` y se completa con el siguiente cambio.
+- `develop` está protegida: cada cambio va en una rama corta con PR, espera los dos checks de CI en verde y se fusiona con `gh pr merge --rebase`. Cada commit compila y pasa las pruebas por sí solo.
+
+---
+
+## 2026-11-26 · Versión 0.5.0 a producción
+
+- **Qué cambió:** se libera la 0.5.0 (`release/0.5.0` → `main`) con todo lo de arriba desde la 0.4.1. Notas en [versiones/v0.5.0.md](versiones/v0.5.0.md).
+- **Por qué:** Pako pidió juntar el trabajo del equipo y subirlo a producción.
+- **Commit:** `pendiente` (llega a `develop` con el back-merge)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.4.1 (`f4d65d8fbeffeda11621b5d61bb1dd90ba006b6a`). Sin migraciones: la base no cambia.
+
+## 2026-11-26 · Registro por tipo de persona y QR para el 2FA (Katia)
+
+- **Qué cambió:**
+  - El registro pide el tipo de persona (física o moral) y valida sus datos según el tipo.
+  - Al configurar el segundo factor se muestra un QR para la app autenticadora, además de la clave.
+  - Se quita el botón «Verificar un documento» de la portada y Vite deduplica `react`/`react-dom`.
+  - Cambian el contrato (`docs/api/openapi.json`) y el cliente generado. Sin migración.
+- **Por qué:** trabajo de Katia (PR #71, cerrado por un conflicto en `apps/web/vite.config.ts`). Se reaplicó su commit sobre `develop` y el conflicto se resolvió conservando las dos cosas: la lectura de llaves de Openpay de `develop` y el `dedupe` de Katia.
+- **Commit:** `a922492` (3 commits, el primero `790f7bd`: el de Katia, este registro y el ajuste de la prueba `ElCampoObligatorioQueFaltaVaEnCampos`, que esperaba CURP y apellido obligatorios en el contrato)
+- **Cómo revertirlo:** `git revert 790f7bd^..a922492`. Las cuentas que se hayan registrado con el formulario nuevo se quedan.
+
+## 2026-11-25 · El registro sigue el flujo con «Rebase and merge» (#70)
+
+- **Qué cambió:** el encabezado de este registro explica el flujo nuevo (rama corta, PR, checks y `gh pr merge --rebase`), que el hash anotado es el del último commit del cambio y cómo revertir un cambio de varios commits. Se completa el hash de #69.
+- **Por qué:** Pako pidió fusionar con «Rebase and merge» en lugar de squash, para que cada commit pequeño llegue a `develop` por separado.
+- **Commit:** `8f1cff8` (1 commit)
+- **Cómo revertirlo:** `git revert 8f1cff8`. Solo es documentación.
+
+## 2026-11-25 · Registro de cambios (#69)
+
+- **Qué cambió:** se crea este archivo con lo ya fusionado (#64, #66, #67 y #68) y se enlaza desde `AGENTS.md`.
+- **Por qué:** regla nueva de Pako: cada cambio en `develop` queda registrado con la forma de revertirlo.
+- **Commit:** `0e81371`
+- **Cómo revertirlo:** `git revert 0e81371`. Solo es documentación.
+
+## 2026-11-25 · Caja cancela recibos oficiales y se avisa al ciudadano (#68)
+
+- **Qué cambió:**
+  - Dos operaciones nuevas en el contrato y la API (permiso `recibo:cancelar:todos`, solo CAJ): `GET /api/v1/recibos-oficiales/{folio}` y `POST /api/v1/recibos-oficiales/{folio}/cancelar` con `{ "motivo" }`, obligatorio y de al menos 5 caracteres.
+  - Al cancelar se marcan el recibo y su documento firmado, y el verificador muestra «cancelado».
+  - Se encola `avisar_recibo_cancelado`, un correo al solicitante (solo si su correo está verificado) sin el motivo.
+  - En la web, el panel «Cancelar un recibo oficial» en «Pagos y conciliación», y «· cancelado» en el botón del recibo del ciudadano.
+  - No cambia el trámite, la cédula ni el pago. Sin migración.
+- **Por qué:** ERS §4.1, §4.2 y RF-PAG-07, y el documento de descripción: el Cajero cancela recibos con justificación. El permiso existía, pero no había ruta ni pantalla. El aviso se pidió según el diagrama J3 de Evelyn.
+- **Pendiente de definir:** si cancelar debe afectar algo más (trámite, cédula, reembolso), y si el J3 pide otro texto o destinatario para el correo.
+- **Commit:** `a6f1aa8`
+- **Cómo revertirlo:** `git revert a6f1aa8`. Quita las rutas, los esquemas del contrato, el cliente generado, la pantalla y el aviso.
+  - **Datos que quedan:** los recibos ya cancelados siguen cancelados en la base. Los avisos `avisar_recibo_cancelado` que estén en la cola se quedan sin procesar, porque el worker solo toma los tipos que conoce. Si hiciera falta, se borran a mano desde `/api/v1/trabajos`.
+
+## 2026-11-24 · Documentación sin referencias a Rust (#67)
+
+- **Qué cambió:**
+  - `AGENTS.md` y la skill `catastro-flujo` apuntan al repo `PakoFX/catastro`.
+  - Las skills `catastro-docs` y `catastro-frontend` y el comentario de `orval.config.ts` dicen que `openapi.json` es el contrato.
+  - Se quitó `RUST_LOG` de `.env.example` y `.env.test`.
+  - `docs/README.md` enlaza los ADR 0003–0005 y las notas de v0.4.0 y v0.4.1.
+  - La ERS §1, §3 y §4.3 describe el stack en C# y los roles en `seguridad.rol` con la columna `base`.
+  - Ninguna regla de negocio ni la matriz de permisos cambió.
+- **Por qué:** desde la v0.4.0 el backend es C# (ADR-0005), y esos textos seguían describiendo Rust.
+- **Pendiente:** el resto de la ERS (§2, la introducción de §4, RF-ADM-01, §7–§12), `ERS.tex`, `arquitectura.md`/`.tex` y los comentarios «portado de Rust» del código.
+- **Commit:** `c328f54`
+- **Cómo revertirlo:** `git revert c328f54`. Solo textos; `.env.test` vuelve a traer `RUST_LOG`, que nadie lee.
+
+## 2026-11-24 · El recuadro de pago solo en trámites que se cobran (#66)
+
+- **Qué cambió:** el expediente del ciudadano (`/mis-tramites/{folio}`) solo muestra «Pago» si el tipo de trámite tiene tarifa vigente según `GET /tarifas/vigentes` (hoy cédula y no adeudo), sin lista fija. Mientras cargan las tarifas se ve el esqueleto; si no cargan, el recuadro se muestra como antes.
+- **Por qué:** el recuadro salía en todos los trámites, y en el alta (sin tarifa) pintaba «No hay tarifa vigente» en rojo.
+- **Commit:** `e0dd868`
+- **Cómo revertirlo:** `git revert e0dd868`. Puede chocar con #68 en `apps/web/e2e/recuadro-pago.spec.ts`, porque #68 agregó un caso al final: se conserva ese caso.
+
+## 2026-11-24 · Pasarela de pago visible en el log y sin 500 por configuración (#64)
+
+- **Qué cambió:**
+  - Al arrancar, el log dice qué pasarela se usa (Openpay real o falsa) y qué variables `OPENPAY_*` faltan, sin escribir llaves.
+  - Un `OPENPAY_*` con formato inválido ya no da 500 en todas las rutas de pago: registra el error y solo cobrar o verificar responden 503.
+  - El cargo se manda con `Content-Type: application/json` exacto.
+  - En local, Vite toma las llaves **públicas** de Openpay del `.env` de la raíz, nunca la privada.
+  - Integra el #65 de Pako (aviso como `Warning` y resolución de la pasarela al arrancar en `Program.cs`).
+- **Por qué:** el pago de cédula y no adeudo fallaba en la web. Se sospechó que el servidor usaba la pasarela falsa sin avisar; Pako confirmó después que no era eso, sino el recuadro de #66.
+- **Commit:** `43ceeb0`
+- **Cómo revertirlo:** `git revert 43ceeb0`. Puede chocar con #68 en `backend/src/Catastro.Api/Dominio/Pagos/PagosModulo.cs`, que agregó las rutas de recibos: se conservan esas rutas y la constante `CancelarReciboPermiso`. Al revertir vuelve el comportamiento del #65, que ya está en `develop` por separado.

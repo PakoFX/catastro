@@ -3,15 +3,18 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.5.0
  */
 import * as zod from 'zod';
 
+export const registrarBodyTipoPersonaDefault = `fisica`;
 export const registrarBodyContrasenaMin = 12;
 export const registrarBodyContrasenaMax = 128;
 
 
 export const RegistrarBody = zod.object({
+  "tipo_persona": zod.enum(['fisica', 'moral']).default(registrarBodyTipoPersonaDefault),
+  "razon_social": zod.string().nullish().describe('Razón social para persona moral.'),
   "celular": zod.string(),
   "contrasena": zod.string().min(registrarBodyContrasenaMin).max(registrarBodyContrasenaMax).describe('Al menos 12 caracteres.'),
   "correo": zod.string(),
@@ -20,7 +23,7 @@ export const RegistrarBody = zod.object({
   "primer_apellido": zod.string(),
   "rfc": zod.string().nullish(),
   "segundo_apellido": zod.string().nullish()
-}).describe('Registro de persona física (RF-CTA-01).')
+}).describe('Registro de persona física (RF-CTA-01) o persona moral (RF-CTA-02).')
 
 export type RegistrarBody = zod.input<typeof RegistrarBody>;
 export type RegistrarBodyOutput = zod.output<typeof RegistrarBody>;

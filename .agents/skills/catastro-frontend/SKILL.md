@@ -69,7 +69,7 @@ Todo dato que cruza una frontera se valida con Zod. Sin excepción.
 | `localStorage`, `postMessage`, archivos | `safeParse`; si falla, se ignora el dato |
 
 - Los esquemas de formulario **parten del generado** (`.extend`, `.pick`, `.refine`) en vez de reescribir campos. Así la regla del API y la del formulario no se separan.
-- Reglas compartidas en `lib/esquemas/comunes.ts`: CURP, RFC, clave catastral de 22 dígitos, teléfono MX, montos. Las mismas reglas que `catastro-core` en Rust; si cambia una, cambian las dos (con prueba de los mismos casos).
+- Reglas compartidas en `lib/esquemas/comunes.ts`: CURP, RFC, clave catastral de 22 dígitos, teléfono MX, montos. Las mismas reglas que `Catastro.Core` en el backend (C#); si cambia una, cambian las dos (con prueba de los mismos casos).
 - Mensajes de error en español, en el esquema (`z.string().min(12, 'Mínimo 12 caracteres')`), no en el componente.
 - Validación al salir del campo (`mode: 'onTouched'`), revalidación al escribir. Errores del servidor (`problem+json` → `campos`) se pasan con `setError` al mismo campo.
 - Zod en el cliente es experiencia de usuario: la regla real vive en la API.

@@ -3,13 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.5.0
  */
 import * as zod from 'zod';
 
 export const NuevoTotp = zod.object({
   "secreto": zod.string().describe('Secreto en base32 (captura manual).'),
-  "uri": zod.string().describe('URI `otpauth://` para mostrar como QR.')
+  "uri": zod.string().describe('URI `otpauth://` para mostrar como QR.'),
+  "qr_png": zod.string().describe('Codigo QR como PNG en base64.')
 })
 
 export type NuevoTotp = zod.input<typeof NuevoTotp>;

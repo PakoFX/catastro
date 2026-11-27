@@ -143,6 +143,7 @@ public class OpenpayPruebas
         Assert.Equal("trexeehgngdwetuwusdt", c.OpenpayId);
         Assert.Equal("POST /v1/merchant1/charges", servidor.Ultima);
         Assert.Equal("Basic " + Convert.ToBase64String("sk_prueba:"u8.ToArray()), servidor.Autorizacion);
+        Assert.Equal("application/json", servidor.TipoContenido); // exacto, sin `; charset=utf-8` (como en Rust)
         await o.ConsultarCargo("trexeehgngdwetuwusdt");
         Assert.Equal("GET /v1/merchant1/charges/trexeehgngdwetuwusdt", servidor.Ultima);
         await Assert.ThrowsAsync<InvalidOperationException>(() => o.ConsultarCargo("../otro"));
@@ -167,11 +168,13 @@ public class OpenpayPruebas
     {
         public string? Ultima { get; private set; }
         public string? Autorizacion { get; private set; }
+        public string? TipoContenido { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Ultima = $"{request.Method} {request.RequestUri!.AbsolutePath}";
             Autorizacion = request.Headers.Authorization?.ToString();
+            TipoContenido = request.Content?.Headers.ContentType?.ToString() ?? TipoContenido;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(respuesta, Encoding.UTF8, "application/json") });
         }
     }

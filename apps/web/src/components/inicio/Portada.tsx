@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { QrCode } from 'lucide-react'
 
 export function Portada() {
   return (
@@ -16,13 +15,6 @@ export function Portada() {
           >
             Crear mi cuenta
           </Link>
-          <a
-            href="/verificar"
-            className="inline-flex h-12 items-center gap-2 rounded-lg border border-table-header-foreground px-6 text-cta hover:bg-white/10"
-          >
-            <QrCode className="size-5" aria-hidden />
-            Verificar un documento
-          </a>
         </div>
       </div>
     </section>

@@ -62,5 +62,6 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 ## Git
 
-Repo: https://github.com/WanderTheWeeb/catastro.
+Repo: https://github.com/PakoFX/catastro.
+Registro de cambios: [`docs/registro-cambios.md`](docs/registro-cambios.md) (fecha, qué cambió, por qué, commit y cómo revertirlo); cada cambio que llega a `develop` agrega su entrada.
 Git Flow (ADR-0003): `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (merge commit + etiqueta `vX.Y.Z`, y back-merge a `develop`); el trabajo diario sale de `develop` y vuelve a `develop` por PR con squash, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Nunca push directo a `main` ni `develop`; la rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.

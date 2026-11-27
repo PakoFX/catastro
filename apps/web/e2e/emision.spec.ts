@@ -24,6 +24,10 @@ const pago = {
   cargos: [],
   recibo: { folio: 'REC-2026-0000001', uuid: UUID, cancelado: false },
 }
+const tarifas = {
+  elementos: [{ tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }],
+  total: 1,
+}
 const documento = { folio: 'CED-2026-000001', uuid: UUID, vigente_hasta: '2027-02-11', estado: 'vigente' }
 
 /** `listo`: desde cuándo existe el documento (antes, 404 como mientras el worker lo genera). */
@@ -34,6 +38,7 @@ async function simularApi(page: Page, sesion: object, { estado, listo }: { estad
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle(actual) }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) =>
     hay
       ? r.fulfill({ json: documento })

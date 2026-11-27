@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.5.0
  */
 import {
   useMutation,
@@ -29,6 +29,7 @@ import {
   CorridaConciliacion,
   PaginaWebhooks,
   PagoTramite,
+  ReciboOficial,
   ReporteConciliacion
 } from '../../modelos';
 import type {
@@ -39,8 +40,10 @@ import type {
   PaginaWebhooksOutput,
   PagoTramiteOutput,
   Problema,
+  ReciboOficialOutput,
   ReporteConciliacionOutput,
   ResolucionDiscrepancia,
+  SolicitudCancelacionRecibo,
   SolicitudPago
 } from '../../modelos';
 
@@ -595,6 +598,303 @@ export const useResolverDiscrepancia = <TError = globalThis.Error & { info?: Pro
         TContext
       > => {
       return useMutation(getResolverDiscrepanciaMutationOptions(options), queryClient);
+    }
+    export type reciboOficialResponse200 = {
+  data: ReciboOficialOutput
+  status: 200
+}
+
+export type reciboOficialResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reciboOficialResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reciboOficialResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reciboOficialResponseSuccess = (reciboOficialResponse200) & {
+  headers: Headers;
+};
+export type reciboOficialResponseError = (reciboOficialResponse401 | reciboOficialResponse403 | reciboOficialResponse404) & {
+  headers: Headers;
+};
+
+export const getReciboOficialUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}`
+}
+
+/**
+ * @summary Recibo oficial por su folio, para revisarlo antes de cancelarlo.
+Permiso `recibo:cancelar:todos`.
+ */
+export const reciboOficial = async (folio: string, options?: RequestInit): Promise<reciboOficialResponseSuccess> => {
+
+  const res = await fetch(getReciboOficialUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reciboOficialResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reciboOficialResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ReciboOficial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reciboOficialResponseSuccess
+}
+
+
+
+
+
+export const getReciboOficialQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}`
+    ] as const;
+    }
+
+
+export const getReciboOficialQueryOptions = <TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReciboOficialQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof reciboOficial>>> = ({ signal }) => reciboOficial(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReciboOficialQueryResult = NonNullable<Awaited<ReturnType<typeof reciboOficial>>>
+export type ReciboOficialQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Recibo oficial por su folio, para revisarlo antes de cancelarlo.
+Permiso `recibo:cancelar:todos`.
+ */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboOficial>>,
+          TError,
+          Awaited<ReturnType<typeof reciboOficial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recibo oficial por su folio, para revisarlo antes de cancelarlo.
+Permiso `recibo:cancelar:todos`.
+ */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboOficial>>,
+          TError,
+          Awaited<ReturnType<typeof reciboOficial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recibo oficial por su folio, para revisarlo antes de cancelarlo.
+Permiso `recibo:cancelar:todos`.
+ */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recibo oficial por su folio, para revisarlo antes de cancelarlo.
+Permiso `recibo:cancelar:todos`.
+ */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReciboOficialQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type cancelarReciboResponse200 = {
+  data: ReciboOficialOutput
+  status: 200
+}
+
+export type cancelarReciboResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cancelarReciboResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cancelarReciboResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cancelarReciboResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type cancelarReciboResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type cancelarReciboResponseSuccess = (cancelarReciboResponse200) & {
+  headers: Headers;
+};
+export type cancelarReciboResponseError = (cancelarReciboResponse401 | cancelarReciboResponse403 | cancelarReciboResponse404 | cancelarReciboResponse409 | cancelarReciboResponse422) & {
+  headers: Headers;
+};
+
+export const getCancelarReciboUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}/cancelar`
+}
+
+/**
+ * @summary Caja cancela un recibo oficial con justificación obligatoria (queda en bitácora). Marca cancelados el recibo y su documento firmado (el verificador lo muestra «cancelado»); no cambia el trámite, la cédula ni el pago.
+Permiso `recibo:cancelar:todos`.
+ */
+export const cancelarRecibo = async (folio: string,
+    solicitudCancelacionRecibo: SolicitudCancelacionRecibo, options?: RequestInit): Promise<cancelarReciboResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCancelarReciboUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCancelacionRecibo)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cancelarReciboResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cancelarReciboResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ReciboOficial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as cancelarReciboResponseSuccess
+}
+
+
+
+
+
+export const getCancelarReciboMutationKey = () => ['cancelarRecibo'] as const;
+
+export const getCancelarReciboMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelarRecibo>>, TError,CancelarReciboMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelarRecibo>>, TError,CancelarReciboMutationVariables, TContext> => {
+
+const mutationKey = getCancelarReciboMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelarRecibo>>, CancelarReciboMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  cancelarRecibo(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelarReciboMutationResult = NonNullable<Awaited<ReturnType<typeof cancelarRecibo>>>
+    export type CancelarReciboMutationBody = SolicitudCancelacionRecibo
+    export type CancelarReciboMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CancelarReciboMutationVariables = {folio: string;data: SolicitudCancelacionRecibo}
+
+    /**
+ * @summary Caja cancela un recibo oficial con justificación obligatoria (queda en bitácora). Marca cancelados el recibo y su documento firmado (el verificador lo muestra «cancelado»); no cambia el trámite, la cédula ni el pago.
+Permiso `recibo:cancelar:todos`.
+ */
+export const useCancelarRecibo = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelarRecibo>>, TError,CancelarReciboMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelarRecibo>>,
+        TError,
+        CancelarReciboMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelarReciboMutationOptions(options), queryClient);
     }
     export type ordenPagoTramiteResponse200 = {
   data: Blob

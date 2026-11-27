@@ -25,7 +25,6 @@ export const Route = createFileRoute('/_publico/segundo-factor')({
 const esquema = z.object({ codigo: codigoTotp })
 type Datos = z.infer<typeof esquema>
 
-// ponytail: sin QR (otra dependencia); la app autenticadora acepta el secreto escrito o el enlace otpauth.
 function SegundoFactor() {
   const { volver } = Route.useSearch()
   const navegar = useNavigate()
@@ -33,8 +32,20 @@ function SegundoFactor() {
   const verificar = useSegundoFactor()
   const iniciarTotp = useIniciarTotp()
   const confirmar = useConfirmarTotp()
-  const [alta, setAlta] = useState<{ secreto: string; uri: string }>()
+  const [alta, setAlta] = useState<{ secreto: string; uri: string; qr_png: string }>()
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '' } })
+
+  async function configurar() {
+    form.clearErrors()
+    try {
+      const { data } = await iniciarTotp.mutateAsync()
+      form.reset({ codigo: '' })
+      setAlta(data)
+      iniciarTotp.reset()
+    } catch (e) {
+      if (aplicarErrorApi(form, e).status === 401) navegar({ to: '/ingreso', search: { volver } })
+    }
+  }
 
   async function enviar({ codigo }: Datos) {
     try {
@@ -44,10 +55,7 @@ function SegundoFactor() {
       const error = aplicarErrorApi(form, e)
       // 409 = la cuenta aún no tiene TOTP: se da de alta aquí mismo.
       if (error.status === 409 && !alta) {
-        form.clearErrors()
-        form.reset({ codigo: '' })
-        const { data } = await iniciarTotp.mutateAsync()
-        setAlta(data)
+        await configurar()
       }
       if (error.status === 401) navegar({ to: '/ingreso', search: { volver } })
       return
@@ -71,7 +79,14 @@ function SegundoFactor() {
       </div>
       {alta && (
         <ol className="flex list-decimal flex-col gap-2 rounded-lg bg-secondary p-4 pl-9 text-sd text-secondary-foreground">
-          <li>Abre Google Authenticator, Microsoft Authenticator o similar.</li>
+          <li>
+            Escanea este QR con Google Authenticator, Microsoft Authenticator o una app similar.
+            <img
+              src={`data:image/png;base64,${alta.qr_png}`}
+              alt="QR para configurar la app autenticadora de Catastro"
+              className="mx-auto mt-2 size-52 max-w-full object-contain"
+            />
+          </li>
           <li>
             Agrega una cuenta con esta clave:{' '}
             <code className="break-all font-mono font-semibold">{alta.secreto.match(/.{1,4}/g)?.join(' ')}</code>
@@ -107,9 +122,14 @@ function SegundoFactor() {
               </FormItem>
             )}
           />
-          <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
+          <Button type="submit" className="w-full" disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
             {alta ? 'Activar y entrar' : 'Verificar'}
           </Button>
+          {!alta && (
+            <Button type="button" variant="outline" onClick={configurar} disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
+              Configurar app autenticadora
+            </Button>
+          )}
         </form>
       </Form>
     </LayoutAcceso>

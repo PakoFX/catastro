@@ -8,11 +8,13 @@ import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { Indicador } from '@/components/datos/Indicador'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
+import { CancelarRecibo } from '@/components/pagos/CancelarRecibo'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getReporteConciliacionQueryOptions, useConciliarAhora, useResolverDiscrepancia } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
+import { consultaSesion } from '@/lib/sesion'
 
 const METODOS: Record<string, string> = { card: 'Tarjeta', bank_account: 'SPEI', store: 'Tienda' }
 
@@ -21,12 +23,13 @@ export const Route = createFileRoute('/personal/conciliacion')({
   component: Conciliacion,
 })
 
-/** RF-PAG-07: Caja revisa los cobros que no cuadran contra Openpay y los marca resueltos. */
+/** RF-PAG-07: Caja revisa los cobros que no cuadran contra Openpay, los marca resueltos y cancela recibos. */
 function Conciliacion() {
   const reporte = useQuery(getReporteConciliacionQueryOptions())
   const conciliar = useConciliarAhora()
   const resolver = useResolverDiscrepancia()
   const r = reporte.data?.data
+  const puedeCancelar = (useQuery(consultaSesion()).data?.data.permisos ?? []).includes('recibo:cancelar:todos')
 
   async function correr() {
     try {
@@ -110,6 +113,9 @@ function Conciliacion() {
           </TableBody>
         </Table>
       </MarcoTabla>
+
+      {/* Va al final: aparecer al cargar la sesión no empuja nada de arriba. */}
+      {puedeCancelar && <CancelarRecibo />}
     </div>
   )
 }
