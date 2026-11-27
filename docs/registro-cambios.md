@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-26 · Versión 0.5.0 a producción
+
+- **Qué cambió:** se libera la 0.5.0 (`release/0.5.0` → `main`) con todo lo de arriba desde la 0.4.1. Notas en [versiones/v0.5.0.md](versiones/v0.5.0.md).
+- **Por qué:** Pako pidió juntar el trabajo del equipo y subirlo a producción.
+- **Commit:** `pendiente` (llega a `develop` con el back-merge)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.4.1 (`f4d65d8fbeffeda11621b5d61bb1dd90ba006b6a`). Sin migraciones: la base no cambia.
+
 ## 2026-11-26 · Registro por tipo de persona y QR para el 2FA (Katia)
 
 - **Qué cambió:**
@@ -20,8 +27,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Se quita el botón «Verificar un documento» de la portada y Vite deduplica `react`/`react-dom`.
   - Cambian el contrato (`docs/api/openapi.json`) y el cliente generado. Sin migración.
 - **Por qué:** trabajo de Katia (PR #71, cerrado por un conflicto en `apps/web/vite.config.ts`). Se reaplicó su commit sobre `develop` y el conflicto se resolvió conservando las dos cosas: la lectura de llaves de Openpay de `develop` y el `dedupe` de Katia.
-- **Commit:** `pendiente` (3 commits: el de Katia, este registro y el ajuste de la prueba `ElCampoObligatorioQueFaltaVaEnCampos`, que esperaba CURP y apellido obligatorios en el contrato)
-- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas que se hayan registrado con el formulario nuevo se quedan.
+- **Commit:** `a922492` (3 commits, el primero `790f7bd`: el de Katia, este registro y el ajuste de la prueba `ElCampoObligatorioQueFaltaVaEnCampos`, que esperaba CURP y apellido obligatorios en el contrato)
+- **Cómo revertirlo:** `git revert 790f7bd^..a922492`. Las cuentas que se hayan registrado con el formulario nuevo se quedan.
 
 ## 2026-11-25 · El registro sigue el flujo con «Rebase and merge» (#70)
 
