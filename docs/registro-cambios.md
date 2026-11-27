@@ -12,12 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-26 · Registro por tipo de persona y QR para el 2FA (Katia)
+
+- **Qué cambió:**
+  - El registro pide el tipo de persona (física o moral) y valida sus datos según el tipo.
+  - Al configurar el segundo factor se muestra un QR para la app autenticadora, además de la clave.
+  - Se quita el botón «Verificar un documento» de la portada y Vite deduplica `react`/`react-dom`.
+  - Cambian el contrato (`docs/api/openapi.json`) y el cliente generado. Sin migración.
+- **Por qué:** trabajo de Katia (PR #71, cerrado por un conflicto en `apps/web/vite.config.ts`). Se reaplicó su commit sobre `develop` y el conflicto se resolvió conservando las dos cosas: la lectura de llaves de Openpay de `develop` y el `dedupe` de Katia.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas que se hayan registrado con el formulario nuevo se quedan.
+
 ## 2026-11-25 · El registro sigue el flujo con «Rebase and merge» (#70)
 
 - **Qué cambió:** el encabezado de este registro explica el flujo nuevo (rama corta, PR, checks y `gh pr merge --rebase`), que el hash anotado es el del último commit del cambio y cómo revertir un cambio de varios commits. Se completa el hash de #69.
 - **Por qué:** Pako pidió fusionar con «Rebase and merge» en lugar de squash, para que cada commit pequeño llegue a `develop` por separado.
-- **Commit:** `pendiente` (1 commit)
-- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+- **Commit:** `8f1cff8` (1 commit)
+- **Cómo revertirlo:** `git revert 8f1cff8`. Solo es documentación.
 
 ## 2026-11-25 · Registro de cambios (#69)
 
