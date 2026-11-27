@@ -20,7 +20,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Se quita el botón «Verificar un documento» de la portada y Vite deduplica `react`/`react-dom`.
   - Cambian el contrato (`docs/api/openapi.json`) y el cliente generado. Sin migración.
 - **Por qué:** trabajo de Katia (PR #71, cerrado por un conflicto en `apps/web/vite.config.ts`). Se reaplicó su commit sobre `develop` y el conflicto se resolvió conservando las dos cosas: la lectura de llaves de Openpay de `develop` y el `dedupe` de Katia.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `pendiente` (3 commits: el de Katia, este registro y el ajuste de la prueba `ElCampoObligatorioQueFaltaVaEnCampos`, que esperaba CURP y apellido obligatorios en el contrato)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas que se hayan registrado con el formulario nuevo se quedan.
 
 ## 2026-11-25 · El registro sigue el flujo con «Rebase and merge» (#70)
