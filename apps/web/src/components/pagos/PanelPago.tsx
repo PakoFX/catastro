@@ -7,12 +7,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { formatoPesos } from '@/lib/formato'
 
-import { EnlaceRecibo } from './EnlaceRecibo'
+import { PagoConfirmado } from './PagoConfirmado'
 import { usePagoTramite } from './usePagoTramite'
 
 /** Resumen del pago en el expediente: cuánto, si ya se pagó (con su recibo) y el acceso a la página de pago. */
 export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: boolean }) {
-  const { pago } = usePagoTramite(folio)
+  const { pago, esperaAgotada, volverAConsultar } = usePagoTramite(folio)
   const p = pago.data?.data
 
   if (pago.isError)
@@ -40,12 +40,7 @@ export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: bo
         <span className="text-h3">{formatoPesos(p.monto)}</span>
       </p>
       {pagada ? (
-        <>
-          <p role="status" className="rounded-md bg-success-bg p-3 text-success-fg">
-            Pago confirmado. Tu trámite pasa a firma.
-          </p>
-          <EnlaceRecibo folio={folio} recibo={p.recibo} />
-        </>
+        <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
       ) : (
         puedePagar && (
           <Button asChild className="self-start">
