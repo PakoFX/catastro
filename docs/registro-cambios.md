@@ -12,7 +12,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta
+## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta (#79)
 
 - **Qué cambió:**
   - «Iniciar trámite» (cédula y no adeudo, en la portada) lleva:
