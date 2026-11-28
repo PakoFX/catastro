@@ -124,6 +124,9 @@ foreach (var m in modulos)
 var app = builder.Build();
 // Resuelve la pasarela al arrancar: el log dice desde el inicio cuál usa (real, falsa o mal configurada).
 app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
+// Y avisa de lo que haría que un pago «no termine» en silencio: llave de firma, webhook y worker.
+AvisosArranque.Revisar(Environment.GetEnvironmentVariable, File.Exists, config,
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AvisosArranque)));
 app.UseExceptionHandler();
 app.UsarSolicitudId();
 app.UseCors();
