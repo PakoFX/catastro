@@ -8,11 +8,11 @@ import { interpretarError } from '@/lib/api/cliente'
 import { formatoPesos } from '@/lib/formato'
 import { tarjetaDisponible } from '@/lib/openpay'
 
-import { EnlaceRecibo } from './EnlaceRecibo'
 import { FORMULARIO_TARJETA, FormularioTarjeta } from './FormularioTarjeta'
 import { InstruccionesCargo } from './InstruccionesCargo'
 import { SelloOpenpay } from './LogosPago'
 import { OpcionPago } from './OpcionPago'
+import { PagoConfirmado } from './PagoConfirmado'
 import { ResumenOrden } from './ResumenOrden'
 import { usePagar } from './usePagar'
 import { usePagoTramite } from './usePagoTramite'
@@ -24,7 +24,7 @@ type Metodo = 'card' | 'bank_account' | 'store'
  * derecha. El pago se confirma re-consultando a Openpay, nunca por lo que diga el navegador.
  */
 export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; cargoRetorno?: string; onPagado: () => void }) {
-  const { pago, verificando, yaPague, refrescar } = usePagoTramite(folio, onPagado)
+  const { pago, verificando, yaPague, refrescar, esperaAgotada, volverAConsultar } = usePagoTramite(folio, onPagado)
   const pagar = usePagar(folio)
   const [metodo, setMetodo] = useState<Metodo>(tarjetaDisponible ? 'card' : 'bank_account')
   const [tokenizando, setTokenizando] = useState(false)
@@ -70,12 +70,7 @@ export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; c
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
       <section className="flex flex-col gap-3" aria-labelledby="como-pagar">
         {pagada ? (
-          <>
-            <p role="status" className="rounded-md bg-success-bg p-4 text-success-fg">
-              Pago confirmado. Tu trámite pasa a firma.
-            </p>
-            <EnlaceRecibo folio={folio} recibo={p.recibo} />
-          </>
+          <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
         ) : (
           <>
             <h2 id="como-pagar" className="text-sh1">
