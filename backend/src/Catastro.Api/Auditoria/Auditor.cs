@@ -114,7 +114,15 @@ public static class MiddlewareAuditoria
         {
             // Dentro de UseRequestTimeouts, RequestAborted también se cancela al agotarse el tiempo.
             var agotado = http.Features.Get<IHttpRequestTimeoutFeature>()?.RequestTimeoutToken.IsCancellationRequested == true;
-            return agotado ? StatusCodes.Status408RequestTimeout : StatusCodes.Status499ClientClosedRequest;
+            if (!agotado)
+            {
+                return StatusCodes.Status499ClientClosedRequest;
+            }
+            // UseRequestTimeouts solo atrapa la cancelación; una IOException con el tiempo agotado sí sale como error.
+            if (e is OperationCanceledException)
+            {
+                return StatusCodes.Status408RequestTimeout;
+            }
         }
         return Problemas.De(Problemas.Desenvolver(e)).Status;
     }
