@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · La firma del Director ya no se corta a los 30 segundos
+
+- **Qué cambió:** `DatosEmision` arma la ficha (`v_predio_ficha`) solo para el predio del trámite, con `JOIN LATERAL … LIMIT 1`.
+- **Por qué:** con el padrón completo, firmar una cédula o constancia tardaba más de 30 s y respondía 408: el planificador, por RLS, calculaba la ficha de los 184 mil predios. Se encontró al hacer un pago completo en local; la consulta pasó a 4 ms.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración; no escribe datos.
+
 ## 2026-11-28 · El registro de solicitudes ya no anota como 500 lo que el navegador cancela
 
 - **Qué cambió:** en `MiddlewareAuditoria`, una solicitud que el navegador canceló se anota como 499 (lo que ASP.NET ya daba) y una que agotó su tiempo, como 408. Los errores reales siguen como 500.
