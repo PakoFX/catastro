@@ -13,9 +13,12 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
 import { celular, correo, curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
+import { saltarSiHaySesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_publico/registro')({
+  // Con sesión abierta no se crea otra cuenta: se va al inicio del rol.
+  beforeLoad: ({ context }) => saltarSiHaySesion(context.queryClient),
   head: () => ({ meta: [{ title: 'Crear cuenta · Catastro Coatzacoalcos' }] }),
   component: Registro,
 })
