@@ -3,6 +3,7 @@ using System.Net;
 using System.Threading.Channels;
 using Catastro.Api.Sesiones;
 using Dapper;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Npgsql;
 
 namespace Catastro.Api.Auditoria;
@@ -81,7 +82,7 @@ public static class MiddlewareAuditoria
             }
             catch (Exception e)
             {
-                estado = Problemas.De(Problemas.Desenvolver(e)).Status;
+                estado = EstadoDe(http, e);
                 throw;
             }
             finally
@@ -102,6 +103,21 @@ public static class MiddlewareAuditoria
                     ocurrido));
             }
         });
+
+    /// <summary>
+    /// El código que de verdad tendrá la respuesta. Si el navegador canceló (mover el mapa, cambiar de página) ASP.NET
+    /// da 499 y si se agotó el tiempo, 408: ninguno es un error de la API, así que no se anotan como 500.
+    /// </summary>
+    private static int EstadoDe(HttpContext http, Exception e)
+    {
+        if (e is OperationCanceledException or IOException && http.RequestAborted.IsCancellationRequested)
+        {
+            // Dentro de UseRequestTimeouts, RequestAborted también se cancela al agotarse el tiempo.
+            var agotado = http.Features.Get<IHttpRequestTimeoutFeature>()?.RequestTimeoutToken.IsCancellationRequested == true;
+            return agotado ? StatusCodes.Status408RequestTimeout : StatusCodes.Status499ClientClosedRequest;
+        }
+        return Problemas.De(Problemas.Desenvolver(e)).Status;
+    }
 }
 
 /// <summary>Escribe cada evento en el log (consola en local).</summary>

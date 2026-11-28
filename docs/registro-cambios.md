@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · El registro de solicitudes ya no anota como 500 lo que el navegador cancela
+
+- **Qué cambió:** en `MiddlewareAuditoria`, una solicitud que el navegador canceló se anota como 499 (lo que ASP.NET ya daba) y una que agotó su tiempo, como 408. Los errores reales siguen como 500.
+- **Por qué:** en producción había 399 «errores 500» en `tiles/predios` y `predios/mios` entre el 25 y el 28 de noviembre. PostgreSQL tiene 357 «canceling statement due to user request» de esas horas: eran teselas canceladas al mover el mapa y páginas que se dejaron antes de cargar. Escondían los errores de verdad.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. No cambia las filas ya registradas.
+
 ## 2026-11-28 · Versión 0.5.1 a producción
 
 - **Qué cambió:** se libera la 0.5.1 (`release/0.5.1` → `main`) con #75, #78, #79 y #80. Notas en [versiones/v0.5.1.md](versiones/v0.5.1.md).
 - **Por qué:** Pako pidió juntar lo que funciona y subirlo a producción.
-- **Commit:** `pendiente` (release y back-merge)
+- **Commit:** `44a3968` (back-merge de `release: 0.5.1` `3ff2252` a `develop`)
 - **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.0 (`d0f08c1051a97bd2d9f62f849f23737d983fe3f9`). Sin migraciones: la base no cambia.
 
 ## 2026-11-28 · Contexto de las IAs: trabajo en local y PR que acepta Pako
