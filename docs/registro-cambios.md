@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta
+
+- **Qué cambió:**
+  - «Iniciar trámite» (cédula y no adeudo, en la portada) lleva:
+    - con sesión, a «Mis predios», donde se elige el predio;
+    - sin sesión, a `/ingreso?volver=/mis-predios`;
+    - al personal, a su backoffice.
+  - `/ingreso` y `/registro` no muestran el formulario si ya hay sesión: van a `volver` o al inicio del rol, y el personal sin segundo factor pasa antes por él. Se pregunta al servidor, no a la caché.
+  - La portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta» con sesión abierta, y «Consultar mi predio» del pie regresa a «Mis predios».
+  - `esPersonal`, `destinoConSesion` e `inicioTramite` viven en `apps/web/src/lib/roles.ts`, sin dependencias del API.
+- **Por qué:** era el «bucle» que reportó Pako. El botón era un enlace fijo a `/ingreso`: con sesión mandaba al login otra vez y, al entrar sin «volver», se regresaba a la portada.
+- **Commit:** `pendiente` (5 commits: ingreso/registro, enlaces, e2e, este registro y el número del PR)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Solo web; no escribe datos.
+
 ## 2026-11-27 · El pago ya no se queda «Generando tu recibo oficial…» sin fin (#78)
 
 - **Qué cambió:**
@@ -23,8 +37,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Con la llave:** el worker emite el recibo y la misma página lo muestra.
   - La ruta del webhook es la misma que en Rust (`/api/v1/openpay/webhook`).
   - Lo de `charge_pending` (3D Secure abandonado) queda pendiente de decisión, sin tocar.
-- **Commit:** `pendiente` (5 commits: API, web, e2e, este registro y el número del PR)
-- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe datos.
+- **Commit:** `15fc0ba` (5 commits: API, web, e2e, este registro y el número del PR; el primero es `ffb258a`)
+- **Cómo revertirlo:** `git revert ffb258a^..15fc0ba`. No escribe datos.
 
 ## 2026-11-27 · Contexto de las IAs al día: producción intocable
 
