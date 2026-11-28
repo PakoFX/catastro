@@ -8,6 +8,18 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 
 El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El código de Rust ya no está en el repo: vive en la etiqueta `v0.3.1`.
 
+## Producción: lo que una IA NUNCA hace
+
+`main` ES producción: cada commit que llega a `main` se despliega solo en https://pakofx.online (ADR-0004), con usuarios y datos reales del equipo. Ninguna IA, en ningún caso:
+
+- Hace push, merge ni abre PR hacia `main`. Los releases (`release/X.Y.Z` → `main`) y hotfixes los hace **solo Pako** (dueño del repo) o una IA a la que él se lo pida explícitamente en esa misma conversación. "Termina la tarea" o "súbelo" no es permiso para tocar `main`.
+- Lanza el workflow «Desplegar», ni corre `make desplegar`, `make sembrar` o cualquier `make … AMBIENTE=produccion|staging` (en local y test, `make migrar`, `make borrar`, etc. sí se usan).
+- Entra a la VPS (SSH, Tailscale), lee o edita `.env.produccion`, ni consulta o escribe la base de producción.
+- Hace `git push --force` (ni `--force-with-lease`), reescribe historia ya subida, ni borra ramas que no creó en esa sesión.
+- Sube secretos: `.env*`, `*.key`, `*.pem`, llaves de Openpay, R2 o Resend. Si un secreto aparece en un diff, se detiene y avisa.
+
+Si una tarea parece necesitar algo de esta lista, la IA se detiene y se lo dice a la persona, con el comando exacto para que Pako lo corra o lo autorice.
+
 ## Skills del proyecto (léelas antes de tocar su área)
 
 Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Codex, Antigravity y compañía). Para las demás herramientas hay enlaces simbólicos a la misma carpeta: `.claude/skills` (Claude Code) y `.agent` (Antigravity antiguo). Estas instrucciones viven en `AGENTS.md`; `CLAUDE.md` lo importa y `GEMINI.md` es un enlace. Se edita solo el original. En Windows: `git config core.symlinks true` antes de clonar.
@@ -64,4 +76,4 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 Repo: https://github.com/PakoFX/catastro.
 Registro de cambios: [`docs/registro-cambios.md`](docs/registro-cambios.md) (fecha, qué cambió, por qué, commit y cómo revertirlo); cada cambio que llega a `develop` agrega su entrada.
-Git Flow (ADR-0003): `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (merge commit + etiqueta `vX.Y.Z`, y back-merge a `develop`); el trabajo diario sale de `develop` y vuelve a `develop` por PR con squash, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Nunca push directo a `main` ni `develop`; la rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
+Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Los PR a `develop` se fusionan con **«Rebase and merge»** (`gh pr merge --rebase`, desde #70): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: PR obligatorio, los dos checks de CI en verde, también para administradores; sin force push ni borrado. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.

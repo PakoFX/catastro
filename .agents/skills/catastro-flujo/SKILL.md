@@ -7,6 +7,8 @@ description: Flujo de trabajo del Catastro de punta a punta - cómo tomar una fa
 
 Repo: https://github.com/PakoFX/catastro · Git Flow (`docs/adr/0003-git-flow.md`): integración en `develop`, versiones en `main` · 7 personas.
 
+> **`main` es producción** (https://pakofx.online se despliega solo con cada commit en `main`). Una IA nunca hace push, merge ni PR hacia `main`, ni toca la VPS, la base de producción o el despliegue. Releases y hotfixes: solo Pako, o una IA a la que él se lo pida explícitamente en esa conversación. Lista completa en `AGENTS.md` → «Producción: lo que una IA NUNCA hace».
+
 ## 1. Tomar el trabajo
 
 - La unidad es una **fase de `PLAN.md`** o un **requisito de la ERS** (`RF-PAG-03`). Una a la vez.
@@ -25,11 +27,13 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pr
 
 | Rama | Sale de | PR hacia | Cómo se fusiona |
 | --- | --- | --- | --- |
-| `feature/*`, `bugfix/*` | `develop` | `develop` | squash |
-| `release/X.Y.Z` | `develop` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` |
-| `hotfix/X.Y.Z` | `main` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` |
+| `feature/*`, `bugfix/*` | `develop` | `develop` | «Rebase and merge» (`gh pr merge --rebase`) |
+| `release/X.Y.Z` | `develop` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · **solo Pako** |
+| `hotfix/X.Y.Z` | `main` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · **solo Pako** |
 
-- Nunca push directo a `main` ni a `develop`.
+- Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR, los dos checks de CI, también para admins; sin force push ni borrado).
+- Nunca `git push --force` ni `--force-with-lease`, ni reescribir commits ya subidos. Si hay que corregir algo después de subir, va en un commit nuevo.
+- No se borran ramas ajenas; cada quien borra la suya al fusionar.
 - En `release/*` solo entran correcciones, número de versión y notas; nada nuevo.
 - Cerrar una fase de `PLAN.md` = abrir `release/X.Y.0`. Un hotfix sube el parche.
 
@@ -50,6 +54,10 @@ cd backend && dotnet format --verify-no-changes && dotnet build && dotnet test
 cd apps/web && bun run typecheck && bun run build
 ```
 
+Con «Rebase and merge» **cada commit** llega solo a `develop`: cada uno debe compilar y pasar las pruebas por sí mismo. Si un commit intermedio rompe algo, se arregla *antes* de subir la rama (reordenar o juntar commits en local está bien; después de subirlos, no).
+
+Las pruebas de integración (`make test`) necesitan Docker. Si no puedes correrlas, dilo en el PR: el CI las corre igual.
+
 Definición de terminado (ERS §11.6):
 - [ ] Pruebas unitarias + prueba de autorización por cada rol que usa el RF
 - [ ] Si toca una integración, la prueba de contrato contra el sandbox (o fixture grabado) pasa
@@ -57,6 +65,7 @@ Definición de terminado (ERS §11.6):
 - [ ] El endpoint aparece en OpenAPI y el cliente TS/Zod se regeneró
 - [ ] La bitácora registra el cambio cuando el RF lo exige
 - [ ] Docs y diagramas al día
+- [ ] Entrada nueva en `docs/registro-cambios.md` (fecha, qué, por qué, commit `pendiente`, cómo revertirlo)
 
 ## 5. Commit
 
@@ -77,24 +86,32 @@ git push -u origin HEAD
 gh pr create --base develop --title "feat(pagos): cargo por SPEI (RF-PAG-03)" --body-file -
 ```
 
-Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. Al menos una revisión y CI en verde para hacer merge (squash a `develop`). Se borra la rama al fusionar, local y remota:
+Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. CI en verde (los dos checks) para fusionar con `gh pr merge --rebase --delete-branch`. Se borra la rama al fusionar, local y remota:
 
 ```
 git switch develop && git pull && git branch -d feature/RF-PAG-03-spei
 git fetch --prune                        # limpia las remotas ya borradas
 ```
 
-## 6b. Liberar una versión
+## 6b. Liberar una versión (solo Pako)
+
+Esto despliega a producción. Una IA solo lo hace si Pako se lo pide explícitamente en esa conversación; si no, se detiene y le pasa estos pasos.
 
 ```
-git switch develop && git pull && git switch -c release/0.4.0
-# solo correcciones; luego:
-gh pr create --base main --title "release: 0.4.0"            # merge commit, sin squash
-git switch main && git pull && git tag -a v0.4.0 -m "v0.4.0" && git push origin v0.4.0
-gh pr create --base develop --head main --title "chore: back-merge v0.4.0"
+git switch develop && git pull && git switch -c release/0.6.0
+# versión en Catastro.Api.csproj, Catastro.Datagen.csproj, package.json, openapi.json y cliente (make openapi);
+# notas en docs/versiones/v0.6.0.md y entrada en docs/registro-cambios.md
+gh pr create --base main --title "release: 0.6.0"            # CI en verde; merge commit, sin squash
+gh pr merge --merge                                           # aquí arranca el despliegue
+git fetch && git tag -a v0.6.0 -m "v0.6.0" origin/main && git push origin v0.6.0
+# back-merge desde una rama TEMPORAL, nunca con --head main (el repo borra la rama de origen al fusionar)
+git push origin origin/main:refs/heads/chore/back-merge-v0.6.0
+gh pr create --base develop --head chore/back-merge-v0.6.0 --title "chore: back-merge de v0.6.0 a develop"
 ```
 
-Hotfix igual, pero sale de `main` (`hotfix/0.4.1`).
+Después: revisar que «Desplegar» terminó en verde y que https://pakofx.online/api/v1/openapi.json diga la versión nueva. Para regresar: Actions → «Desplegar» → *Run workflow* con el SHA de la versión anterior.
+
+Hotfix igual, pero sale de `main` (`hotfix/0.6.1`).
 
 ## 7. Cerrar una fase
 
