@@ -12,11 +12,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-27 · El pago ya no se queda «Generando tu recibo oficial…» sin fin (#77)
+
+- **Qué cambió:**
+  - **Web:** con el pago confirmado y sin recibo, la página pregunta cada 3 s solo durante ~2 minutos. Después dice «Tu pago ya quedó. El recibo está tardando.» y ofrece «Volver a consultar». Aplica en la página de pago y en el expediente (componente `PagoConfirmado`), sin mover nada en pantalla.
+  - **API:** al arrancar, el log dice si falta la llave de firma (`FIRMA_LLAVE_PRIVADA_PATH`/`FIRMA_KID` o el archivo), si faltan `OPENPAY_WEBHOOK_USER`/`OPENPAY_WEBHOOK_PASSWORD` (cada aviso de Openpay recibe 401) o si `WORKER=0` apaga la cola. Solo nombres de variables, nunca valores.
+  - Sin cambios en el contrato ni migraciones.
+- **Por qué:** Pako reportó un «bucle» al pagar una cédula en producción. Se reprodujo en local:
+  - **Sin llave de firma:** el pago se confirma, pero el trabajo `emitir_recibo` se queda en la cola sin que nadie lo tome. La página preguntaba cada 3 s para siempre.
+  - **Con la llave:** el worker emite el recibo y la misma página lo muestra.
+  - La ruta del webhook es la misma que en Rust (`/api/v1/openpay/webhook`).
+  - Lo de `charge_pending` (3D Secure abandonado) queda pendiente de decisión, sin tocar.
+- **Commit:** `pendiente` (4 commits: API, web, e2e y este registro)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe datos.
+
 ## 2026-11-26 · Versión 0.5.0 a producción
 
 - **Qué cambió:** se libera la 0.5.0 (`release/0.5.0` → `main`) con todo lo de arriba desde la 0.4.1. Notas en [versiones/v0.5.0.md](versiones/v0.5.0.md).
 - **Por qué:** Pako pidió juntar el trabajo del equipo y subirlo a producción.
-- **Commit:** `pendiente` (llega a `develop` con el back-merge)
+- **Commit:** `ec01117` (back-merge de `release: 0.5.0` `d0f08c1` a `develop`)
 - **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.4.1 (`f4d65d8fbeffeda11621b5d61bb1dd90ba006b6a`). Sin migraciones: la base no cambia.
 
 ## 2026-11-26 · Registro por tipo de persona y QR para el 2FA (Katia)
