@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-27 · Contexto de las IAs al día: producción intocable
+
+- **Qué cambió:**
+  - `AGENTS.md` (lo leen Claude, Codex, Gemini y Antigravity) tiene la sección «Producción: lo que una IA NUNCA hace»: nada de push, merge o PR a `main`, ni despliegues, ni VPS, ni base de producción, ni force push, ni secretos. Releases y hotfixes, solo Pako.
+  - La skill `catastro-flujo`, `README.md` y ADR-0003 dicen «Rebase and merge» en lugar de squash, piden la entrada en este registro y explican el back-merge con rama temporal (nunca `--head main`).
+  - `README.md` ya no dice que producción solo tiene cartografía.
+- **Por qué:** entra gente nueva al proyecto y sus IAs seguían instrucciones viejas; `main` despliega solo a https://pakofx.online.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+
 ## 2026-11-26 · Versión 0.5.0 a producción
 
 - **Qué cambió:** se libera la 0.5.0 (`release/0.5.0` → `main`) con todo lo de arriba desde la 0.4.1. Notas en [versiones/v0.5.0.md](versiones/v0.5.0.md).
