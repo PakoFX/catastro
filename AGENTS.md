@@ -20,6 +20,45 @@ El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El códig
 
 Si una tarea parece necesitar algo de esta lista, la IA se detiene y se lo dice a la persona, con el comando exacto para que Pako lo corra o lo autorice.
 
+## Cómo se trabaja: local → rama → PR → Pako acepta
+
+La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se sube en una rama y **Pako revisa y acepta** el PR.
+
+1. `git switch develop && git pull`, y una rama nueva: `feature/<RF>-<tema>` o `bugfix/<tema>`.
+2. Se levanta el sistema en local (abajo) y se programa y prueba ahí.
+3. Commits en esa rama (pruebas en verde), `git push -u origin HEAD` y `gh pr create --base develop`.
+4. **Ahí se detiene la IA.** No fusiona su propio PR (ni con `gh pr merge`): Pako lo revisa y lo acepta. Si el CI falla o Pako pide cambios, se corrigen con commits nuevos en la misma rama.
+
+### Levantar en local
+
+Requisitos: Docker Desktop (abierto), .NET 10 SDK, `bun`, Git. El `.env` con las llaves de sandbox **lo pasa Pako por privado**: la IA nunca inventa llaves ni sube el `.env`. Sin él, solo copia `.env.example` a `.env` y llena `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand -hex 32` (pagos, correo y archivos quedan sin servicio real).
+
+Con `make` (Linux, macOS o **Git Bash** en Windows; `make` usa bash y no funciona en `cmd`):
+
+```
+make llave     # solo la primera vez: llave de firma de desarrollo
+make all       # PostGIS, migraciones, usuarios demo, datos (la 1.ª vez tarda minutos), Martin, API :8080 y web :5173
+```
+
+En `cmd` de Windows (sin `make`), desde la raíz del repo. Primera vez:
+
+```bat
+docker compose -p catastro-local --env-file .env up -d --wait
+dotnet run --project backend\src\Catastro.Api -- migrar
+set PERMITIR_DEMO=1
+dotnet run --project backend\src\Catastro.Api -- demo
+dotnet run --project backend\src\Catastro.Api -- llave
+for /f "tokens=1,* delims==" %a in ('findstr /b "DATABASE_URL_MIGRACIONES=" .env') do set "%a=%b"
+set PERMITIR_DATOS=1
+dotnet run --project backend\src\Catastro.Datagen
+```
+
+Cada día (dos ventanas): en una `docker compose -p catastro-local --env-file .env up -d --wait`, luego `docker compose -p catastro-local --env-file .env --profile mapa up -d martin` y `dotnet run --project backend\src\Catastro.Api`; en otra `cd apps\web && bun install && bun dev`. Tras un `git pull`, correr también `dotnet run --project backend\src\Catastro.Api -- migrar`.
+
+Web en http://localhost:5173, Swagger en http://localhost:8080/api/v1/docs. Usuarios demo con contraseña `demo-catastro-2026`: `ciu@`, `ven@`, `dir@`, `adm@`… `@demo.catastro.example` (lista completa en el README).
+
+Errores comunes: «couldn't find env file» = falta `.env` en la raíz (o se guardó como `.env.txt`); «A compatible .NET SDK was not found» = falta el SDK 10.0.3xx o superior; enlaces simbólicos rotos en Windows = `git config --global core.symlinks true` y Modo de desarrollador antes de clonar.
+
 ## Skills del proyecto (léelas antes de tocar su área)
 
 Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Codex, Antigravity y compañía). Para las demás herramientas hay enlaces simbólicos a la misma carpeta: `.claude/skills` (Claude Code) y `.agent` (Antigravity antiguo). Estas instrucciones viven en `AGENTS.md`; `CLAUDE.md` lo importa y `GEMINI.md` es un enlace. Se edita solo el original. En Windows: `git config core.symlinks true` antes de clonar.
@@ -76,4 +115,4 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 Repo: https://github.com/PakoFX/catastro.
 Registro de cambios: [`docs/registro-cambios.md`](docs/registro-cambios.md) (fecha, qué cambió, por qué, commit y cómo revertirlo); cada cambio que llega a `develop` agrega su entrada.
-Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Los PR a `develop` se fusionan con **«Rebase and merge»** (`gh pr merge --rebase`, desde #70): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: PR obligatorio, los dos checks de CI en verde, también para administradores; sin force push ni borrado. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
+Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Los PR a `develop` los acepta **Pako** con **«Rebase and merge»** (desde #70; las IAs no fusionan): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: PR obligatorio, los dos checks de CI en verde, también para administradores; sin force push ni borrado. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.

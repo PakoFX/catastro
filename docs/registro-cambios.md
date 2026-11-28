@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-27 · Contexto de las IAs: trabajo en local y PR que acepta Pako
+
+- **Qué cambió:** `AGENTS.md` explica el flujo local → rama → PR → Pako acepta (las IAs ya no fusionan sus PR) y cómo levantar el sistema en local, con `make` o con `cmd` de Windows, más los errores comunes. La skill `catastro-flujo` apunta ahí.
+- **Por qué:** entra gente nueva; Pako quiere que todo se pruebe en local y revisar cada PR antes de aceptarlo.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+
 ## 2026-11-27 · Contexto de las IAs al día: producción intocable
 
 - **Qué cambió:**
@@ -19,8 +26,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La skill `catastro-flujo`, `README.md` y ADR-0003 dicen «Rebase and merge» en lugar de squash, piden la entrada en este registro y explican el back-merge con rama temporal (nunca `--head main`).
   - `README.md` ya no dice que producción solo tiene cartografía.
 - **Por qué:** entra gente nueva al proyecto y sus IAs seguían instrucciones viejas; `main` despliega solo a https://pakofx.online.
-- **Commit:** `pendiente` (1 commit)
-- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+- **Commit:** `936a61e` (1 commit)
+- **Cómo revertirlo:** `git revert 936a61e`. Solo es documentación.
 
 ## 2026-11-26 · Versión 0.5.0 a producción
 
