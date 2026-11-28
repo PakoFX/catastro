@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · Contexto de las IAs: trabajo en local y PR que acepta Pako
+
+- **Qué cambió:** `AGENTS.md` explica el flujo local → rama → PR → Pako acepta (las IAs ya no fusionan sus PR) y cómo levantar el sistema en local, con `make` o con `cmd` de Windows, más los errores comunes. La skill `catastro-flujo` apunta ahí.
+- **Por qué:** entra gente nueva; Pako quiere que todo se pruebe en local y revisar cada PR antes de aceptarlo.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+
 ## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta (#79)
 
 - **Qué cambió:**
@@ -23,8 +30,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta» con sesión abierta, y «Consultar mi predio» del pie regresa a «Mis predios».
   - `esPersonal`, `destinoConSesion` e `inicioTramite` viven en `apps/web/src/lib/roles.ts`, sin dependencias del API.
 - **Por qué:** era el «bucle» que reportó Pako. El botón era un enlace fijo a `/ingreso`: con sesión mandaba al login otra vez y, al entrar sin «volver», se regresaba a la portada.
-- **Commit:** `pendiente` (5 commits: ingreso/registro, enlaces, e2e, este registro y el número del PR)
-- **Cómo revertirlo:** `git revert <primero>^..<último>`. Solo web; no escribe datos.
+- **Commit:** `d902c04` (5 commits: ingreso/registro, enlaces, e2e, este registro y el número del PR)
+- **Cómo revertirlo:** `git revert 1f4882c^..d902c04`. Solo web; no escribe datos.
 
 ## 2026-11-27 · El pago ya no se queda «Generando tu recibo oficial…» sin fin (#78)
 

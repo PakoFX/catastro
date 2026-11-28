@@ -11,6 +11,7 @@ Repo: https://github.com/PakoFX/catastro · Git Flow (`docs/adr/0003-git-flow.md
 
 ## 1. Tomar el trabajo
 
+- Se trabaja **en local** (cómo levantarlo: `AGENTS.md` → «Levantar en local») y lo terminado sube en una rama con PR que **acepta Pako**.
 - La unidad es una **fase de `PLAN.md`** o un **requisito de la ERS** (`RF-PAG-03`). Una a la vez.
 - Lee el requisito en `docs/requerimientos/ERS.md` (criterio de aceptación, roles, estados) y la pantalla en `docs/prototipo/` si tiene UI.
 - Carga la skill del área: `catastro-backend`, `catastro-frontend`, `catastro-docs`.
@@ -86,7 +87,7 @@ git push -u origin HEAD
 gh pr create --base develop --title "feat(pagos): cargo por SPEI (RF-PAG-03)" --body-file -
 ```
 
-Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. CI en verde (los dos checks) para fusionar con `gh pr merge --rebase --delete-branch`. Se borra la rama al fusionar, local y remota:
+Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. **Aquí termina el trabajo de la IA:** no fusiona su PR. Pako lo revisa y lo acepta con «Rebase and merge» cuando los dos checks de CI están en verde; si pide cambios, van en commits nuevos en la misma rama. Ya fusionado, se borra la rama local:
 
 ```
 git switch develop && git pull && git branch -d feature/RF-PAG-03-spei
