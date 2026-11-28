@@ -12,12 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · Versión 0.5.1 a producción
+
+- **Qué cambió:** se libera la 0.5.1 (`release/0.5.1` → `main`) con #75, #78, #79 y #80. Notas en [versiones/v0.5.1.md](versiones/v0.5.1.md).
+- **Por qué:** Pako pidió juntar lo que funciona y subirlo a producción.
+- **Commit:** `pendiente` (release y back-merge)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.0 (`d0f08c1051a97bd2d9f62f849f23737d983fe3f9`). Sin migraciones: la base no cambia.
+
 ## 2026-11-28 · Contexto de las IAs: trabajo en local y PR que acepta Pako
 
 - **Qué cambió:** `AGENTS.md` explica el flujo local → rama → PR → Pako acepta (las IAs ya no fusionan sus PR) y cómo levantar el sistema en local, con `make` o con `cmd` de Windows, más los errores comunes. La skill `catastro-flujo` apunta ahí.
 - **Por qué:** entra gente nueva; Pako quiere que todo se pruebe en local y revisar cada PR antes de aceptarlo.
-- **Commit:** `pendiente` (1 commit)
-- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+- **Commit:** `4da79b9` (1 commit)
+- **Cómo revertirlo:** `git revert 4da79b9`. Solo es documentación.
 
 ## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta (#79)
 
