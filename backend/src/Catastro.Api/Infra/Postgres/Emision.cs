@@ -70,7 +70,10 @@ public sealed partial class PgTx : IRepoEmision
               JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
                              WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
               JOIN cartografia.predio p ON p.predio_id = tp.predio_id
-              JOIN cartografia.v_predio_ficha f ON f.predio_id = p.predio_id
+              -- LATERAL + LIMIT: la ficha se arma solo para este predio. Con un JOIN normal, RLS lleva al planificador a
+              -- recorrer los 184 mil predios (más de 30 s: la firma del Director se cortaba con 408).
+              JOIN LATERAL (SELECT v.calle_frente, v.numero_postal, v.colonia, v.codigo_postal, v.valor_suelo_m2, v.valor_autorizado
+                              FROM cartografia.v_predio_ficha v WHERE v.predio_id = p.predio_id LIMIT 1) f ON true
              WHERE t.tramite_id = @id
             """,
             new { id = tramite.Valor },
