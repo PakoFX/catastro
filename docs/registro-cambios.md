@@ -16,8 +16,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** en `MiddlewareAuditoria`, una solicitud que el navegador canceló se anota como 499 (lo que ASP.NET ya daba) y una que agotó su tiempo, como 408. Los errores reales siguen como 500.
 - **Por qué:** en producción había 399 «errores 500» en `tiles/predios` y `predios/mios` entre el 25 y el 28 de noviembre. PostgreSQL tiene 357 «canceling statement due to user request» de esas horas: eran teselas canceladas al mover el mapa y páginas que se dejaron antes de cargar. Escondían los errores de verdad.
-- **Commit:** `pendiente` (1 commit)
-- **Cómo revertirlo:** `git revert <hash>`. No cambia las filas ya registradas.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No cambia las filas ya registradas.
 
 ## 2026-11-28 · Versión 0.5.1 a producción
 

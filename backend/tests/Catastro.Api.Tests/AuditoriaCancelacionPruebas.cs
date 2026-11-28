@@ -32,8 +32,12 @@ public class AuditoriaCancelacionPruebas
     }
 
     [Fact]
-    public async Task ElTiempoAgotadoQuedaComo408YNoComoCancelacion() =>
+    public async Task ElTiempoAgotadoQuedaComo408YNoComoCancelacion()
+    {
         Assert.Equal(408, await EstadoRegistrado(new OperationCanceledException(), clienteSeFue: true, tiempoAgotado: true));
+        // ASP.NET no convierte en 408 una IOException: el cliente recibe 500.
+        Assert.Equal(500, await EstadoRegistrado(new IOException("disco"), clienteSeFue: true, tiempoAgotado: true));
+    }
 
     private static async Task<int> EstadoRegistrado(Exception error, bool clienteSeFue, bool tiempoAgotado = false)
     {
