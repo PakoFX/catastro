@@ -122,7 +122,7 @@ La base guarda los componentes y genera la clave como columna `UNIQUE`: no se pu
 
 - Manzanas, regiones (AGEB) y calles del Marco Geoestadístico 2025 de INEGI.
 - 1,264 polígonos del levantamiento catastral del Fraccionamiento Paraíso, con número exterior, calle y estado físico.
-- En local, `Catastro.Datagen` lotifica el resto del municipio: **184,028 predios**, 5,463 manzanas, 14,532 tramos de calle y 152 regiones, con un padrón ficticio de 141,701 personas. En producción solo se carga la cartografía de INEGI.
+- En local, `Catastro.Datagen` lotifica el resto del municipio: **184,028 predios**, 5,463 manzanas, 14,532 tramos de calle y 152 regiones, con un padrón ficticio de 141,701 personas. Producción tiene el mismo padrón ficticio, cargado el 2026-11-23.
 - El mapa cambia de capa con el zoom: municipio, regiones, colonias, manzanas y, desde z 16.5, los lotes con su clave.
 
 ---
@@ -208,13 +208,15 @@ Git Flow (ADR-0003):
 
 | Rama | Sale de | Va a | Cómo se fusiona |
 | --- | --- | --- | --- |
-| `feature/RF-XXX-NN-tema`, `bugfix/tema` | `develop` | `develop` | Squash |
+| `feature/RF-XXX-NN-tema`, `bugfix/tema` | `develop` | `develop` | Rebase and merge (cada commit pasa las pruebas solo) |
 | `release/X.Y.Z` | `develop` | `main` | Merge commit, etiqueta `vX.Y.Z` y back-merge a `develop` |
 | `hotfix/X.Y.Z` | `main` | `main` | Igual que un release |
 
 - Commits con Conventional Commits en español: `feat(pagos): agrega cargo SPEI`.
 - Pruebas en verde antes de cada commit; el CI bloquea el PR si algo falla.
-- Nunca push directo a `main` ni a `develop`.
+- Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR y CI obligatorios).
+- `main` es producción: solo Pako hace releases y hotfixes. Nadie más (ni su IA) fusiona hacia `main`.
+- Cada cambio agrega su entrada en [`docs/registro-cambios.md`](docs/registro-cambios.md).
 - El back-merge se hace desde una rama temporal creada a partir de `main`, no desde `main`: el repositorio borra la rama de origen al fusionar.
 
 ---

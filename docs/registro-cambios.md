@@ -12,11 +12,63 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · Versión 0.5.1 a producción
+
+- **Qué cambió:** se libera la 0.5.1 (`release/0.5.1` → `main`) con #75, #78, #79 y #80. Notas en [versiones/v0.5.1.md](versiones/v0.5.1.md).
+- **Por qué:** Pako pidió juntar lo que funciona y subirlo a producción.
+- **Commit:** `pendiente` (release y back-merge)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.0 (`d0f08c1051a97bd2d9f62f849f23737d983fe3f9`). Sin migraciones: la base no cambia.
+
+## 2026-11-28 · Contexto de las IAs: trabajo en local y PR que acepta Pako
+
+- **Qué cambió:** `AGENTS.md` explica el flujo local → rama → PR → Pako acepta (las IAs ya no fusionan sus PR) y cómo levantar el sistema en local, con `make` o con `cmd` de Windows, más los errores comunes. La skill `catastro-flujo` apunta ahí.
+- **Por qué:** entra gente nueva; Pako quiere que todo se pruebe en local y revisar cada PR antes de aceptarlo.
+- **Commit:** `4da79b9` (1 commit)
+- **Cómo revertirlo:** `git revert 4da79b9`. Solo es documentación.
+
+## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta (#79)
+
+- **Qué cambió:**
+  - «Iniciar trámite» (cédula y no adeudo, en la portada) lleva:
+    - con sesión, a «Mis predios», donde se elige el predio;
+    - sin sesión, a `/ingreso?volver=/mis-predios`;
+    - al personal, a su backoffice.
+  - `/ingreso` y `/registro` no muestran el formulario si ya hay sesión: van a `volver` o al inicio del rol, y el personal sin segundo factor pasa antes por él. Se pregunta al servidor, no a la caché.
+  - La portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta» con sesión abierta, y «Consultar mi predio» del pie regresa a «Mis predios».
+  - `esPersonal`, `destinoConSesion` e `inicioTramite` viven en `apps/web/src/lib/roles.ts`, sin dependencias del API.
+- **Por qué:** era el «bucle» que reportó Pako. El botón era un enlace fijo a `/ingreso`: con sesión mandaba al login otra vez y, al entrar sin «volver», se regresaba a la portada.
+- **Commit:** `d902c04` (5 commits: ingreso/registro, enlaces, e2e, este registro y el número del PR)
+- **Cómo revertirlo:** `git revert 1f4882c^..d902c04`. Solo web; no escribe datos.
+
+## 2026-11-27 · El pago ya no se queda «Generando tu recibo oficial…» sin fin (#78)
+
+- **Qué cambió:**
+  - **Web:** con el pago confirmado y sin recibo, la página pregunta cada 3 s solo durante ~2 minutos. Después dice «Tu pago ya quedó. El recibo está tardando.» y ofrece «Volver a consultar». Aplica en la página de pago y en el expediente (componente `PagoConfirmado`), sin mover nada en pantalla.
+  - **API:** al arrancar, el log dice si falta la llave de firma (`FIRMA_LLAVE_PRIVADA_PATH`/`FIRMA_KID` o el archivo), si faltan `OPENPAY_WEBHOOK_USER`/`OPENPAY_WEBHOOK_PASSWORD` (cada aviso de Openpay recibe 401) o si `WORKER=0` apaga la cola. Solo nombres de variables, nunca valores.
+  - Sin cambios en el contrato ni migraciones.
+- **Por qué:** Pako reportó un «bucle» al pagar una cédula en producción. Se reprodujo en local:
+  - **Sin llave de firma:** el pago se confirma, pero el trabajo `emitir_recibo` se queda en la cola sin que nadie lo tome. La página preguntaba cada 3 s para siempre.
+  - **Con la llave:** el worker emite el recibo y la misma página lo muestra.
+  - La ruta del webhook es la misma que en Rust (`/api/v1/openpay/webhook`).
+  - Lo de `charge_pending` (3D Secure abandonado) queda pendiente de decisión, sin tocar.
+- **Commit:** `15fc0ba` (5 commits: API, web, e2e, este registro y el número del PR; el primero es `ffb258a`)
+- **Cómo revertirlo:** `git revert ffb258a^..15fc0ba`. No escribe datos.
+
+## 2026-11-27 · Contexto de las IAs al día: producción intocable
+
+- **Qué cambió:**
+  - `AGENTS.md` (lo leen Claude, Codex, Gemini y Antigravity) tiene la sección «Producción: lo que una IA NUNCA hace»: nada de push, merge o PR a `main`, ni despliegues, ni VPS, ni base de producción, ni force push, ni secretos. Releases y hotfixes, solo Pako.
+  - La skill `catastro-flujo`, `README.md` y ADR-0003 dicen «Rebase and merge» en lugar de squash, piden la entrada en este registro y explican el back-merge con rama temporal (nunca `--head main`).
+  - `README.md` ya no dice que producción solo tiene cartografía.
+- **Por qué:** entra gente nueva al proyecto y sus IAs seguían instrucciones viejas; `main` despliega solo a https://pakofx.online.
+- **Commit:** `936a61e` (1 commit)
+- **Cómo revertirlo:** `git revert 936a61e`. Solo es documentación.
+
 ## 2026-11-26 · Versión 0.5.0 a producción
 
 - **Qué cambió:** se libera la 0.5.0 (`release/0.5.0` → `main`) con todo lo de arriba desde la 0.4.1. Notas en [versiones/v0.5.0.md](versiones/v0.5.0.md).
 - **Por qué:** Pako pidió juntar el trabajo del equipo y subirlo a producción.
-- **Commit:** `pendiente` (llega a `develop` con el back-merge)
+- **Commit:** `ec01117` (back-merge de `release: 0.5.0` `d0f08c1` a `develop`)
 - **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.4.1 (`f4d65d8fbeffeda11621b5d61bb1dd90ba006b6a`). Sin migraciones: la base no cambia.
 
 ## 2026-11-26 · Registro por tipo de persona y QR para el 2FA (Katia)

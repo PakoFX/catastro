@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.5.0
+ * OpenAPI spec version: 0.5.1
  */
 
 export * from './abrirCambioZonaBody.zod';

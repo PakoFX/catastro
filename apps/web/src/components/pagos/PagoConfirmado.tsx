@@ -1,0 +1,38 @@
+import { RefreshCw } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import type { PagoTramiteOutput } from '@/lib/api/modelos'
+
+import { EnlaceRecibo } from './EnlaceRecibo'
+
+/**
+ * Pago confirmado y su recibo oficial. Si el recibo tarda más que el tope, se deja de preguntar y se ofrece
+ * «Volver a consultar». El aviso reserva dos renglones y el botón mide lo mismo que «Generando…»: nada se mueve.
+ */
+export function PagoConfirmado({
+  folio,
+  recibo,
+  esperaAgotada,
+  onVolverAConsultar,
+}: {
+  folio: string
+  recibo: PagoTramiteOutput['recibo']
+  esperaAgotada: boolean
+  onVolverAConsultar: () => void
+}) {
+  const tarda = esperaAgotada && !recibo
+  return (
+    <>
+      <p role="status" className="min-h-20 rounded-md bg-success-bg p-4 text-success-fg">
+        {tarda ? 'Tu pago ya quedó. El recibo está tardando.' : 'Pago confirmado. Tu trámite pasa a firma.'}
+      </p>
+      {tarda ? (
+        <Button variant="outline" className="self-start" onClick={onVolverAConsultar}>
+          <RefreshCw aria-hidden /> Volver a consultar
+        </Button>
+      ) : (
+        <EnlaceRecibo folio={folio} recibo={recibo} />
+      )}
+    </>
+  )
+}

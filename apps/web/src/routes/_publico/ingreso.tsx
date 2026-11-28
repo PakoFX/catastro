@@ -14,13 +14,17 @@ import { useIniciarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { IniciarSesionBody } from '@/lib/api/modelos'
 import { correo } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
-import { consultaSesion, esPersonal } from '@/lib/sesion'
+import { consultaSesion } from '@/lib/sesion'
+import { destinoConSesion } from '@/lib/roles'
+import { saltarSiHaySesion } from '@/lib/sesion-guardia'
 
 // Solo rutas internas: un `?volver=https://otro.sitio` no redirige fuera.
 const busqueda = z.object({ volver: z.string().regex(/^\/(?!\/)/).optional().catch(undefined) })
 
 export const Route = createFileRoute('/_publico/ingreso')({
   validateSearch: busqueda,
+  // Con sesión abierta no se muestra el formulario: se va a `volver` o al inicio del rol.
+  beforeLoad: ({ context, search }) => saltarSiHaySesion(context.queryClient, search.volver),
   head: () => ({ meta: [{ title: 'Iniciar sesión · Catastro Coatzacoalcos' }] }),
   component: Ingreso,
 })
@@ -51,8 +55,9 @@ function Ingreso() {
     }
     await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
     const { data: sesion } = await queryClient.fetchQuery(consultaSesion())
-    if (esPersonal(sesion.rol) && !sesion.segundo_factor) return navegar({ to: '/segundo-factor', search: { volver } })
-    return navegar({ to: volver ?? (esPersonal(sesion.rol) ? '/personal' : '/') })
+    const destino = destinoConSesion(sesion, volver)
+    if (destino.tipo === 'segundo-factor') return navegar({ to: '/segundo-factor', search: { volver: destino.volver } })
+    return navegar({ href: destino.href })
   }
 
   return (
