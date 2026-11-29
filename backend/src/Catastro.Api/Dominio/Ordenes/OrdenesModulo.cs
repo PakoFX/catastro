@@ -96,6 +96,9 @@ public sealed class OrdenesModulo : IModulo
     /// <summary>Exige el primero de los permisos que el rol tenga (o el primero de la lista, para el mensaje).</summary>
     private static void ExigirAlguno(Sesion s, string[] permisos) => s.Exigir(permisos.FirstOrDefault(s.Tiene) ?? permisos[0]);
 
+    /// <summary>RF-ROL-02: el permiso que se exige depende del trámite de la orden.</summary>
+    private static Action<Catastro.Core.Tramites.TipoTramite> ExigirPara(Sesion s) => tipo => s.Exigir(tipo == Catastro.Core.Tramites.TipoTramite.Alta ? AutorizarAlta : AutorizarPermiso);
+
     private static async Task<Created<DetalleTramiteDto>> SolicitarAlta(SolicitudAlta c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
         ExigirAlguno(s, Solicitar);
@@ -155,13 +158,13 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Autorizan);
-        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ct), null));
+        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), ct), null));
     }
 
     private static async Task<Ok<DetalleOrden>> Regresar(long id, Regreso r, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Autorizan);
-        await ServicioOrdenes.Regresar(pg, s.Ctx, id, r.Motivo, ct);
+        await ServicioOrdenes.Regresar(pg, s.Ctx, id, r.Motivo, ExigirPara(s), ct);
         var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }

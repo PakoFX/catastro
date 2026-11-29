@@ -39,11 +39,17 @@ public class AdministracionPruebas
     [InlineData(Rol.Gestor, "cedula:firmar:todos")]
     [InlineData(Rol.Gestor, "controversia:resolver:todos")]
     [InlineData(Rol.Cajero, "movimiento:autorizar:alta")]
+    [InlineData(Rol.Cajero, "cedula:firmar:todos")]
     [InlineData(Rol.Administrador, "movimiento:autorizar:alta")]
+    [InlineData(Rol.Administrador, "controversia:resolver:todos")]
+    [InlineData(Rol.Autorizador, "movimiento:autorizar:todos")]
+    [InlineData(Rol.Autorizador, "cedula:firmar:todos")]
+    [InlineData(Rol.Autorizador, "pago:conciliar:todos")]
+    [InlineData(Rol.Director, "movimiento:autorizar:alta")]
+    [InlineData(Rol.Director, "recibo:cancelar:todos")]
     public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
     {
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
-        _ = ReglasAdministracion.CambioPermisos(Rol.Director, false, [permiso], [], [permiso]);
     }
 
     [Fact]

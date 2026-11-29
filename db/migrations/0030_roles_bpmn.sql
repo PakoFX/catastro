@@ -100,9 +100,11 @@ SELECT r.rol_id, v.permiso
 CREATE FUNCTION seguridad.fn_permiso_prohibido(p_base char(3), p_permiso text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE p_base
-        WHEN 'ADM' THEN p_permiso ~ '^(tramite|cedula|movimiento):'
+        WHEN 'ADM' THEN p_permiso ~ '^(tramite|cedula|movimiento|controversia):'
         WHEN 'GES' THEN p_permiso ~ '^(pago:conciliar|recibo:cancelar|movimiento:autorizar|cedula:firmar|controversia:resolver):'
-        WHEN 'CAJ' THEN p_permiso ~ '^movimiento:autorizar:'
+        WHEN 'CAJ' THEN p_permiso ~ '^(movimiento:autorizar|cedula:firmar|controversia:resolver):'
+        WHEN 'AUT' THEN p_permiso ~ '^(movimiento:autorizar:todos$|cedula:firmar:|controversia:resolver:|pago:conciliar:|recibo:cancelar:)'
+        WHEN 'DIR' THEN p_permiso ~ '^(movimiento:autorizar:alta$|pago:conciliar:|recibo:cancelar:)'
         ELSE false END
 $$;
 
@@ -119,6 +121,29 @@ END $$;
 
 DELETE FROM seguridad.rol_permiso rp USING seguridad.rol r
  WHERE r.rol_id = rp.rol_id AND seguridad.fn_permiso_prohibido(r.base, rp.permiso);
+
+-- Quién queda como autorizador también lo revisa la base: AUT en el alta, DIR en lo demás.
+CREATE FUNCTION tramites.fn_validar_autorizador() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    v_usuario bigint := CASE TG_TABLE_NAME WHEN 'tramite' THEN (to_jsonb(NEW) ->> 'autorizado_por')::bigint
+                                           ELSE (to_jsonb(NEW) ->> 'autorizada_por')::bigint END;
+    v_tipo text;
+    v_base char(3);
+BEGIN
+    SELECT t.tipo::text INTO v_tipo FROM tramites.tramite t WHERE t.tramite_id = NEW.tramite_id;
+    SELECT r.base INTO v_base FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = v_usuario;
+    IF v_base IS DISTINCT FROM (CASE v_tipo WHEN 'alta' THEN 'AUT' ELSE 'DIR' END) THEN
+        RAISE EXCEPTION 'separación de funciones: % no autoriza un trámite de %', v_base, v_tipo USING ERRCODE = 'P0020';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER validar_autorizador BEFORE UPDATE OF autorizado_por ON tramites.tramite
+    FOR EACH ROW WHEN (NEW.autorizado_por IS NOT NULL AND NEW.autorizado_por IS DISTINCT FROM OLD.autorizado_por)
+    EXECUTE FUNCTION tramites.fn_validar_autorizador();
+CREATE TRIGGER validar_autorizador BEFORE UPDATE OF autorizada_por ON tramites.orden_trabajo
+    FOR EACH ROW WHEN (NEW.autorizada_por IS NOT NULL AND NEW.autorizada_por IS DISTINCT FROM OLD.autorizada_por)
+    EXECUTE FUNCTION tramites.fn_validar_autorizador();
 
 -- ---------------------------------------------------------------------
 -- Row-Level Security
@@ -147,15 +172,21 @@ ALTER POLICY predio_notaria ON cartografia.predio
            AND u.usuario_id = nullif(current_setting('app.usuario_id', true), '')::bigint));
 
 ALTER POLICY predio_escritura ON cartografia.predio
-    USING (seguridad.rol_actual() IN ('GES', 'AUT', 'DIR'))
-    WITH CHECK (seguridad.rol_actual() IN ('GES', 'AUT', 'DIR'));
+    USING (seguridad.rol_actual() IN ('GES', 'DIR'))
+    WITH CHECK (seguridad.rol_actual() IN ('GES', 'DIR'));
+
+-- AUT solo activa el predio de un alta.
+CREATE POLICY predio_autorizador ON cartografia.predio FOR UPDATE
+    USING (seguridad.rol_actual() = 'AUT' AND estado = 'en_tramite')
+    WITH CHECK (seguridad.rol_actual() = 'AUT' AND estado IN ('en_tramite', 'activo'));
 
 ALTER POLICY predio_alta_ciudadano ON cartografia.predio
     WITH CHECK (seguridad.rol_actual() IN ('CIU', 'MOR') AND estado = 'en_tramite' AND geom IS NULL
                 AND solicitado_por = seguridad.usuario_actual());
 
 ALTER POLICY tramite_ver ON tramites.tramite
-    USING (coalesce(seguridad.rol_actual(), '') IN ('', 'GES', 'AUT', 'DIR', 'CAJ')
+    USING (coalesce(seguridad.rol_actual(), '') IN ('', 'GES', 'DIR', 'CAJ')
+           OR (seguridad.rol_actual() = 'AUT' AND tipo = 'alta')
            OR solicitante_id = seguridad.usuario_actual());
 
 ALTER POLICY tramite_alta ON tramites.tramite
@@ -163,7 +194,8 @@ ALTER POLICY tramite_alta ON tramites.tramite
                 AND solicitante_id = seguridad.usuario_actual());
 
 ALTER POLICY tramite_cambio ON tramites.tramite
-    USING (coalesce(seguridad.rol_actual(), '') IN ('', 'GES', 'AUT', 'DIR')
+    USING (coalesce(seguridad.rol_actual(), '') IN ('', 'GES', 'DIR')
+           OR (seguridad.rol_actual() = 'AUT' AND tipo = 'alta')
            OR solicitante_id = seguridad.usuario_actual());
 
 ALTER POLICY documento_cambio ON tramites.documento

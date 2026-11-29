@@ -10,7 +10,8 @@ public class PrediosPruebas
     {
         var dir = new Actor(new UsuarioId(1), new PersonaId(1), Rol.Director);
         var edi = dir with { Rol = Rol.Gestor };
-        Assert.Equal(EstadoPredio.Activo, ReglasPredio.Aplicar(EstadoPredio.EnTramite, EventoPredio.Autorizar, dir));
+        Assert.Equal(EstadoPredio.Activo, ReglasPredio.Aplicar(EstadoPredio.EnTramite, EventoPredio.Autorizar, dir with { Rol = Rol.Autorizador }));
+        Assert.Throws<Prohibido>(() => ReglasPredio.Aplicar(EstadoPredio.EnTramite, EventoPredio.Autorizar, dir));
         Assert.Throws<Prohibido>(() => ReglasPredio.Aplicar(EstadoPredio.EnTramite, EventoPredio.Autorizar, edi));
         Assert.Throws<TransicionInvalida>(() => ReglasPredio.Aplicar(EstadoPredio.Baja, EventoPredio.Resolver, dir));
         Assert.Equal(EstadoPredio.EnControversia, ReglasPredio.Aplicar(EstadoPredio.Activo, EventoPredio.Oponerse, null));
