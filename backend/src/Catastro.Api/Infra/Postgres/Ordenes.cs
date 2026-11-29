@@ -221,7 +221,7 @@ public sealed partial class PgTx : IRepoOrdenes
         long? EditorId,
         long? AutorizadaPor,
         string? Observaciones,
-        string Tipo);
+        string? Tipo);
 
     public async Task<OrdenTrabajo?> OrdenTrabajoParaActualizar(long id, CancellationToken ct = default)
     {
@@ -233,7 +233,8 @@ public sealed partial class PgTx : IRepoOrdenes
             """,
             new { id },
             ct));
-        return r is null ? null : new OrdenTrabajo
+        // Sin tipo: el trámite no es visible para este rol (RLS).
+        return r?.Tipo is null ? null : new OrdenTrabajo
         {
             Id = r.OtId,
             TramiteId = new TramiteId(r.TramiteId),
