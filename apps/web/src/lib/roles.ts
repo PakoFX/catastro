@@ -1,10 +1,10 @@
 // Reglas de navegación por rol. Sin dependencias del API: se prueban con `bun test` sin cargar el entorno de Vite.
 
 /** Mismo criterio que `Rol::es_personal` en catastro-core. */
-export const esPersonal = (rol: string) => rol !== 'CIU' && rol !== 'NOT'
+export const esPersonal = (rol: string) => rol !== 'CIU' && rol !== 'MOR'
 
 /**
- * A dónde lleva «Iniciar trámite»: sin sesión, al ingreso (y de ahí a sus predios); ciudadano o notaría, a sus
+ * A dónde lleva «Iniciar trámite»: sin sesión, al ingreso (y de ahí a sus predios); ciudadano o persona moral, a sus
  * predios, donde se elige el predio y se inicia el trámite; el personal, a su backoffice.
  */
 export const inicioTramite = (sesion?: { rol: string }): 'ingreso' | 'mis-predios' | 'personal' =>

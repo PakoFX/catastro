@@ -60,7 +60,7 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (id, uuid) = await Escenario.Predio(await Escenario.PersonaDe(a));
         await Escenario.AsignarClave(id);
         var ruta = $"/api/v1/predios/{uuid}/recibos";
@@ -185,21 +185,20 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
-    /// Autorización por rol: ver recibos es de quien ve el predio (CIU propios, NOT instrumento, VEN/EDI/DIR/ANA todos);
-    /// vincular y subir, de CIU (propios) y VEN (captura); el convenio, solo de VEN. CAJ y ADM no entran.
+    /// Autorización por rol: ver recibos es de quien ve el predio (CIU y MOR los suyos, GES/AUT/DIR todos);
+    /// vincular y subir, de CIU y MOR (propios) y GES (captura); el convenio, solo de GES. CAJ y ADM no entran.
     /// </summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 404, 404, 422, 403)]
-    [InlineData(Rol.Notaria, 404, 403, 403, 403)]
-    [InlineData(Rol.Ventanilla, 200, 422, 422, 422)]
-    [InlineData(Rol.Editor, 200, 403, 403, 403)]
+    [InlineData(Rol.Moral, 404, 404, 422, 403)]
+    [InlineData(Rol.Gestor, 200, 422, 422, 422)]
     [InlineData(Rol.Director, 200, 403, 403, 403)]
-    [InlineData(Rol.Analista, 200, 403, 403, 403)]
+    [InlineData(Rol.Autorizador, 200, 403, 403, 403)]
     [InlineData(Rol.Cajero, 403, 403, 403, 403)]
     [InlineData(Rol.Administrador, 403, 403, 403, 403)]
     public async Task Rf_40_PermisosPorRol(Rol rol, int ver, int vincular, int subir, int convenio)
     {
-        // Predio ajeno a todos los usuarios de prueba: CIU y NOT no lo ven (404); el personal sí.
+        // Predio ajeno a todos los usuarios de prueba: CIU y MOR no lo ven (404); el personal sí.
         var (id, uuid) = await Escenario.Predio(null);
         await Escenario.AsignarClave(id);
         var (http, _) = await Escenario.ClienteCon(api, rol);

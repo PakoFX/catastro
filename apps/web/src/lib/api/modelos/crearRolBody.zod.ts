@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const CrearRolBody = zod.object({
-  "base": zod.string().describe('VEN, EDI, DIR, CAJ, ANA o ADM.'),
+  "base": zod.string().describe('GES, AUT, DIR, CAJ o ADM.'),
   "clave": zod.string().describe('Tres letras que no sean de un rol de sistema.'),
   "descripcion": zod.string().nullish(),
   "nombre": zod.string(),

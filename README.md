@@ -152,12 +152,11 @@ make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 | Rol | Correo |
 | --- | --- |
 | Ciudadano | `ciu@demo.catastro.example` |
-| Notaría | `not@demo.catastro.example` |
-| Ventanilla | `ven@demo.catastro.example` |
-| Editor cartográfico | `edi@demo.catastro.example` |
+| Persona moral o notaría | `mor@demo.catastro.example` |
+| Gestor de casos | `ges@demo.catastro.example` |
+| Autorizador | `aut@demo.catastro.example` |
 | Director | `dir@demo.catastro.example` |
 | Cajero | `caj@demo.catastro.example` |
-| Analista | `ana@demo.catastro.example` |
 | Administrador | `adm@demo.catastro.example` |
 
 El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `make totp CLAVE="..."` da el código del momento.

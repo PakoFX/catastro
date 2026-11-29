@@ -44,7 +44,7 @@ public sealed class TrabajosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     public async Task ElAdministradorReintentaYDescartaFallidos()
     {
         var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         Assert.Equal(HttpStatusCode.Forbidden, (await ven.GetAsync(U("/api/v1/trabajos"))).StatusCode);
 
         var uno = await Fallido();

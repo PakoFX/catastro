@@ -45,7 +45,7 @@ public static class ServicioCuentas
         {
             throw new Conflicto("Ya existe una cuenta con este correo");
         }
-        var id = await tx.CrearCuenta(new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, Rol.Ciudadano.Clave()), ct);
+        var id = await tx.CrearCuenta(new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave()), ct);
 
         var token = p.Azar.Token();
         var proposito = PropositoToken.VerificarCorreo;

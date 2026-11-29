@@ -305,7 +305,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         var director = await SesionCon(Rol.Director, "1 hour", true);
         Assert.Equal(200, await Firmar(director));
-        Assert.Equal(403, await Firmar(await SesionCon(Rol.Ventanilla, "1 hour", true)));
+        Assert.Equal(403, await Firmar(await SesionCon(Rol.Gestor, "1 hour", true)));
         Assert.Equal(403, await Firmar(await SesionCon(Rol.Director, "1 hour", false)));
         Assert.Equal(401, await Firmar(await SesionCon(Rol.Director, "-1 minute", true)));
         Assert.Equal(401, await Firmar(Guid.CreateVersion7()));
@@ -345,6 +345,8 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(("MARÍA", "LÓPEZ", "RUIZ"), rep);
         Assert.Equal(repId, await c.ExecuteScalarAsync<long>(
             "SELECT representante_id FROM padron.persona WHERE rfc = @rfc", new { rfc }));
+        Assert.Equal("MOR", await c.ExecuteScalarAsync<string>(
+            "SELECT r.clave::text FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id) WHERE p.rfc = @rfc", new { rfc }));
     }
 
     /// <summary>Un representante que no está en el padrón se da de alta con los datos del registro.</summary>

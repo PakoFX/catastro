@@ -220,14 +220,16 @@ public sealed partial class PgTx : IRepoOrdenes
         long AbiertaPor,
         long? EditorId,
         long? AutorizadaPor,
-        string? Observaciones);
+        string? Observaciones,
+        string Tipo);
 
     public async Task<OrdenTrabajo?> OrdenTrabajoParaActualizar(long id, CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenTrabajo>(Cmd(
             """
-            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones
-              FROM tramites.orden_trabajo WHERE ot_id = @id FOR UPDATE
+            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones,
+                   (SELECT t.tipo::text FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id) AS tipo
+              FROM tramites.orden_trabajo o WHERE ot_id = @id FOR UPDATE
             """,
             new { id },
             ct));
@@ -235,6 +237,7 @@ public sealed partial class PgTx : IRepoOrdenes
         {
             Id = r.OtId,
             TramiteId = new TramiteId(r.TramiteId),
+            Tipo = EnumBd.Parse<TipoTramite>(r.Tipo),
             Estado = EnumBd.Parse<EstadoOt>(r.Estado),
             AbiertaPor = new UsuarioId(r.AbiertaPor),
             EditorId = r.EditorId is { } e ? new UsuarioId(e) : null,

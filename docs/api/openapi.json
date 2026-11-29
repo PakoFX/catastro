@@ -1141,7 +1141,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "Órdenes de trabajo, de la más vieja a la más nueva.\nPermiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.",
+        "summary": "Órdenes de trabajo, de la más vieja a la más nueva.\nPermiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.",
         "operationId": "listar_ordenes",
         "parameters": [
           {
@@ -1339,7 +1339,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "El Director autoriza (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:todos` (con segundo factor).",
+        "summary": "El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).",
         "operationId": "autorizar_orden",
         "parameters": [
           {
@@ -1575,7 +1575,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "El Director regresa el trazo al editor con motivo. Permiso `movimiento:autorizar:todos`.",
+        "summary": "Quien autoriza regresa el trazo al gestor con motivo. Permiso `movimiento:autorizar:alta` (altas) o `movimiento:autorizar:todos`.",
         "operationId": "regresar_orden",
         "parameters": [
           {
@@ -3311,7 +3311,7 @@
           {
             "name": "clave",
             "in": "path",
-            "description": "Clave del rol (`VEN`, `ADM`…)",
+            "description": "Clave del rol (`GES`, `ADM`…)",
             "required": true,
             "schema": {
               "type": "string"
@@ -5916,12 +5916,12 @@
           {
             "name": "rol",
             "in": "query",
-            "description": "Clave del rol: CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM o uno creado.",
+            "description": "Clave del rol: CIU, MOR, GES, AUT, DIR, CAJ, ADM o uno creado.",
             "required": false,
             "schema": {
               "type": "string"
             },
-            "example": "VEN"
+            "example": "GES"
           },
           {
             "name": "estado",
@@ -6589,8 +6589,8 @@
           },
           "rol": {
             "type": "string",
-            "description": "Clave de un rol del personal: VEN, EDI, DIR, CAJ, ANA, ADM o uno creado sobre ellos.",
-            "example": "VEN"
+            "description": "Clave de un rol del personal: GES, AUT, DIR, CAJ, ADM o uno creado sobre ellos.",
+            "example": "GES"
           },
           "segundo_apellido": {
             "type": [
@@ -6986,7 +6986,7 @@
           },
           "rol": {
             "type": "string",
-            "example": "VEN"
+            "example": "GES"
           },
           "total": {
             "type": "integer",
@@ -7104,8 +7104,8 @@
         "properties": {
           "base": {
             "type": "string",
-            "description": "VEN, EDI, DIR, CAJ, ANA o ADM.",
-            "example": "VEN"
+            "description": "GES, AUT, DIR, CAJ o ADM.",
+            "example": "GES"
           },
           "clave": {
             "type": "string",
@@ -9262,11 +9262,11 @@
           "base": {
             "type": "string",
             "description": "Rol de sistema del que parte: decide qué ve en la base y qué pasos del flujo da.",
-            "example": "VEN"
+            "example": "GES"
           },
           "clave": {
             "type": "string",
-            "example": "VEN"
+            "example": "GES"
           },
           "descripcion": {
             "type": [
@@ -9304,7 +9304,7 @@
         "properties": {
           "clave": {
             "type": "string",
-            "example": "VEN"
+            "example": "GES"
           },
           "nombre": {
             "type": "string",
