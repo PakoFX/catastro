@@ -12,12 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-29 · Versión 0.6.0 a producción
+
+- **Qué cambió:** se libera la 0.6.0 (`release/0.6.0` → `main`) con #86, #90 y #91. Notas en [versiones/v0.6.0.md](versiones/v0.6.0.md).
+- **Por qué:** Pako lo pidió. Antes se respaldó la base, se restauró el respaldo en una base temporal y ahí se ensayaron las migraciones.
+- **Commit:** `c5e96fe` (`release: 0.6.0`). Además se creó la cuenta `aut@demo.catastro.example` en producción, sin TOTP todavía
+- **Cómo revertirlo:** plan de regreso en las notas: exige restaurar el respaldo, porque la 0030 convierte los roles.
+
 ## 2026-11-29 · Guía del equipo
 
 - **Qué cambió:** `docs/guia-equipo.md` con la actualización de la copia local, las cuentas locales, lo que no va en git y lo que cambió; `AGENTS.md`, `README.md` y `docs/README.md` la enlazan.
 - **Por qué:** que el equipo y sus IAs trabajen con los roles nuevos.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. Solo documentos.
+- **Commit:** `08f3b3e` (1 commit)
+- **Cómo revertirlo:** `git revert 08f3b3e`. Solo documentos.
 
 ## 2026-11-28 · Entrar con CURP o RFC y código para recuperar la contraseña (fase 12)
 
