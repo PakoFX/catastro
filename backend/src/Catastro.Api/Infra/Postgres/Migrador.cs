@@ -36,6 +36,17 @@ public static partial class Migrador
             .OrderBy(m => m.Version),
     ];
 
+    /// <summary>
+    /// ¿La huella guardada es la de esta migración? También vale la del mismo archivo con CRLF: así la calculaba
+    /// sqlx (Rust) en Windows, y el SQL es idéntico.
+    /// </summary>
+    public static bool Coincide(Migracion m, ReadOnlySpan<byte> guardado)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return guardado.SequenceEqual(m.Checksum)
+            || guardado.SequenceEqual(SHA384.HashData(Encoding.UTF8.GetBytes(m.Sql.Replace("\n", "\r\n", StringComparison.Ordinal))));
+    }
+
     /// <summary>Aplica las pendientes. Falla si una ya aplicada cambió (una migración aplicada no se edita).</summary>
     public static async Task<int> Aplicar(string cadena, string carpeta, TextWriter salida, CancellationToken ct = default)
     {
@@ -65,7 +76,7 @@ public static partial class Migrador
                     {
                         throw new InvalidOperationException($"la migración {m.Version} quedó a medias; revísala a mano");
                     }
-                    if (!a.Checksum.AsSpan().SequenceEqual(m.Checksum))
+                    if (!Coincide(m, a.Checksum))
                     {
                         throw new InvalidOperationException($"la migración {m.Version} cambió después de aplicarse");
                     }

@@ -496,6 +496,17 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             new { curp }));
     }
 
+    /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>
+    [Fact]
+    public async Task CrearCuentaConRolInexistenteFalla()
+    {
+        var cuenta = new NuevaCuenta(
+            NuevaPersonaFisica.Nueva("ana", "pérez", null, Escenario.CurpUnica(), null),
+            Correo.Nuevo($"{Guid.CreateVersion7():N}@prueba.mx"), Celular.Nuevo("229 123 4567"), "$argon2id$falso", "ZZZ");
+        await using var tx = await api.Pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => tx.CrearCuenta(cuenta));
+    }
+
     /// <summary>Portada de cuentas.rs: el repositorio contra PostgreSQL (sin confirmar: rollback).</summary>
     [Fact]
     public async Task RepoAltaBusquedaBloqueoYTokens()

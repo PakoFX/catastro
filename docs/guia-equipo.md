@@ -110,6 +110,8 @@ Fases 12 a 16 de [PLAN.md](../PLAN.md): resto de cuentas y persona moral, trámi
 
 | Síntoma | Solución |
 | --- | --- |
+| «la migración 9 cambió después de aplicarse» | Tu base se migró con la versión vieja en Windows: `git pull` y vuelve a correr `migrar` |
+| `demo` dijo «creado» antes de migrar y ahora «ya existía», pero la cuenta no entra | Después de migrar, en tu base **local**: `DELETE FROM padron.persona p WHERE p.nombres = 'DEMO' AND NOT EXISTS (SELECT 1 FROM seguridad.usuario u WHERE u.persona_id = p.persona_id);` y corre `demo` otra vez |
 | Error al entrar o `valor desconocido de Rol` | Código y base de distinta versión: `git pull`, `migrar` y reiniciar la API |
 | «Los datos de acceso no coinciden» con `ges@`, `aut@` o `mor@` | Falta crear las cuentas: comando `demo` del paso 1 |
 | Cuenta bloqueada temporalmente | Cinco intentos fallidos; espera 15 minutos |
