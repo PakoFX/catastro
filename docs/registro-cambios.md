@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · El registro de persona moral ya no cambia el nombre de alguien del padrón
+
+- **Qué cambió:** en `CrearCuenta`, si la CURP del representante ya está en `padron.persona`, se usa ese registro sin tocarlo; si no está, se da de alta como antes.
+- **Por qué:** el registro es anónimo y la CURP no se verifica. Desde la 0.5.0, registrar una persona moral con la CURP de otra persona le sobrescribía nombre y apellidos en el padrón. No daba acceso a sus predios. La prueba lo reproduce.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` (vuelve el hueco). Sin migración. No corrige nombres que se hayan cambiado antes, y `padron.persona` no tiene trigger de bitácora: los posibles afectados son los representantes con `creado_en` anterior al de una persona moral que tenga cuenta en `seguridad.usuario`, y el nombre original solo está en un respaldo.
+
 ## 2026-11-28 · Versión 0.5.2 a producción
 
 - **Qué cambió:** se libera la 0.5.2 (`release/0.5.2` → `main`) con #83. Antes se reinició el TOTP de `ven@`, `edi@`, `dir@` y `adm@demo.catastro.example` en producción (queda en la bitácora como `REINICIAR_TOTP`). Notas en [versiones/v0.5.2.md](versiones/v0.5.2.md).
 - **Por qué:** Pako lo pidió; la firma del Director se cortaba con el padrón completo.
-- **Commit:** `pendiente` (release y back-merge)
+- **Commit:** `7fb979c` (back-merge de `release: 0.5.2` `67b3ece` a `develop`)
 - **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.1 (`3ff225299bcbf2d5683ef482907b48a06f234f24`). Sin migraciones; el TOTP borrado no se recupera.
 
 ## 2026-11-28 · La firma del Director ya no se corta a los 30 segundos

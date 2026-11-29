@@ -312,6 +312,70 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(401, await Firmar(null));
     }
 
+    /// <summary>El registro es anónimo: la CURP del representante no está probada y no puede cambiar a quien ya está en el padrón.</summary>
+    [Fact]
+    public async Task Rf_Cta_02_RegistroMoralNoCambiaAlRepresentanteDelPadron()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var repId = await c.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
+            VALUES ('fisica', 'MARÍA', 'LÓPEZ', 'RUIZ', @curp) RETURNING persona_id
+            """,
+            new { curp });
+        var rfc = $"ZZ{(char)('A' + Random.Shared.Next(26))}990101{Random.Shared.Next(1000):D3}";
+
+        var (estado, _) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            tipo_persona = "moral",
+            razon_social = "Intrusa SA de CV",
+            nombre = "otra",
+            primer_apellido = "persona",
+            curp,
+            rfc,
+            correo = $"{Guid.CreateVersion7():N}@correo.mx",
+            celular = "229 123 4567",
+            contrasena = Clave,
+        });
+        Assert.Equal(HttpStatusCode.Created, estado);
+
+        var rep = await c.QuerySingleAsync<(string, string, string?)>(
+            "SELECT nombres, apellido_paterno, apellido_materno FROM padron.persona WHERE persona_id = @repId", new { repId });
+        Assert.Equal(("MARÍA", "LÓPEZ", "RUIZ"), rep);
+        Assert.Equal(repId, await c.ExecuteScalarAsync<long>(
+            "SELECT representante_id FROM padron.persona WHERE rfc = @rfc", new { rfc }));
+    }
+
+    /// <summary>Un representante que no está en el padrón se da de alta con los datos del registro.</summary>
+    [Fact]
+    public async Task Rf_Cta_02_RegistroMoralDaDeAltaAlRepresentanteNuevo()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var (estado, _) = await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            tipo_persona = "moral",
+            razon_social = "Nueva SA de CV",
+            nombre = "luis",
+            primer_apellido = "mora",
+            curp,
+            rfc = $"YY{(char)('A' + Random.Shared.Next(26))}990101{Random.Shared.Next(1000):D3}",
+            correo = $"{Guid.CreateVersion7():N}@correo.mx",
+            celular = "229 123 4567",
+            contrasena = Clave,
+        });
+        Assert.Equal(HttpStatusCode.Created, estado);
+
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        Assert.Equal("LUIS MORA", await c.ExecuteScalarAsync<string>(
+            """
+            SELECT r.nombres || ' ' || r.apellido_paterno
+              FROM padron.persona m JOIN padron.persona r ON r.persona_id = m.representante_id
+             WHERE r.curp = @curp
+            """,
+            new { curp }));
+    }
+
     /// <summary>Portada de cuentas.rs: el repositorio contra PostgreSQL (sin confirmar: rollback).</summary>
     [Fact]
     public async Task RepoAltaBusquedaBloqueoYTokens()

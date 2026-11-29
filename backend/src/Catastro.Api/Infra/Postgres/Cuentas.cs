@@ -28,18 +28,24 @@ public sealed partial class PgTx : IRepoCuentas
         if (cuenta.EsPersonaMoral)
         {
             var rep = cuenta.PersonaMoral!.Representante;
-            var repId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            // La CURP del representante no está probada: si ya está en el padrón, se usa tal cual sin cambiarle nada.
+            var repId = await Conexion.ExecuteScalarAsync<long?>(Cmd(
                 """
-                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
-                VALUES ('fisica', @nombre, @paterno, @materno, @curp)
-                ON CONFLICT (curp) DO UPDATE SET
-                    nombres = EXCLUDED.nombres,
-                    apellido_paterno = EXCLUDED.apellido_paterno,
-                    apellido_materno = EXCLUDED.apellido_materno
-                RETURNING persona_id
+                WITH nueva AS (
+                    INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
+                    VALUES ('fisica', @nombre, @paterno, @materno, @curp)
+                    ON CONFLICT (curp) DO NOTHING
+                    RETURNING persona_id
+                )
+                SELECT persona_id FROM nueva
+                UNION ALL
+                SELECT persona_id FROM padron.persona WHERE curp = @curp
+                LIMIT 1
                 """,
                 new { nombre = rep.Nombre, paterno = rep.PrimerApellido, materno = rep.SegundoApellido, curp = rep.Curp.Valor },
-                ct));
+                ct))
+                // Otra solicitud la insertó a la vez y esta consulta aún no la ve.
+                ?? throw new Conflicto("Hay otro registro en curso con la CURP del representante; intenta de nuevo");
 
             var m = cuenta.PersonaMoral;
             personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
