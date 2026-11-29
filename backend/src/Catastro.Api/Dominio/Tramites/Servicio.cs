@@ -282,6 +282,10 @@ public static class ServicioTramites
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Tipo is not (TipoTramite.Cedula or TipoTramite.NoAdeudo))
+        {
+            throw new Conflicto("Este trámite se regresa desde su orden de trabajo");
+        }
         var cambio = t.Transicionar(EventoTramite.Regresar, actor, motivo);
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {

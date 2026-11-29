@@ -19,6 +19,9 @@ export const celular = z
 
 export const correo = z.email('Escribe un correo válido, por ejemplo ana@correo.mx').trim()
 
+/** RF-CTA-10: correo, CURP o RFC. */
+export const identificador = z.union([correo, curp, rfc], 'Escribe tu correo, CURP o RFC')
+
 export const codigoTotp = z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 dígitos')
 
 /** Clave catastral de 22 dígitos; acepta espacios o guiones al capturarla. La regla real (verificador) vive en la API. */

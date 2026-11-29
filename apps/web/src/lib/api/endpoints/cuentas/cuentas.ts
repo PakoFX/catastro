@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.5.2
+ * OpenAPI spec version: 0.6.0
  */
 import {
   useMutation,
@@ -207,7 +207,7 @@ export const getSolicitarRecuperacionUrl = () => {
 }
 
 /**
- * @summary Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe.
+ * @summary Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe.
  */
 export const solicitarRecuperacion = async (solicitudRecuperacion: SolicitudRecuperacion, options?: RequestInit): Promise<solicitarRecuperacionResponseSuccess> => {
 
@@ -286,7 +286,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type SolicitarRecuperacionMutationError = globalThis.Error & { info?: unknown; status?: number }
     export type SolicitarRecuperacionMutationVariables = {data: SolicitudRecuperacion}
 
-    /** @summary Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe. */
+    /** @summary Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe. */
 export const useSolicitarRecuperacion = <TError = globalThis.Error & { info?: unknown; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarRecuperacion>>, TError,SolicitarRecuperacionMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -323,7 +323,7 @@ export const getRestablecerUrl = () => {
 }
 
 /**
- * @summary Fija la contraseña nueva con el token del enlace y cierra todas las sesiones.
+ * @summary Fija la contraseña nueva con el token del enlace y el código del correo, y cierra todas las sesiones.
  */
 export const restablecer = async (solicitudRestablecer: SolicitudRestablecer, options?: RequestInit): Promise<restablecerResponseSuccess> => {
 
@@ -402,7 +402,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RestablecerMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type RestablecerMutationVariables = {data: SolicitudRestablecer}
 
-    /** @summary Fija la contraseña nueva con el token del enlace y cierra todas las sesiones. */
+    /** @summary Fija la contraseña nueva con el token del enlace y el código del correo, y cierra todas las sesiones. */
 export const useRestablecer = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restablecer>>, TError,RestablecerMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -412,6 +412,115 @@ export const useRestablecer = <TError = globalThis.Error & { info?: Problema; st
         TContext
       > => {
       return useMutation(getRestablecerMutationOptions(options), queryClient);
+    }
+    export type enviarCodigoResponse202 = {
+  data: void
+  status: 202
+}
+
+export type enviarCodigoResponseSuccess = (enviarCodigoResponse202) & {
+  headers: Headers;
+};
+;
+
+export const getEnviarCodigoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/restablecer/codigo`
+}
+
+/**
+ * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.
+ */
+export const enviarCodigo = async (solicitudVerificacion: SolicitudVerificacion, options?: RequestInit): Promise<enviarCodigoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEnviarCodigoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudVerificacion)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: any, status?: number} = new globalThis.Error();
+    const data  = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: enviarCodigoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as enviarCodigoResponseSuccess
+}
+
+
+
+
+
+export const getEnviarCodigoMutationKey = () => ['enviarCodigo'] as const;
+
+export const getEnviarCodigoMutationOptions = <TError = globalThis.Error & { info?: unknown; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext> => {
+
+const mutationKey = getEnviarCodigoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarCodigo>>, EnviarCodigoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  enviarCodigo(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarCodigoMutationResult = NonNullable<Awaited<ReturnType<typeof enviarCodigo>>>
+    export type EnviarCodigoMutationBody = SolicitudVerificacion
+    export type EnviarCodigoMutationError = globalThis.Error & { info?: unknown; status?: number }
+    export type EnviarCodigoMutationVariables = {data: SolicitudVerificacion}
+
+    /** @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve. */
+export const useEnviarCodigo = <TError = globalThis.Error & { info?: unknown; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarCodigo>>,
+        TError,
+        EnviarCodigoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarCodigoMutationOptions(options), queryClient);
     }
     export type verificarCorreoResponse204 = {
   data: void

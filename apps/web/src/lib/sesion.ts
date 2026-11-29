@@ -9,11 +9,10 @@ export { esPersonal } from './roles'
 
 export const NOMBRE_ROL: Record<string, string> = {
   CIU: 'Ciudadano',
-  NOT: 'Notaría',
-  VEN: 'Ventanilla',
-  EDI: 'Editor',
+  MOR: 'Persona moral o notaría',
+  GES: 'Gestor de casos',
+  AUT: 'Autorizador',
   DIR: 'Dirección',
   CAJ: 'Caja',
-  ANA: 'Analista',
   ADM: 'Administración',
 }

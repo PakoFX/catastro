@@ -5,6 +5,7 @@ using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Microsoft.AspNetCore.Http.HttpResults;
+using IdentificadorAcceso = Catastro.Core.Cuentas.IdentificadorAcceso;
 
 namespace Catastro.Api.Dominio.Cuentas;
 
@@ -34,7 +35,7 @@ public sealed class CuentasModulo : IModulo
             .WithSummary("Verifica el correo con el token del enlace (24 h, un solo uso).")
             .ProducesProblem(422);
         g.MapPost("/sesiones", IniciarSesion).WithName("iniciar_sesion")
-            .WithSummary("Inicia sesión: cookie HttpOnly + SameSite=Strict. 5 fallos bloquean 15 min.")
+            .WithSummary("Inicia sesión con correo, CURP o RFC: cookie HttpOnly + SameSite=Strict. 5 fallos bloquean 15 min.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapGet("/sesiones/actual", SesionActual).WithName("sesion_actual")
             .WithSummary("Rol y permisos de quien está en sesión (la web arma su menú con esto).")
@@ -43,10 +44,12 @@ public sealed class CuentasModulo : IModulo
             .WithSummary("Cierra la sesión y borra la cookie.")
             .ProducesProblem(401);
         g.MapPost("/cuentas/recuperar", SolicitarRecuperacion).WithName("solicitar_recuperacion")
-            .WithSummary("Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe.");
+            .WithSummary("Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe.");
         g.MapPost("/cuentas/restablecer", Restablecer).WithName("restablecer")
-            .WithSummary("Fija la contraseña nueva con el token del enlace y cierra todas las sesiones.")
+            .WithSummary("Fija la contraseña nueva con el token del enlace y el código del correo, y cierra todas las sesiones.")
             .ProducesProblem(422);
+        g.MapPost("/cuentas/restablecer/codigo", EnviarCodigo).WithName("enviar_codigo")
+            .WithSummary("Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.");
         g.MapPost("/sesiones/actual/totp", IniciarTotp).WithName("iniciar_totp")
             .WithSummary("Genera un secreto TOTP para enrolar la app autenticadora (aún no se guarda).")
             .ProducesProblem(409);
@@ -81,17 +84,17 @@ public sealed class CuentasModulo : IModulo
         SolicitudSesion s, Anonimo anonimo, Pg pg, IHashContrasenas hash, IReloj reloj, HttpContext http, CancellationToken ct)
     {
         // Un formato inválido es un intento fallido más, sin pistas.
-        Correo correo;
+        IdentificadorAcceso quien;
         Contrasena contrasena;
         try
         {
-            (correo, contrasena) = (Correo.Nuevo(s.Correo ?? ""), Contrasena.Nueva(s.Contrasena ?? ""));
+            (quien, contrasena) = (IdentificadorAcceso.Nuevo(s.Correo), Contrasena.Nueva(s.Contrasena ?? ""));
         }
         catch (ErrorValor)
         {
             throw new NoAutenticado();
         }
-        var id = await ServicioCuentas.IniciarSesion(pg, hash, reloj, anonimo.Ctx, correo, contrasena, ct);
+        var id = await ServicioCuentas.IniciarSesion(pg, hash, reloj, anonimo.Ctx, quien, contrasena, ct);
         Cookie(http, id.ToString(), ServicioCuentas.HorasSesion * 3600L);
         return TypedResults.NoContent();
     }
@@ -109,19 +112,26 @@ public sealed class CuentasModulo : IModulo
     private static async Task<Accepted> SolicitarRecuperacion(
         SolicitudRecuperacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
     {
-        Correo? correo = null;
+        IdentificadorAcceso? quien = null;
         try
         {
-            correo = Correo.Nuevo(s.Correo ?? "");
+            quien = IdentificadorAcceso.Nuevo(s.Correo);
         }
         catch (ErrorValor)
         {
             // Mismo 202: no se revela nada.
         }
-        if (correo is not null)
+        if (quien is not null)
         {
-            await ServicioCuentas.SolicitarRecuperacion(pg, p, anonimo.Ctx, correo, ct);
+            await ServicioCuentas.SolicitarRecuperacion(pg, p, anonimo.Ctx, quien, ct);
         }
+        return TypedResults.Accepted((string?)null);
+    }
+
+    private static async Task<Accepted> EnviarCodigo(
+        SolicitudVerificacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        await ServicioCuentas.EnviarCodigo(pg, p, anonimo.Ctx, s.Token, ct);
         return TypedResults.Accepted((string?)null);
     }
 
@@ -137,7 +147,7 @@ public sealed class CuentasModulo : IModulo
         {
             throw Validacion.En("contrasena", e);
         }
-        await ServicioCuentas.Restablecer(pg, p, anonimo.Ctx, s.Token, contrasena, ct);
+        await ServicioCuentas.Restablecer(pg, p, anonimo.Ctx, s.Token, s.Codigo, contrasena, ct);
         return TypedResults.NoContent();
     }
 

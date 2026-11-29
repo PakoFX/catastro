@@ -48,7 +48,7 @@ test('sin sesión · «Iniciar trámite» pide entrar y después lleva a «Mis p
   await page.goto('/')
   await page.getByRole('link', { name: 'Iniciar trámite' }).first().click()
   await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios')
-  await page.getByLabel('Correo electrónico').fill('ana@correo.mx')
+  await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
   await expect(misPredios(page)).toBeVisible()

@@ -41,6 +41,7 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: R
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot', ruta: '/personal/ordenes' },
   { titulo: 'Autorización de trazos', icono: MapPinned, permiso: 'movimiento:autorizar:todos', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
+  { titulo: 'Autorización de altas', icono: MapPinned, permiso: 'movimiento:autorizar:alta', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
   { titulo: 'Cambios de zona', icono: MapPinned, permiso: 'ot:abrir:todos', ruta: '/personal/ordenes' },
   { titulo: 'Recibos por convenio', icono: Receipt, permiso: 'recibo:capturar:todos', ruta: '/personal/recibos' },
   { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos', ruta: '/personal/conciliacion' },

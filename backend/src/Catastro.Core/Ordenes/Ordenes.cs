@@ -53,6 +53,7 @@ public sealed class OrdenTrabajo
 {
     public required long Id { get; init; }
     public required TramiteId TramiteId { get; init; }
+    public required TipoTramite Tipo { get; init; }
     public required EstadoOt Estado { get; set; }
     public required UsuarioId AbiertaPor { get; init; }
     public UsuarioId? EditorId { get; set; }
@@ -64,14 +65,14 @@ public sealed class OrdenTrabajo
     {
         ArgumentNullException.ThrowIfNull(evento);
         ArgumentNullException.ThrowIfNull(actor);
-        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Rol.Director : Rol.Editor;
+        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Tipo.QuienAutoriza() : Rol.Gestor;
         if (actor.Rol != rol)
         {
             throw new Prohibido("este paso de la orden de trabajo no te corresponde");
         }
-        if (rol == Rol.Editor && EditorId is { } e && e != actor.UsuarioId)
+        if (rol == Rol.Gestor && EditorId is { } e && e != actor.UsuarioId)
         {
-            throw new Prohibido("la orden de trabajo la traza otro editor");
+            throw new Prohibido("la orden de trabajo la traza otro gestor");
         }
         Estado = (Estado, evento) switch
         {

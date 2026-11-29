@@ -32,8 +32,8 @@ public class CompartidoPruebas
     public void RolesConLasClavesDeLaBd()
     {
         Assert.Equal(Rol.Director, EnumBd.Parse<Rol>("DIR"));
-        Assert.Equal(8, EnumBd.Todos<Rol>().Count);
-        Assert.True(Rol.Ventanilla.EsPersonal() && !Rol.Ciudadano.EsPersonal());
+        Assert.Equal(7, EnumBd.Todos<Rol>().Count);
+        Assert.True(Rol.Gestor.EsPersonal() && !Rol.Ciudadano.EsPersonal());
         Assert.Equal("CIU", Rol.Ciudadano.Clave());
     }
 

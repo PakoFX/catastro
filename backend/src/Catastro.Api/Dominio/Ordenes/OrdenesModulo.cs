@@ -19,7 +19,9 @@ public sealed class OrdenesModulo : IModulo
     private static readonly string[] Solicitar = ["tramite:solicitar:propios", "tramite:solicitar:instrumento"];
     private const string TrazarPermiso = "predio:trazar:ot";
     private const string AutorizarPermiso = "movimiento:autorizar:todos";
-    private static readonly string[] Ver = [TrazarPermiso, AutorizarPermiso, "ot:abrir:todos"];
+    private const string AutorizarAlta = "movimiento:autorizar:alta";
+    private static readonly string[] Autorizan = [AutorizarPermiso, AutorizarAlta];
+    private static readonly string[] Ver = [TrazarPermiso, AutorizarPermiso, AutorizarAlta, "ot:abrir:todos"];
 
     public static void Mapear(RouteGroupBuilder api)
     {
@@ -38,7 +40,7 @@ public sealed class OrdenesModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/ordenes-trabajo", Listar).WithName("listar_ordenes")
             .WithSummary("Órdenes de trabajo, de la más vieja a la más nueva.")
-            .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.")
+            .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapPost("/ordenes-trabajo/cambio-zona", AbrirCambioZona).WithName("abrir_cambio_zona")
             .WithSummary("Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director para autorizar.")
@@ -64,12 +66,12 @@ public sealed class OrdenesModulo : IModulo
             .WithDescription("Permiso `predio:trazar:ot`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/ordenes-trabajo/{id:long}/autorizar", Autorizar).WithName("autorizar_orden")
-            .WithSummary("El Director autoriza (RF-EDI-04): se aplica el movimiento y el trámite queda emitido.")
-            .WithDescription("Ni el editor ni quien abrió la orden pueden autorizar. Permiso `movimiento:autorizar:todos` (con segundo factor).")
+            .WithSummary("El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se aplica el movimiento y el trámite queda emitido.")
+            .WithDescription("Ni el editor ni quien abrió la orden pueden autorizar. Permiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/ordenes-trabajo/{id:long}/regresar", Regresar).WithName("regresar_orden")
-            .WithSummary("El Director regresa el trazo al editor con motivo.")
-            .WithDescription("Permiso `movimiento:autorizar:todos`.")
+            .WithSummary("Quien autoriza regresa el trazo al gestor con motivo.")
+            .WithDescription("Permiso `movimiento:autorizar:alta` (altas) o `movimiento:autorizar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/ordenes-trabajo/{id:long}/controversia", ResolverControversia).WithName("resolver_controversia")
             .WithSummary("RF-MOV-02: el Director resuelve la controversia de un cambio de propietario.")
@@ -93,6 +95,9 @@ public sealed class OrdenesModulo : IModulo
 
     /// <summary>Exige el primero de los permisos que el rol tenga (o el primero de la lista, para el mensaje).</summary>
     private static void ExigirAlguno(Sesion s, string[] permisos) => s.Exigir(permisos.FirstOrDefault(s.Tiene) ?? permisos[0]);
+
+    /// <summary>RF-ROL-02: el permiso que se exige depende del trámite de la orden.</summary>
+    private static Action<Catastro.Core.Tramites.TipoTramite> ExigirPara(Sesion s) => tipo => s.Exigir(tipo == Catastro.Core.Tramites.TipoTramite.Alta ? AutorizarAlta : AutorizarPermiso);
 
     private static async Task<Created<DetalleTramiteDto>> SolicitarAlta(SolicitudAlta c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
@@ -152,14 +157,14 @@ public sealed class OrdenesModulo : IModulo
 
     private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(AutorizarPermiso);
-        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ct), null));
+        ExigirAlguno(s, Autorizan);
+        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), ct), null));
     }
 
     private static async Task<Ok<DetalleOrden>> Regresar(long id, Regreso r, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(AutorizarPermiso);
-        await ServicioOrdenes.Regresar(pg, s.Ctx, id, r.Motivo, ct);
+        ExigirAlguno(s, Autorizan);
+        await ServicioOrdenes.Regresar(pg, s.Ctx, id, r.Motivo, ExigirPara(s), ct);
         var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }

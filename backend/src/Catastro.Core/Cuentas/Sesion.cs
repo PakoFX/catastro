@@ -10,6 +10,8 @@ public static class ReglasCuentas
     public const int MinutosInactividad = 30;
     public const int HorasVerificarCorreo = 24;
     public const int MinutosRecuperar = 30;
+    public const int MaxEnviosCodigo = 3;
+    public const int MaxIntentosCodigo = 5;
 }
 
 public sealed record Sesion(

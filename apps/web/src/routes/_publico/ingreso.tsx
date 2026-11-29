@@ -12,7 +12,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input'
 import { useIniciarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { IniciarSesionBody } from '@/lib/api/modelos'
-import { correo } from '@/lib/esquemas/comunes'
+import { identificador } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { consultaSesion } from '@/lib/sesion'
 import { destinoConSesion } from '@/lib/roles'
@@ -30,7 +30,7 @@ export const Route = createFileRoute('/_publico/ingreso')({
 })
 
 const esquema = IniciarSesionBody.extend({
-  correo,
+  correo: identificador,
   contrasena: z.string().min(1, 'Escribe tu contraseña'),
 })
 type Datos = z.infer<typeof esquema>
@@ -49,7 +49,7 @@ function Ingreso() {
       const error = aplicarErrorApi(form, e)
       if (error.status === 401) {
         form.clearErrors('root')
-        form.setError('contrasena', { message: 'El correo o la contraseña no coinciden' }, { shouldFocus: true })
+        form.setError('contrasena', { message: 'Los datos de acceso no coinciden' }, { shouldFocus: true })
       }
       return
     }
@@ -64,7 +64,7 @@ function Ingreso() {
     <LayoutAcceso>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Te damos la bienvenida</h1>
-        <p className="text-muted-foreground">Inicia sesión con tu correo y contraseña.</p>
+        <p className="text-muted-foreground">Inicia sesión con tu correo, CURP o RFC.</p>
       </div>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
@@ -74,9 +74,9 @@ function Ingreso() {
             name="correo"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Correo electrónico</FormLabel>
+                <FormLabel>Correo, CURP o RFC</FormLabel>
                 <FormControl>
-                  <Input type="email" autoComplete="username" inputMode="email" {...field} />
+                  <Input autoComplete="username" autoCapitalize="none" spellCheck={false} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

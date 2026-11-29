@@ -35,7 +35,7 @@ internal static class Carga
 {
     /// <summary>Correos de las cuentas que crea <c>make demo</c>.</summary>
     public const string CorreoCiudadanoDemo = "ciu@demo.catastro.example";
-    public const string CorreoNotariaDemo = "not@demo.catastro.example";
+    public const string CorreoNotariaDemo = "mor@demo.catastro.example";
     private const int NotariaDemo = 7;
 
     /// <summary>

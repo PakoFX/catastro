@@ -70,12 +70,12 @@ public static class ReglasPredio
 
     public const long VentanaVincularMin = 60;
 
-    /// <summary>Máquina de estados del predio. Todo lo que no es oposición lo decide el Director (§4.1).</summary>
+    /// <summary>Máquina de estados del predio. El alta la decide el Autorizador; lo demás que no es oposición, el Director (§14.1).</summary>
     public static EstadoPredio Aplicar(EstadoPredio estado, EventoPredio evento, Actor? actor)
     {
-        if (evento != EventoPredio.Oponerse && actor?.Rol != Rol.Director)
+        if (evento != EventoPredio.Oponerse && actor?.Rol != (evento == EventoPredio.Autorizar ? Rol.Autorizador : Rol.Director))
         {
-            throw new Prohibido("solo el Director autoriza movimientos del predio");
+            throw new Prohibido("este movimiento del predio no te corresponde");
         }
         return (estado, evento) switch
         {

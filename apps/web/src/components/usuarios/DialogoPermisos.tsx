@@ -9,7 +9,13 @@ import { useFijarPermisos } from '@/lib/api/endpoints/administracion/administrac
 type Permiso = { permiso: string; descripcion: string }
 
 // Mismas reglas que catastro_core::administracion::cambio_permisos; la API manda.
-const prohibidoAdm = (p: string) => /^(tramite|cedula|movimiento):/.test(p)
+const PROHIBIDOS: Record<string, RegExp> = {
+  ADM: /^(tramite|cedula|movimiento|controversia):/,
+  GES: /^(pago:conciliar|recibo:cancelar|movimiento:autorizar|cedula:firmar|controversia:resolver):/,
+  CAJ: /^(movimiento:autorizar|cedula:firmar|controversia:resolver):/,
+  AUT: /^(movimiento:autorizar:todos$|cedula:firmar:|controversia:resolver:|pago:conciliar:|recibo:cancelar:)/,
+  DIR: /^(movimiento:autorizar:alta$|pago:conciliar:|recibo:cancelar:)/,
+}
 const FIJOS_ADM = ['usuario:administrar:todos']
 
 /** RF-ADM-01: marca los permisos de un rol. Lo desmarcado se quita al guardar. */
@@ -22,7 +28,7 @@ export function DialogoPermisos({
   onHecho,
 }: {
   rol: string
-  /** Rol de sistema del que parte; con base ADM aplica la separación de funciones. */
+  /** Rol de sistema del que parte; decide qué permisos no recibe (separación de funciones). */
   base: string
   nombre: string
   actuales: string[]
@@ -33,7 +39,6 @@ export function DialogoPermisos({
   const [marcados, setMarcados] = useState(new Set(actuales))
   const [error, setError] = useState<string>()
   const fijar = useFijarPermisos()
-  const esAdm = base === 'ADM'
   const recurso = (p: Permiso) => p.permiso.split(':')[0]
   const grupos = [...new Set(catalogo.map(recurso))].map((r) => [r, catalogo.filter((p) => recurso(p) === r)] as const)
 
@@ -71,7 +76,7 @@ export function DialogoPermisos({
           <DialogTitle>Permisos de {nombre}</DialogTitle>
           <DialogDescription>
             Aplica de inmediato a todas las cuentas con este rol.
-            {esAdm && ' Un rol administrador no recibe permisos de trámites.'}
+            {PROHIBIDOS[base] && ' Los permisos en gris no van con esta base (separación de funciones).'}
             {rol === 'ADM' && ' El administrador conserva la administración de usuarios.'}
           </DialogDescription>
         </DialogHeader>
@@ -81,7 +86,7 @@ export function DialogoPermisos({
             <fieldset key={nombreRecurso} className="flex flex-col gap-2">
               <legend className="mb-1 font-semibold capitalize">{nombreRecurso}</legend>
               {permisos.map(({ permiso, descripcion }) => {
-                const bloqueado = (esAdm && prohibidoAdm(permiso)) || (rol === 'ADM' && FIJOS_ADM.includes(permiso))
+                const bloqueado = !!PROHIBIDOS[base]?.test(permiso) || (rol === 'ADM' && FIJOS_ADM.includes(permiso))
                 return (
                   <label key={permiso} className="flex items-start gap-3 has-disabled:opacity-60">
                     <input

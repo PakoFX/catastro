@@ -7,10 +7,11 @@
 | Prototipo de alta fidelidad | [prototipo/](prototipo/) · original: https://claude.ai/artifact/AVWN5fa7bf5nLjYh2n6jcY |
 | Design System (SND) | https://claude.ai/artifact/7Ywoj4biPk9aWZjA7zEXuw · tokens en `apps/web/src/styles/theme.css` |
 | Arquitectura y tecnologías | [arquitectura.md](arquitectura.md) · PDF formal: [especificacion/arquitectura.tex](especificacion/arquitectura.tex) · diagrama: [diagramas/arquitectura.svg](diagramas/arquitectura.svg) |
+| Guía del equipo (qué cambió, cuentas locales, qué no va en git) | [guia-equipo.md](guia-equipo.md) |
 | Identidad gráfica | [identidad/](identidad/) |
 | API (contrato OpenAPI) | [api/openapi.json](api/openapi.json) · la API debe coincidir con él (ADR-0005) · Swagger UI en `/api/v1/docs` |
 | Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
-| Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend · 0003 Git Flow · 0004 despliegue en VPS con GHCR · 0005 backend de Rust a C# |
+| Decisiones (ADR) | [adr/](adr/) · 0001 archivos en R2 · 0002 correo con Resend · 0003 Git Flow · 0004 despliegue en VPS con GHCR · 0005 backend de Rust a C# · 0006 roles y flujos de los BPMN |
 | Diagramas (skill diagram-design) | [diagramas/](diagramas/) |
 | Registro de cambios (qué, por qué, commit y cómo revertir) | [registro-cambios.md](registro-cambios.md) |
-| Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) · [v0.3.1](versiones/v0.3.1.md) · [v0.4.0](versiones/v0.4.0.md) · [v0.4.1](versiones/v0.4.1.md) · [v0.5.0](versiones/v0.5.0.md) · [v0.5.1](versiones/v0.5.1.md) · [v0.5.2](versiones/v0.5.2.md) |
+| Notas de versión | [versiones/](versiones/) · [v0.3.0](versiones/v0.3.0.md) · [v0.3.1](versiones/v0.3.1.md) · [v0.4.0](versiones/v0.4.0.md) · [v0.4.1](versiones/v0.4.1.md) · [v0.5.0](versiones/v0.5.0.md) · [v0.5.1](versiones/v0.5.1.md) · [v0.5.2](versiones/v0.5.2.md) · [v0.6.0](versiones/v0.6.0.md) |

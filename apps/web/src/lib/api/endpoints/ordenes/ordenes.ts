@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.5.2
+ * OpenAPI spec version: 0.6.0
  */
 import {
   useMutation,
@@ -118,7 +118,7 @@ export const getListarOrdenesUrl = (params?: ListarOrdenesParams,) => {
 
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
  */
 export const listarOrdenes = async (params?: ListarOrdenesParams, options?: RequestInit): Promise<listarOrdenesResponseSuccess> => {
 
@@ -181,7 +181,7 @@ export type ListarOrdenesQueryError = globalThis.Error & { info?: Problema; stat
 
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  ListarOrdenesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>> & Pick<
@@ -195,7 +195,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>> & Pick<
@@ -209,7 +209,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>>, fetch?: RequestInit}
@@ -217,7 +217,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>>, fetch?: RequestInit}
@@ -557,9 +557,9 @@ export const getAutorizarOrdenUrl = (id: number,) => {
 }
 
 /**
- * @summary El Director autoriza (RF-EDI-04): se asigna la clave catastral, el predio queda activo
+ * @summary El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo
 con el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.
-Permiso `movimiento:autorizar:todos` (con segundo factor).
+Permiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).
  */
 export const autorizarOrden = async (id: number, options?: RequestInit): Promise<autorizarOrdenResponseSuccess> => {
 
@@ -626,9 +626,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type AutorizarOrdenMutationVariables = {id: number}
 
     /**
- * @summary El Director autoriza (RF-EDI-04): se asigna la clave catastral, el predio queda activo
+ * @summary El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo
 con el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.
-Permiso `movimiento:autorizar:todos` (con segundo factor).
+Permiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).
  */
 export const useAutorizarOrden = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof autorizarOrden>>, TError,AutorizarOrdenMutationVariables, TContext>, fetch?: RequestInit}
@@ -948,7 +948,7 @@ export const getRegresarOrdenUrl = (id: number,) => {
 }
 
 /**
- * @summary El Director regresa el trazo al editor con motivo. Permiso `movimiento:autorizar:todos`.
+ * @summary Quien autoriza regresa el trazo al gestor con motivo. Permiso `movimiento:autorizar:alta` (altas) o `movimiento:autorizar:todos`.
  */
 export const regresarOrden = async (id: number,
     regreso: Regreso, options?: RequestInit): Promise<regresarOrdenResponseSuccess> => {
@@ -1029,7 +1029,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RegresarOrdenMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type RegresarOrdenMutationVariables = {id: number;data: Regreso}
 
-    /** @summary El Director regresa el trazo al editor con motivo. Permiso `movimiento:autorizar:todos`. */
+    /** @summary Quien autoriza regresa el trazo al gestor con motivo. Permiso `movimiento:autorizar:alta` (altas) o `movimiento:autorizar:todos`. */
 export const useRegresarOrden = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresarOrden>>, TError,RegresarOrdenMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

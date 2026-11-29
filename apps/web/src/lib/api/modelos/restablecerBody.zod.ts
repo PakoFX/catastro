@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.5.2
+ * OpenAPI spec version: 0.6.0
  */
 import * as zod from 'zod';
 
@@ -12,6 +12,7 @@ export const restablecerBodyContrasenaMax = 128;
 
 
 export const RestablecerBody = zod.object({
+  "codigo": zod.string().describe('Los 6 dígitos que llegaron al correo (RF-CTA-11).'),
   "contrasena": zod.string().min(restablecerBodyContrasenaMin).max(restablecerBodyContrasenaMax),
   "token": zod.string()
 })

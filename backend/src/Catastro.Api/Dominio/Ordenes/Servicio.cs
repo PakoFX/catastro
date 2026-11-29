@@ -233,7 +233,7 @@ public static class ServicioOrdenes
     /// Aplica un evento de la OT con el bloqueo puesto; <paramref name="antes"/> corre dentro de la misma
     /// transacción (guardar o borrar el borrador, autorizar el movimiento).
     /// </summary>
-    private static async Task<DetalleOt> ConOt<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, EventoOt evento, Func<TTx, DetalleOt, Actor, Task> antes, CancellationToken ct)
+    private static async Task<DetalleOt> ConOt<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, EventoOt evento, Func<TTx, DetalleOt, Actor, Task> antes, CancellationToken ct, Action<TipoTramite>? exigir = null)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -242,6 +242,7 @@ public static class ServicioOrdenes
         await using var tx = await almacen.Iniciar(ctx, ct);
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw SinOrden();
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        exigir?.Invoke(ot.Tipo);
         ot.Aplicar(evento, actor, d.Lotes().Count > 0);
         await antes(tx, d, actor);
         await tx.GuardarOrdenTrabajo(ot, ct);
@@ -276,9 +277,9 @@ public static class ServicioOrdenes
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.EnviarAAutorizacion(), (_, _, _) => Task.CompletedTask, ct);
 
-    public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, CancellationToken ct = default)
+    public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
-        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), (_, _, _) => Task.CompletedTask, ct);
+        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), (_, _, _) => Task.CompletedTask, ct, exigir);
 
     /// <summary>Manzana, siguiente lote y dígito verificador para un predio nuevo.</summary>
     private static async Task<(UbicacionClave U, char Digito)> ClavePara<TTx>(TTx tx, string geojson, CancellationToken ct)
@@ -305,7 +306,7 @@ public static class ServicioOrdenes
     /// Subdivisión: la madre a baja; cada lote nace con su clave y los propietarios de la madre.
     /// Baja, cambio de zona y de propietario: sin trazo.
     /// </summary>
-    public static Task<DetalleOt> Autorizar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
+    public static Task<DetalleOt> Autorizar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, Action<TipoTramite> exigir, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad =>
         ConOt(almacen, ctx, id, new EventoOt.Autorizar(), async (tx, d, actor) =>
         {
@@ -409,7 +410,7 @@ public static class ServicioOrdenes
                 throw new Conflicto(rechazo);
             }
             await Firmar(tx, t, actor, ct);
-        }, ct);
+        }, ct, exigir);
 
     /// <summary>El movimiento aplicado deja el trámite emitido.</summary>
     private static async Task Firmar<TTx>(TTx tx, Tramite t, Actor actor, CancellationToken ct)

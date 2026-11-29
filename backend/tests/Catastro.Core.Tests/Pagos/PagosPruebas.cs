@@ -39,7 +39,7 @@ public class PagosPruebas
     public void OrdenYCancelacion()
     {
         var o = Orden();
-        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOrden.Cancelar("x"), A(Rol.Ventanilla)));
+        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOrden.Cancelar("x"), A(Rol.Gestor)));
         Assert.Throws<Validacion>(() => o.Aplicar(new EventoOrden.Cancelar(" "), A(Rol.Cajero)));
         o.Aplicar(new EventoOrden.CargoCompletado(), null);
         Assert.Equal(EstadoOrdenPago.Pagada, o.Estado);

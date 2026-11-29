@@ -3,13 +3,13 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.5.2
+ * OpenAPI spec version: 0.6.0
  */
 import * as zod from 'zod';
 
 export const SolicitudSesion = zod.object({
   "contrasena": zod.string(),
-  "correo": zod.string()
+  "correo": zod.string().describe('Correo, CURP o RFC de la cuenta (RF-CTA-10).')
 })
 
 export type SolicitudSesion = zod.input<typeof SolicitudSesion>;
