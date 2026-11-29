@@ -1,8 +1,8 @@
 # Guía del equipo: qué cambió y cómo entrar
 
-Estado de `develop` al 29 nov 2026. Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
+Estado de la versión 0.6.0 (29 nov 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
 
-> **Producción sigue en la 0.5.2.** Nada de esta guía está todavía en https://pakofx.online: ahí siguen los roles y las cuentas de antes.
+> **Producción (https://pakofx.online) tiene esto desde la 0.6.0.** Las cuentas de la sección 2 son solo las locales; las de producción las da Pako por privado.
 
 ## 1. Actualizar tu copia local
 
