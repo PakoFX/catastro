@@ -380,7 +380,7 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
     public async Task CiudadanoSoloVeLoSuyoYVentanillaTodo()
     {
         var ciudadano = await Escenario.Usuario(Rol.Ciudadano);
-        var ventanilla = await Escenario.Usuario(Rol.Ventanilla);
+        var ventanilla = await Escenario.Usuario(Rol.Gestor);
         var persona = await Escenario.PersonaDe(ciudadano);
         var (propio, _) = await Escenario.Predio(persona);
         var (ajeno, _) = await Escenario.Predio(null);
@@ -391,7 +391,7 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
                 "SELECT predio_id FROM cartografia.predio WHERE predio_id IN (@propio, @ajeno) ORDER BY 1", new { propio, ajeno }))];
         }
         Assert.Equal([propio], await Visibles(new Actor(ciudadano, persona, Rol.Ciudadano)));
-        Assert.Equal([propio, ajeno], await Visibles(new Actor(ventanilla, await Escenario.PersonaDe(ventanilla), Rol.Ventanilla)));
+        Assert.Equal([propio, ajeno], await Visibles(new Actor(ventanilla, await Escenario.PersonaDe(ventanilla), Rol.Gestor)));
         Assert.Empty(await Visibles(null)); // sin actor no se ve nada
     }
 

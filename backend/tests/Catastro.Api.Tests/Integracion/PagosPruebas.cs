@@ -69,7 +69,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
@@ -207,7 +207,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, spei) = await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" });
         var (_, tienda) = await Pagar(ca, pagos, Nueva(), new { metodo = "store" });
         var (caja, _) = await Escenario.ClienteCon(api, Rol.Cajero);
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ven, "/api/v1/pagos/conciliacion")).Item1); // solo caja concilia
         var (e, r) = await Get(caja, "/api/v1/pagos/conciliacion");
         Assert.Equal(HttpStatusCode.OK, e);
@@ -322,7 +322,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var tramiteAntes = await c.ExecuteScalarAsync<string>(sqlTramite, new { folio });
 
         // Solo Caja (recibo:cancelar:todos) consulta y cancela (ERS §4.1).
-        foreach (var rol in new[] { Rol.Ciudadano, Rol.Ventanilla, Rol.Director, Rol.Analista, Rol.Administrador })
+        foreach (var rol in new[] { Rol.Ciudadano, Rol.Gestor, Rol.Director, Rol.Autorizador, Rol.Administrador })
         {
             var (h, _) = await Escenario.ClienteCon(api, rol);
             Assert.Equal(HttpStatusCode.Forbidden, (await Get(h, ruta)).Item1);

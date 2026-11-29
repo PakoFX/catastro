@@ -122,9 +122,9 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] README con capturas y cómo correr todo
 
 ## Fase 11 · Roles de los BPMN (ERS §14.1, ADR-0006)
-- [ ] Migración: GES, AUT y MOR; conversión de cuentas y roles personalizados; permisos, RLS, `CHECK` y triggers (RF-ROL-01)
-- [ ] API y web con los roles nuevos: permisos, menús y cuentas demo
-- [ ] Separación de funciones con una prueba por rol (RF-ROL-02)
+- [x] Migración: GES, AUT y MOR; conversión de cuentas y roles personalizados; permisos, RLS, `CHECK` y triggers (RF-ROL-01)
+- [x] API y web con los roles nuevos: permisos, menús y cuentas demo
+- [x] Separación de funciones con una prueba por rol (RF-ROL-02)
 - **Listo cuando:** la migración corre desde cero y sobre una copia con cuentas viejas, y ningún rol ve o hace más que en la matriz.
 
 ## Fase 12 · Cuentas y persona moral

@@ -26,12 +26,22 @@ public static class Demo
         await salida.WriteLineAsync(contrasena == ContrasenaPublica
             ? $"Contraseña de todos: {ContrasenaPublica}  (el personal enrola su TOTP al entrar)"
             : "Contraseña de todos: la de DEMO_CONTRASENA  (el personal enrola su TOTP al entrar)");
-        var i = 0;
         foreach (var rol in Enum.GetValues<Rol>())
         {
             var correo = Correo.Nuevo($"{rol.Clave().ToLowerInvariant()}@demo.catastro.example");
-            // XAX + letra por rol: CURP válida y fija, para que correr esto dos veces no duplique.
-            var curp = Curp.Completar($"XAX{(char)('A' + i++)}000101HVZXXX0");
+            // XAX + letra por rol: CURP válida y fija, para que correr esto dos veces no duplique. B, C, D y G
+            // fueron de NOT, VEN, EDI y ANA: no se reutilizan.
+            var letra = rol switch
+            {
+                Rol.Ciudadano => 'A',
+                Rol.Director => 'E',
+                Rol.Cajero => 'F',
+                Rol.Administrador => 'H',
+                Rol.Moral => 'I',
+                Rol.Gestor => 'J',
+                _ => 'K',
+            };
+            var curp = Curp.Completar($"XAX{letra}000101HVZXXX0");
             await using var tx = await pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));
             if (await tx.ExisteCorreo(correo) || await tx.ExisteCurp(curp))
             {

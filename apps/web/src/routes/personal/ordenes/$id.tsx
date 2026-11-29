@@ -34,7 +34,7 @@ function Orden() {
   useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
-  const autoriza = !!o && permisos.includes('movimiento:autorizar:todos') && o.estado === 'por_autorizar'
+  const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
   // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
   const pendientes = useDeferredValue(lotes)
   const enVivo = useQuery({

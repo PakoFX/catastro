@@ -60,14 +60,15 @@ public static class Eventos
         _ => "de oficio",
     };
 
-    public static Quien Quien(this EventoTramite e) => e switch
+    /// <summary>Quién da cada paso. El alta la resuelve el Autorizador; lo demás, el Director (ERS §14.1).</summary>
+    public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
             or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo => new Quien.Sistema(),
         EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
-            or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Ventanilla),
-        _ => new Quien.DelRol(Rol.Director),
+            or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Gestor),
+        _ => new Quien.DelRol(tipo.QuienAutoriza()),
     };
 
     public static bool ExigeMotivo(this EventoTramite e) =>
@@ -119,7 +120,7 @@ public sealed class Tramite
     /// <summary>Valida quién, separación de funciones y la transición; muta el trámite. <c>actor = null</c> es el sistema.</summary>
     public CambioEstado Transicionar(EventoTramite evento, Actor? actor, string? motivo)
     {
-        var permitido = (evento.Quien(), actor) switch
+        var permitido = (evento.Quien(Tipo), actor) switch
         {
             (Quien.Sistema, null) => true,
             (Quien.Solicitante, { } x) => x.UsuarioId == SolicitanteId,

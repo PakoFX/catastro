@@ -124,7 +124,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/usuarios", sinMfa)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/panel/resumen", sinMfa)).Estado);
         // Ventanilla: personal sin permisos de administración; ve el panel sin los bloques de ADM.
-        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/bitacora", ven)).Estado);
         var (e2, panel) = await Get("/api/v1/panel/resumen", ven);
         Assert.Equal(HttpStatusCode.OK, e2);
@@ -137,11 +137,10 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     /// <summary>Autorización por rol: quién entra a usuarios, roles, bitácora, catálogos y panel.</summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 403, 403, 403, 403)]
-    [InlineData(Rol.Notaria, 403, 403, 403, 403)]
+    [InlineData(Rol.Moral, 403, 403, 403, 403)]
     [InlineData(Rol.Cajero, 403, 403, 403, 200)]
-    [InlineData(Rol.Editor, 403, 403, 403, 200)]
-    [InlineData(Rol.Ventanilla, 403, 403, 403, 200)]
-    [InlineData(Rol.Analista, 403, 403, 403, 200)]
+    [InlineData(Rol.Gestor, 403, 403, 403, 200)]
+    [InlineData(Rol.Autorizador, 403, 403, 403, 200)]
     [InlineData(Rol.Director, 403, 200, 403, 200)]
     [InlineData(Rol.Administrador, 200, 200, 200, 200)]
     public async Task PermisosDeAdministracionPorRol(Rol rol, int usuarios, int bitacora, int catalogos, int panel)
@@ -160,7 +159,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (_, cookie) = await Adm();
         var marca = $"MARCA{Guid.CreateVersion7():N}".ToUpperInvariant();
         var ids = new List<long>();
-        foreach (var rol in new[] { Rol.Ventanilla, Rol.Ventanilla, Rol.Cajero })
+        foreach (var rol in new[] { Rol.Gestor, Rol.Gestor, Rol.Cajero })
         {
             var u = await CrearUsuario(rol, "hash-que-no-debe-salir");
             await Escenario.Sql("UPDATE padron.persona SET nombres = @marca WHERE persona_id = @p", new { marca, p = u.PersonaId });
@@ -181,7 +180,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (_, p2) = await Get($"/api/v1/usuarios?q={marca}&por_pagina=2&pagina=2", cookie);
         Assert.Equal((2, 3L), (Elementos(p1).Count(), p1.GetProperty("total").GetInt64()));
         Assert.Equal(ids[0], Elementos(p2).Single().GetProperty("id").GetInt64());
-        Assert.Equal(2, (await Get($"/api/v1/usuarios?q={marca}&rol=VEN", cookie)).Cuerpo.GetProperty("total").GetInt64());
+        Assert.Equal(2, (await Get($"/api/v1/usuarios?q={marca}&rol=GES", cookie)).Cuerpo.GetProperty("total").GetInt64());
         Assert.Equal(0, (await Get($"/api/v1/usuarios?q={marca}&estado=bloqueado", cookie)).Cuerpo.GetProperty("total").GetInt64());
         var (e2, err) = await Get("/api/v1/usuarios?rol=X1&estado=raro&por_pagina=500", cookie);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
@@ -193,14 +192,14 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
 
         var (e3, detalle) = await Get($"/api/v1/usuarios/{ids[0]}", cookie);
         Assert.Equal(HttpStatusCode.OK, e3);
-        Assert.Equal("VEN", detalle.GetProperty("usuario").GetProperty("rol").GetProperty("clave").GetString());
+        Assert.Equal("GES", detalle.GetProperty("usuario").GetProperty("rol").GetProperty("clave").GetString());
         Assert.Contains(detalle.GetProperty("permisos").EnumerateArray(), p => p.GetString() == "documento:revisar:todos");
         SinSecretos(detalle, "hash-que-no-debe-salir");
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/api/v1/usuarios/999999999", cookie)).Estado);
 
         var (e4, roles) = await Get("/api/v1/roles", cookie);
         Assert.Equal(HttpStatusCode.OK, e4);
-        Assert.Equal(8, Elementos(roles).Count(r => r.GetProperty("sistema").GetBoolean())); // otra prueba puede tener uno creado
+        Assert.Equal(7, Elementos(roles).Count(r => r.GetProperty("sistema").GetBoolean())); // otra prueba puede tener uno creado
         var admRol = Elementos(roles).First(r => r.GetProperty("clave").GetString() == "ADM");
         Assert.True(admRol.GetProperty("usuarios").GetInt64() >= 1);
         Assert.All(admRol.GetProperty("permisos").EnumerateArray(), p => Assert.False(p.GetProperty("permiso").GetString()!.StartsWith("tramite:", StringComparison.Ordinal)));
@@ -211,7 +210,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     public async Task Rf_Adm_01_CambioDeRolRevocaSesiones()
     {
         var (yo, cookie) = await Adm();
-        var otro = await CrearUsuario(Rol.Ventanilla);
+        var otro = await CrearUsuario(Rol.Gestor);
         var suSesion = await Sesion(otro.Id, true);
         Assert.Equal(HttpStatusCode.OK, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
         var ruta = $"/api/v1/usuarios/{otro.Id}/rol";
@@ -225,7 +224,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         (e, p) = await Pedir("PUT", ruta, cookie, new { rol = "JEFE" });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
         Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("rol").ValueKind);
-        (e, p) = await Pedir("PUT", ruta, cookie, new { rol = "NOT" }); // notaría sin notaría asignada
+        (e, p) = await Pedir("PUT", ruta, cookie, new { rol = "MOR" }); // notaría sin notaría asignada
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
         Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("rol").ValueKind);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("PUT", $"/api/v1/usuarios/{yo.Id}/rol", cookie, new { rol = "DIR" })).Estado);
@@ -391,7 +390,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     public async Task Rf_Adm_01_AltaDePersonalConInvitacion()
     {
         var (_, c) = await Adm();
-        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         var correo = $"{Guid.CreateVersion7():N}@coatzacoalcos.gob.mx";
         object Cuerpo(string rol, string curp) => new { nombre = "Luis", primer_apellido = "Ramírez", curp, correo, celular = "921 123 4567", rol };
         var curp = Escenario.CurpUnica().Valor;
@@ -420,7 +419,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     public async Task Rf_Adm_01_CatalogosEditables()
     {
         var (_, c) = await Adm();
-        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         // Fecha futura única por corrida (la tabla es compartida entre pruebas).
         var fecha = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(400 + Random.Shared.Next(3000)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var dia = new { fecha, motivo = "Fiesta patronal" };
@@ -463,12 +462,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     public async Task Rf_Adm_01_PermisosPorRol()
     {
         var (_, c) = await Adm();
-        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
-        const string ruta = "/api/v1/roles/ANA/permisos";
+        var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        const string ruta = "/api/v1/roles/AUT/permisos";
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PUT", ruta, ven, new { permisos = Array.Empty<string>() })).Estado);
         var (e, roles) = await Get("/api/v1/roles", c);
         Assert.Equal(HttpStatusCode.OK, e);
-        var originales = PermisosDe(roles, "ANA");
+        var originales = PermisosDe(roles, "AUT");
         var (e2, catalogo) = await Get("/api/v1/permisos", c);
         Assert.Equal(HttpStatusCode.OK, e2);
         Assert.True(catalogo.GetProperty("total").GetInt64() >= 10);
@@ -476,12 +475,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("tramite:ver:todos") })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = new[] { "bitacora:leer:todos" } })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = new[] { "no:existe:nada" } })).Estado);
-        // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen ANA.
+        // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen AUT.
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("bitacora:leer:todos") })).Estado);
-        Assert.Contains("bitacora:leer:todos", PermisosDe((await Get("/api/v1/roles", c)).Cuerpo, "ANA"));
+        Assert.Contains("bitacora:leer:todos", PermisosDe((await Get("/api/v1/roles", c)).Cuerpo, "AUT"));
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales })).Estado);
         await using var d = Dueno();
-        Assert.True(await d.ExecuteScalarAsync<long>("SELECT count(*) FROM auditoria.bitacora WHERE accion = 'PERMISOS_ROL' AND entidad_id = 'ANA'") >= 2);
+        Assert.True(await d.ExecuteScalarAsync<long>("SELECT count(*) FROM auditoria.bitacora WHERE accion = 'PERMISOS_ROL' AND entidad_id = 'AUT'") >= 2);
     }
 
     /// <summary>RF-ADM-01: rol creado sobre una base. La base manda en RLS y flujo; los permisos, los suyos.</summary>
@@ -498,23 +497,23 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         object Cuerpo(string @base, string[] permisos) => new { clave = clave.ToLowerInvariant(), @base, nombre = "Supervisor de prueba", permisos };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("CIU", []))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["tramite:ver:todos"]))).Estado); // separación de funciones
-        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("VEN", ["predio:ver:todos"]))).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("VEN", []))).Estado);
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["predio:ver:todos"]))).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", []))).Estado);
         var r = Elementos((await Get("/api/v1/roles", c)).Cuerpo).First(x => x.GetProperty("clave").GetString() == clave);
-        Assert.Equal(("VEN", false), (r.GetProperty("base").GetString(), r.GetProperty("sistema").GetBoolean()));
-        // Una cuenta con el rol nuevo: actúa como VEN, pero solo con sus permisos.
-        var u = await CrearUsuario(Rol.Ventanilla);
+        Assert.Equal(("GES", false), (r.GetProperty("base").GetString(), r.GetProperty("sistema").GetBoolean()));
+        // Una cuenta con el rol nuevo: actúa como GES, pero solo con sus permisos.
+        var u = await CrearUsuario(Rol.Gestor);
         var ruta = $"/api/v1/usuarios/{u.Id}/rol";
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { rol = clave })).Estado);
         var (e, yo) = await Get("/api/v1/sesiones/actual", await Sesion(u.Id, true));
         Assert.Equal(HttpStatusCode.OK, e);
-        Assert.Equal("VEN", yo.GetProperty("rol").GetString());
+        Assert.Equal("GES", yo.GetProperty("rol").GetString());
         Assert.Equal(["predio:ver:todos"], yo.GetProperty("permisos").EnumerateArray().Select(p => p.GetString()));
         Assert.Equal(1, (await Get($"/api/v1/usuarios?rol={clave}", c)).Cuerpo.GetProperty("total").GetInt64());
         // No se borra con cuentas ni si es de sistema.
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/roles/{clave}", c)).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", "/api/v1/roles/VEN", c)).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { rol = "VEN" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", "/api/v1/roles/GES", c)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { rol = "GES" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/roles/{clave}", c)).Estado);
         Assert.DoesNotContain(Elementos((await Get("/api/v1/roles", c)).Cuerpo), x => x.GetProperty("clave").GetString() == clave);
     }
@@ -523,7 +522,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     public async Task Rf_Adm_02_VerificacionDeLaCadena()
     {
         var (yo, c) = await Adm();
-        var ven = await Sesion((await CrearUsuario(Rol.Ventanilla)).Id, true);
+        var ven = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         const string ruta = "/api/v1/bitacora/verificacion";
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ruta, ven)).Estado);
         var (e, v) = await Get(ruta, c);
@@ -569,14 +568,36 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         }
     }
 
-    /// <summary>Portada de roles.rs: la BD no deja darle a ADM permisos de trámites.</summary>
-    [Fact]
-    public async Task AdmNoRecibePermisosDeTramites()
+    /// <summary>RF-ROL-01: los permisos de cada rol de sistema son exactamente los de la matriz (ERS §14.1).</summary>
+    [Theory]
+    [InlineData("MOR", "documento:subir:propios pago:pagar:propios predio:ver:instrumento predio:ver:propios predio:vincular:propios recibo:subir:propios tramite:solicitar:instrumento tramite:solicitar:propios")]
+    [InlineData("GES", "cedula:editar:todos documento:revisar:todos documento:subir:todos ot:abrir:todos predio:trazar:ot predio:ver:todos recibo:capturar:todos tramite:solicitar:a_nombre tramite:ver:todos")]
+    [InlineData("CAJ", "pago:conciliar:todos recibo:cancelar:todos webhook:leer:todos")]
+    public async Task Rf_Rol_01_PermisosDeLaMatriz(string clave, string esperados)
+    {
+        await using var d = Dueno();
+        var permisos = await d.QueryAsync<string>(
+            "SELECT rp.permiso FROM seguridad.rol_permiso rp JOIN seguridad.rol r USING (rol_id) WHERE r.clave = @clave", new { clave });
+        Assert.Equal(esperados.Split(' '), permisos.Order(StringComparer.Ordinal));
+        Assert.Equal(0, await d.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.rol WHERE clave IN ('NOT', 'VEN', 'EDI', 'ANA')"));
+    }
+
+    /// <summary>RF-ROL-02: la BD no deja darle a una base los permisos que su separación de funciones prohíbe.</summary>
+    [Theory]
+    [InlineData("ADM", "cedula:firmar:todos")]
+    [InlineData("ADM", "movimiento:autorizar:alta")]
+    [InlineData("GES", "pago:conciliar:todos")]
+    [InlineData("GES", "recibo:cancelar:todos")]
+    [InlineData("GES", "movimiento:autorizar:alta")]
+    [InlineData("GES", "cedula:firmar:todos")]
+    [InlineData("GES", "controversia:resolver:todos")]
+    [InlineData("CAJ", "movimiento:autorizar:alta")]
+    public async Task Rf_Rol_02_LaBaseNoRecibePermisosProhibidos(string clave, string permiso)
     {
         await using var d = Dueno();
         await d.OpenAsync();
         await using var tx = await d.BeginTransactionAsync();
         await Assert.ThrowsAsync<PostgresException>(() => d.ExecuteAsync(
-            "INSERT INTO seguridad.rol_permiso SELECT rol_id, 'cedula:firmar:todos' FROM seguridad.rol WHERE clave = 'ADM'", transaction: tx));
+            "INSERT INTO seguridad.rol_permiso SELECT rol_id, @permiso FROM seguridad.rol WHERE clave = @clave", new { clave, permiso }, tx));
     }
 }

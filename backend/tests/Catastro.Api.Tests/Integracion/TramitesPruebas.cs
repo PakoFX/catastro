@@ -51,7 +51,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     {
         var (ca, a) = await Ciudadano();
         var (cb, b) = await Ciudadano();
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (_, pa) = await Escenario.Predio(a);
         var (_, pb) = await Escenario.Predio(b);
 
@@ -112,7 +112,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     {
         var (ca, a) = await Ciudadano();
         var (cb, _) = await Ciudadano();
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (_, predio) = await Escenario.Predio(a);
         var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         Assert.Equal(HttpStatusCode.Created, e);
@@ -171,7 +171,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     public async Task Rf_Pag_08_ExentoVaDirectoAFirma()
     {
         var (ca, a) = await Ciudadano();
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (predioId, predio) = await Escenario.Predio(a);
         await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predioId", new { predioId });
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
@@ -195,7 +195,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     public async Task Rf_Tra_07_FirmarYRegresarPorAutorizar()
     {
         var (ca, a) = await Ciudadano();
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Ventanilla);
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
         var (_, predio) = await Escenario.Predio(a);
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
