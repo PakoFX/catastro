@@ -17,7 +17,8 @@ export const celular = z
   .string()
   .refine((t) => /^(52)?\d{10}$/.test(t.replace(/\D/g, '')), 'El celular debe tener 10 dígitos')
 
-export const correo = z.email('Escribe un correo válido, por ejemplo ana@correo.mx').trim()
+// Primero se quitan los espacios: al pegar un correo suelen colarse al inicio o al final.
+export const correo = z.string().trim().pipe(z.email('Escribe un correo válido, por ejemplo ana@correo.mx'))
 
 /** RF-CTA-10: correo, CURP o RFC. */
 export const identificador = z.union([correo, curp, rfc], 'Escribe tu correo, CURP o RFC')
