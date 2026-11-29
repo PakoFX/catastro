@@ -72,14 +72,15 @@ public sealed partial class PgTx : IRepoCuentas
                 ct)) ?? throw new Conflicto("Ya existe una cuenta con esta CURP o RFC");
         }
 
-        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+        var id = await Conexion.ExecuteScalarAsync<long?>(Cmd(
             """
             INSERT INTO seguridad.usuario (persona_id, rol_id, correo, celular, password_hash)
             SELECT @personaId, rol_id, @correo::text::citext, @celular, @hash FROM seguridad.rol WHERE clave = @rol
             RETURNING usuario_id
             """,
             new { personaId, correo = cuenta.Correo.Valor, celular = cuenta.Celular.Valor, hash = cuenta.PasswordHash, rol = cuenta.Rol },
-            ct));
+            ct))
+            ?? throw new InvalidOperationException($"no existe el rol {cuenta.Rol} en la base; corre `migrar` primero");
         return new UsuarioId(id);
     }
 
