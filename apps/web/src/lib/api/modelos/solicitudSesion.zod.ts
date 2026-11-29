@@ -9,7 +9,7 @@ import * as zod from 'zod';
 
 export const SolicitudSesion = zod.object({
   "contrasena": zod.string(),
-  "correo": zod.string()
+  "correo": zod.string().describe('Correo, CURP o RFC de la cuenta (RF-CTA-10).')
 })
 
 export type SolicitudSesion = zod.input<typeof SolicitudSesion>;

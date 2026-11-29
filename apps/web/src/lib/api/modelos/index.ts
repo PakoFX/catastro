@@ -52,6 +52,7 @@ export * from './discrepanciaPago.zod';
 export * from './documentoEmitido.zod';
 export * from './documentoTramite.zod';
 export * from './editarTipoDocumentoBody.zod';
+export * from './enviarCodigoBody.zod';
 export * from './estadisticasCsvParams.zod';
 export * from './estadisticasPdfParams.zod';
 export * from './estadisticasServicios.zod';

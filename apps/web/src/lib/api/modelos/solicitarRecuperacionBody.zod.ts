@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const SolicitarRecuperacionBody = zod.object({
-  "correo": zod.string()
+  "correo": zod.string().describe('Correo, CURP o RFC de la cuenta (RF-CTA-10).')
 })
 
 export type SolicitarRecuperacionBody = zod.input<typeof SolicitarRecuperacionBody>;

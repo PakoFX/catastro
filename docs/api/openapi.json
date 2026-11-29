@@ -781,7 +781,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Pide el enlace para restablecer la contraseña. Siempre 202: no revela si el correo existe.",
+        "summary": "Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe.",
         "operationId": "solicitar_recuperacion",
         "requestBody": {
           "content": {
@@ -805,7 +805,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Fija la contraseña nueva con el token del enlace y cierra todas las sesiones.",
+        "summary": "Fija la contraseña nueva con el token del enlace y el código del correo, y cierra todas las sesiones.",
         "operationId": "restablecer",
         "requestBody": {
           "content": {
@@ -822,7 +822,7 @@
             "description": "Contraseña cambiada; las sesiones anteriores se cerraron"
           },
           "422": {
-            "description": "Enlace inválido o contraseña corta",
+            "description": "Enlace o código inválido, o contraseña corta",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -830,6 +830,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/restablecer/codigo": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.",
+        "operationId": "enviar_codigo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVerificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Si el enlace sirve, se envió el código"
           }
         }
       }
@@ -9568,7 +9592,8 @@
         "properties": {
           "correo": {
             "type": "string",
-            "example": "ana@correo.mx"
+            "example": "ana@correo.mx",
+            "description": "Correo, CURP o RFC de la cuenta (RF-CTA-10)."
           }
         }
       },
@@ -9643,9 +9668,14 @@
         "type": "object",
         "required": [
           "token",
+          "codigo",
           "contrasena"
         ],
         "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "Los 6 dígitos que llegaron al correo (RF-CTA-11)."
+          },
           "contrasena": {
             "type": "string",
             "maxLength": 128,
@@ -9668,7 +9698,8 @@
           },
           "correo": {
             "type": "string",
-            "example": "ana@correo.mx"
+            "example": "ana@correo.mx",
+            "description": "Correo, CURP o RFC de la cuenta (RF-CTA-10)."
           }
         }
       },
