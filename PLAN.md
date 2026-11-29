@@ -128,7 +128,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** la migración corre desde cero y sobre una copia con cuentas viejas, y ningún rol ve o hace más que en la matriz.
 
 ## Fase 12 · Cuentas y persona moral
-- [ ] Entrar y recuperar con correo, CURP o RFC; código por correo (RF-CTA-10, 11)
+- [x] Entrar y recuperar con correo, CURP o RFC; código por correo (RF-CTA-10, 11)
 - [ ] Cuentas separadas y registro de quien ya está en el padrón (RF-CTA-12, 13, RF-VIN-05)
 - [ ] Persona moral: documentos, validación y acceso limitado (RF-MOR-01, 02)
 - [ ] Seguir un predio con autorización del dueño (RF-MOR-03)

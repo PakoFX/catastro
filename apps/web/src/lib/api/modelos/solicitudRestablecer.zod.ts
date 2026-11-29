@@ -12,6 +12,7 @@ export const solicitudRestablecerContrasenaMax = 128;
 
 
 export const SolicitudRestablecer = zod.object({
+  "codigo": zod.string().describe('Los 6 dígitos que llegaron al correo (RF-CTA-11).'),
   "contrasena": zod.string().min(solicitudRestablecerContrasenaMin).max(solicitudRestablecerContrasenaMax),
   "token": zod.string()
 })

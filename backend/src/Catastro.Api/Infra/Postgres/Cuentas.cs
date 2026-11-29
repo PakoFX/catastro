@@ -48,34 +48,28 @@ public sealed partial class PgTx : IRepoCuentas
                 ?? throw new Conflicto("Hay otro registro en curso con la CURP del representante; intenta de nuevo");
 
             var m = cuenta.PersonaMoral;
-            personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            personaId = await Conexion.ExecuteScalarAsync<long?>(Cmd(
                 """
                 INSERT INTO padron.persona (tipo_persona, razon_social, rfc, representante_id)
                 VALUES ('moral', @razonSocial, @rfc, @repId)
-                ON CONFLICT (rfc) DO UPDATE SET
-                    razon_social = EXCLUDED.razon_social,
-                    representante_id = EXCLUDED.representante_id
+                ON CONFLICT DO NOTHING
                 RETURNING persona_id
                 """,
                 new { razonSocial = m.RazonSocial, rfc = m.Rfc.Valor, repId },
-                ct));
+                ct)) ?? throw new Conflicto("Ya existe una cuenta con este RFC");
         }
         else
         {
             var p = cuenta.PersonaFisica!;
-            personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            personaId = await Conexion.ExecuteScalarAsync<long?>(Cmd(
                 """
                 INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
                 VALUES ('fisica', @nombre, @paterno, @materno, @curp, @rfc)
-                ON CONFLICT (curp) DO UPDATE SET
-                    nombres = EXCLUDED.nombres,
-                    apellido_paterno = EXCLUDED.apellido_paterno,
-                    apellido_materno = EXCLUDED.apellido_materno,
-                    rfc = COALESCE(EXCLUDED.rfc, padron.persona.rfc)
+                ON CONFLICT DO NOTHING
                 RETURNING persona_id
                 """,
                 new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
-                ct));
+                ct)) ?? throw new Conflicto("Ya existe una cuenta con esta CURP o RFC");
         }
 
         var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
@@ -124,6 +118,58 @@ public sealed partial class PgTx : IRepoCuentas
     public async Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.correo = @correo::text::citext", new { correo = correo.Valor }, ct)));
+
+    public async Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (id.Correo is { } correo)
+        {
+            return await UsuarioPorCorreo(correo, ct);
+        }
+        var (columna, valor) = id.Curp is { } c ? ("curp = @valor::char(18)", c.Valor) : ("rfc = @valor", id.Rfc!.Valor);
+        return AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
+            SelectUsuario + $" WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct)));
+    }
+
+    public async Task<Correo?> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        var correo = await Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            UPDATE seguridad.token_un_uso t SET codigo_hash = @codigoHash, codigo_envios = t.codigo_envios + 1
+              FROM seguridad.usuario u
+             WHERE t.token_hash = @tokenHash AND t.proposito = 'recuperar_password' AND t.usado_en IS NULL
+               AND t.expira > @ahora AND t.codigo_envios < @envios AND t.codigo_intentos < @intentos
+               AND u.usuario_id = t.usuario_id
+            RETURNING u.correo::text
+            """,
+            new { tokenHash, codigoHash, ahora, envios = ReglasCuentas.MaxEnviosCodigo, intentos = ReglasCuentas.MaxIntentosCodigo },
+            ct));
+        return correo is null ? null : Correo.Nuevo(correo);
+    }
+
+    private sealed record FilaCodigo(long UsuarioId, bool Coincide);
+
+    public async Task<UsoCodigo> ConsumirTokenConCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        // Un solo UPDATE: dos intentos a la vez no comparten el mismo conteo.
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaCodigo>(Cmd(
+            """
+            UPDATE seguridad.token_un_uso
+               SET codigo_intentos = codigo_intentos + 1,
+                   usado_en = CASE WHEN codigo_hash = @codigoHash THEN @ahora END
+             WHERE token_hash = @tokenHash AND proposito = 'recuperar_password' AND usado_en IS NULL
+               AND expira > @ahora AND codigo_intentos < @intentos
+            RETURNING usuario_id, usado_en IS NOT NULL AS coincide
+            """,
+            new { tokenHash, codigoHash, ahora, intentos = ReglasCuentas.MaxIntentosCodigo },
+            ct));
+        return f switch
+        {
+            null => new UsoCodigo.EnlaceInvalido(),
+            { Coincide: true } => new UsoCodigo.Correcto(new UsuarioId(f.UsuarioId)),
+            _ => new UsoCodigo.CodigoMalo(),
+        };
+    }
 
     public async Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(

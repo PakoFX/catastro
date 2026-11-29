@@ -10,7 +10,8 @@ import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
-import { useRestablecer } from '@/lib/api/endpoints/cuentas/cuentas'
+import { useEnviarCodigo, useRestablecer } from '@/lib/api/endpoints/cuentas/cuentas'
+import { codigoTotp } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 export const Route = createFileRoute('/_publico/restablecer')({
@@ -21,6 +22,7 @@ export const Route = createFileRoute('/_publico/restablecer')({
 
 const esquema = z
   .object({
+    codigo: codigoTotp,
     contrasena: z.string().min(12, 'Usa al menos 12 caracteres').max(128, 'Máximo 128 caracteres'),
     confirmacion: z.string(),
   })
@@ -29,7 +31,8 @@ const esquema = z
 function Restablecer() {
   const { token } = Route.useSearch()
   const restablecer = useRestablecer()
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { contrasena: '', confirmacion: '' } })
+  const enviarCodigo = useEnviarCodigo()
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '', contrasena: '', confirmacion: '' } })
 
   if (restablecer.isSuccess) {
     return (
@@ -54,13 +57,30 @@ function Restablecer() {
       </div>
       <Form {...form}>
         <form
-          onSubmit={form.handleSubmit(({ contrasena }) =>
-            restablecer.mutateAsync({ data: { contrasena, token } }).catch((e) => aplicarErrorApi(form, e)),
+          onSubmit={form.handleSubmit(({ codigo, contrasena }) =>
+            restablecer.mutateAsync({ data: { codigo, contrasena, token } }).catch((e) => aplicarErrorApi(form, e)),
           )}
           noValidate
           className="flex flex-col gap-2"
         >
           <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <Campo control={form.control} name="codigo" etiqueta="Código de 6 dígitos" inputMode="numeric" autoComplete="one-time-code" />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="mb-6"
+              disabled={enviarCodigo.isPending}
+              onClick={() => enviarCodigo.mutate({ data: { token } })}
+            >
+              Enviar código
+            </Button>
+          </div>
+          <p role="status" className="min-h-5 text-sd text-muted-foreground">
+            {enviarCodigo.isSuccess ? 'Si el enlace sigue vigente, el código llegará a tu correo.' : 'Pide el código; llega al correo de tu cuenta.'}
+          </p>
           <Campo control={form.control} name="contrasena" etiqueta="Contraseña nueva" autoComplete="new-password">
             {(p) => <CampoContrasena {...p} />}
           </Campo>
