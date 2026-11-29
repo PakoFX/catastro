@@ -185,10 +185,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Edi_AltaDePuntaAPunta()
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
-        var (ven, _, _) = await Con(api, Rol.Ventanilla);
-        var (edi, editor, _) = await Con(api, Rol.Editor);
-        var (otroEdi, _, _) = await Con(api, Rol.Editor);
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (edi, editor, _) = await Con(api, Rol.Gestor);
+        var (otroEdi, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
+        var (aut, _, _) = await Con(api, Rol.Autorizador);
         var (manzana, mx, my) = await Manzana();
         // Un predio vivo en la esquina suroeste de la manzana (para el traslape); el resto está libre.
         await PredioEn(manzana, ciu, mx + 5, my + 5, mx + 13, my + 13);
@@ -259,13 +260,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(edi, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
 
-        // --- El Director regresa y luego autoriza ----------------------------------------------
+        // --- El Autorizador regresa y luego autoriza; el Director no (RF-ROL-02) --------------------
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(edi, "POST", Ruta("/autorizar"))).Estado); // el editor no autoriza
-        (e, d) = await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Ajusta el frente" });
+        (e, d) = await Pedir(aut, "POST", Ruta("/regresar"), new { motivo = "Ajusta el frente" });
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_trazo"), d.ToString());
         Assert.Equal("Ajusta el frente", Texto(d, "observaciones"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado);
-        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        (e, d) = await Pedir(aut, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal("cerrada", Texto(d, "estado"));
         var clave = Texto(d.GetProperty("predios")[0], "clave");
@@ -293,8 +295,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Mov_03_04_FusionYSubdivision()
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
-        var (ven, _, _) = await Con(api, Rol.Ventanilla);
-        var (edi, _, _) = await Con(api, Rol.Editor);
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (edi, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
         // Centro (UTM) de la manzana: hueco de 24×12 m libre alrededor.
         var (manzana, mx, my) = await Manzana();
@@ -426,7 +428,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Mov_05_BajaSinAdeudoYSinTrazo()
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
-        var (ven, venU, _) = await Con(api, Rol.Ventanilla);
+        var (ven, venU, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
         var (predioId, uuid) = await Escenario.Predio(ciu);
         await Escenario.AsignarClave(predioId);
@@ -529,7 +531,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Mov_02_CambioDePropietarioConOposicion()
     {
-        var (ven, _, _) = await Con(api, Rol.Ventanilla);
+        var (ven, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
         static object Resolucion(string aFavor) => new { a_favor = aFavor, motivo = "La escritura está inscrita en el RPP" };
 
@@ -603,7 +605,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task CambioDeZonaDeOficioLoAutorizaElDirector()
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
-        var (ven, _, _) = await Con(api, Rol.Ventanilla);
+        var (ven, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
         var (predio, _) = await Escenario.Predio(ciu);
         await Escenario.AsignarClave(predio);

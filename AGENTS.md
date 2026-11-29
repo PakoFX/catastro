@@ -55,7 +55,7 @@ dotnet run --project backend\src\Catastro.Datagen
 
 Cada día (dos ventanas): en una `docker compose -p catastro-local --env-file .env up -d --wait`, luego `docker compose -p catastro-local --env-file .env --profile mapa up -d martin` y `dotnet run --project backend\src\Catastro.Api`; en otra `cd apps\web && bun install && bun dev`. Tras un `git pull`, correr también `dotnet run --project backend\src\Catastro.Api -- migrar`.
 
-Web en http://localhost:5173, Swagger en http://localhost:8080/api/v1/docs. Usuarios demo con contraseña `demo-catastro-2026`: `ciu@`, `ven@`, `dir@`, `adm@`… `@demo.catastro.example` (lista completa en el README).
+Web en http://localhost:5173, Swagger en http://localhost:8080/api/v1/docs. Usuarios demo con contraseña `demo-catastro-2026`: `ciu@`, `ges@`, `aut@`, `dir@`, `adm@`… `@demo.catastro.example` (lista completa en el README).
 
 Errores comunes: «couldn't find env file» = falta `.env` en la raíz (o se guardó como `.env.txt`); «A compatible .NET SDK was not found» = falta el SDK 10.0.3xx o superior; enlaces simbólicos rotos en Windows = `git config --global core.symlinks true` y Modo de desarrollador antes de clonar.
 

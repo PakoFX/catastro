@@ -3,17 +3,17 @@ import { describe, expect, test } from 'bun:test'
 import { destinoConSesion, esPersonal, inicioTramite } from './roles'
 
 describe('esPersonal', () => {
-  test('ciudadano y notaría no son personal', () => {
-    expect([esPersonal('CIU'), esPersonal('NOT'), esPersonal('VEN'), esPersonal('ADM')]).toEqual([false, false, true, true])
+  test('ciudadano y persona moral no son personal', () => {
+    expect([esPersonal('CIU'), esPersonal('MOR'), esPersonal('GES'), esPersonal('ADM')]).toEqual([false, false, true, true])
   })
 })
 
 describe('inicioTramite', () => {
-  test('sin sesión va al ingreso; ciudadano y notaría a sus predios; el personal a su backoffice', () => {
+  test('sin sesión va al ingreso; ciudadano y persona moral a sus predios; el personal a su backoffice', () => {
     expect(inicioTramite()).toBe('ingreso')
     expect(inicioTramite({ rol: 'CIU' })).toBe('mis-predios')
-    expect(inicioTramite({ rol: 'NOT' })).toBe('mis-predios')
-    expect(inicioTramite({ rol: 'VEN' })).toBe('personal')
+    expect(inicioTramite({ rol: 'MOR' })).toBe('mis-predios')
+    expect(inicioTramite({ rol: 'GES' })).toBe('personal')
   })
 })
 

@@ -24,7 +24,7 @@ public class TramitesPruebas
     [Fact]
     public void CambioDeZonaSeAbreDeOficioYLoFirmaOtro()
     {
-        var ven = A(30, Rol.Ventanilla);
+        var ven = A(30, Rol.Gestor);
         var t = T(EstadoTramite.Recibido);
         Assert.Throws<Conflicto>(() => t.Transicionar(EventoTramite.DeOficio, ven, null));
         t.Tipo = TipoTramite.CambioZona;
@@ -41,7 +41,7 @@ public class TramitesPruebas
         var dir = A(20, Rol.Director);
         var t = T(EstadoTramite.PorAutorizar);
         Assert.Throws<Validacion>(() => t.Transicionar(EventoTramite.Denegar, dir, null));
-        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Denegar, A(20, Rol.Ventanilla), "x"));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Denegar, A(20, Rol.Gestor), "x"));
         Assert.Equal(EstadoTramite.Rechazado, t.Transicionar(EventoTramite.Denegar, dir, "Oposición fundada").A);
         Assert.Throws<TransicionInvalida>(() => MaquinaTramite.Aplicar(EstadoTramite.EnRevision, EventoTramite.Denegar));
     }
@@ -80,7 +80,7 @@ public class TramitesPruebas
     {
         var t = T(EstadoTramite.Recibido);
         t.Transicionar(EventoTramite.DocumentosCompletos, null, null);
-        t.Transicionar(EventoTramite.AprobarExpediente, A(20, Rol.Ventanilla), null);
+        t.Transicionar(EventoTramite.AprobarExpediente, A(20, Rol.Gestor), null);
         t.Transicionar(EventoTramite.ConfirmarPago, null, null);
         t.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
         var c = t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null);
@@ -92,12 +92,24 @@ public class TramitesPruebas
     public void QuienPuedeYSeparacionDeFunciones()
     {
         var t = T(EstadoTramite.PorAutorizar);
-        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Ventanilla), null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Gestor), null));
         Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Director), null));
         Assert.Throws<Validacion>(() => t.Transicionar(EventoTramite.Regresar, A(30, Rol.Director), "  "));
         var r = T(EstadoTramite.Recibido);
         Assert.Throws<Prohibido>(() => r.Transicionar(EventoTramite.Cancelar, A(11, Rol.Ciudadano), null));
         r.Transicionar(EventoTramite.Cancelar, A(10, Rol.Ciudadano), null);
+    }
+
+    /// <summary>RF-ROL-02: el alta la resuelve el Autorizador, no el Director.</summary>
+    [Fact]
+    public void Rf_Rol_02_ElAltaLaResuelveElAutorizador()
+    {
+        var t = T(EstadoTramite.PorAutorizar);
+        t.Tipo = TipoTramite.Alta;
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null));
+        Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Autorizador), null));
+        Assert.Equal(EstadoTramite.Emitido, t.Transicionar(EventoTramite.Firmar, A(30, Rol.Autorizador), null).A);
+        Assert.Throws<Prohibido>(() => T(EstadoTramite.PorAutorizar).Transicionar(EventoTramite.Firmar, A(30, Rol.Autorizador), null));
     }
 
     [Fact]
@@ -114,7 +126,7 @@ public class TramitesPruebas
 
 public class DocumentosPruebas
 {
-    private static readonly Actor Ven = new(new UsuarioId(2), new PersonaId(2), Rol.Ventanilla);
+    private static readonly Actor Ven = new(new UsuarioId(2), new PersonaId(2), Rol.Gestor);
 
     [Fact]
     public void FallaDelProveedorVaARevisionYRechazoExigeMotivo()

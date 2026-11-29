@@ -83,7 +83,7 @@ public static class Documentos
 
     public static string Texto(this EstadoDocumento e) => EnumBd.Texto(e);
 
-    /// <summary><c>actor = null</c> es el worker. Aprobar/rechazar a mano solo ventanilla (RF-DOC-05).</summary>
+    /// <summary><c>actor = null</c> es el worker. Aprobar/rechazar a mano solo el gestor (RF-DOC-05).</summary>
     public static CambioDocumento Aplicar(EstadoDocumento estado, EventoDocumento evento, Actor? actor)
     {
         ArgumentNullException.ThrowIfNull(evento);
@@ -91,7 +91,7 @@ public static class Documentos
         var permitido = (manual, actor) switch
         {
             (false, null) => true,
-            (true, { Rol: Rol.Ventanilla }) => true,
+            (true, { Rol: Rol.Gestor }) => true,
             _ => false,
         };
         if (!permitido)

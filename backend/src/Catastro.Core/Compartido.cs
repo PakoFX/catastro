@@ -124,23 +124,22 @@ public static class EnumBd
         Cache<T>.DeTexto.TryGetValue(texto, out valor);
 }
 
-/// <summary>Los 8 roles de la ERS §4 (<c>seguridad.rol.clave</c>).</summary>
+/// <summary>Los 7 roles de la ERS §14.1 (<c>seguridad.rol.clave</c>).</summary>
 public enum Rol
 {
     [Etiqueta("CIU")] Ciudadano,
-    [Etiqueta("NOT")] Notaria,
-    [Etiqueta("VEN")] Ventanilla,
-    [Etiqueta("EDI")] Editor,
+    [Etiqueta("MOR")] Moral,
+    [Etiqueta("GES")] Gestor,
+    [Etiqueta("AUT")] Autorizador,
     [Etiqueta("DIR")] Director,
     [Etiqueta("CAJ")] Cajero,
-    [Etiqueta("ANA")] Analista,
     [Etiqueta("ADM")] Administrador,
 }
 
 public static class RolExtensiones
 {
     /// <summary>Personal del Ayuntamiento: TOTP obligatorio (RF-CTA-08).</summary>
-    public static bool EsPersonal(this Rol rol) => rol is not (Rol.Ciudadano or Rol.Notaria);
+    public static bool EsPersonal(this Rol rol) => rol is not (Rol.Ciudadano or Rol.Moral);
 
     public static string Clave(this Rol rol) => EnumBd.Texto(rol);
 
@@ -148,12 +147,11 @@ public static class RolExtensiones
     public static string Nombre(this Rol rol) => rol switch
     {
         Rol.Ciudadano => "Ciudadano",
-        Rol.Notaria => "Notaría",
-        Rol.Ventanilla => "Ventanilla",
-        Rol.Editor => "Editor cartográfico",
+        Rol.Moral => "Persona moral o notaría",
+        Rol.Gestor => "Gestor de casos",
+        Rol.Autorizador => "Autorizador",
         Rol.Director => "Director",
         Rol.Cajero => "Caja",
-        Rol.Analista => "Analista",
         _ => "Administrador",
     };
 }
