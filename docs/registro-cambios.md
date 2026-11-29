@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-29 · El correo con espacios al inicio ya no se rechaza
+
+- **Qué cambió:** en la web, el correo quita los espacios de los lados antes de validarse (ingreso, recuperación, registro y alta de personal).
+- **Por qué:** al pegar un correo con un espacio, la página decía «Escribe un correo válido».
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
 ## 2026-11-29 · Versión 0.6.0 a producción
 
 - **Qué cambió:** se libera la 0.6.0 (`release/0.6.0` → `main`) con #86, #90 y #91. Notas en [versiones/v0.6.0.md](versiones/v0.6.0.md).
