@@ -121,6 +121,41 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
 - [ ] README con capturas y cómo correr todo
 
+## Fase 11 · Roles de los BPMN (ERS §14.1, ADR-0006)
+- [ ] Migración: GES, AUT y MOR; conversión de cuentas y roles personalizados; permisos, RLS, `CHECK` y triggers (RF-ROL-01)
+- [ ] API y web con los roles nuevos: permisos, menús y cuentas demo
+- [ ] Separación de funciones con una prueba por rol (RF-ROL-02)
+- **Listo cuando:** la migración corre desde cero y sobre una copia con cuentas viejas, y ningún rol ve o hace más que en la matriz.
+
+## Fase 12 · Cuentas y persona moral
+- [ ] Entrar y recuperar con correo, CURP o RFC; código por correo (RF-CTA-10, 11)
+- [ ] Cuentas separadas y registro de quien ya está en el padrón (RF-CTA-12, 13, RF-VIN-05)
+- [ ] Persona moral: documentos, validación y acceso limitado (RF-MOR-01, 02)
+- [ ] Seguir un predio con autorización del dueño (RF-MOR-03)
+- **Listo cuando:** las pruebas demuestran que sin folio, validación o autorización no se ve ningún predio ajeno.
+
+## Fase 13 · Trámites y cobros
+- [ ] Casos, documentos solicitados, visitas y rechazos (RF-CAS-01 a 04)
+- [ ] Cobros propuestos y alta que se activa al pagar (RF-COB-01, RF-MOV-08)
+- [ ] Oposición de 15 días hábiles, bienes exentos y constancia firmada (RF-MOV-09, 10, RF-TRA-10)
+- [ ] Predios de otra persona (RF-MOR-04, 05)
+- **Listo cuando:** un alta corre completa con Gestor, Autorizador y pago en sandbox, incluida una devolución.
+
+## Fase 14 · Predial y caja
+- [ ] Predial en línea (RF-PAG-09)
+- [ ] Cobro en ventanilla y recibos (RF-PAG-10, 11)
+- **Listo cuando:** un predial pagado en línea y otro en ventanilla quedan abonados con su recibo, sin duplicarse.
+
+## Fase 15 · Cartografía y valores
+- [ ] Importar KML y CSV con vista previa (RF-EDI-06)
+- [ ] Captura completa de la cédula (RF-TRA-11)
+- [ ] Propuestas de zonas y valores (RF-VAL-01)
+- **Listo cuando:** un valor rechazado no cambia ningún avalúo y un archivo con traslapes no se guarda.
+
+## Fase 16 · Retiros
+- [ ] Recibos de luz y agua y cambio de zona por predio (RF-RET-01), sin borrar datos históricos
+- **Listo cuando:** no quedan rutas ni pantallas de lo retirado y el contrato está al día.
+
 ## Variables de entorno (.env.example)
 
 ```
