@@ -12,18 +12,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-29 · Guía del equipo
+
+- **Qué cambió:** `docs/guia-equipo.md` con la actualización de la copia local, las cuentas locales, lo que no va en git y lo que cambió; `AGENTS.md`, `README.md` y `docs/README.md` la enlazan.
+- **Por qué:** que el equipo y sus IAs trabajen con los roles nuevos.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo documentos.
+
 ## 2026-11-28 · Entrar con CURP o RFC y código para recuperar la contraseña (fase 12)
 
 - **Qué cambió:** se inicia sesión y se recupera la contraseña con correo, CURP o RFC (RF-CTA-10). El enlace de recuperación pide además un código de 6 dígitos que llega al correo: 3 envíos y 5 intentos por enlace (RF-CTA-11, migración 0031, `POST /cuentas/restablecer/codigo`). El registro ya no actualiza a nadie del padrón ni en una carrera, y un RFC repetido responde 409 en vez de 500.
 - **Por qué:** ERS §14.2 y lo que encontró la revisión de #86.
-- **Commit:** `pendiente`
+- **Commit:** `570bf0f` (1 commit)
 - **Cómo revertirlo:** `git revert <hash>`; las columnas de la 0031 quedan sin uso. Los enlaces ya enviados siguen sirviendo, con código.
 
 ## 2026-11-28 · Roles de los BPMN (fase 11)
 
 - **Qué cambió:** migración 0030 y código con los roles CIU, MOR, GES, AUT, DIR, CAJ y ADM (RF-ROL-01). El alta la autoriza AUT (permiso nuevo `movimiento:autorizar:alta`) y los demás movimientos, DIR. La base y la API impiden dar a cada rol los permisos que su separación de funciones prohíbe, y la base rechaza a un autorizador que no corresponda al trámite (RF-ROL-02). AUT solo ve y cambia trámites de alta. Un movimiento ya no se regresa por la ruta de cédulas, que lo separaba de su orden. El registro de persona moral entra como MOR. Las cuentas demo nuevas son `mor@`, `ges@` y `aut@`.
 - **Por qué:** ERS §14.1 y ADR-0006.
-- **Commit:** `pendiente`
+- **Commit:** `e10886d` (2 commits, el primero `1a7adea`)
 - **Antes de producción:** hace falta una cuenta AUT; sin ella nadie autoriza altas, tampoco las que ya esperan. Quien cambia de rol vuelve a iniciar sesión.
 - **Cómo revertirlo:** el código solo no basta: el anterior no conoce los roles nuevos. Se restaura el respaldo de la base previo a la 0030 junto con la imagen anterior. La conversión no guarda quién era VEN o EDI; las cuentas ANA quedan bloqueadas.
 
@@ -31,14 +38,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** ERS §14 (roles, matriz, 28 requerimientos y estados), ADR-0006 y fases 11 a 16 en `PLAN.md`. Solo documentos; el sistema todavía funciona como antes.
 - **Por qué:** los BPMN cambian los roles, agregan módulos y se contradicen en varios puntos; Pako decidió cómo queda cada uno.
-- **Commit:** `pendiente`
+- **Commit:** `22f5c1f` (1 commit)
 - **Cómo revertirlo:** `git revert <hash>`. Sin migración.
 
 ## 2026-11-28 · El registro de persona moral ya no cambia el nombre de alguien del padrón
 
 - **Qué cambió:** en `CrearCuenta`, si la CURP del representante ya está en `padron.persona`, se usa ese registro sin tocarlo; si no está, se da de alta como antes.
 - **Por qué:** el registro es anónimo y la CURP no se verifica. Desde la 0.5.0, registrar una persona moral con la CURP de otra persona le sobrescribía nombre y apellidos en el padrón. No daba acceso a sus predios. La prueba lo reproduce.
-- **Commit:** `pendiente`
+- **Commit:** `80aacc3` (1 commit)
 - **Cómo revertirlo:** `git revert <hash>` (vuelve el hueco). Sin migración. No corrige nombres que se hayan cambiado antes, y `padron.persona` no tiene trigger de bitácora: los posibles afectados son los representantes con `creado_en` anterior al de una persona moral que tenga cuenta en `seguridad.usuario`, y el nombre original solo está en un respaldo.
 
 ## 2026-11-28 · Versión 0.5.2 a producción
