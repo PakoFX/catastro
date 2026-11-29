@@ -12,19 +12,26 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · Versión 0.5.2 a producción
+
+- **Qué cambió:** se libera la 0.5.2 (`release/0.5.2` → `main`) con #83. Antes se reinició el TOTP de `ven@`, `edi@`, `dir@` y `adm@demo.catastro.example` en producción (queda en la bitácora como `REINICIAR_TOTP`). Notas en [versiones/v0.5.2.md](versiones/v0.5.2.md).
+- **Por qué:** Pako lo pidió; la firma del Director se cortaba con el padrón completo.
+- **Commit:** `pendiente` (release y back-merge)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.1 (`3ff225299bcbf2d5683ef482907b48a06f234f24`). Sin migraciones; el TOTP borrado no se recupera.
+
 ## 2026-11-28 · La firma del Director ya no se corta a los 30 segundos
 
 - **Qué cambió:** `DatosEmision` arma la ficha (`v_predio_ficha`) solo para el predio del trámite, con `JOIN LATERAL … LIMIT 1`.
 - **Por qué:** con el padrón completo, firmar una cédula o constancia tardaba más de 30 s y respondía 408: el planificador, por RLS, calculaba la ficha de los 184 mil predios. Se encontró al hacer un pago completo en local; la consulta pasó a 4 ms.
-- **Commit:** `pendiente` (1 commit)
-- **Cómo revertirlo:** `git revert <hash>`. Sin migración; no escribe datos.
+- **Commit:** `6161ded` (1 commit)
+- **Cómo revertirlo:** `git revert 6161ded`. Sin migración; no escribe datos.
 
 ## 2026-11-28 · El registro de solicitudes ya no anota como 500 lo que el navegador cancela
 
 - **Qué cambió:** en `MiddlewareAuditoria`, una solicitud que el navegador canceló se anota como 499 (lo que ASP.NET ya daba) y una que agotó su tiempo, como 408. Los errores reales siguen como 500.
 - **Por qué:** en producción había 399 «errores 500» en `tiles/predios` y `predios/mios` entre el 25 y el 28 de noviembre. PostgreSQL tiene 357 «canceling statement due to user request» de esas horas: eran teselas canceladas al mover el mapa y páginas que se dejaron antes de cargar. Escondían los errores de verdad.
-- **Commit:** `pendiente` (2 commits)
-- **Cómo revertirlo:** `git revert <primero>^..<último>`. No cambia las filas ya registradas.
+- **Commit:** `269433a` (2 commits, el primero `30e59d8`)
+- **Cómo revertirlo:** `git revert 30e59d8^..269433a`. No cambia las filas ya registradas.
 
 ## 2026-11-28 · Versión 0.5.1 a producción
 
