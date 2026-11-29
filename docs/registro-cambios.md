@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · La ERS recoge los roles y flujos de los BPMN
+
+- **Qué cambió:** ERS §14 (roles, matriz, 28 requerimientos y estados), ADR-0006 y fases 11 a 16 en `PLAN.md`. Solo documentos; el sistema todavía funciona como antes.
+- **Por qué:** los BPMN cambian los roles, agregan módulos y se contradicen en varios puntos; Pako decidió cómo queda cada uno.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
 ## 2026-11-28 · El registro de persona moral ya no cambia el nombre de alguien del padrón
 
 - **Qué cambió:** en `CrearCuenta`, si la CURP del representante ya está en `padron.persona`, se usa ese registro sin tocarlo; si no está, se da de alta como antes.
