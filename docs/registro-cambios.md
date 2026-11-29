@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-28 · Entrar con CURP o RFC y código para recuperar la contraseña (fase 12)
+
+- **Qué cambió:** se inicia sesión y se recupera la contraseña con correo, CURP o RFC (RF-CTA-10). El enlace de recuperación pide además un código de 6 dígitos que llega al correo: 3 envíos y 5 intentos por enlace (RF-CTA-11, migración 0031, `POST /cuentas/restablecer/codigo`). El registro ya no actualiza a nadie del padrón ni en una carrera, y un RFC repetido responde 409 en vez de 500.
+- **Por qué:** ERS §14.2 y lo que encontró la revisión de #86.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`; las columnas de la 0031 quedan sin uso. Los enlaces ya enviados siguen sirviendo, con código.
+
 ## 2026-11-28 · Roles de los BPMN (fase 11)
 
 - **Qué cambió:** migración 0030 y código con los roles CIU, MOR, GES, AUT, DIR, CAJ y ADM (RF-ROL-01). El alta la autoriza AUT (permiso nuevo `movimiento:autorizar:alta`) y los demás movimientos, DIR. La base y la API impiden dar a GES, CAJ y ADM los permisos que su separación de funciones prohíbe (RF-ROL-02). El registro de persona moral entra como MOR. Las cuentas demo nuevas son `mor@`, `ges@` y `aut@`.

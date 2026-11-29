@@ -865,7 +865,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-ROL-01 | Los siete roles de 14.1 en permisos, RLS, `CHECK` y menús, con las cuentas convertidas | M1, M2 | 11 |
 | RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | S8 | 11 |
 | RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
-| RF-CTA-11 | Código de 6 dígitos por correo en lugar del celular (sustituye esa parte de RF-CTA-04 y RF-CTA-07) | S2, S3 | 12 |
+| RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
 | RF-CTA-13 | Quien ya está en el padrón sin cuenta puede crearla; no ve predios hasta probar quién es con el folio de un recibo suyo o con un Gestor. El registro nunca cambia datos del padrón | S2 | 12 |
 | RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre las decide un Gestor | S2, G10 | 12 |

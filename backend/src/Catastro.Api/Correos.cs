@@ -119,6 +119,14 @@ public static class Correos
         ("Elegir contraseña nueva", enlace),
         "El enlace vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.").Mensaje(para);
 
+    /// <summary>RF-CTA-11: código que acompaña al enlace de recuperación. El código no va en el asunto.</summary>
+    public static EnviarCorreo Codigo(Correo para, string codigo) => new Plantilla(
+        "Tu código de verificación · Catastro de Coatzacoalcos",
+        "Tu código de verificación",
+        ["Escribe este código en la página donde eliges tu contraseña:", codigo],
+        null,
+        "Sirve una sola vez y solo con el enlace que abriste. Nadie del Ayuntamiento te lo va a pedir.").Mensaje(para);
+
     /// <summary>Invitación a una cuenta del personal: elige su contraseña con el mismo flujo de restablecer.</summary>
     public static EnviarCorreo Invitacion(Correo para, string rol, string enlace) => new Plantilla(
         "Tu cuenta del Catastro de Coatzacoalcos",
