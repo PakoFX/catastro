@@ -19,6 +19,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. Sin migración.
 
+## 2026-11-29 · Migrar bases viejas de Windows y `demo` que no miente
+
+- **Qué cambió:** el migrador reconoce la huella de una migración guardada con saltos de línea de Windows (así la calculaba la versión en Rust). Crear una cuenta con un rol que no está en la base falla en vez de decir «creado».
+- **Por qué:** una base local de noviembre respondía «la migración 9 cambió después de aplicarse», y `demo` sin migrar decía que creó `mor@`, `ges@` y `aut@` pero dejaba personas sin cuenta.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración. Quien corrió `demo` antes de migrar debe borrar esas personas: ver la guía del equipo.
+
 ## 2026-11-29 · Versión 0.6.0 a producción
 
 - **Qué cambió:** se libera la 0.6.0 (`release/0.6.0` → `main`) con #86, #90 y #91. Notas en [versiones/v0.6.0.md](versiones/v0.6.0.md).
