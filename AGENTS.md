@@ -4,6 +4,7 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 
 - Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
 - Prototipo de referencia visual: `docs/prototipo/`.
+- **Qué cambió hace poco, roles y cuentas locales: `docs/guia-equipo.md`.** Léela antes de tocar roles, permisos o migraciones: `VEN`, `EDI`, `NOT` y `ANA` ya no existen.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
 El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El código de Rust ya no está en el repo: vive en la etiqueta `v0.3.1`.

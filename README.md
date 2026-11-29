@@ -159,6 +159,8 @@ make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 | Cajero | `caj@demo.catastro.example` |
 | Administrador | `adm@demo.catastro.example` |
 
+Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [guía del equipo](docs/guia-equipo.md).
+
 El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `make totp CLAVE="..."` da el código del momento.
 
 ### Comandos

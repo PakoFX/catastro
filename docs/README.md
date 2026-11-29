@@ -7,6 +7,7 @@
 | Prototipo de alta fidelidad | [prototipo/](prototipo/) · original: https://claude.ai/artifact/AVWN5fa7bf5nLjYh2n6jcY |
 | Design System (SND) | https://claude.ai/artifact/7Ywoj4biPk9aWZjA7zEXuw · tokens en `apps/web/src/styles/theme.css` |
 | Arquitectura y tecnologías | [arquitectura.md](arquitectura.md) · PDF formal: [especificacion/arquitectura.tex](especificacion/arquitectura.tex) · diagrama: [diagramas/arquitectura.svg](diagramas/arquitectura.svg) |
+| Guía del equipo (qué cambió, cuentas locales, qué no va en git) | [guia-equipo.md](guia-equipo.md) |
 | Identidad gráfica | [identidad/](identidad/) |
 | API (contrato OpenAPI) | [api/openapi.json](api/openapi.json) · la API debe coincidir con él (ADR-0005) · Swagger UI en `/api/v1/docs` |
 | Plantilla de documentos (LaTeX, branding SND) | [plantillas/](plantillas/) · `cd docs/plantillas && ./compilar.sh documento_base.tex` |
