@@ -592,6 +592,13 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [InlineData("GES", "cedula:firmar:todos")]
     [InlineData("GES", "controversia:resolver:todos")]
     [InlineData("CAJ", "movimiento:autorizar:alta")]
+    [InlineData("CAJ", "cedula:firmar:todos")]
+    [InlineData("ADM", "controversia:resolver:todos")]
+    [InlineData("AUT", "movimiento:autorizar:todos")]
+    [InlineData("AUT", "cedula:firmar:todos")]
+    [InlineData("AUT", "pago:conciliar:todos")]
+    [InlineData("DIR", "movimiento:autorizar:alta")]
+    [InlineData("DIR", "recibo:cancelar:todos")]
     public async Task Rf_Rol_02_LaBaseNoRecibePermisosProhibidos(string clave, string permiso)
     {
         await using var d = Dueno();

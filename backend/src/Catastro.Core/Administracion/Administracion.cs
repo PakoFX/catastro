@@ -320,9 +320,11 @@ public static class ReglasAdministracion
     /// <summary>Permisos que una base nunca recibe (RF-ROL-02). Espejo de <c>seguridad.fn_permiso_prohibido</c>.</summary>
     private static string[] Prohibidos(Rol @base) => @base switch
     {
-        Rol.Administrador => ["tramite:", "cedula:", "movimiento:"],
+        Rol.Administrador => ["tramite:", "cedula:", "movimiento:", "controversia:"],
         Rol.Gestor => ["pago:conciliar:", "recibo:cancelar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:"],
-        Rol.Cajero => ["movimiento:autorizar:"],
+        Rol.Cajero => ["movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:"],
+        Rol.Autorizador => ["movimiento:autorizar:todos", "cedula:firmar:", "controversia:resolver:", "pago:conciliar:", "recibo:cancelar:"],
+        Rol.Director => ["movimiento:autorizar:alta", "pago:conciliar:", "recibo:cancelar:"],
         _ => [],
     };
 
