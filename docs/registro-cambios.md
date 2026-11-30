@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-29 · Verificar la bitácora tarda segundos
+
+- **Qué cambió:** la migración 0032 reescribe `auditoria.verificar_bitacora()` con un solo cruce; las pruebas que hace por fila son las mismas.
+- **Por qué:** con 184 000 filas pasaba de 5 minutos, más de lo que espera la API. Medido en local con 184 358 filas: 3.7 s.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** una migración nueva con la función de la 0013. No cambia datos.
+
 ## 2026-11-29 · El correo con espacios al inicio ya no se rechaza
 
 - **Qué cambió:** en la web, el correo quita los espacios de los lados antes de validarse (ingreso, recuperación, registro y alta de personal).
