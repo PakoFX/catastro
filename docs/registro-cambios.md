@@ -16,7 +16,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.6.1 (`release/0.6.1` → `main`) con #96. Notas en [versiones/v0.6.1.md](versiones/v0.6.1.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente` (`release: 0.6.1`)
+- **Commit:** `32808c3` (`release: 0.6.1`)
 - **Cómo revertirlo:** plan de regreso en las notas; no hace falta restaurar la base.
 
 ## 2026-11-29 · Verificar la bitácora tarda segundos
