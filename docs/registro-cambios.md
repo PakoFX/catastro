@@ -12,26 +12,33 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-11-29 · Versión 0.6.1 a producción
+
+- **Qué cambió:** se libera la 0.6.1 (`release/0.6.1` → `main`) con #96. Notas en [versiones/v0.6.1.md](versiones/v0.6.1.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `32808c3` (`release: 0.6.1`)
+- **Cómo revertirlo:** plan de regreso en las notas; no hace falta restaurar la base.
+
 ## 2026-11-29 · Verificar la bitácora tarda segundos
 
 - **Qué cambió:** la migración 0032 reescribe `auditoria.verificar_bitacora()` con un solo cruce; las pruebas que hace por fila son las mismas.
 - **Por qué:** con 184 000 filas pasaba de 5 minutos, más de lo que espera la API. Medido en local con 184 358 filas: 3.7 s.
-- **Commit:** `pendiente`
+- **Commit:** `a4aaa94` (1 commit)
 - **Cómo revertirlo:** una migración nueva con la función de la 0013. No cambia datos.
 
 ## 2026-11-29 · El correo con espacios al inicio ya no se rechaza
 
 - **Qué cambió:** en la web, el correo quita los espacios de los lados antes de validarse (ingreso, recuperación, registro y alta de personal).
 - **Por qué:** al pegar un correo con un espacio, la página decía «Escribe un correo válido».
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+- **Commit:** `9e2bad7` (1 commit)
+- **Cómo revertirlo:** `git revert 9e2bad7`. Sin migración.
 
 ## 2026-11-29 · Migrar bases viejas de Windows y `demo` que no miente
 
 - **Qué cambió:** el migrador reconoce la huella de una migración guardada con saltos de línea de Windows (así la calculaba la versión en Rust). Crear una cuenta con un rol que no está en la base falla en vez de decir «creado».
 - **Por qué:** una base local de noviembre respondía «la migración 9 cambió después de aplicarse», y `demo` sin migrar decía que creó `mor@`, `ges@` y `aut@` pero dejaba personas sin cuenta.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. Sin migración. Quien corrió `demo` antes de migrar debe borrar esas personas: ver la guía del equipo.
+- **Commit:** `dfb3008` (1 commit)
+- **Cómo revertirlo:** `git revert dfb3008`. Sin migración. Quien corrió `demo` antes de migrar debe borrar esas personas: ver la guía del equipo.
 
 ## 2026-11-29 · Versión 0.6.0 a producción
 
