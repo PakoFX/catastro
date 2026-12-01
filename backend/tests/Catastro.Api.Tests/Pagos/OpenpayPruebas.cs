@@ -187,7 +187,8 @@ public class OpenpayPruebas
     [InlineData("4.00", EstadoCargo.Completed)]
     public void CargoDevuelto(string devuelto, EstadoCargo esperado)
     {
-        var c = Openpay.Interpretar(200, $$"""{"id":"trqe1jey5eqrpdsaj1xm","status":"completed","amount":10.0,"method":"card","refund":{"status":"completed","amount":{{devuelto}},"transaction_type":"refund"}}""");
+        var c = Openpay.Interpretar(200, """{"id":"trqe1jey5eqrpdsaj1xm","status":"completed","amount":10.0,"method":"card","refund":{"status":"completed","amount":DEVUELTO,"transaction_type":"refund"}}"""
+            .Replace("DEVUELTO", devuelto, StringComparison.Ordinal));
         Assert.Equal(esperado, c.Estado);
     }
 }

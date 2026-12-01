@@ -133,33 +133,34 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 ## Fase 12 · Cuentas y persona moral
 - [x] Entrar y recuperar con correo, CURP o RFC; código por correo (RF-CTA-10, 11)
 - [x] Cuentas separadas, registro de quien ya está en el padrón y reenvío del enlace (RF-CTA-12, 13, RF-VIN-05)
-- [ ] Persona moral: documentos, validación y acceso limitado (RF-MOR-01, 02)
-- [ ] Seguir un predio con autorización del dueño (RF-MOR-03)
+- [x] Persona moral: documentos, validación y acceso limitado (RF-MOR-01, 02)
+- [x] Seguir un predio con autorización del dueño (RF-MOR-03)
 - **Listo cuando:** las pruebas demuestran que sin folio, validación o autorización no se ve ningún predio ajeno.
 
 ## Fase 13 · Trámites y cobros
-- [ ] Casos, documentos solicitados, visitas y rechazos (RF-CAS-01 a 04)
+- [x] Casos, documentos solicitados, visitas y rechazos (RF-CAS-01 a 04)
 - [x] Cobros propuestos y pago antes de trazar en alta, fusión y subdivisión (RF-COB-01, RF-MOV-08)
 - [x] Cambio de propietario: sin bloqueo previo, 15 días, porcentajes, adeudo y accesos (RF-MOV-09, RF-MOV-11)
-- [ ] Cobro de la diferencia si el terreno mide más y devolución por Openpay (RF-MOV-08)
-- [ ] Bienes exentos (RF-MOV-10)
-- [ ] Predios de otra persona (RF-MOR-04, 05)
+- [x] Cobro de la diferencia si el terreno mide más y devolución por Openpay (RF-MOV-08)
+- [x] Bienes exentos (RF-MOV-10)
+- [x] Aceptación de la constancia con código (RF-TRA-12)
+- [x] Predios de otra persona (RF-MOR-04, 05)
 - **Listo cuando:** un alta corre completa con Gestor, Director y pago en sandbox, incluida una devolución.
 
 ## Fase 14 · Predial
-- [ ] Predial en línea (RF-PAG-09)
+- [x] Predial en línea (RF-PAG-09)
 - [x] Sin caja: el pago lo confirma Openpay y cancelar un recibo pide dos personas (RF-PAG-10, 11)
 - **Listo cuando:** un predial pagado en línea queda abonado con su recibo, sin duplicarse.
 
 ## Fase 15 · Cartografía y valores
-- [ ] Importar KML y CSV con vista previa (RF-EDI-06)
-- [ ] Captura completa de la cédula (RF-TRA-11)
-- [ ] Propuestas de zonas y valores (RF-VAL-01)
+- [x] Importar KML y CSV con vista previa (RF-EDI-06)
+- [x] Captura completa de la cédula (RF-TRA-11)
+- [x] Propuestas de zonas y valores (RF-VAL-01)
 - **Listo cuando:** un valor rechazado no cambia ningún avalúo y un archivo con traslapes no se guarda.
 
 ## Fase 16 · Retiros
 - [x] Recibos de luz y agua (RF-RET-01), sin borrar datos históricos
-- [ ] Cambio de zona por predio (RF-RET-01), sin borrar datos históricos
+- [x] Cambio de zona por predio (RF-RET-01), sin borrar datos históricos
 - **Listo cuando:** no quedan rutas ni pantallas de lo retirado y el contrato está al día.
 
 ## Variables de entorno (.env.example)
