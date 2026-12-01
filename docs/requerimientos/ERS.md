@@ -867,15 +867,15 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
-| RF-CTA-13 | Quien ya está en el padrón sin cuenta puede crearla; no ve predios hasta probar quién es con el folio de un recibo suyo o con un Gestor. El registro nunca cambia datos del padrón | S2 | 12 |
+| RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad | S2 | 12 |
 | RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre las decide un Gestor | S2, G10 | 12 |
 | RF-MOR-01 | Registro con acta constitutiva, identificación y poder del representante, y constancia del RFC | S2 | 12 |
 | RF-MOR-02 | Sin validar, la persona moral entra, ve su estado y corrige documentos, pero no tramita ni ve predios | P1, G6 | 12 |
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
 | RF-MOR-04 | Registrar el predio de otra persona con instrumento público (notaría) o carta poder notariada | P3 | 13 |
 | RF-MOR-05 | Cédula o constancia de un predio ajeno autorizado, con instrumento o carta poder | P4 | 13 |
-| RF-CAS-01 | Bandeja: el Gestor toma casos sin asignar, con alertas del plazo de 15 días hábiles | G1 | 13 |
-| RF-CAS-02 | El Gestor pide documentos (estado `solicitado`) con aviso por correo | G2, S7 | 13 |
+| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta; otro Gestor no los toca. Alerta del plazo de 15 días hábiles | G1 | 13 |
+| RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | A2 | 13 |
@@ -884,6 +884,8 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso | C6, G5, D1, D4 | 13 |
 | RF-MOV-10 | GES abre el alta de un bien municipal, ejido o institución con su documento y la traza; DIR autoriza; sin cobro | G11 | 13 |
 | RF-TRA-10 | La constancia se emite con firma del Director | C3 | 13 |
+| RF-TRA-12 | El solicitante acepta la constancia con un código de 6 dígitos de su correo (3 envíos, 5 intentos, 30 minutos); sin aceptar no pasa a revisión | C3 | 13 |
+| RF-TRA-13 | La baja lleva causa (duplicado, error de registro, vía pública o sentencia) y el cambio de propietario pide el documento de su motivo | C5, C6 | 13 |
 | RF-PAG-09 | Pagar el predial en línea por periodos desde la adquisición; el rol interno solo consulta | S9 | 14 |
 | RF-PAG-10 | Todo pago (tarjeta, SPEI o tienda) lo confirma Openpay y el recibo sale solo. Sin cuenta, GES imprime la orden con su referencia | S5 | 14 |
 | RF-PAG-11 | GES pide cancelar un recibo y DIR decide; cancelarlo cancela el documento ligado y el QR lo muestra | G13 | 14 |
@@ -896,9 +898,9 @@ Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-AD
 
 ### 14.3 Cambios en los estados
 
+- **Predial:** `recibido` → `por_pagar` → `pagado` → `emitido`, sin expediente. Se abona todo o nada; si algún bimestre cambió, el cargo queda como discrepancia por devolver.
 - **Trámite de alta:** `en_revision` → `por_autorizar` (precios) → `por_pagar` → `pagado` (visita y trazo) → `por_autorizar` (plano) → `emitido`. Si es exento, `en_revision` → `pagado`. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
 - **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo.
-- **Documento:** se agrega `solicitado` → `pendiente` cuando se sube.
 - **Orden de pago:** se agrega `por_autorizar` → `pendiente` cuando DIR aprueba.
 - **Predio:** `en_tramite` → `activo` al autorizar el plano; si el alta no procede, `en_tramite` → `baja`. En la subdivisión, los lotes se activan al autorizarla el Director.
 

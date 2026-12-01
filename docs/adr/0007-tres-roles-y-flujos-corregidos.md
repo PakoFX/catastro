@@ -25,5 +25,5 @@ El BPMN actualizado pasaba lo del Autorizador y el Cajero al Administrador, que 
 - Las cuentas AUT y CAJ quedan bloqueadas (migración 0034); el Administrador les da otro rol.
 - No se cobra en efectivo en la oficina.
 - DIR concentra las autorizaciones: si falta, se necesita otra cuenta DIR.
-- Se implementa por fases (`PLAN.md`); hasta que cierre la suya, cada regla anterior sigue vigente.
+- Se implementó por fases (`PLAN.md`), todas cerradas en la 0.8.0.
 - Las reglas de herencia y los documentos por tipo son de este prototipo, no asesoría legal.
