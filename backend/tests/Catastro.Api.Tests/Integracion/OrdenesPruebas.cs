@@ -1128,6 +1128,32 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "PUT", ruta, Datos("industrial"))).Estado);
     }
 
+    /// <summary>RF-TRA-12: la constancia no pasa a revisión hasta aceptarla con el código del correo.</summary>
+    [Fact]
+    public async Task Rf_Tra_12_LaConstanciaSeAceptaConCodigo()
+    {
+        var (cc, u, persona) = await Con(api, Rol.Ciudadano);
+        var (otro, _, _) = await Con(api, Rol.Ciudadano);
+        var (predio, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predio);
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
+        var folio = Texto(t, "folio");
+        var ruta = $"/api/v1/tramites/{folio}/aceptacion";
+        foreach (var k in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList())
+        {
+            Assert.Equal("recibido", Texto(await Subir(cc, folio, k), "estado"));
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(otro, "POST", $"{ruta}/codigo")).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = "000000" })).Estado); // todavía no hay código
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
+        var texto = await Escalar<string>("SELECT c.payload->>'texto' FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u ORDER BY trabajo_id DESC LIMIT 1", new { u = u.Valor });
+        var codigo = System.Text.RegularExpressions.Regex.Match(texto, @"(?m)^\d{6}$").Value;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = codigo == "111111" ? "222222" : "111111" })).Estado);
+        var (e, d) = await Pedir(cc, "POST", ruta, new { codigo });
+        Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_revision"), d.ToString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
+    }
+
     /// <summary>RF-MOV-09: el dueño se opone en ventanilla y la controversia puede esperar pruebas o a un juez.</summary>
     [Fact]
     public async Task Rf_Mov_09_OposicionEnVentanillaYEspera()

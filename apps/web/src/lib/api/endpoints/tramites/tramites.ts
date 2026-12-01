@@ -35,6 +35,7 @@ import type {
   BandejaParams,
   CapturaCedulaOutput,
   CasoTramiteOutput,
+  CodigoAceptacion,
   DatosCaptura,
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
@@ -3120,4 +3121,259 @@ export const useGuardarCaptura = <TError = globalThis.Error & { info?: Problema;
         TContext
       > => {
       return useMutation(getGuardarCapturaMutationOptions(options), queryClient);
+    }
+    export type enviarCodigoAceptacionResponse202 = {
+  data: void
+  status: 202
+}
+
+export type enviarCodigoAceptacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarCodigoAceptacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarCodigoAceptacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarCodigoAceptacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarCodigoAceptacionResponseSuccess = (enviarCodigoAceptacionResponse202) & {
+  headers: Headers;
+};
+export type enviarCodigoAceptacionResponseError = (enviarCodigoAceptacionResponse401 | enviarCodigoAceptacionResponse403 | enviarCodigoAceptacionResponse404 | enviarCodigoAceptacionResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarCodigoAceptacionUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/aceptacion/codigo`
+}
+
+/**
+ * @summary Manda al correo el código para aceptar la constancia.
+ */
+export const enviarCodigoAceptacion = async (folio: string, options?: RequestInit): Promise<enviarCodigoAceptacionResponseSuccess> => {
+
+  const res = await fetch(getEnviarCodigoAceptacionUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarCodigoAceptacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarCodigoAceptacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: enviarCodigoAceptacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as enviarCodigoAceptacionResponseSuccess
+}
+
+
+
+
+
+export const getEnviarCodigoAceptacionMutationKey = () => ['enviarCodigoAceptacion'] as const;
+
+export const getEnviarCodigoAceptacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigoAceptacion>>, TError,EnviarCodigoAceptacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarCodigoAceptacion>>, TError,EnviarCodigoAceptacionMutationVariables, TContext> => {
+
+const mutationKey = getEnviarCodigoAceptacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarCodigoAceptacion>>, EnviarCodigoAceptacionMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarCodigoAceptacion(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarCodigoAceptacionMutationResult = NonNullable<Awaited<ReturnType<typeof enviarCodigoAceptacion>>>
+
+    export type EnviarCodigoAceptacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarCodigoAceptacionMutationVariables = {folio: string}
+
+    /** @summary Manda al correo el código para aceptar la constancia. */
+export const useEnviarCodigoAceptacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigoAceptacion>>, TError,EnviarCodigoAceptacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarCodigoAceptacion>>,
+        TError,
+        EnviarCodigoAceptacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarCodigoAceptacionMutationOptions(options), queryClient);
+    }
+    export type aceptarConstanciaResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type aceptarConstanciaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type aceptarConstanciaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type aceptarConstanciaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type aceptarConstanciaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type aceptarConstanciaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type aceptarConstanciaResponseSuccess = (aceptarConstanciaResponse200) & {
+  headers: Headers;
+};
+export type aceptarConstanciaResponseError = (aceptarConstanciaResponse401 | aceptarConstanciaResponse403 | aceptarConstanciaResponse404 | aceptarConstanciaResponse409 | aceptarConstanciaResponse422) & {
+  headers: Headers;
+};
+
+export const getAceptarConstanciaUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/aceptacion`
+}
+
+/**
+ * @summary Acepta la constancia con el código; con el expediente completo pasa a revisión.
+ */
+export const aceptarConstancia = async (folio: string,
+    codigoAceptacion: CodigoAceptacion, options?: RequestInit): Promise<aceptarConstanciaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAceptarConstanciaUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(codigoAceptacion)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: aceptarConstanciaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : aceptarConstanciaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as aceptarConstanciaResponseSuccess
+}
+
+
+
+
+
+export const getAceptarConstanciaMutationKey = () => ['aceptarConstancia'] as const;
+
+export const getAceptarConstanciaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof aceptarConstancia>>, TError,AceptarConstanciaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof aceptarConstancia>>, TError,AceptarConstanciaMutationVariables, TContext> => {
+
+const mutationKey = getAceptarConstanciaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof aceptarConstancia>>, AceptarConstanciaMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  aceptarConstancia(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AceptarConstanciaMutationResult = NonNullable<Awaited<ReturnType<typeof aceptarConstancia>>>
+    export type AceptarConstanciaMutationBody = CodigoAceptacion
+    export type AceptarConstanciaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AceptarConstanciaMutationVariables = {folio: string;data: CodigoAceptacion}
+
+    /** @summary Acepta la constancia con el código; con el expediente completo pasa a revisión. */
+export const useAceptarConstancia = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof aceptarConstancia>>, TError,AceptarConstanciaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof aceptarConstancia>>,
+        TError,
+        AceptarConstanciaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAceptarConstanciaMutationOptions(options), queryClient);
     }

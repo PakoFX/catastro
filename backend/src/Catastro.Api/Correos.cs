@@ -119,6 +119,12 @@ public static class Correos
         ("Recuperar mi contraseña", enlace),
         "Si no fuiste tú, ignora este correo: tu cuenta no cambió.").Mensaje(para);
 
+    /// <summary>RF-TRA-12: código para aceptar la constancia. El código no va en el asunto.</summary>
+    public static EnviarCorreo Aceptacion(Correo para, string folio, string codigo) => new Plantilla(
+        $"Acepta tu solicitud · {folio}", "Acepta tu solicitud",
+        [$"Escribe este código en tu trámite {folio} para aceptar la solicitud de la constancia:", codigo],
+        null, "Vence en 30 minutos. Si no pediste la constancia, ignora este correo.").Mensaje(para);
+
     /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
     public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
         $"Programamos una visita · {folio}", "Programamos una visita",

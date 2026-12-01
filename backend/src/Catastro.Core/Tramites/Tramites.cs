@@ -282,6 +282,9 @@ public interface IRepoTramites
     /// <summary>El solicitante que lo pidió a su nombre queda con la identidad probada; el motivo si no se puede.</summary>
     Task<string?> ConfirmarIdentidad(TramiteId tramite, CancellationToken ct = default);
 
+    /// <summary>RF-TRA-12: la constancia espera que el solicitante la acepte con su código.</summary>
+    Task<bool> FaltaAceptar(TramiteId tramite, CancellationToken ct = default);
+
     /// <summary>RF-MOV-10: lo abrió el Gestor (bien exento).</summary>
     Task<bool> EsDeOficio(TramiteId tramite, CancellationToken ct = default);
 

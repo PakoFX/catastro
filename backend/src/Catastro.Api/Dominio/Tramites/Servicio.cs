@@ -138,7 +138,7 @@ public static class ServicioTramites
         var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
         await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
         var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-        if (Documentos.Situacion(requisitos, vigentes).Completo)
+        if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
         {
             var cambio = t.Estado == EstadoTramite.Recibido
                 ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)

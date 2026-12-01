@@ -8777,6 +8777,161 @@
           }
         }
       }
+    },
+    "/api/v1/tramites/{folio}/aceptacion/codigo": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Manda al correo el código para aceptar la constancia.",
+        "operationId": "enviar_codigo_aceptacion",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/aceptacion": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Acepta la constancia con el código; con el expediente completo pasa a revisión.",
+        "operationId": "aceptar_constancia",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodigoAceptacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12862,6 +13017,7 @@
       "CasoTramite": {
         "required": [
           "mio",
+          "falta_aceptar",
           "visitas",
           "tipos_documento"
         ],
@@ -12910,6 +13066,10 @@
               "null"
             ],
             "description": "`duplicado`, `error_registro`, `via_publica` o `sentencia`."
+          },
+          "falta_aceptar": {
+            "type": "boolean",
+            "description": "La constancia espera el código del solicitante (RF-TRA-12)."
           },
           "visitas": {
             "type": "array",
@@ -13697,6 +13857,18 @@
           }
         },
         "description": "Avalúo con lo capturado."
+      },
+      "CodigoAceptacion": {
+        "required": [
+          "codigo"
+        ],
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "Los 6 dígitos que llegaron al correo."
+          }
+        }
       }
     },
     "securitySchemes": {
