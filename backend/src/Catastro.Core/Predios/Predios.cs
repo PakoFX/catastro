@@ -272,7 +272,13 @@ public interface IRepoPredios
     /// <summary>Idempotente: vincular dos veces no duplica.</summary>
     Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
 
-    Task ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default);
+    /// <summary>RF-CTA-13: nombres declarado y del padrón si la cuenta, aún sin probar, declaró ser ese propietario.</summary>
+    Task<(string Declarado, string Padron)?> DeclaroSer(UsuarioId usuario, PersonaId propietario, CancellationToken ct = default);
+
+    Task<bool> IdentidadProbada(UsuarioId usuario, CancellationToken ct = default);
+
+    /// <summary>Une la cuenta a su persona del padrón. Regresa el motivo si no se puede.</summary>
+    Task<string?> ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default);
 
     Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default);
 

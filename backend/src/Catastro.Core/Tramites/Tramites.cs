@@ -249,6 +249,9 @@ public interface IRepoTramites
     /// <summary>UPDATE con <c>version</c> + INSERT en <c>tramite_evento</c>. <c>false</c> si otro lo cambió antes.</summary>
     Task<bool> GuardarEstadoTramite(Tramite tramite, CambioEstado cambio, CancellationToken ct = default);
 
+    /// <summary>El solicitante que lo pidió a su nombre queda con la identidad probada; el motivo si no se puede.</summary>
+    Task<string?> ConfirmarIdentidad(TramiteId tramite, CancellationToken ct = default);
+
     Task<IReadOnlySet<DateOnly>> DiasInhabiles(DateOnly desde, DateOnly hasta, CancellationToken ct = default);
 
     /// <summary>Todos sus predios son exentos (municipal, ejido, institución): no se cobra (RF-PAG-08).</summary>

@@ -53,6 +53,13 @@ public sealed partial class PgTx : IRepoTramites
     public async Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(nuevo);
+        if (await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT NOT u.identidad_probada AND r.base = 'MOR' FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) WHERE u.usuario_id = @u",
+            new { u = nuevo.SolicitanteId.Valor },
+            ct)))
+        {
+            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+        }
         var (id, folio) = await Conexion.QuerySingleAsync<(long, string)>(Cmd(
             """
             INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)
