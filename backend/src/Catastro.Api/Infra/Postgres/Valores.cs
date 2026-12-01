@@ -94,7 +94,7 @@ public sealed partial class PgTx
 
     private sealed record FilaPredioCaptura(long PredioId, string TipoPredio, string Uso, string? EstadoFisico, string? TipoSuelo);
 
-    private sealed record FilaConstruccionCaptura(short TipologiaId, string Estado, string Terminacion, short Anio, decimal AreaM2, short Niveles);
+    private sealed record FilaConstruccionCaptura(long Id, short TipologiaId, string Estado, string Terminacion, short Anio, decimal AreaM2, short Niveles);
 
     /// <summary>Lo que hoy tiene el predio del trámite, como punto de partida de la captura.</summary>
     public async Task<(string TipoPredio, DatosCaptura Datos)?> PredioParaCaptura(TramiteId tramite, CancellationToken ct = default)
@@ -117,14 +117,14 @@ public sealed partial class PgTx
             ct));
         var construcciones = await Conexion.QueryAsync<FilaConstruccionCaptura>(Cmd(
             """
-            SELECT tipologia_id, estado_conservacion AS estado, terminacion_obra AS terminacion, anio_construccion AS anio, area_m2, niveles
+            SELECT construccion_id AS id, tipologia_id, estado_conservacion AS estado, terminacion_obra AS terminacion, anio_construccion AS anio, area_m2, niveles
               FROM cartografia.construccion WHERE predio_id = @p AND vigente ORDER BY construccion_id
             """,
             new { p = p.PredioId },
             ct));
         return (p.TipoPredio, new DatosCaptura(
             p.Uso, p.EstadoFisico, p.TipoSuelo, [.. coeficientes],
-            [.. construcciones.Select(c => new ConstruccionCaptura(c.TipologiaId, c.Estado, c.Terminacion, c.Anio, c.AreaM2, c.Niveles))]));
+            [.. construcciones.Select(c => new ConstruccionCaptura(c.Id, c.TipologiaId, c.Estado, c.Terminacion, c.Anio, c.AreaM2, c.Niveles))]));
     }
 
     private sealed record FilaCoeficiente(short Id, string Nombre, decimal Factor);

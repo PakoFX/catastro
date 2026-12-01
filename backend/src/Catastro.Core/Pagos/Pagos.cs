@@ -37,7 +37,7 @@ public static class PagosExtensiones
     /// <summary>Openpay manda eventos repetidos y fuera de orden: solo se avanza.</summary>
     public static bool PuedePasarA(this EstadoCargo actual, EstadoCargo nuevo) => (actual, nuevo) switch
     {
-        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed) => true,
+        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
         (EstadoCargo.InProgress, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
         (EstadoCargo.Completed, EstadoCargo.Refunded) => true,
         _ => false,

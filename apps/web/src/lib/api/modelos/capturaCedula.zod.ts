@@ -17,6 +17,7 @@ export const CapturaCedula = zod.object({
   "tipo_suelo": zod.string().nullish().describe('Solo en rural: `temporal`, `riego`, `humedad`, `arido` o `pantanoso`.'),
   "coeficientes": zod.array(zod.int()).describe('Méritos y deméritos del terreno.'),
   "construcciones": zod.array(zod.object({
+  "id": zod.int().nullish().describe('La que ya existe; `null` = nueva.'),
   "tipologia_id": zod.int(),
   "estado": zod.string(),
   "terminacion": zod.string(),

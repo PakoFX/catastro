@@ -80,7 +80,9 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
             var abierto = await tx.TramiteParaActualizar(folioAbierto, ct) ?? throw new NoEncontrado("trámite");
             var orden = await tx.OrdenDelTramite(abierto.Id, ct);
             var vivo = orden is { Estado: EstadoOrdenPago.Pendiente } o && o.FechaLimite > reloj.Ahora();
-            var enCurso = orden is not null && (await tx.Cargos(orden.Id, ct)).Any(c => c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending);
+            // Una orden vencida ya no acepta SPEI ni tienda; solo se espera a una tarjeta recién enviada.
+            var enCurso = orden is not null && (await tx.Cargos(orden.Id, ct)).Any(c =>
+                c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending && c.CreadoEn > reloj.Ahora().AddMinutes(-ServicioPagos.MinutosTarjetaEnCurso));
             if (vivo || enCurso || abierto.SolicitanteId != actor.UsuarioId)
             {
                 var d0 = await tx.DetalleTramite(folioAbierto, ct) ?? throw new NoEncontrado("trámite");

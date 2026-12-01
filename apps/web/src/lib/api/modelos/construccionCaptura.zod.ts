@@ -8,6 +8,7 @@
 import * as zod from 'zod';
 
 export const ConstruccionCaptura = zod.object({
+  "id": zod.int().nullish().describe('La que ya existe; `null` = nueva.'),
   "tipologia_id": zod.int(),
   "estado": zod.string(),
   "terminacion": zod.string(),

@@ -603,15 +603,21 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
         var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
         var decision = U($"/api/v1/identidades/{id}/decision");
-        Assert.Equal(HttpStatusCode.Conflict, (await ges.PostAsJsonAsync(decision, new { decision = "valida" })).StatusCode);
+        async Task<HttpResponseMessage> Decidir(string d, string? motivo = null, long? vista = null) => await ges.PostAsJsonAsync(decision, new
+        {
+            decision = d,
+            motivo,
+            revision = vista ?? JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64(),
+        });
+        Assert.Equal(HttpStatusCode.Conflict, (await Decidir("valida")).StatusCode);
         Assert.Equal("por_revisar", (await Subir("CONSTANCIA_RFC")).Cuerpo.GetProperty("estado").GetString());
         Assert.Contains(correo, await ges.GetStringAsync(U("/api/v1/identidades")), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await ges.GetAsync(U($"/api/v1/identidades/{id}/documentos/PODER"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("GET", "/api/v1/identidades", cookie)).Estado);
 
         // Observada: corrige y vuelve a revisión. Observar sin motivo no se puede.
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ges.PostAsJsonAsync(decision, new { decision = "observa" })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(decision, new { decision = "observa", motivo = "El poder no se lee" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Decidir("observa")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Decidir("observa", "El poder no se lee")).StatusCode);
         Assert.Equal("El poder no se lee", (await Pedir("GET", "/api/v1/cuentas/identidad", cookie)).Cuerpo.GetProperty("motivo").GetString());
         Assert.Equal("por_revisar", (await Subir("PODER")).Cuerpo.GetProperty("estado").GetString());
 
@@ -622,7 +628,8 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             SELECT 'moral', 'POR VALIDAR SA', @rfc, persona_id FROM seguridad.usuario WHERE usuario_id = @u
             """,
             new { rfc, u = gestor.Valor });
-        Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(decision, new { decision = "valida" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Decidir("valida", null, 1)).StatusCode); // vio otros documentos
+        Assert.Equal(HttpStatusCode.OK, (await Decidir("valida")).StatusCode);
         Assert.Equal(rfc, await Escalar<string>("SELECT p.rfc FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.correo = @correo::citext", correo));
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/tramites/alta", cookie, alta)).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Subir("INE")).Estado);
@@ -639,10 +646,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var l = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")));
         var id = l[0].GetProperty("usuario_id").GetInt64();
         var decision = U($"/api/v1/identidades/{id}/decision");
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ges.PostAsJsonAsync(decision, new { decision = "valida" })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ges.PostAsJsonAsync(decision, new { decision = "valida", revision = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = 0 })).StatusCode);
         Assert.Equal(curp, await Escalar<string>("SELECT p.curp::text FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.correo = @correo::citext", correo));
-        Assert.Equal(HttpStatusCode.Conflict, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "otra vez" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "otra vez", revision = 0 })).StatusCode);
     }
 
     /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>
