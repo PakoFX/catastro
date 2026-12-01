@@ -322,7 +322,7 @@ public static class ReglasAdministracion
     {
         Rol.Administrador => ["tramite:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:"],
         Rol.Gestor => ["pago:resolver:", "recibo:cancelar:", "cobro:autorizar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:"],
-        Rol.Director => ["recibo:pedir_cancelacion:", "cobro:proponer:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
+        Rol.Director => ["pago:proponer:", "recibo:pedir_cancelacion:", "cobro:proponer:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
         _ => [],
     };
 

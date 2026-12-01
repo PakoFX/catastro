@@ -143,7 +143,8 @@ public sealed partial class PgTx
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPropuesta>(Cmd(
             """
-            SELECT orden_pago_id, (SELECT max(x.propuesta_por) FROM pagos.orden_pago x WHERE x.tramite_id = o.tramite_id) AS propuesta_por,
+            SELECT orden_pago_id, (SELECT x.propuesta_por FROM pagos.orden_pago x WHERE x.tramite_id = o.tramite_id AND x.propuesta_por IS NOT NULL
+                     ORDER BY x.orden_pago_id DESC LIMIT 1) AS propuesta_por,
                    observaciones
               FROM pagos.orden_pago o WHERE tramite_id = @id ORDER BY orden_pago_id DESC LIMIT 1
             """,

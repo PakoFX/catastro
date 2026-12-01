@@ -35,12 +35,13 @@ LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE p_base
         WHEN 'ADM' THEN p_permiso ~ '^(tramite|cedula|movimiento|controversia|pago|recibo):'
         WHEN 'GES' THEN p_permiso ~ '^(pago:resolver|recibo:cancelar|movimiento:autorizar|cedula:firmar|controversia:resolver):'
-        WHEN 'DIR' THEN p_permiso ~ '^(recibo:pedir_cancelacion|predio:trazar|ot:abrir|cedula:editar):'
+        WHEN 'DIR' THEN p_permiso ~ '^(pago:proponer|recibo:pedir_cancelacion|predio:trazar|ot:abrir|cedula:editar):'
         ELSE false END
 $$;
 
 INSERT INTO seguridad.permiso (permiso, descripcion) VALUES
     ('pago:resolver:todos',            'Decidir una discrepancia de pago'),
+    ('pago:proponer:todos',            'Proponer cómo resolver una discrepancia de pago'),
     ('recibo:pedir_cancelacion:todos', 'Pedir que se cancele un recibo oficial');
 UPDATE seguridad.permiso SET descripcion = 'Revisar pagos contra Openpay y proponer soluciones' WHERE permiso = 'pago:conciliar:todos';
 UPDATE seguridad.permiso SET descripcion = 'Autorizar la cancelación de un recibo oficial' WHERE permiso = 'recibo:cancelar:todos';
@@ -51,7 +52,7 @@ DELETE FROM seguridad.rol_permiso rp USING seguridad.rol r
 INSERT INTO seguridad.rol_permiso (rol_id, permiso)
 SELECT r.rol_id, v.permiso
   FROM (VALUES
-    ('GES', 'pago:conciliar:todos'), ('GES', 'recibo:pedir_cancelacion:todos'),
+    ('GES', 'pago:conciliar:todos'), ('GES', 'pago:proponer:todos'), ('GES', 'recibo:pedir_cancelacion:todos'),
     ('DIR', 'pago:conciliar:todos'), ('DIR', 'pago:resolver:todos'), ('DIR', 'recibo:cancelar:todos'),
     ('DIR', 'movimiento:autorizar:alta')) AS v(clave, permiso)
   JOIN seguridad.rol r ON r.clave = v.clave

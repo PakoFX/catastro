@@ -448,9 +448,9 @@ public static class ServicioOrdenes
         ArgumentNullException.ThrowIfNull(c);
         var actor = ctx.ExigirActor();
         var valida = ClaveDe(new string([.. c.Clave.Where(x => !char.IsWhiteSpace(x))]));
-        if (c.Porcentaje is <= 0 or > 100)
+        if (c.Porcentaje is <= 0 or > 100 || decimal.Round(c.Porcentaje, 2) != c.Porcentaje)
         {
-            throw new Validacion("porcentaje", "Va de 0.01 a 100");
+            throw new Validacion("porcentaje", "Va de 0.01 a 100, con dos decimales");
         }
         var transmite = c.Transmite?.Trim().ToUpperInvariant() is { Length: > 0 } x ? x : null;
         if (c.Porcentaje < 100 && transmite is null)
@@ -465,7 +465,7 @@ public static class ServicioOrdenes
             _ => throw new NoEncontrado("predio"),
         };
         var d = await CrearYDetallar(tx, reloj, TipoTramite.CambioPropietario, actor.UsuarioId, actor.PersonaId, r.Predio is { } p ? [p] : [], ct);
-        await tx.GuardarDatosCambio(d.Resumen.Folio, valida.Valor, c.Motivo, decimal.Round(c.Porcentaje, 2), r.Transmite, ct);
+        await tx.GuardarDatosCambio(d.Resumen.Folio, valida.Valor, c.Motivo, c.Porcentaje, r.Transmite, ct);
         await tx.Confirmar(ct);
         return d;
     }

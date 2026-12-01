@@ -108,6 +108,7 @@ public sealed class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
     private const string ConciliarPermiso = "pago:conciliar:todos";
+    private const string ProponerPermiso = "pago:proponer:todos";
     private const string ResolverPermiso = "pago:resolver:todos";
     private const string CancelarReciboPermiso = "recibo:cancelar:todos";
     private const string PedirCancelacionPermiso = "recibo:pedir_cancelacion:todos";
@@ -165,7 +166,7 @@ public sealed class PagosModulo : IModulo
             .WithSummary("El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/pagos/{pago_id:long}/propuesta", Proponer).WithName("proponer_resolucion")
-            .WithSummary("El Gestor propone cómo resolver una discrepancia. Permiso `pago:conciliar:todos`.")
+            .WithSummary("El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422);
         g.MapPost("/recibos-oficiales/{folio}/solicitud-cancelacion", PedirCancelacion).WithName("pedir_cancelacion_recibo")
             .WithSummary("El Gestor pide cancelar un recibo con justificación. Permiso `recibo:pedir_cancelacion:todos`.")
@@ -344,7 +345,7 @@ public sealed class PagosModulo : IModulo
 
     private static async Task<NoContent> Proponer([FromRoute(Name = "pago_id")] long pagoId, PropuestaDiscrepancia p, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
-        s.Exigir(ConciliarPermiso);
+        s.Exigir(ProponerPermiso);
         await pagos.ProponerResolucion(s.Ctx, new PagoId(pagoId), p.Nota, ct);
         return TypedResults.NoContent();
     }

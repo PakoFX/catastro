@@ -6265,7 +6265,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "El Gestor propone cómo resolver una discrepancia. Permiso `pago:conciliar:todos`.",
+        "summary": "El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`.",
         "operationId": "proponer_resolucion",
         "parameters": [
           {

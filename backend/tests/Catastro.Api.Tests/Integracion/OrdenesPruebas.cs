@@ -567,6 +567,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, p) = await PedirCambio(cc, "123");
         Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", "/api/v1/tramites/cambio-propietario", new { clave, porcentaje = 50 })).Estado); // falta quién transmite
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", "/api/v1/tramites/cambio-propietario", new { clave, porcentaje = 99.999, transmite = "X" })).Estado); // no se redondea a 100
         (e, p) = await PedirCambio(vc, clave);
         Assert.True(e == HttpStatusCode.Conflict, p.ToString());
         Assert.Contains("Ya eres propietario", p.ToString(), StringComparison.Ordinal);

@@ -43,6 +43,7 @@ public class AdministracionPruebas
     [InlineData(Rol.Administrador, "pago:conciliar:todos")]
     [InlineData(Rol.Administrador, "recibo:cancelar:todos")]
     [InlineData(Rol.Director, "predio:trazar:ot")]
+    [InlineData(Rol.Director, "pago:proponer:todos")]
     [InlineData(Rol.Director, "cedula:editar:todos")]
     [InlineData(Rol.Director, "recibo:pedir_cancelacion:todos")]
     public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
