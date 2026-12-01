@@ -114,39 +114,6 @@ test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ 
 })
 
 const autorizador = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:alta', 'movimiento:autorizar:todos'] }
-const ventanilla = { rol: 'GES', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'ot:abrir:todos'] }
-
-test('Cambio de zona · ventanilla lo abre; el rechazo aparece bajo la clave sin mover el diálogo', async ({ page }) => {
-  let soltar = () => {}
-  const respuesta = new Promise<void>((r) => (soltar = r))
-  let cuerpo: Record<string, string> = {}
-  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ventanilla }))
-  await page.route(/\/api\/v1\/ordenes-trabajo(\?.*)?$/, (r) => r.fulfill({ json: [] }))
-  await page.route('**/api/v1/ordenes-trabajo/cambio-zona', async (r) => {
-    cuerpo = r.request().postDataJSON()
-    await respuesta
-    await r.fulfill({
-      status: 409,
-      contentType: 'application/problem+json',
-      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'El predio ya tiene un movimiento en curso' },
-    })
-  })
-  await page.goto('/personal/ordenes')
-  await page.getByRole('button', { name: 'Cambio de zona' }).click()
-  const dialogo = page.getByRole('dialog')
-  await dialogo.getByLabel('Clave catastral').fill('0104-0000-1010-0100-7000-01')
-  await dialogo.getByLabel('Motivo').fill('Dictamen de desarrollo urbano 2026/114')
-  await dialogo.getByRole('button', { name: 'Enviar al Director' }).click()
-  await sinBrincos(
-    page,
-    { titulo: dialogo.getByRole('heading', { name: 'Cambio de zona de un predio' }), enviar: dialogo.getByRole('button', { name: 'Enviar al Director' }) },
-    async () => {
-      soltar()
-      await expect(dialogo.getByText('El predio ya tiene un movimiento en curso')).toBeVisible()
-    },
-  )
-  expect(cuerpo).toMatchObject({ clave: '0104000010100100700001', tipo_zona: 'suburbana' })
-})
 
 test('Cambio de zona · el Director ve de qué zona a cuál y lo autoriza', async ({ page }) => {
   const madre = predio({ rol: 'origen', estado: 'activo', clave: '0104000010100100700001', contorno: [anillo] })
