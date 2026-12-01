@@ -22,11 +22,11 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
     await r.fulfill({
       status: 409,
       contentType: 'application/problem+json',
-      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'El predio ya tiene un movimiento en curso' },
+      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'Ya tienes una solicitud abierta con esa clave' },
     })
   })
   await page.goto('/mis-predios')
-  await page.getByRole('button', { name: 'Registrar una compra' }).click()
+  await page.getByRole('button', { name: 'Cambio de propietario' }).click()
   const dialogo = page.getByRole('dialog')
   const clave = dialogo.getByLabel('Clave catastral')
   await clave.fill('123')
@@ -39,7 +39,7 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
     { titulo: dialogo.getByRole('heading', { name: 'Cambio de propietario' }), enviar: dialogo.getByRole('button', { name: 'Iniciar trámite' }) },
     async () => {
       soltar()
-      await expect(dialogo.getByText('El predio ya tiene un movimiento en curso')).toBeVisible()
+      await expect(dialogo.getByText('Ya tienes una solicitud abierta con esa clave')).toBeVisible()
     },
   )
   expect(enviada).toBe('0104000010100100700001')

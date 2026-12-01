@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Se paga antes de trazar y se corrige el cambio de propietario
+
+- **Qué cambió:** el Gestor propone los cobros de alta, fusión y subdivisión y el Director los autoriza, devuelve o rechaza; la orden de trabajo se abre al confirmarse el pago (migraciones 0035 y 0036). El cambio de propietario se paga, no bloquea el predio hasta que se valida el documento, da 15 días hábiles, respeta porcentajes, revisa el adeudo y quita accesos.
+- **Por qué:** se hacía el plano sin pago; el cambio quitaba a todos los copropietarios y dejaba el acceso de quien ya no era dueño (ADR-0007).
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert`; el valor nuevo del ENUM se queda. Las tarifas nuevas se cierran en Catálogos. Los montos son de referencia.
+
 ## 2026-12-01 · Tres roles de personal
 
 - **Qué cambió:** se retiran Autorizador y Cajero (migración 0034). El Director autoriza también altas; el Gestor propone resolver discrepancias y cancelar recibos, y el Director decide. Un disparador impide marcar pagos a mano.

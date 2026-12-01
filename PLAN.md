@@ -139,8 +139,10 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 13 · Trámites y cobros
 - [ ] Casos, documentos solicitados, visitas y rechazos (RF-CAS-01 a 04)
-- [ ] Cobros propuestos y alta que se paga antes del plano (RF-COB-01, RF-MOV-08)
-- [ ] Oposición de 15 días hábiles, bienes exentos y constancia firmada (RF-MOV-09, 10, RF-TRA-10)
+- [x] Cobros propuestos y pago antes de trazar en alta, fusión y subdivisión (RF-COB-01, RF-MOV-08)
+- [x] Cambio de propietario: sin bloqueo previo, 15 días, porcentajes, adeudo y accesos (RF-MOV-09, RF-MOV-11)
+- [ ] Cobro de la diferencia si el terreno mide más y devolución por Openpay (RF-MOV-08)
+- [ ] Bienes exentos (RF-MOV-10)
 - [ ] Predios de otra persona (RF-MOR-04, 05)
 - **Listo cuando:** un alta corre completa con Gestor, Director y pago en sandbox, incluida una devolución.
 

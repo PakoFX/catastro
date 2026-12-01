@@ -7,6 +7,7 @@ namespace Catastro.Core.Pagos;
 
 public enum EstadoOrdenPago
 {
+    PorAutorizar,
     Pendiente,
     Pagada,
     Expirada,
@@ -63,6 +64,9 @@ public abstract record EventoOrden
 
     public sealed record Expirar : EventoOrden;
 
+    /// <summary>RF-COB-01: el Director autoriza los cobros que propuso el Gestor.</summary>
+    public sealed record Autorizar : EventoOrden;
+
     public sealed record Cancelar(string Justificacion) : EventoOrden;
 }
 
@@ -80,14 +84,16 @@ public sealed record OrdenPago(OrdenPagoId Id, TramiteId TramiteId, string Order
         {
             (EstadoOrdenPago.Pendiente, EventoOrden.CargoCompletado, null) => EstadoOrdenPago.Pagada,
             (EstadoOrdenPago.Pendiente, EventoOrden.Expirar, null) => EstadoOrdenPago.Expirada,
-            (EstadoOrdenPago.Pendiente, EventoOrden.Cancelar c, not null) when director => string.IsNullOrWhiteSpace(c.Justificacion)
+            (EstadoOrdenPago.PorAutorizar, EventoOrden.Autorizar, not null) when director => EstadoOrdenPago.Pendiente,
+            (EstadoOrdenPago.PorAutorizar, EventoOrden.Cancelar c, not null) when director => string.IsNullOrWhiteSpace(c.Justificacion)
                 ? throw new Validacion("justificacion", "La cancelación requiere justificación")
                 : EstadoOrdenPago.Cancelada,
-            (_, EventoOrden.Cancelar, _) when !director => throw new Prohibido("solo el Director cancela órdenes"),
+            (_, EventoOrden.Cancelar or EventoOrden.Autorizar, _) when !director => throw new Prohibido("solo el Director decide los cobros"),
             _ => throw new TransicionInvalida("orden de pago", Estado.Texto(), evento switch
             {
                 EventoOrden.CargoCompletado => "cargo completado",
                 EventoOrden.Expirar => "expirar",
+                EventoOrden.Autorizar => "autorizar",
                 _ => "cancelar",
             }),
         };
@@ -143,8 +149,46 @@ public sealed record CargoPasarela(
 /// <param name="Unidad"><c>MXN</c> o <c>UMA</c>.</param>
 public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad);
 
+/// <summary>Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra.</summary>
+public sealed record RenglonCobro(long TarifaId, int Cantidad);
+
+/// <summary>La orden más reciente de un movimiento, como la ven el Gestor y el Director (RF-COB-01).</summary>
+public sealed record PropuestaCobro(OrdenPago Orden, UsuarioId? Autor, string? Observaciones, IReadOnlyList<Concepto> Conceptos);
+
+/// <summary>Lo que resuelve el Director sobre los cobros.</summary>
+public enum DecisionCobro
+{
+    Autoriza,
+    Devuelve,
+    Rechaza,
+}
+
 public static class Cobro
 {
+    /// <summary>Movimientos cuyos cobros propone el Gestor y autoriza el Director antes de trabajar.</summary>
+    public static bool SeProponen(TipoTramite t) => t is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision;
+
+    /// <summary>Movimientos que se pagan antes de abrir su orden de trabajo.</summary>
+    public static bool AntesDeLaOrden(TipoTramite t) => SeProponen(t) || t == TipoTramite.CambioPropietario;
+
+    /// <summary>Conceptos con su importe. El servidor calcula: del navegador solo llegan tarifa y cantidad.</summary>
+    public static IReadOnlyList<Concepto> Renglones(IReadOnlyList<Concepto> tarifas, IReadOnlyList<RenglonCobro> pedidos)
+    {
+        ArgumentNullException.ThrowIfNull(tarifas);
+        ArgumentNullException.ThrowIfNull(pedidos);
+        if (pedidos.Count == 0 || pedidos.Select(p => p.TarifaId).Distinct().Count() != pedidos.Count)
+        {
+            throw new Validacion("renglones", "Elige al menos un concepto, sin repetir");
+        }
+        return [.. pedidos.Select(p =>
+        {
+            var t = tarifas.FirstOrDefault(x => x.TarifaId == p.TarifaId) ?? throw new Validacion("renglones", "Hay un concepto que no es de este trámite");
+            return p.Cantidad is < 1 or > 1000
+                ? throw new Validacion("renglones", "La cantidad va de 1 a 1000")
+                : t with { Monto = t.Monto.Multiplicar(p.Cantidad), Descripcion = p.Cantidad == 1 ? t.Descripcion : $"{t.Descripcion} × {p.Cantidad}" };
+        })];
+    }
+
     /// <summary>Total de la orden. El navegador nunca calcula montos: sale de aquí. Solo tarifas en MXN.</summary>
     public static Dinero MontoOrden(IReadOnlyList<Concepto> conceptos)
     {

@@ -8,7 +8,10 @@
 import * as zod from 'zod';
 
 export const SolicitudCambioPropietario = zod.object({
-  "clave": zod.string().describe('Clave catastral de 22 dígitos del predio que compraste (los espacios se ignoran).')
+  "clave": zod.string().describe('Clave catastral de 22 dígitos (los espacios se ignoran).'),
+  "motivo": zod.string().nullish().describe('`compra` (o donación), `herencia` o `sentencia`; por omisión `compra`.'),
+  "porcentaje": zod.number().nullish().describe('Parte que se transmite, de 0.01 a 100; por omisión 100.'),
+  "transmite": zod.string().nullish().describe('CURP o RFC de quien transmite; obligatorio si no es el 100 %.')
 })
 
 export type SolicitudCambioPropietario = zod.input<typeof SolicitudCambioPropietario>;

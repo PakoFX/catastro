@@ -520,19 +520,25 @@ public sealed partial class PgTx : IRepoOrdenes
 /// </summary>
 public sealed partial class PgTx : IRepoPropiedad
 {
-    private sealed record FilaOrdenCompra(long PredioId, string? Motivo);
+    private sealed record FilaOrdenCompra(long? PredioId, long? TransmiteId, string? Motivo);
 
-    public async Task<PredioCompra> PredioParaCompra(string clave, CancellationToken ct = default)
+    public async Task<PredioCompra> PredioParaCambio(string clave, string? curpTransmite, CancellationToken ct = default)
     {
-        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenCompra>(Cmd(
-            "SELECT predio_id, motivo FROM tramites.predio_para_compra(@clave)", new { clave }, ct));
-        return r switch
-        {
-            null => new PredioCompra.NoExiste(),
-            { Motivo: { } m } => new PredioCompra.NoSePuede(m),
-            _ => new PredioCompra.Disponible(new PredioId(r.PredioId)),
-        };
+        var r = await Conexion.QuerySingleAsync<FilaOrdenCompra>(Cmd(
+            "SELECT predio_id, transmite_id, motivo FROM tramites.predio_para_cambio(@clave, @curpTransmite)", new { clave, curpTransmite }, ct));
+        return r.Motivo is { } m
+            ? new PredioCompra.NoSePuede(m)
+            : new PredioCompra.Recibida(r.PredioId is { } p ? new PredioId(p) : null, r.TransmiteId is { } q ? new PersonaId(q) : null);
     }
+
+    public Task GuardarDatosCambio(string folio, string clave, MotivoCambio motivo, decimal porcentaje, PersonaId? transmite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.tramite SET clave_solicitada = @clave, motivo_cambio = @motivo, porcentaje = @porcentaje, transmite_id = @transmite
+             WHERE folio = @folio
+            """,
+            new { folio, clave, motivo = EnumBd.Texto(motivo), porcentaje, transmite = transmite?.Valor },
+            ct));
 
     private sealed record FilaOrdenOposicion(
         DateOnly Plazo,
@@ -607,22 +613,36 @@ public sealed partial class PgTx : IRepoPropiedad
         {
             return "El predio ya no está activo";
         }
-        // Nada se borra: la propiedad vigente termina ayer y el comprador entra hoy, así la suma de porcentajes
+        // Nada se borra: la parte que se transmite termina ayer y el nuevo dueño entra hoy, así la suma de porcentajes
         // nunca pasa de 100 (si entró hoy, su rango queda vacío pero el renglón sigue).
+        var (parte, transmite) = await Conexion.QuerySingleAsync<(decimal, long?)>(Cmd(
+            "SELECT coalesce(porcentaje, 100), transmite_id FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+        var args = new { predio = predio.Valor, nuevo = nuevo.Valor, tramite = tramite.Valor, parte, transmite };
         await Conexion.ExecuteAsync(Cmd(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
-             WHERE predio_id = @predio AND upper_inf(vigencia)
-            """,
-            new { predio = predio.Valor },
-            ct));
-        await Conexion.ExecuteAsync(Cmd(
-            """
+            WITH cerrado AS (
+                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+                 WHERE predio_id = @predio AND upper_inf(vigencia) AND (@parte = 100 OR persona_id = @transmite)
+                RETURNING persona_id, tipo_vinculo, porcentaje)
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
-            VALUES (@nuevo, @predio, 'propietario', 100, @tramite)
+            SELECT persona_id, @predio, tipo_vinculo, porcentaje - @parte, @tramite FROM cerrado WHERE porcentaje > @parte
             """,
-            new { nuevo = nuevo.Valor, predio = predio.Valor, tramite = tramite.Valor },
+            args,
             ct));
+        // Si el nuevo ya era copropietario, su parte se suma en un solo renglón.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            WITH previa AS (
+                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+                 WHERE predio_id = @predio AND persona_id = @nuevo AND upper_inf(vigencia)
+                RETURNING porcentaje)
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+            SELECT @nuevo, @predio, (CASE WHEN @parte = 100 THEN 'propietario' ELSE 'copropietario' END)::catalogo.tipo_vinculo,
+                   @parte + coalesce((SELECT sum(porcentaje) FROM previa), 0), @tramite
+            """,
+            args,
+            ct));
+        await Conexion.ExecuteAsync(Cmd("SELECT padron.quitar_vinculos_de_exduenos(@predio)", args, ct));
         await FichaMovimiento(predio, tramite, causa, ct);
         return null;
     }

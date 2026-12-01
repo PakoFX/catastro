@@ -15,6 +15,8 @@ export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: bo
   const { pago, esperaAgotada, volverAConsultar } = usePagoTramite(folio)
   const p = pago.data?.data
 
+  // Un movimiento anterior a los cobros (o sin cobros autorizados) no tiene nada que pagar.
+  if (pago.isError && interpretarError(pago.error).status === 409) return null
   if (pago.isError)
     return (
       <Panel titulo="Pago">

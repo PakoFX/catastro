@@ -79,7 +79,7 @@ public sealed class OrdenesModulo : IModulo
                 + "trámite se rechaza. Permiso `controversia:resolver:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/tramites/cambio-propietario", SolicitarCambioPropietario).WithName("solicitar_cambio_propietario")
-            .WithSummary("RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral.")
+            .WithSummary("RF-MOV-11: pide el cambio de propietario con la clave catastral. Responde lo mismo exista o no el predio.")
             .WithDescription("Abre un trámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el propietario "
                 + "tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
@@ -179,7 +179,7 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Created<DetalleTramiteDto>> SolicitarCambioPropietario(SolicitudCambioPropietario c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
         s.Exigir("tramite:solicitar:propios");
-        var d = await ServicioOrdenes.SolicitarCambioPropietario(pg, reloj, s.Ctx, c.Clave, ct);
+        var d = await ServicioOrdenes.SolicitarCambioPropietario(pg, reloj, s.Ctx, c.Datos(), ct);
         return TypedResults.Created((string?)null, DetalleTramiteDto.De(d));
     }
 

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
+import { CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -14,17 +15,22 @@ import { SolicitudCambioPropietario } from '@/lib/api/modelos/solicitudCambioPro
 import { claveCatastral } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 
-const esquema = SolicitudCambioPropietario.extend({ clave: claveCatastral })
+const esquema = SolicitudCambioPropietario.extend({
+  clave: claveCatastral,
+  motivo: z.enum(['compra', 'herencia', 'sentencia'], 'Elige el motivo'),
+  porcentaje: z.coerce.number('Escribe un número').gt(0, 'Va de 0.01 a 100').max(100, 'Va de 0.01 a 100'),
+  transmite: z.string().trim().optional(),
+}).refine((d) => d.porcentaje === 100 || !!d.transmite, { path: ['transmite'], message: 'Escribe la CURP o el RFC de quien transmite' })
 
-/** RF-MOV-02: quien compró un predio pide el cambio de propietario con la clave catastral. */
+/** RF-MOV-11: por compra, herencia o sentencia; no muestra nada del predio hasta que se autoriza. */
 export function DialogoCompra({ onSolicitado }: { onSolicitado: (t: DetalleTramiteOutput) => void }) {
   const [abierto, setAbierto] = useState(false)
   const solicitar = useSolicitarCambioPropietario()
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '' } })
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { clave: '', motivo: 'compra' as const, porcentaje: 100, transmite: '' } })
 
   async function enviar(datos: z.output<typeof esquema>) {
     try {
-      const { data } = await solicitar.mutateAsync({ data: datos })
+      const { data } = await solicitar.mutateAsync({ data: { ...datos, transmite: datos.transmite || null } })
       setAbierto(false)
       form.reset()
       onSolicitado(data)
@@ -41,14 +47,14 @@ export function DialogoCompra({ onSolicitado }: { onSolicitado: (t: DetalleTrami
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
       <DialogTrigger asChild>
-        <Button variant="outline">Registrar una compra</Button>
+        <Button variant="outline">Cambio de propietario</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Cambio de propietario</DialogTitle>
           <DialogDescription>
-            Si compraste un predio, ponlo a tu nombre. Después subes tu INE y la escritura; ventanilla los revisa y el propietario anterior
-            tiene 5 días hábiles para oponerse antes de que el Director autorice.
+            Subes tu identificación y la escritura inscrita, la adjudicación o la sentencia; el Gestor las revisa, pagas y el dueño anterior tiene 15
+            días hábiles para oponerse antes de que el Director autorice.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -63,6 +69,20 @@ export function DialogoCompra({ onSolicitado }: { onSolicitado: (t: DetalleTrami
               inputMode="numeric"
               className="font-mono"
             />
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              <CampoOpciones
+                control={form.control}
+                name="motivo"
+                etiqueta="Motivo"
+                opciones={[
+                  { valor: 'compra', etiqueta: 'Compra o donación' },
+                  { valor: 'herencia', etiqueta: 'Herencia' },
+                  { valor: 'sentencia', etiqueta: 'Sentencia' },
+                ]}
+              />
+              <Campo control={form.control} name="porcentaje" etiqueta="Parte que recibes (%)" inputMode="decimal" />
+            </div>
+            <Campo control={form.control} name="transmite" etiqueta="CURP o RFC de quien transmite" opcional autoComplete="off" className="font-mono uppercase" />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
                 Cancelar

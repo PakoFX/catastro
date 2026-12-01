@@ -135,7 +135,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// misma transacción. Si no, el pago queda completado y el evento con el error para revisarlo en la conciliación.
     /// El recibo oficial (RF-PAG-06) se encola aquí: PDF, firma y R2 van fuera de la transacción.
     /// </summary>
-    private static async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, CargoPasarela cargo, CancellationToken ct)
+    private async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, CargoPasarela cargo, CancellationToken ct)
     {
         var orden = await tx.OrdenParaActualizar(ordenId, ct);
         if (orden is null)
@@ -191,8 +191,32 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             throw new Conflicto("el trámite cambió mientras tanto");
         }
+        // RF-COB-01: ya pagado, se abre la orden de trabajo (y corre el plazo de oposición en el cambio de propietario).
+        if (Cobro.AntesDeLaOrden(t.Tipo) && (await tx.PropuestaCobro(t.Id, ct))?.Autor is var autor && (autor ?? t.AtendidoPor) is { } abre)
+        {
+            await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, abre, ct);
+            if (t.Tipo == TipoTramite.CambioPropietario)
+            {
+                var hoy = reloj.Hoy();
+                var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+            }
+        }
         await tx.Encolar(new EmitirRecibo(pago), null, ct);
         return null;
+    }
+
+    /// <summary>Los de la tarifa vigente, o los que autorizó el Director en los movimientos con propuesta.</summary>
+    private static async Task<IReadOnlyList<Concepto>> ConceptosDe(PgTx tx, Tramite t, CancellationToken ct)
+    {
+        if (!Cobro.SeProponen(t.Tipo))
+        {
+            return await tx.ConceptosVigentes(t.Tipo, ct);
+        }
+        var p = await tx.PropuestaCobro(t.Id, ct);
+        return p is null || p.Orden.Estado is EstadoOrdenPago.PorAutorizar or EstadoOrdenPago.Cancelada
+            ? throw new Conflicto("Este trámite no tiene cobros autorizados")
+            : p.Conceptos;
     }
 
     private static async Task<Tramite> TramiteVisible(PgTx tx, string folio, CancellationToken ct) =>
@@ -204,7 +228,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         var t = await TramiteVisible(tx, folio, ct);
         var exento = await tx.TramiteExento(t.Id, ct);
         var recibo = await tx.ReciboDelTramite(t.Id, ct);
-        var conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+        var conceptos = await ConceptosDe(tx, t, ct);
         var orden = await tx.OrdenDelTramite(t.Id, ct);
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
         await tx.Confirmar(ct);
@@ -247,7 +271,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 throw new Conflicto("La orden venció; genera una nueva desde la página de pago");
             }
             cargos = await tx.Cargos(orden.Id, ct);
-            conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+            conceptos = await ConceptosDe(tx, t, ct);
             persona = await tx.ContribuyenteDelTramite(t.Id, ct);
             await tx.Confirmar(ct);
         }
@@ -318,13 +342,13 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             }
             else
             {
-                // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy.
+                // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy (o con los cobros ya autorizados).
                 if (existente is { Estado: EstadoOrdenPago.Pendiente } vieja)
                 {
                     vieja.Aplicar(new EventoOrden.Expirar(), null);
                     await tx.GuardarOrden(vieja, ct);
                 }
-                var conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+                var conceptos = await ConceptosDe(tx, t, ct);
                 orden = await tx.CrearOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), reloj.Ahora().AddHours(VigenciaOrdenHoras), ct);
             }
             intentos = (await tx.Cargos(orden.Id, ct)).Count;
