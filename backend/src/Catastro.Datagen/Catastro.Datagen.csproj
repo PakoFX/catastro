@@ -4,7 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Catastro.Datagen</RootNamespace>
     <AssemblyName>catastro-datagen</AssemblyName>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
