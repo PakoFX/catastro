@@ -57,6 +57,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(AvisarTramite), "avisar_tramite")]
 [JsonDerivedType(typeof(AvisarReciboCancelado), "avisar_recibo_cancelado")]
 [JsonDerivedType(typeof(DevolverCargo), "devolver_cargo")]
+[JsonDerivedType(typeof(RefrescarAdeudos), "refrescar_adeudos")]
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
@@ -82,6 +83,9 @@ public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;
 
 /// <summary>Correo al solicitante: su trámite llegó a <paramref name="Estado"/>. Solo ids; el worker arma el mensaje.</summary>
 public sealed record AvisarTramite(TramiteId TramiteId, Tramites.EstadoTramite Estado) : Trabajo;
+
+/// <summary>Tras abonar predial, los saldos de la ficha se recalculan.</summary>
+public sealed record RefrescarAdeudos : Trabajo;
 
 /// <summary>Devuelve en Openpay un cobro cuya devolución ya se pidió (RF-MOV-08).</summary>
 public sealed record DevolverCargo(PagoId PagoId) : Trabajo;

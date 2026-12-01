@@ -179,6 +179,7 @@ public static class Correos
         TipoTramite.Fusion => "fusión de predios",
         TipoTramite.Subdivision => "subdivisión de predio",
         TipoTramite.Baja => "baja de predio",
+        TipoTramite.Predial => "pago de predial",
         _ => "cambio de zona",
     };
 
@@ -197,6 +198,8 @@ public static class Correos
                 "Ventanilla revisó tu solicitud y hay algo que corregir. Entra para ver qué falta y corrígelo antes de que venza el plazo."),
             EstadoTramite.PorPagar => ("Tu orden de pago está lista", "Ya puedes pagar",
                 "Ventanilla aprobó tu expediente. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+            EstadoTramite.Emitido when tipo == TipoTramite.Predial => ("Recibimos tu pago del predial", "Tu predial quedó pagado",
+                "Ya puedes descargar tu recibo."),
             EstadoTramite.Emitido when documento => ("Tu documento está listo", "Tu documento está listo",
                 "Tu trámite fue autorizado y firmado. Ya puedes descargar el documento."),
             EstadoTramite.Emitido => ("Tu trámite fue autorizado", "Tu trámite fue autorizado",

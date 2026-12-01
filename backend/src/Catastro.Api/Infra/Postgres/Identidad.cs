@@ -141,6 +141,9 @@ public sealed partial class PgTx
             SELECT seguridad.probar_identidad(u.usuario_id)
               FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id AND u.persona_id = t.titular_id
              WHERE t.tramite_id = @id AND NOT u.identidad_probada
+            UNION ALL
+            -- RF-MOR-04 / RF-MOV-10: el titular es otra persona.
+            SELECT padron.confirmar_titular(@id)
             """,
             new { id = tramite.Valor },
             ct));

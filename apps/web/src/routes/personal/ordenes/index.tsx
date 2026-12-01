@@ -6,11 +6,13 @@ import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
+import { DialogoAltaExenta } from '@/components/predios/PrediosAjenos'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarOrdenesQueryOptions } from '@/lib/api/endpoints/ordenes/ordenes'
 import { formatoFecha } from '@/lib/formato'
+import { consultaSesion } from '@/lib/sesion'
 import { ESTADOS_OT, estadoOt, folioOt } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
@@ -26,10 +28,13 @@ function Ordenes() {
   const navegar = Route.useNavigate()
   const lista = useQuery(getListarOrdenesQueryOptions({ estado }, { query: { placeholderData: (p) => p } }))
   const ordenes = lista.data?.data
+  const abre = useQuery(consultaSesion()).data?.data.permisos.includes('movimiento:abrir:exento')
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <EncabezadoPagina titulo="Órdenes de trabajo" descripcion="Altas por trazar y movimientos por autorizar, de la más vieja a la más nueva." />
+      <EncabezadoPagina titulo="Órdenes de trabajo" descripcion="Altas por trazar y movimientos por autorizar, de la más vieja a la más nueva.">
+        {abre && <DialogoAltaExenta onAbierta={(t) => navegar({ to: '/personal/bandeja/$folio', params: { folio: t.folio } })} />}
+      </EncabezadoPagina>
       <BarraFiltros>
         <FiltroOpciones
           id="estado"

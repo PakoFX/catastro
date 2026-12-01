@@ -8,6 +8,7 @@ export const TIPOS_TRAMITE: Record<string, string> = {
   subdivision: 'Subdivisión',
   baja: 'Baja',
   cambio_zona: 'Cambio de zona',
+  predial: 'Pago de predial',
 }
 
 type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro'

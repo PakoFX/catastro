@@ -5,5 +5,6 @@ import type { TarifaVigenteOutput } from '@/lib/api/modelos'
  * arma la orden de pago). La baja y el cambio de zona no tienen.
  */
 export function seCobra(tipo: string, tarifas: readonly Pick<TarifaVigenteOutput, 'tipo_tramite'>[]): boolean {
-  return tarifas.some((t) => t.tipo_tramite === tipo)
+  // El predial se cobra por bimestre, no por tarifa.
+  return tipo === 'predial' || tarifas.some((t) => t.tipo_tramite === tipo)
 }

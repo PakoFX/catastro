@@ -6,27 +6,36 @@
  * OpenAPI spec version: 0.7.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import {
+  AdeudoPredial,
+  DetalleTramite,
   RecibosPredio
 } from '../../modelos';
 import type {
+  AdeudoPredialOutput,
+  DetalleTramiteOutput,
   Problema,
   RecibosPredioOutput,
-  RecibosPredioParams
+  RecibosPredioParams,
+  SolicitudPagoPredial
 } from '../../modelos';
 
 import {
@@ -214,3 +223,283 @@ export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio
 
 
 
+export type adeudoPredialResponse200 = {
+  data: AdeudoPredialOutput
+  status: 200
+}
+
+export type adeudoPredialResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type adeudoPredialResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type adeudoPredialResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type adeudoPredialResponseSuccess = (adeudoPredialResponse200) & {
+  headers: Headers;
+};
+export type adeudoPredialResponseError = (adeudoPredialResponse401 | adeudoPredialResponse403 | adeudoPredialResponse404) & {
+  headers: Headers;
+};
+
+export const getAdeudoPredialUrl = (uuid: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/predial`
+}
+
+/**
+ * @summary Bimestres del predial por pagar desde la adquisición.
+ */
+export const adeudoPredial = async (uuid: string, options?: RequestInit): Promise<adeudoPredialResponseSuccess> => {
+
+  const res = await fetch(getAdeudoPredialUrl(uuid),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: adeudoPredialResponseError['data'], status?: number} = new globalThis.Error();
+    const data : adeudoPredialResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? AdeudoPredial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as adeudoPredialResponseSuccess
+}
+
+
+
+
+
+export const getAdeudoPredialQueryKey = (uuid: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/predial`
+    ] as const;
+    }
+
+
+export const getAdeudoPredialQueryOptions = <TData = Awaited<ReturnType<typeof adeudoPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adeudoPredial>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdeudoPredialQueryKey(uuid);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adeudoPredial>>> = ({ signal }) => adeudoPredial(uuid, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: uuid !== null && uuid !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adeudoPredial>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdeudoPredialQueryResult = NonNullable<Awaited<ReturnType<typeof adeudoPredial>>>
+export type AdeudoPredialQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Bimestres del predial por pagar desde la adquisición. */
+export function useAdeudoPredial<TData = Awaited<ReturnType<typeof adeudoPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adeudoPredial>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adeudoPredial>>,
+          TError,
+          Awaited<ReturnType<typeof adeudoPredial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Bimestres del predial por pagar desde la adquisición. */
+export function useAdeudoPredial<TData = Awaited<ReturnType<typeof adeudoPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adeudoPredial>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adeudoPredial>>,
+          TError,
+          Awaited<ReturnType<typeof adeudoPredial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Bimestres del predial por pagar desde la adquisición. */
+export function useAdeudoPredial<TData = Awaited<ReturnType<typeof adeudoPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adeudoPredial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Bimestres del predial por pagar desde la adquisición. */
+export function useAdeudoPredial<TData = Awaited<ReturnType<typeof adeudoPredial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adeudoPredial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdeudoPredialQueryOptions(uuid,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pagarPredialResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type pagarPredialResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pagarPredialResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type pagarPredialResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pagarPredialResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pagarPredialResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type pagarPredialResponseSuccess = (pagarPredialResponse200) & {
+  headers: Headers;
+};
+export type pagarPredialResponseError = (pagarPredialResponse401 | pagarPredialResponse403 | pagarPredialResponse404 | pagarPredialResponse409 | pagarPredialResponse422) & {
+  headers: Headers;
+};
+
+export const getPagarPredialUrl = (uuid: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/predial/pago`
+}
+
+/**
+ * @summary Abre el pago de los bimestres más viejos; se paga como cualquier trámite. Si ya hay uno vivo, regresa ese.
+ */
+export const pagarPredial = async (uuid: string,
+    solicitudPagoPredial: SolicitudPagoPredial, options?: RequestInit): Promise<pagarPredialResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPagarPredialUrl(uuid),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudPagoPredial)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pagarPredialResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pagarPredialResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as pagarPredialResponseSuccess
+}
+
+
+
+
+
+export const getPagarPredialMutationKey = () => ['pagarPredial'] as const;
+
+export const getPagarPredialMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagarPredial>>, TError,PagarPredialMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pagarPredial>>, TError,PagarPredialMutationVariables, TContext> => {
+
+const mutationKey = getPagarPredialMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pagarPredial>>, PagarPredialMutationVariables> = (props) => {
+          const {uuid,data} = props ?? {};
+
+          return  pagarPredial(uuid,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PagarPredialMutationResult = NonNullable<Awaited<ReturnType<typeof pagarPredial>>>
+    export type PagarPredialMutationBody = SolicitudPagoPredial
+    export type PagarPredialMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type PagarPredialMutationVariables = {uuid: string;data: SolicitudPagoPredial}
+
+    /** @summary Abre el pago de los bimestres más viejos; se paga como cualquier trámite. Si ya hay uno vivo, regresa ese. */
+export const usePagarPredial = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagarPredial>>, TError,PagarPredialMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pagarPredial>>,
+        TError,
+        PagarPredialMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPagarPredialMutationOptions(options), queryClient);
+    }
