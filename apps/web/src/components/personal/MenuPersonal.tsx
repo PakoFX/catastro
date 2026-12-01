@@ -12,6 +12,7 @@ import {
   MapPinned,
   ScrollText,
   Settings2,
+  UserCheck,
   Users,
   Wallet,
   Webhook,
@@ -23,6 +24,7 @@ type Ruta =
   | '/personal/visor-catastral'
   | '/personal/bandeja'
   | '/personal/ordenes'
+  | '/personal/identidades'
   | '/personal/trabajos'
   | '/personal/webhooks'
   | '/personal/conciliacion'
@@ -39,7 +41,7 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: R
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot', ruta: '/personal/ordenes' },
   { titulo: 'Autorización de trazos', icono: MapPinned, permiso: 'movimiento:autorizar:todos', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
-  { titulo: 'Cambios de zona', icono: MapPinned, permiso: 'ot:abrir:todos', ruta: '/personal/ordenes' },
+  { titulo: 'Identidades por validar', icono: UserCheck, permiso: 'identidad:validar:todos', ruta: '/personal/identidades' },
   { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos', ruta: '/personal/conciliacion' },
   { titulo: 'Estadísticas', icono: BarChart3, permiso: 'estadistica:ver:todos', ruta: '/personal/estadisticas' },
   { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos', ruta: '/personal/usuarios' },

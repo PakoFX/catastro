@@ -14,6 +14,7 @@ import { Route as PersonalRouteRouteImport } from './routes/personal/route'
 import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
 import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
 import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
+import { Route as PublicoIdentidadRouteImport } from './routes/_publico/identidad'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
 import { Route as PublicoMisPrediosRouteImport } from './routes/_publico/mis-predios'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
@@ -30,6 +31,7 @@ import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora
 import { Route as PersonalCatalogosRouteImport } from './routes/personal/catalogos'
 import { Route as PersonalConciliacionRouteImport } from './routes/personal/conciliacion'
 import { Route as PersonalEstadisticasRouteImport } from './routes/personal/estadisticas'
+import { Route as PersonalIdentidadesRouteImport } from './routes/personal/identidades'
 import { Route as PersonalRolesRouteImport } from './routes/personal/roles'
 import { Route as PersonalTarifasRouteImport } from './routes/personal/tarifas'
 import { Route as PersonalTrabajosRouteImport } from './routes/personal/trabajos'
@@ -69,6 +71,11 @@ const PublicoAccesibilidadRoute = PublicoAccesibilidadRouteImport.update({
 const PublicoAyudaRoute = PublicoAyudaRouteImport.update({
   id: '/ayuda',
   path: '/ayuda',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoIdentidadRoute = PublicoIdentidadRouteImport.update({
+  id: '/identidad',
+  path: '/identidad',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
@@ -149,6 +156,11 @@ const PersonalConciliacionRoute = PersonalConciliacionRouteImport.update({
 const PersonalEstadisticasRoute = PersonalEstadisticasRouteImport.update({
   id: '/estadisticas',
   path: '/estadisticas',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalIdentidadesRoute = PersonalIdentidadesRouteImport.update({
+  id: '/identidades',
+  path: '/identidades',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
 const PersonalRolesRoute = PersonalRolesRouteImport.update({
@@ -238,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/personal': typeof PersonalRouteRouteWithChildren
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
+  '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/mis-predios': typeof PublicoMisPrediosRoute
   '/privacidad': typeof PublicoPrivacidadRoute
@@ -253,6 +266,7 @@ export interface FileRoutesByFullPath {
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/estadisticas': typeof PersonalEstadisticasRoute
+  '/personal/identidades': typeof PersonalIdentidadesRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -274,6 +288,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
+  '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/mis-predios': typeof PublicoMisPrediosRoute
   '/privacidad': typeof PublicoPrivacidadRoute
@@ -289,6 +304,7 @@ export interface FileRoutesByTo {
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/estadisticas': typeof PersonalEstadisticasRoute
+  '/personal/identidades': typeof PersonalIdentidadesRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -314,6 +330,7 @@ export interface FileRoutesById {
   '/personal': typeof PersonalRouteRouteWithChildren
   '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
   '/_publico/ayuda': typeof PublicoAyudaRoute
+  '/_publico/identidad': typeof PublicoIdentidadRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
   '/_publico/mis-predios': typeof PublicoMisPrediosRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
@@ -329,6 +346,7 @@ export interface FileRoutesById {
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
   '/personal/estadisticas': typeof PersonalEstadisticasRoute
+  '/personal/identidades': typeof PersonalIdentidadesRoute
   '/personal/roles': typeof PersonalRolesRoute
   '/personal/tarifas': typeof PersonalTarifasRoute
   '/personal/trabajos': typeof PersonalTrabajosRoute
@@ -355,6 +373,7 @@ export interface FileRouteTypes {
     | '/personal'
     | '/accesibilidad'
     | '/ayuda'
+    | '/identidad'
     | '/ingreso'
     | '/mis-predios'
     | '/privacidad'
@@ -370,6 +389,7 @@ export interface FileRouteTypes {
     | '/personal/catalogos'
     | '/personal/conciliacion'
     | '/personal/estadisticas'
+    | '/personal/identidades'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -391,6 +411,7 @@ export interface FileRouteTypes {
   to:
     | '/accesibilidad'
     | '/ayuda'
+    | '/identidad'
     | '/ingreso'
     | '/mis-predios'
     | '/privacidad'
@@ -406,6 +427,7 @@ export interface FileRouteTypes {
     | '/personal/catalogos'
     | '/personal/conciliacion'
     | '/personal/estadisticas'
+    | '/personal/identidades'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -430,6 +452,7 @@ export interface FileRouteTypes {
     | '/personal'
     | '/_publico/accesibilidad'
     | '/_publico/ayuda'
+    | '/_publico/identidad'
     | '/_publico/ingreso'
     | '/_publico/mis-predios'
     | '/_publico/privacidad'
@@ -445,6 +468,7 @@ export interface FileRouteTypes {
     | '/personal/catalogos'
     | '/personal/conciliacion'
     | '/personal/estadisticas'
+    | '/personal/identidades'
     | '/personal/roles'
     | '/personal/tarifas'
     | '/personal/trabajos'
@@ -505,6 +529,13 @@ declare module '@tanstack/react-router' {
       path: '/ayuda'
       fullPath: '/ayuda'
       preLoaderRoute: typeof PublicoAyudaRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/identidad': {
+      id: '/_publico/identidad'
+      path: '/identidad'
+      fullPath: '/identidad'
+      preLoaderRoute: typeof PublicoIdentidadRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/ingreso': {
@@ -617,6 +648,13 @@ declare module '@tanstack/react-router' {
       path: '/estadisticas'
       fullPath: '/personal/estadisticas'
       preLoaderRoute: typeof PersonalEstadisticasRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/identidades': {
+      id: '/personal/identidades'
+      path: '/identidades'
+      fullPath: '/personal/identidades'
+      preLoaderRoute: typeof PersonalIdentidadesRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
     '/personal/roles': {
@@ -737,6 +775,7 @@ declare module '@tanstack/react-router' {
 interface PublicoRouteRouteChildren {
   PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
   PublicoAyudaRoute: typeof PublicoAyudaRoute
+  PublicoIdentidadRoute: typeof PublicoIdentidadRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
   PublicoMisPrediosRoute: typeof PublicoMisPrediosRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
@@ -759,6 +798,7 @@ interface PublicoRouteRouteChildren {
 const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoAccesibilidadRoute: PublicoAccesibilidadRoute,
   PublicoAyudaRoute: PublicoAyudaRoute,
+  PublicoIdentidadRoute: PublicoIdentidadRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
   PublicoMisPrediosRoute: PublicoMisPrediosRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,
@@ -787,6 +827,7 @@ interface PersonalRouteRouteChildren {
   PersonalCatalogosRoute: typeof PersonalCatalogosRoute
   PersonalConciliacionRoute: typeof PersonalConciliacionRoute
   PersonalEstadisticasRoute: typeof PersonalEstadisticasRoute
+  PersonalIdentidadesRoute: typeof PersonalIdentidadesRoute
   PersonalRolesRoute: typeof PersonalRolesRoute
   PersonalTarifasRoute: typeof PersonalTarifasRoute
   PersonalTrabajosRoute: typeof PersonalTrabajosRoute
@@ -806,6 +847,7 @@ const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
   PersonalCatalogosRoute: PersonalCatalogosRoute,
   PersonalConciliacionRoute: PersonalConciliacionRoute,
   PersonalEstadisticasRoute: PersonalEstadisticasRoute,
+  PersonalIdentidadesRoute: PersonalIdentidadesRoute,
   PersonalRolesRoute: PersonalRolesRoute,
   PersonalTarifasRoute: PersonalTarifasRoute,
   PersonalTrabajosRoute: PersonalTrabajosRoute,

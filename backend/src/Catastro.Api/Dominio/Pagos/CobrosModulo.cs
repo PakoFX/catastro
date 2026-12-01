@@ -1,3 +1,4 @@
+using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
 using Catastro.Core;
@@ -116,6 +117,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         {
             throw new SeparacionFunciones("nadie propone los cobros de su propio trámite");
         }
+        await ServicioCasos.Llevar(tx, t, actor, ct);
         if (!await Listo(tx, t, await tx.PropuestaCobro(t.Id, ct), ct))
         {
             throw new Conflicto("Falta completar el expediente o ya hay una propuesta en espera del Director");
@@ -146,9 +148,19 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         {
             throw new SeparacionFunciones("no puedes decidir lo que tú propusiste o pediste");
         }
+        // RF-MOV-08: la diferencia por superficie se decide con el trámite ya pagado y su orden de trabajo abierta.
+        var diferencia = t.Estado == EstadoTramite.PorAutorizar;
+        if (diferencia && decision == DecisionCobro.Rechaza)
+        {
+            throw new Conflicto("Devuelve la diferencia o rechaza el plano desde su orden de trabajo");
+        }
         p.Orden.Aplicar(decision == DecisionCobro.Autoriza ? new EventoOrden.Autorizar() : new EventoOrden.Cancelar(m!), actor);
         await tx.DecidirOrden(p.Orden, actor.UsuarioId, reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), m, ct);
-        if (decision != DecisionCobro.Devuelve)
+        if (diferencia && decision == DecisionCobro.Autoriza)
+        {
+            await tx.Encolar(new AvisarTramite(t.Id, EstadoTramite.PorPagar), null, ct);
+        }
+        if (!diferencia && decision != DecisionCobro.Devuelve)
         {
             var cambio = t.Transicionar(decision == DecisionCobro.Autoriza ? EventoTramite.AutorizarCobros : EventoTramite.Denegar, actor, m);
             if (!await tx.GuardarEstadoTramite(t, cambio, ct))

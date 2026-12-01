@@ -72,5 +72,7 @@ public sealed class PasarelaNoConfigurada(string motivo) : IPasarelaPago
 
     public Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default) => throw Error();
 
+    public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default) => throw Error();
+
     private NoDisponible Error() => new(new InvalidOperationException($"pasarela de pago mal configurada: {Motivo}"));
 }

@@ -235,7 +235,8 @@ public sealed record DetalleTramite(
     IReadOnlyList<DocumentoExpediente> Documentos);
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
-public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion);
+/// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; <c>null</c> = todos.</param>
+public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null);
 
 /// <summary>Persistencia de trámites. La implementa la transacción.</summary>
 public interface IRepoTramites
@@ -248,6 +249,15 @@ public interface IRepoTramites
 
     /// <summary>UPDATE con <c>version</c> + INSERT en <c>tramite_evento</c>. <c>false</c> si otro lo cambió antes.</summary>
     Task<bool> GuardarEstadoTramite(Tramite tramite, CambioEstado cambio, CancellationToken ct = default);
+
+    Task GuardarCausaBaja(string folio, string causa, CancellationToken ct = default);
+
+    Task<string?> CausaBaja(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>RF-CAS-01: Gestor que lo lleva.</summary>
+    Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default);
+
+    Task AsignarCaso(TramiteId tramite, UsuarioId? a, CancellationToken ct = default);
 
     /// <summary>El solicitante que lo pidió a su nombre queda con la identidad probada; el motivo si no se puede.</summary>
     Task<string?> ConfirmarIdentidad(TramiteId tramite, CancellationToken ct = default);

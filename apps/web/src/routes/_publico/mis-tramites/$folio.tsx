@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { PanelPago } from '@/components/pagos/PanelPago'
 import { seCobra } from '@/components/pagos/seCobra'
+import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { Button } from '@/components/ui/button'
@@ -65,8 +66,9 @@ function MiTramite() {
           }}
         >
           {cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
-            <PanelPago folio={folio} puedePagar={t.estado === 'por_pagar'} />
+            <PanelPago folio={folio} puedePagar={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')} />
           )}
+          <DatosCaso folio={folio} />
           {t.estado === 'recibido' && (
             <DialogoMotivo
               disparador={<Button variant="outline">Cancelar trámite</Button>}

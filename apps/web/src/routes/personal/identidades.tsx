@@ -1,0 +1,166 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute } from '@tanstack/react-router'
+import { FileText } from 'lucide-react'
+import { toast } from 'sonner'
+import { z } from 'zod'
+
+import { Chip } from '@/components/datos/Chip'
+import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { BarraFiltros, FiltroTexto } from '@/components/datos/Filtro'
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { interpretarError } from '@/lib/api/cliente'
+import {
+  getIdentidadQueryKey,
+  getIdentidadQueryOptions,
+  getIdentidadesQueryKey,
+  getIdentidadesQueryOptions,
+  useDecidirIdentidad,
+} from '@/lib/api/endpoints/cuentas/cuentas'
+import { formatoFecha } from '@/lib/formato'
+import { ESTADOS_IDENTIDAD } from '@/lib/identidad'
+
+export const Route = createFileRoute('/personal/identidades')({
+  validateSearch: z.object({ buscar: z.string().optional().catch(undefined), cuenta: z.coerce.number().int().optional().catch(undefined) }),
+  head: () => ({ meta: [{ title: 'Identidades por validar · Backoffice Catastro' }] }),
+  component: Identidades,
+})
+
+/** RF-CTA-13, RF-MOR-01/02: el Gestor valida a personas morales y ciudadanos. */
+function Identidades() {
+  const { buscar, cuenta } = Route.useSearch()
+  const navegar = Route.useNavigate()
+  const lista = useQuery(getIdentidadesQueryOptions({ buscar }, { query: { placeholderData: (p) => p } }))
+  const filas = lista.data?.data
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <EncabezadoPagina titulo="Identidades por validar" descripcion="Cuentas que mandaron sus documentos. Para validar en ventanilla, busca la cuenta." />
+      <BarraFiltros>
+        <FiltroTexto etiqueta="Correo, CURP o RFC" valor={buscar} onCambiar={(v) => navegar({ search: { buscar: v } })} />
+      </BarraFiltros>
+      {lista.isError && (
+        <p role="alert" className="text-destructive">
+          {interpretarError(lista.error).message}
+        </p>
+      )}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <ul className="flex flex-col gap-2">
+          {!filas ? (
+            <Skeleton className="h-40 w-full" />
+          ) : filas.length === 0 ? (
+            <li className="text-muted-foreground">{buscar ? 'No hay una cuenta sin validar con ese dato.' : 'No hay nada por revisar.'}</li>
+          ) : (
+            filas.map((f) => (
+              <li key={f.usuario_id}>
+                <button
+                  type="button"
+                  aria-current={f.usuario_id === cuenta}
+                  onClick={() => navegar({ search: { buscar, cuenta: f.usuario_id } })}
+                  className="flex w-full flex-col gap-1 rounded-lg border bg-card p-4 text-left hover:bg-secondary aria-[current=true]:border-primary"
+                >
+                  <span className="font-semibold">{f.nombre}</span>
+                  <span className="font-mono text-sd">{f.identificador}</span>
+                  <span className="text-sd text-muted-foreground">
+                    {f.tipo_persona === 'moral' ? 'Persona moral' : 'Persona física'} · {f.correo}
+                  </span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+        {cuenta && <Cuenta key={cuenta} id={cuenta} />}
+      </div>
+    </div>
+  )
+}
+
+const DECISIONES = [
+  { decision: 'valida', boton: 'Validar', descripcion: 'La cuenta queda unida a su persona del padrón. Escribe qué revisaste.', variante: 'default' },
+  { decision: 'observa', boton: 'Pedir corrección', descripcion: 'La cuenta ve el motivo y vuelve a subir lo que falte.', variante: 'outline' },
+  { decision: 'rechaza', boton: 'Rechazar', descripcion: 'La cuenta ya no puede enviar documentos.', variante: 'destructive' },
+] as const
+
+function Cuenta({ id }: { id: number }) {
+  const queryClient = useQueryClient()
+  const consulta = useQuery(getIdentidadQueryOptions(id))
+  const decidir = useDecidirIdentidad()
+  const d = consulta.data?.data
+  if (consulta.isError)
+    return (
+      <p role="alert" className="text-destructive">
+        {interpretarError(consulta.error).message}
+      </p>
+    )
+  if (!d) return <Skeleton className="h-64 w-full" />
+  const estado = ESTADOS_IDENTIDAD[d.resumen.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!
+  return (
+    <Panel titulo={d.resumen.nombre}>
+      <Chip tono={estado.tono} tamano="chico">
+        {estado.etiqueta}
+      </Chip>
+      <dl className="grid gap-2 text-sd">
+        {d.representante && (
+          <div>
+            <dt className="text-muted-foreground">Representante</dt>
+            <dd className="font-semibold">{d.representante}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-muted-foreground">En el padrón</dt>
+          <dd className="font-semibold">{d.en_padron ?? 'No está; se registra al validar'}</dd>
+        </div>
+        {d.motivo && (
+          <div>
+            <dt className="text-muted-foreground">Último motivo</dt>
+            <dd>{d.motivo}</dd>
+          </div>
+        )}
+      </dl>
+      {d.cuenta_previa && (
+        <p role="alert" className="rounded-md bg-warning-bg p-3 text-sd text-warning-fg">
+          Esa persona ya tiene una cuenta: esta no se puede validar.
+        </p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {d.documentos.map((x) => (
+          <li key={x.clave} className="flex items-center justify-between gap-3">
+            <span>{x.nombre}</span>
+            {x.subido_en ? (
+              <Button variant="outline" asChild>
+                <a href={`/api/v1/identidades/${id}/documentos/${x.clave}`} target="_blank" rel="noreferrer">
+                  <FileText aria-hidden /> Ver · {formatoFecha(x.subido_en)}
+                  <span className="sr-only"> {x.nombre} (se abre en otra pestaña)</span>
+                </a>
+              </Button>
+            ) : (
+              <span className="text-sd text-muted-foreground">No lo subió</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!['validada', 'rechazada'].includes(d.resumen.estado) && (
+        <div className="flex flex-wrap gap-3">
+          {DECISIONES.map((x) => (
+            <DialogoMotivo
+              key={x.decision}
+              disparador={<Button variant={x.variante}>{x.boton}</Button>}
+              titulo={`${x.boton}: ${d.resumen.nombre}`}
+              descripcion={x.descripcion}
+              confirmar={x.boton}
+              variante={x.decision === 'rechaza' ? 'destructive' : 'default'}
+              minimo={5}
+              accion={async (motivo) => {
+                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo } })
+                queryClient.setQueryData(getIdentidadQueryKey(id), { ...consulta.data!, data: r.data })
+                await queryClient.invalidateQueries({ queryKey: [getIdentidadesQueryKey()[0]] })
+                toast.success('Decisión guardada')
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </Panel>
+  )
+}

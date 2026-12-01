@@ -174,6 +174,7 @@ public static class ServicioTramites
         {
             throw new SeparacionFunciones("nadie revisa su propio trámite");
         }
+        await ServicioCasos.Llevar(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
         await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
 

@@ -205,9 +205,12 @@ public sealed partial class PgTx : IRepoTramites
             """
             WHERE (@estado::text IS NULL OR t.estado::text = @estado) AND (@tipo::text IS NULL OR t.tipo::text = @tipo)
               AND (NOT @abiertos OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
+              AND CASE @caso::text WHEN 'libres' THEN t.asignado_a IS NULL
+                                   WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual() ELSE true END
             """;
         var p = new
         {
+            caso = filtro.Caso,
             estado = filtro.Estado?.Texto(),
             tipo = filtro.Tipo?.Texto(),
             abiertos = filtro.Abiertos,

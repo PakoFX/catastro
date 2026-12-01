@@ -4,7 +4,6 @@ import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
-import { DialogoCambioZona } from '@/components/editor/DialogoCambioZona'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
@@ -12,7 +11,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarOrdenesQueryOptions } from '@/lib/api/endpoints/ordenes/ordenes'
 import { formatoFecha } from '@/lib/formato'
-import { consultaSesion } from '@/lib/sesion'
 import { ESTADOS_OT, estadoOt, folioOt } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
@@ -28,13 +26,10 @@ function Ordenes() {
   const navegar = Route.useNavigate()
   const lista = useQuery(getListarOrdenesQueryOptions({ estado }, { query: { placeholderData: (p) => p } }))
   const ordenes = lista.data?.data
-  const abre = useQuery(consultaSesion()).data?.data.permisos.includes('ot:abrir:todos')
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <EncabezadoPagina titulo="Órdenes de trabajo" descripcion="Altas por trazar y movimientos por autorizar, de la más vieja a la más nueva.">
-        {abre && <DialogoCambioZona onAbierta={(o) => navegar({ to: '/personal/ordenes/$id', params: { id: o.id } })} />}
-      </EncabezadoPagina>
+      <EncabezadoPagina titulo="Órdenes de trabajo" descripcion="Altas por trazar y movimientos por autorizar, de la más vieja a la más nueva." />
       <BarraFiltros>
         <FiltroOpciones
           id="estado"

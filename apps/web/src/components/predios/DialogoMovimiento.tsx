@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
+import { CAUSAS_BAJA } from '@/components/tramites/CasoTramite'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useSolicitarMovimiento } from '@/lib/api/endpoints/ordenes/ordenes'
@@ -34,7 +35,7 @@ const TEXTOS = {
 
 const ENVIAR = { fusion: 'Solicitar fusión', subdivision: 'Solicitar subdivisión', baja: 'Solicitar baja' } as const
 
-const esquema = z.object({ predios: z.array(z.uuid()).min(1, 'Elige al menos un predio colindante') })
+const esquema = z.object({ causa: z.string(), predios: z.array(z.uuid()).min(1, 'Elige al menos un predio colindante') })
 
 /** RF-MOV-03/04/05: el ciudadano pide fusionar, subdividir o dar de baja desde la ficha de su predio. */
 export function DialogoMovimiento({
@@ -52,14 +53,15 @@ export function DialogoMovimiento({
   const [abierto, setAbierto] = useState(false)
   const movimiento = useSolicitarMovimiento()
   const fusion = tipo === 'fusion'
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { predios: fusion ? [] : [predio] } })
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { causa: '', predios: fusion ? [] : [predio] } })
   const elegidos = form.watch('predios')
   const otros = predios.filter((p) => p.uuid !== predio && p.estado === 'activo')
   const t = TEXTOS[tipo]
 
-  async function enviar({ predios: elegidos }: z.output<typeof esquema>) {
+  async function enviar({ predios: elegidos, causa }: z.output<typeof esquema>) {
+    if (tipo === 'baja' && !causa) return form.setError('causa', { message: 'Elige la causa de la baja' })
     try {
-      const { data } = await movimiento.mutateAsync({ data: { tipo, predios: fusion ? [predio, ...elegidos] : [predio] } })
+      const { data } = await movimiento.mutateAsync({ data: { tipo, predios: fusion ? [predio, ...elegidos] : [predio], causa: causa || null } })
       setAbierto(false)
       form.reset()
       onSolicitado(data)
@@ -80,6 +82,20 @@ export function DialogoMovimiento({
         </DialogHeader>
         <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-3">
           <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+          {tipo === 'baja' && (
+            <fieldset className="flex flex-col gap-2" aria-describedby="causa-error">
+              <legend className="mb-1 font-semibold">Causa</legend>
+              {Object.entries(CAUSAS_BAJA).map(([valor, etiqueta]) => (
+                <label key={valor} className="flex items-center gap-3 rounded-md border px-3 py-2">
+                  <input type="radio" value={valor} className="size-4 accent-primary" {...form.register('causa', { onChange: () => form.clearErrors('causa') })} />
+                  {etiqueta}
+                </label>
+              ))}
+              <p id="causa-error" role="alert" className="min-h-[19px] text-sd text-destructive">
+                {form.formState.errors.causa?.message}
+              </p>
+            </fieldset>
+          )}
           {fusion && (
             <fieldset className="flex flex-col gap-2" aria-describedby="predios-error">
               <legend className="mb-1 font-semibold">Predios colindantes</legend>

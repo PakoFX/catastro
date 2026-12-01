@@ -110,6 +110,18 @@ public sealed partial class Openpay : IPasarelaPago
         return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
     }
 
+    public async Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
+    {
+        if (!EsIdentificador(openpayId))
+        {
+            throw new InvalidOperationException("openpay_id inválido");
+        }
+        using var contenido = new StringContent("""{"description":"Trámite rechazado"}""", Encoding.UTF8);
+        contenido.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var r = await _http.PostAsync(new Uri($"{Raiz}/charges/{openpayId}/refund"), contenido, ct);
+        return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
+    }
+
     private CargoPasarela Registrar(CargoPasarela c)
     {
         Respondio(_log, c.OpenpayId, c.Estado);
@@ -190,6 +202,12 @@ public sealed partial class Openpay : IPasarelaPago
         {
             throw new InvalidOperationException($"openpay: estado de cargo desconocido: {status}");
         }
+        // Openpay deja el cargo en `completed` y agrega el objeto `refund` al devolverlo.
+        if (c.TryGetProperty("refund", out var dev) && dev.ValueKind == JsonValueKind.Object
+            && dev.TryGetProperty("status", out var ds) && ds.GetString() == "completed")
+        {
+            estadoCargo = EstadoCargo.Refunded;
+        }
         var monto = Dinero.Parse(c.GetProperty("amount").GetRawText());
         JsonElement? pm = c.TryGetProperty("payment_method", out var p) && p.ValueKind == JsonValueKind.Object ? p : null;
         string? De(string tipo, string campo) =>
@@ -227,6 +245,12 @@ public sealed class PasarelaFalsa : IPasarelaPago
     public bool DeclinarTarjetas { get; set; }
 
     public bool CompletarTarjetasAlCrear { get; set; }
+
+    public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
+    {
+        FijarEstado(openpayId, EstadoCargo.Refunded);
+        return ConsultarCargo(openpayId, ct);
+    }
 
     /// <summary>Simula lo que confirmaría la re-consulta tras un webhook (3DS aprobado, SPEI recibido…).</summary>
     public bool FijarEstado(string openpayId, EstadoCargo estado)
