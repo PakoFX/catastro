@@ -25,7 +25,7 @@ describe('destinoConSesion', () => {
   })
 
   test('el personal sin segundo factor pasa primero por él, conservando `volver`', () => {
-    expect(destinoConSesion({ rol: 'CAJ', segundo_factor: false }, '/personal/conciliacion')).toEqual({
+    expect(destinoConSesion({ rol: 'DIR', segundo_factor: false }, '/personal/conciliacion')).toEqual({
       tipo: 'segundo-factor',
       volver: '/personal/conciliacion',
     })

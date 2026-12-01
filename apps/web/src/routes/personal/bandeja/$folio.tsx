@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 
+import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
@@ -22,6 +23,8 @@ function TramiteBandeja() {
   const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
   const puedeRevisar = permisos.includes('documento:revisar:todos')
   const puedeFirmar = permisos.includes('cedula:firmar:todos')
+  const propone = permisos.includes('cobro:proponer:todos')
+  const autoriza = permisos.includes('cobro:autorizar:todos')
   const t = detalle.data?.data
 
   async function actualizar(nuevo: DetalleTramiteOutput) {
@@ -43,6 +46,9 @@ function TramiteBandeja() {
             ) : null
           }
         >
+          {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
+            <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
+          )}
           {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
         </FichaTramite>
       ) : (

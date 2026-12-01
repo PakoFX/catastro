@@ -130,17 +130,90 @@ public sealed partial class PgTx
             "INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite) VALUES (@tramite, @orderId, @monto, @fechaLimite) RETURNING orden_pago_id",
             new { tramite = tramite.Valor, orderId, monto = monto.ComoDecimal, fechaLimite },
             ct));
+        await GuardarConceptos(id, conceptos, ct);
+        return new OrdenPago(new OrdenPagoId(id), tramite, orderId, monto, fechaLimite, EstadoOrdenPago.Pendiente);
+    }
+
+    private sealed record FilaPropuesta(long OrdenPagoId, long? PropuestaPor, string? Observaciones);
+
+    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro);
+
+    /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
+    public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPropuesta>(Cmd(
+            """
+            SELECT orden_pago_id, (SELECT x.propuesta_por FROM pagos.orden_pago x WHERE x.tramite_id = o.tramite_id AND x.propuesta_por IS NOT NULL
+                     ORDER BY x.orden_pago_id DESC LIMIT 1) AS propuesta_por,
+                   observaciones
+              FROM pagos.orden_pago o WHERE tramite_id = @id ORDER BY orden_pago_id DESC LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct));
+        if (f is null || await OrdenParaActualizar(new OrdenPagoId(f.OrdenPagoId), ct) is not { } orden)
+        {
+            return null;
+        }
+        var conceptos = await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
+            """
+            SELECT c.tarifa_id, c.descripcion, c.monto, t.unidad_cobro
+              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa t USING (tarifa_id)
+             WHERE c.orden_pago_id = @id ORDER BY c.renglon
+            """,
+            new { id = f.OrdenPagoId },
+            ct));
+        return new PropuestaCobro(orden, f.PropuestaPor is { } p ? new UsuarioId(p) : null, f.Observaciones,
+            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro))]);
+    }
+
+    /// <summary>Deja la orden «por autorizar» con su autor. La fecha límite real se fija al autorizar.</summary>
+    public async Task ProponerOrden(TramiteId tramite, IReadOnlyList<Concepto> conceptos, Dinero monto, UsuarioId por, DateTimeOffset limite, CancellationToken ct = default)
+    {
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado, propuesta_por)
+            VALUES (@tramite, @orderId, @monto, @limite, 'por_autorizar', @por) RETURNING orden_pago_id
+            """,
+            new { tramite = tramite.Valor, orderId = $"OP{Guid.CreateVersion7():N}", monto = monto.ComoDecimal, limite, por = por.Valor },
+            ct));
+        await GuardarConceptos(id, conceptos, ct);
+    }
+
+    public Task DecidirOrden(OrdenPago orden, UsuarioId por, DateTimeOffset limite, string? observaciones, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(orden);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.orden_pago SET estado = @estado::text::catalogo.estado_orden_pago, autorizada_por = @por, fecha_limite = @limite,
+                   observaciones = @observaciones
+             WHERE orden_pago_id = @id
+            """,
+            new { id = orden.Id.Valor, estado = orden.Estado.Texto(), por = por.Valor, limite, observaciones },
+            ct));
+    }
+
+    /// <summary>Un alta que no procede cierra su borrador como baja.</summary>
+    public Task CerrarBorradores(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE cartografia.predio SET estado = 'baja'
+             WHERE estado = 'en_tramite' AND predio_id IN (SELECT predio_id FROM tramites.tramite_predio WHERE tramite_id = @id)
+            """,
+            new { id = tramite.Valor },
+            ct));
+
+    private async Task GuardarConceptos(long orden, IReadOnlyList<Concepto> conceptos, CancellationToken ct)
+    {
         for (var i = 0; i < conceptos.Count; i++)
         {
             await Conexion.ExecuteAsync(Cmd(
                 """
                 INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, descripcion, monto)
-                VALUES (@id, @renglon, @tarifa, @descripcion, @monto)
+                VALUES (@orden, @renglon, @tarifa, @descripcion, @monto)
                 """,
-                new { id, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
+                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
                 ct));
         }
-        return new OrdenPago(new OrdenPagoId(id), tramite, orderId, monto, fechaLimite, EstadoOrdenPago.Pendiente);
     }
 
     private sealed record FilaContribuyente(string Contribuyente, string? Curp, string? Clave);
@@ -235,18 +308,40 @@ public sealed partial class PgTx
         return new CorridaConciliacion(r.Expiradas, r.Consultas);
     }
 
-    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo);
+    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo, string? Propuesta, long? PropuestaPor);
 
     public async Task<IReadOnlyList<Discrepancia>> Discrepancias(CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaDiscrepancia>(Cmd(
             """
-            SELECT pago_id, openpay_id, folio, metodo, monto, monto_orden, completado_en, motivo
+            SELECT pago_id, openpay_id, folio, metodo, monto, monto_orden, completado_en, motivo, propuesta, propuesta_por
               FROM pagos.v_discrepancia ORDER BY completado_en DESC NULLS LAST
             """,
             null,
             ct))).Select(f => new Discrepancia(
                 new PagoId(f.PagoId), f.OpenpayId, f.Folio, f.Metodo, Dinero.Nuevo(f.Monto), Dinero.Nuevo(f.MontoOrden),
-                f.CompletadoEn is { } c ? Utc(c) : null, f.Motivo))];
+                f.CompletadoEn is { } c ? Utc(c) : null, f.Motivo, f.Propuesta,
+                f.PropuestaPor is { } q ? new UsuarioId(q) : null))];
+
+    /// <summary>Folios de recibos con una cancelación pedida, del más viejo al más reciente.</summary>
+    public async Task<IReadOnlyList<string>> CancelacionesPedidas(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<string>(Cmd(
+            "SELECT folio FROM pagos.recibo_oficial WHERE cancelacion_motivo IS NOT NULL AND cancelado_en IS NULL ORDER BY cancelacion_pedida_en", null, ct))];
+
+    /// <summary><c>false</c> si ya no estaba entre las discrepancias.</summary>
+    public async Task<bool> ProponerResolucion(PagoId pago, UsuarioId por, string propuesta, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.pago SET propuesta = @propuesta, propuesta_por = @por, propuesta_en = now()
+             WHERE pago_id = @pago AND pago_id IN (SELECT pago_id FROM pagos.v_discrepancia)
+            """,
+            new { pago = pago.Valor, por = por.Valor, propuesta },
+            ct)) == 1;
+
+    public async Task<bool> DevolverPropuesta(PagoId pago, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            "UPDATE pagos.pago SET propuesta = NULL, propuesta_por = NULL, propuesta_en = NULL WHERE pago_id = @pago AND resuelto_en IS NULL",
+            new { pago = pago.Valor },
+            ct)) == 1;
 
     /// <summary><c>false</c> si ya no estaba entre las discrepancias.</summary>
     public async Task<bool> ResolverDiscrepancia(PagoId pago, UsuarioId por, string nota, CancellationToken ct = default) =>
@@ -281,14 +376,14 @@ public sealed partial class PgTx
 
     private sealed record FilaReciboOficial(
         long ReciboId, long? DocumentoEmitidoId, string Folio, string FolioTramite, decimal Monto, DateTime EmitidoEn,
-        DateTime? CanceladoEn, string? MotivoCancelacion);
+        DateTime? CanceladoEn, string? MotivoCancelacion, string? CancelacionMotivo, long? CancelacionPedidaPor);
 
     /// <summary>Recibo oficial por su folio. Con <paramref name="bloquear"/>, <c>FOR UPDATE</c> para cancelarlo.</summary>
     public async Task<ReciboOficialGuardado?> ReciboOficial(string folio, bool bloquear, CancellationToken ct = default) =>
         await Conexion.QuerySingleOrDefaultAsync<FilaReciboOficial>(Cmd(
             $"""
             SELECT r.recibo_id, r.documento_emitido_id, r.folio, t.folio AS folio_tramite, p.monto, r.emitido_en,
-                   r.cancelado_en, r.motivo_cancelacion
+                   r.cancelado_en, r.motivo_cancelacion, r.cancelacion_motivo, r.cancelacion_pedida_por
               FROM pagos.recibo_oficial r
               JOIN pagos.pago p ON p.pago_id = r.pago_id
               JOIN pagos.orden_pago o ON o.orden_pago_id = p.orden_pago_id
@@ -300,8 +395,35 @@ public sealed partial class PgTx
             ct)) is { } f
             ? new ReciboOficialGuardado(
                 f.ReciboId, f.DocumentoEmitidoId, f.Folio, f.FolioTramite, Dinero.Nuevo(f.Monto), Utc(f.EmitidoEn),
-                f.CanceladoEn is { } c ? Utc(c) : null, f.MotivoCancelacion)
+                f.CanceladoEn is { } c ? Utc(c) : null, f.MotivoCancelacion, f.CancelacionMotivo,
+                f.CancelacionPedidaPor is { } q ? new UsuarioId(q) : null)
             : null;
+
+    public Task PedirCancelacionRecibo(ReciboOficialGuardado recibo, UsuarioId por, string motivo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.recibo_oficial SET cancelacion_motivo = @motivo, cancelacion_pedida_por = @por, cancelacion_pedida_en = now()
+             WHERE recibo_id = @id
+            """,
+            new { id = recibo.ReciboId, por = por.Valor, motivo },
+            ct));
+    }
+
+    /// <summary>Quita la solicitud: el recibo sigue vigente. El motivo del rechazo queda en las observaciones y en la bitácora.</summary>
+    public Task RechazarCancelacionRecibo(ReciboOficialGuardado recibo, string motivo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.recibo_oficial SET cancelacion_motivo = NULL, cancelacion_pedida_por = NULL, cancelacion_pedida_en = NULL,
+                   observaciones = concat_ws(' · ', observaciones, 'Cancelación rechazada: ' || @motivo)
+             WHERE recibo_id = @id
+            """,
+            new { id = recibo.ReciboId, motivo },
+            ct));
+    }
 
     /// <summary>
     /// Marca cancelados el recibo (quién, cuándo y por qué) y su documento firmado, para que el verificador

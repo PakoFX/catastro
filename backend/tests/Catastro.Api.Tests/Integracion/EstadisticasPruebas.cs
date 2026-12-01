@@ -164,16 +164,14 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.Forbidden, (await ciu.GetAsync(U($"{Ruta}/pdf"))).StatusCode);
     }
 
-    /// <summary>Solo DIR y AUT tienen <c>estadistica:ver:todos</c>: los demás roles reciben 403 en las tres rutas.</summary>
+    /// <summary>Solo DIR tiene <c>estadistica:ver:todos</c>: los demás roles reciben 403 en las tres rutas.</summary>
     [Theory]
     [InlineData(Rol.Director, HttpStatusCode.OK)]
-    [InlineData(Rol.Autorizador, HttpStatusCode.OK)]
     [InlineData(Rol.Ciudadano, HttpStatusCode.Forbidden)]
     [InlineData(Rol.Moral, HttpStatusCode.Forbidden)]
     [InlineData(Rol.Gestor, HttpStatusCode.Forbidden)]
-    [InlineData(Rol.Cajero, HttpStatusCode.Forbidden)]
     [InlineData(Rol.Administrador, HttpStatusCode.Forbidden)]
-    public async Task Rf_Est_01_SoloDirYAutVenEstadisticas(Rol rol, HttpStatusCode esperado)
+    public async Task Rf_Est_01_SoloDirVeEstadisticas(Rol rol, HttpStatusCode esperado)
     {
         var (http, _) = await Escenario.ClienteCon(api, rol);
         Assert.Equal(esperado, (await http.GetAsync(U(Ruta))).StatusCode);

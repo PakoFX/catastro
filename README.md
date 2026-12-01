@@ -21,17 +21,16 @@
 - Mapa con sus predios y ficha catastral de cada uno.
 - Cédula catastral (formato DGCV-015) y constancia de no adeudo, con expediente, revisión y pago en línea.
 - Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox).
-- Recibos de luz (CFE), agua (CMAS) y predial por vivienda.
+- Recibos del predial por vivienda.
 - Documentos firmados con Ed25519 y QR, que cualquiera puede verificar sin iniciar sesión.
 
 **Personal del Ayuntamiento**
 
 | Rol | Qué hace |
 | --- | --- |
-| Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo, carga de recibos por convenio |
+| Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo |
 | Editor cartográfico | Trazo con Terra Draw y validación espacial en vivo; altas, fusiones, subdivisiones y bajas |
 | Director | Autoriza movimientos, firma cédulas, resuelve controversias, consulta estadísticas y bitácora |
-| Cajero | Conciliación de pagos con Openpay |
 | Analista | Estadísticas de cobertura de servicios, exportación a CSV y PDF |
 | Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora |
 
@@ -154,9 +153,7 @@ make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 | Ciudadano | `ciu@demo.catastro.example` |
 | Persona moral o notaría | `mor@demo.catastro.example` |
 | Gestor de casos | `ges@demo.catastro.example` |
-| Autorizador | `aut@demo.catastro.example` |
 | Director | `dir@demo.catastro.example` |
-| Cajero | `caj@demo.catastro.example` |
 | Administrador | `adm@demo.catastro.example` |
 
 Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [guía del equipo](docs/guia-equipo.md).

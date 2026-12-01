@@ -65,7 +65,7 @@ public sealed class OrdenTrabajo
     {
         ArgumentNullException.ThrowIfNull(evento);
         ArgumentNullException.ThrowIfNull(actor);
-        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Tipo.QuienAutoriza() : Rol.Gestor;
+        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Rol.Director : Rol.Gestor;
         if (actor.Rol != rol)
         {
             throw new Prohibido("este paso de la orden de trabajo no te corresponde");

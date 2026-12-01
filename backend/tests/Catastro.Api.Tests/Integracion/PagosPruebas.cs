@@ -206,9 +206,10 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var pagos = $"/api/v1/tramites/{folio}/pagos";
         var (_, spei) = await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" });
         var (_, tienda) = await Pagar(ca, pagos, Nueva(), new { metodo = "store" });
-        var (caja, _) = await Escenario.ClienteCon(api, Rol.Cajero);
-        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ven, "/api/v1/pagos/conciliacion")).Item1); // solo caja concilia
+        var (caja, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(adm, "/api/v1/pagos/conciliacion")).Item1); // ADM no toca dinero
         var (e, r) = await Get(caja, "/api/v1/pagos/conciliacion");
         Assert.Equal(HttpStatusCode.OK, e);
         Assert.True(r.GetProperty("cargos_abiertos").GetInt64() >= 2);
@@ -232,10 +233,18 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.DoesNotContain(r.GetProperty("discrepancias").EnumerateArray(), x => x.GetProperty("openpay_id").GetString() == spei.GetProperty("openpay_id").GetString());
 
         var resolucion = $"/api/v1/pagos/{d.GetProperty("pago_id").GetInt64()}/resolucion";
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(caja, resolucion, new { nota = "ok" })).Item1);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ven, resolucion, new { nota = "Devuelto en el panel" })).Item1);
-        Assert.Equal(HttpStatusCode.NoContent, (await Post(caja, resolucion, new { nota = "Devuelto en el panel de Openpay" })).Item1);
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(caja, resolucion, new { nota = "Devuelto en el panel de Openpay" })).Item1); // ya no está abierta
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(caja, resolucion, new { acepta = true, nota = "ok" })).Item1);
+        // Sin propuesta no se decide; el Gestor propone y no decide; el Director puede devolverla.
+        var propuesta = $"/api/v1/pagos/{d.GetProperty("pago_id").GetInt64()}/propuesta";
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(caja, resolucion, new { acepta = true, nota = "Va de una vez" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, resolucion, new { acepta = true, nota = "Yo lo resuelvo" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(caja, propuesta, new { nota = "Lo propongo yo" })).Item1); // solo GES propone
+        Assert.Equal(HttpStatusCode.NoContent, (await Post(ges, propuesta, new { nota = "Devolver en el panel" })).Item1);
+        Assert.Equal(HttpStatusCode.NoContent, (await Post(caja, resolucion, new { acepta = false, nota = "Falta el comprobante" })).Item1);
+        Assert.Equal(HttpStatusCode.NoContent, (await Post(ges, propuesta, new { nota = "Devuelto en el panel de Openpay" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, resolucion, new { acepta = true, nota = "Devuelto en el panel" })).Item1);
+        Assert.Equal(HttpStatusCode.NoContent, (await Post(caja, resolucion, new { acepta = true, nota = "Devuelto en el panel de Openpay" })).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(caja, resolucion, new { acepta = true, nota = "Devuelto en el panel de Openpay" })).Item1); // ya no está abierta
     }
 
     [Fact]
@@ -310,45 +319,60 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     [Fact]
-    public async Task Rf_Pag_07_CajaCancelaUnReciboConJustificacion()
+    public async Task Rf_Pag_07_GestorPideYDirectorCancelaElRecibo()
     {
         var (ca, folio, recibo) = await TramiteConRecibo();
-        var (caja, cajero) = await Escenario.ClienteCon(api, Rol.Cajero);
+        var (caja, cajero) = await Escenario.ClienteCon(api, Rol.Director);
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var ruta = $"/api/v1/recibos-oficiales/{recibo.Folio}";
+        var pedir = $"{ruta}/solicitud-cancelacion";
         var cancelar = $"{ruta}/cancelar";
+        const string final = "Cobro duplicado; se devolvió en Openpay · Autorizado: Procede";
         const string motivo = "Cobro duplicado; se devolvió en Openpay";
         await using var c = Dueno();
         const string sqlTramite = "SELECT estado::text FROM tramites.tramite WHERE folio = @folio";
         var tramiteAntes = await c.ExecuteScalarAsync<string>(sqlTramite, new { folio });
 
-        // Solo Caja (recibo:cancelar:todos) consulta y cancela (ERS §4.1).
-        foreach (var rol in new[] { Rol.Ciudadano, Rol.Gestor, Rol.Director, Rol.Autorizador, Rol.Administrador })
+        // GES pide y DIR decide (ERS §14.1); los demás ni consultan.
+        foreach (var rol in new[] { Rol.Ciudadano, Rol.Moral, Rol.Administrador })
         {
             var (h, _) = await Escenario.ClienteCon(api, rol);
             Assert.Equal(HttpStatusCode.Forbidden, (await Get(h, ruta)).Item1);
-            Assert.Equal(HttpStatusCode.Forbidden, (await Post(h, cancelar, new { motivo })).Item1);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(h, cancelar, new { autoriza = true, motivo })).Item1);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(h, pedir, new { motivo })).Item1);
         }
         using var anonimo = api.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get(anonimo, ruta)).Item1);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Post(anonimo, cancelar, new { motivo })).Item1);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Post(anonimo, cancelar, new { autoriza = true, motivo })).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(caja, "/api/v1/recibos-oficiales/REC-1900-0000000")).Item1);
-        Assert.Equal(HttpStatusCode.NotFound, (await Post(caja, "/api/v1/recibos-oficiales/REC-1900-0000000/cancelar", new { motivo })).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(caja, "/api/v1/recibos-oficiales/REC-1900-0000000/cancelar", new { autoriza = true, motivo })).Item1);
 
         var (e, r) = await Get(caja, ruta);
         Assert.Equal((HttpStatusCode.OK, "vigente", folio, "969.98"),
             (e, r.GetProperty("estado").GetString(), r.GetProperty("folio_tramite").GetString(), r.GetProperty("monto").GetString()));
 
         // Justificación obligatoria SIEMPRE (§4.2): sin ella no se cancela nada.
-        var (e422, problema) = await Post(caja, cancelar, new { motivo = "  no  " });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, cancelar, new { autoriza = true, motivo })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(caja, pedir, new { motivo })).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(caja, cancelar, new { autoriza = true, motivo })).Item1); // nadie lo ha pedido
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, pedir, new { motivo = "no" })).Item1);
+        // Rechazada, el recibo sigue vigente y se puede volver a pedir.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, pedir, new { motivo = "Me equivoqué de recibo" })).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, pedir, new { motivo })).Item1);
+        var (_, rechazado) = await Post(caja, cancelar, new { autoriza = false, motivo = "No procede" });
+        Assert.Equal(("vigente", JsonValueKind.Null), (rechazado.GetProperty("estado").GetString(), rechazado.GetProperty("cancelacion_pedida").ValueKind));
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, pedir, new { motivo = $"  {motivo} " })).Item1);
+        Assert.Contains(recibo.Folio, (await Get(caja, "/api/v1/pagos/conciliacion")).Item2.GetProperty("cancelaciones").EnumerateArray().Select(x => x.GetString()));
+        var (e422, problema) = await Post(caja, cancelar, new { autoriza = true, motivo = "  no  " });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e422);
         Assert.True(problema.GetProperty("campos").TryGetProperty("motivo", out _));
         Assert.Equal("vigente", (await Get(caja, ruta)).Item2.GetProperty("estado").GetString());
 
-        var (e200, cancelado) = await Post(caja, cancelar, new { motivo = $"  {motivo} " });
-        Assert.Equal((HttpStatusCode.OK, "cancelado", motivo),
+        var (e200, cancelado) = await Post(caja, cancelar, new { autoriza = true, motivo = " Procede " });
+        Assert.Equal((HttpStatusCode.OK, "cancelado", final),
             (e200, cancelado.GetProperty("estado").GetString(), cancelado.GetProperty("motivo_cancelacion").GetString()));
         Assert.Equal(JsonValueKind.String, cancelado.GetProperty("cancelado_en").ValueKind);
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(caja, cancelar, new { motivo = "Otra vez, por si acaso" })).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(caja, cancelar, new { autoriza = true, motivo = "Otra vez, por si acaso" })).Item1);
 
         // Quién y por qué quedan en el recibo, en su documento firmado y en la bitácora.
         var (reciboId, por, estadoDoc, motivoDoc) = await c.QuerySingleAsync<(long, long, string, string)>(
@@ -358,14 +382,14 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE r.folio = @f
             """,
             new { f = recibo.Folio });
-        Assert.Equal((cajero.Valor, "cancelado", motivo), (por, estadoDoc, motivoDoc));
+        Assert.Equal((cajero.Valor, "cancelado", final), (por, estadoDoc, motivoDoc));
         Assert.True(await c.ExecuteScalarAsync<bool>(
             """
             SELECT EXISTS (SELECT 1 FROM auditoria.bitacora
                             WHERE entidad = 'pagos.recibo_oficial' AND entidad_id = @id AND accion = 'UPDATE'
                               AND usuario_id = @u AND valor_nuevo ->> 'motivo_cancelacion' = @motivo)
             """,
-            new { id = reciboId.ToString(System.Globalization.CultureInfo.InvariantCulture), u = cajero.Valor, motivo }));
+            new { id = reciboId.ToString(System.Globalization.CultureInfo.InvariantCulture), u = cajero.Valor, motivo = final }));
 
         // El verificador público y el ciudadano lo ven cancelado.
         Assert.Equal("cancelado", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
@@ -407,8 +431,10 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None); // sigue vigente
         Assert.Empty(correos.Enviados);
 
-        var (caja, _) = await Escenario.ClienteCon(api, Rol.Cajero);
-        Assert.Equal(HttpStatusCode.OK, (await Post(caja, $"/api/v1/recibos-oficiales/{recibo.Folio}/cancelar", new { motivo = "Pago aplicado a otro trámite" })).Item1);
+        var (caja, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/recibos-oficiales/{recibo.Folio}/solicitud-cancelacion", new { motivo = "Pago aplicado a otro trámite" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(caja, $"/api/v1/recibos-oficiales/{recibo.Folio}/cancelar", new { autoriza = true, motivo = "Procede" })).Item1);
         await c.ExecuteAsync(
             "UPDATE seguridad.usuario SET correo_verificado_en = NULL WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio)",
             new { folio });
@@ -432,7 +458,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         using var buena = Webhook(Buena());
         await buena.PostAsJsonAsync(U("/api/v1/openpay/webhook"), new { type = "charge.succeeded", transaction = new { id = $"tr{Guid.CreateVersion7():N}"[..20] } });
-        foreach (var rol in new[] { Rol.Cajero, Rol.Administrador })
+        foreach (var rol in new[] { Rol.Administrador })
         {
             var (h, _) = await Escenario.ClienteCon(api, rol);
             var (e, cuerpo) = await Get(h, "/api/v1/webhooks?por_pagina=5");

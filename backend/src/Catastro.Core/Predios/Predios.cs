@@ -70,10 +70,10 @@ public static class ReglasPredio
 
     public const long VentanaVincularMin = 60;
 
-    /// <summary>Máquina de estados del predio. El alta la decide el Autorizador; lo demás que no es oposición, el Director (§14.1).</summary>
+    /// <summary>Máquina de estados del predio. Todo lo que no es oposición lo decide el Director (§14.1).</summary>
     public static EstadoPredio Aplicar(EstadoPredio estado, EventoPredio evento, Actor? actor)
     {
-        if (evento != EventoPredio.Oponerse && actor?.Rol != (evento == EventoPredio.Autorizar ? Rol.Autorizador : Rol.Director))
+        if (evento != EventoPredio.Oponerse && actor?.Rol != Rol.Director)
         {
             throw new Prohibido("este movimiento del predio no te corresponde");
         }
@@ -271,6 +271,8 @@ public interface IRepoPredios
 
     /// <summary>Idempotente: vincular dos veces no duplica.</summary>
     Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
+
+    Task ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default);
 
     Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default);
 

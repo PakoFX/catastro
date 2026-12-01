@@ -12,7 +12,7 @@ public class PagosPruebas
     private static Actor A(Rol rol) => new(new UsuarioId(1), new PersonaId(1), rol);
 
     private static ReciboOficialGuardado Recibo(DateTimeOffset? canceladoEn = null) =>
-        new(1, 2, "REC-2026-0000001", "CAT-2026-000001", Dinero.Nuevo(969.98m), DateTimeOffset.UnixEpoch, canceladoEn, canceladoEn is null ? null : "Cobro duplicado");
+        new(1, 2, "REC-2026-0000001", "CAT-2026-000001", Dinero.Nuevo(969.98m), DateTimeOffset.UnixEpoch, canceladoEn, canceladoEn is null ? null : "Cobro duplicado", null, null);
 
     [Fact]
     public void Rf_Pag_07_CancelarUnReciboExigeJustificacionSiempre()
@@ -40,10 +40,31 @@ public class PagosPruebas
     {
         var o = Orden();
         Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOrden.Cancelar("x"), A(Rol.Gestor)));
-        Assert.Throws<Validacion>(() => o.Aplicar(new EventoOrden.Cancelar(" "), A(Rol.Cajero)));
+        Assert.Throws<TransicionInvalida>(() => o.Aplicar(new EventoOrden.Cancelar("x"), A(Rol.Director))); // pendiente: solo el sistema
+        // RF-COB-01: lo propuesto lo autoriza o cancela (con motivo) el Director.
+        var p = Orden() with { };
+        p = new OrdenPago(p.Id, p.TramiteId, p.OrderId, p.Monto, p.FechaLimite, EstadoOrdenPago.PorAutorizar);
+        Assert.Throws<Prohibido>(() => p.Aplicar(new EventoOrden.Autorizar(), A(Rol.Gestor)));
+        Assert.Throws<Validacion>(() => p.Aplicar(new EventoOrden.Cancelar(" "), A(Rol.Director)));
+        Assert.Throws<TransicionInvalida>(() => p.Aplicar(new EventoOrden.CargoCompletado(), null)); // sin autorizar no se paga
+        p.Aplicar(new EventoOrden.Autorizar(), A(Rol.Director));
+        Assert.Equal(EstadoOrdenPago.Pendiente, p.Estado);
         o.Aplicar(new EventoOrden.CargoCompletado(), null);
         Assert.Equal(EstadoOrdenPago.Pagada, o.Estado);
         Assert.Throws<TransicionInvalida>(() => o.Aplicar(new EventoOrden.Expirar(), null)); // pagada es final
+    }
+
+    [Fact]
+    public void Rf_Cob_01_ElServidorCalculaLosRenglones()
+    {
+        Concepto[] tarifas = [new(1, "Plano", Dinero.Nuevo(500m), "MXN"), new(2, "Extra", Dinero.Nuevo(50m), "MXN")];
+        var r = Cobro.Renglones(tarifas, [new RenglonCobro(1, 1), new RenglonCobro(2, 3)]);
+        Assert.Equal(650m, Cobro.MontoOrden(r).ComoDecimal);
+        Assert.Equal("Extra × 3", r[1].Descripcion);
+        Assert.Throws<Validacion>(() => Cobro.Renglones(tarifas, []));
+        Assert.Throws<Validacion>(() => Cobro.Renglones(tarifas, [new RenglonCobro(1, 1), new RenglonCobro(1, 1)]));
+        Assert.Throws<Validacion>(() => Cobro.Renglones(tarifas, [new RenglonCobro(9, 1)]));
+        Assert.Throws<Validacion>(() => Cobro.Renglones(tarifas, [new RenglonCobro(1, 0)]));
     }
 
     [Fact]

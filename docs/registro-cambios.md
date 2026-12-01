@@ -12,11 +12,46 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Versión 0.7.0 a producción
+
+- **Qué cambió:** se libera la 0.7.0 (`release/0.7.0` → `main`). Notas en [versiones/v0.7.0.md](versiones/v0.7.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
+
+## 2026-12-01 · Registro de quien ya está en el padrón
+
+- **Qué cambió:** se puede crear la cuenta aunque la persona ya esté en el padrón (migración 0037): no cambia sus datos y no ve predios hasta dar el folio de un recibo suyo. Se puede pedir otro enlace de verificación y el registro ya no dice si una CURP, RFC o correo tiene cuenta.
+- **Por qué:** esas personas, y los representantes de empresas, no podían registrarse; un enlace vencido las dejaba atoradas (RF-CTA-13).
+- **Commit:** `247ad5b` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración que regrese la política `predio_ciudadano`.
+
+## 2026-12-01 · Se paga antes de trazar y se corrige el cambio de propietario
+
+- **Qué cambió:** el Gestor propone los cobros de alta, fusión y subdivisión y el Director los autoriza, devuelve o rechaza; la orden de trabajo se abre al confirmarse el pago (migraciones 0035 y 0036). El cambio de propietario se paga, no bloquea el predio hasta que se valida el documento, da 15 días hábiles, respeta porcentajes, revisa el adeudo y quita accesos.
+- **Por qué:** se hacía el plano sin pago; el cambio quitaba a todos los copropietarios y dejaba el acceso de quien ya no era dueño (ADR-0007).
+- **Commit:** `0cad32c` (1 commit)
+- **Cómo revertirlo:** `git revert`; el valor nuevo del ENUM se queda. Las tarifas nuevas se cierran en Catálogos. Los montos son de referencia.
+
+## 2026-12-01 · Tres roles de personal
+
+- **Qué cambió:** se retiran Autorizador y Cajero (migración 0034). El Director autoriza también altas; el Gestor propone resolver discrepancias y cancelar recibos, y el Director decide. Un disparador impide marcar pagos a mano.
+- **Por qué:** Pako lo decidió al corregir los BPMN (ADR-0007).
+- **Commit:** `277c6fa` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración nueva que recree los roles. Las cuentas AUT y CAJ quedaron bloqueadas y con rol CIU: hay que devolverles el suyo a mano.
+
+## 2026-12-01 · Solo recibos del predial
+
+- **Qué cambió:** se quitan los recibos de luz y agua de la API, la web, el contrato y los datos demo: contratos, carga, convenio y sus permisos (migración 0033). Queda el historial del predial.
+- **Por qué:** Pako lo pidió; RF-RET-01.
+- **Commit:** `6c2ac52` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración nueva que devuelva los permisos y los `GRANT`. No se borró ningún contrato ni recibo.
+
 ## 2026-11-29 · Versión 0.6.1 a producción
 
 - **Qué cambió:** se libera la 0.6.1 (`release/0.6.1` → `main`) con #96. Notas en [versiones/v0.6.1.md](versiones/v0.6.1.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente` (`release: 0.6.1`)
+- **Commit:** `32808c3` (`release: 0.6.1`)
 - **Cómo revertirlo:** plan de regreso en las notas; no hace falta restaurar la base.
 
 ## 2026-11-29 · Verificar la bitácora tarda segundos

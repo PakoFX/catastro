@@ -29,7 +29,7 @@ public abstract record Conciliacion
 /// <summary>Cuánto se paga y qué intentos lleva.</summary>
 public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo);
 
-public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, long CargosAbiertos, DateTimeOffset? Siguiente);
+public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
 
 /// <summary>
 /// Pagos (portado de dominio/pagos/servicio.rs). El webhook no trae firma: su cuerpo solo dice "algo pasó con el
@@ -132,10 +132,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
 
     /// <summary>
     /// Orden pendiente + cargo que la cubre exacto → pagada, y el trámite pasa a «pagado» y «por autorizar» en la
-    /// misma transacción. Si no, el pago queda completado y el evento con el error para que Caja lo concilie a mano.
+    /// misma transacción. Si no, el pago queda completado y el evento con el error para revisarlo en la conciliación.
     /// El recibo oficial (RF-PAG-06) se encola aquí: PDF, firma y R2 van fuera de la transacción.
     /// </summary>
-    private static async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, CargoPasarela cargo, CancellationToken ct)
+    private async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, CargoPasarela cargo, CancellationToken ct)
     {
         var orden = await tx.OrdenParaActualizar(ordenId, ct);
         if (orden is null)
@@ -191,8 +191,32 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             throw new Conflicto("el trámite cambió mientras tanto");
         }
+        // RF-COB-01: ya pagado, se abre la orden de trabajo (y corre el plazo de oposición en el cambio de propietario).
+        if (Cobro.AntesDeLaOrden(t.Tipo) && (await tx.PropuestaCobro(t.Id, ct))?.Autor is var autor && (autor ?? t.AtendidoPor) is { } abre)
+        {
+            await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, abre, ct);
+            if (t.Tipo == TipoTramite.CambioPropietario)
+            {
+                var hoy = reloj.Hoy();
+                var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+            }
+        }
         await tx.Encolar(new EmitirRecibo(pago), null, ct);
         return null;
+    }
+
+    /// <summary>Los de la tarifa vigente, o los que autorizó el Director en los movimientos con propuesta.</summary>
+    private static async Task<IReadOnlyList<Concepto>> ConceptosDe(PgTx tx, Tramite t, CancellationToken ct)
+    {
+        if (!Cobro.SeProponen(t.Tipo))
+        {
+            return await tx.ConceptosVigentes(t.Tipo, ct);
+        }
+        var p = await tx.PropuestaCobro(t.Id, ct);
+        return p is null || p.Orden.Estado is EstadoOrdenPago.PorAutorizar or EstadoOrdenPago.Cancelada
+            ? throw new Conflicto("Este trámite no tiene cobros autorizados")
+            : p.Conceptos;
     }
 
     private static async Task<Tramite> TramiteVisible(PgTx tx, string folio, CancellationToken ct) =>
@@ -204,7 +228,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         var t = await TramiteVisible(tx, folio, ct);
         var exento = await tx.TramiteExento(t.Id, ct);
         var recibo = await tx.ReciboDelTramite(t.Id, ct);
-        var conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+        var conceptos = await ConceptosDe(tx, t, ct);
         var orden = await tx.OrdenDelTramite(t.Id, ct);
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
         await tx.Confirmar(ct);
@@ -247,7 +271,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 throw new Conflicto("La orden venció; genera una nueva desde la página de pago");
             }
             cargos = await tx.Cargos(orden.Id, ct);
-            conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+            conceptos = await ConceptosDe(tx, t, ct);
             persona = await tx.ContribuyenteDelTramite(t.Id, ct);
             await tx.Confirmar(ct);
         }
@@ -318,13 +342,13 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             }
             else
             {
-                // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy.
+                // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy (o con los cobros ya autorizados).
                 if (existente is { Estado: EstadoOrdenPago.Pendiente } vieja)
                 {
                     vieja.Aplicar(new EventoOrden.Expirar(), null);
                     await tx.GuardarOrden(vieja, ct);
                 }
-                var conceptos = await tx.ConceptosVigentes(t.Tipo, ct);
+                var conceptos = await ConceptosDe(tx, t, ct);
                 orden = await tx.CrearOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), reloj.Ahora().AddHours(VigenciaOrdenHoras), ct);
             }
             intentos = (await tx.Cargos(orden.Id, ct)).Count;
@@ -377,7 +401,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
 
     /// <summary>
     /// RF-PAG-07: expira órdenes vencidas y encola la re-consulta de cada cargo abierto. La corre el worker cada
-    /// día (como sistema) o Caja a mano.
+    /// día (como sistema) o el personal a mano.
     /// </summary>
     public async Task<CorridaConciliacion> ConciliacionDiaria(Contexto ctx, bool comoSistema, CancellationToken ct)
     {
@@ -391,12 +415,13 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     {
         await using var tx = await pg.Iniciar(ctx, ct);
         var discrepancias = await tx.Discrepancias(ct);
+        var cancelaciones = await tx.CancelacionesPedidas(ct);
         var (abiertos, siguiente) = await tx.ResumenConciliacion(ct);
         await tx.Confirmar(ct);
-        return new ReporteConciliacionPagos(discrepancias, abiertos, siguiente);
+        return new ReporteConciliacionPagos(discrepancias, cancelaciones, abiertos, siguiente);
     }
 
-    /// <summary>Recibo oficial por su folio, para que Caja lo revise antes de cancelarlo.</summary>
+    /// <summary>Recibo oficial por su folio, para revisarlo antes de cancelarlo.</summary>
     public async Task<ReciboOficialGuardado> ReciboOficial(Contexto ctx, string folio, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
@@ -405,41 +430,88 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         return recibo;
     }
 
-    /// <summary>
-    /// Caja cancela un recibo oficial con justificación (ERS §4.1, §4.2, RF-PAG-07). En la misma transacción se
-    /// marcan el recibo y su documento firmado y se encola el aviso al solicitante (outbox: el correo sale después,
-    /// sin la transacción abierta). El trámite, la cédula y el pago no cambian.
-    /// </summary>
-    public async Task<ReciboOficialGuardado> CancelarRecibo(Contexto ctx, string folio, string? motivo, CancellationToken ct)
+    /// <summary>El Gestor pide cancelar un recibo con justificación (RF-PAG-07). El recibo sigue vigente.</summary>
+    public async Task<ReciboOficialGuardado> PedirCancelacion(Contexto ctx, string folio, string? motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var justificacion = CancelacionRecibo.Justificacion(motivo);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
         var recibo = await tx.ReciboOficial(folio, bloquear: true, ct) ?? throw new NoEncontrado("recibo");
-        CancelacionRecibo.ExigirVigente(recibo);
-        if (!await tx.CancelarReciboOficial(recibo, actor.UsuarioId, justificacion, ct))
+        CancelacionRecibo.ExigirSinPedir(recibo);
+        await tx.PedirCancelacionRecibo(recibo, actor.UsuarioId, justificacion, ct);
+        var pedido = await tx.ReciboOficial(folio, bloquear: false, ct) ?? throw new NoEncontrado("recibo");
+        await tx.Confirmar(ct);
+        return pedido;
+    }
+
+    /// <summary>
+    /// El Director decide la cancelación que pidió el Gestor (ERS §14.1, RF-PAG-07). Al autorizar, en la misma
+    /// transacción se marcan el recibo y su documento firmado y se encola el aviso al solicitante (outbox). El
+    /// trámite, la cédula y el pago no cambian. Al rechazar, el recibo sigue vigente.
+    /// </summary>
+    public async Task<ReciboOficialGuardado> CancelarRecibo(Contexto ctx, string folio, bool autoriza, string? motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var decision = CancelacionRecibo.Justificacion(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var recibo = await tx.ReciboOficial(folio, bloquear: true, ct) ?? throw new NoEncontrado("recibo");
+        var pedido = CancelacionRecibo.ExigirPedida(recibo, actor.UsuarioId);
+        if (!autoriza)
+        {
+            await tx.RechazarCancelacionRecibo(recibo, decision, ct);
+        }
+        else if (await tx.CancelarReciboOficial(recibo, actor.UsuarioId, $"{pedido} · Autorizado: {decision}", ct))
+        {
+            await tx.Encolar(new AvisarReciboCancelado(recibo.ReciboId), null, ct);
+        }
+        else
         {
             throw new Conflicto("El recibo ya está cancelado");
         }
-        await tx.Encolar(new AvisarReciboCancelado(recibo.ReciboId), null, ct);
-        var cancelado = await tx.ReciboOficial(folio, bloquear: false, ct) ?? throw new NoEncontrado("recibo");
+        var guardado = await tx.ReciboOficial(folio, bloquear: false, ct) ?? throw new NoEncontrado("recibo");
         await tx.Confirmar(ct);
-        return cancelado;
+        return guardado;
     }
 
-    /// <summary>Caja marca resuelta una discrepancia (p. ej. ya devolvió en el panel de Openpay).</summary>
-    public async Task ResolverDiscrepancia(Contexto ctx, PagoId pago, string nota, CancellationToken ct)
+    private static string Nota(string? nota)
+    {
+        var n = (nota ?? "").Trim();
+        return n.EnumerateRunes().Count() < 5 ? throw new Validacion("nota", "Explica qué se hizo (mínimo 5 caracteres)") : n;
+    }
+
+    /// <summary>El Gestor propone cómo resolver una discrepancia (p. ej. devolver en el panel de Openpay).</summary>
+    public async Task ProponerResolucion(Contexto ctx, PagoId pago, string? nota, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        nota = (nota ?? "").Trim();
-        if (nota.EnumerateRunes().Count() < 5)
-        {
-            throw new Validacion("nota", "Explica qué se hizo (mínimo 5 caracteres)");
-        }
+        var propuesta = Nota(nota);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
-        if (!await tx.ResolverDiscrepancia(pago, actor.UsuarioId, nota, ct))
+        if (!await tx.ProponerResolucion(pago, actor.UsuarioId, propuesta, ct))
+        {
+            throw new NoEncontrado("discrepancia");
+        }
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>El Director decide una discrepancia: acepta la propuesta de otra persona o se la devuelve al Gestor.</summary>
+    public async Task ResolverDiscrepancia(Contexto ctx, PagoId pago, bool acepta, string? nota, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var decision = Nota(nota);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var d = (await tx.Discrepancias(ct)).FirstOrDefault(x => x.PagoId == pago) ?? throw new NoEncontrado("discrepancia");
+        if (d.Propuesta is not { } propuesta)
+        {
+            throw new Conflicto("El Gestor todavía no propone una solución");
+        }
+        if (d.PropuestaPor == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("no puedes decidir lo que tú propusiste");
+        }
+        if (acepta ? !await tx.ResolverDiscrepancia(pago, actor.UsuarioId, $"{propuesta} · {decision}", ct) : !await tx.DevolverPropuesta(pago, ct))
         {
             throw new NoEncontrado("discrepancia");
         }

@@ -100,6 +100,11 @@ public static class ServicioPredios
                 "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo");
         }
         await tx.VincularPredio(actor.PersonaId, candidato, ct);
+        if (candidato.PropietarioId == actor.PersonaId)
+        {
+            // RF-CTA-13: conocer el folio de un recibo propio prueba la identidad de quien ya estaba en el padrón.
+            await tx.ProbarIdentidad(actor.UsuarioId, ct);
+        }
         await tx.RegistrarIntentoVinculacion(actor.UsuarioId, true, ct);
         var predio = await tx.MiPredio(candidato.PredioId, ct) ?? throw new NoEncontrado("predio");
         await tx.Confirmar(ct);

@@ -3,12 +3,12 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.6.1
+ * OpenAPI spec version: 0.7.0
  */
 import * as zod from 'zod';
 
 export const CuerpoNuevoRol = zod.object({
-  "base": zod.string().describe('GES, AUT, DIR, CAJ o ADM.'),
+  "base": zod.string().describe('GES, DIR o ADM.'),
   "clave": zod.string().describe('Tres letras que no sean de un rol de sistema.'),
   "descripcion": zod.string().nullish(),
   "nombre": zod.string(),

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.6.1
+ * OpenAPI spec version: 0.7.0
  */
 import {
   useMutation,
@@ -37,6 +37,7 @@ import type {
   Problema,
   SesionActualOutput,
   SolicitudRecuperacion,
+  SolicitudReenvio,
   SolicitudRegistro,
   SolicitudRestablecer,
   SolicitudSesion,
@@ -97,7 +98,7 @@ export const getRegistrarUrl = () => {
 }
 
 /**
- * @summary Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.
+ * @summary Registro de cuenta; queda pendiente hasta verificar el correo. Responde lo mismo si la persona ya tenía cuenta.
  */
 export const registrar = async (solicitudRegistro: SolicitudRegistro, options?: RequestInit): Promise<registrarResponseSuccess> => {
 
@@ -177,7 +178,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RegistrarMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type RegistrarMutationVariables = {data: SolicitudRegistro}
 
-    /** @summary Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo. */
+    /** @summary Registro de cuenta; queda pendiente hasta verificar el correo. Responde lo mismo si la persona ya tenía cuenta. */
 export const useRegistrar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registrar>>, TError,RegistrarMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1337,4 +1338,113 @@ export const useIniciarTotp = <TError = globalThis.Error & { info?: Problema; st
         TContext
       > => {
       return useMutation(getIniciarTotpMutationOptions(options), queryClient);
+    }
+    export type reenviarVerificacionResponse202 = {
+  data: void
+  status: 202
+}
+
+export type reenviarVerificacionResponseSuccess = (reenviarVerificacionResponse202) & {
+  headers: Headers;
+};
+;
+
+export const getReenviarVerificacionUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/reenviar-verificacion`
+}
+
+/**
+ * @summary Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe.
+ */
+export const reenviarVerificacion = async (solicitudReenvio: SolicitudReenvio, options?: RequestInit): Promise<reenviarVerificacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getReenviarVerificacionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudReenvio)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: any, status?: number} = new globalThis.Error();
+    const data  = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: reenviarVerificacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reenviarVerificacionResponseSuccess
+}
+
+
+
+
+
+export const getReenviarVerificacionMutationKey = () => ['reenviarVerificacion'] as const;
+
+export const getReenviarVerificacionMutationOptions = <TError = globalThis.Error & { info?: unknown; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarVerificacion>>, TError,ReenviarVerificacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reenviarVerificacion>>, TError,ReenviarVerificacionMutationVariables, TContext> => {
+
+const mutationKey = getReenviarVerificacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reenviarVerificacion>>, ReenviarVerificacionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reenviarVerificacion(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReenviarVerificacionMutationResult = NonNullable<Awaited<ReturnType<typeof reenviarVerificacion>>>
+    export type ReenviarVerificacionMutationBody = SolicitudReenvio
+    export type ReenviarVerificacionMutationError = globalThis.Error & { info?: unknown; status?: number }
+    export type ReenviarVerificacionMutationVariables = {data: SolicitudReenvio}
+
+    /** @summary Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe. */
+export const useReenviarVerificacion = <TError = globalThis.Error & { info?: unknown; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarVerificacion>>, TError,ReenviarVerificacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reenviarVerificacion>>,
+        TError,
+        ReenviarVerificacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReenviarVerificacionMutationOptions(options), queryClient);
     }

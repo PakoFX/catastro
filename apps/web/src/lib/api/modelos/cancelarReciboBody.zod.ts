@@ -3,12 +3,13 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.6.1
+ * OpenAPI spec version: 0.7.0
  */
 import * as zod from 'zod';
 
 export const CancelarReciboBody = zod.object({
-  "motivo": zod.string().describe('Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.')
+  "autoriza": zod.boolean().describe('`false` rechaza la solicitud; el recibo sigue vigente.'),
+  "motivo": zod.string().describe('Mínimo 5 caracteres. Queda en la bitácora.')
 })
 
 export type CancelarReciboBody = zod.input<typeof CancelarReciboBody>;

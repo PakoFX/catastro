@@ -780,7 +780,7 @@ El riesgo más grande no es técnico sino de equipo: Rust en el backend para 7 p
 
 ## 13. Extensiones: recibos por vivienda, documentos firmados y plantillas SND
 
-> RF-40 a RF-42 se retiran en la fase 16 (RF-RET-01).
+> RF-41, RF-42 y §13.3 se retiraron el 1 dic 2026 (RF-RET-01, migración 0033): solo queda el predial (RF-40). Los datos de luz y agua se conservan sin pantalla ni escritura.
 
 Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive en la migración `db/002_servicios_firmas.sql`, ya validada contra el esquema base.
 
@@ -788,9 +788,9 @@ Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive
 
 | ID | Requerimiento | Actor |
 | --- | --- | --- |
-| RF-40 | Al seleccionar una vivienda o lote (en el mapa o en el selector), el ciudadano consulta sus recibos de luz, agua y predial: resumen por servicio e historial por periodo. | Ciudadano |
-| RF-41 | El ciudadano vincula un contrato de servicio (RPU de CFE, cuenta de CMAS) a un predio suyo y puede subir el PDF de un recibo. | Ciudadano |
-| RF-42 | Ventanilla captura recibos y carga archivos de convenio por lote; cada recibo registra su origen. | Ventanilla |
+| RF-40 | Al seleccionar una vivienda o lote (en el mapa o en el selector), el ciudadano consulta el historial de sus recibos del predial. | Ciudadano |
+| RF-41 | Retirado. El ciudadano vincula un contrato de servicio (RPU de CFE, cuenta de CMAS) a un predio suyo y puede subir el PDF de un recibo. | Ciudadano |
+| RF-42 | Retirado. Ventanilla captura recibos y carga archivos de convenio por lote; cada recibo registra su origen. | Ventanilla |
 | RF-43 | Todo documento emitido (cédula, no adeudo, recibo oficial, orden de pago) se firma con Ed25519 sobre una carga canónica y lleva un QR verificable. | Sistema |
 | RF-44 | Cada documento tiene vigencia según su tipo: cédula 90 días, no adeudo 60 días, orden de pago con fecha límite obligatoria; recibo y acuse sin vencimiento. Emitir uno nuevo sustituye al vigente anterior. | Sistema |
 | RF-45 | El verificador público muestra el estado efectivo (vigente, vencido, sustituido, cancelado) y registra cada consulta con la IP anonimizada. | Público |
@@ -815,7 +815,7 @@ Ninguno ofrece API pública ni sandbox. Los recibos entran por cuatro vías: arc
 
 ## 14. Roles y flujos de los BPMN
 
-Aprobado el 28 nov 2026 (ADR-0006). Entre paréntesis o en su columna va el diagrama de origen. **Esta sección manda sobre las anteriores donde se contradigan**, pero cada regla entra en vigor al cerrar su fase de `PLAN.md`; mientras tanto el sistema sigue como dicen las secciones 4 a 8.
+Aprobado el 28 nov 2026 (ADR-0006) y corregido el 1 dic 2026 (ADR-0007). Entre paréntesis o en su columna va el diagrama de origen. **Esta sección manda sobre las anteriores donde se contradigan**, pero cada regla entra en vigor al cerrar su fase de `PLAN.md`; mientras tanto el sistema sigue como dicen las secciones 4 a 8.
 
 ### 14.1 Roles
 
@@ -823,46 +823,46 @@ Aprobado el 28 nov 2026 (ADR-0006). Entre paréntesis o en su columna va el diag
 | --- | --- | --- | --- |
 | CIU | Ciudadano | Persona física: sus predios, trámites y pagos | CIU |
 | MOR | Persona moral / notaría | Sus predios, los que el dueño autoriza y los de sus instrumentos | NOT y las cuentas CIU de persona moral |
-| GES | Gestor de casos | Atiende casos, revisa documentos, traza, propone cobros, captura cédulas, valida personas morales | VEN y EDI |
-| AUT | Autorizador | Autoriza planos, altas y precios; consulta estadísticas | nuevo |
-| DIR | Director | Firma cédulas y constancias; autoriza baja, fusión, subdivisión, cambio de propietario, zonas y valores; resuelve controversias; registra bienes exentos | DIR |
-| CAJ | Cajero | Cobra en ventanilla, concilia y cancela recibos | CAJ |
+| GES | Gestor de casos | Atiende casos, revisa documentos, traza, propone cobros, captura cédulas, valida personas morales, propone resolver discrepancias y cancelar recibos | VEN y EDI |
+| DIR | Director | Autoriza planos, altas, precios, baja, fusión, subdivisión, cambio de propietario, zonas y valores; firma cédulas y constancias; resuelve controversias; decide discrepancias y cancelaciones; consulta estadísticas | DIR y AUT |
 | ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora | ADM |
 
 Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Administrador puede darles otro rol. Los roles personalizados cambian de base igual: VEN y EDI a GES; los de base ANA se desactivan.
 
-| Permiso | CIU | MOR | GES | AUT | DIR | CAJ | ADM |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Ver predios en mapa | Propios | Propios, autorizados e instrumento | ✔ | ✔ | ✔ | — | — |
-| Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — | — | — |
-| Pagar en línea | ✔ | ✔ | — | — | — | — | — |
-| Revisar documentos y tomar casos | — | — | ✔ | — | — | — | — |
-| Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — | — | — |
-| Trazar | — | — | Con OT abierta | — | — | — | — |
-| Proponer cobros | — | — | ✔ | — | — | — | — |
-| Capturar cédula | — | — | ✔ | — | ✔ | — | — |
-| Autorizar plano, alta y precios | — | — | — | ✔ | — | — | — |
-| Autorizar baja, fusión, subdivisión y cambio de propietario | — | — | — | — | ✔ | — | — |
-| Firmar cédula y constancia | — | — | — | — | ✔ | — | — |
-| Proponer zonas y valores | — | — | ✔ | — | — | — | — |
-| Aprobar zonas y valores | — | — | — | — | ✔ | — | — |
-| Resolver controversias | — | — | — | — | ✔ | — | — |
-| Cobrar en ventanilla, conciliar y cancelar recibos | — | — | — | — | — | ✔ | — |
-| Ver estadísticas y exportar | — | — | — | ✔ | ✔ | — | — |
-| Usuarios, roles, catálogos y trabajos | — | — | — | — | — | — | ✔ |
-| Consultar bitácora | — | — | — | — | ✔ | — | ✔ |
+| Permiso | CIU | MOR | GES | DIR | ADM |
+| --- | --- | --- | --- | --- | --- |
+| Ver predios en mapa | Propios | Propios, autorizados e instrumento | ✔ | ✔ | — |
+| Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
+| Pagar en línea | ✔ | ✔ | — | — | — |
+| Revisar documentos y tomar casos | — | — | ✔ | — | — |
+| Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — |
+| Trazar | — | — | Con OT abierta | — | — |
+| Proponer cobros | — | — | ✔ | — | — |
+| Capturar cédula | — | — | ✔ | — | — |
+| Autorizar plano, alta y precios | — | — | — | ✔ | — |
+| Autorizar baja, fusión, subdivisión y cambio de propietario | — | — | — | ✔ | — |
+| Firmar cédula y constancia | — | — | — | ✔ | — |
+| Proponer zonas y valores | — | — | ✔ | — | — |
+| Aprobar zonas y valores | — | — | — | ✔ | — |
+| Resolver controversias | — | — | — | ✔ | — |
+| Revisar pagos contra Openpay y proponer solución | — | — | ✔ | ✔ | — |
+| Decidir discrepancias y autorizar cancelaciones de recibos | — | — | — | ✔ | — |
+| Pedir la cancelación de un recibo | — | — | ✔ | — | — |
+| Ver estadísticas y exportar | — | — | — | ✔ | — |
+| Usuarios, roles, catálogos y trabajos | — | — | — | — | ✔ |
+| Consultar bitácora | — | — | — | ✔ | ✔ |
 
 **Separación de funciones** (en el dominio y en la base):
 
 - Nadie autoriza lo que capturó, propuso o trazó.
-- GES no confirma cobros. CAJ no propone ni autoriza precios.
-- ADM no recibe permisos de trámites, cédulas ni movimientos.
+- Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
+- ADM no recibe permisos de trámites, cédulas, movimientos, pagos ni recibos.
 
 ### 14.2 Requerimientos
 
 | ID | Requerimiento | BPMN | Fase |
 | --- | --- | --- | --- |
-| RF-ROL-01 | Los siete roles de 14.1 en permisos, RLS, `CHECK` y menús, con las cuentas convertidas | M1, M2 | 11 |
+| RF-ROL-01 | Los cinco roles de 14.1 en permisos, RLS, `CHECK` y menús, con las cuentas convertidas | M1, M2 | 11 |
 | RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | S8 | 11 |
 | RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
@@ -878,14 +878,15 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CAS-02 | El Gestor pide documentos (estado `solicitado`) con aviso por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
-| RF-COB-01 | El Gestor propone cobros por concepto y el Autorizador los aprueba o devuelve; sin aprobar no se pueden pagar | A2 | 13 |
-| RF-MOV-08 | Alta: AUT autoriza plano y precios, y el predio se activa con clave al confirmarse el pago; si es exento, al autorizar | C4, G2, A1 | 13 |
-| RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles (el código usa 5) | C8 | 13 |
-| RF-MOV-10 | DIR abre el alta de un bien municipal, ejido o institución; GES traza y AUT autoriza; sin cobro | D5 | 13 |
+| RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | A2 | 13 |
+| RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
+| RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
+| RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso | C6, G5, D1, D4 | 13 |
+| RF-MOV-10 | GES abre el alta de un bien municipal, ejido o institución con su documento y la traza; DIR autoriza; sin cobro | G11 | 13 |
 | RF-TRA-10 | La constancia se emite con firma del Director | C3 | 13 |
 | RF-PAG-09 | Pagar el predial en línea por periodos desde la adquisición; el rol interno solo consulta | S9 | 14 |
-| RF-PAG-10 | Pago en línea: lo confirma Openpay (RF-PAG-05) y el recibo sale solo. Pago en ventanilla: CAJ lo cobra, confirma y genera el recibo | S5, J1, J2 | 14 |
-| RF-PAG-11 | Cancelar un recibo cancela el documento ligado y el QR lo muestra | J3 | 14 |
+| RF-PAG-10 | Todo pago (tarjeta, SPEI o tienda) lo confirma Openpay y el recibo sale solo. Sin cuenta, GES imprime la orden con su referencia | S5 | 14 |
+| RF-PAG-11 | GES pide cancelar un recibo y DIR decide; cancelarlo cancela el documento ligado y el QR lo muestra | G13 | 14 |
 | RF-EDI-06 | Importar KML o CSV de vértices con vista previa de errores y traslapes; nada se guarda hasta confirmar | G3 | 15 |
 | RF-TRA-11 | Captura de cédula: destino, avalúo, suelo, mérito, demérito y construcciones | G7 | 15 |
 | RF-VAL-01 | Zonas, manzanas, servicios y valores: GES propone y DIR aprueba; solo entonces se aplican, con vigencia e impacto mostrado | G9, D3 | 15 |
@@ -895,11 +896,11 @@ Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-AD
 
 ### 14.3 Cambios en los estados
 
-- **Trámite de alta:** `en_revision` → `por_autorizar` → `por_pagar` → `pagado` → `emitido`. Si es exento, `por_autorizar` → `emitido`. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
+- **Trámite de alta:** `en_revision` → `por_autorizar` (precios) → `por_pagar` → `pagado` (visita y trazo) → `por_autorizar` (plano) → `emitido`. Si es exento, `en_revision` → `pagado`. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
 - **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo.
 - **Documento:** se agrega `solicitado` → `pendiente` cuando se sube.
-- **Orden de pago:** se agrega `por_autorizar` → `pendiente` cuando AUT aprueba.
-- **Predio:** `en_tramite` → `activo` al pagar el alta o, si es exento, al autorizarla. En la subdivisión, los lotes se activan al autorizarla el Director.
+- **Orden de pago:** se agrega `por_autorizar` → `pendiente` cuando DIR aprueba.
+- **Predio:** `en_tramite` → `activo` al autorizar el plano; si el alta no procede, `en_tramite` → `baja`. En la subdivisión, los lotes se activan al autorizarla el Director.
 
 ### 14.4 Errores de los diagramas que no se implementan
 

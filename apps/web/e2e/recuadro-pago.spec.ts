@@ -61,7 +61,7 @@ for (const [tipo, monto] of [
   })
 }
 
-test('si Caja canceló el recibo oficial, el ciudadano lo ve en el botón del recibo', async ({ page }) => {
+test('si se canceló el recibo oficial, el ciudadano lo ve en el botón del recibo', async ({ page }) => {
   const folio = 'CAT-2026-000403'
   const pagado = {
     ...pagoPendiente('969.98'),

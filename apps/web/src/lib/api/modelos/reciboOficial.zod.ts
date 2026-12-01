@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.6.1
+ * OpenAPI spec version: 0.7.0
  */
 import * as zod from 'zod';
 
@@ -14,8 +14,9 @@ export const ReciboOficial = zod.object({
   "folio": zod.string(),
   "folio_tramite": zod.string(),
   "monto": zod.string(),
-  "motivo_cancelacion": zod.string().nullish()
-}).describe('Recibo oficial para Caja: qué ampara y si sigue vigente. Sin datos personales.')
+  "motivo_cancelacion": zod.string().nullish(),
+  "cancelacion_pedida": zod.string().nullish().describe('Justificación del Gestor mientras el Director decide.')
+}).describe('Recibo oficial: qué ampara y si sigue vigente. Sin datos personales.')
 
 export type ReciboOficial = zod.input<typeof ReciboOficial>;
 export type ReciboOficialOutput = zod.output<typeof ReciboOficial>;

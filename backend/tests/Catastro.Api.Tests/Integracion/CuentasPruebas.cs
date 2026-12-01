@@ -103,7 +103,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var html = await UltimoHtmlPara(correo);
         Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
 
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/cuentas", null, cuerpo)).Estado);
+        // Repetirlo responde igual y avisa al correo de la cuenta; no crea otra.
+        var (otraVez, r2) = await Pedir("POST", "/api/v1/cuentas", null, cuerpo);
+        Assert.Equal((HttpStatusCode.Created, r.ToString()), (otraVez, r2.ToString()));
+        Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
 
         // El enlace verifica una sola vez.
         var token = Token(html);
@@ -141,7 +144,8 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var html = await UltimoHtmlPara(correo);
         Assert.Contains("http://localhost:5173/verificar-correo?token=", html, StringComparison.Ordinal);
 
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/cuentas", null, cuerpo)).Estado);
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, cuerpo)).Estado);
+        Assert.Contains("Ya tienes una cuenta", await UltimoHtmlPara(correo), StringComparison.Ordinal);
 
         var token = Token(html);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
@@ -332,7 +336,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     /// <summary>Un RFC ya usado por otra persona es 409, no un error interno, y no cambia a la otra persona.</summary>
     [Fact]
-    public async Task Rf_Cta_01_RfcRepetidoEs409()
+    public async Task Rf_Cta_01_RfcRepetidoNoCreaOtraCuenta()
     {
         var curp = Escenario.CurpUnica().Valor;
         var rfc = curp[..10] + "AB1";
@@ -349,7 +353,63 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(curp))).Estado);
         // Otra CURP con los mismos 10 primeros: el RFC le corresponde, pero ya es de alguien más.
         var otra = Curp.Completar(curp[..16] + (curp[16] == '0' ? "1" : "0")).Valor;
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra))).Estado);
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo(otra))).Estado);
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE curp = @otra", new { otra }));
+    }
+
+    /// <summary>RF-CTA-13: quien ya está en el padrón crea su cuenta sin cambiar sus datos y no ve nada hasta probar quién es.</summary>
+    [Fact]
+    public async Task Rf_Cta_13_CuentaDeQuienYaEstaEnElPadron()
+    {
+        var curp = Escenario.CurpUnica().Valor;
+        var folio = $"F{Guid.CreateVersion7():N}";
+        await Escenario.Sql("INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp) VALUES ('fisica', 'JOSÉ', 'PÉREZ', 'LUNA', @curp)", new { curp });
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        var persona = await c.ExecuteScalarAsync<long>("SELECT persona_id FROM padron.persona WHERE curp = @curp", new { curp });
+        var (predio, uuid) = await Escenario.Predio(new PersonaId(persona));
+        await Escenario.AsignarClave(predio);
+        await Escenario.Sql("INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, folio_recibo, importe_base, pagado) VALUES (@predio, 2026, 1, @folio, 100, 100)", new { predio, folio });
+        object Cuerpo(string nombre, string correo) => new
+        {
+            nombre,
+            primer_apellido = "perez",
+            segundo_apellido = "luna",
+            curp,
+            correo,
+            celular = "229 123 4567",
+            contrasena = Clave,
+        };
+
+        // Con otro nombre responde igual pero no crea nada.
+        var ajeno = $"{Guid.CreateVersion7():N}@correo.mx";
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo("Pedro", ajeno))).Estado);
+        Assert.Contains("no coinciden con los del padrón", await UltimoHtmlPara(ajeno), StringComparison.Ordinal);
+        Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE persona_id = @persona", new { persona }));
+
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo("Jose", correo))).Estado);
+        Assert.Equal("JOSÉ", await c.ExecuteScalarAsync<string>("SELECT nombres FROM padron.persona WHERE persona_id = @persona", new { persona }));
+        // Otro enlace: hay espera entre dos, y después sí llega uno nuevo. Siempre 202.
+        async Task<long> Enlaces() => await c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM seguridad.token_un_uso t JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", new { correo });
+        foreach (var x in new[] { correo, "nadie@correo.mx", "mal" })
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo = x })).Estado);
+        }
+        Assert.Equal(1L, await Enlaces());
+        await Escenario.Sql("UPDATE seguridad.token_un_uso SET expira = expira - interval '5 minutes' WHERE usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext)", new { correo });
+        await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo });
+        Assert.Equal(2L, await Enlaces());
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) })).Estado);
+
+        // Entra, pero no ve su predio hasta dar el folio de su recibo.
+        var usuario = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
+        var cookie = $"catastro_sesion={await Escenario.Sesion(usuario, Rol.Ciudadano)}";
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
+        Assert.True(await c.ExecuteScalarAsync<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
     }
 
     private static string CodigoActual(string secreto) =>

@@ -1,6 +1,6 @@
 # ADR-0006 · Roles y flujos de los BPMN
 
-**Estado:** aceptada · 28 nov 2026 (Pako)
+**Estado:** aceptada · 28 nov 2026 (Pako). Cambiada en parte por [ADR-0007](0007-tres-roles-y-flujos-corregidos.md)
 
 ## Contexto
 

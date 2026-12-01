@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.6.1"
+    "version": "0.7.0"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -730,7 +730,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.",
+        "summary": "Registro de cuenta; queda pendiente hasta verificar el correo. Responde lo mismo si la persona ya tenía cuenta.",
         "operationId": "registrar",
         "requestBody": {
           "content": {
@@ -754,7 +754,7 @@
             }
           },
           "409": {
-            "description": "CURP o correo ya registrados",
+            "description": "Otro registro con los mismos datos en curso",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1363,7 +1363,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).",
+        "summary": "El Director autoriza la orden (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).",
         "operationId": "autorizar_orden",
         "parameters": [
           {
@@ -2015,7 +2015,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).\nPermiso `pago:conciliar:todos`.",
+        "summary": "El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`.",
         "operationId": "resolver_discrepancia",
         "parameters": [
           {
@@ -2073,6 +2073,16 @@
             }
           },
           "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "",
             "content": {
               "application/problem+json": {
@@ -2524,98 +2534,6 @@
         }
       }
     },
-    "/api/v1/predios/{uuid}/contratos": {
-      "post": {
-        "tags": [
-          "recibos"
-        ],
-        "summary": "RF-41: vincula un RPU de CFE o una cuenta de CMAS al predio.",
-        "operationId": "vincular_servicio",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VincularServicioBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContratoServicio"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "La cuenta ya está vinculada",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Proveedor o formato de cuenta inválido",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/predios/{uuid}/geometria": {
       "get": {
         "tags": [
@@ -2684,7 +2602,7 @@
         "tags": [
           "recibos"
         ],
-        "summary": "RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio.",
+        "summary": "RF-40: historial de recibos del predial. Lo ve quien ve el predio.",
         "operationId": "recibos_predio",
         "parameters": [
           {
@@ -2694,15 +2612,6 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "servicio",
-            "in": "query",
-            "description": "`luz`, `agua` o `predial` (por omisión `luz`).",
-            "required": false,
-            "schema": {
-              "type": "string"
             }
           },
           {
@@ -2781,154 +2690,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "recibos"
-        ],
-        "summary": "RF-41/42: sube un recibo de luz o agua. El ciudadano adjunta el PDF o la foto\n(origen `carga_ciudadano`); ventanilla lo captura con o sin archivo (`captura_ventanilla`).",
-        "operationId": "subir_recibo",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/SubidaRecibo"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReciboCreado"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Ya hay un recibo en ese periodo",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/predios/{uuid}/recibos/{id}/archivo": {
-      "get": {
-        "tags": [
-          "recibos"
-        ],
-        "summary": "PDF o foto de un recibo. Lo ve quien ve el predio.",
-        "operationId": "archivo_recibo",
-        "parameters": [
-          {
-            "name": "uuid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Id del recibo",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "El archivo (PDF, JPG o PNG)",
-            "content": {
-              "application/octet-stream": {}
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/v1/recibos-oficiales/{folio}": {
@@ -2936,7 +2697,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Recibo oficial por su folio, para revisarlo antes de cancelarlo.\nPermiso `recibo:cancelar:todos`.",
+        "summary": "Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación.",
         "operationId": "recibo_oficial",
         "parameters": [
           {
@@ -2998,7 +2759,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Caja cancela un recibo oficial con justificación obligatoria (queda en bitácora). Marca cancelados el recibo y su documento firmado (el verificador lo muestra «cancelado»); no cambia el trámite, la cédula ni el pago.\nPermiso `recibo:cancelar:todos`.",
+        "summary": "El Director autoriza o rechaza la cancelación que pidió el Gestor. Al autorizar se cancelan el recibo y su documento firmado; no cambia el trámite, la cédula ni el pago. Permiso `recibo:cancelar:todos`.",
         "operationId": "cancelar_recibo",
         "parameters": [
           {
@@ -3015,7 +2776,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SolicitudCancelacionRecibo"
+                "$ref": "#/components/schemas/DecisionCancelacionRecibo"
               }
             }
           },
@@ -3074,77 +2835,6 @@
           },
           "422": {
             "description": "Falta la justificación (mínimo 5 caracteres)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/recibos/convenio": {
-      "post": {
-        "tags": [
-          "recibos"
-        ],
-        "summary": "RF-42: ventanilla carga el archivo de convenio de CFE o CMAS. Las filas buenas entran\ncon origen `convenio_archivo` y su lote; las malas regresan con línea y motivo.\nEl mismo archivo no se carga dos veces.",
-        "operationId": "cargar_convenio",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/SubidaConvenio"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultadoConvenio"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Ese archivo ya se cargó",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Encabezado o proveedor inválido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4589,7 +4279,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un\ntrámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el\npropietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.",
+        "summary": "RF-MOV-11: pide el cambio de propietario con la clave catastral. Responde lo mismo exista o no el predio, que no se bloquea hasta que el Gestor valida el documento; después se paga y corren 15 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.",
         "operationId": "solicitar_cambio_propietario",
         "requestBody": {
           "content": {
@@ -5940,7 +5630,7 @@
           {
             "name": "rol",
             "in": "query",
-            "description": "Clave del rol: CIU, MOR, GES, AUT, DIR, CAJ, ADM o uno creado.",
+            "description": "Clave del rol: CIU, MOR, GES, DIR, ADM o uno creado.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6508,7 +6198,7 @@
           "pagos"
         ],
         "summary": "Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.",
-        "description": "Permiso: `webhook:leer:todos` (ADM y CAJ).",
+        "description": "Permiso: `webhook:leer:todos` (ADM).",
         "operationId": "listar_webhooks",
         "parameters": [
           {
@@ -6569,6 +6259,441 @@
           }
         }
       }
+    },
+    "/api/v1/pagos/{pago_id}/propuesta": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`.",
+        "operationId": "proponer_resolucion",
+        "parameters": [
+          {
+            "name": "pago_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropuestaDiscrepancia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recibos-oficiales/{folio}/solicitud-cancelacion": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Gestor pide cancelar un recibo con justificación. Permiso `recibo:pedir_cancelacion:todos`.",
+        "operationId": "pedir_cancelacion_recibo",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "REC-2026-0000451"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCancelacionRecibo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciboOficial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/cobros": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "RF-COB-01: tarifas y propuesta de cobros de un movimiento.",
+        "operationId": "cobros_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CobrosTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`.",
+        "operationId": "proponer_cobros",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCobros"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CobrosTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/cobros/decision": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Director autoriza (queda por pagar), devuelve o rechaza los cobros. Permiso `cobro:autorizar:todos`.",
+        "operationId": "decidir_cobros",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDecisionCobros"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CobrosTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/reenviar-verificacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe.",
+        "operationId": "reenviar_verificacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReenvio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Si la cuenta sigue pendiente, se envió otro enlace"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6613,7 +6738,7 @@
           },
           "rol": {
             "type": "string",
-            "description": "Clave de un rol del personal: GES, AUT, DIR, CAJ, ADM o uno creado sobre ellos.",
+            "description": "Clave de un rol del personal: GES, DIR, ADM o uno creado sobre ellos.",
             "example": "GES"
           },
           "segundo_apellido": {
@@ -7018,34 +7143,6 @@
           }
         }
       },
-      "ContratoServicio": {
-        "type": "object",
-        "description": "Contrato de luz o agua vinculado al predio.",
-        "required": [
-          "id",
-          "servicio",
-          "proveedor",
-          "numero_cuenta"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "numero_cuenta": {
-            "type": "string",
-            "example": "451200987731"
-          },
-          "proveedor": {
-            "type": "string",
-            "description": "`CFE` o `CMAS`."
-          },
-          "servicio": {
-            "type": "string",
-            "description": "`luz` o `agua`."
-          }
-        }
-      },
       "CorridaConciliacion": {
         "type": "object",
         "required": [
@@ -7128,7 +7225,7 @@
         "properties": {
           "base": {
             "type": "string",
-            "description": "GES, AUT, DIR, CAJ o ADM.",
+            "description": "GES, DIR o ADM.",
             "example": "GES"
           },
           "clave": {
@@ -7459,6 +7556,13 @@
           "pago_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "propuesta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo que propone el Gestor."
           }
         }
       },
@@ -7887,23 +7991,6 @@
               "string",
               "null"
             ]
-          }
-        }
-      },
-      "FilaRechazada": {
-        "type": "object",
-        "required": [
-          "linea",
-          "motivo"
-        ],
-        "properties": {
-          "linea": {
-            "type": "integer",
-            "description": "Línea del archivo (1 = encabezado).",
-            "minimum": 0
-          },
-          "motivo": {
-            "type": "string"
           }
         }
       },
@@ -8724,21 +8811,9 @@
           }
         }
       },
-      "ReciboCreado": {
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "ReciboOficial": {
         "type": "object",
-        "description": "Recibo oficial para Caja: qué ampara y si sigue vigente. Sin datos personales.",
+        "description": "Recibo oficial: qué ampara y si sigue vigente. Sin datos personales.",
         "required": [
           "folio",
           "folio_tramite",
@@ -8781,6 +8856,13 @@
               "null"
             ],
             "example": "Cobro duplicado; se devolvió en el panel de Openpay"
+          },
+          "cancelacion_pedida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Justificación del Gestor mientras el Director decide."
           }
         }
       },
@@ -8806,102 +8888,9 @@
           }
         }
       },
-      "ReciboVivienda": {
-        "type": "object",
-        "description": "Un recibo. `periodo_fin` es el último día facturado.",
-        "required": [
-          "servicio",
-          "proveedor",
-          "numero_cuenta",
-          "periodo_inicio",
-          "periodo_fin",
-          "fecha_emision",
-          "fecha_limite",
-          "importe",
-          "estado",
-          "origen",
-          "con_archivo"
-        ],
-        "properties": {
-          "con_archivo": {
-            "type": "boolean",
-            "description": "Hay PDF o foto en `GET /predios/{uuid}/recibos/{id}/archivo`."
-          },
-          "consumo": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "412"
-          },
-          "estado": {
-            "type": "string",
-            "description": "`pendiente`, `pagado`, `vencido` o `en_aclaracion`. Un pendiente con la fecha límite\npasada llega como `vencido`."
-          },
-          "fecha_emision": {
-            "type": "string",
-            "format": "date"
-          },
-          "fecha_limite": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "`null` en el predial (sale del historial de Tesorería)."
-          },
-          "importe": {
-            "type": "string",
-            "example": "689.50"
-          },
-          "numero_cuenta": {
-            "type": "string",
-            "description": "RPU, cuenta de CMAS o clave catastral."
-          },
-          "origen": {
-            "type": "string",
-            "description": "`convenio_archivo`, `carga_ciudadano`, `captura_ventanilla`, `proveedor_simulado` o `padron_predial`."
-          },
-          "pagado_en": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "periodo_fin": {
-            "type": "string",
-            "format": "date"
-          },
-          "periodo_inicio": {
-            "type": "string",
-            "format": "date"
-          },
-          "proveedor": {
-            "type": "string",
-            "example": "Comisión Federal de Electricidad"
-          },
-          "servicio": {
-            "type": "string",
-            "description": "`luz`, `agua` o `predial`."
-          },
-          "unidad": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "kWh"
-          }
-        }
-      },
       "RecibosPredio": {
         "type": "object",
         "required": [
-          "servicios",
           "elementos",
           "total"
         ],
@@ -8909,16 +8898,9 @@
           "elementos": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ReciboVivienda"
+              "$ref": "#/components/schemas/ReciboPredial"
             },
-            "description": "Historial del servicio pedido, del más reciente al más viejo."
-          },
-          "servicios": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ResumenServicio"
-            },
-            "description": "Siempre `luz`, `agua` y `predial`, en ese orden."
+            "description": "Historial del predial, del más reciente al más viejo."
           },
           "total": {
             "type": "integer",
@@ -8943,7 +8925,8 @@
         "type": "object",
         "required": [
           "discrepancias",
-          "cargos_abiertos"
+          "cargos_abiertos",
+          "cancelaciones"
         ],
         "properties": {
           "cargos_abiertos": {
@@ -8964,6 +8947,13 @@
             ],
             "format": "date-time",
             "description": "Siguiente corrida automática."
+          },
+          "cancelaciones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folios de recibos con una cancelación pedida, en espera del Director."
           }
         }
       },
@@ -9007,37 +8997,17 @@
       "ResolucionDiscrepancia": {
         "type": "object",
         "required": [
+          "acepta",
           "nota"
         ],
         "properties": {
+          "acepta": {
+            "type": "boolean",
+            "description": "`false` devuelve la propuesta al Gestor."
+          },
           "nota": {
             "type": "string",
-            "description": "Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).",
-            "example": "Devuelto en el panel de Openpay"
-          }
-        }
-      },
-      "ResultadoConvenio": {
-        "type": "object",
-        "required": [
-          "lote",
-          "aceptados",
-          "rechazados"
-        ],
-        "properties": {
-          "aceptados": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "lote": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "rechazados": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FilaRechazada"
-            }
+            "description": "Mínimo 5 caracteres. Queda en la bitácora."
           }
         }
       },
@@ -9161,35 +9131,6 @@
               {
                 "$ref": "#/components/schemas/PanelUsuarios",
                 "description": "Con `usuario:administrar:todos`."
-              }
-            ]
-          }
-        }
-      },
-      "ResumenServicio": {
-        "type": "object",
-        "description": "Tarjeta de un servicio: sus cuentas y el recibo más reciente.",
-        "required": [
-          "servicio",
-          "cuentas"
-        ],
-        "properties": {
-          "cuentas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ContratoServicio"
-            }
-          },
-          "servicio": {
-            "type": "string"
-          },
-          "ultimo": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ReciboVivienda"
               }
             ]
           }
@@ -9421,8 +9362,30 @@
         "properties": {
           "clave": {
             "type": "string",
-            "description": "Clave catastral de 22 dígitos del predio que compraste (los espacios se ignoran).",
+            "description": "Clave catastral de 22 dígitos (los espacios se ignoran).",
             "example": "0104000010100100700001"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`compra` (o donación), `herencia` o `sentencia`; por omisión `compra`."
+          },
+          "porcentaje": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Parte que se transmite, de 0.01 a 100; por omisión 100."
+          },
+          "transmite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC de quien transmite; obligatorio si no es el 100 %."
           }
         }
       },
@@ -9798,25 +9761,6 @@
           }
         }
       },
-      "SubidaConvenio": {
-        "type": "object",
-        "description": "Archivo de convenio (`multipart/form-data`).",
-        "required": [
-          "proveedor",
-          "archivo"
-        ],
-        "properties": {
-          "archivo": {
-            "type": "string",
-            "format": "binary",
-            "description": "CSV UTF-8 con encabezado\n`cuenta,periodo_inicio,periodo_fin,fecha_emision,fecha_limite,consumo,importe,estado,pagado_en`."
-          },
-          "proveedor": {
-            "type": "string",
-            "description": "`CFE` o `CMAS`."
-          }
-        }
-      },
       "SubidaDocumento": {
         "type": "object",
         "description": "Documento para el expediente.",
@@ -9833,76 +9777,6 @@
             "type": "string",
             "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
             "example": "INE"
-          }
-        }
-      },
-      "SubidaRecibo": {
-        "type": "object",
-        "description": "Recibo para subir (`multipart/form-data`). Fechas `AAAA-MM-DD`.",
-        "required": [
-          "contrato",
-          "periodo_inicio",
-          "periodo_fin",
-          "fecha_emision",
-          "fecha_limite",
-          "importe"
-        ],
-        "properties": {
-          "archivo": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "binary",
-            "description": "PDF, JPG o PNG hasta 15 MB. Obligatorio para el ciudadano."
-          },
-          "consumo": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "412"
-          },
-          "contrato": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Id del contrato (de `servicios[].cuentas`)."
-          },
-          "estado": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`pendiente` (por omisión) o `pagado`."
-          },
-          "fecha_emision": {
-            "type": "string",
-            "format": "date"
-          },
-          "fecha_limite": {
-            "type": "string",
-            "format": "date"
-          },
-          "importe": {
-            "type": "string",
-            "example": "689.50"
-          },
-          "pagado_en": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date",
-            "description": "Obligatoria si está pagado."
-          },
-          "periodo_fin": {
-            "type": "string",
-            "format": "date",
-            "description": "Último día facturado."
-          },
-          "periodo_inicio": {
-            "type": "string",
-            "format": "date"
           }
         }
       },
@@ -10478,32 +10352,6 @@
           }
         }
       },
-      "VincularServicioBody": {
-        "type": "object",
-        "required": [
-          "proveedor",
-          "numero_cuenta"
-        ],
-        "properties": {
-          "numero_cuenta": {
-            "type": "string",
-            "description": "RPU de CFE (12 dígitos) o cuenta de CMAS (`00-118-4402`). Los espacios se ignoran.",
-            "example": "4512 0098 7731"
-          },
-          "proveedor": {
-            "type": "string",
-            "description": "`CFE` o `CMAS`.",
-            "example": "CFE"
-          },
-          "titular_nombre": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Como aparece en el recibo."
-          }
-        }
-      },
       "Vivo": {
         "type": "object",
         "required": [
@@ -10541,6 +10389,230 @@
           "propuesta": {
             "type": "string",
             "example": "suburbana"
+          }
+        }
+      },
+      "ReciboPredial": {
+        "type": "object",
+        "description": "Un recibo del predial. `periodo_fin` es el último día del periodo.",
+        "required": [
+          "clave",
+          "periodo_inicio",
+          "periodo_fin",
+          "fecha_emision",
+          "fecha_limite",
+          "importe",
+          "estado"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `pagado` o `vencido`. Un pendiente con la fecha límite pasada llega como `vencido`."
+          },
+          "fecha_emision": {
+            "type": "string",
+            "format": "date"
+          },
+          "fecha_limite": {
+            "type": "string",
+            "format": "date"
+          },
+          "importe": {
+            "type": "string",
+            "example": "689.50"
+          },
+          "pagado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "periodo_fin": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodo_inicio": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PropuestaDiscrepancia": {
+        "type": "object",
+        "required": [
+          "nota"
+        ],
+        "properties": {
+          "nota": {
+            "type": "string",
+            "description": "Mínimo 5 caracteres. Queda en la bitácora."
+          }
+        }
+      },
+      "DecisionCancelacionRecibo": {
+        "type": "object",
+        "required": [
+          "autoriza",
+          "motivo"
+        ],
+        "properties": {
+          "autoriza": {
+            "type": "boolean",
+            "description": "`false` rechaza la solicitud; el recibo sigue vigente."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Mínimo 5 caracteres. Queda en la bitácora."
+          }
+        }
+      },
+      "TarifaCobro": {
+        "type": "object",
+        "required": [
+          "tarifa_id",
+          "concepto",
+          "monto"
+        ],
+        "properties": {
+          "tarifa_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "concepto": {
+            "type": "string"
+          },
+          "monto": {
+            "type": "string",
+            "example": "500.00",
+            "description": "Importe de una unidad."
+          }
+        }
+      },
+      "PropuestaCobroDto": {
+        "type": "object",
+        "required": [
+          "estado",
+          "monto",
+          "conceptos"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "`por_autorizar`, `pendiente`, `pagada`, `expirada` o `cancelada` (devuelta o rechazada)."
+          },
+          "monto": {
+            "type": "string",
+            "example": "650.00"
+          },
+          "conceptos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptoPago"
+            }
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo del Director si la devolvió o rechazó."
+          }
+        }
+      },
+      "CobrosTramite": {
+        "type": "object",
+        "required": [
+          "listo",
+          "tarifas"
+        ],
+        "properties": {
+          "listo": {
+            "type": "boolean",
+            "description": "El expediente está completo y no hay una propuesta viva: el Gestor ya puede proponer."
+          },
+          "tarifas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TarifaCobro"
+            }
+          },
+          "propuesta": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PropuestaCobroDto"
+              }
+            ]
+          }
+        }
+      },
+      "RenglonPropuesto": {
+        "type": "object",
+        "required": [
+          "tarifa_id",
+          "cantidad"
+        ],
+        "properties": {
+          "tarifa_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      },
+      "SolicitudCobros": {
+        "type": "object",
+        "required": [
+          "renglones"
+        ],
+        "properties": {
+          "renglones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenglonPropuesto"
+            }
+          }
+        }
+      },
+      "SolicitudDecisionCobros": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`autoriza`, `devuelve` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al devolver o rechazar (mínimo 5 caracteres)."
+          }
+        }
+      },
+      "SolicitudReenvio": {
+        "type": "object",
+        "required": [
+          "correo"
+        ],
+        "properties": {
+          "correo": {
+            "type": "string",
+            "example": "ana@correo.mx"
           }
         }
       }

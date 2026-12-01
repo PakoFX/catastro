@@ -43,7 +43,11 @@ public class TramitesPruebas
         Assert.Throws<Validacion>(() => t.Transicionar(EventoTramite.Denegar, dir, null));
         Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Denegar, A(20, Rol.Gestor), "x"));
         Assert.Equal(EstadoTramite.Rechazado, t.Transicionar(EventoTramite.Denegar, dir, "Oposición fundada").A);
-        Assert.Throws<TransicionInvalida>(() => MaquinaTramite.Aplicar(EstadoTramite.EnRevision, EventoTramite.Denegar));
+        Assert.Throws<TransicionInvalida>(() => MaquinaTramite.Aplicar(EstadoTramite.PorPagar, EventoTramite.Denegar));
+        // RF-COB-01: los cobros se autorizan o rechazan con el trámite en revisión.
+        Assert.Equal(EstadoTramite.Rechazado, MaquinaTramite.Aplicar(EstadoTramite.EnRevision, EventoTramite.Denegar));
+        Assert.Equal(EstadoTramite.PorPagar, T(EstadoTramite.EnRevision).Transicionar(EventoTramite.AutorizarCobros, dir, null).A);
+        Assert.Throws<Prohibido>(() => T(EstadoTramite.EnRevision).Transicionar(EventoTramite.AutorizarCobros, A(20, Rol.Gestor), null));
     }
 
     [Fact]
@@ -100,16 +104,15 @@ public class TramitesPruebas
         r.Transicionar(EventoTramite.Cancelar, A(10, Rol.Ciudadano), null);
     }
 
-    /// <summary>RF-ROL-02: el alta la resuelve el Autorizador, no el Director.</summary>
+    /// <summary>RF-ROL-02: el alta la resuelve el Director, que debe ser otra persona.</summary>
     [Fact]
-    public void Rf_Rol_02_ElAltaLaResuelveElAutorizador()
+    public void Rf_Rol_02_ElAltaLaResuelveElDirector()
     {
         var t = T(EstadoTramite.PorAutorizar);
         t.Tipo = TipoTramite.Alta;
-        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null));
-        Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Autorizador), null));
-        Assert.Equal(EstadoTramite.Emitido, t.Transicionar(EventoTramite.Firmar, A(30, Rol.Autorizador), null).A);
-        Assert.Throws<Prohibido>(() => T(EstadoTramite.PorAutorizar).Transicionar(EventoTramite.Firmar, A(30, Rol.Autorizador), null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(30, Rol.Administrador), null));
+        Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Director), null));
+        Assert.Equal(EstadoTramite.Emitido, t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null).A);
     }
 
     [Fact]

@@ -316,6 +316,9 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
         return id;
     }
 
+    public Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
+
     public Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@tramite, @plazo)", new { tramite = tramite.Valor, plazo }, ct));

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Catastro.Api.Infra;
 using Catastro.Core;
+using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 
@@ -181,18 +182,31 @@ public static class ServicioTramites
         CambioEstado? cambio = null;
         switch (s.Dictamen)
         {
-            // RF-MOV-01..05: los movimientos pasan a la orden de trabajo (editor o Director), sin orden de pago.
-            case true when t.Tipo is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision or TipoTramite.Baja
-                or TipoTramite.CambioPropietario:
+            // Baja (gratis) y movimientos exentos: directo a la orden de trabajo.
+            case true when t.Tipo == TipoTramite.Baja || (Cobro.SeProponen(t.Tipo) && await tx.TramiteExento(t.Id, ct)):
                 await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                if (t.Tipo == TipoTramite.CambioPropietario)
-                {
-                    // RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.
-                    var hoy = reloj.Hoy();
-                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(30), ct);
-                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
-                }
                 cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
+                break;
+            // RF-COB-01: con el expediente completo falta que el Gestor proponga los cobros; nadie traza sin pago.
+            case true when Cobro.SeProponen(t.Tipo):
+                break;
+            // RF-MOV-11: solo hasta aquí el cambio bloquea el predio; se paga con la tarifa vigente.
+            case true when t.Tipo == TipoTramite.CambioPropietario:
+                if (await tx.MotivoNoCambio(t.Id, ct) is { } no)
+                {
+                    throw new Conflicto(no);
+                }
+                if (await tx.TramiteExento(t.Id, ct))
+                {
+                    // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
+                    var hoy = reloj.Hoy();
+                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                    await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                    cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
+                    break;
+                }
+                cambio = t.Transicionar(EventoTramite.AprobarExpediente, actor, null);
                 break;
             // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
             case true:

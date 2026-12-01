@@ -23,6 +23,9 @@ public enum EventoTramite
     /// <summary>RF-MOV-02: el Director resuelve la controversia a favor del propietario.</summary>
     Denegar,
 
+    /// <summary>RF-COB-01: el Director autoriza los cobros; el trámite queda por pagar.</summary>
+    AutorizarCobros,
+
     /// <summary>Movimiento que abre ventanilla sin expediente (cambio de zona): directo a autorizar.</summary>
     DeOficio,
 }
@@ -57,10 +60,11 @@ public static class Eventos
         EventoTramite.Cancelar => "cancelar",
         EventoTramite.VencerPlazo => "vencer plazo",
         EventoTramite.Denegar => "denegar",
+        EventoTramite.AutorizarCobros => "autorizar cobros",
         _ => "de oficio",
     };
 
-    /// <summary>Quién da cada paso. El alta la resuelve el Autorizador; lo demás, el Director (ERS §14.1).</summary>
+    /// <summary>Quién da cada paso. Todo lo autoriza el Director (ERS §14.1).</summary>
     public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
@@ -68,7 +72,7 @@ public static class Eventos
         EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Gestor),
-        _ => new Quien.DelRol(tipo.QuienAutoriza()),
+        _ => new Quien.DelRol(Rol.Director),
     };
 
     public static bool ExigeMotivo(this EventoTramite e) =>
@@ -86,6 +90,8 @@ public static class MaquinaTramite
         (EstadoTramite.EnRevision, EventoTramite.AprobarExpediente) => EstadoTramite.PorPagar,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExento) => EstadoTramite.PorAutorizar,
         (EstadoTramite.EnRevision, EventoTramite.Rechazar) => EstadoTramite.Rechazado,
+        (EstadoTramite.EnRevision, EventoTramite.AutorizarCobros) => EstadoTramite.PorPagar,
+        (EstadoTramite.EnRevision, EventoTramite.Denegar) => EstadoTramite.Rechazado,
         (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
         (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
         (EstadoTramite.PorPagar, EventoTramite.ConfirmarPago) => EstadoTramite.Pagado,
@@ -179,7 +185,7 @@ public static class DiasHabiles
     public const int PlazoTramite = 15;
 
     /// <summary>RF-MOV-02: plazo para que el propietario se oponga a un cambio de propietario.</summary>
-    public const int PlazoOposicion = 5;
+    public const int PlazoOposicion = 15;
 
     /// <summary>Suma días hábiles (sin sábados, domingos ni <c>dia_inhabil</c>), RF-TRA-04.</summary>
     public static DateOnly Sumar(DateOnly desde, int dias, IReadOnlySet<DateOnly> inhabiles)
@@ -272,4 +278,7 @@ public interface IRepoAperturaMovimientos
 
     /// <summary>RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.</summary>
     Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default);
+
+    /// <summary>Por qué un cambio de propietario no puede seguir; <c>null</c> si puede.</summary>
+    Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default);
 }

@@ -3,43 +3,30 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.6.1
+ * OpenAPI spec version: 0.7.0
  */
 import {
-  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
-  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
-  UseMutationOptions,
-  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import {
-  ContratoServicio,
-  ReciboCreado,
-  RecibosPredio,
-  ResultadoConvenio
+  RecibosPredio
 } from '../../modelos';
 import type {
-  ContratoServicioOutput,
   Problema,
-  ReciboCreadoOutput,
   RecibosPredioOutput,
-  RecibosPredioParams,
-  ResultadoConvenioOutput,
-  SubidaConvenio,
-  SubidaRecibo,
-  VincularServicioBody
+  RecibosPredioParams
 } from '../../modelos';
 
 import {
@@ -65,145 +52,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type vincularServicioResponse201 = {
-  data: ContratoServicioOutput
-  status: 201
-}
-
-export type vincularServicioResponse401 = {
-  data: Problema
-  status: 401
-}
-
-export type vincularServicioResponse403 = {
-  data: Problema
-  status: 403
-}
-
-export type vincularServicioResponse404 = {
-  data: Problema
-  status: 404
-}
-
-export type vincularServicioResponse409 = {
-  data: Problema
-  status: 409
-}
-
-export type vincularServicioResponse422 = {
-  data: Problema
-  status: 422
-}
-
-export type vincularServicioResponseSuccess = (vincularServicioResponse201) & {
-  headers: Headers;
-};
-export type vincularServicioResponseError = (vincularServicioResponse401 | vincularServicioResponse403 | vincularServicioResponse404 | vincularServicioResponse409 | vincularServicioResponse422) & {
-  headers: Headers;
-};
-
-export const getVincularServicioUrl = (uuid: string,) => {
-
-
-
-
-  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/contratos`
-}
-
-/**
- * @summary RF-41: vincula un RPU de CFE o una cuenta de CMAS al predio.
- */
-export const vincularServicio = async (uuid: string,
-    vincularServicioBody: VincularServicioBody, options?: RequestInit): Promise<vincularServicioResponseSuccess> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getVincularServicioUrl(uuid),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(vincularServicioBody)
-  }
-)
-
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: vincularServicioResponseError['data'], status?: number} = new globalThis.Error();
-    const data : vincularServicioResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? ContratoServicio.parse(parsedBody) : parsedBody
-  return { data, status: res.status, headers: res.headers } as vincularServicioResponseSuccess
-}
-
-
-
-
-
-export const getVincularServicioMutationKey = () => ['vincularServicio'] as const;
-
-export const getVincularServicioMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof vincularServicio>>, TError,VincularServicioMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof vincularServicio>>, TError,VincularServicioMutationVariables, TContext> => {
-
-const mutationKey = getVincularServicioMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof vincularServicio>>, VincularServicioMutationVariables> = (props) => {
-          const {uuid,data} = props ?? {};
-
-          return  vincularServicio(uuid,data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type VincularServicioMutationResult = NonNullable<Awaited<ReturnType<typeof vincularServicio>>>
-    export type VincularServicioMutationBody = VincularServicioBody
-    export type VincularServicioMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type VincularServicioMutationVariables = {uuid: string;data: VincularServicioBody}
-
-    /** @summary RF-41: vincula un RPU de CFE o una cuenta de CMAS al predio. */
-export const useVincularServicio = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof vincularServicio>>, TError,VincularServicioMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof vincularServicio>>,
-        TError,
-        VincularServicioMutationVariables,
-        TContext
-      > => {
-      return useMutation(getVincularServicioMutationOptions(options), queryClient);
-    }
-    export type recibosPredioResponse200 = {
+export type recibosPredioResponse200 = {
   data: RecibosPredioOutput
   status: 200
 }
@@ -252,7 +101,7 @@ export const getRecibosPredioUrl = (uuid: string,
 }
 
 /**
- * @summary RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio.
+ * @summary RF-40: historial de recibos del predial. Lo ve quien ve el predio.
  */
 export const recibosPredio = async (uuid: string,
     params?: RecibosPredioParams, options?: RequestInit): Promise<recibosPredioResponseSuccess> => {
@@ -316,7 +165,7 @@ export type RecibosPredioQueryResult = NonNullable<Awaited<ReturnType<typeof rec
 export type RecibosPredioQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio. */
+/** @summary RF-40: historial de recibos del predial. Lo ve quien ve el predio. */
 export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string,
     params: undefined |  RecibosPredioParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosPredio>>, TError, TData>> & Pick<
@@ -328,7 +177,7 @@ export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio. */
+/** @summary RF-40: historial de recibos del predial. Lo ve quien ve el predio. */
 export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string,
     params?: RecibosPredioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosPredio>>, TError, TData>> & Pick<
@@ -340,13 +189,13 @@ export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio. */
+/** @summary RF-40: historial de recibos del predial. Lo ve quien ve el predio. */
 export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string,
     params?: RecibosPredioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosPredio>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-40: tarjetas de luz, agua y predial e historial de un servicio. Lo ve quien ve el predio. */
+/** @summary RF-40: historial de recibos del predial. Lo ve quien ve el predio. */
 export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  uuid: string,
     params?: RecibosPredioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosPredio>>, TError, TData>>, fetch?: RequestInit}
@@ -365,421 +214,3 @@ export function useRecibosPredio<TData = Awaited<ReturnType<typeof recibosPredio
 
 
 
-export type subirReciboResponse201 = {
-  data: ReciboCreadoOutput
-  status: 201
-}
-
-export type subirReciboResponse401 = {
-  data: Problema
-  status: 401
-}
-
-export type subirReciboResponse403 = {
-  data: Problema
-  status: 403
-}
-
-export type subirReciboResponse404 = {
-  data: Problema
-  status: 404
-}
-
-export type subirReciboResponse409 = {
-  data: Problema
-  status: 409
-}
-
-export type subirReciboResponse422 = {
-  data: Problema
-  status: 422
-}
-
-export type subirReciboResponseSuccess = (subirReciboResponse201) & {
-  headers: Headers;
-};
-export type subirReciboResponseError = (subirReciboResponse401 | subirReciboResponse403 | subirReciboResponse404 | subirReciboResponse409 | subirReciboResponse422) & {
-  headers: Headers;
-};
-
-export const getSubirReciboUrl = (uuid: string,) => {
-
-
-
-
-  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/recibos`
-}
-
-/**
- * @summary RF-41/42: sube un recibo de luz o agua. El ciudadano adjunta el PDF o la foto
-(origen `carga_ciudadano`); ventanilla lo captura con o sin archivo (`captura_ventanilla`).
- */
-export const subirRecibo = async (uuid: string,
-    subidaRecibo: SubidaRecibo, options?: RequestInit): Promise<subirReciboResponseSuccess> => {
-    const formData = new FormData();
-if(subidaRecibo.archivo !== undefined && subidaRecibo.archivo !== null) {
- formData.append(`archivo`, subidaRecibo.archivo);
- }
-if(subidaRecibo.consumo !== undefined && subidaRecibo.consumo !== null) {
- formData.append(`consumo`, subidaRecibo.consumo);
- }
-formData.append(`contrato`, subidaRecibo.contrato.toString())
-if(subidaRecibo.estado !== undefined && subidaRecibo.estado !== null) {
- formData.append(`estado`, subidaRecibo.estado);
- }
-formData.append(`fecha_emision`, subidaRecibo.fecha_emision);
-formData.append(`fecha_limite`, subidaRecibo.fecha_limite);
-formData.append(`importe`, subidaRecibo.importe);
-if(subidaRecibo.pagado_en !== undefined && subidaRecibo.pagado_en !== null) {
- formData.append(`pagado_en`, subidaRecibo.pagado_en);
- }
-formData.append(`periodo_fin`, subidaRecibo.periodo_fin);
-formData.append(`periodo_inicio`, subidaRecibo.periodo_inicio);
-
-  const res = await fetch(getSubirReciboUrl(uuid),
-  {
-    ...options,
-    method: 'POST'
-    ,
-    body: formData
-  }
-)
-
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: subirReciboResponseError['data'], status?: number} = new globalThis.Error();
-    const data : subirReciboResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? ReciboCreado.parse(parsedBody) : parsedBody
-  return { data, status: res.status, headers: res.headers } as subirReciboResponseSuccess
-}
-
-
-
-
-
-export const getSubirReciboMutationKey = () => ['subirRecibo'] as const;
-
-export const getSubirReciboMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirRecibo>>, TError,SubirReciboMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof subirRecibo>>, TError,SubirReciboMutationVariables, TContext> => {
-
-const mutationKey = getSubirReciboMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof subirRecibo>>, SubirReciboMutationVariables> = (props) => {
-          const {uuid,data} = props ?? {};
-
-          return  subirRecibo(uuid,data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SubirReciboMutationResult = NonNullable<Awaited<ReturnType<typeof subirRecibo>>>
-    export type SubirReciboMutationBody = SubidaRecibo
-    export type SubirReciboMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type SubirReciboMutationVariables = {uuid: string;data: SubidaRecibo}
-
-    /**
- * @summary RF-41/42: sube un recibo de luz o agua. El ciudadano adjunta el PDF o la foto
-(origen `carga_ciudadano`); ventanilla lo captura con o sin archivo (`captura_ventanilla`).
- */
-export const useSubirRecibo = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirRecibo>>, TError,SubirReciboMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof subirRecibo>>,
-        TError,
-        SubirReciboMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSubirReciboMutationOptions(options), queryClient);
-    }
-    export type archivoReciboResponse200 = {
-  data: Blob
-  status: 200
-}
-
-export type archivoReciboResponse401 = {
-  data: Problema
-  status: 401
-}
-
-export type archivoReciboResponse404 = {
-  data: Problema
-  status: 404
-}
-
-export type archivoReciboResponseSuccess = (archivoReciboResponse200) & {
-  headers: Headers;
-};
-export type archivoReciboResponseError = (archivoReciboResponse401 | archivoReciboResponse404) & {
-  headers: Headers;
-};
-
-export const getArchivoReciboUrl = (uuid: string,
-    id: number,) => {
-
-
-
-
-  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/recibos/${id}/archivo`
-}
-
-/**
- * @summary PDF o foto de un recibo. Lo ve quien ve el predio.
- */
-export const archivoRecibo = async (uuid: string,
-    id: number, options?: RequestInit): Promise<archivoReciboResponseSuccess> => {
-
-  const res = await fetch(getArchivoReciboUrl(uuid,id),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-)
-
-  if (!res.ok) {
-    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-    const err: globalThis.Error & {info?: archivoReciboResponseError['data'], status?: number} = new globalThis.Error();
-    const data : archivoReciboResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
-  const data: archivoReciboResponseSuccess['data'] = body as archivoReciboResponseSuccess['data']
-  return { data, status: res.status, headers: res.headers } as archivoReciboResponseSuccess
-}
-
-
-
-
-
-export const getArchivoReciboQueryKey = (uuid: string,
-    id: number,) => {
-    return [
-    `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/recibos/${id}/archivo`
-    ] as const;
-    }
-
-
-export const getArchivoReciboQueryOptions = <TData = Awaited<ReturnType<typeof archivoRecibo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(uuid: string,
-    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoRecibo>>, TError, TData>>, fetch?: RequestInit}
-) => {
-
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getArchivoReciboQueryKey(uuid,id);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof archivoRecibo>>> = ({ signal }) => archivoRecibo(uuid,id, { signal, ...fetchOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: uuid !== null && uuid !== undefined && id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof archivoRecibo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ArchivoReciboQueryResult = NonNullable<Awaited<ReturnType<typeof archivoRecibo>>>
-export type ArchivoReciboQueryError = globalThis.Error & { info?: Problema; status?: number }
-
-
-/** @summary PDF o foto de un recibo. Lo ve quien ve el predio. */
-export function useArchivoRecibo<TData = Awaited<ReturnType<typeof archivoRecibo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
- uuid: string,
-    id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoRecibo>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof archivoRecibo>>,
-          TError,
-          Awaited<ReturnType<typeof archivoRecibo>>
-        > , 'initialData'
-      >, fetch?: RequestInit}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary PDF o foto de un recibo. Lo ve quien ve el predio. */
-export function useArchivoRecibo<TData = Awaited<ReturnType<typeof archivoRecibo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
- uuid: string,
-    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoRecibo>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof archivoRecibo>>,
-          TError,
-          Awaited<ReturnType<typeof archivoRecibo>>
-        > , 'initialData'
-      >, fetch?: RequestInit}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary PDF o foto de un recibo. Lo ve quien ve el predio. */
-export function useArchivoRecibo<TData = Awaited<ReturnType<typeof archivoRecibo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
- uuid: string,
-    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoRecibo>>, TError, TData>>, fetch?: RequestInit}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary PDF o foto de un recibo. Lo ve quien ve el predio. */
-export function useArchivoRecibo<TData = Awaited<ReturnType<typeof archivoRecibo>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
- uuid: string,
-    id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoRecibo>>, TError, TData>>, fetch?: RequestInit}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getArchivoReciboQueryOptions(uuid,id,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-export type cargarConvenioResponse200 = {
-  data: ResultadoConvenioOutput
-  status: 200
-}
-
-export type cargarConvenioResponse401 = {
-  data: Problema
-  status: 401
-}
-
-export type cargarConvenioResponse403 = {
-  data: Problema
-  status: 403
-}
-
-export type cargarConvenioResponse409 = {
-  data: Problema
-  status: 409
-}
-
-export type cargarConvenioResponse422 = {
-  data: Problema
-  status: 422
-}
-
-export type cargarConvenioResponseSuccess = (cargarConvenioResponse200) & {
-  headers: Headers;
-};
-export type cargarConvenioResponseError = (cargarConvenioResponse401 | cargarConvenioResponse403 | cargarConvenioResponse409 | cargarConvenioResponse422) & {
-  headers: Headers;
-};
-
-export const getCargarConvenioUrl = () => {
-
-
-
-
-  return `${entorno.VITE_API_URL}/api/v1/recibos/convenio`
-}
-
-/**
- * @summary RF-42: ventanilla carga el archivo de convenio de CFE o CMAS. Las filas buenas entran
-con origen `convenio_archivo` y su lote; las malas regresan con línea y motivo.
-El mismo archivo no se carga dos veces.
- */
-export const cargarConvenio = async (subidaConvenio: SubidaConvenio, options?: RequestInit): Promise<cargarConvenioResponseSuccess> => {
-    const formData = new FormData();
-formData.append(`archivo`, subidaConvenio.archivo);
-formData.append(`proveedor`, subidaConvenio.proveedor);
-
-  const res = await fetch(getCargarConvenioUrl(),
-  {
-    ...options,
-    method: 'POST'
-    ,
-    body: formData
-  }
-)
-
-  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: cargarConvenioResponseError['data'], status?: number} = new globalThis.Error();
-    const data : cargarConvenioResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
-  const data = contentType.includes('json') ? ResultadoConvenio.parse(parsedBody) : parsedBody
-  return { data, status: res.status, headers: res.headers } as cargarConvenioResponseSuccess
-}
-
-
-
-
-
-export const getCargarConvenioMutationKey = () => ['cargarConvenio'] as const;
-
-export const getCargarConvenioMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cargarConvenio>>, TError,CargarConvenioMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof cargarConvenio>>, TError,CargarConvenioMutationVariables, TContext> => {
-
-const mutationKey = getCargarConvenioMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cargarConvenio>>, CargarConvenioMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  cargarConvenio(data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CargarConvenioMutationResult = NonNullable<Awaited<ReturnType<typeof cargarConvenio>>>
-    export type CargarConvenioMutationBody = SubidaConvenio
-    export type CargarConvenioMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type CargarConvenioMutationVariables = {data: SubidaConvenio}
-
-    /**
- * @summary RF-42: ventanilla carga el archivo de convenio de CFE o CMAS. Las filas buenas entran
-con origen `convenio_archivo` y su lote; las malas regresan con línea y motivo.
-El mismo archivo no se carga dos veces.
- */
-export const useCargarConvenio = <TError = globalThis.Error & { info?: Problema; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cargarConvenio>>, TError,CargarConvenioMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof cargarConvenio>>,
-        TError,
-        CargarConvenioMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCargarConvenioMutationOptions(options), queryClient);
-    }
