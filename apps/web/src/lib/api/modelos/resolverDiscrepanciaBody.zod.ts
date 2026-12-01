@@ -8,7 +8,8 @@
 import * as zod from 'zod';
 
 export const ResolverDiscrepanciaBody = zod.object({
-  "nota": zod.string().describe('Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).')
+  "acepta": zod.boolean().describe('`false` devuelve la propuesta al Gestor.'),
+  "nota": zod.string().describe('Mínimo 5 caracteres. Queda en la bitácora.')
 })
 
 export type ResolverDiscrepanciaBody = zod.input<typeof ResolverDiscrepanciaBody>;

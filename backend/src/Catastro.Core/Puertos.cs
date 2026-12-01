@@ -82,7 +82,7 @@ public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;
 /// <summary>Correo al solicitante: su trámite llegó a <paramref name="Estado"/>. Solo ids; el worker arma el mensaje.</summary>
 public sealed record AvisarTramite(TramiteId TramiteId, Tramites.EstadoTramite Estado) : Trabajo;
 
-/// <summary>Aviso al solicitante: Caja canceló el recibo oficial de su trámite. Solo el id; el correo se busca al enviar.</summary>
+/// <summary>Aviso al solicitante: se canceló el recibo oficial de su trámite. Solo el id; el correo se busca al enviar.</summary>
 public sealed record AvisarReciboCancelado(long ReciboId) : Trabajo;
 
 // ---------------------------------------------------------------------

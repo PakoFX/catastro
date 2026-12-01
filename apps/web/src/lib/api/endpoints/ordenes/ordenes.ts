@@ -557,7 +557,7 @@ export const getAutorizarOrdenUrl = (id: number,) => {
 }
 
 /**
- * @summary El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo
+ * @summary El Director autoriza la orden (RF-EDI-04): se asigna la clave catastral, el predio queda activo
 con el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.
 Permiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).
  */
@@ -626,7 +626,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type AutorizarOrdenMutationVariables = {id: number}
 
     /**
- * @summary El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo
+ * @summary El Director autoriza la orden (RF-EDI-04): se asigna la clave catastral, el predio queda activo
 con el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.
 Permiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).
  */

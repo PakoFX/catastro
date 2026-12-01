@@ -30,9 +30,6 @@ public enum TipoTramite
 
 public static class TramitesExtensiones
 {
-    /// <summary>ERS §14.1: el alta la resuelve el Autorizador; lo demás, el Director.</summary>
-    public static Rol QuienAutoriza(this TipoTramite t) => t == TipoTramite.Alta ? Rol.Autorizador : Rol.Director;
-
     /// <summary>Estados que se avisan por correo al solicitante (cuando no los causó él mismo, salvo el acuse).</summary>
     public static bool Avisable(this EstadoTramite e) => e is EstadoTramite.Recibido or EstadoTramite.Observaciones
         or EstadoTramite.PorPagar or EstadoTramite.Emitido or EstadoTramite.Rechazado or EstadoTramite.Vencido

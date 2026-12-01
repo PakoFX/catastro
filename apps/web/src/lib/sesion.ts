@@ -11,8 +11,6 @@ export const NOMBRE_ROL: Record<string, string> = {
   CIU: 'Ciudadano',
   MOR: 'Persona moral o notaría',
   GES: 'Gestor de casos',
-  AUT: 'Autorizador',
   DIR: 'Dirección',
-  CAJ: 'Caja',
   ADM: 'Administración',
 }

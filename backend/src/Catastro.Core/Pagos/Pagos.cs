@@ -75,15 +75,15 @@ public sealed record OrdenPago(OrdenPagoId Id, TramiteId TramiteId, string Order
     public void Aplicar(EventoOrden evento, Actor? actor)
     {
         ArgumentNullException.ThrowIfNull(evento);
-        var cajero = actor?.Rol == Rol.Cajero;
+        var director = actor?.Rol == Rol.Director;
         Estado = (Estado, evento, actor) switch
         {
             (EstadoOrdenPago.Pendiente, EventoOrden.CargoCompletado, null) => EstadoOrdenPago.Pagada,
             (EstadoOrdenPago.Pendiente, EventoOrden.Expirar, null) => EstadoOrdenPago.Expirada,
-            (EstadoOrdenPago.Pendiente, EventoOrden.Cancelar c, not null) when cajero => string.IsNullOrWhiteSpace(c.Justificacion)
+            (EstadoOrdenPago.Pendiente, EventoOrden.Cancelar c, not null) when director => string.IsNullOrWhiteSpace(c.Justificacion)
                 ? throw new Validacion("justificacion", "La cancelación requiere justificación")
                 : EstadoOrdenPago.Cancelada,
-            (_, EventoOrden.Cancelar, _) when !cajero => throw new Prohibido("solo caja cancela órdenes"),
+            (_, EventoOrden.Cancelar, _) when !director => throw new Prohibido("solo el Director cancela órdenes"),
             _ => throw new TransicionInvalida("orden de pago", Estado.Texto(), evento switch
             {
                 EventoOrden.CargoCompletado => "cargo completado",
@@ -182,20 +182,19 @@ public sealed record PagoRegistrado(PagoId Id, OrdenPagoId OrdenId, EstadoCargo 
 public sealed record EventoWebhook(WebhookId Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
 
 /// <summary>Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
-public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo);
+public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, UsuarioId? PropuestaPor);
 
 /// <summary>Recibo oficial tal como está guardado, para consultarlo o cancelarlo. Sin datos personales.</summary>
 public sealed record ReciboOficialGuardado(
     long ReciboId, long? DocumentoEmitidoId, string Folio, string FolioTramite, Dinero Monto, DateTimeOffset EmitidoEn,
-    DateTimeOffset? CanceladoEn, string? MotivoCancelacion)
+    DateTimeOffset? CanceladoEn, string? MotivoCancelacion, string? CancelacionPedida, UsuarioId? PedidaPor)
 {
     public bool Cancelado => CanceladoEn is not null;
 }
 
 /// <summary>
-/// Caja cancela un recibo oficial (ERS §4.1, RF-PAG-07). La justificación se exige SIEMPRE: así se cumple
-/// también «el cajero no cancela un recibo que él mismo emitió sin justificación registrada» (§4.2), aunque
-/// aquí los recibos los emite el sistema al confirmarse el pago, no el cajero.
+/// El Gestor pide cancelar un recibo oficial con justificación y el Director, que debe ser otra persona, decide
+/// (ERS §14.1, RF-PAG-07).
 /// Cancelar solo marca el recibo y su documento firmado: no regresa el trámite, no cancela la cédula, no toca
 /// el pago ni reembolsa.
 /// </summary>
@@ -220,6 +219,27 @@ public static class CancelacionRecibo
         {
             throw new Conflicto("El recibo ya está cancelado");
         }
+    }
+
+    /// <summary>Pedir: el recibo sigue vigente y nadie lo ha pedido.</summary>
+    public static void ExigirSinPedir(ReciboOficialGuardado recibo)
+    {
+        ExigirVigente(recibo);
+        if (recibo.CancelacionPedida is not null)
+        {
+            throw new Conflicto("Ya hay una solicitud de cancelación de este recibo");
+        }
+    }
+
+    /// <summary>Decidir: hay una solicitud y es de otra persona.</summary>
+    public static string ExigirPedida(ReciboOficialGuardado recibo, UsuarioId quien)
+    {
+        ExigirVigente(recibo);
+        if (recibo.CancelacionPedida is not { } motivo)
+        {
+            throw new Conflicto("Nadie ha pedido cancelar este recibo");
+        }
+        return recibo.PedidaPor == quien ? throw new SeparacionFunciones("no puedes autorizar lo que tú pediste") : motivo;
     }
 }
 

@@ -9,7 +9,7 @@ namespace Catastro.Api.Dominio.Estadisticas;
 
 /// <summary>
 /// Estadísticas de servicios (RF-EST-01..03): cobertura por colonia, calles con menos servicios y
-/// exportación a CSV y PDF. Permiso <c>estadistica:ver:todos</c> (DIR y AUT). Portado de dominio/estadisticas/mod.rs.
+/// exportación a CSV y PDF. Permiso <c>estadistica:ver:todos</c> (DIR). Portado de dominio/estadisticas/mod.rs.
 /// </summary>
 public sealed class EstadisticasModulo : IModulo
 {

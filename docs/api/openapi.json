@@ -1363,7 +1363,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).",
+        "summary": "El Director autoriza la orden (RF-EDI-04): se asigna la clave catastral, el predio queda activo\ncon el trazo y el trámite emitido. Ni el editor ni quien abrió la orden pueden autorizar.\nPermiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).",
         "operationId": "autorizar_orden",
         "parameters": [
           {
@@ -2015,7 +2015,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).\nPermiso `pago:conciliar:todos`.",
+        "summary": "El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`.",
         "operationId": "resolver_discrepancia",
         "parameters": [
           {
@@ -2073,6 +2073,16 @@
             }
           },
           "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "",
             "content": {
               "application/problem+json": {
@@ -2687,7 +2697,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Recibo oficial por su folio, para revisarlo antes de cancelarlo.\nPermiso `recibo:cancelar:todos`.",
+        "summary": "Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación.",
         "operationId": "recibo_oficial",
         "parameters": [
           {
@@ -2749,7 +2759,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Caja cancela un recibo oficial con justificación obligatoria (queda en bitácora). Marca cancelados el recibo y su documento firmado (el verificador lo muestra «cancelado»); no cambia el trámite, la cédula ni el pago.\nPermiso `recibo:cancelar:todos`.",
+        "summary": "El Director autoriza o rechaza la cancelación que pidió el Gestor. Al autorizar se cancelan el recibo y su documento firmado; no cambia el trámite, la cédula ni el pago. Permiso `recibo:cancelar:todos`.",
         "operationId": "cancelar_recibo",
         "parameters": [
           {
@@ -2766,7 +2776,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SolicitudCancelacionRecibo"
+                "$ref": "#/components/schemas/DecisionCancelacionRecibo"
               }
             }
           },
@@ -5620,7 +5630,7 @@
           {
             "name": "rol",
             "in": "query",
-            "description": "Clave del rol: CIU, MOR, GES, AUT, DIR, CAJ, ADM o uno creado.",
+            "description": "Clave del rol: CIU, MOR, GES, DIR, ADM o uno creado.",
             "required": false,
             "schema": {
               "type": "string"
@@ -6188,7 +6198,7 @@
           "pagos"
         ],
         "summary": "Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.",
-        "description": "Permiso: `webhook:leer:todos` (ADM y CAJ).",
+        "description": "Permiso: `webhook:leer:todos` (ADM).",
         "operationId": "listar_webhooks",
         "parameters": [
           {
@@ -6249,6 +6259,173 @@
           }
         }
       }
+    },
+    "/api/v1/pagos/{pago_id}/propuesta": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Gestor propone cómo resolver una discrepancia. Permiso `pago:conciliar:todos`.",
+        "operationId": "proponer_resolucion",
+        "parameters": [
+          {
+            "name": "pago_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropuestaDiscrepancia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recibos-oficiales/{folio}/solicitud-cancelacion": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Gestor pide cancelar un recibo con justificación. Permiso `recibo:pedir_cancelacion:todos`.",
+        "operationId": "pedir_cancelacion_recibo",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "REC-2026-0000451"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCancelacionRecibo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReciboOficial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6293,7 +6470,7 @@
           },
           "rol": {
             "type": "string",
-            "description": "Clave de un rol del personal: GES, AUT, DIR, CAJ, ADM o uno creado sobre ellos.",
+            "description": "Clave de un rol del personal: GES, DIR, ADM o uno creado sobre ellos.",
             "example": "GES"
           },
           "segundo_apellido": {
@@ -6780,7 +6957,7 @@
         "properties": {
           "base": {
             "type": "string",
-            "description": "GES, AUT, DIR, CAJ o ADM.",
+            "description": "GES, DIR o ADM.",
             "example": "GES"
           },
           "clave": {
@@ -7111,6 +7288,13 @@
           "pago_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "propuesta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo que propone el Gestor."
           }
         }
       },
@@ -8361,7 +8545,7 @@
       },
       "ReciboOficial": {
         "type": "object",
-        "description": "Recibo oficial para Caja: qué ampara y si sigue vigente. Sin datos personales.",
+        "description": "Recibo oficial: qué ampara y si sigue vigente. Sin datos personales.",
         "required": [
           "folio",
           "folio_tramite",
@@ -8404,6 +8588,13 @@
               "null"
             ],
             "example": "Cobro duplicado; se devolvió en el panel de Openpay"
+          },
+          "cancelacion_pedida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Justificación del Gestor mientras el Director decide."
           }
         }
       },
@@ -8466,7 +8657,8 @@
         "type": "object",
         "required": [
           "discrepancias",
-          "cargos_abiertos"
+          "cargos_abiertos",
+          "cancelaciones"
         ],
         "properties": {
           "cargos_abiertos": {
@@ -8487,6 +8679,13 @@
             ],
             "format": "date-time",
             "description": "Siguiente corrida automática."
+          },
+          "cancelaciones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folios de recibos con una cancelación pedida, en espera del Director."
           }
         }
       },
@@ -8530,13 +8729,17 @@
       "ResolucionDiscrepancia": {
         "type": "object",
         "required": [
+          "acepta",
           "nota"
         ],
         "properties": {
+          "acepta": {
+            "type": "boolean",
+            "description": "`false` devuelve la propuesta al Gestor."
+          },
           "nota": {
             "type": "string",
-            "description": "Qué se hizo (p. ej. «Devuelto en el panel de Openpay el 13/11»).",
-            "example": "Devuelto en el panel de Openpay"
+            "description": "Mínimo 5 caracteres. Queda en la bitácora."
           }
         }
       },
@@ -9945,6 +10148,35 @@
           "periodo_inicio": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PropuestaDiscrepancia": {
+        "type": "object",
+        "required": [
+          "nota"
+        ],
+        "properties": {
+          "nota": {
+            "type": "string",
+            "description": "Mínimo 5 caracteres. Queda en la bitácora."
+          }
+        }
+      },
+      "DecisionCancelacionRecibo": {
+        "type": "object",
+        "required": [
+          "autoriza",
+          "motivo"
+        ],
+        "properties": {
+          "autoriza": {
+            "type": "boolean",
+            "description": "`false` rechaza la solicitud; el recibo sigue vigente."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Mínimo 5 caracteres. Queda en la bitácora."
           }
         }
       }

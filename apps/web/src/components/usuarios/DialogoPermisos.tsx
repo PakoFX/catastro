@@ -10,11 +10,9 @@ type Permiso = { permiso: string; descripcion: string }
 
 // Mismas reglas que catastro_core::administracion::cambio_permisos; la API manda.
 const PROHIBIDOS: Record<string, RegExp> = {
-  ADM: /^(tramite|cedula|movimiento|controversia):/,
-  GES: /^(pago:conciliar|recibo:cancelar|movimiento:autorizar|cedula:firmar|controversia:resolver):/,
-  CAJ: /^(movimiento:autorizar|cedula:firmar|controversia:resolver):/,
-  AUT: /^(movimiento:autorizar:todos$|cedula:firmar:|controversia:resolver:|pago:conciliar:|recibo:cancelar:)/,
-  DIR: /^(movimiento:autorizar:alta$|pago:conciliar:|recibo:cancelar:)/,
+  ADM: /^(tramite|cedula|movimiento|controversia|pago|recibo):/,
+  GES: /^(pago:resolver|recibo:cancelar|movimiento:autorizar|cedula:firmar|controversia:resolver):/,
+  DIR: /^(recibo:pedir_cancelacion|predio:trazar|ot:abrir|cedula:editar):/,
 }
 const FIJOS_ADM = ['usuario:administrar:todos']
 

@@ -85,7 +85,7 @@ test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ pa
   await expect(page.getByText('0.8 %')).toBeVisible()
 })
 
-test('RF-EDI-04 · el Autorizador autoriza el alta y aparece la clave', async ({ page }) => {
+test('RF-EDI-04 · el Director autoriza el alta y aparece la clave', async ({ page }) => {
   await simularApi(page, autorizador, orden('por_autorizar', { validacion: valida }))
   await page.goto('/personal/ordenes/42')
   await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toHaveCount(0)
@@ -113,7 +113,7 @@ test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ 
   await expect(page.getByText('Predio dado de baja')).toBeVisible()
 })
 
-const autorizador = { rol: 'AUT', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:alta'] }
+const autorizador = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:alta', 'movimiento:autorizar:todos'] }
 const ventanilla = { rol: 'GES', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'ot:abrir:todos'] }
 
 test('Cambio de zona · ventanilla lo abre; el rechazo aparece bajo la clave sin mover el diálogo', async ({ page }) => {

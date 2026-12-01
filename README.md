@@ -31,7 +31,6 @@
 | Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo |
 | Editor cartográfico | Trazo con Terra Draw y validación espacial en vivo; altas, fusiones, subdivisiones y bajas |
 | Director | Autoriza movimientos, firma cédulas, resuelve controversias, consulta estadísticas y bitácora |
-| Cajero | Conciliación de pagos con Openpay |
 | Analista | Estadísticas de cobertura de servicios, exportación a CSV y PDF |
 | Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora |
 
@@ -154,9 +153,7 @@ make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 | Ciudadano | `ciu@demo.catastro.example` |
 | Persona moral o notaría | `mor@demo.catastro.example` |
 | Gestor de casos | `ges@demo.catastro.example` |
-| Autorizador | `aut@demo.catastro.example` |
 | Director | `dir@demo.catastro.example` |
-| Cajero | `caj@demo.catastro.example` |
 | Administrador | `adm@demo.catastro.example` |
 
 Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [guía del equipo](docs/guia-equipo.md).

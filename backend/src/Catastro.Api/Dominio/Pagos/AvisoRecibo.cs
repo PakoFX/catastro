@@ -9,7 +9,7 @@ using Npgsql;
 namespace Catastro.Api.Dominio.Pagos;
 
 /// <summary>
-/// Avisa por correo al solicitante que Caja canceló el recibo oficial de su trámite. Igual que
+/// Avisa por correo al solicitante que se canceló el recibo oficial de su trámite. Igual que
 /// <c>avisar_tramite</c>: el correo se busca al enviar y solo si está verificado; si no, no se manda nada.
 /// </summary>
 public sealed class ManejadorAvisarReciboCancelado(NpgsqlDataSource fuente, ICorreos correos, Configuracion config) : IManejadorTrabajo
