@@ -99,6 +99,8 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
 | --- | --- |
 | Desplegar | fusionar a `main` (release/hotfix) |
 | Regresar a una versión anterior | *Actions → Desplegar → Run workflow*, `etiqueta` = SHA de un despliegue que funcionó. No deshace migraciones |
+| Respaldo de la base | Cada despliegue hace uno antes de migrar, en `~/catastro/respaldos` de la VPS (quedan los 5 últimos); si falla, no se despliega. A mano: `make respaldar AMBIENTE=produccion` |
+| Restaurar un respaldo | Con la API detenida: `docker compose … exec -T postgis pg_restore --clean --if-exists -U <dueño> -d catastro < archivo.dump` |
 | Ver logs | `make logs AMBIENTE=produccion S=api` (o `S=web`), desde `~/catastro`. Los del despliegue: pestaña Actions |
 | Estado | `make ps AMBIENTE=produccion` |
 | Consola SQL | `make psql AMBIENTE=produccion` |
@@ -107,5 +109,5 @@ No hace falta ningún secret: el job usa el `GITHUB_TOKEN` para el checkout y pa
 
 ## Pendiente
 
-- Respaldos automáticos de la base (`pg_dump` diario fuera de la VPS).
+- Respaldo diario fuera de la VPS: los del despliegue viven en la misma máquina.
 - Staging: cabe en la misma VPS con `.env.staging`, otro `DOMINIO` y otros `HTTP_PUERTO`/`HTTPS_PUERTO`, pero dos Caddy no comparten 80/443; haría falta un proxy al frente.

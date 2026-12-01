@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// Pantallas de los flujos corregidos (ADR-0007): casos, identidad, predial, valores y cédula. API simulada.
+const sesion = (page: Page, rol: string, permisos: string[]) =>
+  page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, permisos } }))
+
+const FOLIO = 'CAT-2026-000888'
+const tramite = (estado: string, tipo = 'cedula') => ({
+  folio: FOLIO,
+  tipo,
+  estado,
+  fecha_solicitud: '2026-11-13T09:23:35Z',
+  fecha_limite: '2026-12-07',
+  titular: 'DEMO CIU',
+  clave: null,
+  direccion: 'Calle Prueba 12',
+  eventos: [],
+  requisitos: [],
+})
+const caso = {
+  asignado: null,
+  mio: false,
+  motivo_cambio: null,
+  porcentaje: null,
+  transmite: null,
+  clave_solicitada: null,
+  causa_baja: null,
+  falta_aceptar: false,
+  visitas: [],
+  tipos_documento: [{ clave: 'CROQUIS', nombre: 'Croquis' }],
+}
+
+test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision', 'baja') }))
+  let pedido: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso**`, (r) =>
+    r.fulfill({ json: r.request().url().endsWith('/tomar') ? { ...caso, asignado: 'DEMO GES', mio: true } : caso }),
+  )
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos-solicitados`, (r) => {
+    pedido = r.request().postDataJSON()
+    return r.fulfill({ json: { ...caso, asignado: 'DEMO GES', mio: true } })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Tomar caso' }).click()
+  await expect(page.getByText('Lo llevas tú.')).toBeVisible()
+  await page.getByRole('button', { name: 'Pedir documento' }).click()
+  await page.getByRole('combobox', { name: 'Documento' }).click()
+  await page.getByRole('option', { name: 'Croquis' }).click()
+  await page.getByLabel('Para qué se necesita').fill('Para ubicarlo')
+  await page.getByRole('button', { name: 'Pedir', exact: true }).click()
+  await expect(page.getByText('Documento pedido')).toBeVisible()
+  expect(pedido).toEqual({ clave: 'CROQUIS', motivo: 'Para ubicarlo' })
+})
+
+test('RF-MOR-02 · la persona moral ve qué documentos le faltan', async ({ page }) => {
+  await sesion(page, 'MOR', ['predio:ver:propios'])
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({
+      json: {
+        probada: false,
+        tipo_persona: 'moral',
+        estado: 'observada',
+        motivo: 'El poder no se lee',
+        documentos: [
+          { clave: 'PODER', nombre: 'Poder del representante', subido_en: '2026-11-13T09:23:35Z' },
+          { clave: 'INE', nombre: 'Identificación oficial', subido_en: null },
+        ],
+      },
+    }),
+  )
+  await page.goto('/identidad')
+  await expect(page.getByRole('alert')).toHaveText('El poder no se lee')
+  await expect(page.getByRole('button', { name: /Subir de nuevo.*Poder/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Subir Identificación/ })).toBeVisible()
+})
+
+test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', async ({ page }) => {
+  const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
+  await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, cedula_folio: null, cedula_vence: null }] }),
+  )
+  await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  let cuantos: unknown
+  await page.route(`**/api/v1/predios/${uuid}/predial**`, (r) => {
+    if (r.request().method() === 'POST') {
+      cuantos = r.request().postDataJSON()
+      return r.fulfill({ json: tramite('por_pagar', 'predial') })
+    }
+    const bimestres = [1, 2, 3].map((periodo) => ({ id: periodo, ejercicio: 2026, periodo, saldo: '105.50' }))
+    return r.fulfill({ json: { bimestres, total: '316.50', folio_en_curso: null } })
+  })
+  await page.goto('/recibos')
+  await expect(page.getByText('3 bimestres · $316.50')).toBeVisible()
+  await page.getByLabel('Pagar hasta').click()
+  await page.getByRole('option', { name: 'Predial 2026, bimestre 2' }).click()
+  await expect(page.getByText('2 bimestres · $211.00')).toBeVisible()
+  await page.getByRole('button', { name: 'Continuar al pago' }).click()
+  await expect(page).toHaveURL(new RegExp(`/mis-tramites/${FOLIO}/pago`))
+  expect(cuantos).toEqual({ cuantos: 2 })
+})
+
+test('RF-VAL-01 · el Director ve el impacto y aprueba', async ({ page }) => {
+  await sesion(page, 'DIR', ['valor:autorizar:todos'])
+  let decision: unknown
+  await page.route('**/api/v1/valores/propuestas**', (r) => {
+    const p = { id: 5, tipo: 'suelo', descripcion: 'Suelo en la colonia Centro: $250.00 por m²', motivo: 'Estudio', desde: '2027-01-01', afectados: 1234, estado: 'por_autorizar', motivo_decision: null, mia: false, propuesta_en: '2026-12-01T09:00:00Z' }
+    if (r.request().method() === 'POST') {
+      decision = r.request().postDataJSON()
+      return r.fulfill({ json: { ...p, estado: 'aprobada' } })
+    }
+    return r.fulfill({ json: [p] })
+  })
+  await page.goto('/personal/valores')
+  await expect(page.getByText('1,234')).toBeVisible()
+  await page.getByRole('button', { name: 'Aprobar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Aprobar' }).click()
+  await expect(page.getByText('Decisión guardada')).toBeVisible()
+  expect(decision).toEqual({ decision: 'aprueba', motivo: null })
+})
+
+test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  let guardado: { uso?: string; coeficientes?: number[] } = {}
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => {
+    const datos = { uso: 'indefinido', estado_fisico: null, tipo_suelo: null, coeficientes: [], construcciones: [] }
+    const base = {
+      capturada: false,
+      editable: true,
+      tipo_predio: 'urbano',
+      datos,
+      avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
+      coeficientes: [{ id: 1, nombre: 'esquina: comercial', factor: 1.15 }],
+      tipologias: [],
+    }
+    if (r.request().method() !== 'PUT') return r.fulfill({ json: base })
+    guardado = r.request().postDataJSON()
+    return r.fulfill({ json: { ...base, capturada: true, datos: guardado, avaluo: { ...base.avaluo, total: '1150.00' } } })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByLabel('Destino').click()
+  await page.getByRole('option', { name: 'Comercial' }).click()
+  await page.getByLabel(/esquina: comercial/).check()
+  await page.getByRole('button', { name: 'Guardar captura' }).click()
+  await expect(page.getByText('$1,150.00')).toBeVisible()
+  expect(guardado).toMatchObject({ uso: 'comercial', coeficientes: [1] })
+})
