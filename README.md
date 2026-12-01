@@ -7,7 +7,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `0.3.0` |
+| **Versión** | `0.8.1` ([notas](docs/versiones/v0.8.1.md)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -15,24 +15,25 @@
 
 ## Qué hace
 
-**Ciudadanos y notarías**
+**Ciudadanos, personas morales y notarías**
 
-- Cuenta con verificación de correo; el predio se vincula por CURP o RFC más el folio del último recibo predial, nunca solo por nombre.
-- Mapa con sus predios y ficha catastral de cada uno.
-- Cédula catastral (formato DGCV-015) y constancia de no adeudo, con expediente, revisión y pago en línea.
-- Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox).
-- Recibos del predial por vivienda.
+- Registro que no consulta ni aparta nada del padrón: la cuenta se une a su persona al probar quién es, con el folio de un recibo propio, con un Gestor o al autorizarse su alta. Se entra con correo, CURP o RFC.
+- La persona moral sube sus documentos y queda limitada hasta que un Gestor la valida.
+- Mapa con sus predios y ficha de cada uno. Un predio ajeno solo se ve con permiso del dueño.
+- Cédula catastral (formato DGCV-015) y constancia de no adeudo, que se acepta con un código del correo.
+- Alta, fusión, subdivisión, baja y cambio de propietario (compra, herencia o sentencia), con oposición del dueño.
+- Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox), incluido el predial por bimestre.
 - Documentos firmados con Ed25519 y QR, que cualquiera puede verificar sin iniciar sesión.
 
 **Personal del Ayuntamiento**
 
 | Rol | Qué hace |
 | --- | --- |
-| Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo |
-| Editor cartográfico | Trazo con Terra Draw y validación espacial en vivo; altas, fusiones, subdivisiones y bajas |
-| Director | Autoriza movimientos, firma cédulas, resuelve controversias, consulta estadísticas y bitácora |
-| Analista | Estadísticas de cobertura de servicios, exportación a CSV y PDF |
-| Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora |
+| Gestor de casos | Toma casos, revisa documentos, valida identidades, propone cobros y valores, programa visitas, traza (Terra Draw, KML o CSV) y captura cédulas |
+| Director | Autoriza, devuelve o rechaza planos, cobros, movimientos, zonas y valores; firma; resuelve controversias, discrepancias y cancelaciones; consulta estadísticas y bitácora |
+| Administrador | Usuarios, roles personalizados, catálogos, tarifas, cola de trabajos y bitácora. No toca trámites ni dinero |
+
+Nadie autoriza lo que propuso, capturó o trazó, y todo pago lo confirma Openpay ([ADR-0007](docs/adr/0007-tres-roles-y-flujos-corregidos.md)). En alta, fusión, subdivisión y cambio de propietario se paga antes de trabajar el trámite.
 
 El Director y el personal con permiso tienen además un **visor municipal** (`/personal/visor-catastral`) con todos los predios, búsqueda y ficha completa.
 
@@ -67,7 +68,7 @@ backend/
   src/Catastro.Core/   reglas puras, con pruebas unitarias
   src/Catastro.Datagen/ generador del padrón y la cartografía de prueba
   tests/               xUnit: unitarias e integración contra PostGIS
-db/migrations/         29 migraciones, solo hacia adelante
+db/migrations/         44 migraciones, solo hacia adelante
 tests/k6/              Escenarios: humo, carga, estrés, pico y resistencia
 tests/fixtures/        Respuestas grabadas de los sandboxes
 infra/                 Compose de despliegue, Caddy, Dockerfile de la web
@@ -92,12 +93,12 @@ docs/                  ERS, ADRs, diagramas, OpenAPI, prototipo, identidad
 
 | Esquema | Contenido |
 | --- | --- |
-| `catalogo` | Catálogos técnicos, tarifas y valores con vigencia (`daterange`) |
+| `catalogo` | Catálogos técnicos, tarifas, valores con vigencia (`daterange`) y propuestas de zonas y valores |
 | `cartografia` | Municipio, regiones, colonias, manzanas, calles y predios con su historial de trazos |
-| `padron` | Personas, propietarios, notarías, contratos de servicio, recibos e historial predial |
-| `tramites` | Trámites, eventos, documentos, órdenes de trabajo y documentos emitidos |
+| `padron` | Personas, propietarios, notarías, historial predial, vínculos y permisos para ver predios ajenos |
+| `tramites` | Trámites, eventos, documentos, visitas, oposiciones, órdenes de trabajo y documentos emitidos |
 | `pagos` | Órdenes de pago, cargos de Openpay, recibos oficiales y webhooks |
-| `seguridad` | Usuarios, sesiones, roles, permisos y llaves de firma |
+| `seguridad` | Usuarios, sesiones, roles, permisos, validación de identidad y llaves de firma |
 | `auditoria` | Bitácora con hash SHA-256 encadenado, registro de solicitudes y cola de trabajos |
 
 ### Clave catastral de 22 dígitos
@@ -170,6 +171,7 @@ El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `ma
 | `make datos` | Padrón y cartografía de prueba (idempotente, semilla 2026) |
 | `make test` | Todas las pruebas sobre una base desechable en `:5433` |
 | `make check` | Lo mismo que el CI sin base: formato, compilación sin avisos, pruebas unitarias y web |
+| `make respaldar` | Copia de la base del ambiente (quedan las 5 últimas) |
 | `make openapi` | Regenera el cliente de la web desde `docs/api/openapi.json` |
 | `make psql` | Consola SQL como la API (`DUENO=1` para entrar como dueño) |
 | `make estres PERFIL=humo` | Prueba de carga con k6 (`carga`, `estres`, `pico`, `resistencia`) |
@@ -182,7 +184,7 @@ El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `ma
 - Sesión opaca en cookie `HttpOnly` + `SameSite=Strict`; bloqueo tras 5 intentos fallidos.
 - Contraseñas con Argon2id; TOTP obligatorio para todo el personal, con secreto cifrado AES-256-GCM.
 - Permisos `recurso:acción:alcance` verificados dos veces: en la API y en PostgreSQL con RLS.
-- Separación de funciones en la base: quien captura no autoriza, el editor no autoriza su trazo y el administrador no toca trámites.
+- Separación de funciones en la API y en la base: quien propone, captura o traza no autoriza, y el Administrador no toca trámites ni dinero.
 - Bitácora de solo inserción con hash encadenado; `GET /api/v1/bitacora/verificacion` detecta cualquier fila alterada.
 - Openpay solo en sandbox; los datos de tarjeta nunca pasan por el servidor.
 - Secretos solo en `.env`, fuera del repositorio; plantilla en `.env.example`.
@@ -194,9 +196,9 @@ El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `ma
 `main` se despliega solo en https://pakofx.online (ADR-0004, [`docs/despliegue.md`](docs/despliegue.md)):
 
 1. GitHub Actions compila las imágenes de la API y la web y las sube a GHCR con el SHA del commit.
-2. Un runner en la VPS baja esas imágenes y corre `make desplegar`, que aplica las migraciones y levanta todo detrás de Caddy con HTTPS.
+2. Un runner en la VPS baja esas imágenes y corre `make desplegar`: respalda la base, aplica las migraciones y levanta todo detrás de Caddy con HTTPS. Si el respaldo falla, no despliega.
 
-Para volver a una versión anterior: *Run workflow* en «Desplegar» con el SHA de esa versión.
+Para volver a una versión anterior: *Run workflow* en «Desplegar» con el SHA de esa versión. No deshace migraciones; revisa el plan de regreso en las notas de cada versión.
 
 ---
 
@@ -223,17 +225,14 @@ Git Flow (ADR-0003):
 
 | Fase | Contenido | Estado |
 | --- | --- | --- |
-| 0 | Repositorio, entorno, Makefile e infraestructura | Hecha |
-| 1 | Datos de prueba: cartografía, padrón y cuentas demo | Hecha |
-| 2 | Núcleo de la API: errores, RLS y RBAC | Hecha |
-| 3 | Autenticación: registro, sesión, recuperación y TOTP | Hecha; faltan SMS, persona moral y RENAPO |
-| 4 | Mapa y mis predios | Hecha |
-| 5 | Recibos por vivienda | Hecha |
-| 6 | Trámites y back office | Hecha |
-| 7 | Pagos con Openpay sandbox | Hecha |
-| 8 | Documentos firmados y verificador | Hecha |
-| 9 | Editor, movimientos, estadísticas, roles y administración | Hecha; falta e.firma del personal |
+| 0 a 2 | Entorno, datos de prueba y núcleo de la API (errores, RLS y permisos) | Hechas |
+| 3 | Registro, sesión, recuperación y TOTP | Hecha; faltan el código por celular y RENAPO |
+| 4 a 8 | Mapa, recibos, trámites, pagos, documentos firmados y verificador | Hechas |
+| 9 | Editor, movimientos, estadísticas y administración | Hecha; falta e.firma del personal |
 | 10 | Pruebas de estrés y cierre | En curso |
+| 11 a 16 | Roles y flujos del BPMN: cuentas, casos, cobros, predial, cartografía, valores y retiros | Hechas (0.8.0) |
+
+El detalle, casilla por casilla, está en [`PLAN.md`](PLAN.md).
 
 ---
 
@@ -244,6 +243,8 @@ Git Flow (ADR-0003):
 | Requerimientos (ERS) | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | Plan de implementación | [`PLAN.md`](PLAN.md) |
 | Decisiones (ADR) | [`docs/adr/`](docs/adr/) |
+| Guía del equipo | [`docs/guia-equipo.md`](docs/guia-equipo.md) |
+| Registro de cambios | [`docs/registro-cambios.md`](docs/registro-cambios.md) |
 | OpenAPI | [`docs/api/openapi.json`](docs/api/openapi.json) |
 | Despliegue | [`docs/despliegue.md`](docs/despliegue.md) |
 | Prototipo de interfaz | [`docs/prototipo/`](docs/prototipo/) |
