@@ -1,0 +1,147 @@
+using Catastro.Api.Dominio.Cuentas;
+using Catastro.Core;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+public sealed record FilaIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, string Correo);
+
+public sealed record FilaIdentidadDetalle(string? Representante, string? EnPadron, bool CuentaPrevia, string? Motivo);
+
+/// <summary>Validación de identidad (0039). RLS: cada quien ve lo suyo; el Gestor, todo.</summary>
+public sealed partial class PgTx
+{
+    private const string NombrePersona = "coalesce({0}.razon_social, concat_ws(' ', {0}.nombres, {0}.apellido_paterno, {0}.apellido_materno))";
+
+    private static string NombreDe(string alias) => NombrePersona.Replace("{0}", alias, StringComparison.Ordinal);
+
+    public Task<FilaIdentidad?> Identidad(UsuarioId u, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<FilaIdentidad?>(Cmd(
+            """
+            SELECT u.identidad_probada AS probada, p.tipo_persona::text AS tipo_persona,
+                   CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado,
+                   v.motivo, u.correo::text AS correo
+              FROM seguridad.usuario u
+              JOIN seguridad.rol r ON r.rol_id = u.rol_id AND r.base IN ('CIU', 'MOR')
+              JOIN padron.persona p USING (persona_id)
+              LEFT JOIN seguridad.validacion_identidad v ON v.usuario_id = u.usuario_id
+             WHERE u.usuario_id = @u FOR UPDATE OF u
+            """,
+            new { u = u.Valor },
+            ct));
+
+    private sealed record FilaDocIdentidad(string Clave, DateTime SubidoEn);
+
+    public async Task<IReadOnlyDictionary<string, DateTimeOffset>> DocumentosIdentidad(UsuarioId u, CancellationToken ct = default) =>
+        (await Conexion.QueryAsync<FilaDocIdentidad>(Cmd(
+            "SELECT clave, max(subido_en) AS subido_en FROM seguridad.documento_identidad WHERE usuario_id = @u GROUP BY clave",
+            new { u = u.Valor },
+            ct))).ToDictionary(f => f.Clave, f => (DateTimeOffset)Utc(f.SubidoEn));
+
+    public Task GuardarDocumentoIdentidad(UsuarioId u, string clave, string llave, byte[] sha, string mime, int bytes, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.documento_identidad (usuario_id, clave, storage_key, sha256, mime, bytes)
+            VALUES (@u, @clave, @llave, @sha, @mime, @bytes)
+            """,
+            new { u = u.Valor, clave, llave, sha, mime, bytes },
+            ct));
+
+    public Task EnviarIdentidad(UsuarioId u, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.validacion_identidad (usuario_id, estado) VALUES (@u, 'por_revisar')
+            ON CONFLICT (usuario_id) DO UPDATE SET estado = 'por_revisar', motivo = NULL, revisada_por = NULL, revisada_en = NULL, enviada_en = now()
+            """,
+            new { u = u.Valor },
+            ct));
+
+    private sealed record FilaIdentidadResumen(
+        long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTime? EnviadaEn);
+
+    private static IdentidadResumen AIdentidad(FilaIdentidadResumen f) => new(
+        f.UsuarioId, f.TipoPersona, f.Nombre, f.Identificador, f.Correo, f.Estado, f.EnviadaEn is { } e ? Utc(e) : null);
+
+    private static readonly string SelectIdentidad =
+        $"""
+        SELECT u.usuario_id, p.tipo_persona::text AS tipo_persona, {NombreDe("p")} AS nombre,
+               CASE WHEN p.tipo_persona = 'moral' THEN coalesce(p.rfc, p.rfc_declarado)
+                    ELSE coalesce(p.curp, p.curp_declarada)::text END AS identificador,
+               u.correo::text AS correo, CASE WHEN u.identidad_probada THEN 'validada' ELSE coalesce(v.estado, 'sin_enviar') END AS estado, v.enviada_en
+          FROM seguridad.usuario u
+          JOIN seguridad.rol r ON r.rol_id = u.rol_id AND r.base IN ('CIU', 'MOR')
+          JOIN padron.persona p USING (persona_id)
+          LEFT JOIN seguridad.validacion_identidad v ON v.usuario_id = u.usuario_id
+        """;
+
+    public async Task<IReadOnlyList<IdentidadResumen>> IdentidadesPorValidar(string? buscar, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaIdentidadResumen>(Cmd(
+            $"""
+            {SelectIdentidad}
+             WHERE NOT u.identidad_probada AND u.estado = 'verificada'
+               AND CASE WHEN @buscar::text IS NULL THEN v.estado = 'por_revisar'
+                        ELSE u.correo = @buscar::text::citext OR p.curp_declarada = upper(@buscar) OR p.rfc_declarado = upper(@buscar) END
+             ORDER BY v.enviada_en NULLS LAST, u.usuario_id LIMIT 100
+            """,
+            new { buscar },
+            ct))).Select(AIdentidad)];
+
+    public async Task<(FilaIdentidadDetalle Detalle, IdentidadResumen Resumen)?> IdentidadDetalle(UsuarioId u, CancellationToken ct = default)
+    {
+        var r = await Conexion.QuerySingleOrDefaultAsync<FilaIdentidadResumen>(Cmd($"{SelectIdentidad} WHERE u.usuario_id = @u", new { u = u.Valor }, ct));
+        if (r is null)
+        {
+            return null;
+        }
+        var d = await Conexion.QuerySingleAsync<FilaIdentidadDetalle>(Cmd(
+            $"""
+            SELECT {NombreDe("rep")} AS representante, {NombreDe("pad")} AS en_padron,
+                   EXISTS (SELECT 1 FROM seguridad.usuario o WHERE o.persona_id = pad.persona_id AND o.usuario_id <> u.usuario_id) AS cuenta_previa,
+                   v.motivo
+              FROM seguridad.usuario u
+              JOIN padron.persona p USING (persona_id)
+              LEFT JOIN padron.persona rep ON rep.persona_id = p.representante_id
+              LEFT JOIN padron.persona pad ON pad.tipo_persona = p.tipo_persona
+                    AND CASE WHEN p.tipo_persona = 'moral' THEN pad.rfc = p.rfc_declarado ELSE pad.curp = p.curp_declarada END
+              LEFT JOIN seguridad.validacion_identidad v ON v.usuario_id = u.usuario_id
+             WHERE u.usuario_id = @u
+            """,
+            new { u = u.Valor },
+            ct));
+        static string? Vacio(string? s) => string.IsNullOrEmpty(s) ? null : s;
+        return (d with { Representante = Vacio(d.Representante), EnPadron = Vacio(d.EnPadron) }, AIdentidad(r));
+    }
+
+    private sealed record FilaArchivoIdentidad(string StorageKey, string Mime);
+
+    public async Task<(string Llave, string Mime)?> ArchivoIdentidad(UsuarioId u, string clave, CancellationToken ct = default) =>
+        await Conexion.QueryFirstOrDefaultAsync<FilaArchivoIdentidad>(Cmd(
+            "SELECT storage_key, mime FROM seguridad.documento_identidad WHERE usuario_id = @u AND clave = @clave ORDER BY documento_id DESC LIMIT 1",
+            new { u = u.Valor, clave },
+            ct)) is { } f ? (f.StorageKey, f.Mime) : null;
+
+    public Task GuardarDecisionIdentidad(UsuarioId u, string estado, string? motivo, UsuarioId por, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.validacion_identidad (usuario_id, estado, motivo, revisada_por, revisada_en)
+            VALUES (@u, @estado, @motivo, @por, now())
+            ON CONFLICT (usuario_id) DO UPDATE
+               SET estado = excluded.estado, motivo = excluded.motivo, revisada_por = excluded.revisada_por, revisada_en = now()
+            """,
+            new { u = u.Valor, estado, motivo, por = por.Valor },
+            ct));
+
+    /// <summary>
+    /// Al autorizar un alta o cambio de propietario con expediente revisado, queda probado quién es el solicitante que lo
+    /// pidió a su nombre. Regresa el motivo si no se puede.
+    /// </summary>
+    public Task<string?> ConfirmarIdentidad(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            SELECT seguridad.probar_identidad(u.usuario_id)
+              FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id AND u.persona_id = t.titular_id
+             WHERE t.tramite_id = @id AND NOT u.identidad_probada
+            """,
+            new { id = tramite.Valor },
+            ct));
+}

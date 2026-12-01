@@ -315,6 +315,15 @@ public static class ServicioOrdenes
         {
             var folio = d.Resumen.TramiteFolio;
             var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+            if (d.TipoTramite is TipoTramite.Alta or TipoTramite.CambioPropietario)
+            {
+                // RF-CTA-13: GES y DIR ya revisaron la identificación; el titular puede pasar a ser su persona del padrón.
+                if (await tx.ConfirmarIdentidad(t.Id, ct) is { } duda)
+                {
+                    throw new Conflicto(duda);
+                }
+                t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+            }
             if (d.TipoTramite == TipoTramite.Baja)
             {
                 // RF-MOV-05: sin trazo; se revalida que siga sin adeudo.

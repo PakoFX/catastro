@@ -205,11 +205,10 @@ public static class PropositoTokenExtensiones
 /// <summary>Un rol tal como lo necesita el alta de personal.</summary>
 public sealed record RolCuenta(string Clave, string Nombre, Rol Base);
 
-/// <summary>Persona del padrón tal como está guardada.</summary>
-public sealed record PersonaPadron(PersonaId Id, string Nombre)
+/// <summary>Compara nombres sin distinguir acentos, mayúsculas ni espacios de más.</summary>
+public static class Nombres
 {
-    /// <summary>El nombre declarado coincide, sin distinguir acentos, mayúsculas ni espacios de más.</summary>
-    public bool SeLlama(string declarado) => Normal(Nombre) == Normal(declarado);
+    public static bool Coinciden(string a, string b) => Normal(a) == Normal(b);
 
     // InvariantGlobalization no descompone acentos: se quitan con una tabla.
     private const string Con = "ÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ";
@@ -226,14 +225,11 @@ public interface IRepoCuentas
 
     Task<bool> ExisteRfc(Rfc rfc, CancellationToken ct = default);
 
-    /// <summary>Correo de la cuenta que ya tiene esa CURP o RFC; <c>null</c> si nadie tiene cuenta con él.</summary>
-    Task<Correo?> CorreoDeCuenta(string curpORfc, CancellationToken ct = default);
-
-    /// <summary>La persona del padrón con esa CURP o RFC y su nombre, si existe y no tiene cuenta.</summary>
-    Task<PersonaPadron?> PersonaSinCuenta(string curpORfc, CancellationToken ct = default);
-
-    /// <summary>RF-CTA-13: cuenta sobre una persona del padrón, sin cambiarle datos y con la identidad por probar.</summary>
-    Task<UsuarioId> CrearCuentaDePadron(PersonaId persona, NuevaCuenta cuenta, CancellationToken ct = default);
+    /// <summary>
+    /// RF-CTA-13: cuenta con persona provisional. La CURP o el RFC solo se declaran: nada del padrón cambia ni queda
+    /// apartado, y se une a su persona al probar quién es.
+    /// </summary>
+    Task<UsuarioId> CrearCuentaProvisional(NuevaCuenta cuenta, CancellationToken ct = default);
 
     /// <summary>¿Se le mandó un enlace de ese tipo después de <paramref name="desde"/>?</summary>
     Task<bool> TokenReciente(UsuarioId usuario, PropositoToken proposito, DateTimeOffset desde, CancellationToken ct = default);
