@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Versión 0.8.1 a producción
+
+- **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.0 (`cc502e2`); no hay migraciones.
+
 ## 2026-12-01 · README al día con la 0.8.0
 
 - **Qué cambió:** README y el índice de `docs/`: versión, roles, funciones, migraciones, despliegue con respaldo y avance.
