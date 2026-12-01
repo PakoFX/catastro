@@ -28,6 +28,15 @@ public enum EventoTramite
 
     /// <summary>Movimiento que abre ventanilla sin expediente (cambio de zona): directo a autorizar.</summary>
     DeOficio,
+
+    /// <summary>RF-PAG-09: el predial no lleva expediente; nace por pagar.</summary>
+    AbrirPago,
+
+    /// <summary>RF-PAG-09: el predial pagado queda abonado.</summary>
+    AplicarPredial,
+
+    /// <summary>RF-MOV-10: con su documento, el bien exento pasa directo a trazo y autorización.</summary>
+    AbrirExento,
 }
 
 /// <summary>Quién puede disparar un evento: el sistema, el solicitante o un rol.</summary>
@@ -61,6 +70,9 @@ public static class Eventos
         EventoTramite.VencerPlazo => "vencer plazo",
         EventoTramite.Denegar => "denegar",
         EventoTramite.AutorizarCobros => "autorizar cobros",
+        EventoTramite.AbrirPago => "abrir pago",
+        EventoTramite.AplicarPredial => "aplicar predial",
+        EventoTramite.AbrirExento => "abrir exento",
         _ => "de oficio",
     };
 
@@ -68,7 +80,8 @@ public static class Eventos
     public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
-            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo => new Quien.Sistema(),
+            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.AbrirPago
+            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento => new Quien.Sistema(),
         EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Gestor),
@@ -101,6 +114,9 @@ public static class MaquinaTramite
         (EstadoTramite.PorAutorizar, EventoTramite.Regresar) => EstadoTramite.Observaciones,
         (EstadoTramite.PorAutorizar, EventoTramite.Denegar) => EstadoTramite.Rechazado,
         (EstadoTramite.Recibido, EventoTramite.DeOficio) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
+        (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,
+        (EstadoTramite.EnRevision, EventoTramite.AbrirExento) => EstadoTramite.PorAutorizar,
         _ => throw new TransicionInvalida("trámite", estado.Texto(), evento.Nombre()),
     };
 }
@@ -136,6 +152,10 @@ public sealed class Tramite
         if (!permitido)
         {
             throw new Prohibido("este evento no corresponde a quien lo intenta");
+        }
+        if (evento is EventoTramite.AbrirPago or EventoTramite.AplicarPredial && Tipo != TipoTramite.Predial)
+        {
+            throw new Conflicto("Solo el predial se paga sin expediente");
         }
         if (evento == EventoTramite.DeOficio && Tipo != TipoTramite.CambioZona)
         {
@@ -261,6 +281,9 @@ public interface IRepoTramites
 
     /// <summary>El solicitante que lo pidió a su nombre queda con la identidad probada; el motivo si no se puede.</summary>
     Task<string?> ConfirmarIdentidad(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>RF-MOV-10: lo abrió el Gestor (bien exento).</summary>
+    Task<bool> EsDeOficio(TramiteId tramite, CancellationToken ct = default);
 
     Task<IReadOnlySet<DateOnly>> DiasInhabiles(DateOnly desde, DateOnly hasta, CancellationToken ct = default);
 

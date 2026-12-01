@@ -43,10 +43,16 @@ export function FichaTramite({
       </p>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Panel titulo="Expediente">
-          <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
-          <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
-        </Panel>
+        {t.tipo === 'predial' ? (
+          <Panel titulo="Predial">
+            <p>Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.</p>
+          </Panel>
+        ) : (
+          <Panel titulo="Expediente">
+            <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+            <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+          </Panel>
+        )}
         <div className="flex flex-col gap-6">
           <Panel titulo="Historial">
             <Historial eventos={t.eventos} />

@@ -182,25 +182,30 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             return $"pago completado pero el trámite no avanzó: {e.Message}";
         }
+        // RF-PAG-09: antes de tocar nada. Si algún bimestre ya cambió, el cargo queda completado y sale como discrepancia.
+        if (t.Tipo == TipoTramite.Predial && await tx.AbonarPredial(ordenId, ct) is { } no)
+        {
+            return no;
+        }
         await tx.GuardarOrden(orden, ct);
         if (!await tx.GuardarEstadoTramite(t, c, ct))
         {
             throw new Conflicto("el trámite cambió mientras tanto");
         }
-        // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1).
-        var siguiente = new Tramite
+        // RF-PAG-09: ya abonado arriba; el trámite termina.
+        if (t.Tipo == TipoTramite.Predial)
         {
-            Id = t.Id,
-            Folio = t.Folio,
-            Tipo = t.Tipo,
-            Estado = t.Estado,
-            SolicitanteId = t.SolicitanteId,
-            TitularId = t.TitularId,
-            AtendidoPor = t.AtendidoPor,
-            AutorizadoPor = t.AutorizadoPor,
-            FechaLimite = t.FechaLimite,
-            Version = t.Version + 1,
-        };
+            var pagado = Siguiente(t);
+            if (!await tx.GuardarEstadoTramite(pagado, pagado.Transicionar(EventoTramite.AplicarPredial, null, null), ct))
+            {
+                throw new Conflicto("el trámite cambió mientras tanto");
+            }
+            await tx.Encolar(new EmitirRecibo(pago), null, ct);
+            await tx.Encolar(new RefrescarAdeudos(), null, ct);
+            return null;
+        }
+        // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1).
+        var siguiente = Siguiente(t);
         var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
         if (!await tx.GuardarEstadoTramite(siguiente, c2, ct))
         {
@@ -221,10 +226,25 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         return null;
     }
 
+    /// <summary>El mismo trámite tras guardar un cambio: la versión avanzó.</summary>
+    private static Tramite Siguiente(Tramite t) => new()
+    {
+        Id = t.Id,
+        Folio = t.Folio,
+        Tipo = t.Tipo,
+        Estado = t.Estado,
+        SolicitanteId = t.SolicitanteId,
+        TitularId = t.TitularId,
+        AtendidoPor = t.AtendidoPor,
+        AutorizadoPor = t.AutorizadoPor,
+        FechaLimite = t.FechaLimite,
+        Version = t.Version + 1,
+    };
+
     /// <summary>Los de la tarifa vigente, o los que autorizó el Director en los movimientos con propuesta.</summary>
     private static async Task<IReadOnlyList<Concepto>> ConceptosDe(PgTx tx, Tramite t, CancellationToken ct)
     {
-        if (!Cobro.SeProponen(t.Tipo))
+        if (!Cobro.SeProponen(t.Tipo) && t.Tipo != TipoTramite.Predial)
         {
             return await tx.ConceptosVigentes(t.Tipo, ct);
         }
@@ -360,6 +380,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             }
             else
             {
+                if (t.Tipo == TipoTramite.Predial)
+                {
+                    throw new Conflicto("La orden venció; vuelve a elegir los bimestres que vas a pagar");
+                }
                 // Sin orden, o vencida/cancelada: una nueva con la tarifa de hoy (o con los cobros ya autorizados).
                 if (existente is { Estado: EstadoOrdenPago.Pendiente } vieja)
                 {

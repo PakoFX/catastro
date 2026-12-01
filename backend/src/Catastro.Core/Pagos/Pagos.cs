@@ -147,7 +147,8 @@ public sealed record CargoPasarela(
 
 /// <summary>Renglón de la orden: una tarifa vigente del tipo de trámite (RF-PAG-01).</summary>
 /// <param name="Unidad"><c>MXN</c> o <c>UMA</c>.</param>
-public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad);
+/// <param name="HistorialId">Bimestre del predial; entonces no hay tarifa (RF-PAG-09).</param>
+public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null);
 
 /// <summary>Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra.</summary>
 public sealed record RenglonCobro(long TarifaId, int Cantidad);

@@ -51,6 +51,17 @@ public static class ServicioOrdenes
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(s);
         var actor = ctx.ExigirActor();
+        ValidarAlta(s);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), ct);
+        var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    public static void ValidarAlta(DatosAlta s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
         if (s.TipoPredio is not ("urbano" or "suburbano" or "rural"))
         {
             throw new Validacion("tipo_predio", "Elige urbano, suburbano o rural");
@@ -59,17 +70,12 @@ public static class ServicioOrdenes
         {
             throw new Validacion("superficie_m2", "Escribe la superficie de tu escritura en m²");
         }
-        var domicilio = s.Domicilio.Trim();
+        var domicilio = (s.Domicilio ?? "").Trim();
         // Como Rust (`len()`): se cuentan bytes UTF-8, no letras.
         if (Encoding.UTF8.GetByteCount(domicilio) < 5)
         {
             throw new Validacion("domicilio", "Escribe la calle y el número");
         }
-        await using var tx = await almacen.Iniciar(ctx, ct);
-        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, domicilio, ct);
-        var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
-        await tx.Confirmar(ct);
-        return d;
     }
 
     /// <summary>

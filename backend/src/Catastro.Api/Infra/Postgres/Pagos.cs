@@ -137,7 +137,7 @@ public sealed partial class PgTx
 
     private sealed record FilaPropuesta(long OrdenPagoId, long? PropuestaPor, string? Observaciones);
 
-    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro);
+    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro, long? HistorialId);
 
     /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
     public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default)
@@ -157,14 +157,14 @@ public sealed partial class PgTx
         }
         var conceptos = await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
             """
-            SELECT c.tarifa_id, c.descripcion, c.monto, t.unidad_cobro
-              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa t USING (tarifa_id)
+            SELECT coalesce(c.tarifa_id, 0) AS tarifa_id, c.descripcion, c.monto, coalesce(t.unidad_cobro, 'MXN') AS unidad_cobro, c.historial_id
+              FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa t USING (tarifa_id)
              WHERE c.orden_pago_id = @id ORDER BY c.renglon
             """,
             new { id = f.OrdenPagoId },
             ct));
         return new PropuestaCobro(orden, f.PropuestaPor is { } p ? new UsuarioId(p) : null, f.Observaciones,
-            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro))]);
+            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro, c.HistorialId))]);
     }
 
     /// <summary>Deja la orden «por autorizar» con su autor. La fecha límite real se fija al autorizar.</summary>
@@ -221,10 +221,10 @@ public sealed partial class PgTx
         {
             await Conexion.ExecuteAsync(Cmd(
                 """
-                INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, descripcion, monto)
-                VALUES (@orden, @renglon, @tarifa, @descripcion, @monto)
+                INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, historial_id, descripcion, monto)
+                VALUES (@orden, @renglon, @tarifa, @historial, @descripcion, @monto)
                 """,
-                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
+                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].HistorialId is null ? conceptos[i].TarifaId : (long?)null, historial = conceptos[i].HistorialId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
                 ct));
         }
     }
@@ -519,8 +519,8 @@ public sealed partial class PgTx
         var conceptos = (await Conexion.QueryAsync<FilaConceptoRecibo>(Cmd(
             """
             SELECT c.descripcion, c.monto,
-                   'TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY') AS clave
-              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa ta USING (tarifa_id)
+                   coalesce('TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY'), 'PRE-' || h.ejercicio || '-' || h.periodo) AS clave
+              FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa ta USING (tarifa_id) LEFT JOIN padron.historial_predial h USING (historial_id)
              WHERE c.orden_pago_id = @orden ORDER BY c.renglon
             """,
             new { orden = f.OrdenPagoId },
@@ -595,6 +595,15 @@ public sealed partial class PgTx
             VALUES (@uuid, @folio, @pago, 'Derechos catastrales', 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
             """,
             new { uuid, folio, pago = pago.Valor, pdfLlave, documento },
+            ct));
+        // RF-PAG-09: el folio del recibo es el dato con que el dueño vincula su predio.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE padron.historial_predial h SET folio_recibo = coalesce(h.folio_recibo, @folio)
+              FROM pagos.pago p JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+             WHERE p.pago_id = @pago AND c.historial_id = h.historial_id
+            """,
+            new { folio, pago = pago.Valor },
             ct));
         return true;
     }
