@@ -51,11 +51,11 @@ public sealed partial class PgTx
 
     private sealed record FilaPago(long PagoId, long OrdenPagoId, string Estado);
 
-    /// <summary>Bloquea la fila del pago (<c>FOR UPDATE</c>): dos webhooks del mismo cargo no se pisan.</summary>
-    public async Task<PagoRegistrado?> PagoParaActualizar(string openpayId, CancellationToken ct = default)
+    /// <summary>Al conciliar se bloquea la fila para serializar los webhooks del mismo cargo.</summary>
+    public async Task<PagoRegistrado?> BuscarPago(string openpayId, bool bloquear, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPago>(Cmd(
-            "SELECT pago_id, orden_pago_id, estado::text AS estado FROM pagos.pago WHERE openpay_id = @openpayId FOR UPDATE",
+            $"SELECT pago_id, orden_pago_id, estado::text AS estado FROM pagos.pago WHERE openpay_id = @openpayId{(bloquear ? " FOR UPDATE" : "")}",
             new { openpayId },
             ct));
         return f is null ? null : new PagoRegistrado(new PagoId(f.PagoId), new OrdenPagoId(f.OrdenPagoId), EnumBd.Parse<EstadoCargo>(f.Estado));
@@ -67,12 +67,13 @@ public sealed partial class PgTx
             """
             UPDATE pagos.pago
                SET estado = @estado::text::catalogo.estado_pago,
+                   monto = CASE WHEN @estado = 'completed' THEN @monto ELSE monto END,
                    autorizacion = coalesce(@autorizacion, autorizacion),
                    error_code = coalesce(@errorCode, error_code),
-                   completado_en = CASE WHEN @estado = 'completed' THEN coalesce(completado_en, now()) ELSE completado_en END
+                   completado_en = CASE WHEN @estado = 'completed' THEN coalesce(completado_en, clock_timestamp()) ELSE completado_en END
              WHERE pago_id = @id
             """,
-            new { id = id.Valor, estado = cargo.Estado.Texto(), autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
+            new { id = id.Valor, estado = cargo.Estado.Texto(), monto = cargo.Monto.ComoDecimal, autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
             ct));
 
     private sealed record FilaOrden(long OrdenPagoId, long TramiteId, string OrderId, decimal Monto, DateTime FechaLimite, string Estado);
@@ -249,15 +250,15 @@ public sealed partial class PgTx
                 p.OpenpayId, EnumBd.Parse<MetodoPago>(p.Metodo), EnumBd.Parse<EstadoCargo>(p.Estado), Dinero.Nuevo(p.Monto),
                 p.Referencia, p.UrlComprobante, Utc(p.CreadoEn)))];
 
-    /// <summary>Upsert por <c>openpay_id</c>: repetirlo no duplica.</summary>
-    public async Task<PagoId> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>
-        new(await Conexion.ExecuteScalarAsync<long>(Cmd(
+    /// <summary>Devuelve el id solo si el cargo se registró por primera vez.</summary>
+    public async Task<PagoId?> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
             """
             INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, referencia, url_comprobante,
                                     autorizacion, error_code, completado_en)
             VALUES (@orden, @openpayId, @metodo::text::catalogo.metodo_pago, @estado::text::catalogo.estado_pago, @monto,
-                    @referencia, @urlComprobante, @autorizacion, @errorCode, CASE WHEN @estado = 'completed' THEN now() END)
-            ON CONFLICT (openpay_id) DO UPDATE SET openpay_id = EXCLUDED.openpay_id
+                    @referencia, @urlComprobante, @autorizacion, @errorCode, CASE WHEN @estado = 'completed' THEN clock_timestamp() END)
+            ON CONFLICT (openpay_id) DO NOTHING
             RETURNING pago_id
             """,
             new
@@ -272,7 +273,7 @@ public sealed partial class PgTx
                 autorizacion = c.Autorizacion,
                 errorCode = c.ErrorCode,
             },
-            ct)));
+            ct)) is { } id ? new PagoId(id) : null;
 
     private sealed record FilaCliente(string Nombre, string Correo);
 

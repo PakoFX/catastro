@@ -146,6 +146,9 @@ public sealed partial class Openpay : IPasarelaPago
                 case MetodoCargo.Tienda t:
                     w.WriteString("due_date", FechaOpenpay(t.FechaLimite));
                     break;
+                case MetodoCargo.Spei { FechaLimite: { } limite }:
+                    w.WriteString("due_date", limite.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+                    break;
                 default:
                     break;
             }
@@ -223,6 +226,8 @@ public sealed class PasarelaFalsa : IPasarelaPago
 
     public bool DeclinarTarjetas { get; set; }
 
+    public bool CompletarTarjetasAlCrear { get; set; }
+
     /// <summary>Simula lo que confirmaría la re-consulta tras un webhook (3DS aprobado, SPEI recibido…).</summary>
     public bool FijarEstado(string openpayId, EstadoCargo estado)
     {
@@ -267,6 +272,7 @@ public sealed class PasarelaFalsa : IPasarelaPago
             var openpayId = $"trfalso{Guid.CreateVersion7():N}";
             var c = s.Metodo switch
             {
+                MetodoCargo.Tarjeta when CompletarTarjetasAlCrear => new CargoPasarela(openpayId, EstadoCargo.Completed, s.Monto, Autorizacion: "801585"),
                 MetodoCargo.Tarjeta => new CargoPasarela(openpayId, EstadoCargo.ChargePending, s.Monto,
                     Url3ds: $"https://{Openpay.HostSandbox}/falso/{openpayId}/redirect"),
                 MetodoCargo.Spei => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
