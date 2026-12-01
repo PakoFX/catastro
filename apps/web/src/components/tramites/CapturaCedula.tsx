@@ -142,7 +142,7 @@ export function CapturaCedula({ folio, edita }: { folio: string; edita: boolean 
                   ...d,
                   construcciones: [
                     ...d.construcciones,
-                    { tipologia_id: c.tipologias[0]!.id, estado: 'Bueno', terminacion: 'Completa', anio: new Date().getFullYear(), area_m2: 1, niveles: 1 },
+                    { id: null, tipologia_id: c.tipologias[0]!.id, estado: 'Bueno', terminacion: 'Completa', anio: new Date().getFullYear(), area_m2: 1, niveles: 1 },
                   ],
                 })
               }

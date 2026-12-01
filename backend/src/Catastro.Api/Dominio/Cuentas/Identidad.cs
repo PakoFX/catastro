@@ -20,6 +20,7 @@ public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string
 
 /// <param name="Representante">Quien representa a la persona moral.</param>
 /// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>
+/// <param name="Revision">Qué versión de los documentos se está viendo; va en la decisión.</param>
 /// <param name="CuentaPrevia">Esa persona ya tiene una cuenta: esta no se puede validar.</param>
 public sealed record IdentidadDetalle(
     IdentidadResumen Resumen,
@@ -27,11 +28,13 @@ public sealed record IdentidadDetalle(
     string? EnPadron,
     bool CuentaPrevia,
     string? Motivo,
+    long Revision,
     IReadOnlyList<DocumentoIdentidad> Documentos);
 
 /// <param name="Decision"><c>valida</c>, <c>observa</c> o <c>rechaza</c>.</param>
 /// <param name="Motivo">Obligatorio al observar o rechazar, y al validar sin documentos (qué se revisó en persona).</param>
-public sealed record DecisionIdentidad(string Decision, string? Motivo);
+/// <param name="Revision">La que se vio; si los documentos cambiaron, se rechaza con 409.</param>
+public sealed record DecisionIdentidad(string Decision, string? Motivo, long Revision);
 
 /// <summary>RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y su validación por un Gestor.</summary>
 public sealed class IdentidadModulo : IModulo
@@ -106,7 +109,7 @@ public sealed class IdentidadModulo : IModulo
     private static async Task<Ok<IdentidadDetalle>> Decidir(long id, DecisionIdentidad d, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
     {
         s.Exigir(Validar);
-        return TypedResults.Ok(await servicio.Decidir(s.Ctx, id, d.Decision ?? "", d.Motivo, ct));
+        return TypedResults.Ok(await servicio.Decidir(s.Ctx, id, d.Decision ?? "", d.Motivo, d.Revision, ct));
     }
 }
 
@@ -222,7 +225,7 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
     private static async Task<IdentidadDetalle> VistaDetalle(PgTx tx, UsuarioId u, CancellationToken ct)
     {
         var (f, r) = await tx.IdentidadDetalle(u, ct) ?? throw new NoEncontrado("cuenta por validar");
-        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.CuentaPrevia, f.Motivo, Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
+        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.CuentaPrevia, f.Motivo, await tx.RevisionIdentidad(u, ct), Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
     }
 
     public async Task<IdentidadDetalle> Detalle(Contexto ctx, long id, CancellationToken ct)
@@ -244,7 +247,7 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
         return (await archivos.Leer(a.Llave, ct), a.Mime);
     }
 
-    public async Task<IdentidadDetalle> Decidir(Contexto ctx, long id, string decision, string? motivo, CancellationToken ct)
+    public async Task<IdentidadDetalle> Decidir(Contexto ctx, long id, string decision, string? motivo, long revision, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
@@ -266,6 +269,10 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
         if (f.Estado == "rechazada")
         {
             throw new Conflicto("La solicitud ya fue rechazada");
+        }
+        if (await tx.RevisionIdentidad(u, ct) != revision)
+        {
+            throw new Conflicto("Los documentos cambiaron; vuelve a revisarlos");
         }
         var completos = Requeridos(f.TipoPersona).All((await tx.DocumentosIdentidad(u, ct)).ContainsKey);
         if (estado == "validada" && f.TipoPersona == "moral" && !completos)

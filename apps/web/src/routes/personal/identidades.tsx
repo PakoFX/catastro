@@ -152,7 +152,7 @@ function Cuenta({ id }: { id: number }) {
               variante={x.decision === 'rechaza' ? 'destructive' : 'default'}
               minimo={5}
               accion={async (motivo) => {
-                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo } })
+                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo, revision: d.revision } })
                 queryClient.setQueryData(getIdentidadQueryKey(id), { ...consulta.data!, data: r.data })
                 await queryClient.invalidateQueries({ queryKey: [getIdentidadesQueryKey()[0]] })
                 toast.success('Decisión guardada')

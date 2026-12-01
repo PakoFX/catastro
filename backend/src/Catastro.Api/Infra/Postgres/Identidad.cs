@@ -38,6 +38,11 @@ public sealed partial class PgTx
             new { u = u.Valor },
             ct))).ToDictionary(f => f.Clave, f => (DateTimeOffset)Utc(f.SubidoEn));
 
+    /// <summary>Cambia con cada documento que se sube.</summary>
+    public Task<long> RevisionIdentidad(UsuarioId u, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long>(Cmd(
+            "SELECT coalesce(max(documento_id), 0) FROM seguridad.documento_identidad WHERE usuario_id = @u", new { u = u.Valor }, ct));
+
     public Task GuardarDocumentoIdentidad(UsuarioId u, string clave, string llave, byte[] sha, string mime, int bytes, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """

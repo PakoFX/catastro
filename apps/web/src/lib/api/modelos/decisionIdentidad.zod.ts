@@ -9,7 +9,8 @@ import * as zod from 'zod';
 
 export const DecisionIdentidad = zod.object({
   "decision": zod.string().describe('`valida`, `observa` o `rechaza`.'),
-  "motivo": zod.string().nullish().describe('Obligatorio al observar o rechazar, y al validar sin documentos (qué se revisó en persona).')
+  "motivo": zod.string().nullish().describe('Obligatorio al observar o rechazar, y al validar sin documentos (qué se revisó en persona).'),
+  "revision": zod.int().describe('La que se vio; si los documentos cambiaron, se rechaza con 409.')
 })
 
 export type DecisionIdentidad = zod.input<typeof DecisionIdentidad>;

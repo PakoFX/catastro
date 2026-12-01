@@ -15,7 +15,7 @@ ALTER TABLE padron.persona
     ADD CONSTRAINT fisica_ok CHECK (tipo_persona <> 'fisica' OR (nombres IS NOT NULL AND apellido_paterno IS NOT NULL
         AND (curp IS NOT NULL OR (provisional AND curp_declarada IS NOT NULL)))),
     ADD CONSTRAINT moral_ok CHECK (tipo_persona <> 'moral' OR (razon_social IS NOT NULL AND representante_id IS NOT NULL
-        AND coalesce(length(CASE WHEN provisional THEN rfc_declarado ELSE rfc END), 0) = 12)),
+        AND CASE WHEN provisional THEN coalesce(length(rfc_declarado), 0) = 12 ELSE length(rfc) = 12 END)),
     ADD CONSTRAINT provisional_sin_clave CHECK (NOT provisional OR (curp IS NULL AND rfc IS NULL));
 CREATE INDEX persona_curp_declarada_ix ON padron.persona (curp_declarada) WHERE provisional;
 CREATE INDEX persona_rfc_declarado_ix ON padron.persona (rfc_declarado) WHERE provisional;
@@ -73,6 +73,11 @@ DECLARE
     v_destino bigint;
     v_rep bigint;
 BEGIN
+    -- Cada quien prueba lo suyo (con su recibo); lo de otro, solo el Gestor que revisó o el Director que autoriza.
+    IF NOT coalesce(seguridad.rol_actual() IN ('GES', 'DIR') AND p_usuario <> seguridad.usuario_actual()
+                    OR seguridad.rol_actual() = 'CIU' AND p_usuario = seguridad.usuario_actual(), false) THEN
+        RAISE EXCEPTION 'no te toca probar esa identidad' USING ERRCODE = 'P0020';
+    END IF;
     SELECT p.* INTO v FROM seguridad.usuario u JOIN padron.persona p USING (persona_id)
      WHERE u.usuario_id = p_usuario FOR UPDATE OF u, p;
     IF v.provisional THEN

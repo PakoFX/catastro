@@ -308,7 +308,14 @@ public static class ServicioOrdenes
 
     public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
-        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), (_, _, _) => Task.CompletedTask, ct, exigir);
+        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, _) =>
+        {
+            // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
+            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
+            {
+                await pg.ExpirarOrdenes(t.Id, ct);
+            }
+        }, ct, exigir);
 
     /// <summary>Manzana, siguiente lote y dígito verificador para un predio nuevo.</summary>
     private static async Task<(UbicacionClave U, char Digito)> ClavePara<TTx>(TTx tx, string geojson, CancellationToken ct)

@@ -21,6 +21,7 @@ export const IdentidadDetalle = zod.object({
   "en_padron": zod.string().nullish().describe('Nombre de la persona del padrón con esa CURP o RFC; `null` si no está.'),
   "cuenta_previa": zod.boolean().describe('Esa persona ya tiene una cuenta: esta no se puede validar.'),
   "motivo": zod.string().nullish(),
+  "revision": zod.int().describe('Qué versión de los documentos se está viendo; va en la decisión.'),
   "documentos": zod.array(zod.object({
   "clave": zod.string().describe('`INE`, `ACTA_CONSTITUTIVA`, `PODER` o `CONSTANCIA_RFC`.'),
   "nombre": zod.string(),

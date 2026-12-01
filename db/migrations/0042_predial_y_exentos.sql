@@ -43,6 +43,12 @@ DECLARE
     v_esperados int;
     v_abonados  int;
 BEGIN
+    -- Sin un cargo confirmado por Openpay por el monto exacto de la orden no se abona nada.
+    IF coalesce(seguridad.rol_actual(), '') <> '' OR NOT EXISTS (
+        SELECT 1 FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+         WHERE o.orden_pago_id = p_orden AND p.estado = 'completed' AND p.monto = o.monto) THEN
+        RETURN 'no hay un pago confirmado de esa orden';
+    END IF;
     PERFORM 1 FROM padron.historial_predial h JOIN pagos.orden_pago_concepto c USING (historial_id)
       WHERE c.orden_pago_id = p_orden ORDER BY h.historial_id FOR UPDATE OF h;
     SELECT count(*) INTO v_esperados FROM pagos.orden_pago_concepto WHERE orden_pago_id = p_orden AND historial_id IS NOT NULL;
@@ -88,6 +94,9 @@ DECLARE
     v_destino bigint;
     v_rep bigint;
 BEGIN
+    IF seguridad.rol_actual() IS DISTINCT FROM 'DIR' THEN
+        RETURN 'solo el Director autoriza el alta';
+    END IF;
     SELECT p.* INTO v FROM tramites.tramite t JOIN padron.persona p ON p.persona_id = t.titular_id
      WHERE t.tramite_id = p_tramite AND NOT EXISTS (SELECT 1 FROM seguridad.usuario u WHERE u.persona_id = p.persona_id) FOR UPDATE OF p;
     IF v.persona_id IS NULL OR NOT v.provisional THEN
@@ -203,3 +212,23 @@ CREATE POLICY predio_seguido ON cartografia.predio FOR SELECT
     USING (seguridad.rol_actual() = 'MOR' AND seguridad.dueno_actual() IS NOT NULL
            AND predio_id IN (SELECT s.predio_id FROM padron.seguimiento s WHERE s.usuario_id = seguridad.usuario_actual() AND s.estado = 'aceptado')
            AND padron.predio_seguido(predio_id));
+
+-- 4) Las políticas de lectura se evalúan una vez por consulta, no por predio (184 mil): rol y dueño como subconsultas.
+ALTER POLICY predio_personal ON cartografia.predio USING ((SELECT seguridad.rol_actual()) IN ('GES', 'DIR'));
+ALTER POLICY predio_ciudadano ON cartografia.predio
+    USING ((SELECT seguridad.rol_actual()) IN ('CIU', 'MOR') AND predio_id IN (
+        SELECT pp.predio_id FROM padron.propietario_predio pp WHERE pp.persona_id = (SELECT seguridad.dueno_actual()) AND upper_inf(pp.vigencia)));
+ALTER POLICY predio_ciudadano_vinculado ON cartografia.predio
+    USING ((SELECT seguridad.rol_actual()) IN ('CIU', 'MOR')
+           AND ((SELECT seguridad.rol_actual()) = 'CIU' OR (SELECT seguridad.dueno_actual()) IS NOT NULL)
+           AND predio_id IN (SELECT v.predio_id FROM padron.predio_vinculado v WHERE v.persona_id = (SELECT seguridad.persona_actual())));
+ALTER POLICY predio_notaria ON cartografia.predio
+    USING ((SELECT seguridad.rol_actual()) = 'MOR' AND (SELECT seguridad.dueno_actual()) IS NOT NULL AND predio_id IN (
+        SELECT ip.predio_id FROM padron.instrumento_predio ip
+          JOIN padron.instrumento_publico i USING (instrumento_id)
+          JOIN seguridad.usuario u ON u.notaria_id = i.notaria_id
+         WHERE u.usuario_id = (SELECT seguridad.usuario_actual())));
+ALTER POLICY predio_seguido ON cartografia.predio
+    USING ((SELECT seguridad.rol_actual()) = 'MOR' AND (SELECT seguridad.dueno_actual()) IS NOT NULL
+           AND predio_id IN (SELECT s.predio_id FROM padron.seguimiento s
+                              WHERE s.usuario_id = (SELECT seguridad.usuario_actual()) AND s.estado = 'aceptado' AND padron.predio_seguido(s.predio_id)));

@@ -10,7 +10,8 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Catastro.Api.Dominio.Tramites;
 
-public sealed record ConstruccionCaptura(short TipologiaId, string Estado, string Terminacion, short Anio, decimal AreaM2, short Niveles);
+/// <param name="Id">La que ya existe; <c>null</c> = nueva.</param>
+public sealed record ConstruccionCaptura(long? Id, short TipologiaId, string Estado, string Terminacion, short Anio, decimal AreaM2, short Niveles);
 
 /// <param name="Uso">Destino: <c>habitacional</c>, <c>comercial</c>, <c>industrial</c> o <c>indefinido</c>.</param>
 /// <param name="EstadoFisico">Solo en urbano y suburbano: <c>baldio</c>, <c>construido</c>, <c>en_construccion</c> o <c>precaria</c>.</param>

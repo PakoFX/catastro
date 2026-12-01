@@ -563,7 +563,8 @@ public sealed partial class PgTx
         ArgumentNullException.ThrowIfNull(carga);
         // El pago bloqueado: dos corridas del mismo recibo se forman y la segunda ve la primera.
         await Conexion.ExecuteAsync(Cmd("SELECT pago_id FROM pagos.pago WHERE pago_id = @id FOR UPDATE", new { id = pago.Valor }, ct));
-        if (await ReciboDePago(pago, ct) is not null)
+        if (await ReciboDePago(pago, ct) is not null
+            || await Conexion.ExecuteScalarAsync<string>(Cmd("SELECT estado::text FROM pagos.pago WHERE pago_id = @id", new { id = pago.Valor }, ct)) != "completed")
         {
             return false;
         }
@@ -601,7 +602,12 @@ public sealed partial class PgTx
             """
             UPDATE padron.historial_predial h SET folio_recibo = coalesce(h.folio_recibo, @folio)
               FROM pagos.pago p JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+              JOIN pagos.orden_pago o USING (orden_pago_id) JOIN tramites.tramite t USING (tramite_id)
+              JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
              WHERE p.pago_id = @pago AND c.historial_id = h.historial_id
+               -- Solo si pagó el dueño: el recibo de otro no prueba nada.
+               AND EXISTS (SELECT 1 FROM padron.propietario_predio pp
+                            WHERE pp.predio_id = h.predio_id AND pp.persona_id = u.persona_id AND upper_inf(pp.vigencia))
             """,
             new { folio, pago = pago.Valor },
             ct));

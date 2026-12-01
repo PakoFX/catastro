@@ -12859,6 +12859,7 @@
         "required": [
           "resumen",
           "cuenta_previa",
+          "revision",
           "documentos"
         ],
         "type": "object",
@@ -12890,6 +12891,11 @@
               "null"
             ]
           },
+          "revision": {
+            "type": "integer",
+            "description": "Qué versión de los documentos se está viendo; va en la decisión.",
+            "format": "int64"
+          },
           "documentos": {
             "type": "array",
             "items": {
@@ -12900,7 +12906,8 @@
       },
       "DecisionIdentidad": {
         "required": [
-          "decision"
+          "decision",
+          "revision"
         ],
         "type": "object",
         "properties": {
@@ -12914,6 +12921,11 @@
               "null"
             ],
             "description": "Obligatorio al observar o rechazar, y al validar sin documentos (qué se revisó en persona)."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "La que se vio; si los documentos cambiaron, se rechaza con 409.",
+            "format": "int64"
           }
         }
       },
@@ -13786,6 +13798,14 @@
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "La que ya existe; `null` = nueva.",
+            "format": "int64"
+          },
           "tipologia_id": {
             "type": "integer",
             "format": "int16"
