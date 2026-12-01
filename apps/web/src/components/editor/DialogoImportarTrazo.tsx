@@ -1,0 +1,165 @@
+import { useQuery } from '@tanstack/react-query'
+import { Upload } from 'lucide-react'
+import { type ChangeEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react'
+
+import { VistaPreviaImportacion } from '@/components/editor/VistaPreviaImportacion'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { interpretarError } from '@/lib/api/cliente'
+import { validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
+import type { ValidacionTrazoOutput } from '@/lib/api/modelos'
+import { importarArchivoTrazo, MAX_BYTES_ARCHIVO, type ResultadoImportacion } from '@/lib/importar-trazo'
+import type { Vertice } from '@/lib/ordenes'
+
+function mensajesServidor(v: ValidacionTrazoOutput): string[] {
+  const lista: string[] = []
+  const varios = v.lotes.length > 1
+  v.lotes.forEach((lote, i) => {
+    if (lote.traslape) {
+      lista.push(varios ? `Lote ${i + 1}: se encima con el predio ${lote.traslape}.` : `Se encima con el predio ${lote.traslape}.`)
+    }
+  })
+  const problema = v.problema
+  if (problema && !lista.some((m) => m.includes(problema))) {
+    lista.push(problema)
+  }
+  return lista
+}
+
+/**
+ * RF-EDI-06: importa vértices desde KML o CSV con vista previa de errores y traslapes.
+ * No guarda nada en el servidor; al confirmar entrega los anillos abiertos al editor.
+ */
+export function DialogoImportarTrazo({
+  ordenId,
+  lotesEsperados,
+  minLotes,
+  maxLotes,
+  onAplicar,
+  disabled,
+  children,
+}: {
+  ordenId: number
+  lotesEsperados?: number
+  minLotes?: number
+  maxLotes?: number
+  onAplicar: (lotes: Vertice[][]) => void
+  disabled?: boolean
+  children?: ReactNode
+}) {
+  const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [abierto, setAbierto] = useState(false)
+  const [resultado, setResultado] = useState<ResultadoImportacion | null>(null)
+  const [errorLectura, setErrorLectura] = useState<string | null>(null)
+
+  const poligonosValidos = useMemo(
+    () => (resultado && resultado.errores.length === 0 && resultado.poligonos.length > 0 ? resultado.poligonos.map((p) => p.vertices) : null),
+    [resultado],
+  )
+
+  // Validación sin guardar contra la API (POST /api/v1/ordenes-trabajo/{id}/validar).
+  const validacionApi = useQuery({
+    queryKey: ['validar-importacion', ordenId, poligonosValidos],
+    queryFn: ({ signal }) => validarTrazo(ordenId, { poligonos: poligonosValidos ?? [] }, { signal }),
+    enabled: abierto && !!poligonosValidos,
+    retry: false,
+    staleTime: 0,
+  })
+
+  function cambiarAbierto(valor: boolean) {
+    setAbierto(valor)
+    if (!valor) {
+      setResultado(null)
+      setErrorLectura(null)
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  async function alElegirArchivo(e: ChangeEvent<HTMLInputElement>) {
+    const archivo = e.target.files?.[0]
+    setErrorLectura(null)
+    if (!archivo) {
+      setResultado(null)
+      return
+    }
+    try {
+      const contenido = archivo.size > MAX_BYTES_ARCHIVO ? '' : await archivo.text()
+      setResultado(
+        importarArchivoTrazo(
+          { nombre: archivo.name, contenido, bytes: archivo.size },
+          { lotesEsperados, minLotes, maxLotes },
+        ),
+      )
+    } catch {
+      setResultado(null)
+      setErrorLectura('No se pudo leer el archivo seleccionado.')
+    }
+  }
+
+  function confirmar() {
+    if (!poligonosValidos) return
+    onAplicar(poligonosValidos)
+    cambiarAbierto(false)
+  }
+
+  const erroresCliente = errorLectura ? [errorLectura] : (resultado?.errores ?? [])
+  const datosServidor = validacionApi.data?.data
+  const erroresServidor = validacionApi.error
+    ? [interpretarError(validacionApi.error).detalle ?? interpretarError(validacionApi.error).message]
+    : datosServidor && !datosServidor.valida
+      ? mensajesServidor(datosServidor)
+      : []
+
+  return (
+    <Dialog open={abierto} onOpenChange={cambiarAbierto}>
+      <DialogTrigger asChild>
+        {children ?? (
+          <Button type="button" variant="outline" disabled={disabled}>
+            <Upload aria-hidden /> Importar archivo
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Importar archivo</DialogTitle>
+          <DialogDescription>Elige un KML o CSV (lon,lat en WGS84 o x,y en UTM 15N). Nada se aplica hasta confirmar.</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={inputId} className="text-sd font-semibold">
+              Archivo KML o CSV (máximo 1 MB)
+            </label>
+            <input
+              id={inputId}
+              ref={inputRef}
+              type="file"
+              accept=".kml,.csv,application/vnd.google-earth.kml+xml,text/csv"
+              onChange={alElegirArchivo}
+              className="block w-full rounded-sm border border-input bg-card px-3 py-2 text-sd file:mr-3 file:rounded-sm file:border-0 file:bg-secondary file:px-3 file:py-1 file:text-sd file:font-semibold file:text-secondary-foreground"
+            />
+          </div>
+
+          <VistaPreviaImportacion
+            resultado={resultado}
+            erroresCliente={erroresCliente}
+            validandoServidor={validacionApi.isFetching}
+            datosServidor={datosServidor}
+            erroresServidor={erroresServidor}
+            mostrarEstadoServidor={!!poligonosValidos}
+          />
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => cambiarAbierto(false)}>
+            Cancelar
+          </Button>
+          <Button type="button" onClick={confirmar} disabled={!poligonosValidos || !!errorLectura}>
+            Usar este trazo
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

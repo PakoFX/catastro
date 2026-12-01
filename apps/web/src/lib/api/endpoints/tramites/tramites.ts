@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CapturaCedula,
   CasoTramite,
   DetalleTramite,
   DocumentoEmitido,
@@ -32,7 +33,9 @@ import {
 } from '../../modelos';
 import type {
   BandejaParams,
+  CapturaCedulaOutput,
   CasoTramiteOutput,
+  DatosCaptura,
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
   MisTramitesParams,
@@ -2837,4 +2840,284 @@ export const useOponerseEnVentanilla = <TError = globalThis.Error & { info?: Pro
         TContext
       > => {
       return useMutation(getOponerseEnVentanillaMutationOptions(options), queryClient);
+    }
+    export type capturaCedulaResponse200 = {
+  data: CapturaCedulaOutput
+  status: 200
+}
+
+export type capturaCedulaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type capturaCedulaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type capturaCedulaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type capturaCedulaResponseSuccess = (capturaCedulaResponse200) & {
+  headers: Headers;
+};
+export type capturaCedulaResponseError = (capturaCedulaResponse401 | capturaCedulaResponse403 | capturaCedulaResponse404) & {
+  headers: Headers;
+};
+
+export const getCapturaCedulaUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/captura`
+}
+
+/**
+ * @summary Destino, suelo, méritos, construcciones y avalúo de la cédula.
+ */
+export const capturaCedula = async (folio: string, options?: RequestInit): Promise<capturaCedulaResponseSuccess> => {
+
+  const res = await fetch(getCapturaCedulaUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: capturaCedulaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : capturaCedulaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CapturaCedula.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as capturaCedulaResponseSuccess
+}
+
+
+
+
+
+export const getCapturaCedulaQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/captura`
+    ] as const;
+    }
+
+
+export const getCapturaCedulaQueryOptions = <TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCapturaCedulaQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof capturaCedula>>> = ({ signal }) => capturaCedula(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CapturaCedulaQueryResult = NonNullable<Awaited<ReturnType<typeof capturaCedula>>>
+export type CapturaCedulaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof capturaCedula>>,
+          TError,
+          Awaited<ReturnType<typeof capturaCedula>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof capturaCedula>>,
+          TError,
+          Awaited<ReturnType<typeof capturaCedula>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCapturaCedulaQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type guardarCapturaResponse200 = {
+  data: CapturaCedulaOutput
+  status: 200
+}
+
+export type guardarCapturaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type guardarCapturaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type guardarCapturaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type guardarCapturaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type guardarCapturaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type guardarCapturaResponseSuccess = (guardarCapturaResponse200) & {
+  headers: Headers;
+};
+export type guardarCapturaResponseError = (guardarCapturaResponse401 | guardarCapturaResponse403 | guardarCapturaResponse404 | guardarCapturaResponse409 | guardarCapturaResponse422) & {
+  headers: Headers;
+};
+
+export const getGuardarCapturaUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/captura`
+}
+
+/**
+ * @summary El Gestor guarda la captura. Permiso `cedula:editar:todos`.
+ */
+export const guardarCaptura = async (folio: string,
+    datosCaptura: DatosCaptura, options?: RequestInit): Promise<guardarCapturaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getGuardarCapturaUrl(folio),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(datosCaptura)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: guardarCapturaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : guardarCapturaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CapturaCedula.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as guardarCapturaResponseSuccess
+}
+
+
+
+
+
+export const getGuardarCapturaMutationKey = () => ['guardarCaptura'] as const;
+
+export const getGuardarCapturaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof guardarCaptura>>, TError,GuardarCapturaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof guardarCaptura>>, TError,GuardarCapturaMutationVariables, TContext> => {
+
+const mutationKey = getGuardarCapturaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof guardarCaptura>>, GuardarCapturaMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  guardarCaptura(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GuardarCapturaMutationResult = NonNullable<Awaited<ReturnType<typeof guardarCaptura>>>
+    export type GuardarCapturaMutationBody = DatosCaptura
+    export type GuardarCapturaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type GuardarCapturaMutationVariables = {folio: string;data: DatosCaptura}
+
+    /** @summary El Gestor guarda la captura. Permiso `cedula:editar:todos`. */
+export const useGuardarCaptura = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof guardarCaptura>>, TError,GuardarCapturaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof guardarCaptura>>,
+        TError,
+        GuardarCapturaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGuardarCapturaMutationOptions(options), queryClient);
     }

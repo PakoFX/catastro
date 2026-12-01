@@ -3,6 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
+import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
@@ -26,6 +27,7 @@ function TramiteBandeja() {
   const puedeRevisar = permisos.includes('documento:revisar:todos')
   const puedeFirmar = permisos.includes('cedula:firmar:todos')
   const exento = permisos.includes('movimiento:abrir:exento')
+  const edita = permisos.includes('cedula:editar:todos')
   const propone = permisos.includes('cobro:proponer:todos')
   const autoriza = permisos.includes('cobro:autorizar:todos')
   const t = detalle.data?.data
@@ -53,6 +55,9 @@ function TramiteBandeja() {
         >
           <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
           <DatosCaso folio={folio} />
+          {(edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
+            <CapturaCedula key={t.estado} folio={folio} edita={edita} />
+          )}
           {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
             <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
           )}
