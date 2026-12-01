@@ -1,4 +1,5 @@
-import { CheckCheck, Send, Trash2, Undo2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Ban, CheckCheck, Send, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
@@ -8,6 +9,7 @@ import {
   useAutorizarOrden,
   useDescartarTrazo,
   useEnviarOrden,
+  useRechazarOrden,
   useRegresarOrden,
   useTrazar,
 } from '@/lib/api/endpoints/ordenes/ordenes'
@@ -62,6 +64,8 @@ export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: {
 export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutput; onCambio: Cambio }) {
   const autorizar = useAutorizarOrden()
   const regresar = useRegresarOrden()
+  const rechazar = useRechazarOrden()
+  const queryClient = useQueryClient()
   const ot = `la orden ${orden.id}`
   return (
     <div className="mt-auto flex flex-wrap gap-3">
@@ -98,6 +102,22 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           toast.success('Trazo regresado al editor')
         }}
       />}
+      <DialogoMotivo
+        disparador={
+          <Button variant="outline" className="text-destructive">
+            <Ban aria-hidden /> Rechazar
+          </Button>
+        }
+        titulo="Rechazar en definitiva"
+        descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
+        confirmar="Rechazar"
+        minimo={5}
+        accion={async (motivo) => {
+          await rechazar.mutateAsync({ id: orden.id, data: { motivo } })
+          toast.success('Trámite rechazado')
+          await queryClient.invalidateQueries()
+        }}
+      />
     </div>
   )
 }

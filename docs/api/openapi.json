@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -1204,77 +1204,6 @@
           },
           "403": {
             "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/ordenes-trabajo/cambio-zona": {
-      "post": {
-        "tags": [
-          "ordenes"
-        ],
-        "summary": "Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director\npara autorizar. La zona de la región no cambia; el predio guarda la suya.\nPermiso `ot:abrir:todos`.",
-        "operationId": "abrir_cambio_zona",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SolicitudCambioZona"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetalleOrden"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Predio inactivo, sin propietario o con otro movimiento",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4036,63 +3965,63 @@
         "tags": [
           "tramites"
         ],
-        "summary": "Bandeja de ventanilla y dirección: por omisión solo los abiertos.\nPermiso: `tramite:ver:todos`.",
+        "summary": "Bandeja de ventanilla y dirección: por omisión solo los abiertos.",
         "operationId": "bandeja",
         "parameters": [
           {
             "name": "estado",
             "in": "query",
-            "description": "Estado exacto (`recibido`, `en_revision`…).",
-            "required": false,
             "schema": {
               "type": "string"
-            }
+            },
+            "required": false
           },
           {
             "name": "tipo",
             "in": "query",
-            "description": "`cedula`, `no_adeudo`…",
-            "required": false,
             "schema": {
               "type": "string"
-            }
+            },
+            "required": false
           },
           {
             "name": "abiertos",
             "in": "query",
-            "description": "Solo los que no han terminado.",
-            "required": false,
             "schema": {
               "type": "boolean"
-            }
+            },
+            "required": false
           },
           {
             "name": "pagina",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "minimum": 1
+              "format": "int32"
             },
-            "example": 1
+            "required": false
           },
           {
             "name": "por_pagina",
             "in": "query",
-            "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "maximum": 100,
-              "minimum": 1
+              "format": "int32"
             },
-            "example": 20
+            "required": false
+          },
+          {
+            "name": "caso",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
           }
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
@@ -4102,7 +4031,7 @@
             }
           },
           "401": {
-            "description": "",
+            "description": "Sin sesión",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4112,7 +4041,7 @@
             }
           },
           "403": {
-            "description": "",
+            "description": "Sin permiso",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4122,7 +4051,7 @@
             }
           },
           "422": {
-            "description": "",
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6694,6 +6623,2315 @@
           }
         }
       }
+    },
+    "/api/v1/cuentas/identidad": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Si la cuenta ya probó quién es y qué documentos le faltan.",
+        "operationId": "mi_identidad",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiIdentidad"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/identidad/documentos": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Sube un documento de identidad (multipart: tipo y archivo). Con todos, pasa a revisión.",
+        "operationId": "subir_documento_identidad",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tipo",
+                  "archivo"
+                ],
+                "properties": {
+                  "tipo": {
+                    "type": "string"
+                  },
+                  "archivo": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiIdentidad"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identidades": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.",
+        "operationId": "identidades",
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IdentidadResumen"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identidades/{id}": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar.",
+        "operationId": "identidad",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentidadDetalle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identidades/{id}/documentos/{clave}": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "El archivo de un documento de identidad.",
+        "operationId": "archivo_identidad",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "clave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/identidades/{id}/decision": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "El Gestor valida, observa o rechaza la identidad de una cuenta.",
+        "operationId": "decidir_identidad",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIdentidad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentidadDetalle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/caso": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Quién lleva el trámite, sus visitas y los datos que lo distinguen.",
+        "operationId": "caso_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/caso/tomar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-01: el Gestor toma un trámite libre. Permiso `documento:revisar:todos`.",
+        "operationId": "tomar_caso",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/caso/soltar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo.",
+        "operationId": "soltar_caso",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos-solicitados": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-02: el Gestor pide un documento más; el trámite pasa a observaciones y se avisa.",
+        "operationId": "pedir_documento",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/visitas": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-03: programa una visita; el solicitante ve la fecha y recibe aviso.",
+        "operationId": "programar_visita",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVisita"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/visitas/{id}/resultado": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-03: registra el resultado de una visita.",
+        "operationId": "registrar_visita",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultadoVisita"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/rechazar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.",
+        "operationId": "rechazar_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/oposicion-ventanilla": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-MOV-09: el Gestor registra la oposición que el dueño presenta en persona.",
+        "operationId": "oponerse_en_ventanilla",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OposicionVentanilla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/rechazar": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-CAS-04: el Director rechaza en definitiva. Sin plano hecho se devuelve el pago.",
+        "operationId": "rechazar_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/controversia/espera": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-MOV-09: faltan pruebas (con fecha) o decide un juez. El predio sigue en controversia.",
+        "operationId": "esperar_controversia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EsperaControversia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seguimientos": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOR-03: pide seguir un predio ajeno. Responde lo mismo exista o no; el dueño decide.",
+        "operationId": "pedir_seguimiento",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudSeguimiento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Solicitudes para seguir predios ajenos.",
+        "operationId": "mis_seguimientos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Seguimiento"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/mios/seguimientos": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Quién pide seguir tus predios y a quién ya dejaste.",
+        "operationId": "seguimientos_de_mis_predios",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Seguimiento"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/seguimientos/{id}/decision": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "El dueño acepta, rechaza o retira el permiso.",
+        "operationId": "decidir_seguimiento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionSeguimiento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/alta-de-otro": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOR-04: una notaría o persona moral pide el alta a nombre de otra persona, con instrumento o carta poder.",
+        "operationId": "solicitar_alta_de_otro",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudAltaDeOtro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/alta-exenta": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOV-10: el Gestor abre el alta de un bien municipal, ejido o institución. Sin cobro; la autoriza el Director.",
+        "operationId": "abrir_alta_exenta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudAltaDeOtro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/predial": {
+      "get": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "Bimestres del predial por pagar desde la adquisición.",
+        "operationId": "adeudo_predial",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdeudoPredial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/predial/pago": {
+      "post": {
+        "tags": [
+          "recibos"
+        ],
+        "summary": "Abre el pago de los bimestres más viejos; se paga como cualquier trámite. Si ya hay uno vivo, regresa ese.",
+        "operationId": "pagar_predial",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudPagoPredial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/catalogo": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`.",
+        "operationId": "catalogo_valores",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogoValores"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/propuestas": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Propuestas de zonas y valores, de la más reciente a la más vieja.",
+        "operationId": "propuestas_valor",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PropuestaValor"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "El Gestor propone un cambio y ve cuántos predios afecta. Permiso `valor:proponer:todos`.",
+        "operationId": "proponer_valor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudValor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/propuestas/{id}/decision": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "El Director aprueba (se aplica), devuelve o rechaza. Permiso `valor:autorizar:todos`.",
+        "operationId": "decidir_valor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionValor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/captura": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula.",
+        "operationId": "captura_cedula",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturaCedula"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Gestor guarda la captura. Permiso `cedula:editar:todos`.",
+        "operationId": "guardar_captura",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCaptura"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturaCedula"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/aceptacion/codigo": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Manda al correo el código para aceptar la constancia.",
+        "operationId": "enviar_codigo_aceptacion",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/aceptacion": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Acepta la constancia con el código; con el expediente completo pasa a revisión.",
+        "operationId": "aceptar_constancia",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodigoAceptacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8365,26 +10603,28 @@
         }
       },
       "OposicionOrden": {
-        "type": "object",
         "required": [
           "plazo",
           "plazo_vencido"
         ],
+        "type": "object",
         "properties": {
-          "a_favor": {
+          "plazo": {
+            "type": "string",
+            "description": "Último día para que el propietario se oponga.",
+            "format": "date"
+          },
+          "plazo_vencido": {
+            "type": "boolean"
+          },
+          "opuesta_por": {
             "type": [
               "string",
               "null"
             ],
-            "description": "`comprador` o `propietario`, cuando el Director ya resolvió."
+            "description": "Propietario que se opuso, su motivo y cuándo."
           },
           "motivo": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "motivo_resolucion": {
             "type": [
               "string",
               "null"
@@ -8397,20 +10637,37 @@
             ],
             "format": "date-time"
           },
-          "opuesta_por": {
+          "a_favor": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Propietario que se opuso, su motivo y cuándo."
+            "description": "`comprador` o `propietario`, cuando el Director ya resolvió."
           },
-          "plazo": {
-            "type": "string",
-            "format": "date",
-            "description": "Último día para que el propietario se oponga."
+          "motivo_resolucion": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "plazo_vencido": {
-            "type": "boolean"
+          "espera": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "espera_motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "espera_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         }
       },
@@ -9389,30 +11646,6 @@
           }
         }
       },
-      "SolicitudCambioZona": {
-        "type": "object",
-        "required": [
-          "clave",
-          "tipo_zona",
-          "motivo"
-        ],
-        "properties": {
-          "clave": {
-            "type": "string",
-            "description": "Clave catastral de 22 dígitos (espacios y guiones se ignoran).",
-            "example": "0104000010100100700001"
-          },
-          "motivo": {
-            "type": "string",
-            "description": "Por qué cambia (dictamen, obra, uso real…); queda en la ficha."
-          },
-          "tipo_zona": {
-            "type": "string",
-            "description": "`urbana`, `suburbana` o `rural`.",
-            "example": "suburbana"
-          }
-        }
-      },
       "SolicitudCancelacionRecibo": {
         "type": "object",
         "required": [
@@ -9500,24 +11733,30 @@
         }
       },
       "SolicitudMovimiento": {
-        "type": "object",
         "required": [
           "tipo",
           "predios"
         ],
+        "type": "object",
         "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`fusion`, `subdivision` o `baja`."
+          },
           "predios": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
             },
-            "description": "Fusión: dos o más predios colindantes; subdivisión: uno."
+            "description": "Fusión: dos o más predios colindantes; subdivisión y baja: uno."
           },
-          "tipo": {
-            "type": "string",
-            "description": "`fusion` o `subdivision`.",
-            "example": "fusion"
+          "causa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en la baja: `duplicado`, `error_registro`, `via_publica` o `sentencia`."
           }
         }
       },
@@ -10613,6 +12852,1041 @@
           "correo": {
             "type": "string",
             "example": "ana@correo.mx"
+          }
+        }
+      },
+      "IdentidadDetalle": {
+        "required": [
+          "resumen",
+          "cuenta_previa",
+          "revision",
+          "documentos"
+        ],
+        "type": "object",
+        "properties": {
+          "resumen": {
+            "$ref": "#/components/schemas/IdentidadResumen"
+          },
+          "representante": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quien representa a la persona moral."
+          },
+          "en_padron": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de la persona del padrón con esa CURP o RFC; `null` si no está."
+          },
+          "cuenta_previa": {
+            "type": "boolean",
+            "description": "Esa persona ya tiene una cuenta: esta no se puede validar."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "description": "Qué versión de los documentos se está viendo; va en la decisión.",
+            "format": "int64"
+          },
+          "documentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoIdentidad"
+            }
+          }
+        }
+      },
+      "DecisionIdentidad": {
+        "required": [
+          "decision",
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`valida`, `observa` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al observar o rechazar, y al validar sin documentos (qué se revisó en persona)."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "La que se vio; si los documentos cambiaron, se rechaza con 409.",
+            "format": "int64"
+          }
+        }
+      },
+      "IdentidadResumen": {
+        "required": [
+          "usuario_id",
+          "tipo_persona",
+          "nombre",
+          "correo",
+          "estado"
+        ],
+        "type": "object",
+        "properties": {
+          "usuario_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tipo_persona": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "enviada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentoIdentidad": {
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "`INE`, `ACTA_CONSTITUTIVA`, `PODER` o `CONSTANCIA_RFC`."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "subido_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MiIdentidad": {
+        "required": [
+          "probada",
+          "tipo_persona",
+          "estado",
+          "documentos"
+        ],
+        "type": "object",
+        "properties": {
+          "probada": {
+            "type": "boolean"
+          },
+          "tipo_persona": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`sin_enviar`, `por_revisar`, `observada`, `validada` o `rechazada`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoIdentidad"
+            }
+          }
+        }
+      },
+      "CasoTramite": {
+        "required": [
+          "mio",
+          "falta_aceptar",
+          "visitas",
+          "tipos_documento"
+        ],
+        "type": "object",
+        "properties": {
+          "asignado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del Gestor que lo lleva (solo lo ve el personal)."
+          },
+          "mio": {
+            "type": "boolean",
+            "description": "Lo lleva quien pregunta."
+          },
+          "motivo_cambio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`compra`, `herencia` o `sentencia` (cambio de propietario)."
+          },
+          "porcentaje": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "transmite": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clave_solicitada": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "causa_baja": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`duplicado`, `error_registro`, `via_publica` o `sentencia`."
+          },
+          "falta_aceptar": {
+            "type": "boolean",
+            "description": "La constancia espera el código del solicitante (RF-TRA-12)."
+          },
+          "visitas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitaTramite"
+            }
+          },
+          "tipos_documento": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TipoDocumentoCaso"
+            },
+            "description": "Lo que el Gestor puede pedir."
+          }
+        }
+      },
+      "EsperaControversia": {
+        "required": [
+          "tipo",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`pruebas` (con fecha límite) o `juez`."
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "TipoDocumentoCaso": {
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
+      "SolicitudDocumento": {
+        "required": [
+          "clave",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "Tipo de documento."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Para qué se necesita; lo ve el solicitante."
+          }
+        }
+      },
+      "SolicitudVisita": {
+        "type": "object",
+        "properties": {
+          "fecha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo será la visita.",
+            "format": "date-time"
+          },
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "OposicionVentanilla": {
+        "required": [
+          "identificador",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "identificador": {
+            "type": "string",
+            "description": "CURP o RFC del dueño que se opone."
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
+      "VisitaTramite": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "programada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "procede": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`null` mientras no se hace."
+          },
+          "resultado": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "realizada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ResultadoVisita": {
+        "required": [
+          "procede",
+          "resultado"
+        ],
+        "type": "object",
+        "properties": {
+          "procede": {
+            "type": "boolean",
+            "description": "El terreno coincide y el trámite puede seguir."
+          },
+          "resultado": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionSeguimiento": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`acepta`, `rechaza` o `retira`."
+          }
+        }
+      },
+      "SolicitudPagoPredial": {
+        "required": [
+          "cuantos"
+        ],
+        "type": "object",
+        "properties": {
+          "cuantos": {
+            "type": "integer",
+            "description": "Cuántos bimestres se pagan, empezando por el más viejo.",
+            "format": "int32"
+          }
+        }
+      },
+      "AdeudoPredial": {
+        "required": [
+          "bimestres",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "bimestres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BimestreAdeudado"
+            },
+            "description": "Los que faltan por pagar desde la adquisición, del más viejo al más nuevo."
+          },
+          "total": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "folio_en_curso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pago que ya empezaste; se termina desde ahí."
+          }
+        }
+      },
+      "SolicitudAltaDeOtro": {
+        "required": [
+          "tipo_predio",
+          "superficie_m2",
+          "domicilio",
+          "titular"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo_predio": {
+            "type": "string"
+          },
+          "superficie_m2": {
+            "type": "string"
+          },
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "domicilio": {
+            "type": "string"
+          },
+          "titular": {
+            "$ref": "#/components/schemas/TitularAlta"
+          },
+          "tipo_registro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo del Gestor: `dominio_publico_municipal`, `ejido` o `institucion`."
+          }
+        }
+      },
+      "SolicitudSeguimiento": {
+        "required": [
+          "clave",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "Clave catastral de 22 dígitos."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Para qué; lo ve el dueño."
+          }
+        }
+      },
+      "TitularAlta": {
+        "type": "object",
+        "properties": {
+          "razon_social": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "primer_apellido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "curp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rfc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "description": "Titular que no es quien pide: persona física (CURP) o moral (RFC y representante)."
+      },
+      "Seguimiento": {
+        "required": [
+          "id",
+          "clave",
+          "motivo",
+          "estado"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "clave": {
+            "type": "string"
+          },
+          "quien": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo pidió (solo lo ve el dueño)."
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `aceptado`, `rechazado` o `retirado`."
+          },
+          "creado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "BimestreAdeudado": {
+        "required": [
+          "id",
+          "ejercicio",
+          "periodo",
+          "saldo"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ejercicio": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "periodo": {
+            "type": "integer",
+            "description": "Bimestre, de 1 a 6.",
+            "format": "int16"
+          },
+          "saldo": {
+            "type": "string",
+            "example": "500.00"
+          }
+        }
+      },
+      "PropuestaValor": {
+        "required": [
+          "id",
+          "tipo",
+          "descripcion",
+          "motivo",
+          "desde",
+          "afectados",
+          "estado",
+          "mia"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "afectados": {
+            "type": "integer",
+            "description": "Predios que cambian si se aprueba.",
+            "format": "int32"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`por_autorizar`, `aprobada`, `devuelta` o `rechazada`."
+          },
+          "motivo_decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mia": {
+            "type": "boolean",
+            "description": "La propuso quien pregunta: no la puede decidir."
+          },
+          "propuesta_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudValor": {
+        "required": [
+          "tipo",
+          "objetivo",
+          "desde",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`suelo`, `construccion`, `zona`, `servicio` o `manzana`."
+          },
+          "objetivo": {
+            "type": "integer",
+            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).",
+            "format": "int64"
+          },
+          "valor_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor por m² (suelo y construcción)."
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbana`, `suburbana` o `rural` (zona)."
+          },
+          "servicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Servicio de la colonia (servicio)."
+          },
+          "disponible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si hay o no el servicio."
+          },
+          "numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Número de la manzana, de 1 a 999.",
+            "format": "int32"
+          },
+          "poligono": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Vértices `[longitud, latitud]` de la manzana."
+          },
+          "desde": {
+            "type": "string",
+            "description": "Desde cuándo vale; hoy o después.",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionValor": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba`, `devuelve` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CatalogoValores": {
+        "required": [
+          "colonias",
+          "tipologias",
+          "regiones",
+          "servicios"
+        ],
+        "type": "object",
+        "properties": {
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionValor"
+            }
+          },
+          "tipologias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionValor"
+            },
+            "description": "Con su valor vigente por m²."
+          },
+          "regiones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionValor"
+            },
+            "description": "Con su zona actual."
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "De dónde elegir al proponer."
+      },
+      "DatosCaptura": {
+        "required": [
+          "uso",
+          "coeficientes",
+          "construcciones"
+        ],
+        "type": "object",
+        "properties": {
+          "uso": {
+            "type": "string",
+            "description": "Destino: `habitacional`, `comercial`, `industrial` o `indefinido`."
+          },
+          "estado_fisico": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en urbano y suburbano: `baldio`, `construido`, `en_construccion` o `precaria`."
+          },
+          "tipo_suelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en rural: `temporal`, `riego`, `humedad`, `arido` o `pantanoso`."
+          },
+          "coeficientes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int16"
+            },
+            "description": "Méritos y deméritos del terreno."
+          },
+          "construcciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstruccionCaptura"
+            }
+          }
+        }
+      },
+      "CapturaCedula": {
+        "required": [
+          "capturada",
+          "editable",
+          "tipo_predio",
+          "datos",
+          "avaluo",
+          "coeficientes",
+          "tipologias"
+        ],
+        "type": "object",
+        "properties": {
+          "capturada": {
+            "type": "boolean",
+            "description": "Ya se guardó una captura; si no, son los datos que hoy tiene el predio."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "El trámite todavía admite captura."
+          },
+          "tipo_predio": {
+            "type": "string"
+          },
+          "datos": {
+            "$ref": "#/components/schemas/DatosCaptura"
+          },
+          "avaluo": {
+            "$ref": "#/components/schemas/AvaluoCaptura"
+          },
+          "coeficientes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoeficienteCaptura"
+            }
+          },
+          "tipologias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TipologiaCaptura"
+            }
+          }
+        }
+      },
+      "TipologiaCaptura": {
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "valor_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "500.00",
+            "description": "`null` = sin valor vigente; el avalúo sale provisional."
+          }
+        }
+      },
+      "OpcionValor": {
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "detalle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConstruccionCaptura": {
+        "required": [
+          "tipologia_id",
+          "estado",
+          "terminacion",
+          "anio",
+          "area_m2",
+          "niveles"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "La que ya existe; `null` = nueva.",
+            "format": "int64"
+          },
+          "tipologia_id": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "terminacion": {
+            "type": "string"
+          },
+          "anio": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "area_m2": {
+            "type": "number",
+            "format": "double"
+          },
+          "niveles": {
+            "type": "integer",
+            "format": "int16"
+          }
+        }
+      },
+      "CoeficienteCaptura": {
+        "required": [
+          "id",
+          "nombre",
+          "factor"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "factor": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "AvaluoCaptura": {
+        "required": [
+          "terreno",
+          "construcciones",
+          "total",
+          "provisional"
+        ],
+        "type": "object",
+        "properties": {
+          "terreno": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "construcciones": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "total": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "provisional": {
+            "type": "boolean"
+          }
+        },
+        "description": "Avalúo con lo capturado."
+      },
+      "CodigoAceptacion": {
+        "required": [
+          "codigo"
+        ],
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "Los 6 dígitos que llegaron al correo."
           }
         }
       }

@@ -1,6 +1,6 @@
 # Guía del equipo: qué cambió y cómo entrar
 
-Estado de la versión 0.7.0 (1 dic 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
+Estado de la versión 0.8.0 (1 dic 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
 
 > **Producción (https://pakofx.online) tiene esto desde la 0.6.0.** Las cuentas de la sección 2 son solo las locales; las de producción las da Pako por privado.
 
@@ -69,14 +69,14 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 ## 4. Qué cambió
 
-**Roles.** Ahora son siete:
+**Roles.** Ahora son cinco:
 
 | Rol | Clave | Antes |
 | --- | --- | --- |
 | Ciudadano | CIU | Igual |
 | Persona moral o notaría | MOR | Notaría y empresas |
 | Gestor de casos | GES | Ventanilla y Editor |
-| Director | DIR | Igual, pero ya no autoriza altas |
+| Director | DIR | Autoriza, firma y decide; no traza ni captura |
 | Administrador | ADM | Igual |
 
 - **Altas, baja, fusión, subdivisión, cambio de propietario y de zona:** solo el Director, que además firma cédulas y constancias.
@@ -86,18 +86,28 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 **Registro.** Registrar una persona moral ya no cambia el nombre de alguien del padrón.
 
-**Base de datos.** Migraciones `0030_roles_bpmn.sql` y `0031_codigo_recuperacion.sql`.
+**Desde la 0.8.0.**
+
+- Registrarse ya no aparta la CURP o el RFC de nadie. La cuenta nace provisional y se une al padrón con su recibo, con un Gestor («Identidades por validar») o al autorizarse su alta.
+- La persona moral nueva sube sus documentos en «Mi identidad» y no ve predios ni tramita hasta que el Gestor la valida. Las que ya existían siguen igual.
+- El Gestor toma casos, pide documentos, programa visitas y rechaza. Un caso tomado no lo toca otro Gestor.
+- Si el alta mide más, se cobra la diferencia antes de autorizar. Si se rechaza sin plano, la tarjeta se devuelve sola; SPEI y tienda salen en Conciliación para devolverlos a mano.
+- El predial se paga en Recibos. El Gestor abre altas sin cobro desde Órdenes de trabajo.
+- Zonas, manzanas, servicios y valores: los propone el Gestor y los aprueba el Director.
+- El cambio de zona por predio ya no se abre; las órdenes que existían se pueden terminar.
+
+**Base de datos.** Migraciones hasta la `0044`.
 
 ## 5. Qué falta
 
-Fases 12 a 16 de [PLAN.md](../PLAN.md): resto de cuentas y persona moral, trámites y cobros, predial y caja, cartografía y valores, y retirar recibos de luz y agua. **Antes de empezar una, pregunta a Pako** para que no la hagan dos personas. No entran el chat ni la asesoría.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). **Antes de empezar una, pregunta a Pako.** No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 
 - Lee [AGENTS.md](../AGENTS.md) primero. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migración libre es la **0032** (revisa `db/migrations`). Las anteriores no se editan.
-- Quién autoriza cada trámite sale de `TipoTramite.QuienAutoriza()`; no lo repitas en otro lado.
+- La siguiente migración libre es la **0045** (revisa `db/migrations`). Las anteriores no se editan.
+- Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
 - No entres a producción ni publiques a `main`.

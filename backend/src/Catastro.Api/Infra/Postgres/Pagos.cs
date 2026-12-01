@@ -51,11 +51,11 @@ public sealed partial class PgTx
 
     private sealed record FilaPago(long PagoId, long OrdenPagoId, string Estado);
 
-    /// <summary>Bloquea la fila del pago (<c>FOR UPDATE</c>): dos webhooks del mismo cargo no se pisan.</summary>
-    public async Task<PagoRegistrado?> PagoParaActualizar(string openpayId, CancellationToken ct = default)
+    /// <summary>Al conciliar se bloquea la fila para serializar los webhooks del mismo cargo.</summary>
+    public async Task<PagoRegistrado?> BuscarPago(string openpayId, bool bloquear, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPago>(Cmd(
-            "SELECT pago_id, orden_pago_id, estado::text AS estado FROM pagos.pago WHERE openpay_id = @openpayId FOR UPDATE",
+            $"SELECT pago_id, orden_pago_id, estado::text AS estado FROM pagos.pago WHERE openpay_id = @openpayId{(bloquear ? " FOR UPDATE" : "")}",
             new { openpayId },
             ct));
         return f is null ? null : new PagoRegistrado(new PagoId(f.PagoId), new OrdenPagoId(f.OrdenPagoId), EnumBd.Parse<EstadoCargo>(f.Estado));
@@ -67,12 +67,13 @@ public sealed partial class PgTx
             """
             UPDATE pagos.pago
                SET estado = @estado::text::catalogo.estado_pago,
+                   monto = CASE WHEN @estado = 'completed' THEN @monto ELSE monto END,
                    autorizacion = coalesce(@autorizacion, autorizacion),
                    error_code = coalesce(@errorCode, error_code),
-                   completado_en = CASE WHEN @estado = 'completed' THEN coalesce(completado_en, now()) ELSE completado_en END
+                   completado_en = CASE WHEN @estado = 'completed' THEN coalesce(completado_en, clock_timestamp()) ELSE completado_en END
              WHERE pago_id = @id
             """,
-            new { id = id.Valor, estado = cargo.Estado.Texto(), autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
+            new { id = id.Valor, estado = cargo.Estado.Texto(), monto = cargo.Monto.ComoDecimal, autorizacion = cargo.Autorizacion, errorCode = cargo.ErrorCode },
             ct));
 
     private sealed record FilaOrden(long OrdenPagoId, long TramiteId, string OrderId, decimal Monto, DateTime FechaLimite, string Estado);
@@ -136,7 +137,7 @@ public sealed partial class PgTx
 
     private sealed record FilaPropuesta(long OrdenPagoId, long? PropuestaPor, string? Observaciones);
 
-    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro);
+    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro, long? HistorialId);
 
     /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
     public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default)
@@ -156,14 +157,14 @@ public sealed partial class PgTx
         }
         var conceptos = await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
             """
-            SELECT c.tarifa_id, c.descripcion, c.monto, t.unidad_cobro
-              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa t USING (tarifa_id)
+            SELECT coalesce(c.tarifa_id, 0) AS tarifa_id, c.descripcion, c.monto, coalesce(t.unidad_cobro, 'MXN') AS unidad_cobro, c.historial_id
+              FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa t USING (tarifa_id)
              WHERE c.orden_pago_id = @id ORDER BY c.renglon
             """,
             new { id = f.OrdenPagoId },
             ct));
         return new PropuestaCobro(orden, f.PropuestaPor is { } p ? new UsuarioId(p) : null, f.Observaciones,
-            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro))]);
+            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro, c.HistorialId))]);
     }
 
     /// <summary>Deja la orden «por autorizar» con su autor. La fecha límite real se fija al autorizar.</summary>
@@ -202,16 +203,28 @@ public sealed partial class PgTx
             new { id = tramite.Valor },
             ct));
 
+    /// <summary>El movimiento se rechazó: sus cobros pendientes ya no se pagan.</summary>
+    public Task ExpirarOrdenes(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.orden_pago
+               SET estado = CASE WHEN estado = 'pendiente' THEN 'expirada' ELSE 'cancelada' END::catalogo.estado_orden_pago,
+                   autorizada_por = CASE WHEN estado = 'pendiente' THEN autorizada_por ELSE seguridad.usuario_actual() END
+             WHERE tramite_id = @id AND estado IN ('pendiente', 'por_autorizar')
+            """,
+            new { id = tramite.Valor },
+            ct));
+
     private async Task GuardarConceptos(long orden, IReadOnlyList<Concepto> conceptos, CancellationToken ct)
     {
         for (var i = 0; i < conceptos.Count; i++)
         {
             await Conexion.ExecuteAsync(Cmd(
                 """
-                INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, descripcion, monto)
-                VALUES (@orden, @renglon, @tarifa, @descripcion, @monto)
+                INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, historial_id, descripcion, monto)
+                VALUES (@orden, @renglon, @tarifa, @historial, @descripcion, @monto)
                 """,
-                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
+                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].HistorialId is null ? conceptos[i].TarifaId : (long?)null, historial = conceptos[i].HistorialId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
                 ct));
         }
     }
@@ -249,15 +262,15 @@ public sealed partial class PgTx
                 p.OpenpayId, EnumBd.Parse<MetodoPago>(p.Metodo), EnumBd.Parse<EstadoCargo>(p.Estado), Dinero.Nuevo(p.Monto),
                 p.Referencia, p.UrlComprobante, Utc(p.CreadoEn)))];
 
-    /// <summary>Upsert por <c>openpay_id</c>: repetirlo no duplica.</summary>
-    public async Task<PagoId> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>
-        new(await Conexion.ExecuteScalarAsync<long>(Cmd(
+    /// <summary>Devuelve el id solo si el cargo se registró por primera vez.</summary>
+    public async Task<PagoId?> RegistrarCargo(OrdenPagoId orden, MetodoPago metodo, CargoPasarela c, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
             """
             INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, referencia, url_comprobante,
                                     autorizacion, error_code, completado_en)
             VALUES (@orden, @openpayId, @metodo::text::catalogo.metodo_pago, @estado::text::catalogo.estado_pago, @monto,
-                    @referencia, @urlComprobante, @autorizacion, @errorCode, CASE WHEN @estado = 'completed' THEN now() END)
-            ON CONFLICT (openpay_id) DO UPDATE SET openpay_id = EXCLUDED.openpay_id
+                    @referencia, @urlComprobante, @autorizacion, @errorCode, CASE WHEN @estado = 'completed' THEN clock_timestamp() END)
+            ON CONFLICT (openpay_id) DO NOTHING
             RETURNING pago_id
             """,
             new
@@ -272,7 +285,7 @@ public sealed partial class PgTx
                 autorizacion = c.Autorizacion,
                 errorCode = c.ErrorCode,
             },
-            ct)));
+            ct)) is { } id ? new PagoId(id) : null;
 
     private sealed record FilaCliente(string Nombre, string Correo);
 
@@ -506,8 +519,8 @@ public sealed partial class PgTx
         var conceptos = (await Conexion.QueryAsync<FilaConceptoRecibo>(Cmd(
             """
             SELECT c.descripcion, c.monto,
-                   'TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY') AS clave
-              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa ta USING (tarifa_id)
+                   coalesce('TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY'), 'PRE-' || h.ejercicio || '-' || h.periodo) AS clave
+              FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa ta USING (tarifa_id) LEFT JOIN padron.historial_predial h USING (historial_id)
              WHERE c.orden_pago_id = @orden ORDER BY c.renglon
             """,
             new { orden = f.OrdenPagoId },
@@ -550,7 +563,8 @@ public sealed partial class PgTx
         ArgumentNullException.ThrowIfNull(carga);
         // El pago bloqueado: dos corridas del mismo recibo se forman y la segunda ve la primera.
         await Conexion.ExecuteAsync(Cmd("SELECT pago_id FROM pagos.pago WHERE pago_id = @id FOR UPDATE", new { id = pago.Valor }, ct));
-        if (await ReciboDePago(pago, ct) is not null)
+        if (await ReciboDePago(pago, ct) is not null
+            || await Conexion.ExecuteScalarAsync<string>(Cmd("SELECT estado::text FROM pagos.pago WHERE pago_id = @id", new { id = pago.Valor }, ct)) != "completed")
         {
             return false;
         }
@@ -582,6 +596,20 @@ public sealed partial class PgTx
             VALUES (@uuid, @folio, @pago, 'Derechos catastrales', 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
             """,
             new { uuid, folio, pago = pago.Valor, pdfLlave, documento },
+            ct));
+        // RF-PAG-09: el folio del recibo es el dato con que el dueño vincula su predio.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE padron.historial_predial h SET folio_recibo = coalesce(h.folio_recibo, @folio)
+              FROM pagos.pago p JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+              JOIN pagos.orden_pago o USING (orden_pago_id) JOIN tramites.tramite t USING (tramite_id)
+              JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+             WHERE p.pago_id = @pago AND c.historial_id = h.historial_id
+               -- Solo si pagó el dueño: el recibo de otro no prueba nada.
+               AND EXISTS (SELECT 1 FROM padron.propietario_predio pp
+                            WHERE pp.predio_id = h.predio_id AND pp.persona_id = u.persona_id AND upper_inf(pp.vigencia))
+            """,
+            new { folio, pago = pago.Valor },
             ct));
         return true;
     }

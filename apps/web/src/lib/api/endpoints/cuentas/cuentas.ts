@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.7.0
+ * OpenAPI spec version: 0.8.0
  */
 import {
   useMutation,
@@ -26,6 +26,9 @@ import type {
 
 import {
   CuentaCreada,
+  IdentidadDetalle,
+  IdentidadResumen,
+  MiIdentidad,
   NuevoTotp,
   SesionActual
 } from '../../modelos';
@@ -33,6 +36,11 @@ import type {
   CodigoTotp,
   ConfirmarTotp,
   CuentaCreadaOutput,
+  DecisionIdentidad,
+  IdentidadDetalleOutput,
+  IdentidadResumenOutput,
+  IdentidadesParams,
+  MiIdentidadOutput,
   NuevoTotpOutput,
   Problema,
   SesionActualOutput,
@@ -41,12 +49,15 @@ import type {
   SolicitudRegistro,
   SolicitudRestablecer,
   SolicitudSesion,
-  SolicitudVerificacion
+  SolicitudVerificacion,
+  SubirDocumentoIdentidadBody
 } from '../../modelos';
 
 import {
   entorno
 } from '@/lib/entorno';
+
+import * as zod from 'zod';
 
 
 
@@ -1447,4 +1458,835 @@ export const useReenviarVerificacion = <TError = globalThis.Error & { info?: unk
         TContext
       > => {
       return useMutation(getReenviarVerificacionMutationOptions(options), queryClient);
+    }
+    export type miIdentidadResponse200 = {
+  data: MiIdentidadOutput
+  status: 200
+}
+
+export type miIdentidadResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type miIdentidadResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type miIdentidadResponseSuccess = (miIdentidadResponse200) & {
+  headers: Headers;
+};
+export type miIdentidadResponseError = (miIdentidadResponse401 | miIdentidadResponse403) & {
+  headers: Headers;
+};
+
+export const getMiIdentidadUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/identidad`
+}
+
+/**
+ * @summary Si la cuenta ya probó quién es y qué documentos le faltan.
+ */
+export const miIdentidad = async ( options?: RequestInit): Promise<miIdentidadResponseSuccess> => {
+
+  const res = await fetch(getMiIdentidadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: miIdentidadResponseError['data'], status?: number} = new globalThis.Error();
+    const data : miIdentidadResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? MiIdentidad.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as miIdentidadResponseSuccess
+}
+
+
+
+
+
+export const getMiIdentidadQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/cuentas/identidad`
+    ] as const;
+    }
+
+
+export const getMiIdentidadQueryOptions = <TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMiIdentidadQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof miIdentidad>>> = ({ signal }) => miIdentidad({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MiIdentidadQueryResult = NonNullable<Awaited<ReturnType<typeof miIdentidad>>>
+export type MiIdentidadQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof miIdentidad>>,
+          TError,
+          Awaited<ReturnType<typeof miIdentidad>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof miIdentidad>>,
+          TError,
+          Awaited<ReturnType<typeof miIdentidad>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Si la cuenta ya probó quién es y qué documentos le faltan. */
+export function useMiIdentidad<TData = Awaited<ReturnType<typeof miIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof miIdentidad>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMiIdentidadQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type subirDocumentoIdentidadResponse200 = {
+  data: MiIdentidadOutput
+  status: 200
+}
+
+export type subirDocumentoIdentidadResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type subirDocumentoIdentidadResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type subirDocumentoIdentidadResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type subirDocumentoIdentidadResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type subirDocumentoIdentidadResponseSuccess = (subirDocumentoIdentidadResponse200) & {
+  headers: Headers;
+};
+export type subirDocumentoIdentidadResponseError = (subirDocumentoIdentidadResponse401 | subirDocumentoIdentidadResponse403 | subirDocumentoIdentidadResponse409 | subirDocumentoIdentidadResponse422) & {
+  headers: Headers;
+};
+
+export const getSubirDocumentoIdentidadUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/cuentas/identidad/documentos`
+}
+
+/**
+ * @summary Sube un documento de identidad (multipart: tipo y archivo). Con todos, pasa a revisión.
+ */
+export const subirDocumentoIdentidad = async (subirDocumentoIdentidadBody: SubirDocumentoIdentidadBody, options?: RequestInit): Promise<subirDocumentoIdentidadResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`tipo`, subirDocumentoIdentidadBody.tipo);
+formData.append(`archivo`, subirDocumentoIdentidadBody.archivo);
+
+  const res = await fetch(getSubirDocumentoIdentidadUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: subirDocumentoIdentidadResponseError['data'], status?: number} = new globalThis.Error();
+    const data : subirDocumentoIdentidadResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? MiIdentidad.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as subirDocumentoIdentidadResponseSuccess
+}
+
+
+
+
+
+export const getSubirDocumentoIdentidadMutationKey = () => ['subirDocumentoIdentidad'] as const;
+
+export const getSubirDocumentoIdentidadMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirDocumentoIdentidad>>, TError,SubirDocumentoIdentidadMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof subirDocumentoIdentidad>>, TError,SubirDocumentoIdentidadMutationVariables, TContext> => {
+
+const mutationKey = getSubirDocumentoIdentidadMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof subirDocumentoIdentidad>>, SubirDocumentoIdentidadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  subirDocumentoIdentidad(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubirDocumentoIdentidadMutationResult = NonNullable<Awaited<ReturnType<typeof subirDocumentoIdentidad>>>
+    export type SubirDocumentoIdentidadMutationBody = SubirDocumentoIdentidadBody
+    export type SubirDocumentoIdentidadMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SubirDocumentoIdentidadMutationVariables = {data: SubirDocumentoIdentidadBody}
+
+    /** @summary Sube un documento de identidad (multipart: tipo y archivo). Con todos, pasa a revisión. */
+export const useSubirDocumentoIdentidad = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirDocumentoIdentidad>>, TError,SubirDocumentoIdentidadMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof subirDocumentoIdentidad>>,
+        TError,
+        SubirDocumentoIdentidadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubirDocumentoIdentidadMutationOptions(options), queryClient);
+    }
+    export type identidadesResponse200 = {
+  data: IdentidadResumenOutput[]
+  status: 200
+}
+
+export type identidadesResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type identidadesResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type identidadesResponseSuccess = (identidadesResponse200) & {
+  headers: Headers;
+};
+export type identidadesResponseError = (identidadesResponse401 | identidadesResponse403) & {
+  headers: Headers;
+};
+
+export const getIdentidadesUrl = (params?: IdentidadesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/identidades?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/identidades`
+}
+
+/**
+ * @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.
+ */
+export const identidades = async (params?: IdentidadesParams, options?: RequestInit): Promise<identidadesResponseSuccess> => {
+
+  const res = await fetch(getIdentidadesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: identidadesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : identidadesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(IdentidadResumen).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as identidadesResponseSuccess
+}
+
+
+
+
+
+export const getIdentidadesQueryKey = (params?: IdentidadesParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/identidades`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getIdentidadesQueryOptions = <TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIdentidadesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof identidades>>> = ({ signal }) => identidades(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IdentidadesQueryResult = NonNullable<Awaited<ReturnType<typeof identidades>>>
+export type IdentidadesQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  IdentidadesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof identidades>>,
+          TError,
+          Awaited<ReturnType<typeof identidades>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof identidades>>,
+          TError,
+          Awaited<ReturnType<typeof identidades>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`. */
+export function useIdentidades<TData = Awaited<ReturnType<typeof identidades>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: IdentidadesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidades>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIdentidadesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type identidadResponse200 = {
+  data: IdentidadDetalleOutput
+  status: 200
+}
+
+export type identidadResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type identidadResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type identidadResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type identidadResponseSuccess = (identidadResponse200) & {
+  headers: Headers;
+};
+export type identidadResponseError = (identidadResponse401 | identidadResponse403 | identidadResponse404) & {
+  headers: Headers;
+};
+
+export const getIdentidadUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/identidades/${id}`
+}
+
+/**
+ * @summary Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar.
+ */
+export const identidad = async (id: number, options?: RequestInit): Promise<identidadResponseSuccess> => {
+
+  const res = await fetch(getIdentidadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: identidadResponseError['data'], status?: number} = new globalThis.Error();
+    const data : identidadResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? IdentidadDetalle.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as identidadResponseSuccess
+}
+
+
+
+
+
+export const getIdentidadQueryKey = (id: number,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/identidades/${id}`
+    ] as const;
+    }
+
+
+export const getIdentidadQueryOptions = <TData = Awaited<ReturnType<typeof identidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidad>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIdentidadQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof identidad>>> = ({ signal }) => identidad(id, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof identidad>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IdentidadQueryResult = NonNullable<Awaited<ReturnType<typeof identidad>>>
+export type IdentidadQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar. */
+export function useIdentidad<TData = Awaited<ReturnType<typeof identidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidad>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof identidad>>,
+          TError,
+          Awaited<ReturnType<typeof identidad>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar. */
+export function useIdentidad<TData = Awaited<ReturnType<typeof identidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidad>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof identidad>>,
+          TError,
+          Awaited<ReturnType<typeof identidad>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar. */
+export function useIdentidad<TData = Awaited<ReturnType<typeof identidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidad>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar. */
+export function useIdentidad<TData = Awaited<ReturnType<typeof identidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof identidad>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIdentidadQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type archivoIdentidadResponse200 = {
+  data: void
+  status: 200
+}
+
+export type archivoIdentidadResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type archivoIdentidadResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type archivoIdentidadResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type archivoIdentidadResponseSuccess = (archivoIdentidadResponse200) & {
+  headers: Headers;
+};
+export type archivoIdentidadResponseError = (archivoIdentidadResponse401 | archivoIdentidadResponse403 | archivoIdentidadResponse404) & {
+  headers: Headers;
+};
+
+export const getArchivoIdentidadUrl = (id: number,
+    clave: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/identidades/${id}/documentos/${clave}`
+}
+
+/**
+ * @summary El archivo de un documento de identidad.
+ */
+export const archivoIdentidad = async (id: number,
+    clave: string, options?: RequestInit): Promise<archivoIdentidadResponseSuccess> => {
+
+  const res = await fetch(getArchivoIdentidadUrl(id,clave),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: archivoIdentidadResponseError['data'], status?: number} = new globalThis.Error();
+    const data : archivoIdentidadResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: archivoIdentidadResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as archivoIdentidadResponseSuccess
+}
+
+
+
+
+
+export const getArchivoIdentidadQueryKey = (id: number,
+    clave: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/identidades/${id}/documentos/${clave}`
+    ] as const;
+    }
+
+
+export const getArchivoIdentidadQueryOptions = <TData = Awaited<ReturnType<typeof archivoIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number,
+    clave: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoIdentidad>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getArchivoIdentidadQueryKey(id,clave);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof archivoIdentidad>>> = ({ signal }) => archivoIdentidad(id,clave, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && clave !== null && clave !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof archivoIdentidad>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ArchivoIdentidadQueryResult = NonNullable<Awaited<ReturnType<typeof archivoIdentidad>>>
+export type ArchivoIdentidadQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary El archivo de un documento de identidad. */
+export function useArchivoIdentidad<TData = Awaited<ReturnType<typeof archivoIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    clave: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoIdentidad>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof archivoIdentidad>>,
+          TError,
+          Awaited<ReturnType<typeof archivoIdentidad>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary El archivo de un documento de identidad. */
+export function useArchivoIdentidad<TData = Awaited<ReturnType<typeof archivoIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    clave: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoIdentidad>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof archivoIdentidad>>,
+          TError,
+          Awaited<ReturnType<typeof archivoIdentidad>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary El archivo de un documento de identidad. */
+export function useArchivoIdentidad<TData = Awaited<ReturnType<typeof archivoIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    clave: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoIdentidad>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary El archivo de un documento de identidad. */
+export function useArchivoIdentidad<TData = Awaited<ReturnType<typeof archivoIdentidad>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    clave: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof archivoIdentidad>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getArchivoIdentidadQueryOptions(id,clave,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type decidirIdentidadResponse200 = {
+  data: IdentidadDetalleOutput
+  status: 200
+}
+
+export type decidirIdentidadResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirIdentidadResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirIdentidadResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirIdentidadResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirIdentidadResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirIdentidadResponseSuccess = (decidirIdentidadResponse200) & {
+  headers: Headers;
+};
+export type decidirIdentidadResponseError = (decidirIdentidadResponse401 | decidirIdentidadResponse403 | decidirIdentidadResponse404 | decidirIdentidadResponse409 | decidirIdentidadResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirIdentidadUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/identidades/${id}/decision`
+}
+
+/**
+ * @summary El Gestor valida, observa o rechaza la identidad de una cuenta.
+ */
+export const decidirIdentidad = async (id: number,
+    decisionIdentidad: DecisionIdentidad, options?: RequestInit): Promise<decidirIdentidadResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirIdentidadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionIdentidad)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirIdentidadResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirIdentidadResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? IdentidadDetalle.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirIdentidadResponseSuccess
+}
+
+
+
+
+
+export const getDecidirIdentidadMutationKey = () => ['decidirIdentidad'] as const;
+
+export const getDecidirIdentidadMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirIdentidad>>, TError,DecidirIdentidadMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirIdentidad>>, TError,DecidirIdentidadMutationVariables, TContext> => {
+
+const mutationKey = getDecidirIdentidadMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirIdentidad>>, DecidirIdentidadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirIdentidad(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirIdentidadMutationResult = NonNullable<Awaited<ReturnType<typeof decidirIdentidad>>>
+    export type DecidirIdentidadMutationBody = DecisionIdentidad
+    export type DecidirIdentidadMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirIdentidadMutationVariables = {id: number;data: DecisionIdentidad}
+
+    /** @summary El Gestor valida, observa o rechaza la identidad de una cuenta. */
+export const useDecidirIdentidad = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirIdentidad>>, TError,DecidirIdentidadMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirIdentidad>>,
+        TError,
+        DecidirIdentidadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirIdentidadMutationOptions(options), queryClient);
     }

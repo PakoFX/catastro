@@ -37,7 +37,7 @@ public static class PagosExtensiones
     /// <summary>Openpay manda eventos repetidos y fuera de orden: solo se avanza.</summary>
     public static bool PuedePasarA(this EstadoCargo actual, EstadoCargo nuevo) => (actual, nuevo) switch
     {
-        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed) => true,
+        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
         (EstadoCargo.InProgress, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
         (EstadoCargo.Completed, EstadoCargo.Refunded) => true,
         _ => false,
@@ -113,7 +113,7 @@ public abstract record MetodoCargo
         public override MetodoPago Metodo => MetodoPago.Tarjeta;
     }
 
-    public sealed record Spei : MetodoCargo
+    public sealed record Spei(DateTimeOffset? FechaLimite = null) : MetodoCargo
     {
         public override MetodoPago Metodo => MetodoPago.Spei;
     }
@@ -147,7 +147,8 @@ public sealed record CargoPasarela(
 
 /// <summary>Renglón de la orden: una tarifa vigente del tipo de trámite (RF-PAG-01).</summary>
 /// <param name="Unidad"><c>MXN</c> o <c>UMA</c>.</param>
-public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad);
+/// <param name="HistorialId">Bimestre del predial; entonces no hay tarifa (RF-PAG-09).</param>
+public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null);
 
 /// <summary>Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra.</summary>
 public sealed record RenglonCobro(long TarifaId, int Cantidad);
@@ -323,4 +324,7 @@ public interface IPasarelaPago
 
     /// <summary>La verdad sobre un cargo: se consulta SIEMPRE antes de creerle a un webhook.</summary>
     Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default);
+
+    /// <summary>Devuelve completo un cargo con tarjeta. Openpay no devuelve SPEI ni tienda.</summary>
+    Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default);
 }

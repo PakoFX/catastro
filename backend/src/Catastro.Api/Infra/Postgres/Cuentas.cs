@@ -17,34 +17,28 @@ public sealed partial class PgTx : IRepoCuentas
             "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE rfc = @rfc)",
             new { rfc = rfc.Valor }, ct));
 
-    public async Task<Correo?> CorreoDeCuenta(string curpORfc, CancellationToken ct = default) =>
-        await Conexion.ExecuteScalarAsync<string?>(Cmd(
-            """
-            SELECT u.correo::text FROM seguridad.usuario u JOIN padron.persona p USING (persona_id)
-             WHERE p.curp = @curpORfc OR p.rfc = @curpORfc LIMIT 1
-            """,
-            new { curpORfc },
-            ct)) is { } correo ? Correo.Nuevo(correo) : null;
-
-    public async Task<PersonaPadron?> PersonaSinCuenta(string curpORfc, CancellationToken ct = default)
-    {
-        var f = await Conexion.QuerySingleOrDefaultAsync<(long Id, string Nombre)?>(Cmd(
-            """
-            SELECT p.persona_id, coalesce(p.razon_social, concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno))
-              FROM padron.persona p
-             WHERE (p.curp = @curpORfc OR p.rfc = @curpORfc)
-               AND NOT EXISTS (SELECT 1 FROM seguridad.usuario u WHERE u.persona_id = p.persona_id)
-             LIMIT 1
-            """,
-            new { curpORfc },
-            ct));
-        return f is { } x ? new PersonaPadron(new PersonaId(x.Id), x.Nombre) : null;
-    }
-
-    public async Task<UsuarioId> CrearCuentaDePadron(PersonaId persona, NuevaCuenta cuenta, CancellationToken ct = default)
+    public async Task<UsuarioId> CrearCuentaProvisional(NuevaCuenta cuenta, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cuenta);
-        var id = await InsertarUsuario(persona.Valor, cuenta, ct);
+        async Task<long> Fisica(NuevaPersonaFisica p) => await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, provisional, curp_declarada, rfc_declarado)
+            VALUES ('fisica', @nombre, @paterno, @materno, true, @curp, @rfc) RETURNING persona_id
+            """,
+            new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
+            ct));
+        var persona = await Fisica(cuenta.Persona!);
+        if (cuenta.PersonaMoral is { } m)
+        {
+            persona = await Conexion.ExecuteScalarAsync<long>(Cmd(
+                """
+                INSERT INTO padron.persona (tipo_persona, razon_social, representante_id, provisional, rfc_declarado)
+                VALUES ('moral', @razon, @persona, true, @rfc) RETURNING persona_id
+                """,
+                new { razon = m.RazonSocial, persona, rfc = m.Rfc.Valor },
+                ct));
+        }
+        var id = await InsertarUsuario(persona, cuenta, ct);
         await Conexion.ExecuteAsync(Cmd("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @id", new { id = id.Valor }, ct));
         return id;
     }
@@ -170,9 +164,20 @@ public sealed partial class PgTx : IRepoCuentas
         {
             return await UsuarioPorCorreo(correo, ct);
         }
-        var (columna, valor) = id.Curp is { } c ? ("curp = @valor::char(18)", c.Valor) : ("rfc = @valor", id.Rfc!.Valor);
-        return AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
-            SelectUsuario + $" WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct)));
+        var (columna, declarada, valor) = id.Curp is { } c
+            ? ("curp = @valor::char(18)", "curp_declarada = @valor::char(18)", c.Valor)
+            : ("rfc = @valor", "rfc_declarado = @valor", id.Rfc!.Valor);
+        // Manda la cuenta que ya probó esa identidad. Sin ella, la que la declaró, pero solo si es una.
+        var filas = (await Conexion.QueryAsync<FilaUsuario>(Cmd(
+            SelectUsuario + $" WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct))).ToList();
+        if (filas.Count == 0)
+        {
+            filas = [.. await Conexion.QueryAsync<FilaUsuario>(Cmd(
+                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada}) LIMIT 2",
+                new { valor },
+                ct))];
+        }
+        return filas.Count == 1 ? AUsuario(filas[0]) : null;
     }
 
     public async Task<Correo?> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default)

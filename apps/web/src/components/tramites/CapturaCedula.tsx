@@ -1,0 +1,184 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { interpretarError } from '@/lib/api/cliente'
+import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
+import type { DatosCapturaOutput } from '@/lib/api/modelos'
+import { formatoPesos } from '@/lib/formato'
+
+const USOS = { habitacional: 'Habitacional', comercial: 'Comercial', industrial: 'Industrial', indefinido: 'Sin definir' }
+const FISICOS = { baldio: 'Baldío', construido: 'Construido', en_construccion: 'En construcción', precaria: 'Precario' }
+const SUELOS = { temporal: 'Temporal', riego: 'Riego', humedad: 'Humedad', arido: 'Árido', pantanoso: 'Pantanoso' }
+const NINGUNO = '__ninguno'
+
+function Lista({ id, etiqueta, valor, opciones, vacio, onCambiar, disabled }: { id: string; etiqueta: string; valor: string; opciones: Record<string, string>; vacio?: boolean; onCambiar: (v: string | null) => void; disabled: boolean }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{etiqueta}</Label>
+      <Select value={valor || NINGUNO} onValueChange={(v) => onCambiar(v === NINGUNO ? null : v)} disabled={disabled}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {vacio && <SelectItem value={NINGUNO}>Sin registrar</SelectItem>}
+          {Object.entries(opciones).map(([v, t]) => (
+            <SelectItem key={v} value={v}>
+              {t}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+/** RF-TRA-11: el Gestor captura la cédula y ve el avalúo; se aplica al predio cuando el Director firma. */
+export function CapturaCedula({ folio, edita }: { folio: string; edita: boolean }) {
+  const queryClient = useQueryClient()
+  const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
+  const guardar = useGuardarCaptura()
+  const c = consulta.data?.data
+  const [d, setD] = useState<DatosCapturaOutput>()
+  const [error, setError] = useState('')
+  useEffect(() => setD(c?.datos), [c?.datos])
+
+  if (consulta.isError)
+    return (
+      <Panel titulo="Cédula">
+        <p role="alert" className="text-destructive">
+          {interpretarError(consulta.error).message}
+        </p>
+      </Panel>
+    )
+  if (!c || !d) return <Skeleton className="h-64 w-full" />
+  const fijo = !edita || !c.editable
+  const construccion = (i: number, cambio: Partial<DatosCapturaOutput['construcciones'][number]>) =>
+    setD({ ...d, construcciones: d.construcciones.map((x, j) => (j === i ? { ...x, ...cambio } : x)) })
+
+  async function enviar() {
+    if (!d) return
+    try {
+      setError('')
+      const r = await guardar.mutateAsync({ folio, data: d })
+      queryClient.setQueryData(getCapturaCedulaQueryKey(folio), { ...consulta.data!, data: r.data })
+      toast.success('Captura guardada')
+    } catch (e) {
+      const p = interpretarError(e)
+      setError(Object.values(p.campos)[0] ?? p.message)
+    }
+  }
+
+  return (
+    <Panel titulo="Cédula">
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void enviar()
+        }}
+      >
+        <Lista id="uso" etiqueta="Destino" valor={d.uso} opciones={USOS} disabled={fijo} onCambiar={(v) => setD({ ...d, uso: v ?? 'indefinido' })} />
+        {c.tipo_predio === 'rural' ? (
+          <Lista id="suelo" etiqueta="Tipo de suelo" valor={d.tipo_suelo ?? ''} opciones={SUELOS} vacio disabled={fijo} onCambiar={(v) => setD({ ...d, tipo_suelo: v })} />
+        ) : (
+          <Lista id="fisico" etiqueta="Estado físico" valor={d.estado_fisico ?? ''} opciones={FISICOS} vacio disabled={fijo} onCambiar={(v) => setD({ ...d, estado_fisico: v })} />
+        )}
+        <fieldset className="flex flex-col gap-2" disabled={fijo}>
+          <legend className="mb-1 font-semibold">Méritos y deméritos</legend>
+          {c.coeficientes.map((x) => (
+            <label key={x.id} className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={d.coeficientes.includes(x.id)}
+                onChange={(e) => setD({ ...d, coeficientes: e.target.checked ? [...d.coeficientes, x.id] : d.coeficientes.filter((i) => i !== x.id) })}
+              />
+              <span>
+                {x.nombre} <span className="text-sd text-muted-foreground">× {x.factor}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="flex flex-col gap-3" disabled={fijo}>
+          <legend className="mb-1 font-semibold">Construcciones</legend>
+          {d.construcciones.map((x, i) => (
+            <div key={i} className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
+              <Lista
+                id={`tip-${i}`}
+                etiqueta="Tipología"
+                valor={String(x.tipologia_id)}
+                opciones={Object.fromEntries(c.tipologias.map((t) => [String(t.id), t.nombre]))}
+                disabled={fijo}
+                onCambiar={(v) => construccion(i, { tipologia_id: Number(v) })}
+              />
+              <Texto id={`est-${i}`} etiqueta="Conservación" valor={x.estado} onCambiar={(v) => construccion(i, { estado: v })} />
+              <Texto id={`ter-${i}`} etiqueta="Terminación" valor={x.terminacion} onCambiar={(v) => construccion(i, { terminacion: v })} />
+              <Texto id={`anio-${i}`} etiqueta="Año" tipo="number" valor={String(x.anio)} onCambiar={(v) => construccion(i, { anio: Math.trunc(Number(v)) })} />
+              <Texto id={`area-${i}`} etiqueta="Área m²" tipo="number" valor={String(x.area_m2)} onCambiar={(v) => construccion(i, { area_m2: Number(v) })} />
+              <Texto id={`niv-${i}`} etiqueta="Niveles" tipo="number" valor={String(x.niveles)} onCambiar={(v) => construccion(i, { niveles: Math.trunc(Number(v)) })} />
+              {!fijo && (
+                <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setD({ ...d, construcciones: d.construcciones.filter((_, j) => j !== i) })}>
+                  <Trash2 aria-hidden /> Quitar
+                </Button>
+              )}
+            </div>
+          ))}
+          {d.construcciones.length === 0 && <p className="text-sd text-muted-foreground">Sin construcciones.</p>}
+          {!fijo && c.tipologias[0] && (
+            <Button
+              type="button"
+              variant="outline"
+              className="self-start"
+              onClick={() =>
+                setD({
+                  ...d,
+                  construcciones: [
+                    ...d.construcciones,
+                    { id: null, tipologia_id: c.tipologias[0]!.id, estado: 'Bueno', terminacion: 'Completa', anio: new Date().getFullYear(), area_m2: 1, niveles: 1 },
+                  ],
+                })
+              }
+            >
+              <Plus aria-hidden /> Agregar construcción
+            </Button>
+          )}
+        </fieldset>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+          <dt className="text-muted-foreground">Terreno</dt>
+          <dd className="text-right tabular-nums">{formatoPesos(c.avaluo.terreno)}</dd>
+          <dt className="text-muted-foreground">Construcciones</dt>
+          <dd className="text-right tabular-nums">{formatoPesos(c.avaluo.construcciones)}</dd>
+          <dt className="font-semibold">Avalúo {c.avaluo.provisional ? 'provisional' : 'catastral'}</dt>
+          <dd className="text-right font-semibold tabular-nums">{formatoPesos(c.avaluo.total)}</dd>
+        </dl>
+        {!fijo && (
+          <>
+            <p role="alert" className="min-h-5 text-sd text-destructive">
+              {error}
+            </p>
+            <Button type="submit" disabled={guardar.isPending}>
+              {guardar.isPending ? 'Guardando…' : 'Guardar captura'}
+            </Button>
+          </>
+        )}
+      </form>
+    </Panel>
+  )
+}
+
+function Texto({ id, etiqueta, valor, tipo, onCambiar }: { id: string; etiqueta: string; valor: string; tipo?: 'number'; onCambiar: (v: string) => void }) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{etiqueta}</Label>
+      <Input id={id} type={tipo} step={tipo ? 'any' : undefined} value={valor} onChange={(e) => onCambiar(e.target.value)} />
+    </div>
+  )
+}

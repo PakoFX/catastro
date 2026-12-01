@@ -27,41 +27,16 @@ public static class ServicioCuentas
         var hash = await p.Hash.Hashear(r.Contrasena);
 
         await using var tx = await almacen.Iniciar(ctx, ct);
-        // Responde lo mismo haya o no cuenta: quien ya la tiene se entera por su correo.
-        string?[] claves = r.EsPersonaMoral
-            ? [r.PersonaMoral!.Rfc.Valor]
-            : [r.PersonaFisica!.Curp.Valor, r.PersonaFisica.Rfc?.Valor];
-        var dueno = await tx.ExisteCorreo(r.Correo, ct) ? r.Correo : null;
-        foreach (var k in claves.OfType<string>())
+        // Responde lo mismo haya o no cuenta: quien ya tiene una con ese correo se entera ahí.
+        if (await tx.ExisteCorreo(r.Correo, ct))
         {
-            dueno ??= await tx.CorreoDeCuenta(k, ct);
-        }
-        if (dueno is { } ya)
-        {
-            await tx.Encolar(Correos.YaTienesCuenta(ya, $"{p.UrlPublica}/recuperar"), null, ct);
+            await tx.Encolar(Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
             await tx.Confirmar(ct);
             return;
         }
-        var cuenta = new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave());
-        UsuarioId id;
-        if (await tx.PersonaSinCuenta(claves[0]!, ct) is { } padron)
-        {
-            // RF-CTA-13: ya está en el padrón. La cuenta nace sobre esa persona, sin cambiarle datos ni ver sus predios.
-            var declarado = r.EsPersonaMoral
-                ? r.PersonaMoral!.RazonSocial
-                : string.Join(' ', new[] { r.PersonaFisica!.Nombre, r.PersonaFisica.PrimerApellido, r.PersonaFisica.SegundoApellido }.OfType<string>());
-            if (!padron.SeLlama(declarado))
-            {
-                await tx.Encolar(Correos.DatosNoCoinciden(r.Correo), null, ct);
-                await tx.Confirmar(ct);
-                return;
-            }
-            id = await tx.CrearCuentaDePadron(padron.Id, cuenta, ct);
-        }
-        else
-        {
-            id = await tx.CrearCuenta(cuenta, ct);
-        }
+        // RF-CTA-13: no se consulta el padrón, así el registro no dice si una CURP o un RFC están ahí ni aparta su cuenta.
+        var id = await tx.CrearCuentaProvisional(
+            new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave()), ct);
         var token = p.Azar.Token();
         var proposito = PropositoToken.VerificarCorreo;
         await tx.CrearToken(id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);

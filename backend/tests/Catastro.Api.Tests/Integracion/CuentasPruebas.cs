@@ -381,10 +381,10 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             contrasena = Clave,
         };
 
-        // Con otro nombre responde igual pero no crea nada.
+        // Alguien se adelanta con esos datos y su propio correo: responde igual, recibe el mismo correo y no aparta nada.
         var ajeno = $"{Guid.CreateVersion7():N}@correo.mx";
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, Cuerpo("Pedro", ajeno))).Estado);
-        Assert.Contains("no coinciden con los del padrón", await UltimoHtmlPara(ajeno), StringComparison.Ordinal);
+        Assert.Contains("verificar-correo?token=", await UltimoHtmlPara(ajeno), StringComparison.Ordinal);
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM seguridad.usuario WHERE persona_id = @persona", new { persona }));
 
         var correo = $"{Guid.CreateVersion7():N}@correo.mx";
@@ -409,7 +409,17 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { curp, folio_recibo = folio })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookie)).Estado);
-        Assert.True(await c.ExecuteScalarAsync<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
+        Assert.Equal((true, persona), await c.QuerySingleAsync<(bool, long)>("SELECT identidad_probada, persona_id FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }));
+
+        // El que se adelantó, aun con CURP y folio, ya no puede tomar esa identidad ni ve el predio.
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(ajeno)) });
+        var otro = new UsuarioId(await c.ExecuteScalarAsync<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @ajeno::citext", new { ajeno }));
+        var cookieAjena = $"catastro_sesion={await Escenario.Sesion(otro, Rol.Ciudadano)}";
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/predios/vincular", cookieAjena, new { curp, folio_recibo = folio })).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("GET", $"/api/v1/predios/{uuid}", cookieAjena)).Estado);
+
+        // Con la CURP se entra a la cuenta que la probó.
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(curp, Clave)).Estado);
     }
 
     private static string CodigoActual(string secreto) =>
@@ -521,10 +531,9 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var rep = await c.QuerySingleAsync<(string, string, string?)>(
             "SELECT nombres, apellido_paterno, apellido_materno FROM padron.persona WHERE persona_id = @repId", new { repId });
         Assert.Equal(("MARÍA", "LÓPEZ", "RUIZ"), rep);
-        Assert.Equal(repId, await c.ExecuteScalarAsync<long>(
-            "SELECT representante_id FROM padron.persona WHERE rfc = @rfc", new { rfc }));
+        Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE rfc = @rfc", new { rfc }));
         Assert.Equal("MOR", await c.ExecuteScalarAsync<string>(
-            "SELECT r.clave::text FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id) WHERE p.rfc = @rfc", new { rfc }));
+            "SELECT r.clave::text FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id) WHERE p.rfc_declarado = @rfc", new { rfc }));
     }
 
     /// <summary>Un representante que no está en el padrón se da de alta con los datos del registro.</summary>
@@ -551,9 +560,96 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """
             SELECT r.nombres || ' ' || r.apellido_paterno
               FROM padron.persona m JOIN padron.persona r ON r.persona_id = m.representante_id
-             WHERE r.curp = @curp
+             WHERE r.curp_declarada = @curp AND r.provisional
             """,
             new { curp }));
+    }
+
+    /// <summary>RF-MOR-01/02: sin validar, la persona moral no tramita; con sus documentos y el Gestor, sí, y hereda a su persona del padrón.</summary>
+    [Fact]
+    public async Task Rf_Mor_01_LaPersonaMoralSeValida()
+    {
+        var (correo, rfc) = ($"{Guid.CreateVersion7():N}@empresa.mx", Escenario.RfcMoralUnico());
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/cuentas", null, new
+        {
+            tipo_persona = "moral",
+            razon_social = "Por Validar SA",
+            nombre = "luis",
+            primer_apellido = "mora",
+            curp = Escenario.CurpUnica().Valor,
+            rfc,
+            correo,
+            celular = "229 123 4567",
+            contrasena = Clave,
+        })).Estado);
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+        var (_, cookie) = await Login(correo, Clave);
+        var alta = new { tipo_predio = "urbano", superficie_m2 = "100", domicilio = "Calle 1 número 2" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/tramites/alta", cookie, alta)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { rfc, folio_recibo = "X" })).Estado);
+
+        async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Subir(string tipo)
+        {
+            using var http = Cliente(cookie);
+            using var form = new MultipartFormDataContent { { new StringContent(tipo), "tipo" }, { new ByteArrayContent("%PDF-1.4 x"u8.ToArray()), "archivo", "a.pdf" } };
+            var r = await http.PostAsync(U("/api/v1/cuentas/identidad/documentos"), form);
+            return (r.StatusCode, JsonElement.Parse(await r.Content.ReadAsStringAsync()));
+        }
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir("ESCRITURA")).Estado);
+        foreach (var t in new[] { "ACTA_CONSTITUTIVA", "PODER", "INE" })
+        {
+            Assert.Equal("sin_enviar", (await Subir(t)).Cuerpo.GetProperty("estado").GetString());
+        }
+        var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
+        var decision = U($"/api/v1/identidades/{id}/decision");
+        async Task<HttpResponseMessage> Decidir(string d, string? motivo = null, long? vista = null) => await ges.PostAsJsonAsync(decision, new
+        {
+            decision = d,
+            motivo,
+            revision = vista ?? JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64(),
+        });
+        Assert.Equal(HttpStatusCode.Conflict, (await Decidir("valida")).StatusCode);
+        Assert.Equal("por_revisar", (await Subir("CONSTANCIA_RFC")).Cuerpo.GetProperty("estado").GetString());
+        Assert.Contains(correo, await ges.GetStringAsync(U("/api/v1/identidades")), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await ges.GetAsync(U($"/api/v1/identidades/{id}/documentos/PODER"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("GET", "/api/v1/identidades", cookie)).Estado);
+
+        // Observada: corrige y vuelve a revisión. Observar sin motivo no se puede.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Decidir("observa")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Decidir("observa", "El poder no se lee")).StatusCode);
+        Assert.Equal("El poder no se lee", (await Pedir("GET", "/api/v1/cuentas/identidad", cookie)).Cuerpo.GetProperty("motivo").GetString());
+        Assert.Equal("por_revisar", (await Subir("PODER")).Cuerpo.GetProperty("estado").GetString());
+
+        // Esa empresa ya estaba en el padrón: la cuenta pasa a ser suya.
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.persona (tipo_persona, razon_social, rfc, representante_id)
+            SELECT 'moral', 'POR VALIDAR SA', @rfc, persona_id FROM seguridad.usuario WHERE usuario_id = @u
+            """,
+            new { rfc, u = gestor.Valor });
+        Assert.Equal(HttpStatusCode.Conflict, (await Decidir("valida", null, 1)).StatusCode); // vio otros documentos
+        Assert.Equal(HttpStatusCode.OK, (await Decidir("valida")).StatusCode);
+        Assert.Equal(rfc, await Escalar<string>("SELECT p.rfc FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.correo = @correo::citext", correo));
+        Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/tramites/alta", cookie, alta)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Subir("INE")).Estado);
+    }
+
+    /// <summary>RF-CTA-13: el Gestor valida en ventanilla a un ciudadano que aún no está en el padrón.</summary>
+    [Fact]
+    public async Task Rf_Cta_13_ElGestorValidaEnVentanilla()
+    {
+        var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = "229 123 4567", contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var l = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")));
+        var id = l[0].GetProperty("usuario_id").GetInt64();
+        var decision = U($"/api/v1/identidades/{id}/decision");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ges.PostAsJsonAsync(decision, new { decision = "valida", revision = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = 0 })).StatusCode);
+        Assert.Equal(curp, await Escalar<string>("SELECT p.curp::text FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.correo = @correo::citext", correo));
+        Assert.Equal(HttpStatusCode.Conflict, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "otra vez", revision = 0 })).StatusCode);
     }
 
     /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>

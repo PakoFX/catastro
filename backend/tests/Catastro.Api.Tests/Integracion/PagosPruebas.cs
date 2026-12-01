@@ -10,6 +10,7 @@ using Catastro.Core;
 using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -89,9 +90,8 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e2, tienda) = await Pagar(ca, pagos, Nueva(), new { metodo = "store" });
         Assert.Equal((HttpStatusCode.Created, "in_progress"), (e2, tienda.GetProperty("estado").GetString()));
         Assert.Equal(JsonValueKind.String, tienda.GetProperty("referencia").ValueKind);
-        var (e3, spei) = await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" });
-        Assert.Equal(HttpStatusCode.Created, e3);
-        Assert.Equal(2, (await Get(ca, pago)).Item2.GetProperty("cargos").GetArrayLength());
+        // Se puede cambiar de método; dos intentos con tarjeta a la vez, no.
+        Assert.Equal(HttpStatusCode.Created, (await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" })).Item1);
 
         // ERS §11.2 Idempotency-Key: sin ella no se cobra; mismo cuerpo → misma respuesta; otro cuerpo → 422.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ca, pagos, new { metodo = "store" })).Item1);
@@ -99,12 +99,17 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var r1 = await Pagar(ca, pagos, clave, new { metodo = "store" });
         var r2 = await Pagar(ca, pagos, clave, new { metodo = "store" });
         Assert.Equal((HttpStatusCode.Created, HttpStatusCode.Created), (r1.Item1, r2.Item1));
+        Assert.Equal(tienda.GetProperty("openpay_id").GetString(), r1.Item2.GetProperty("openpay_id").GetString());
+        Assert.Equal(tienda.GetProperty("referencia").GetString(), r1.Item2.GetProperty("referencia").GetString());
         // Misma respuesta (jsonb reordena las llaves al guardarla: se compara el contenido, como en Rust).
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
             System.Text.Json.Nodes.JsonNode.Parse(r1.Item2.GetRawText()), System.Text.Json.Nodes.JsonNode.Parse(r2.Item2.GetRawText())));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pagar(ca, pagos, clave, new { metodo = "bank_account" })).Item1);
         (_, p) = await Get(ca, pago);
-        Assert.Equal(3, p.GetProperty("cargos").GetArrayLength()); // el reintento no cobró otra vez
+        Assert.Equal(2, p.GetProperty("cargos").GetArrayLength()); // el reintento no cobró otra vez
+        var tarjeta = new { metodo = "card", source_id = "token-prueba", device_session_id = "sesion-prueba" };
+        Assert.Equal(HttpStatusCode.Created, (await Pagar(ca, pagos, Nueva(), tarjeta)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pagar(ca, pagos, Nueva(), tarjeta)).Item1);
         Assert.Equal("pendiente", p.GetProperty("orden").GetProperty("estado").GetString());
 
         // RF-PAG-01: la orden pendiente se imprime; ajeno no la ve.
@@ -113,8 +118,8 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode);
 
-        // Llega la transferencia: el navegador no decide, se re-consulta a Openpay.
-        var id = spei.GetProperty("openpay_id").GetString()!;
+        // Llega el pago en tienda: se re-consulta a Openpay.
+        var id = tienda.GetProperty("openpay_id").GetString()!;
         var verificar = $"{pagos}/{id}/verificar";
         Assert.Equal("pendiente", (await Post(ca, verificar)).Item2.GetProperty("orden").GetProperty("estado").GetString());
         Assert.True(Falsa.FijarEstado(id, EstadoCargo.Completed));
@@ -124,8 +129,50 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("por_autorizar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Pagar(ca, pagos, Nueva(), new { metodo = "store" })).Item1); // ya no hay nada por pagar
         Assert.Equal(HttpStatusCode.NotFound, (await ca.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode); // pagada
-        Assert.True(await Dueno().ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_recibo')"), "el recibo se encola al pagarse");
+        Assert.Equal(1, await RecibosEncolados(folio));
+    }
+
+    [Fact]
+    public async Task Rf_Pag_02_TarjetaCompletadaAlCrearAvanzaUnaVez()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        var pagos = $"/api/v1/tramites/{folio}/pagos";
+        var tarjeta = new { metodo = "card", source_id = "token-prueba", device_session_id = "sesion-prueba" };
+        Falsa.CompletarTarjetasAlCrear = true;
+        try
+        {
+            var clave = Nueva();
+            var (estado, cargo) = await Pagar(ca, pagos, clave, tarjeta);
+            Assert.Equal((HttpStatusCode.Created, "completed"), (estado, cargo.GetProperty("estado").GetString()));
+            Assert.Equal(JsonValueKind.Null, cargo.GetProperty("url_3ds").ValueKind);
+            var id = cargo.GetProperty("openpay_id").GetString()!;
+            Assert.Equal("pagada", (await Get(ca, $"/api/v1/tramites/{folio}/pago")).Item2.GetProperty("orden").GetProperty("estado").GetString());
+            Assert.Equal("por_autorizar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+            Assert.Equal(1, await RecibosEncolados(folio));
+            Assert.Equal(id, (await Pagar(ca, pagos, clave, tarjeta)).Item2.GetProperty("openpay_id").GetString());
+
+            using var webhook = Webhook(Buena());
+            Assert.Equal(HttpStatusCode.OK, (await Post(webhook, "/api/v1/openpay/webhook", new { type = "charge.succeeded", transaction = new { id } })).Item1);
+            Assert.IsType<Conciliacion.SinCambio>(await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None));
+            Assert.Equal(1, await RecibosEncolados(folio));
+        }
+        finally
+        {
+            Falsa.CompletarTarjetasAlCrear = false;
+        }
+    }
+
+    private static async Task<long> RecibosEncolados(string folio)
+    {
+        await using var c = Dueno();
+        return await c.ExecuteScalarAsync<long>(
+            """
+            SELECT count(*) FROM auditoria.cola_trabajo c
+              JOIN pagos.pago p ON p.pago_id = (c.payload->>'pago_id')::bigint
+              JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id)
+             WHERE c.tipo = 'emitir_recibo' AND t.folio = @folio
+            """, new { folio });
     }
 
     private HttpClient Webhook(string? autorizacion)
@@ -205,7 +252,8 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ca, folio, _) = await TramitePorPagar();
         var pagos = $"/api/v1/tramites/{folio}/pagos";
         var (_, spei) = await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" });
-        var (_, tienda) = await Pagar(ca, pagos, Nueva(), new { metodo = "store" });
+        var id = spei.GetProperty("openpay_id").GetString()!;
+        var duplicado = await SembrarCargoHistorico(id);
         var (caja, _) = await Escenario.ClienteCon(api, Rol.Director);
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
@@ -218,15 +266,14 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(corrida.GetProperty("cargos_por_consultar").GetInt32() >= 2);
 
         // Los dos se pagan: el primero cubre la orden; el segundo es cobro duplicado.
-        foreach (var c in new[] { spei, tienda })
+        foreach (var cargo in new[] { id, duplicado })
         {
-            var id = c.GetProperty("openpay_id").GetString()!;
-            Falsa.FijarEstado(id, EstadoCargo.Completed);
-            await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None);
+            Assert.True(Falsa.FijarEstado(cargo, EstadoCargo.Completed));
+            await Pagos.ConciliarCargo(Contexto.Sistema(), cargo, CancellationToken.None);
         }
+        Assert.Equal(1, await RecibosEncolados(folio));
         Assert.Equal("por_autorizar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
         (_, r) = await Get(caja, "/api/v1/pagos/conciliacion");
-        var duplicado = tienda.GetProperty("openpay_id").GetString();
         var d = r.GetProperty("discrepancias").EnumerateArray().Single(x => x.GetProperty("openpay_id").GetString() == duplicado);
         Assert.StartsWith("Cobro duplicado", d.GetProperty("motivo").GetString(), StringComparison.Ordinal);
         Assert.Equal(folio, d.GetProperty("folio").GetString());
@@ -245,6 +292,95 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, resolucion, new { acepta = true, nota = "Devuelto en el panel" })).Item1);
         Assert.Equal(HttpStatusCode.NoContent, (await Post(caja, resolucion, new { acepta = true, nota = "Devuelto en el panel de Openpay" })).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Post(caja, resolucion, new { acepta = true, nota = "Devuelto en el panel de Openpay" })).Item1); // ya no está abierta
+    }
+
+    [Theory]
+    [InlineData("bank_account", false)]
+    [InlineData("store", true)]
+    public async Task Rf_Pag_07_CobroTardioQuedaComoDiscrepancia(string metodo, bool renovar)
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        var pagos = $"/api/v1/tramites/{folio}/pagos";
+        var (e, cargo) = await Pagar(ca, pagos, Nueva(), new { metodo });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var id = cargo.GetProperty("openpay_id").GetString()!;
+        var (reintento, mismaReferencia) = await Pagar(ca, pagos, Nueva(), new { metodo });
+        Assert.Equal((HttpStatusCode.Created, id, cargo.GetProperty("referencia").GetString()),
+            (reintento, mismaReferencia.GetProperty("openpay_id").GetString(), mismaReferencia.GetProperty("referencia").GetString()));
+        await Escenario.Sql("""
+            UPDATE pagos.orden_pago SET fecha_limite = now() - interval '1 hour', estado = 'expirada'
+             WHERE orden_pago_id = (SELECT orden_pago_id FROM pagos.pago WHERE openpay_id = @id)
+            """, new { id });
+        if (renovar)
+        {
+            var (estado, nuevo) = await Pagar(ca, pagos, Nueva(), new { metodo });
+            Assert.Equal(HttpStatusCode.Created, estado);
+            Assert.NotEqual(id, nuevo.GetProperty("openpay_id").GetString());
+        }
+
+        Assert.True(Falsa.FijarEstado(id, EstadoCargo.Completed));
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None));
+        Assert.IsType<Conciliacion.SinCambio>(await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None));
+        Assert.Equal("Cobro sobre una orden expirada", (await Discrepancias(folio))[id]);
+        Assert.Equal("por_pagar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+        Assert.Equal(0, await RecibosEncolados(folio));
+    }
+
+    [Fact]
+    public async Task Rf_Pag_07_SoloCuentanMontosCorrectosSinResolverParaDetectarDuplicados()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        var pagos = $"/api/v1/tramites/{folio}/pagos";
+        var (_, primero) = await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" });
+        var incorrecto = primero.GetProperty("openpay_id").GetString()!;
+        Falsa.Sembrar(Nueva(), new CargoPasarela(incorrecto, EstadoCargo.Completed, Dinero.Nuevo(1)));
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(Contexto.Sistema(), incorrecto, CancellationToken.None));
+
+        var (e, segundo) = await Pagar(ca, pagos, Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var correcto = segundo.GetProperty("openpay_id").GetString()!;
+        Assert.True(Falsa.FijarEstado(correcto, EstadoCargo.Completed));
+        await Pagos.ConciliarCargo(Contexto.Sistema(), correcto, CancellationToken.None);
+
+        var duplicado = await SembrarCargoHistorico(correcto);
+        Assert.True(Falsa.FijarEstado(duplicado, EstadoCargo.Completed));
+        await Pagos.ConciliarCargo(Contexto.Sistema(), duplicado, CancellationToken.None);
+        var discrepancias = await Discrepancias(folio);
+        Assert.Equal("El monto cobrado no coincide con la orden", discrepancias[incorrecto]);
+        Assert.StartsWith("Cobro duplicado", discrepancias[duplicado], StringComparison.Ordinal);
+        Assert.False(discrepancias.ContainsKey(correcto));
+
+        var (_, director) = await Escenario.ClienteCon(api, Rol.Director);
+        await Escenario.Sql("""
+            UPDATE pagos.pago SET resuelto_en = now(), resuelto_por = @por, nota_resolucion = 'Devuelto en Openpay',
+                                  completado_en = now() - interval '1 day'
+             WHERE openpay_id = @duplicado
+            """, new { por = director.Valor, duplicado });
+        Assert.Equal(incorrecto, Assert.Single(await Discrepancias(folio)).Key);
+        Assert.Equal(1, await RecibosEncolados(folio));
+    }
+
+    private async Task<string> SembrarCargoHistorico(string cargoDeLaOrden)
+    {
+        var id = $"tr{Guid.CreateVersion7():N}";
+        await using var c = Dueno();
+        var monto = await c.ExecuteScalarAsync<decimal>(
+            """
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, monto)
+            SELECT orden_pago_id, @id, 'store', monto
+              FROM pagos.pago WHERE openpay_id = @cargoDeLaOrden
+            RETURNING monto
+            """, new { cargoDeLaOrden, id });
+        Falsa.Sembrar(Nueva(), new CargoPasarela(id, EstadoCargo.InProgress, Dinero.Nuevo(monto)));
+        return id;
+    }
+
+    private static async Task<Dictionary<string, string>> Discrepancias(string folio)
+    {
+        await using var c = Dueno();
+        var filas = await c.QueryAsync<(string Id, string Motivo)>(
+            "SELECT openpay_id, motivo FROM pagos.v_discrepancia WHERE folio = @folio", new { folio });
+        return filas.ToDictionary(d => d.Id, d => d.Motivo, StringComparer.Ordinal);
     }
 
     [Fact]

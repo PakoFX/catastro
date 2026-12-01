@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.7.0
+ * OpenAPI spec version: 0.8.0
  */
 import * as zod from 'zod';
 
@@ -24,13 +24,16 @@ export const DetalleOrden = zod.object({
   "lotes": zod.array(zod.array(zod.array(zod.number()))).describe('Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre.'),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
   "oposicion": zod.union([zod.null(),zod.object({
-  "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
-  "motivo": zod.string().nullish(),
-  "motivo_resolucion": zod.string().nullish(),
-  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
-  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
   "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
-  "plazo_vencido": zod.boolean()
+  "plazo_vencido": zod.boolean(),
+  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
+  "motivo": zod.string().nullish(),
+  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
+  "motivo_resolucion": zod.string().nullish(),
+  "espera": zod.string().nullish(),
+  "espera_motivo": zod.string().nullish(),
+  "espera_hasta": zod.iso.date().nullish()
 }).describe('Cambio de propietario: plazo de oposición, oposición y resolución.')]).optional(),
   "predios": zod.array(zod.object({
   "clave": zod.string().nullish(),

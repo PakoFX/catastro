@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.7.0
+ * OpenAPI spec version: 0.8.0
  */
 import {
   useMutation,
@@ -25,16 +25,23 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  DetalleTramite,
   FichaPredio,
   MiPredio,
-  PaginaPredios
+  PaginaPredios,
+  Seguimiento
 } from '../../modelos';
 import type {
   BuscarParams,
+  DecisionSeguimiento,
+  DetalleTramiteOutput,
   FichaPredioOutput,
   MiPredioOutput,
   PaginaPrediosOutput,
   Problema,
+  SeguimientoOutput,
+  SolicitudAltaDeOtro,
+  SolicitudSeguimiento,
   SolicitudVinculacion
 } from '../../modelos';
 
@@ -668,3 +675,799 @@ export function useFicha<TData = Awaited<ReturnType<typeof ficha>>, TError = glo
 
 
 
+export type pedirSeguimientoResponse202 = {
+  data: void
+  status: 202
+}
+
+export type pedirSeguimientoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pedirSeguimientoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type pedirSeguimientoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pedirSeguimientoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type pedirSeguimientoResponseSuccess = (pedirSeguimientoResponse202) & {
+  headers: Headers;
+};
+export type pedirSeguimientoResponseError = (pedirSeguimientoResponse401 | pedirSeguimientoResponse403 | pedirSeguimientoResponse409 | pedirSeguimientoResponse422) & {
+  headers: Headers;
+};
+
+export const getPedirSeguimientoUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/seguimientos`
+}
+
+/**
+ * @summary RF-MOR-03: pide seguir un predio ajeno. Responde lo mismo exista o no; el dueño decide.
+ */
+export const pedirSeguimiento = async (solicitudSeguimiento: SolicitudSeguimiento, options?: RequestInit): Promise<pedirSeguimientoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPedirSeguimientoUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudSeguimiento)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pedirSeguimientoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pedirSeguimientoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: pedirSeguimientoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as pedirSeguimientoResponseSuccess
+}
+
+
+
+
+
+export const getPedirSeguimientoMutationKey = () => ['pedirSeguimiento'] as const;
+
+export const getPedirSeguimientoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirSeguimiento>>, TError,PedirSeguimientoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pedirSeguimiento>>, TError,PedirSeguimientoMutationVariables, TContext> => {
+
+const mutationKey = getPedirSeguimientoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pedirSeguimiento>>, PedirSeguimientoMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  pedirSeguimiento(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PedirSeguimientoMutationResult = NonNullable<Awaited<ReturnType<typeof pedirSeguimiento>>>
+    export type PedirSeguimientoMutationBody = SolicitudSeguimiento
+    export type PedirSeguimientoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type PedirSeguimientoMutationVariables = {data: SolicitudSeguimiento}
+
+    /** @summary RF-MOR-03: pide seguir un predio ajeno. Responde lo mismo exista o no; el dueño decide. */
+export const usePedirSeguimiento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirSeguimiento>>, TError,PedirSeguimientoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pedirSeguimiento>>,
+        TError,
+        PedirSeguimientoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPedirSeguimientoMutationOptions(options), queryClient);
+    }
+    export type misSeguimientosResponse200 = {
+  data: SeguimientoOutput[]
+  status: 200
+}
+
+export type misSeguimientosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type misSeguimientosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type misSeguimientosResponseSuccess = (misSeguimientosResponse200) & {
+  headers: Headers;
+};
+export type misSeguimientosResponseError = (misSeguimientosResponse401 | misSeguimientosResponse403) & {
+  headers: Headers;
+};
+
+export const getMisSeguimientosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/seguimientos`
+}
+
+/**
+ * @summary Solicitudes para seguir predios ajenos.
+ */
+export const misSeguimientos = async ( options?: RequestInit): Promise<misSeguimientosResponseSuccess> => {
+
+  const res = await fetch(getMisSeguimientosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: misSeguimientosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : misSeguimientosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(Seguimiento).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as misSeguimientosResponseSuccess
+}
+
+
+
+
+
+export const getMisSeguimientosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/seguimientos`
+    ] as const;
+    }
+
+
+export const getMisSeguimientosQueryOptions = <TData = Awaited<ReturnType<typeof misSeguimientos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misSeguimientos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMisSeguimientosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof misSeguimientos>>> = ({ signal }) => misSeguimientos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof misSeguimientos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MisSeguimientosQueryResult = NonNullable<Awaited<ReturnType<typeof misSeguimientos>>>
+export type MisSeguimientosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Solicitudes para seguir predios ajenos. */
+export function useMisSeguimientos<TData = Awaited<ReturnType<typeof misSeguimientos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof misSeguimientos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof misSeguimientos>>,
+          TError,
+          Awaited<ReturnType<typeof misSeguimientos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Solicitudes para seguir predios ajenos. */
+export function useMisSeguimientos<TData = Awaited<ReturnType<typeof misSeguimientos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misSeguimientos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof misSeguimientos>>,
+          TError,
+          Awaited<ReturnType<typeof misSeguimientos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Solicitudes para seguir predios ajenos. */
+export function useMisSeguimientos<TData = Awaited<ReturnType<typeof misSeguimientos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misSeguimientos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Solicitudes para seguir predios ajenos. */
+export function useMisSeguimientos<TData = Awaited<ReturnType<typeof misSeguimientos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misSeguimientos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMisSeguimientosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type seguimientosDeMisPrediosResponse200 = {
+  data: SeguimientoOutput[]
+  status: 200
+}
+
+export type seguimientosDeMisPrediosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type seguimientosDeMisPrediosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type seguimientosDeMisPrediosResponseSuccess = (seguimientosDeMisPrediosResponse200) & {
+  headers: Headers;
+};
+export type seguimientosDeMisPrediosResponseError = (seguimientosDeMisPrediosResponse401 | seguimientosDeMisPrediosResponse403) & {
+  headers: Headers;
+};
+
+export const getSeguimientosDeMisPrediosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/mios/seguimientos`
+}
+
+/**
+ * @summary Quién pide seguir tus predios y a quién ya dejaste.
+ */
+export const seguimientosDeMisPredios = async ( options?: RequestInit): Promise<seguimientosDeMisPrediosResponseSuccess> => {
+
+  const res = await fetch(getSeguimientosDeMisPrediosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: seguimientosDeMisPrediosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : seguimientosDeMisPrediosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(Seguimiento).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as seguimientosDeMisPrediosResponseSuccess
+}
+
+
+
+
+
+export const getSeguimientosDeMisPrediosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/mios/seguimientos`
+    ] as const;
+    }
+
+
+export const getSeguimientosDeMisPrediosQueryOptions = <TData = Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSeguimientosDeMisPrediosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof seguimientosDeMisPredios>>> = ({ signal }) => seguimientosDeMisPredios({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SeguimientosDeMisPrediosQueryResult = NonNullable<Awaited<ReturnType<typeof seguimientosDeMisPredios>>>
+export type SeguimientosDeMisPrediosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Quién pide seguir tus predios y a quién ya dejaste. */
+export function useSeguimientosDeMisPredios<TData = Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof seguimientosDeMisPredios>>,
+          TError,
+          Awaited<ReturnType<typeof seguimientosDeMisPredios>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Quién pide seguir tus predios y a quién ya dejaste. */
+export function useSeguimientosDeMisPredios<TData = Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof seguimientosDeMisPredios>>,
+          TError,
+          Awaited<ReturnType<typeof seguimientosDeMisPredios>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Quién pide seguir tus predios y a quién ya dejaste. */
+export function useSeguimientosDeMisPredios<TData = Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Quién pide seguir tus predios y a quién ya dejaste. */
+export function useSeguimientosDeMisPredios<TData = Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof seguimientosDeMisPredios>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSeguimientosDeMisPrediosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type decidirSeguimientoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type decidirSeguimientoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirSeguimientoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirSeguimientoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirSeguimientoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirSeguimientoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirSeguimientoResponseSuccess = (decidirSeguimientoResponse204) & {
+  headers: Headers;
+};
+export type decidirSeguimientoResponseError = (decidirSeguimientoResponse401 | decidirSeguimientoResponse403 | decidirSeguimientoResponse404 | decidirSeguimientoResponse409 | decidirSeguimientoResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirSeguimientoUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/seguimientos/${id}/decision`
+}
+
+/**
+ * @summary El dueño acepta, rechaza o retira el permiso.
+ */
+export const decidirSeguimiento = async (id: number,
+    decisionSeguimiento: DecisionSeguimiento, options?: RequestInit): Promise<decidirSeguimientoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirSeguimientoUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionSeguimiento)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirSeguimientoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirSeguimientoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: decidirSeguimientoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as decidirSeguimientoResponseSuccess
+}
+
+
+
+
+
+export const getDecidirSeguimientoMutationKey = () => ['decidirSeguimiento'] as const;
+
+export const getDecidirSeguimientoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirSeguimiento>>, TError,DecidirSeguimientoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirSeguimiento>>, TError,DecidirSeguimientoMutationVariables, TContext> => {
+
+const mutationKey = getDecidirSeguimientoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirSeguimiento>>, DecidirSeguimientoMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirSeguimiento(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirSeguimientoMutationResult = NonNullable<Awaited<ReturnType<typeof decidirSeguimiento>>>
+    export type DecidirSeguimientoMutationBody = DecisionSeguimiento
+    export type DecidirSeguimientoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirSeguimientoMutationVariables = {id: number;data: DecisionSeguimiento}
+
+    /** @summary El dueño acepta, rechaza o retira el permiso. */
+export const useDecidirSeguimiento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirSeguimiento>>, TError,DecidirSeguimientoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirSeguimiento>>,
+        TError,
+        DecidirSeguimientoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirSeguimientoMutationOptions(options), queryClient);
+    }
+    export type solicitarAltaDeOtroResponse201 = {
+  data: DetalleTramiteOutput
+  status: 201
+}
+
+export type solicitarAltaDeOtroResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitarAltaDeOtroResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitarAltaDeOtroResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type solicitarAltaDeOtroResponseSuccess = (solicitarAltaDeOtroResponse201) & {
+  headers: Headers;
+};
+export type solicitarAltaDeOtroResponseError = (solicitarAltaDeOtroResponse401 | solicitarAltaDeOtroResponse403 | solicitarAltaDeOtroResponse422) & {
+  headers: Headers;
+};
+
+export const getSolicitarAltaDeOtroUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/alta-de-otro`
+}
+
+/**
+ * @summary RF-MOR-04: una notaría o persona moral pide el alta a nombre de otra persona, con instrumento o carta poder.
+ */
+export const solicitarAltaDeOtro = async (solicitudAltaDeOtro: SolicitudAltaDeOtro, options?: RequestInit): Promise<solicitarAltaDeOtroResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSolicitarAltaDeOtroUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudAltaDeOtro)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitarAltaDeOtroResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitarAltaDeOtroResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitarAltaDeOtroResponseSuccess
+}
+
+
+
+
+
+export const getSolicitarAltaDeOtroMutationKey = () => ['solicitarAltaDeOtro'] as const;
+
+export const getSolicitarAltaDeOtroMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarAltaDeOtro>>, TError,SolicitarAltaDeOtroMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof solicitarAltaDeOtro>>, TError,SolicitarAltaDeOtroMutationVariables, TContext> => {
+
+const mutationKey = getSolicitarAltaDeOtroMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof solicitarAltaDeOtro>>, SolicitarAltaDeOtroMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  solicitarAltaDeOtro(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SolicitarAltaDeOtroMutationResult = NonNullable<Awaited<ReturnType<typeof solicitarAltaDeOtro>>>
+    export type SolicitarAltaDeOtroMutationBody = SolicitudAltaDeOtro
+    export type SolicitarAltaDeOtroMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type SolicitarAltaDeOtroMutationVariables = {data: SolicitudAltaDeOtro}
+
+    /** @summary RF-MOR-04: una notaría o persona moral pide el alta a nombre de otra persona, con instrumento o carta poder. */
+export const useSolicitarAltaDeOtro = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarAltaDeOtro>>, TError,SolicitarAltaDeOtroMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof solicitarAltaDeOtro>>,
+        TError,
+        SolicitarAltaDeOtroMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSolicitarAltaDeOtroMutationOptions(options), queryClient);
+    }
+    export type abrirAltaExentaResponse201 = {
+  data: DetalleTramiteOutput
+  status: 201
+}
+
+export type abrirAltaExentaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type abrirAltaExentaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type abrirAltaExentaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type abrirAltaExentaResponseSuccess = (abrirAltaExentaResponse201) & {
+  headers: Headers;
+};
+export type abrirAltaExentaResponseError = (abrirAltaExentaResponse401 | abrirAltaExentaResponse403 | abrirAltaExentaResponse422) & {
+  headers: Headers;
+};
+
+export const getAbrirAltaExentaUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/alta-exenta`
+}
+
+/**
+ * @summary RF-MOV-10: el Gestor abre el alta de un bien municipal, ejido o institución. Sin cobro; la autoriza el Director.
+ */
+export const abrirAltaExenta = async (solicitudAltaDeOtro: SolicitudAltaDeOtro, options?: RequestInit): Promise<abrirAltaExentaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAbrirAltaExentaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudAltaDeOtro)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: abrirAltaExentaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : abrirAltaExentaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as abrirAltaExentaResponseSuccess
+}
+
+
+
+
+
+export const getAbrirAltaExentaMutationKey = () => ['abrirAltaExenta'] as const;
+
+export const getAbrirAltaExentaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirAltaExenta>>, TError,AbrirAltaExentaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof abrirAltaExenta>>, TError,AbrirAltaExentaMutationVariables, TContext> => {
+
+const mutationKey = getAbrirAltaExentaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof abrirAltaExenta>>, AbrirAltaExentaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  abrirAltaExenta(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AbrirAltaExentaMutationResult = NonNullable<Awaited<ReturnType<typeof abrirAltaExenta>>>
+    export type AbrirAltaExentaMutationBody = SolicitudAltaDeOtro
+    export type AbrirAltaExentaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type AbrirAltaExentaMutationVariables = {data: SolicitudAltaDeOtro}
+
+    /** @summary RF-MOV-10: el Gestor abre el alta de un bien municipal, ejido o institución. Sin cobro; la autoriza el Director. */
+export const useAbrirAltaExenta = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof abrirAltaExenta>>, TError,AbrirAltaExentaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof abrirAltaExenta>>,
+        TError,
+        AbrirAltaExentaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAbrirAltaExentaMutationOptions(options), queryClient);
+    }

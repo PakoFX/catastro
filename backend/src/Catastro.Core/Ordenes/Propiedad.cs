@@ -26,9 +26,12 @@ public enum AFavor
 /// <summary>La oposición del propietario: quién, por qué y cuándo.</summary>
 public sealed record Opuesta(string Por, string Motivo, DateTimeOffset En);
 
+public sealed record Espera(string Tipo, string Motivo, DateOnly? Hasta);
+
 /// <summary>Plazo de oposición de un cambio de propietario y lo que pasó en él.</summary>
 /// <param name="PlazoVencido"><c>plazo &lt; hoy</c> según la base (misma fecha que usa <c>tramites.oponerse</c>).</param>
-public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opuesta, AFavor? AFavor, string? MotivoResolucion)
+/// <param name="Espera">RF-MOV-09: la controversia espera <c>pruebas</c> o a un <c>juez</c>.</param>
+public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opuesta, AFavor? AFavor, string? MotivoResolucion, Espera? Espera = null)
 {
     /// <summary>El Director autoriza cuando el plazo pasó sin oposición o la resolvió a favor del comprador.</summary>
     public void PermiteAutorizar()

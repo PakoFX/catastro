@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
+import { PagarPredial } from '@/components/recibos/PagarPredial'
 import { TablaRecibos } from '@/components/recibos/TablaRecibos'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -33,6 +34,7 @@ const direccion = (p?: MiPredioOutput) =>
 
 function Recibos() {
   const { predio, pagina } = Route.useSearch()
+  const { sesion } = Route.useRouteContext()
   const navegar = Route.useNavigate()
   const lista = useQuery(getMisPrediosQueryOptions())
   const predios = lista.data?.data
@@ -92,6 +94,8 @@ function Recibos() {
           </span>
         </div>
       </header>
+
+      {uuid && sesion.permisos.includes('pago:pagar:propios') && <PagarPredial key={uuid} predio={uuid} />}
 
       <section aria-labelledby="historial" className="flex flex-col gap-4">
         <h2 id="historial" className="sr-only">

@@ -58,14 +58,16 @@ public class OpenpayPruebas
     [Fact]
     public void Rf_Pag_03_CuerpoSpeiYTienda()
     {
-        var spei = JsonElement.Parse(Openpay.CuerpoCargo(Solicitud(new MetodoCargo.Spei())));
+        var limite = new DateTimeOffset(2026, 11, 21, 5, 59, 59, TimeSpan.Zero);
+        var spei = JsonElement.Parse(Openpay.CuerpoCargo(Solicitud(new MetodoCargo.Spei(limite))));
         Assert.Equal("bank_account", spei.GetProperty("method").GetString());
-        foreach (var campo in new[] { "source_id", "device_session_id", "use_3d_secure", "redirect_url", "due_date" })
+        Assert.Equal("2026-11-20T23:59:59", spei.GetProperty("due_date").GetString());
+        foreach (var campo in new[] { "source_id", "device_session_id", "use_3d_secure", "redirect_url" })
         {
             Assert.False(spei.TryGetProperty(campo, out _), $"{campo} no va en SPEI");
         }
         // 21 nov 05:59:59 UTC = 20 nov 23:59:59 en Coatzacoalcos.
-        var texto = Openpay.CuerpoCargo(Solicitud(new MetodoCargo.Tienda(new DateTimeOffset(2026, 11, 21, 5, 59, 59, TimeSpan.Zero)), "120.5"));
+        var texto = Openpay.CuerpoCargo(Solicitud(new MetodoCargo.Tienda(limite), "120.5"));
         Assert.Contains("\"amount\":120.50", texto, StringComparison.Ordinal);
         var tienda = JsonElement.Parse(texto);
         Assert.Equal("store", tienda.GetProperty("method").GetString());
@@ -177,5 +179,16 @@ public class OpenpayPruebas
             TipoContenido = request.Content?.Headers.ContentType?.ToString() ?? TipoContenido;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(respuesta, Encoding.UTF8, "application/json") });
         }
+    }
+
+    /// <summary>RF-MOV-08: devolver deja el cargo en <c>completed</c> con su <c>refund</c> (grabado del sandbox el 1 dic 2026).</summary>
+    [Theory]
+    [InlineData("10.00", EstadoCargo.Refunded)]
+    [InlineData("4.00", EstadoCargo.Completed)]
+    public void CargoDevuelto(string devuelto, EstadoCargo esperado)
+    {
+        var c = Openpay.Interpretar(200, """{"id":"trqe1jey5eqrpdsaj1xm","status":"completed","amount":10.0,"method":"card","refund":{"status":"completed","amount":DEVUELTO,"transaction_type":"refund"}}"""
+            .Replace("DEVUELTO", devuelto, StringComparison.Ordinal));
+        Assert.Equal(esperado, c.Estado);
     }
 }

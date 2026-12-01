@@ -1,0 +1,484 @@
+using System.Globalization;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
+using Catastro.Core;
+using Catastro.Core.Ordenes;
+using Catastro.Core.Pagos;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Catastro.Api.Dominio.Tramites;
+
+/// <param name="Procede"><c>null</c> mientras no se hace.</param>
+public sealed record VisitaTramite(long Id, DateTimeOffset Programada, string? Nota, bool? Procede, string? Resultado, DateTimeOffset? RealizadaEn);
+
+public sealed record TipoDocumentoCaso(string Clave, string Nombre);
+
+/// <param name="Asignado">Nombre del Gestor que lo lleva (solo lo ve el personal).</param>
+/// <param name="Mio">Lo lleva quien pregunta.</param>
+/// <param name="MotivoCambio"><c>compra</c>, <c>herencia</c> o <c>sentencia</c> (cambio de propietario).</param>
+/// <param name="CausaBaja"><c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
+/// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
+/// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
+public sealed record CasoTramite(
+    string? Asignado,
+    bool Mio,
+    string? MotivoCambio,
+    decimal? Porcentaje,
+    string? Transmite,
+    string? ClaveSolicitada,
+    string? CausaBaja,
+    bool FaltaAceptar,
+    IReadOnlyList<VisitaTramite> Visitas,
+    IReadOnlyList<TipoDocumentoCaso> TiposDocumento);
+
+/// <param name="Clave">Tipo de documento.</param>
+/// <param name="Motivo">Para qué se necesita; lo ve el solicitante.</param>
+public sealed record SolicitudDocumento(string Clave, string Motivo);
+
+/// <param name="Fecha">Cuándo será la visita.</param>
+public sealed record SolicitudVisita(DateTimeOffset Fecha, string? Nota);
+
+/// <param name="Procede">El terreno coincide y el trámite puede seguir.</param>
+public sealed record ResultadoVisita(bool Procede, string Resultado);
+
+/// <param name="Identificador">CURP o RFC del dueño que se opone.</param>
+public sealed record OposicionVentanilla(string Identificador, string Motivo);
+
+/// <param name="Tipo"><c>pruebas</c> (con fecha límite) o <c>juez</c>.</param>
+public sealed record EsperaControversia(string Tipo, string Motivo, DateOnly? Hasta);
+
+/// <summary>RF-CAS-01..04: bandeja del Gestor, documentos pedidos, visitas y rechazo definitivo.</summary>
+public sealed class CasosModulo : IModulo
+{
+    private const string Revisar = "documento:revisar:todos";
+    private static readonly string[] Ver =
+        ["tramite:ver:todos", "tramite:solicitar:propios", "tramite:solicitar:instrumento", "tramite:solicitar:a_nombre"];
+
+    public static void Registrar(IServiceCollection servicios) => servicios.AddSingleton<ServicioCasos>();
+
+    public static void Mapear(RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var g = api.MapGroup("/tramites/{folio}").WithTags("tramites");
+        g.MapGet("/caso", Caso).WithName("caso_tramite")
+            .WithSummary("Quién lleva el trámite, sus visitas y los datos que lo distinguen.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/caso/tomar", Tomar).WithName("tomar_caso")
+            .WithSummary("RF-CAS-01: el Gestor toma un trámite libre. Permiso `documento:revisar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
+            .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/documentos-solicitados", Pedir).WithName("pedir_documento")
+            .WithSummary("RF-CAS-02: el Gestor pide un documento más; el trámite pasa a observaciones y se avisa.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/visitas", Programar).WithName("programar_visita")
+            .WithSummary("RF-CAS-03: programa una visita; el solicitante ve la fecha y recibe aviso.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/visitas/{id:long}/resultado", ResultadoDeVisita).WithName("registrar_visita")
+            .WithSummary("RF-CAS-03: registra el resultado de una visita.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/rechazar", Rechazar).WithName("rechazar_tramite")
+            .WithSummary("RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/oposicion-ventanilla", Oponerse).WithName("oponerse_en_ventanilla")
+            .WithSummary("RF-MOV-09: el Gestor registra la oposición que el dueño presenta en persona.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        var o = api.MapGroup("/ordenes-trabajo/{id:long}").WithTags("ordenes");
+        o.MapPost("/rechazar", RechazarOrden).WithName("rechazar_orden")
+            .WithSummary("RF-CAS-04: el Director rechaza en definitiva. Sin plano hecho se devuelve el pago.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        o.MapPost("/controversia/espera", Esperar).WithName("esperar_controversia")
+            .WithSummary("RF-MOV-09: faltan pruebas (con fecha) o decide un juez. El predio sigue en controversia.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+    }
+
+    private static async Task<Ok<CasoTramite>> Caso(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Ver.FirstOrDefault(s.Tiene) ?? Ver[0]);
+        return TypedResults.Ok(await casos.Caso(s.Ctx, folio, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> Tomar(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.Tomar(s.Ctx, folio, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> Soltar(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.Soltar(s.Ctx, folio, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> Pedir(string folio, SolicitudDocumento c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.PedirDocumento(s.Ctx, folio, c.Clave, c.Motivo, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> Programar(string folio, SolicitudVisita c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.ProgramarVisita(s.Ctx, folio, c.Fecha, c.Nota, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> ResultadoDeVisita(string folio, long id, ResultadoVisita c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.RegistrarVisita(s.Ctx, folio, id, c.Procede, c.Resultado, ct));
+    }
+
+    private static async Task<NoContent> Rechazar(string folio, Regreso c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(s.Tiene("cedula:firmar:todos") ? "cedula:firmar:todos" : Revisar);
+        await casos.Rechazar(s.Ctx, folio, c.Motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> Oponerse(string folio, OposicionVentanilla c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        await casos.OponerseEnVentanilla(s.Ctx, folio, c.Identificador, c.Motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> RechazarOrden(long id, Regreso c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(s.Tiene("movimiento:autorizar:alta") ? "movimiento:autorizar:alta" : "movimiento:autorizar:todos");
+        await casos.RechazarOrden(
+            s.Ctx, id, c.Motivo, tipo => s.Exigir(tipo == TipoTramite.Alta ? "movimiento:autorizar:alta" : "movimiento:autorizar:todos"), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> Esperar(long id, EsperaControversia c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir("controversia:resolver:todos");
+        await casos.PonerEnEspera(s.Ctx, id, c.Tipo, c.Motivo, c.Hasta, ct);
+        return TypedResults.NoContent();
+    }
+}
+
+public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
+{
+    private static string Motivo(string? texto, string campo = "motivo")
+    {
+        var m = (texto ?? "").Trim();
+        return m.EnumerateRunes().Count() is < 5 or > 2000 ? throw new Validacion(campo, "Explícalo en 5 a 2000 caracteres") : m;
+    }
+
+    /// <summary>
+    /// RF-CAS-01: quien trabaja un trámite libre se lo queda; si lo lleva otro Gestor, no se toca. La llaman todos los pasos del Gestor.
+    /// </summary>
+    public static async Task Llevar<TTx>(TTx tx, Tramite t, Actor actor, CancellationToken ct)
+        where TTx : IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("nadie atiende su propio trámite");
+        }
+        var de = await tx.CasoAsignado(t.Id, ct);
+        if (de is { } otro && otro != actor.UsuarioId)
+        {
+            throw new Conflicto("Este caso lo lleva otro Gestor");
+        }
+        if (de is null)
+        {
+            await tx.AsignarCaso(t.Id, actor.UsuarioId, ct);
+        }
+    }
+
+    private static async Task<Tramite> Tramite(PgTx tx, string folio, CancellationToken ct) =>
+        await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+
+    private static bool Cerrado(EstadoTramite e) =>
+        e is EstadoTramite.Emitido or EstadoTramite.Rechazado or EstadoTramite.Vencido or EstadoTramite.Cancelado;
+
+    private static async Task<CasoTramite> Vista(PgTx tx, string folio, Actor actor, CancellationToken ct) =>
+        await tx.Caso(folio, actor.UsuarioId, ct) ?? throw new NoEncontrado("trámite");
+
+    private static async Task Guardar(PgTx tx, Tramite t, CambioEstado cambio, CancellationToken ct)
+    {
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw new Conflicto("El trámite cambió mientras tanto; vuelve a cargarlo");
+        }
+    }
+
+    public async Task<CasoTramite> Caso(Contexto ctx, string folio, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var v = await Vista(tx, folio, ctx.ExigirActor(), ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    private async Task<CasoTramite> EnCaso(Contexto ctx, string folio, Func<PgTx, Tramite, Actor, Task> paso, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirRol(Rol.Gestor);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var t = await Tramite(tx, folio, ct);
+        if (Cerrado(t.Estado))
+        {
+            throw new Conflicto("El trámite ya terminó");
+        }
+        await Llevar(tx, t, actor, ct);
+        await paso(tx, t, actor);
+        var v = await Vista(tx, folio, actor, ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    public Task<CasoTramite> Tomar(Contexto ctx, string folio, CancellationToken ct) =>
+        EnCaso(ctx, folio, (_, _, _) => Task.CompletedTask, ct);
+
+    public Task<CasoTramite> Soltar(Contexto ctx, string folio, CancellationToken ct) =>
+        EnCaso(ctx, folio, (tx, t, _) => tx.AsignarCaso(t.Id, null, ct), ct);
+
+    public Task<CasoTramite> PedirDocumento(Contexto ctx, string folio, string clave, string motivo, CancellationToken ct)
+    {
+        var m = Motivo(motivo);
+        var c = (clave ?? "").Trim().ToUpperInvariant();
+        return EnCaso(ctx, folio, async (tx, t, actor) =>
+        {
+            if (t.Estado is not (EstadoTramite.EnRevision or EstadoTramite.Observaciones))
+            {
+                throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no se piden documentos");
+            }
+            if (await tx.PropuestaCobro(t.Id, ct) is { Orden.Estado: EstadoOrdenPago.PorAutorizar })
+            {
+                throw new Conflicto("Los cobros están con el Director; espera su decisión");
+            }
+            var (_, vigentes) = await tx.Expediente(folio, ct);
+            if (vigentes.FirstOrDefault(d => d.Clave == c) is { } d && d.Estado.Entregado())
+            {
+                throw new Conflicto("Ese documento ya está en el expediente; si no sirve, recházalo con su motivo");
+            }
+            if (!await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
+            {
+                throw new Validacion("clave", "Ese documento no existe o ya lo pediste");
+            }
+            if (t.Estado == EstadoTramite.EnRevision)
+            {
+                await Guardar(tx, t, t.Transicionar(EventoTramite.Observar, actor, $"Falta un documento: {m}"), ct);
+            }
+            else
+            {
+                await tx.Encolar(new AvisarTramite(t.Id, EstadoTramite.Observaciones), null, ct);
+            }
+        }, ct);
+    }
+
+    public Task<CasoTramite> ProgramarVisita(Contexto ctx, string folio, DateTimeOffset fecha, string? nota, CancellationToken ct)
+    {
+        if (fecha < reloj.Ahora() || fecha > reloj.Ahora().AddDays(90))
+        {
+            throw new Validacion("fecha", "Elige una fecha de hoy a 90 días");
+        }
+        var n = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim();
+        if (n?.Length > 500)
+        {
+            throw new Validacion("nota", "Máximo 500 caracteres");
+        }
+        return EnCaso(ctx, folio, async (tx, t, actor) =>
+        {
+            if (t.Tipo is TipoTramite.NoAdeudo)
+            {
+                throw new Conflicto("La constancia no lleva visita");
+            }
+            // Nadie trabaja sin pago: la visita del alta, la fusión y la subdivisión va después de pagar.
+            var lista = Cobro.SeProponen(t.Tipo) ? t.Estado is EstadoTramite.Pagado or EstadoTramite.PorAutorizar : t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorAutorizar;
+            if (!lista)
+            {
+                throw new Conflicto(Cobro.SeProponen(t.Tipo) ? "La visita se programa cuando ya se pagó" : $"El trámite está en «{t.Estado.Texto()}»; todavía no lleva visita");
+            }
+            if (await tx.HayVisitaPendiente(t.Id, ct))
+            {
+                throw new Conflicto("Ya hay una visita programada; registra su resultado primero");
+            }
+            await tx.ProgramarVisita(t.Id, fecha, n, actor.UsuarioId, ct);
+            if (await tx.CorreoSolicitante(t.Id, ct) is { } correo)
+            {
+                var cuando = fecha.ToOffset(EmisorDocumentos.HoraLocal).ToString("dd/MM/yyyy 'a las' HH:mm", CultureInfo.InvariantCulture);
+                await tx.Encolar(Correos.Visita(correo, folio, cuando, $"{config.UrlPublica}/mis-tramites/{folio}"), null, ct);
+            }
+        }, ct);
+    }
+
+    public Task<CasoTramite> RegistrarVisita(Contexto ctx, string folio, long visita, bool procede, string resultado, CancellationToken ct)
+    {
+        var r = Motivo(resultado, "resultado");
+        return EnCaso(ctx, folio, async (tx, t, actor) =>
+        {
+            if (!await tx.RegistrarVisita(t.Id, visita, procede, r, actor.UsuarioId, ct))
+            {
+                throw new NoEncontrado("visita pendiente");
+            }
+        }, ct);
+    }
+
+    public async Task Rechazar(Contexto ctx, string folio, string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var m = Motivo(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var t = await Tramite(tx, folio, ct);
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("nadie rechaza su propio trámite");
+        }
+        CambioEstado cambio;
+        if (actor.Rol == Rol.Director)
+        {
+            if (t.Tipo is not (TipoTramite.Cedula or TipoTramite.NoAdeudo) || t.Estado != EstadoTramite.PorAutorizar)
+            {
+                throw new Conflicto("Este trámite se decide en sus cobros o en su orden de trabajo");
+            }
+            cambio = t.Transicionar(EventoTramite.Denegar, actor, m);
+        }
+        else
+        {
+            await Llevar(tx, t, actor, ct);
+            if (await tx.PropuestaCobro(t.Id, ct) is { Orden.Estado: EstadoOrdenPago.PorAutorizar })
+            {
+                throw new Conflicto("Los cobros están con el Director; espera su decisión");
+            }
+            cambio = t.Transicionar(EventoTramite.Rechazar, actor, m);
+        }
+        await Guardar(tx, t, cambio, ct);
+        if (t.Tipo == TipoTramite.Alta)
+        {
+            await tx.CerrarBorradores(t.Id, ct);
+        }
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// El Director rechaza en definitiva un movimiento ya en orden de trabajo. Si se cobró y el plano no se hizo, el pago se
+    /// devuelve; con el plano hecho, no (ADR-0007).
+    /// </summary>
+    public async Task RechazarOrden(Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(exigir);
+        var m = Motivo(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
+        exigir(ot.Tipo);
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
+        if (d.Oposicion is { Opuesta: not null, AFavor: null })
+        {
+            throw new Conflicto("Resuelve primero la controversia");
+        }
+        if (actor.UsuarioId == ot.EditorId || actor.UsuarioId == ot.AbiertaPor)
+        {
+            throw new SeparacionFunciones("quien traza o abre la orden no la decide");
+        }
+        // «Plano hecho» = el Gestor guardó un trazo en esta orden (aunque luego lo descartara).
+        var planoHecho = ot.EditorId is not null;
+        ot.Aplicar(new EventoOt.Cancelar(m), actor, d.Lotes().Count > 0);
+        await tx.GuardarOrdenTrabajo(ot, ct);
+        var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
+        await Guardar(tx, t, t.Transicionar(EventoTramite.Denegar, actor, m), ct);
+        if (t.Tipo == TipoTramite.Alta)
+        {
+            await tx.CerrarBorradores(t.Id, ct);
+        }
+        if (Cobro.SeProponen(t.Tipo))
+        {
+            await tx.ExpirarOrdenes(t.Id, ct);
+            if (!planoHecho)
+            {
+                await tx.PedirDevolucion(t.Id, actor.UsuarioId, m, ct);
+            }
+        }
+        await tx.Confirmar(ct);
+    }
+
+    public async Task OponerseEnVentanilla(Contexto ctx, string folio, string identificador, string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirRol(Rol.Gestor);
+        var m = Motivo(motivo);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        switch (await tx.OponerseEnVentanilla(folio, (identificador ?? "").Trim().ToUpperInvariant(), m, ct))
+        {
+            case null:
+                break;
+            case "no_encontrado":
+                throw new NoEncontrado("trámite");
+            case var otro:
+                throw new Conflicto(otro);
+        }
+        await tx.Confirmar(ct);
+    }
+
+    public async Task PonerEnEspera(Contexto ctx, long id, string tipo, string motivo, DateOnly? hasta, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var m = Motivo(motivo);
+        if (tipo is not ("pruebas" or "juez"))
+        {
+            throw new Validacion("tipo", "Elige pruebas o juez");
+        }
+        if (tipo == "pruebas" && (hasta is null || hasta <= reloj.Hoy()))
+        {
+            throw new Validacion("hasta", "Elige una fecha límite posterior a hoy");
+        }
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
+        var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
+        if (t.Estado != EstadoTramite.PorAutorizar || !await tx.PonerEnEspera(t.Id, tipo, m, tipo == "pruebas" ? hasta : null, ct))
+        {
+            throw new Conflicto("No hay una controversia por resolver");
+        }
+        if (await tx.CorreoSolicitante(t.Id, ct) is { } correo)
+        {
+            await tx.Encolar(Correos.Controversia(correo, t.Folio, tipo == "pruebas" ? hasta : null, $"{config.UrlPublica}/mis-tramites/{t.Folio}"), null, ct);
+        }
+        await tx.Confirmar(ct);
+    }
+}
+
+/// <summary>Devuelve en Openpay el cobro de un trámite rechazado sin plano. Lo que no es tarjeta queda como discrepancia.</summary>
+public sealed class ManejadorDevolverCargo(PgSistema sistema, IPasarelaPago pasarela) : Catastro.Api.Trabajos.IManejadorTrabajo
+{
+    public string Tipo => "devolver_cargo";
+
+    public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
+    {
+        var pago = ((DevolverCargo)trabajo).PagoId;
+        (string OpenpayId, MetodoPago Metodo)? p;
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema(), ct))
+        {
+            p = await tx.PagoPorDevolver(pago, ct);
+            await tx.Confirmar(ct);
+        }
+        // Openpay solo devuelve tarjetas: SPEI y tienda las devuelve el personal desde la conciliación.
+        if (p is not { Metodo: MetodoPago.Tarjeta } x)
+        {
+            return;
+        }
+        // Se pregunta antes: si ya está devuelto (reintento), no se pide otra vez.
+        var cargo = await pasarela.ConsultarCargo(x.OpenpayId, ct);
+        if (cargo.Estado == EstadoCargo.Completed)
+        {
+            cargo = await pasarela.Devolver(x.OpenpayId, ct);
+        }
+        if (cargo.Estado != EstadoCargo.Refunded)
+        {
+            throw new InvalidOperationException($"openpay: la devolución quedó en {cargo.Estado.Texto()}");
+        }
+        await using var tx2 = await sistema.Iniciar(Contexto.Sistema(), ct);
+        await tx2.RegistrarDevolucion(pago, ct);
+        await tx2.Confirmar(ct);
+    }
+}

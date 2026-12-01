@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Versión 0.8.0 a producción
+
+- **Qué cambió:** se libera la 0.8.0 (`release/0.8.0` → `main`). Notas en [versiones/v0.8.0.md](versiones/v0.8.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
+
+## 2026-12-01 · Se cierran los flujos del BPMN
+
+- **Qué cambió:** registro que no aparta identidades y validación de personas morales; casos, documentos pedidos, visitas y rechazos; cobro de la diferencia y devolución por Openpay; predial en línea; bienes exentos; predios de otra persona; zonas y valores con propuesta y aprobación; captura de la cédula; importación KML y CSV; aceptación de la constancia con código; un solo cobro por orden. El despliegue respalda la base antes de migrar. Migraciones 0038 a 0044. Se retira abrir cambios de zona por predio.
+- **Por qué:** Pako pidió resolver lo que faltaba del BPMN corregido (ADR-0007) y los riesgos que encontró la revisión.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** hacia adelante con un hotfix. Las migraciones agregan columnas, tablas y funciones y no borran datos, pero el código anterior no conoce el trámite `predial` ni las personas provisionales.
+
 ## 2026-12-01 · Versión 0.7.0 a producción
 
 - **Qué cambió:** se libera la 0.7.0 (`release/0.7.0` → `main`). Notas en [versiones/v0.7.0.md](versiones/v0.7.0.md).

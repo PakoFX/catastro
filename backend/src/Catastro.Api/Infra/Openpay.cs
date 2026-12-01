@@ -110,6 +110,18 @@ public sealed partial class Openpay : IPasarelaPago
         return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
     }
 
+    public async Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
+    {
+        if (!EsIdentificador(openpayId))
+        {
+            throw new InvalidOperationException("openpay_id inválido");
+        }
+        using var contenido = new StringContent("""{"description":"Trámite rechazado"}""", Encoding.UTF8);
+        contenido.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var r = await _http.PostAsync(new Uri($"{Raiz}/charges/{openpayId}/refund"), contenido, ct);
+        return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
+    }
+
     private CargoPasarela Registrar(CargoPasarela c)
     {
         Respondio(_log, c.OpenpayId, c.Estado);
@@ -145,6 +157,9 @@ public sealed partial class Openpay : IPasarelaPago
                     break;
                 case MetodoCargo.Tienda t:
                     w.WriteString("due_date", FechaOpenpay(t.FechaLimite));
+                    break;
+                case MetodoCargo.Spei { FechaLimite: { } limite }:
+                    w.WriteString("due_date", FechaOpenpay(limite));
                     break;
                 default:
                     break;
@@ -187,6 +202,13 @@ public sealed partial class Openpay : IPasarelaPago
         {
             throw new InvalidOperationException($"openpay: estado de cargo desconocido: {status}");
         }
+        // Openpay deja el cargo en `completed` y agrega `refund` al devolverlo (respuesta real del sandbox). Solo cuenta la total.
+        if (c.TryGetProperty("refund", out var dev) && dev.ValueKind == JsonValueKind.Object
+            && dev.TryGetProperty("status", out var ds) && ds.GetString() == "completed"
+            && dev.TryGetProperty("amount", out var da) && Dinero.Parse(da.GetRawText()) == Dinero.Parse(c.GetProperty("amount").GetRawText()))
+        {
+            estadoCargo = EstadoCargo.Refunded;
+        }
         var monto = Dinero.Parse(c.GetProperty("amount").GetRawText());
         JsonElement? pm = c.TryGetProperty("payment_method", out var p) && p.ValueKind == JsonValueKind.Object ? p : null;
         string? De(string tipo, string campo) =>
@@ -222,6 +244,14 @@ public sealed class PasarelaFalsa : IPasarelaPago
     private long _contador;
 
     public bool DeclinarTarjetas { get; set; }
+
+    public bool CompletarTarjetasAlCrear { get; set; }
+
+    public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
+    {
+        FijarEstado(openpayId, EstadoCargo.Refunded);
+        return ConsultarCargo(openpayId, ct);
+    }
 
     /// <summary>Simula lo que confirmaría la re-consulta tras un webhook (3DS aprobado, SPEI recibido…).</summary>
     public bool FijarEstado(string openpayId, EstadoCargo estado)
@@ -267,6 +297,7 @@ public sealed class PasarelaFalsa : IPasarelaPago
             var openpayId = $"trfalso{Guid.CreateVersion7():N}";
             var c = s.Metodo switch
             {
+                MetodoCargo.Tarjeta when CompletarTarjetasAlCrear => new CargoPasarela(openpayId, EstadoCargo.Completed, s.Monto, Autorizacion: "801585"),
                 MetodoCargo.Tarjeta => new CargoPasarela(openpayId, EstadoCargo.ChargePending, s.Monto,
                     Url3ds: $"https://{Openpay.HostSandbox}/falso/{openpayId}/redirect"),
                 MetodoCargo.Spei => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,

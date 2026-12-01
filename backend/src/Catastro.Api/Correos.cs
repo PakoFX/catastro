@@ -119,13 +119,38 @@ public static class Correos
         ("Recuperar mi contraseña", enlace),
         "Si no fuiste tú, ignora este correo: tu cuenta no cambió.").Mensaje(para);
 
-    /// <summary>RF-CTA-13: los datos están en el padrón con otro nombre. No dice cuáles ni de quién.</summary>
-    public static EnviarCorreo DatosNoCoinciden(Correo para) => new Plantilla(
-        "No pudimos crear tu cuenta · Catastro de Coatzacoalcos",
-        "No pudimos crear tu cuenta",
-        ["Recibimos tu registro, pero los datos no coinciden con los del padrón.", "Revisa que tu nombre y tu CURP o RFC estén como en tu identificación y vuelve a intentarlo, o acude al Catastro con ella."],
-        null,
-        "Si no te registraste, ignora este correo.").Mensaje(para);
+    /// <summary>RF-TRA-12: código para aceptar la constancia. El código no va en el asunto.</summary>
+    public static EnviarCorreo Aceptacion(Correo para, string folio, string codigo) => new Plantilla(
+        $"Acepta tu solicitud · {folio}", "Acepta tu solicitud",
+        [$"Escribe este código en tu trámite {folio} para aceptar la solicitud de la constancia:", codigo],
+        null, "Vence en 30 minutos. Si no pediste la constancia, ignora este correo.").Mensaje(para);
+
+    /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
+    public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
+        $"Programamos una visita · {folio}", "Programamos una visita",
+        [$"Visitaremos el predio de tu trámite {folio} el {cuando} (hora de Coatzacoalcos)."],
+        ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>RF-MOV-09: la controversia sigue abierta.</summary>
+    public static EnviarCorreo Controversia(Correo para, string folio, DateOnly? hasta, string enlace) => new Plantilla(
+        $"Tu trámite está en controversia · {folio}", "Tu trámite está en controversia",
+        [hasta is { } h
+            ? $"Para resolver el trámite {folio} hacen falta pruebas. Entrégalas en el Catastro a más tardar el {h.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}."
+            : $"El trámite {folio} queda en espera de lo que decida un juez."],
+        ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>RF-MOR-01/02: el Gestor decidió sobre los documentos de identidad.</summary>
+    public static EnviarCorreo Identidad(Correo para, string estado, string? motivo, string enlace)
+    {
+        var (titulo, texto) = estado switch
+        {
+            "validada" => ("Validamos tu identidad", "Ya puedes usar tu cuenta completa."),
+            "observada" => ("Corrige tus documentos", $"Revisamos tus documentos y falta corregir algo: {motivo}"),
+            _ => ("No pudimos validar tu identidad", $"Motivo: {motivo}"),
+        };
+        return new Plantilla($"{titulo} · Catastro de Coatzacoalcos", titulo, [texto], ("Ver mi cuenta", enlace),
+            "Si no reconoces esta cuenta, ignora este correo.").Mensaje(para);
+    }
 
     /// <summary>RF-CTA-07: enlace para restablecer la contraseña (30 min).</summary>
     public static EnviarCorreo Recuperacion(Correo para, string enlace) => new Plantilla(
@@ -160,6 +185,7 @@ public static class Correos
         TipoTramite.Fusion => "fusión de predios",
         TipoTramite.Subdivision => "subdivisión de predio",
         TipoTramite.Baja => "baja de predio",
+        TipoTramite.Predial => "pago de predial",
         _ => "cambio de zona",
     };
 
@@ -178,6 +204,8 @@ public static class Correos
                 "Ventanilla revisó tu solicitud y hay algo que corregir. Entra para ver qué falta y corrígelo antes de que venza el plazo."),
             EstadoTramite.PorPagar => ("Tu orden de pago está lista", "Ya puedes pagar",
                 "Ventanilla aprobó tu expediente. Paga en línea con tarjeta, transferencia SPEI o en tienda."),
+            EstadoTramite.Emitido when tipo == TipoTramite.Predial => ("Recibimos tu pago del predial", "Tu predial quedó pagado",
+                "Ya puedes descargar tu recibo."),
             EstadoTramite.Emitido when documento => ("Tu documento está listo", "Tu documento está listo",
                 "Tu trámite fue autorizado y firmado. Ya puedes descargar el documento."),
             EstadoTramite.Emitido => ("Tu trámite fue autorizado", "Tu trámite fue autorizado",

@@ -22,7 +22,8 @@ public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long?
 
 /// <param name="Tipo"><c>fusion</c>, <c>subdivision</c> o <c>baja</c>.</param>
 /// <param name="Predios">Fusión: dos o más predios colindantes; subdivisión y baja: uno.</param>
-public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios);
+/// <param name="Causa">Solo en la baja: <c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
+public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Causa);
 
 /// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
 public sealed record Trazo(double[][][] Poligonos);
@@ -45,11 +46,6 @@ public sealed record CuerpoOposicion(string Motivo);
 
 /// <param name="AFavor"><c>comprador</c> o <c>propietario</c>.</param>
 public sealed record CuerpoControversia(string AFavor, string Motivo);
-
-/// <param name="Clave">Clave catastral de 22 dígitos (espacios y guiones se ignoran).</param>
-/// <param name="TipoZona"><c>urbana</c>, <c>suburbana</c> o <c>rural</c>.</param>
-/// <param name="Motivo">Por qué cambia (dictamen, obra, uso real…); queda en la ficha.</param>
-public sealed record SolicitudCambioZona(string Clave, string TipoZona, string Motivo);
 
 internal static class TextoOrden
 {
@@ -139,13 +135,16 @@ public sealed record OposicionOrden(
     string? Motivo,
     DateTimeOffset? OpuestaEn,
     string? AFavor,
-    string? MotivoResolucion)
+    string? MotivoResolucion,
+    string? Espera,
+    string? EsperaMotivo,
+    DateOnly? EsperaHasta)
 {
     public static OposicionOrden De(Oposicion o)
     {
         ArgumentNullException.ThrowIfNull(o);
         return new(o.Plazo, o.PlazoVencido, o.Opuesta?.Por, o.Opuesta?.Motivo, o.Opuesta?.En,
-            o.AFavor is { } a ? EnumBd.Texto(a) : null, o.MotivoResolucion);
+            o.AFavor is { } a ? EnumBd.Texto(a) : null, o.MotivoResolucion, o.Espera?.Tipo, o.Espera?.Motivo, o.Espera?.Hasta);
     }
 }
 

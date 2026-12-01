@@ -1,0 +1,208 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+
+import { DialogoFormulario } from '@/components/datos/DialogoFormulario'
+import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { interpretarError } from '@/lib/api/cliente'
+import {
+  getCasoTramiteQueryKey,
+  getCasoTramiteQueryOptions,
+  useOponerseEnVentanilla,
+  usePedirDocumento,
+  useProgramarVisita,
+  useRechazarTramite,
+  useRegistrarVisita,
+  useSoltarCaso,
+  useTomarCaso,
+} from '@/lib/api/endpoints/tramites/tramites'
+import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
+import { formatoClave, formatoFecha } from '@/lib/formato'
+
+const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
+export const CAUSAS_BAJA: Record<string, string> = {
+  duplicado: 'Predio duplicado',
+  error_registro: 'Error de registro',
+  via_publica: 'Pasó a vía pública',
+  sentencia: 'Sentencia de un juez',
+}
+
+const CERRADOS = ['emitido', 'rechazado', 'vencido', 'cancelado']
+
+/** Lo que distingue al trámite y sus visitas. Lo ven el solicitante y el personal. */
+export function DatosCaso({ folio }: { folio: string }) {
+  const c = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
+  if (!c || !(c.visitas.length || c.motivo_cambio || c.causa_baja)) return null
+  return (
+    <Panel titulo="Datos del trámite">
+      <dl className="grid gap-2 text-sd">
+        {c.motivo_cambio && (
+          <div>
+            <dt className="text-muted-foreground">Motivo</dt>
+            <dd className="font-semibold">
+              {MOTIVOS[c.motivo_cambio] ?? c.motivo_cambio} · {c.porcentaje ?? 100} %{c.transmite && ` · transmite ${c.transmite}`}
+            </dd>
+            {c.clave_solicitada && <dd className="font-mono">{formatoClave(c.clave_solicitada)}</dd>}
+          </div>
+        )}
+        {c.causa_baja && (
+          <div>
+            <dt className="text-muted-foreground">Causa de la baja</dt>
+            <dd className="font-semibold">{CAUSAS_BAJA[c.causa_baja] ?? c.causa_baja}</dd>
+          </div>
+        )}
+        {c.visitas.map((v) => (
+          <div key={v.id}>
+            <dt className="text-muted-foreground">Visita</dt>
+            <dd className="font-semibold">{formatoFecha(v.programada)}</dd>
+            {v.nota && <dd>{v.nota}</dd>}
+            <dd>{v.resultado ? `${v.procede ? 'Procede' : 'No procede'}: ${v.resultado}` : 'Programada'}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  )
+}
+
+/** RF-CAS-01..04: el Gestor toma el caso, pide documentos, programa visitas y rechaza; el Director también rechaza. */
+export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramite: DetalleTramiteOutput; gestor: boolean; director: boolean; onCambio: () => Promise<unknown> }) {
+  const { folio } = t
+  const queryClient = useQueryClient()
+  const consulta = useQuery(getCasoTramiteQueryOptions(folio))
+  const [tomar, soltar, pedir, programar, registrar, rechazar, oponerse] = [
+    useTomarCaso(),
+    useSoltarCaso(),
+    usePedirDocumento(),
+    useProgramarVisita(),
+    useRegistrarVisita(),
+    useRechazarTramite(),
+    useOponerseEnVentanilla(),
+  ]
+  const c = consulta.data?.data
+  if (!c || CERRADOS.includes(t.estado)) return null
+
+  async function listo(nuevo: CasoTramiteOutput | null, mensaje: string) {
+    if (nuevo) queryClient.setQueryData(getCasoTramiteQueryKey(folio), { ...consulta.data!, data: nuevo })
+    toast.success(mensaje)
+    await onCambio()
+  }
+  const directo = (p: Promise<{ data: CasoTramiteOutput }>, mensaje: string) =>
+    void p.then(
+      (r) => listo(r.data, mensaje),
+      (e) => toast.error(interpretarError(e).message),
+    )
+
+  const trabajable = gestor && (c.mio || !c.asignado)
+  const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
+  const pendiente = c.visitas.find((v) => v.procede == null)
+  const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
+  const rechaza =
+    (trabajable && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+  return (
+    <Panel titulo="Caso">
+      {gestor && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-b1">{c.mio ? 'Lo llevas tú.' : c.asignado ? `Lo lleva ${c.asignado}.` : 'Está libre.'}</p>
+          {c.mio ? (
+            <Button variant="outline" disabled={soltar.isPending} onClick={() => directo(soltar.mutateAsync({ folio }), 'Caso libre')}>
+              Soltar caso
+            </Button>
+          ) : (
+            !c.asignado && (
+              <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
+                Tomar caso
+              </Button>
+            )
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {trabajable && ['en_revision', 'observaciones'].includes(t.estado) && (
+          <DialogoFormulario
+            disparador={<Button variant="outline">Pedir documento</Button>}
+            titulo="Pedir un documento"
+            descripcion="El solicitante recibe un aviso y lo ve en su expediente."
+            confirmar="Pedir"
+            campos={[
+              { nombre: 'clave', etiqueta: 'Documento', tipo: 'opciones', opciones: c.tipos_documento.map((d) => ({ valor: d.clave, etiqueta: d.nombre })) },
+              { nombre: 'motivo', etiqueta: 'Para qué se necesita', tipo: 'area', minimo: 5 },
+            ]}
+            accion={async (v) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido')}
+          />
+        )}
+        {trabajable && llevaVisita && !pendiente && (
+          <DialogoFormulario
+            disparador={<Button variant="outline">Programar visita</Button>}
+            titulo="Programar visita"
+            descripcion="El solicitante ve la fecha y recibe un aviso."
+            confirmar="Programar"
+            campos={[
+              { nombre: 'fecha', etiqueta: 'Fecha y hora', tipo: 'datetime-local' },
+              { nombre: 'nota', etiqueta: 'Indicaciones', tipo: 'area', opcional: true },
+            ]}
+            accion={async (v) =>
+              listo((await programar.mutateAsync({ folio, data: { fecha: new Date(v.fecha!).toISOString(), nota: v.nota || null } })).data, 'Visita programada')
+            }
+          />
+        )}
+        {trabajable && pendiente && (
+          <DialogoFormulario
+            disparador={<Button variant="outline">Registrar visita</Button>}
+            titulo="Resultado de la visita"
+            descripcion="Queda en el expediente y lo ve el solicitante."
+            confirmar="Registrar"
+            campos={[
+              {
+                nombre: 'procede',
+                etiqueta: '¿El terreno coincide?',
+                tipo: 'opciones',
+                opciones: [
+                  { valor: 'si', etiqueta: 'Sí, procede' },
+                  { valor: 'no', etiqueta: 'No procede' },
+                ],
+              },
+              { nombre: 'resultado', etiqueta: 'Qué se encontró', tipo: 'area', minimo: 5 },
+            ]}
+            accion={async (v) =>
+              listo((await registrar.mutateAsync({ folio, id: pendiente.id, data: { procede: v.procede === 'si', resultado: v.resultado! } })).data, 'Visita registrada')
+            }
+          />
+        )}
+        {gestor && t.tipo === 'cambio_propietario' && t.estado === 'por_autorizar' && (
+          <DialogoFormulario
+            disparador={<Button variant="outline">Registrar oposición</Button>}
+            titulo="Oposición en ventanilla"
+            descripcion="Revisa la identificación del dueño antes de registrarla. El predio queda en controversia."
+            confirmar="Registrar"
+            campos={[
+              { nombre: 'identificador', etiqueta: 'CURP o RFC del dueño' },
+              { nombre: 'motivo', etiqueta: 'Por qué se opone', tipo: 'area', minimo: 5 },
+            ]}
+            accion={async (v) => {
+              await oponerse.mutateAsync({ folio, data: { identificador: v.identificador!, motivo: v.motivo! } })
+              await listo(null, 'Oposición registrada')
+            }}
+          />
+        )}
+        {rechaza && (
+          <DialogoMotivo
+            disparador={
+              <Button variant="outline" className="text-destructive">
+                Rechazar trámite
+              </Button>
+            }
+            titulo="Rechazar en definitiva"
+            descripcion="El trámite termina y el solicitante ve el motivo. No se puede reabrir."
+            confirmar="Rechazar"
+            minimo={5}
+            accion={async (motivo) => {
+              await rechazar.mutateAsync({ folio, data: { motivo } })
+              await listo(null, 'Trámite rechazado')
+            }}
+          />
+        )}
+      </div>
+    </Panel>
+  )
+}

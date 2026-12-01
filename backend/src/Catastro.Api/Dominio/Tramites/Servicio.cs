@@ -111,7 +111,7 @@ public static class ServicioTramites
     /// pasa a revisión.
     /// </summary>
     public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(archivos);
@@ -138,7 +138,7 @@ public static class ServicioTramites
         var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
         await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
         var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-        if (Documentos.Situacion(requisitos, vigentes).Completo)
+        if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
         {
             var cambio = t.Estado == EstadoTramite.Recibido
                 ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
@@ -146,6 +146,16 @@ public static class ServicioTramites
             if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
             {
                 throw CambioMientras();
+            }
+            if (t.Estado == EstadoTramite.EnRevision && await tx2.EsDeOficio(t.Id, ct))
+            {
+                // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
+                await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+                if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                {
+                    throw CambioMientras();
+                }
             }
         }
         var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
@@ -174,6 +184,7 @@ public static class ServicioTramites
         {
             throw new SeparacionFunciones("nadie revisa su propio trámite");
         }
+        await ServicioCasos.Llevar(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
         await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
 
@@ -280,6 +291,10 @@ public static class ServicioTramites
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
+        }
+        if (t.Tipo == TipoTramite.Cedula)
+        {
+            await tx.AplicarCaptura(t.Id, ct);
         }
         await tx.Encolar(new EmitirDocumento(t.Id), null, ct);
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");

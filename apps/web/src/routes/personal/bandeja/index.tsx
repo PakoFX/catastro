@@ -21,6 +21,7 @@ export const Route = createFileRoute('/personal/bandeja/')({
     pagina: z.coerce.number().int().min(1).optional().catch(undefined),
     estado: z.string().optional().catch(undefined),
     tipo: z.string().optional().catch(undefined),
+    caso: z.enum(['libres', 'mios']).optional().catch(undefined),
   }),
   head: () => ({ meta: [{ title: 'Bandeja de trámites · Backoffice Catastro' }] }),
   component: Bandeja,
@@ -30,10 +31,10 @@ export const Route = createFileRoute('/personal/bandeja/')({
 const diasPara = (fecha: string) => Math.ceil((Date.parse(fecha) - Date.now()) / 86_400_000)
 
 function Bandeja() {
-  const { pagina = 1, estado, tipo } = Route.useSearch()
+  const { pagina = 1, estado, tipo, caso } = Route.useSearch()
   const navegar = Route.useNavigate()
   const lista = useQuery(
-    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo }, { query: { placeholderData: (p) => p } }),
+    getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo, caso }, { query: { placeholderData: (p) => p } }),
   )
   const datos = lista.data?.data
 
@@ -54,6 +55,16 @@ function Bandeja() {
           valor={tipo}
           opciones={Object.entries(TIPOS_TRAMITE).map(([valor, etiqueta]) => ({ valor, etiqueta }))}
           onCambiar={(v) => navegar({ search: (s) => ({ ...s, tipo: v, pagina: 1 }) })}
+        />
+        <FiltroOpciones
+          id="caso"
+          etiqueta="Caso"
+          valor={caso}
+          opciones={[
+            { valor: 'libres', etiqueta: 'Sin asignar' },
+            { valor: 'mios', etiqueta: 'Míos' },
+          ]}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, caso: v as 'libres' | 'mios' | undefined, pagina: 1 }) })}
         />
       </BarraFiltros>
       <MarcoTabla>

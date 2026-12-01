@@ -459,35 +459,6 @@ public sealed partial class PgTx : IRepoOrdenes
         return null;
     }
 
-    private sealed record FilaOrdenZona(long PredioId, long? TitularId, bool Activo, string? Zona, bool EnCurso);
-
-    public async Task<PredioZona?> PredioParaZona(string clave, CancellationToken ct = default)
-    {
-        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenZona>(Cmd(
-            """
-            SELECT f.predio_id, f.titular_id, f.estado = 'activo' AS activo, f.tipo_zona::text AS zona,
-                   EXISTS (SELECT 1 FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
-                            WHERE tp.predio_id = f.predio_id
-                              AND t.tipo IN ('cambio_propietario', 'fusion', 'subdivision', 'baja', 'cambio_zona')
-                              AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')) AS en_curso
-              FROM cartografia.v_predio_ficha f WHERE f.clave_catastral = @clave
-            """,
-            new { clave },
-            ct));
-        return r is null ? null : new PredioZona(
-            new PredioId(r.PredioId),
-            r.TitularId is { } t ? new PersonaId(t) : null,
-            r.Activo,
-            r.Zona is null ? null : EnumBd.Parse<TipoZona>(r.Zona),
-            r.EnCurso);
-    }
-
-    public Task ProponerZona(long ot, TipoZona zona, string motivo, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
-            "UPDATE tramites.orden_trabajo SET tipo_zona = @zona::text::catalogo.tipo_zona, motivo_zona = @motivo WHERE ot_id = @ot",
-            new { ot, zona = EnumBd.Texto(zona), motivo },
-            ct));
-
     public async Task AplicarZona(TramiteId tramite, PredioId predio, TipoZona zona, string causa, CancellationToken ct = default)
     {
         await Conexion.ExecuteAsync(Cmd(
@@ -547,6 +518,9 @@ public sealed partial class PgTx : IRepoPropiedad
         DateTime? OpuestaEn,
         string? AFavor,
         string? MotivoResolucion,
+        string? Espera,
+        string? EsperaMotivo,
+        DateOnly? EsperaHasta,
         string Por);
 
     public async Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default)
@@ -554,7 +528,7 @@ public sealed partial class PgTx : IRepoPropiedad
         var o = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenOposicion>(Cmd(
             """
             SELECT o.plazo, o.plazo < current_date AS vencido, o.motivo, o.opuesta_en, o.a_favor,
-                   o.motivo_resolucion,
+                   o.motivo_resolucion, o.espera, o.espera_motivo, o.espera_hasta,
                    concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por
               FROM tramites.oposicion o
               LEFT JOIN padron.persona pe ON pe.persona_id = o.persona_id
@@ -567,7 +541,8 @@ public sealed partial class PgTx : IRepoPropiedad
             return null;
         }
         var opuesta = (o.Motivo, o.OpuestaEn) is (string motivo, DateTime en) ? new Opuesta(o.Por, motivo, Utc(en)) : null;
-        return new Oposicion(o.Plazo, o.Vencido, opuesta, o.AFavor is null ? null : EnumBd.Parse<AFavor>(o.AFavor), o.MotivoResolucion);
+        return new Oposicion(o.Plazo, o.Vencido, opuesta, o.AFavor is null ? null : EnumBd.Parse<AFavor>(o.AFavor), o.MotivoResolucion,
+            (o.Espera, o.EsperaMotivo) is (string tipo, string porque) ? new Espera(tipo, porque, o.EsperaHasta) : null);
     }
 
     public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>

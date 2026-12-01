@@ -1,9 +1,10 @@
 import { Scale } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { DialogoFormulario } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Button } from '@/components/ui/button'
-import { useResolverControversia } from '@/lib/api/endpoints/ordenes/ordenes'
+import { detalleOrden, useEsperarControversia, useResolverControversia } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput, OposicionOrdenOutput } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha } from '@/lib/formato'
 
@@ -22,6 +23,12 @@ export function PanelOposicion({
   onCambio: (d: DetalleOrdenOutput) => Promise<void>
 }) {
   const resolver = useResolverControversia()
+  const esperar = useEsperarControversia()
+  const alEsperar = async (data: { tipo: string; motivo: string; hasta: string | null }) => {
+    await esperar.mutateAsync({ id: orden.id, data })
+    await onCambio((await detalleOrden(orden.id)).data)
+    toast.success('Controversia en espera')
+  }
   const estado = o.a_favor
     ? `Controversia resuelta a favor ${LADO[o.a_favor as keyof typeof LADO] ?? o.a_favor}: ${o.motivo_resolucion}`
     : o.opuesta_por
@@ -45,8 +52,33 @@ export function PanelOposicion({
           </footer>
         </blockquote>
       )}
+      {o.espera && !o.a_favor && (
+        <p className="text-sd">
+          {o.espera === 'juez' ? 'Espera lo que decida un juez' : `Espera pruebas hasta el ${formatoDia(o.espera_hasta)}`}: {o.espera_motivo}
+        </p>
+      )}
       {resuelve && o.opuesta_por && !o.a_favor && (
         <div className="flex flex-wrap gap-3">
+          <DialogoFormulario
+            disparador={<Button variant="outline">Pedir pruebas</Button>}
+            titulo="Faltan pruebas"
+            descripcion="Se avisa al solicitante. El predio sigue en controversia."
+            confirmar="Pedir pruebas"
+            campos={[
+              { nombre: 'motivo', etiqueta: 'Qué falta', tipo: 'area', minimo: 5 },
+              { nombre: 'hasta', etiqueta: 'Fecha límite', tipo: 'date' },
+            ]}
+            accion={(v) => alEsperar({ tipo: 'pruebas', motivo: v.motivo!, hasta: v.hasta! })}
+          />
+          <DialogoMotivo
+            disparador={<Button variant="outline">Esperar a un juez</Button>}
+            titulo="Decide un juez"
+            descripcion="El trámite queda en espera y el predio en controversia."
+            confirmar="Dejar en espera"
+            variante="default"
+            minimo={5}
+            accion={(motivo) => alEsperar({ tipo: 'juez', motivo, hasta: null })}
+          />
           {(['comprador', 'propietario'] as const).map((a_favor) => (
             <DialogoMotivo
               key={a_favor}

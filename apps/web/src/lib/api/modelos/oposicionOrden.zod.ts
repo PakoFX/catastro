@@ -3,18 +3,21 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.7.0
+ * OpenAPI spec version: 0.8.0
  */
 import * as zod from 'zod';
 
 export const OposicionOrden = zod.object({
-  "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
-  "motivo": zod.string().nullish(),
-  "motivo_resolucion": zod.string().nullish(),
-  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
-  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
   "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
-  "plazo_vencido": zod.boolean()
+  "plazo_vencido": zod.boolean(),
+  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
+  "motivo": zod.string().nullish(),
+  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
+  "motivo_resolucion": zod.string().nullish(),
+  "espera": zod.string().nullish(),
+  "espera_motivo": zod.string().nullish(),
+  "espera_hasta": zod.iso.date().nullish()
 })
 
 export type OposicionOrden = zod.input<typeof OposicionOrden>;

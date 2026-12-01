@@ -277,9 +277,23 @@ public sealed partial class PgTx : IRepoPredios
             ct));
     }
 
-    public Task ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET identidad_probada = true WHERE usuario_id = @u AND NOT identidad_probada", new { u = usuario.Valor }, ct));
+    public Task<(string Declarado, string Padron)?> DeclaroSer(UsuarioId usuario, PersonaId propietario, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<(string Declarado, string Padron)?>(Cmd(
+            """
+            SELECT concat_ws(' ', d.nombres, d.apellido_paterno, d.apellido_materno), concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno)
+              FROM seguridad.usuario u
+              JOIN padron.persona d ON d.persona_id = u.persona_id AND d.provisional
+              JOIN padron.persona p ON p.persona_id = @propietario AND p.curp = d.curp_declarada
+             WHERE u.usuario_id = @u AND NOT u.identidad_probada
+            """,
+            new { u = usuario.Valor, propietario = propietario.Valor },
+            ct));
+
+    public Task<bool> IdentidadProbada(UsuarioId usuario, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd("SELECT identidad_probada FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor }, ct));
+
+    public Task<string?> ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.probar_identidad(@u)", new { u = usuario.Valor }, ct));
 
     public Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
