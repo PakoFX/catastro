@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Registro de quien ya está en el padrón
+
+- **Qué cambió:** se puede crear la cuenta aunque la persona ya esté en el padrón (migración 0037): no cambia sus datos y no ve predios hasta dar el folio de un recibo suyo. Se puede pedir otro enlace de verificación y el registro ya no dice si una CURP, RFC o correo tiene cuenta.
+- **Por qué:** esas personas, y los representantes de empresas, no podían registrarse; un enlace vencido las dejaba atoradas (RF-CTA-13).
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración que regrese la política `predio_ciudadano`.
+
 ## 2026-12-01 · Se paga antes de trazar y se corrige el cambio de propietario
 
 - **Qué cambió:** el Gestor propone los cobros de alta, fusión y subdivisión y el Director los autoriza, devuelve o rechaza; la orden de trabajo se abre al confirmarse el pago (migraciones 0035 y 0036). El cambio de propietario se paga, no bloquea el predio hasta que se valida el documento, da 15 días hábiles, respeta porcentajes, revisa el adeudo y quita accesos.

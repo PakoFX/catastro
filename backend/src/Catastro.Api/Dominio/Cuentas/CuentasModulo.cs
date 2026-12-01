@@ -29,11 +29,13 @@ public sealed class CuentasModulo : IModulo
         var g = api.MapGroup("").WithTags("cuentas");
 
         g.MapPost("/cuentas", RegistrarCuenta).WithName("registrar")
-            .WithSummary("Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.")
+            .WithSummary("Registro de cuenta; queda pendiente hasta verificar el correo. Responde lo mismo si la persona ya tenía cuenta.")
             .ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/cuentas/verificar-correo", VerificarCorreo).WithName("verificar_correo")
             .WithSummary("Verifica el correo con el token del enlace (24 h, un solo uso).")
             .ProducesProblem(422);
+        g.MapPost("/cuentas/reenviar-verificacion", ReenviarVerificacion).WithName("reenviar_verificacion")
+            .WithSummary("Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe.");
         g.MapPost("/sesiones", IniciarSesion).WithName("iniciar_sesion")
             .WithSummary("Inicia sesión con correo, CURP o RFC: cookie HttpOnly + SameSite=Strict. 5 fallos bloquean 15 min.")
             .ProducesProblem(401).ProducesProblem(403);
@@ -74,6 +76,25 @@ public sealed class CuentasModulo : IModulo
     {
         await ServicioCuentas.VerificarCorreo(pg, reloj, anonimo.Ctx, s.Token, ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<Accepted> ReenviarVerificacion(
+        SolicitudReenvio s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        // Un correo mal formado responde igual.
+        Correo? correo = null;
+        try
+        {
+            correo = Correo.Nuevo(s.Correo ?? "");
+        }
+        catch (ErrorValor)
+        {
+        }
+        if (correo is { } c)
+        {
+            await ServicioCuentas.ReenviarVerificacion(pg, p, anonimo.Ctx, c, ct);
+        }
+        return TypedResults.Accepted((string?)null);
     }
 
     /// <summary>Misma cookie que Rust: <c>catastro_sesion=…; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=…</c>.</summary>

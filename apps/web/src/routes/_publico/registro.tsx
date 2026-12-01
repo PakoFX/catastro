@@ -8,6 +8,7 @@ import { Campo } from '@/components/acceso/Campo'
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
+import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -119,6 +120,7 @@ export function Registro() {
             Te enviamos un enlace a <strong className="text-foreground">{form.getValues('correo')}</strong> para confirmar tu
             cuenta. Vence en 24 horas.
           </p>
+          <ReenviarEnlace correo={form.getValues('correo')} />
           <Button asChild variant="outline">
             <Link to="/ingreso">Ir a iniciar sesión</Link>
           </Button>

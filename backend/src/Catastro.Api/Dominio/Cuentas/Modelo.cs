@@ -168,3 +168,5 @@ public sealed record NuevoTotp(string Secreto, string Uri, string QrPng);
 public sealed record ConfirmarTotp(string Secreto, string Codigo);
 
 public sealed record CodigoTotp(string Codigo);
+
+public sealed record SolicitudReenvio(string Correo);

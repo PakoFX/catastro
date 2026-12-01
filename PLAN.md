@@ -132,7 +132,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 12 · Cuentas y persona moral
 - [x] Entrar y recuperar con correo, CURP o RFC; código por correo (RF-CTA-10, 11)
-- [ ] Cuentas separadas y registro de quien ya está en el padrón (RF-CTA-12, 13, RF-VIN-05)
+- [x] Cuentas separadas, registro de quien ya está en el padrón y reenvío del enlace (RF-CTA-12, 13, RF-VIN-05)
 - [ ] Persona moral: documentos, validación y acceso limitado (RF-MOR-01, 02)
 - [ ] Seguir un predio con autorización del dueño (RF-MOR-03)
 - **Listo cuando:** las pruebas demuestran que sin folio, validación o autorización no se ve ningún predio ajeno.

@@ -277,6 +277,10 @@ public sealed partial class PgTx : IRepoPredios
             ct));
     }
 
+    public Task ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.usuario SET identidad_probada = true WHERE usuario_id = @u AND NOT identidad_probada", new { u = usuario.Valor }, ct));
+
     public Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
             """
