@@ -4279,7 +4279,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un\ntrámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el\npropietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.",
+        "summary": "RF-MOV-11: pide el cambio de propietario con la clave catastral. Responde lo mismo exista o no el predio, que no se bloquea hasta que el Gestor valida el documento; después se paga y corren 15 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.",
         "operationId": "solicitar_cambio_propietario",
         "requestBody": {
           "content": {
@@ -6370,6 +6370,250 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReciboOficial"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/cobros": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "RF-COB-01: tarifas y propuesta de cobros de un movimiento.",
+        "operationId": "cobros_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CobrosTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`.",
+        "operationId": "proponer_cobros",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudCobros"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CobrosTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/cobros/decision": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "El Director autoriza (queda por pagar), devuelve o rechaza los cobros. Permiso `cobro:autorizar:todos`.",
+        "operationId": "decidir_cobros",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudDecisionCobros"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CobrosTramite"
                 }
               }
             }
@@ -9094,8 +9338,30 @@
         "properties": {
           "clave": {
             "type": "string",
-            "description": "Clave catastral de 22 dígitos del predio que compraste (los espacios se ignoran).",
+            "description": "Clave catastral de 22 dígitos (los espacios se ignoran).",
             "example": "0104000010100100700001"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`compra` (o donación), `herencia` o `sentencia`; por omisión `compra`."
+          },
+          "porcentaje": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Parte que se transmite, de 0.01 a 100; por omisión 100."
+          },
+          "transmite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC de quien transmite; obligatorio si no es el 100 %."
           }
         }
       },
@@ -10177,6 +10443,140 @@
           "motivo": {
             "type": "string",
             "description": "Mínimo 5 caracteres. Queda en la bitácora."
+          }
+        }
+      },
+      "TarifaCobro": {
+        "type": "object",
+        "required": [
+          "tarifa_id",
+          "concepto",
+          "monto"
+        ],
+        "properties": {
+          "tarifa_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "concepto": {
+            "type": "string"
+          },
+          "monto": {
+            "type": "string",
+            "example": "500.00",
+            "description": "Importe de una unidad."
+          }
+        }
+      },
+      "PropuestaCobroDto": {
+        "type": "object",
+        "required": [
+          "estado",
+          "monto",
+          "conceptos"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "`por_autorizar`, `pendiente`, `pagada`, `expirada` o `cancelada` (devuelta o rechazada)."
+          },
+          "monto": {
+            "type": "string",
+            "example": "650.00"
+          },
+          "conceptos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptoPago"
+            }
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo del Director si la devolvió o rechazó."
+          }
+        }
+      },
+      "CobrosTramite": {
+        "type": "object",
+        "required": [
+          "listo",
+          "tarifas"
+        ],
+        "properties": {
+          "listo": {
+            "type": "boolean",
+            "description": "El expediente está completo y no hay una propuesta viva: el Gestor ya puede proponer."
+          },
+          "tarifas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TarifaCobro"
+            }
+          },
+          "propuesta": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PropuestaCobroDto"
+              }
+            ]
+          }
+        }
+      },
+      "RenglonPropuesto": {
+        "type": "object",
+        "required": [
+          "tarifa_id",
+          "cantidad"
+        ],
+        "properties": {
+          "tarifa_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      },
+      "SolicitudCobros": {
+        "type": "object",
+        "required": [
+          "renglones"
+        ],
+        "properties": {
+          "renglones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenglonPropuesto"
+            }
+          }
+        }
+      },
+      "SolicitudDecisionCobros": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`autoriza`, `devuelve` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al devolver o rechazar (mínimo 5 caracteres)."
           }
         }
       }

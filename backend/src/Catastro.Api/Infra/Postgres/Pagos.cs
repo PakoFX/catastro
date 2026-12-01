@@ -130,17 +130,89 @@ public sealed partial class PgTx
             "INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite) VALUES (@tramite, @orderId, @monto, @fechaLimite) RETURNING orden_pago_id",
             new { tramite = tramite.Valor, orderId, monto = monto.ComoDecimal, fechaLimite },
             ct));
+        await GuardarConceptos(id, conceptos, ct);
+        return new OrdenPago(new OrdenPagoId(id), tramite, orderId, monto, fechaLimite, EstadoOrdenPago.Pendiente);
+    }
+
+    private sealed record FilaPropuesta(long OrdenPagoId, long? PropuestaPor, string? Observaciones);
+
+    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro);
+
+    /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
+    public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaPropuesta>(Cmd(
+            """
+            SELECT orden_pago_id, (SELECT max(x.propuesta_por) FROM pagos.orden_pago x WHERE x.tramite_id = o.tramite_id) AS propuesta_por,
+                   observaciones
+              FROM pagos.orden_pago o WHERE tramite_id = @id ORDER BY orden_pago_id DESC LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct));
+        if (f is null || await OrdenParaActualizar(new OrdenPagoId(f.OrdenPagoId), ct) is not { } orden)
+        {
+            return null;
+        }
+        var conceptos = await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
+            """
+            SELECT c.tarifa_id, c.descripcion, c.monto, t.unidad_cobro
+              FROM pagos.orden_pago_concepto c JOIN catalogo.tarifa t USING (tarifa_id)
+             WHERE c.orden_pago_id = @id ORDER BY c.renglon
+            """,
+            new { id = f.OrdenPagoId },
+            ct));
+        return new PropuestaCobro(orden, f.PropuestaPor is { } p ? new UsuarioId(p) : null, f.Observaciones,
+            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro))]);
+    }
+
+    /// <summary>Deja la orden «por autorizar» con su autor. La fecha límite real se fija al autorizar.</summary>
+    public async Task ProponerOrden(TramiteId tramite, IReadOnlyList<Concepto> conceptos, Dinero monto, UsuarioId por, DateTimeOffset limite, CancellationToken ct = default)
+    {
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado, propuesta_por)
+            VALUES (@tramite, @orderId, @monto, @limite, 'por_autorizar', @por) RETURNING orden_pago_id
+            """,
+            new { tramite = tramite.Valor, orderId = $"OP{Guid.CreateVersion7():N}", monto = monto.ComoDecimal, limite, por = por.Valor },
+            ct));
+        await GuardarConceptos(id, conceptos, ct);
+    }
+
+    public Task DecidirOrden(OrdenPago orden, UsuarioId por, DateTimeOffset limite, string? observaciones, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(orden);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.orden_pago SET estado = @estado::text::catalogo.estado_orden_pago, autorizada_por = @por, fecha_limite = @limite,
+                   observaciones = @observaciones
+             WHERE orden_pago_id = @id
+            """,
+            new { id = orden.Id.Valor, estado = orden.Estado.Texto(), por = por.Valor, limite, observaciones },
+            ct));
+    }
+
+    /// <summary>Un alta que no procede cierra su borrador como baja.</summary>
+    public Task CerrarBorradores(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE cartografia.predio SET estado = 'baja'
+             WHERE estado = 'en_tramite' AND predio_id IN (SELECT predio_id FROM tramites.tramite_predio WHERE tramite_id = @id)
+            """,
+            new { id = tramite.Valor },
+            ct));
+
+    private async Task GuardarConceptos(long orden, IReadOnlyList<Concepto> conceptos, CancellationToken ct)
+    {
         for (var i = 0; i < conceptos.Count; i++)
         {
             await Conexion.ExecuteAsync(Cmd(
                 """
                 INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, descripcion, monto)
-                VALUES (@id, @renglon, @tarifa, @descripcion, @monto)
+                VALUES (@orden, @renglon, @tarifa, @descripcion, @monto)
                 """,
-                new { id, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
+                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].TarifaId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
                 ct));
         }
-        return new OrdenPago(new OrdenPagoId(id), tramite, orderId, monto, fechaLimite, EstadoOrdenPago.Pendiente);
     }
 
     private sealed record FilaContribuyente(string Contribuyente, string? Curp, string? Clave);

@@ -1761,9 +1761,7 @@ export const getSolicitarCambioPropietarioUrl = () => {
 }
 
 /**
- * @summary RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un
-trámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el
-propietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.
+ * @summary RF-MOV-11: pide el cambio de propietario con la clave catastral. Responde lo mismo exista o no el predio, que no se bloquea hasta que el Gestor valida el documento; después se paga y corren 15 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.
  */
 export const solicitarCambioPropietario = async (solicitudCambioPropietario: SolicitudCambioPropietario, options?: RequestInit): Promise<solicitarCambioPropietarioResponseSuccess> => {
 
@@ -1843,11 +1841,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type SolicitarCambioPropietarioMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type SolicitarCambioPropietarioMutationVariables = {data: SolicitudCambioPropietario}
 
-    /**
- * @summary RF-MOV-02: el comprador pide el cambio de propietario con la clave catastral. Abre un
-trámite a su nombre con su expediente (INE y escritura); al aprobarlo ventanilla, el
-propietario tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.
- */
+    /** @summary RF-MOV-11: pide el cambio de propietario con la clave catastral. Responde lo mismo exista o no el predio, que no se bloquea hasta que el Gestor valida el documento; después se paga y corren 15 días hábiles para oponerse. Permiso `tramite:solicitar:propios`. */
 export const useSolicitarCambioPropietario = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof solicitarCambioPropietario>>, TError,SolicitarCambioPropietarioMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

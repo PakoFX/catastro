@@ -26,6 +26,7 @@ import type {
 
 import {
   CargoCreado,
+  CobrosTramite,
   CorridaConciliacion,
   PaginaWebhooks,
   PagoTramite,
@@ -34,6 +35,7 @@ import {
 } from '../../modelos';
 import type {
   CargoCreadoOutput,
+  CobrosTramiteOutput,
   CorridaConciliacionOutput,
   DecisionCancelacionRecibo,
   EventoOpenpay,
@@ -46,6 +48,8 @@ import type {
   ReporteConciliacionOutput,
   ResolucionDiscrepancia,
   SolicitudCancelacionRecibo,
+  SolicitudCobros,
+  SolicitudDecisionCobros,
   SolicitudPago
 } from '../../modelos';
 
@@ -2011,4 +2015,422 @@ export const usePedirCancelacionRecibo = <TError = globalThis.Error & { info?: P
         TContext
       > => {
       return useMutation(getPedirCancelacionReciboMutationOptions(options), queryClient);
+    }
+    export type cobrosTramiteResponse200 = {
+  data: CobrosTramiteOutput
+  status: 200
+}
+
+export type cobrosTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cobrosTramiteResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cobrosTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cobrosTramiteResponseSuccess = (cobrosTramiteResponse200) & {
+  headers: Headers;
+};
+export type cobrosTramiteResponseError = (cobrosTramiteResponse401 | cobrosTramiteResponse403 | cobrosTramiteResponse404) & {
+  headers: Headers;
+};
+
+export const getCobrosTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros`
+}
+
+/**
+ * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
+ */
+export const cobrosTramite = async (folio: string, options?: RequestInit): Promise<cobrosTramiteResponseSuccess> => {
+
+  const res = await fetch(getCobrosTramiteUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cobrosTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cobrosTramiteResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CobrosTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as cobrosTramiteResponseSuccess
+}
+
+
+
+
+
+export const getCobrosTramiteQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros`
+    ] as const;
+    }
+
+
+export const getCobrosTramiteQueryOptions = <TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCobrosTramiteQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof cobrosTramite>>> = ({ signal }) => cobrosTramite(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CobrosTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof cobrosTramite>>>
+export type CobrosTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cobrosTramite>>,
+          TError,
+          Awaited<ReturnType<typeof cobrosTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cobrosTramite>>,
+          TError,
+          Awaited<ReturnType<typeof cobrosTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCobrosTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type proponerCobrosResponse200 = {
+  data: CobrosTramiteOutput
+  status: 200
+}
+
+export type proponerCobrosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerCobrosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerCobrosResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type proponerCobrosResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerCobrosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerCobrosResponseSuccess = (proponerCobrosResponse200) & {
+  headers: Headers;
+};
+export type proponerCobrosResponseError = (proponerCobrosResponse401 | proponerCobrosResponse403 | proponerCobrosResponse404 | proponerCobrosResponse409 | proponerCobrosResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerCobrosUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros`
+}
+
+/**
+ * @summary El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`.
+ */
+export const proponerCobros = async (folio: string,
+    solicitudCobros: SolicitudCobros, options?: RequestInit): Promise<proponerCobrosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerCobrosUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCobros)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerCobrosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerCobrosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CobrosTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerCobrosResponseSuccess
+}
+
+
+
+
+
+export const getProponerCobrosMutationKey = () => ['proponerCobros'] as const;
+
+export const getProponerCobrosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerCobros>>, TError,ProponerCobrosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerCobros>>, TError,ProponerCobrosMutationVariables, TContext> => {
+
+const mutationKey = getProponerCobrosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerCobros>>, ProponerCobrosMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  proponerCobros(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerCobrosMutationResult = NonNullable<Awaited<ReturnType<typeof proponerCobros>>>
+    export type ProponerCobrosMutationBody = SolicitudCobros
+    export type ProponerCobrosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerCobrosMutationVariables = {folio: string;data: SolicitudCobros}
+
+    /** @summary El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`. */
+export const useProponerCobros = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerCobros>>, TError,ProponerCobrosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerCobros>>,
+        TError,
+        ProponerCobrosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerCobrosMutationOptions(options), queryClient);
+    }
+    export type decidirCobrosResponse200 = {
+  data: CobrosTramiteOutput
+  status: 200
+}
+
+export type decidirCobrosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirCobrosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirCobrosResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirCobrosResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirCobrosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirCobrosResponseSuccess = (decidirCobrosResponse200) & {
+  headers: Headers;
+};
+export type decidirCobrosResponseError = (decidirCobrosResponse401 | decidirCobrosResponse403 | decidirCobrosResponse404 | decidirCobrosResponse409 | decidirCobrosResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirCobrosUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros/decision`
+}
+
+/**
+ * @summary El Director autoriza (queda por pagar), devuelve o rechaza los cobros. Permiso `cobro:autorizar:todos`.
+ */
+export const decidirCobros = async (folio: string,
+    solicitudDecisionCobros: SolicitudDecisionCobros, options?: RequestInit): Promise<decidirCobrosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirCobrosUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudDecisionCobros)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirCobrosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirCobrosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CobrosTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirCobrosResponseSuccess
+}
+
+
+
+
+
+export const getDecidirCobrosMutationKey = () => ['decidirCobros'] as const;
+
+export const getDecidirCobrosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirCobros>>, TError,DecidirCobrosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirCobros>>, TError,DecidirCobrosMutationVariables, TContext> => {
+
+const mutationKey = getDecidirCobrosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirCobros>>, DecidirCobrosMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  decidirCobros(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirCobrosMutationResult = NonNullable<Awaited<ReturnType<typeof decidirCobros>>>
+    export type DecidirCobrosMutationBody = SolicitudDecisionCobros
+    export type DecidirCobrosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirCobrosMutationVariables = {folio: string;data: SolicitudDecisionCobros}
+
+    /** @summary El Director autoriza (queda por pagar), devuelve o rechaza los cobros. Permiso `cobro:autorizar:todos`. */
+export const useDecidirCobros = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirCobros>>, TError,DecidirCobrosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirCobros>>,
+        TError,
+        DecidirCobrosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirCobrosMutationOptions(options), queryClient);
     }

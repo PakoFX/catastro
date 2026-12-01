@@ -21,6 +21,9 @@ public sealed record DatosCambioZona(string Clave, string TipoZona, string Motiv
 /// (RF-MOV-02..05) y del cambio de zona. Cada uno en una transacción con RLS. Portado de
 /// dominio/ordenes/{servicio,propiedad,zona}.rs.
 /// </summary>
+/// <summary>Lo que declara quien pide un cambio de propietario (RF-MOV-11).</summary>
+public sealed record DatosCambio(string Clave, MotivoCambio Motivo, decimal Porcentaje, string? Transmite);
+
 public static class ServicioOrdenes
 {
     private static NoEncontrado SinOrden() => new("orden de trabajo");
@@ -307,7 +310,7 @@ public static class ServicioOrdenes
     /// Baja, cambio de zona y de propietario: sin trazo.
     /// </summary>
     public static Task<DetalleOt> Autorizar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, Action<TipoTramite> exigir, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad =>
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoPropiedad, IRepoAperturaMovimientos =>
         ConOt(almacen, ctx, id, new EventoOt.Autorizar(), async (tx, d, actor) =>
         {
             var folio = d.Resumen.TramiteFolio;
@@ -341,6 +344,10 @@ public static class ServicioOrdenes
             {
                 // RF-MOV-02: pasado el plazo sin oposición, o resuelta a favor del comprador.
                 (d.Oposicion ?? throw new Conflicto("El trámite no tiene plazo de oposición")).PermiteAutorizar();
+                if (await tx.MotivoNoCambio(t.Id, ct) is { } no)
+                {
+                    throw new Conflicto(no);
+                }
                 foreach (var p in d.Excluir())
                 {
                     var causa = $"Cambio de propietario a {d.Resumen.Titular} por el trámite {folio}";
@@ -428,24 +435,37 @@ public static class ServicioOrdenes
     // vigente puede oponerse en su plazo y el Director resuelve la controversia.
     // ---------------------------------------------------------------------
 
-    /// <summary>El comprador pide el cambio sobre un predio que aún no ve. Queda como titular del trámite.</summary>
-    public static async Task<DetalleTramite> SolicitarCambioPropietario<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string clave, CancellationToken ct = default)
+    /// <summary>
+    /// RF-MOV-11: el solicitante pide el cambio sobre un predio que no ve. La respuesta es la misma exista o no la
+    /// clave, y el predio no se bloquea hasta que el Gestor valida el documento.
+    /// </summary>
+    public static async Task<DetalleTramite> SolicitarCambioPropietario<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, DatosCambio c, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoPropiedad
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(ctx);
-        ArgumentNullException.ThrowIfNull(clave);
+        ArgumentNullException.ThrowIfNull(c);
         var actor = ctx.ExigirActor();
-        var valida = ClaveDe(new string([.. clave.Where(c => !char.IsWhiteSpace(c))]));
-        await using var tx = await almacen.Iniciar(ctx, ct);
-        var predio = await tx.PredioParaCompra(valida.Valor, ct) switch
+        var valida = ClaveDe(new string([.. c.Clave.Where(x => !char.IsWhiteSpace(x))]));
+        if (c.Porcentaje is <= 0 or > 100)
         {
-            PredioCompra.Disponible p => p.Predio,
+            throw new Validacion("porcentaje", "Va de 0.01 a 100");
+        }
+        var transmite = c.Transmite?.Trim().ToUpperInvariant() is { Length: > 0 } x ? x : null;
+        if (c.Porcentaje < 100 && transmite is null)
+        {
+            throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var r = await tx.PredioParaCambio(valida.Valor, transmite, ct) switch
+        {
+            PredioCompra.Recibida ok => ok,
             PredioCompra.NoSePuede n => throw new Conflicto(n.Motivo),
-            _ => throw new Validacion("clave", "No hay un predio con esa clave"),
+            _ => throw new NoEncontrado("predio"),
         };
-        var d = await CrearYDetallar(tx, reloj, TipoTramite.CambioPropietario, actor.UsuarioId, actor.PersonaId, [predio], ct);
+        var d = await CrearYDetallar(tx, reloj, TipoTramite.CambioPropietario, actor.UsuarioId, actor.PersonaId, r.Predio is { } p ? [p] : [], ct);
+        await tx.GuardarDatosCambio(d.Resumen.Folio, valida.Valor, c.Motivo, decimal.Round(c.Porcentaje, 2), r.Transmite, ct);
         await tx.Confirmar(ct);
         return d;
     }

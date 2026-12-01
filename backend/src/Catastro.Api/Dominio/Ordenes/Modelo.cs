@@ -27,8 +27,18 @@ public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios);
 /// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
 public sealed record Trazo(double[][][] Poligonos);
 
-/// <param name="Clave">Clave catastral de 22 dígitos del predio que compraste (los espacios se ignoran).</param>
-public sealed record SolicitudCambioPropietario(string Clave);
+/// <param name="Clave">Clave catastral de 22 dígitos (los espacios se ignoran).</param>
+/// <param name="Motivo"><c>compra</c> (o donación), <c>herencia</c> o <c>sentencia</c>; por omisión <c>compra</c>.</param>
+/// <param name="Porcentaje">Parte que se transmite, de 0.01 a 100; por omisión 100.</param>
+/// <param name="Transmite">CURP o RFC de quien transmite; obligatorio si no es el 100 %.</param>
+public sealed record SolicitudCambioPropietario(string Clave, string? Motivo, decimal? Porcentaje, string? Transmite)
+{
+    public DatosCambio Datos() => new(
+        Clave,
+        EnumBd.TryParse<MotivoCambio>(Motivo ?? "compra", out var m) ? m : throw new Validacion("motivo", "Elige compra, herencia o sentencia"),
+        Porcentaje ?? 100m,
+        Transmite);
+}
 
 /// <param name="Motivo">Por qué no reconoces la venta (10 a 2000 caracteres).</param>
 public sealed record CuerpoOposicion(string Motivo);
