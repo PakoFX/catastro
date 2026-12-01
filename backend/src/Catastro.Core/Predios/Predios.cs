@@ -272,6 +272,8 @@ public interface IRepoPredios
     /// <summary>Idempotente: vincular dos veces no duplica.</summary>
     Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
 
+    Task ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default);
+
     Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default);
 
     Task RegistrarIntentoVinculacion(UsuarioId usuarioId, bool exito, CancellationToken ct = default);

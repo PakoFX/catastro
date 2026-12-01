@@ -17,7 +17,7 @@ public static class ServicioCuentas
     public const int HorasSesion = 12;
 
     /// <summary>RF-CTA-01/02/03/04: cuenta pendiente + token de verificación + correo en la cola.</summary>
-    public static async Task<UsuarioId> Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
+    public static async Task Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -27,32 +27,46 @@ public static class ServicioCuentas
         var hash = await p.Hash.Hashear(r.Contrasena);
 
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (r.EsPersonaMoral)
+        // Responde lo mismo haya o no cuenta: quien ya la tiene se entera por su correo.
+        string?[] claves = r.EsPersonaMoral
+            ? [r.PersonaMoral!.Rfc.Valor]
+            : [r.PersonaFisica!.Curp.Valor, r.PersonaFisica.Rfc?.Valor];
+        var dueno = await tx.ExisteCorreo(r.Correo, ct) ? r.Correo : null;
+        foreach (var k in claves.OfType<string>())
         {
-            if (await tx.ExisteRfc(r.PersonaMoral!.Rfc, ct))
+            dueno ??= await tx.CorreoDeCuenta(k, ct);
+        }
+        if (dueno is { } ya)
+        {
+            await tx.Encolar(Correos.YaTienesCuenta(ya, $"{p.UrlPublica}/recuperar"), null, ct);
+            await tx.Confirmar(ct);
+            return;
+        }
+        var cuenta = new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave());
+        UsuarioId id;
+        if (await tx.PersonaSinCuenta(claves[0]!, ct) is { } padron)
+        {
+            // RF-CTA-13: ya está en el padrón. La cuenta nace sobre esa persona, sin cambiarle datos ni ver sus predios.
+            var declarado = r.EsPersonaMoral
+                ? r.PersonaMoral!.RazonSocial
+                : string.Join(' ', new[] { r.PersonaFisica!.Nombre, r.PersonaFisica.PrimerApellido, r.PersonaFisica.SegundoApellido }.OfType<string>());
+            if (!padron.SeLlama(declarado))
             {
-                throw new Conflicto("Ya existe una cuenta con este RFC");
+                await tx.Encolar(Correos.DatosNoCoinciden(r.Correo), null, ct);
+                await tx.Confirmar(ct);
+                return;
             }
+            id = await tx.CrearCuentaDePadron(padron.Id, cuenta, ct);
         }
         else
         {
-            if (await tx.ExisteCurp(r.PersonaFisica!.Curp, ct))
-            {
-                throw new Conflicto("Ya existe una cuenta con esta CURP");
-            }
+            id = await tx.CrearCuenta(cuenta, ct);
         }
-        if (await tx.ExisteCorreo(r.Correo, ct))
-        {
-            throw new Conflicto("Ya existe una cuenta con este correo");
-        }
-        var id = await tx.CrearCuenta(new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave()), ct);
-
         var token = p.Azar.Token();
         var proposito = PropositoToken.VerificarCorreo;
         await tx.CrearToken(id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
         await tx.Encolar(Correos.Verificacion(r.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
         await tx.Confirmar(ct);
-        return id;
     }
 
     /// <summary>
@@ -101,6 +115,28 @@ public static class ServicioCuentas
         var id = await tx.ConsumirToken(PropositoToken.VerificarCorreo, Hash.Sha256((token ?? "").Trim()), reloj.Ahora(), ct)
             ?? throw new Validacion("token", "El enlace no es válido o ya venció");
         await tx.MarcarCorreoVerificado(id, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>Espera entre dos enlaces de verificación de la misma cuenta.</summary>
+    public const int MinutosEntreEnlaces = 2;
+
+    /// <summary>RF-CTA-04: otro enlace si la cuenta sigue pendiente. No dice si la cuenta existe.</summary>
+    public static async Task ReenviarVerificacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Correo correo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var proposito = PropositoToken.VerificarCorreo;
+        if (await tx.UsuarioPorCorreo(correo, ct) is not { Estado: EstadoUsuario.Pendiente } u
+            || await tx.TokenReciente(u.Id, proposito, p.Reloj.Ahora().AddMinutes(-MinutosEntreEnlaces), ct))
+        {
+            return;
+        }
+        var token = p.Azar.Token();
+        await tx.CrearToken(u.Id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
+        await tx.Encolar(Correos.Verificacion(u.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
         await tx.Confirmar(ct);
     }
 

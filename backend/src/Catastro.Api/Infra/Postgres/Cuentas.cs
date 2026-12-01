@@ -17,6 +17,44 @@ public sealed partial class PgTx : IRepoCuentas
             "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE rfc = @rfc)",
             new { rfc = rfc.Valor }, ct));
 
+    public async Task<Correo?> CorreoDeCuenta(string curpORfc, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            SELECT u.correo::text FROM seguridad.usuario u JOIN padron.persona p USING (persona_id)
+             WHERE p.curp = @curpORfc OR p.rfc = @curpORfc LIMIT 1
+            """,
+            new { curpORfc },
+            ct)) is { } correo ? Correo.Nuevo(correo) : null;
+
+    public async Task<PersonaPadron?> PersonaSinCuenta(string curpORfc, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<(long Id, string Nombre)?>(Cmd(
+            """
+            SELECT p.persona_id, coalesce(p.razon_social, concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno))
+              FROM padron.persona p
+             WHERE (p.curp = @curpORfc OR p.rfc = @curpORfc)
+               AND NOT EXISTS (SELECT 1 FROM seguridad.usuario u WHERE u.persona_id = p.persona_id)
+             LIMIT 1
+            """,
+            new { curpORfc },
+            ct));
+        return f is { } x ? new PersonaPadron(new PersonaId(x.Id), x.Nombre) : null;
+    }
+
+    public async Task<UsuarioId> CrearCuentaDePadron(PersonaId persona, NuevaCuenta cuenta, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cuenta);
+        var id = await InsertarUsuario(persona.Valor, cuenta, ct);
+        await Conexion.ExecuteAsync(Cmd("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @id", new { id = id.Valor }, ct));
+        return id;
+    }
+
+    public Task<bool> TokenReciente(UsuarioId usuario, PropositoToken proposito, DateTimeOffset desde, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.token_un_uso WHERE usuario_id = @u AND proposito = @p AND expira > @desde)",
+            new { u = usuario.Valor, p = proposito.Texto(), desde = desde + proposito.Vigencia() },
+            ct));
+
     public Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE correo = @correo::text::citext)", new { correo = correo.Valor }, ct));
@@ -72,6 +110,11 @@ public sealed partial class PgTx : IRepoCuentas
                 ct)) ?? throw new Conflicto("Ya existe una cuenta con esta CURP o RFC");
         }
 
+        return await InsertarUsuario(personaId, cuenta, ct);
+    }
+
+    private async Task<UsuarioId> InsertarUsuario(long personaId, NuevaCuenta cuenta, CancellationToken ct)
+    {
         var id = await Conexion.ExecuteScalarAsync<long?>(Cmd(
             """
             INSERT INTO seguridad.usuario (persona_id, rol_id, correo, celular, password_hash)

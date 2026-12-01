@@ -730,7 +730,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Registro de ciudadano. La cuenta queda pendiente hasta verificar el correo.",
+        "summary": "Registro de cuenta; queda pendiente hasta verificar el correo. Responde lo mismo si la persona ya tenía cuenta.",
         "operationId": "registrar",
         "requestBody": {
           "content": {
@@ -754,7 +754,7 @@
             }
           },
           "409": {
-            "description": "CURP o correo ya registrados",
+            "description": "Otro registro con los mismos datos en curso",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6670,6 +6670,30 @@
           }
         }
       }
+    },
+    "/api/v1/cuentas/reenviar-verificacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Pide otro enlace de verificación. Siempre 202: no revela si la cuenta existe.",
+        "operationId": "reenviar_verificacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReenvio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Si la cuenta sigue pendiente, se envió otro enlace"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10577,6 +10601,18 @@
               "null"
             ],
             "description": "Obligatorio al devolver o rechazar (mínimo 5 caracteres)."
+          }
+        }
+      },
+      "SolicitudReenvio": {
+        "type": "object",
+        "required": [
+          "correo"
+        ],
+        "properties": {
+          "correo": {
+            "type": "string",
+            "example": "ana@correo.mx"
           }
         }
       }

@@ -111,6 +111,22 @@ public static class Correos
         ("Verificar mi correo", enlace),
         "El enlace vence en 24 horas y sirve una sola vez. Si no creaste esta cuenta, ignora este correo.").Mensaje(para);
 
+    /// <summary>RF-CTA-13: alguien intentó registrarse con los datos de una cuenta que ya existe.</summary>
+    public static EnviarCorreo YaTienesCuenta(Correo para, string enlace) => new Plantilla(
+        "Ya tienes una cuenta · Catastro de Coatzacoalcos",
+        "Ya tienes una cuenta",
+        ["Alguien intentó crear una cuenta con tus datos, pero ya tienes una en el Catastro Municipal.", "Si fuiste tú, inicia sesión con tu correo o elige una contraseña nueva:"],
+        ("Recuperar mi contraseña", enlace),
+        "Si no fuiste tú, ignora este correo: tu cuenta no cambió.").Mensaje(para);
+
+    /// <summary>RF-CTA-13: los datos están en el padrón con otro nombre. No dice cuáles ni de quién.</summary>
+    public static EnviarCorreo DatosNoCoinciden(Correo para) => new Plantilla(
+        "No pudimos crear tu cuenta · Catastro de Coatzacoalcos",
+        "No pudimos crear tu cuenta",
+        ["Recibimos tu registro, pero los datos no coinciden con los del padrón.", "Revisa que tu nombre y tu CURP o RFC estén como en tu identificación y vuelve a intentarlo, o acude al Catastro con ella."],
+        null,
+        "Si no te registraste, ignora este correo.").Mensaje(para);
+
     /// <summary>RF-CTA-07: enlace para restablecer la contraseña (30 min).</summary>
     public static EnviarCorreo Recuperacion(Correo para, string enlace) => new Plantilla(
         "Restablece tu contraseña · Catastro de Coatzacoalcos",

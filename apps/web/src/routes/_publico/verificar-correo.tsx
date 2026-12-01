@@ -3,6 +3,7 @@ import { CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { z } from 'zod'
 
+import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
@@ -42,9 +43,10 @@ function VerificarCorreo() {
             <CircleX className="size-14 text-destructive" aria-hidden />
             <h1 className="font-serif text-h2 font-normal">No pudimos verificar tu correo</h1>
             <p className="text-muted-foreground">{interpretarError(error).detalle ?? 'El enlace no es válido, ya se usó o venció.'}</p>
-            <Button asChild variant="outline">
-              <Link to="/ingreso">Ir a iniciar sesión</Link>
-            </Button>
+            <ReenviarEnlace />
+            <Link to="/ingreso" className="font-semibold text-primary underline">
+              Ir a iniciar sesión
+            </Link>
           </>
         ) : (
           <>
