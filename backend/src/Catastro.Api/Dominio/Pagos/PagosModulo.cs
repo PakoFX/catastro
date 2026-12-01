@@ -122,6 +122,7 @@ public sealed class PagosModulo : IModulo
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();
+        servicios.AddSingleton<IManejadorTrabajo, Tramites.ManejadorDevolverCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorAvisarReciboCancelado>();
         if (LlaveLocal.DesdeEntorno() is not null)
         {

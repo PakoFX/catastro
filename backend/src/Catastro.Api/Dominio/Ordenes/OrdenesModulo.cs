@@ -42,10 +42,6 @@ public sealed class OrdenesModulo : IModulo
             .WithSummary("Órdenes de trabajo, de la más vieja a la más nueva.")
             .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
-        g.MapPost("/ordenes-trabajo/cambio-zona", AbrirCambioZona).WithName("abrir_cambio_zona")
-            .WithSummary("Cambio de zona de un predio: ventanilla lo abre de oficio y la orden llega al Director para autorizar.")
-            .WithDescription("La zona de la región no cambia; el predio guarda la suya. Permiso `ot:abrir:todos`.")
-            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/ordenes-trabajo/{id:long}", Detalle).WithName("detalle_orden")
             .WithSummary("Una orden con su borrador y cómo valida hoy.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
@@ -109,7 +105,7 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Created<DetalleTramiteDto>> SolicitarMovimiento(SolicitudMovimiento c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
         ExigirAlguno(s, Solicitar);
-        var d = await ServicioOrdenes.SolicitarMovimiento(pg, reloj, s.Ctx, ModeloTramites.Tipo(c.Tipo), c.Predios, ct);
+        var d = await ServicioOrdenes.SolicitarMovimiento(pg, reloj, s.Ctx, ModeloTramites.Tipo(c.Tipo), c.Predios, c.Causa, ct);
         return TypedResults.Created((string?)null, DetalleTramiteDto.De(d));
     }
 
@@ -197,10 +193,5 @@ public sealed class OrdenesModulo : IModulo
         return TypedResults.NoContent();
     }
 
-    private static async Task<Created<DetalleOrden>> AbrirCambioZona(SolicitudCambioZona c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
-    {
-        s.Exigir("ot:abrir:todos");
-        var d = await ServicioOrdenes.AbrirCambioZona(pg, reloj, s.Ctx, new DatosCambioZona(c.Clave, c.TipoZona, c.Motivo), ct);
-        return TypedResults.Created((string?)null, DetalleOrden.De(d, null));
-    }
+
 }

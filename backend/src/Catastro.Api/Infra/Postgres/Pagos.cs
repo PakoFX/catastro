@@ -203,6 +203,18 @@ public sealed partial class PgTx
             new { id = tramite.Valor },
             ct));
 
+    /// <summary>El movimiento se rechazó: sus cobros pendientes ya no se pagan.</summary>
+    public Task ExpirarOrdenes(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.orden_pago
+               SET estado = CASE WHEN estado = 'pendiente' THEN 'expirada' ELSE 'cancelada' END::catalogo.estado_orden_pago,
+                   autorizada_por = CASE WHEN estado = 'pendiente' THEN autorizada_por ELSE seguridad.usuario_actual() END
+             WHERE tramite_id = @id AND estado IN ('pendiente', 'por_autorizar')
+            """,
+            new { id = tramite.Valor },
+            ct));
+
     private async Task GuardarConceptos(long orden, IReadOnlyList<Concepto> conceptos, CancellationToken ct)
     {
         for (var i = 0; i < conceptos.Count; i++)

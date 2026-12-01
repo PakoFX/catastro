@@ -8,8 +8,9 @@
 import * as zod from 'zod';
 
 export const SolicitudMovimiento = zod.object({
-  "predios": zod.array(zod.uuid()).describe('Fusión: dos o más predios colindantes; subdivisión: uno.'),
-  "tipo": zod.string().describe('`fusion` o `subdivision`.')
+  "tipo": zod.string().describe('`fusion`, `subdivision` o `baja`.'),
+  "predios": zod.array(zod.uuid()).describe('Fusión: dos o más predios colindantes; subdivisión y baja: uno.'),
+  "causa": zod.string().nullish().describe('Solo en la baja: `duplicado`, `error_registro`, `via_publica` o `sentencia`.')
 })
 
 export type SolicitudMovimiento = zod.input<typeof SolicitudMovimiento>;

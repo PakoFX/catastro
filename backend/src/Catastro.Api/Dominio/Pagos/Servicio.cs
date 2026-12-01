@@ -167,6 +167,12 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             return "trámite inexistente";
         }
+        if (t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar)
+        {
+            await tx.GuardarOrden(orden, ct);
+            await tx.Encolar(new EmitirRecibo(pago), null, ct);
+            return null;
+        }
         CambioEstado c;
         try
         {
@@ -336,11 +342,14 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 throw new Conflicto("Este trámite está exento de pago (bien municipal, ejido o institución)");
             }
-            if (t.Estado != EstadoTramite.PorPagar)
+            var existente = await tx.OrdenDelTramite(t.Id, ct);
+            // RF-MOV-08: la diferencia del alta se paga con el plano ya enviado a autorizar.
+            var diferencia = t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar
+                && existente?.Estado is EstadoOrdenPago.Pendiente or EstadoOrdenPago.Expirada;
+            if (t.Estado != EstadoTramite.PorPagar && !diferencia)
             {
                 throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay nada por pagar");
             }
-            var existente = await tx.OrdenDelTramite(t.Id, ct);
             if (existente is { Estado: EstadoOrdenPago.Pendiente } p && p.FechaLimite > reloj.Ahora())
             {
                 orden = p;

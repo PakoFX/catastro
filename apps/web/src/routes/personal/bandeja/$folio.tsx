@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 
+import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
@@ -46,6 +47,8 @@ function TramiteBandeja() {
             ) : null
           }
         >
+          <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+          <DatosCaso folio={folio} />
           {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
             <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
           )}

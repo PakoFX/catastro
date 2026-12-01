@@ -1,0 +1,193 @@
+using Catastro.Api.Dominio.Tramites;
+using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>Casos del Gestor (0040): quién lo lleva, documentos pedidos, visitas, rechazo y devolución.</summary>
+public sealed partial class PgTx
+{
+    public async Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct)) is { } u ? new UsuarioId(u) : null;
+
+    public Task AsignarCaso(TramiteId tramite, UsuarioId? a, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE tramites.tramite SET asignado_a = @a, asignado_en = CASE WHEN @a::bigint IS NULL THEN NULL ELSE now() END WHERE tramite_id = @id",
+            new { id = tramite.Valor, a = a?.Valor },
+            ct));
+
+    private sealed record FilaCaso(
+        long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
+        bool DatosDePersonal);
+
+    private sealed record FilaVisita(long VisitaId, DateTime Programada, string? Nota, bool? Procede, string? Resultado, DateTime? RealizadaEn);
+
+    public async Task<CasoTramite?> Caso(string folio, UsuarioId quien, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaCaso>(Cmd(
+            $"""
+            SELECT t.tramite_id, {NombreDe("p")} AS asignado_nombre, t.asignado_a, t.motivo_cambio, t.porcentaje,
+                   {NombreDe("tr")} AS transmite, t.clave_solicitada, t.causa_baja,
+                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal
+              FROM tramites.tramite t
+              LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
+              LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
+              LEFT JOIN padron.persona tr ON tr.persona_id = t.transmite_id
+             WHERE t.folio = @folio
+            """,
+            new { folio },
+            ct));
+        if (f is null)
+        {
+            return null;
+        }
+        var visitas = (await Conexion.QueryAsync<FilaVisita>(Cmd(
+            "SELECT visita_id, programada, nota, procede, resultado, realizada_en FROM tramites.visita WHERE tramite_id = @id ORDER BY visita_id DESC",
+            new { id = f.TramiteId },
+            ct))).Select(v => new VisitaTramite(v.VisitaId, Utc(v.Programada), v.Nota, v.Procede, v.Resultado, v.RealizadaEn is { } r ? Utc(r) : null)).ToList();
+        IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
+            ? [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd("SELECT clave, nombre FROM catalogo.tipo_documento ORDER BY nombre", null, ct))]
+            : [];
+        return new CasoTramite(
+            f.DatosDePersonal && f.AsignadoA is not null ? f.AsignadoNombre : null,
+            f.AsignadoA == quien.Valor,
+            f.MotivoCambio,
+            f.Porcentaje,
+            f.DatosDePersonal && !string.IsNullOrEmpty(f.Transmite) ? f.Transmite : null,
+            f.ClaveSolicitada,
+            f.CausaBaja,
+            visitas,
+            tipos);
+    }
+
+    /// <summary><c>false</c> si el tipo no existe o ya se había pedido.</summary>
+    public async Task<bool> PedirDocumento(TramiteId tramite, string clave, string motivo, UsuarioId por, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.documento_solicitado (tramite_id, tipo_documento_id, motivo, pedido_por)
+            SELECT @id, tipo_documento_id, @motivo, @por FROM catalogo.tipo_documento WHERE clave = @clave
+            ON CONFLICT DO NOTHING
+            """,
+            new { id = tramite.Valor, clave, motivo, por = por.Valor },
+            ct)) == 1;
+
+    public Task<bool> HayVisitaPendiente(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM tramites.visita WHERE tramite_id = @id AND procede IS NULL)", new { id = tramite.Valor }, ct));
+
+    public Task ProgramarVisita(TramiteId tramite, DateTimeOffset fecha, string? nota, UsuarioId por, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "INSERT INTO tramites.visita (tramite_id, programada, nota, programada_por) VALUES (@id, @fecha, @nota, @por)",
+            new { id = tramite.Valor, fecha = fecha.ToUniversalTime(), nota, por = por.Valor },
+            ct));
+
+    public async Task<bool> RegistrarVisita(TramiteId tramite, long visita, bool procede, string resultado, UsuarioId por, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.visita SET procede = @procede, resultado = @resultado, realizada_por = @por, realizada_en = now()
+             WHERE visita_id = @visita AND tramite_id = @id AND procede IS NULL
+            """,
+            new { id = tramite.Valor, visita, procede, resultado, por = por.Valor },
+            ct)) == 1;
+
+    /// <summary>Correo verificado de quien pidió el trámite.</summary>
+    public async Task<Correo?> CorreoSolicitante(TramiteId tramite, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            SELECT u.correo::text FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+             WHERE t.tramite_id = @id AND u.correo_verificado_en IS NOT NULL
+            """,
+            new { id = tramite.Valor },
+            ct)) is { } c ? Correo.Nuevo(c) : null;
+
+    public Task GuardarCausaBaja(string folio, string causa, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("UPDATE tramites.tramite SET causa_baja = @causa WHERE folio = @folio", new { folio, causa }, ct));
+
+    public Task<string?> CausaBaja(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT causa_baja FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+
+    public Task<string?> OponerseEnVentanilla(string folio, string identificador, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT tramites.oponerse_en_ventanilla(@folio, @identificador, @motivo)", new { folio, identificador, motivo }, ct));
+
+    public async Task<bool> PonerEnEspera(TramiteId tramite, string espera, string motivo, DateOnly? hasta, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.oposicion SET espera = @espera, espera_motivo = @motivo, espera_hasta = @hasta
+             WHERE tramite_id = @id AND opuesta_en IS NOT NULL AND a_favor IS NULL
+            """,
+            new { id = tramite.Valor, espera, motivo, hasta },
+            ct)) == 1;
+
+    /// <summary>
+    /// RF-MOV-08: bloques de superficie que faltan por cobrar (tarifa por bloque y cuántos). <paramref name="soloPagado"/> cuenta
+    /// solo lo ya pagado; si no, también lo propuesto. Se tolera 1 m² de proyección. <c>null</c> si no falta nada.
+    /// </summary>
+    public async Task<RenglonCobro?> DiferenciaPorSuperficie(TramiteId tramite, decimal areaM2, bool soloPagado, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<(long TarifaId, int Faltan)?>(Cmd(
+            """
+            WITH v AS (SELECT * FROM catalogo.tarifa
+                        WHERE tipo_tramite = (SELECT tipo FROM tramites.tramite WHERE tramite_id = @id)
+                          AND vigencia @> (now() AT TIME ZONE 'America/Mexico_City')::date),
+                 bloque AS (SELECT tarifa_id, bloque_m2 FROM v WHERE bloque_m2 IS NOT NULL ORDER BY tarifa_id DESC LIMIT 1),
+                 cobrado AS (SELECT coalesce(sum(round(c.monto / nullif(t.monto, 0))), 0) AS bloques
+                               FROM pagos.orden_pago o JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+                               JOIN catalogo.tarifa t ON t.tarifa_id = c.tarifa_id AND t.bloque_m2 IS NOT NULL
+                              WHERE o.tramite_id = @id AND (o.estado = 'pagada' OR (NOT @soloPagado AND o.estado IN ('pendiente', 'por_autorizar'))))
+            SELECT b.tarifa_id, (ceil(greatest(@area - 1 - (SELECT max(base_m2) FROM v), 0) / b.bloque_m2) - c.bloques)::int
+              FROM bloque b, cobrado c WHERE EXISTS (SELECT 1 FROM v WHERE base_m2 IS NOT NULL)
+            """,
+            new { id = tramite.Valor, area = areaM2, soloPagado },
+            ct));
+        return f is { } x && x.Faltan > 0 ? new RenglonCobro(x.TarifaId, x.Faltan) : null;
+    }
+
+    /// <summary>Marca por devolver los cobros completados del trámite y los encola.</summary>
+    public async Task PedirDevolucion(TramiteId tramite, UsuarioId por, string motivo, CancellationToken ct = default)
+    {
+        var pagos = await Conexion.QueryAsync<long>(Cmd(
+            """
+            UPDATE pagos.pago p SET devolucion_pedida_en = now(), devolucion_por = @por, devolucion_motivo = @motivo
+              FROM pagos.orden_pago o
+             WHERE o.orden_pago_id = p.orden_pago_id AND o.tramite_id = @id AND p.estado = 'completed'
+               AND p.devolucion_pedida_en IS NULL AND p.resuelto_en IS NULL
+            RETURNING p.pago_id
+            """,
+            new { id = tramite.Valor, por = por.Valor, motivo },
+            ct));
+        foreach (var p in pagos)
+        {
+            await Encolar(new Core.Puertos.DevolverCargo(new PagoId(p)), null, ct);
+        }
+    }
+
+    /// <summary>Lo que falta por devolver de un pago: su cargo y método, si sigue completado y se pidió.</summary>
+    public async Task<(string OpenpayId, MetodoPago Metodo)?> PagoPorDevolver(PagoId pago, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<(string OpenpayId, string Metodo)?>(Cmd(
+            "SELECT openpay_id, metodo::text FROM pagos.pago WHERE pago_id = @id AND estado = 'completed' AND devolucion_pedida_en IS NOT NULL AND resuelto_en IS NULL",
+            new { id = pago.Valor },
+            ct)) is { } f ? (f.OpenpayId, EnumBd.Parse<MetodoPago>(f.Metodo)) : null;
+
+    /// <summary>Openpay confirmó la devolución: el pago queda devuelto, su recibo cancelado y su documento también.</summary>
+    public async Task RegistrarDevolucion(PagoId pago, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            "UPDATE pagos.pago SET estado = 'refunded' WHERE pago_id = @id AND estado = 'completed'", new { id = pago.Valor }, ct));
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            WITH r AS (UPDATE pagos.recibo_oficial r
+                          SET cancelado_en = now(), cancelado_por = p.devolucion_por, motivo_cancelacion = 'Pago devuelto: ' || p.devolucion_motivo
+                         FROM pagos.pago p WHERE p.pago_id = r.pago_id AND p.pago_id = @id AND r.cancelado_en IS NULL
+                       RETURNING r.documento_emitido_id, r.motivo_cancelacion)
+            UPDATE tramites.documento_emitido d SET estado = 'cancelado', cancelado_en = now(), motivo_cancelacion = r.motivo_cancelacion
+              FROM r WHERE d.documento_emitido_id = r.documento_emitido_id AND d.estado = 'vigente'
+            """,
+            new { id = pago.Valor },
+            ct));
+    }
+}

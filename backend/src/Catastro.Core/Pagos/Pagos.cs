@@ -323,4 +323,7 @@ public interface IPasarelaPago
 
     /// <summary>La verdad sobre un cargo: se consulta SIEMPRE antes de creerle a un webhook.</summary>
     Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default);
+
+    /// <summary>Devuelve completo un cargo con tarjeta. Openpay no devuelve SPEI ni tienda.</summary>
+    Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default);
 }

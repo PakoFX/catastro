@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
+import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
 import { DialogoCompra } from '@/components/predios/DialogoCompra'
@@ -86,6 +87,7 @@ function MisPredios() {
         </div>
       </header>
 
+      <AvisoIdentidad />
       <AvisoOposiciones />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">

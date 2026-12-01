@@ -73,13 +73,15 @@ public sealed record ConsultaTramites(
     [property: FromQuery(Name = "tipo")] string? Tipo,
     [property: FromQuery(Name = "abiertos")] bool? Abiertos,
     [property: FromQuery(Name = "pagina")] int? Pagina,
-    [property: FromQuery(Name = "por_pagina")] int? PorPagina)
+    [property: FromQuery(Name = "por_pagina")] int? PorPagina,
+    [property: FromQuery(Name = "caso")] string? Caso)
 {
     public FiltroTramites Filtro(bool abiertosPorOmision) => new(
         Estado is null ? null : ModeloTramites.Estado(Estado),
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
         Abiertos ?? abiertosPorOmision,
-        Paginacion.Nueva(Pagina, PorPagina));
+        Paginacion.Nueva(Pagina, PorPagina),
+        Caso is null or "libres" or "mios" ? Caso : throw new Validacion("caso", "Elige libres o mios"));
 }
 
 /// <param name="Aprobar">Dictamen de ventanilla.</param>

@@ -119,6 +119,20 @@ public static class Correos
         ("Recuperar mi contraseña", enlace),
         "Si no fuiste tú, ignora este correo: tu cuenta no cambió.").Mensaje(para);
 
+    /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
+    public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
+        $"Programamos una visita · {folio}", "Programamos una visita",
+        [$"Visitaremos el predio de tu trámite {folio} el {cuando} (hora de Coatzacoalcos)."],
+        ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>RF-MOV-09: la controversia sigue abierta.</summary>
+    public static EnviarCorreo Controversia(Correo para, string folio, DateOnly? hasta, string enlace) => new Plantilla(
+        $"Tu trámite está en controversia · {folio}", "Tu trámite está en controversia",
+        [hasta is { } h
+            ? $"Para resolver el trámite {folio} hacen falta pruebas. Entrégalas en el Catastro a más tardar el {h.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}."
+            : $"El trámite {folio} queda en espera de lo que decida un juez."],
+        ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
     /// <summary>RF-MOR-01/02: el Gestor decidió sobre los documentos de identidad.</summary>
     public static EnviarCorreo Identidad(Correo para, string estado, string? motivo, string enlace)
     {

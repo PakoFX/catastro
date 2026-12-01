@@ -7,16 +7,13 @@
  */
 import * as zod from 'zod';
 
-
-export const bandejaParamsPorPaginaMax = 100;
-
-
 export const BandejaParams = zod.object({
   "estado": zod.string().optional(),
   "tipo": zod.string().optional(),
   "abiertos": zod.boolean().optional(),
-  "pagina": zod.int().min(1).optional(),
-  "por_pagina": zod.int().min(1).max(bandejaParamsPorPaginaMax).optional()
+  "pagina": zod.int().optional(),
+  "por_pagina": zod.int().optional(),
+  "caso": zod.string().optional()
 })
 
 export type BandejaParams = zod.input<typeof BandejaParams>;
