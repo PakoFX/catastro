@@ -1,0 +1,147 @@
+using Catastro.Api.Dominio.Catalogos;
+using Catastro.Api.Dominio.Tramites;
+using Catastro.Core;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>Propuestas de zonas y valores y captura de la cédula (0043).</summary>
+public sealed partial class PgTx
+{
+    private sealed record FilaOpcion(long Id, string Nombre, string? Detalle);
+
+    private async Task<IReadOnlyList<OpcionValor>> Opciones(string sql, CancellationToken ct) =>
+        [.. (await Conexion.QueryAsync<FilaOpcion>(Cmd(sql, null, ct))).Select(f => new OpcionValor(f.Id, f.Nombre, f.Detalle))];
+
+    public async Task<CatalogoValores> CatalogoValores(IReadOnlyList<string> servicios, CancellationToken ct = default) => new(
+        await Opciones("SELECT colonia_id AS id, nombre || ' · ' || codigo_postal AS nombre, NULL::text AS detalle FROM cartografia.colonia ORDER BY nombre", ct),
+        await Opciones(
+            """
+            SELECT t.tipologia_id::bigint AS id, t.descripcion AS nombre, v.valor_m2::text AS detalle
+              FROM catalogo.tipologia_construccion t
+              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> current_date
+             ORDER BY t.descripcion
+            """,
+            ct),
+        await Opciones("SELECT region_id AS id, 'Región ' || zona || '-' || numero || coalesce(' · ' || nombre, '') AS nombre, tipo_zona::text AS detalle FROM cartografia.region ORDER BY zona, numero", ct),
+        servicios);
+
+    public Task<string?> NombreObjetivoValor(string tipo, long objetivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            SELECT CASE WHEN @tipo IN ('suelo', 'servicio') THEN (SELECT 'la colonia ' || nombre FROM cartografia.colonia WHERE colonia_id = @objetivo)
+                        WHEN @tipo = 'construccion' THEN (SELECT descripcion FROM catalogo.tipologia_construccion WHERE tipologia_id = @objetivo)
+                        WHEN @tipo IN ('zona', 'manzana') THEN (SELECT 'Región ' || zona || '-' || numero FROM cartografia.region WHERE region_id = @objetivo) END
+            """,
+            new { tipo, objetivo },
+            ct));
+
+    public Task<string?> MotivoNoManzana(long region, string numero, string geojson, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT cartografia.motivo_no_manzana(@region, @numero, ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326))", new { region, numero, geojson }, ct));
+
+    public Task<long> CrearPropuestaValor(string tipo, string datos, string descripcion, string motivo, DateOnly desde, UsuarioId por, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO catalogo.propuesta_valor (tipo, datos, descripcion, motivo, desde, afectados, propuesta_por)
+            VALUES (@tipo, @datos::jsonb, @descripcion, @motivo, @desde, coalesce(catalogo.impacto_propuesta(@tipo, @datos::jsonb), 0), @por)
+            RETURNING propuesta_id
+            """,
+            new { tipo, datos, descripcion, motivo, desde, por = por.Valor },
+            ct));
+
+    private sealed record FilaPropuestaValor(
+        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Mia, DateTime PropuestaEn);
+
+    public async Task<IReadOnlyList<PropuestaValor>> PropuestasValor(string? estado, long? id, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaPropuestaValor>(Cmd(
+            """
+            SELECT propuesta_id, tipo, descripcion, motivo, desde, afectados, estado, motivo_decision,
+                   propuesta_por = seguridad.usuario_actual() AS mia, propuesta_en
+              FROM catalogo.propuesta_valor
+             WHERE (@estado::text IS NULL OR estado = @estado) AND (@id::bigint IS NULL OR propuesta_id = @id)
+             ORDER BY propuesta_id DESC LIMIT 200
+            """,
+            new { estado, id },
+            ct))).Select(f => new PropuestaValor(
+                f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn)))];
+
+    public Task<string?> DecidirPropuestaValor(long id, string estado, string? motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT catalogo.decidir_propuesta(@id, @estado, @motivo)", new { id, estado, motivo }, ct));
+
+    public Task RefrescarServicios(CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT auditoria.refrescar_vistas('servicios')", null, ct));
+
+    // -----------------------------------------------------------------
+    // Captura de la cédula (RF-TRA-11)
+    // -----------------------------------------------------------------
+
+    public Task<string?> CapturaCedula(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT datos::text FROM tramites.captura_cedula WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+
+    public Task GuardarCaptura(TramiteId tramite, string datos, UsuarioId por, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.captura_cedula (tramite_id, datos, capturada_por) VALUES (@id, @datos::jsonb, @por)
+            ON CONFLICT (tramite_id) DO UPDATE SET datos = excluded.datos, capturada_por = excluded.capturada_por, capturada_en = now()
+            """,
+            new { id = tramite.Valor, datos, por = por.Valor },
+            ct));
+
+    public Task AplicarCaptura(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT tramites.aplicar_captura(@id)", new { id = tramite.Valor }, ct));
+
+    private sealed record FilaPredioCaptura(long PredioId, string TipoPredio, string Uso, string? EstadoFisico, string? TipoSuelo);
+
+    private sealed record FilaConstruccionCaptura(short TipologiaId, string Estado, string Terminacion, short Anio, decimal AreaM2, short Niveles);
+
+    /// <summary>Lo que hoy tiene el predio del trámite, como punto de partida de la captura.</summary>
+    public async Task<(string TipoPredio, DatosCaptura Datos)?> PredioParaCaptura(TramiteId tramite, CancellationToken ct = default)
+    {
+        var p = await Conexion.QuerySingleOrDefaultAsync<FilaPredioCaptura>(Cmd(
+            """
+            SELECT p.predio_id, p.tipo_predio::text AS tipo_predio, p.uso::text AS uso, p.estado_fisico::text AS estado_fisico, p.tipo_suelo::text AS tipo_suelo
+              FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+             WHERE tp.tramite_id = @id ORDER BY p.predio_id LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct));
+        if (p is null)
+        {
+            return null;
+        }
+        var coeficientes = await Conexion.QueryAsync<short>(Cmd(
+            "SELECT coeficiente_id FROM cartografia.predio_coeficiente JOIN catalogo.coeficiente USING (coeficiente_id) WHERE predio_id = @p AND aplica_a = 'terreno' ORDER BY 1",
+            new { p = p.PredioId },
+            ct));
+        var construcciones = await Conexion.QueryAsync<FilaConstruccionCaptura>(Cmd(
+            """
+            SELECT tipologia_id, estado_conservacion AS estado, terminacion_obra AS terminacion, anio_construccion AS anio, area_m2, niveles
+              FROM cartografia.construccion WHERE predio_id = @p AND vigente ORDER BY construccion_id
+            """,
+            new { p = p.PredioId },
+            ct));
+        return (p.TipoPredio, new DatosCaptura(
+            p.Uso, p.EstadoFisico, p.TipoSuelo, [.. coeficientes],
+            [.. construcciones.Select(c => new ConstruccionCaptura(c.TipologiaId, c.Estado, c.Terminacion, c.Anio, c.AreaM2, c.Niveles))]));
+    }
+
+    private sealed record FilaCoeficiente(short Id, string Nombre, decimal Factor);
+
+    private sealed record FilaTipologia(short Id, string Nombre, decimal? ValorM2);
+
+    public async Task<(IReadOnlyList<CoeficienteCaptura> Coeficientes, IReadOnlyList<TipologiaCaptura> Tipologias)> CatalogoCaptura(CancellationToken ct = default) => (
+        [.. (await Conexion.QueryAsync<FilaCoeficiente>(Cmd(
+            "SELECT coeficiente_id AS id, causa || ': ' || clave AS nombre, factor FROM catalogo.coeficiente WHERE aplica_a = 'terreno' ORDER BY causa, clave", null, ct)))
+            .Select(f => new CoeficienteCaptura(f.Id, f.Nombre, f.Factor))],
+        [.. (await Conexion.QueryAsync<FilaTipologia>(Cmd(
+            """
+            SELECT t.tipologia_id AS id, t.descripcion AS nombre, v.valor_m2
+              FROM catalogo.tipologia_construccion t
+              LEFT JOIN catalogo.valor_construccion v ON v.tipologia_id = t.tipologia_id AND v.vigencia @> current_date
+             ORDER BY t.descripcion
+            """,
+            null,
+            ct))).Select(f => new TipologiaCaptura(f.Id, f.Nombre, f.ValorM2 is { } v ? Dinero.Nuevo(v) : null))]);
+}

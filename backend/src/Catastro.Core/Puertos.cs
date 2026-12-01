@@ -58,6 +58,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(AvisarReciboCancelado), "avisar_recibo_cancelado")]
 [JsonDerivedType(typeof(DevolverCargo), "devolver_cargo")]
 [JsonDerivedType(typeof(RefrescarAdeudos), "refrescar_adeudos")]
+[JsonDerivedType(typeof(RefrescarServicios), "refrescar_servicios")]
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
@@ -83,6 +84,9 @@ public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;
 
 /// <summary>Correo al solicitante: su trámite llegó a <paramref name="Estado"/>. Solo ids; el worker arma el mensaje.</summary>
 public sealed record AvisarTramite(TramiteId TramiteId, Tramites.EstadoTramite Estado) : Trabajo;
+
+/// <summary>Tras aprobar servicios o zonas, las estadísticas se recalculan (RF-VAL-01).</summary>
+public sealed record RefrescarServicios : Trabajo;
 
 /// <summary>Tras abonar predial, los saldos de la ficha se recalculan.</summary>
 public sealed record RefrescarAdeudos : Trabajo;

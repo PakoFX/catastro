@@ -18,3 +18,6 @@ export const formatoSuperficie = (m2?: string | null) => (m2 ? `${metros.format(
 /** Clave catastral de 22 dígitos agrupada por nivel (estado, municipio, zona, región, manzana, lote, edificio, depto., verificador). */
 export const formatoClave = (clave?: string | null) =>
   clave?.replace(/^(\d{2})(\d{3})(\d{4})(\d{2})(\d{3})(\d{3})(\d{2})(\d{2})(\d)$/, '$1 $2 $3 $4 $5 $6 $7 $8 $9') ?? '—'
+
+/** Hoy en Coatzacoalcos (UTC−6 fijo), como `AAAA-MM-DD`. */
+export const hoyLocal = () => new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10)

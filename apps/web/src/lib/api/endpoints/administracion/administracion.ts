@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CatalogoValores,
   ListaBitacora,
   ListaCatalogos,
   ListaEntidades,
@@ -35,6 +36,7 @@ import {
   ListaTarifasVigentes,
   ListaUsuarios,
   PersonalCreado,
+  PropuestaValor,
   ResumenPanel,
   TablaCatalogo,
   TarifaFila,
@@ -44,11 +46,13 @@ import {
 import type {
   AltaPersonal,
   CambioRol,
+  CatalogoValoresOutput,
   CuerpoDiaInhabil,
   CuerpoNuevoRol,
   CuerpoPermisosRol,
   CuerpoRequisito,
   CuerpoTipoDocumento,
+  DecisionValor,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
@@ -64,9 +68,12 @@ import type {
   ListarUsuariosParams,
   PersonalCreadoOutput,
   Problema,
+  PropuestaValorOutput,
+  PropuestasValorParams,
   ResumenPanelOutput,
   SolicitudBloqueo,
   SolicitudTarifa,
+  SolicitudValor,
   TablaCatalogoOutput,
   TarifaFilaOutput,
   UsuarioDetalleOutput,
@@ -77,6 +84,8 @@ import type {
 import {
   entorno
 } from '@/lib/entorno';
+
+import * as zod from 'zod';
 
 
 
@@ -3934,4 +3943,560 @@ export const useReiniciarTotp = <TError = globalThis.Error & { info?: Problema; 
         TContext
       > => {
       return useMutation(getReiniciarTotpMutationOptions(options), queryClient);
+    }
+    export type catalogoValoresResponse200 = {
+  data: CatalogoValoresOutput
+  status: 200
+}
+
+export type catalogoValoresResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type catalogoValoresResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type catalogoValoresResponseSuccess = (catalogoValoresResponse200) & {
+  headers: Headers;
+};
+export type catalogoValoresResponseError = (catalogoValoresResponse401 | catalogoValoresResponse403) & {
+  headers: Headers;
+};
+
+export const getCatalogoValoresUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/valores/catalogo`
+}
+
+/**
+ * @summary Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`.
+ */
+export const catalogoValores = async ( options?: RequestInit): Promise<catalogoValoresResponseSuccess> => {
+
+  const res = await fetch(getCatalogoValoresUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: catalogoValoresResponseError['data'], status?: number} = new globalThis.Error();
+    const data : catalogoValoresResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CatalogoValores.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as catalogoValoresResponseSuccess
+}
+
+
+
+
+
+export const getCatalogoValoresQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/valores/catalogo`
+    ] as const;
+    }
+
+
+export const getCatalogoValoresQueryOptions = <TData = Awaited<ReturnType<typeof catalogoValores>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof catalogoValores>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCatalogoValoresQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof catalogoValores>>> = ({ signal }) => catalogoValores({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof catalogoValores>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CatalogoValoresQueryResult = NonNullable<Awaited<ReturnType<typeof catalogoValores>>>
+export type CatalogoValoresQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`. */
+export function useCatalogoValores<TData = Awaited<ReturnType<typeof catalogoValores>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof catalogoValores>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof catalogoValores>>,
+          TError,
+          Awaited<ReturnType<typeof catalogoValores>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`. */
+export function useCatalogoValores<TData = Awaited<ReturnType<typeof catalogoValores>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof catalogoValores>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof catalogoValores>>,
+          TError,
+          Awaited<ReturnType<typeof catalogoValores>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`. */
+export function useCatalogoValores<TData = Awaited<ReturnType<typeof catalogoValores>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof catalogoValores>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`. */
+export function useCatalogoValores<TData = Awaited<ReturnType<typeof catalogoValores>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof catalogoValores>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCatalogoValoresQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type propuestasValorResponse200 = {
+  data: PropuestaValorOutput[]
+  status: 200
+}
+
+export type propuestasValorResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type propuestasValorResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type propuestasValorResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type propuestasValorResponseSuccess = (propuestasValorResponse200) & {
+  headers: Headers;
+};
+export type propuestasValorResponseError = (propuestasValorResponse401 | propuestasValorResponse403 | propuestasValorResponse422) & {
+  headers: Headers;
+};
+
+export const getPropuestasValorUrl = (params?: PropuestasValorParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/valores/propuestas?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/valores/propuestas`
+}
+
+/**
+ * @summary Propuestas de zonas y valores, de la más reciente a la más vieja.
+ */
+export const propuestasValor = async (params?: PropuestasValorParams, options?: RequestInit): Promise<propuestasValorResponseSuccess> => {
+
+  const res = await fetch(getPropuestasValorUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: propuestasValorResponseError['data'], status?: number} = new globalThis.Error();
+    const data : propuestasValorResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(PropuestaValor).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as propuestasValorResponseSuccess
+}
+
+
+
+
+
+export const getPropuestasValorQueryKey = (params?: PropuestasValorParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/valores/propuestas`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPropuestasValorQueryOptions = <TData = Awaited<ReturnType<typeof propuestasValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: PropuestasValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasValor>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPropuestasValorQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof propuestasValor>>> = ({ signal }) => propuestasValor(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof propuestasValor>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PropuestasValorQueryResult = NonNullable<Awaited<ReturnType<typeof propuestasValor>>>
+export type PropuestasValorQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Propuestas de zonas y valores, de la más reciente a la más vieja. */
+export function usePropuestasValor<TData = Awaited<ReturnType<typeof propuestasValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  PropuestasValorParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasValor>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof propuestasValor>>,
+          TError,
+          Awaited<ReturnType<typeof propuestasValor>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Propuestas de zonas y valores, de la más reciente a la más vieja. */
+export function usePropuestasValor<TData = Awaited<ReturnType<typeof propuestasValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: PropuestasValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasValor>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof propuestasValor>>,
+          TError,
+          Awaited<ReturnType<typeof propuestasValor>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Propuestas de zonas y valores, de la más reciente a la más vieja. */
+export function usePropuestasValor<TData = Awaited<ReturnType<typeof propuestasValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: PropuestasValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasValor>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Propuestas de zonas y valores, de la más reciente a la más vieja. */
+export function usePropuestasValor<TData = Awaited<ReturnType<typeof propuestasValor>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: PropuestasValorParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasValor>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPropuestasValorQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type proponerValorResponse201 = {
+  data: PropuestaValorOutput
+  status: 201
+}
+
+export type proponerValorResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerValorResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerValorResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerValorResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerValorResponseSuccess = (proponerValorResponse201) & {
+  headers: Headers;
+};
+export type proponerValorResponseError = (proponerValorResponse401 | proponerValorResponse403 | proponerValorResponse409 | proponerValorResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerValorUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/valores/propuestas`
+}
+
+/**
+ * @summary El Gestor propone un cambio y ve cuántos predios afecta. Permiso `valor:proponer:todos`.
+ */
+export const proponerValor = async (solicitudValor: SolicitudValor, options?: RequestInit): Promise<proponerValorResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerValorUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudValor)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerValorResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerValorResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PropuestaValor.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerValorResponseSuccess
+}
+
+
+
+
+
+export const getProponerValorMutationKey = () => ['proponerValor'] as const;
+
+export const getProponerValorMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerValor>>, TError,ProponerValorMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerValor>>, TError,ProponerValorMutationVariables, TContext> => {
+
+const mutationKey = getProponerValorMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerValor>>, ProponerValorMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  proponerValor(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerValorMutationResult = NonNullable<Awaited<ReturnType<typeof proponerValor>>>
+    export type ProponerValorMutationBody = SolicitudValor
+    export type ProponerValorMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerValorMutationVariables = {data: SolicitudValor}
+
+    /** @summary El Gestor propone un cambio y ve cuántos predios afecta. Permiso `valor:proponer:todos`. */
+export const useProponerValor = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerValor>>, TError,ProponerValorMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerValor>>,
+        TError,
+        ProponerValorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerValorMutationOptions(options), queryClient);
+    }
+    export type decidirValorResponse200 = {
+  data: PropuestaValorOutput
+  status: 200
+}
+
+export type decidirValorResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirValorResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirValorResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirValorResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirValorResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirValorResponseSuccess = (decidirValorResponse200) & {
+  headers: Headers;
+};
+export type decidirValorResponseError = (decidirValorResponse401 | decidirValorResponse403 | decidirValorResponse404 | decidirValorResponse409 | decidirValorResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirValorUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/valores/propuestas/${id}/decision`
+}
+
+/**
+ * @summary El Director aprueba (se aplica), devuelve o rechaza. Permiso `valor:autorizar:todos`.
+ */
+export const decidirValor = async (id: number,
+    decisionValor: DecisionValor, options?: RequestInit): Promise<decidirValorResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirValorUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionValor)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirValorResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirValorResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PropuestaValor.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirValorResponseSuccess
+}
+
+
+
+
+
+export const getDecidirValorMutationKey = () => ['decidirValor'] as const;
+
+export const getDecidirValorMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirValor>>, TError,DecidirValorMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirValor>>, TError,DecidirValorMutationVariables, TContext> => {
+
+const mutationKey = getDecidirValorMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirValor>>, DecidirValorMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirValor(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirValorMutationResult = NonNullable<Awaited<ReturnType<typeof decidirValor>>>
+    export type DecidirValorMutationBody = DecisionValor
+    export type DecidirValorMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirValorMutationVariables = {id: number;data: DecisionValor}
+
+    /** @summary El Director aprueba (se aplica), devuelve o rechaza. Permiso `valor:autorizar:todos`. */
+export const useDecidirValor = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirValor>>, TError,DecidirValorMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirValor>>,
+        TError,
+        DecidirValorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirValorMutationOptions(options), queryClient);
     }

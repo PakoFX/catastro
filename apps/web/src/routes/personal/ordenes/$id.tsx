@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
+import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { MapaEditor } from '@/components/editor/MapaEditor'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
@@ -146,6 +147,11 @@ function Orden() {
             </p>
           )}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
+          {editable && (
+            <div>
+              <DialogoImportarTrazo ordenId={o.id} {...(subdivision ? { minLotes: 2, maxLotes: 50 } : { lotesEsperados: 1 })} onAplicar={setLotes} />
+            </div>
+          )}
           {editable && (
             <AccionesEditor
               orden={o}

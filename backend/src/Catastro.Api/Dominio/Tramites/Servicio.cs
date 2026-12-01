@@ -292,6 +292,10 @@ public static class ServicioTramites
         {
             throw CambioMientras();
         }
+        if (t.Tipo == TipoTramite.Cedula)
+        {
+            await tx.AplicarCaptura(t.Id, ct);
+        }
         await tx.Encolar(new EmitirDocumento(t.Id), null, ct);
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);

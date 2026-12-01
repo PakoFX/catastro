@@ -1022,6 +1022,112 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(mor, "POST", "/api/v1/seguimientos", Pedido(clave))).Estado);
     }
 
+    /// <summary>RF-VAL-01: nada cambia hasta que el Director aprueba; un valor rechazado no mueve ningún avalúo.</summary>
+    [Fact]
+    public async Task Rf_Val_01_ProponeElGestorYApruebaElDirector()
+    {
+        var (ges, gestor, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (adm, _, _) = await Con(api, Rol.Administrador);
+        await using var c = Dueno();
+        var colonia = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom) VALUES ('Colonia valores', 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(1000, 1000, 1010, 1010, 32615), 4326))) RETURNING colonia_id");
+        var tramo = await c.ExecuteScalarAsync<long>(
+            """
+            WITH x AS (INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'calle', 'Valores') RETURNING calle_id)
+            INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+            SELECT calle_id, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(1000, 1000), ST_MakePoint(1010, 1000)), 32615), 4326) FROM x RETURNING tramo_id
+            """,
+            new { colonia, codigo = Guid.CreateVersion7().ToString("N") });
+        await c.ExecuteAsync("INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado) VALUES (@tramo, 100, daterange('2026-01-01', NULL), true)", new { tramo });
+        const string Ruta = "/api/v1/valores/propuestas";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        object Suelo(string valor, DateOnly desde) => new { tipo = "suelo", objetivo = colonia, valor_m2 = valor, desde, motivo = "Estudio de mercado" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", Ruta, Suelo("250", hoy))).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "GET", Ruta)).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", Ruta, Suelo("0", hoy))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", Ruta, Suelo("250", hoy.AddDays(-1)))).Estado);
+        async Task<decimal> Valor(DateOnly f) => await c.ExecuteScalarAsync<decimal>("SELECT valor_m2 FROM cartografia.valor_suelo WHERE tramo_id = @tramo AND vigencia @> @f", new { tramo, f });
+
+        var (e, p) = await Pedir(ges, "POST", Ruta, Suelo("250.50", hoy));
+        Assert.True(e == HttpStatusCode.Created, p.ToString());
+        var id = p.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "rechaza" })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "rechaza", motivo = "Sin sustento" })).Estado);
+        Assert.Equal(100m, await Valor(hoy));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+
+        var manana = hoy.AddDays(1);
+        id = (await Pedir(ges, "POST", Ruta, Suelo("250.50", manana))).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal((100m, 250.50m), (await Valor(hoy), await Valor(manana)));
+        // Otra que empieza antes que una ya aprobada se encimaría.
+        id = (await Pedir(ges, "POST", Ruta, Suelo("300", hoy))).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+
+        // Servicio y manzana.
+        id = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo.GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.True(await c.ExecuteScalarAsync<bool>("SELECT disponible FROM cartografia.servicio_tramo WHERE tramo_id = @tramo AND servicio = 'pavimento'", new { tramo }));
+        var (manzana, mx, my) = await Manzana();
+        var region = await c.ExecuteScalarAsync<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var (e2, p2) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", objetivo = region, numero = 7, poligono = await Rect(mx + 5, my + 5, mx + 20, my + 20), desde = hoy, motivo = "Nueva manzana" });
+        Assert.True(e2 == HttpStatusCode.UnprocessableEntity, p2.ToString()); // se encima
+
+        // La base tampoco deja cambiar un valor a mano desde una sesión.
+        await using var tx = await api.Pg.Iniciar(new Contexto(new Actor(gestor, new PersonaId(1), Rol.Gestor), Guid.CreateVersion7()));
+        var x = await Assert.ThrowsAsync<PostgresException>(() => tx.Conexion.ExecuteAsync(tx.Cmd("UPDATE cartografia.valor_suelo SET valor_m2 = 1")));
+        Assert.Equal("42501", x.SqlState);
+    }
+
+    /// <summary>RF-TRA-11: lo capturado se aplica al predio solo cuando el Director firma.</summary>
+    [Fact]
+    public async Task Rf_Tra_11_CapturaDeLaCedula()
+    {
+        var (cc, _, persona) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, director, _) = await Con(api, Rol.Director);
+        var (predio, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predio);
+        await Escenario.Sql("INSERT INTO catalogo.tipologia_construccion (clave, descripcion) VALUES ('PRU-CAP', 'Prueba de captura') ON CONFLICT DO NOTHING");
+        var tipologia = await Escalar<short>("SELECT tipologia_id FROM catalogo.tipologia_construccion WHERE clave = 'PRU-CAP'");
+        var coeficiente = await Escalar<short>("SELECT min(coeficiente_id) FROM catalogo.coeficiente WHERE aplica_a = 'terreno'");
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "cedula", predio = uuid });
+        var folio = Texto(t, "folio");
+        var ruta = $"/api/v1/tramites/{folio}/captura";
+        object Datos(string uso, string? suelo = null) => new
+        {
+            uso,
+            estado_fisico = "construido",
+            tipo_suelo = suelo,
+            coeficientes = new[] { coeficiente },
+            construcciones = new[] { new { tipologia_id = tipologia, estado = "Bueno", terminacion = "Completa", anio = 2010, area_m2 = 80.5, niveles = 2 } },
+        };
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "PUT", ruta, Datos("comercial"))).Estado); // sin expediente
+        foreach (var k in t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList())
+        {
+            await Subir(cc, folio, k);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", ruta)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "PUT", ruta, Datos("comercial"))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "PUT", ruta, Datos("iglesia"))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "PUT", ruta, Datos("comercial", "riego"))).Estado); // urbano
+        var (e, v) = await Pedir(ges, "PUT", ruta, Datos("comercial"));
+        Assert.True(e == HttpStatusCode.OK, v.ToString());
+        Assert.True(v.GetProperty("capturada").GetBoolean());
+        Assert.Equal("indefinido", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
+
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });
+        await Escenario.Sql("INSERT INTO seguridad.llave_firma (kid, titular_id, clave_publica, huella_sha256, vigencia) VALUES (@kid, @u, decode(repeat('00', 32), 'hex'), sha256(convert_to(@kid, 'UTF8')), tstzrange(now() - interval '1 day', NULL))", new { kid = $"cap-{Guid.CreateVersion7():N}", u = director.Valor });
+        var (e2, f) = await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/firmar");
+        Assert.True(e2 == HttpStatusCode.OK, f.ToString());
+        Assert.Equal("comercial", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
+        Assert.Equal((1L, 1L), (await Escalar<long>("SELECT count(*) FROM cartografia.construccion WHERE predio_id = @predio AND vigente AND area_m2 = 80.5", new { predio }),
+            await Escalar<long>("SELECT count(*) FROM cartografia.predio_coeficiente WHERE predio_id = @predio", new { predio })));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "PUT", ruta, Datos("industrial"))).Estado);
+    }
+
     /// <summary>RF-MOV-09: el dueño se opone en ventanilla y la controversia puede esperar pruebas o a un juez.</summary>
     [Fact]
     public async Task Rf_Mov_09_OposicionEnVentanillaYEspera()

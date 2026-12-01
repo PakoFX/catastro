@@ -8360,6 +8360,423 @@
           }
         }
       }
+    },
+    "/api/v1/valores/catalogo": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Colonias, tipologías, regiones y servicios para proponer. Permiso `valor:proponer:todos`.",
+        "operationId": "catalogo_valores",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogoValores"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/propuestas": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Propuestas de zonas y valores, de la más reciente a la más vieja.",
+        "operationId": "propuestas_valor",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PropuestaValor"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "El Gestor propone un cambio y ve cuántos predios afecta. Permiso `valor:proponer:todos`.",
+        "operationId": "proponer_valor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudValor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/valores/propuestas/{id}/decision": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "El Director aprueba (se aplica), devuelve o rechaza. Permiso `valor:autorizar:todos`.",
+        "operationId": "decidir_valor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionValor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaValor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/captura": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula.",
+        "operationId": "captura_cedula",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturaCedula"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Gestor guarda la captura. Permiso `cedula:editar:todos`.",
+        "operationId": "guardar_captura",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatosCaptura"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturaCedula"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12874,6 +13291,412 @@
             "example": "500.00"
           }
         }
+      },
+      "PropuestaValor": {
+        "required": [
+          "id",
+          "tipo",
+          "descripcion",
+          "motivo",
+          "desde",
+          "afectados",
+          "estado",
+          "mia"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "afectados": {
+            "type": "integer",
+            "description": "Predios que cambian si se aprueba.",
+            "format": "int32"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`por_autorizar`, `aprobada`, `devuelta` o `rechazada`."
+          },
+          "motivo_decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mia": {
+            "type": "boolean",
+            "description": "La propuso quien pregunta: no la puede decidir."
+          },
+          "propuesta_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudValor": {
+        "required": [
+          "tipo",
+          "objetivo",
+          "desde",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`suelo`, `construccion`, `zona`, `servicio` o `manzana`."
+          },
+          "objetivo": {
+            "type": "integer",
+            "description": "Id de la colonia (suelo y servicio), de la tipología (construcción) o de la región (zona y manzana).",
+            "format": "int64"
+          },
+          "valor_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Valor por m² (suelo y construcción)."
+          },
+          "tipo_zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`urbana`, `suburbana` o `rural` (zona)."
+          },
+          "servicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Servicio de la colonia (servicio)."
+          },
+          "disponible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si hay o no el servicio."
+          },
+          "numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Número de la manzana, de 1 a 999.",
+            "format": "int32"
+          },
+          "poligono": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Vértices `[longitud, latitud]` de la manzana."
+          },
+          "desde": {
+            "type": "string",
+            "description": "Desde cuándo vale; hoy o después.",
+            "format": "date"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionValor": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba`, `devuelve` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CatalogoValores": {
+        "required": [
+          "colonias",
+          "tipologias",
+          "regiones",
+          "servicios"
+        ],
+        "type": "object",
+        "properties": {
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionValor"
+            }
+          },
+          "tipologias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionValor"
+            },
+            "description": "Con su valor vigente por m²."
+          },
+          "regiones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionValor"
+            },
+            "description": "Con su zona actual."
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "De dónde elegir al proponer."
+      },
+      "DatosCaptura": {
+        "required": [
+          "uso",
+          "coeficientes",
+          "construcciones"
+        ],
+        "type": "object",
+        "properties": {
+          "uso": {
+            "type": "string",
+            "description": "Destino: `habitacional`, `comercial`, `industrial` o `indefinido`."
+          },
+          "estado_fisico": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en urbano y suburbano: `baldio`, `construido`, `en_construccion` o `precaria`."
+          },
+          "tipo_suelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en rural: `temporal`, `riego`, `humedad`, `arido` o `pantanoso`."
+          },
+          "coeficientes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int16"
+            },
+            "description": "Méritos y deméritos del terreno."
+          },
+          "construcciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstruccionCaptura"
+            }
+          }
+        }
+      },
+      "CapturaCedula": {
+        "required": [
+          "capturada",
+          "editable",
+          "tipo_predio",
+          "datos",
+          "avaluo",
+          "coeficientes",
+          "tipologias"
+        ],
+        "type": "object",
+        "properties": {
+          "capturada": {
+            "type": "boolean",
+            "description": "Ya se guardó una captura; si no, son los datos que hoy tiene el predio."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "El trámite todavía admite captura."
+          },
+          "tipo_predio": {
+            "type": "string"
+          },
+          "datos": {
+            "$ref": "#/components/schemas/DatosCaptura"
+          },
+          "avaluo": {
+            "$ref": "#/components/schemas/AvaluoCaptura"
+          },
+          "coeficientes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoeficienteCaptura"
+            }
+          },
+          "tipologias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TipologiaCaptura"
+            }
+          }
+        }
+      },
+      "TipologiaCaptura": {
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "valor_m2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "500.00",
+            "description": "`null` = sin valor vigente; el avalúo sale provisional."
+          }
+        }
+      },
+      "OpcionValor": {
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "detalle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConstruccionCaptura": {
+        "required": [
+          "tipologia_id",
+          "estado",
+          "terminacion",
+          "anio",
+          "area_m2",
+          "niveles"
+        ],
+        "type": "object",
+        "properties": {
+          "tipologia_id": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "terminacion": {
+            "type": "string"
+          },
+          "anio": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "area_m2": {
+            "type": "number",
+            "format": "double"
+          },
+          "niveles": {
+            "type": "integer",
+            "format": "int16"
+          }
+        }
+      },
+      "CoeficienteCaptura": {
+        "required": [
+          "id",
+          "nombre",
+          "factor"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int16"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "factor": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "AvaluoCaptura": {
+        "required": [
+          "terreno",
+          "construcciones",
+          "total",
+          "provisional"
+        ],
+        "type": "object",
+        "properties": {
+          "terreno": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "construcciones": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "total": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "provisional": {
+            "type": "boolean"
+          }
+        },
+        "description": "Avalúo con lo capturado."
       }
     },
     "securitySchemes": {
