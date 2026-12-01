@@ -21,14 +21,14 @@
 - Mapa con sus predios y ficha catastral de cada uno.
 - Cédula catastral (formato DGCV-015) y constancia de no adeudo, con expediente, revisión y pago en línea.
 - Pago con tarjeta, SPEI o efectivo en tienda (Openpay en sandbox).
-- Recibos de luz (CFE), agua (CMAS) y predial por vivienda.
+- Recibos del predial por vivienda.
 - Documentos firmados con Ed25519 y QR, que cualquiera puede verificar sin iniciar sesión.
 
 **Personal del Ayuntamiento**
 
 | Rol | Qué hace |
 | --- | --- |
-| Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo, carga de recibos por convenio |
+| Ventanilla | Bandeja de trámites, revisión de documentos, órdenes de trabajo |
 | Editor cartográfico | Trazo con Terra Draw y validación espacial en vivo; altas, fusiones, subdivisiones y bajas |
 | Director | Autoriza movimientos, firma cédulas, resuelve controversias, consulta estadísticas y bitácora |
 | Cajero | Conciliación de pagos con Openpay |

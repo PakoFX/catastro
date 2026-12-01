@@ -12,7 +12,6 @@ export const recibosPredioParamsPorPaginaMax = 100;
 
 
 export const RecibosPredioParams = zod.object({
-  "servicio": zod.string().optional(),
   "pagina": zod.int().min(1).optional(),
   "por_pagina": zod.int().min(1).max(recibosPredioParamsPorPaginaMax).optional()
 })

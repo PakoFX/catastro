@@ -20,7 +20,7 @@ export function LayoutAcceso({ children }: { children: ReactNode }) {
           </li>
           <li className="flex items-center gap-3">
             <ReceiptText aria-hidden />
-            Recibos de luz, agua y predial por vivienda
+            Recibos del predial por vivienda
           </li>
           <li className="flex items-center gap-3">
             <FileCheck2 aria-hidden />

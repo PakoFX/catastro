@@ -780,7 +780,7 @@ El riesgo más grande no es técnico sino de equipo: Rust en el backend para 7 p
 
 ## 13. Extensiones: recibos por vivienda, documentos firmados y plantillas SND
 
-> RF-40 a RF-42 se retiran en la fase 16 (RF-RET-01).
+> RF-41, RF-42 y §13.3 se retiraron el 1 dic 2026 (RF-RET-01, migración 0033): solo queda el predial (RF-40). Los datos de luz y agua se conservan sin pantalla ni escritura.
 
 Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive en la migración `db/002_servicios_firmas.sql`, ya validada contra el esquema base.
 
@@ -788,9 +788,9 @@ Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive
 
 | ID | Requerimiento | Actor |
 | --- | --- | --- |
-| RF-40 | Al seleccionar una vivienda o lote (en el mapa o en el selector), el ciudadano consulta sus recibos de luz, agua y predial: resumen por servicio e historial por periodo. | Ciudadano |
-| RF-41 | El ciudadano vincula un contrato de servicio (RPU de CFE, cuenta de CMAS) a un predio suyo y puede subir el PDF de un recibo. | Ciudadano |
-| RF-42 | Ventanilla captura recibos y carga archivos de convenio por lote; cada recibo registra su origen. | Ventanilla |
+| RF-40 | Al seleccionar una vivienda o lote (en el mapa o en el selector), el ciudadano consulta el historial de sus recibos del predial. | Ciudadano |
+| RF-41 | Retirado. El ciudadano vincula un contrato de servicio (RPU de CFE, cuenta de CMAS) a un predio suyo y puede subir el PDF de un recibo. | Ciudadano |
+| RF-42 | Retirado. Ventanilla captura recibos y carga archivos de convenio por lote; cada recibo registra su origen. | Ventanilla |
 | RF-43 | Todo documento emitido (cédula, no adeudo, recibo oficial, orden de pago) se firma con Ed25519 sobre una carga canónica y lleva un QR verificable. | Sistema |
 | RF-44 | Cada documento tiene vigencia según su tipo: cédula 90 días, no adeudo 60 días, orden de pago con fecha límite obligatoria; recibo y acuse sin vencimiento. Emitir uno nuevo sustituye al vigente anterior. | Sistema |
 | RF-45 | El verificador público muestra el estado efectivo (vigente, vencido, sustituido, cancelado) y registra cada consulta con la IP anonimizada. | Público |
