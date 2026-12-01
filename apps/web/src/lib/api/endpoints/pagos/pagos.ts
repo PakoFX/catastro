@@ -1787,7 +1787,7 @@ export const getProponerResolucionUrl = (pagoId: number,) => {
 }
 
 /**
- * @summary El Gestor propone cómo resolver una discrepancia. Permiso `pago:conciliar:todos`.
+ * @summary El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`.
  */
 export const proponerResolucion = async (pagoId: number,
     propuestaDiscrepancia: PropuestaDiscrepancia, options?: RequestInit): Promise<proponerResolucionResponseSuccess> => {
@@ -1867,7 +1867,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ProponerResolucionMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type ProponerResolucionMutationVariables = {pagoId: number;data: PropuestaDiscrepancia}
 
-    /** @summary El Gestor propone cómo resolver una discrepancia. Permiso `pago:conciliar:todos`. */
+    /** @summary El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`. */
 export const useProponerResolucion = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerResolucion>>, TError,ProponerResolucionMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

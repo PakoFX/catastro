@@ -22,7 +22,7 @@ LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE p_base
         WHEN 'ADM' THEN p_permiso ~ '^(tramite|cedula|movimiento|controversia|pago|recibo|cobro):'
         WHEN 'GES' THEN p_permiso ~ '^(pago:resolver|recibo:cancelar|cobro:autorizar|movimiento:autorizar|cedula:firmar|controversia:resolver):'
-        WHEN 'DIR' THEN p_permiso ~ '^(recibo:pedir_cancelacion|cobro:proponer|predio:trazar|ot:abrir|cedula:editar):'
+        WHEN 'DIR' THEN p_permiso ~ '^(pago:proponer|recibo:pedir_cancelacion|cobro:proponer|predio:trazar|ot:abrir|cedula:editar):'
         ELSE false END
 $$;
 INSERT INTO seguridad.permiso (permiso, descripcion) VALUES
@@ -34,12 +34,17 @@ SELECT r.rol_id, v.permiso
   JOIN seguridad.rol r ON r.clave = v.clave;
 
 -- Montos de referencia del prototipo: se cambian en Catálogos y tarifas.
-INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia) VALUES
-    ('alta',               'Plano catastral (hasta 1,000 m²)',      500.00, daterange('2026-01-01', NULL)),
-    ('alta',               'Plano: cada 100 m² adicionales',         50.00, daterange('2026-01-01', NULL)),
-    ('fusion',             'Fusión de predios',                     500.00, daterange('2026-01-01', NULL)),
-    ('subdivision',        'Subdivisión (por lote)',                250.00, daterange('2026-01-01', NULL)),
-    ('cambio_propietario', 'Cambio de propietario',                 300.00, daterange('2026-01-01', NULL));
+INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
+SELECT v.tipo::catalogo.tipo_tramite, v.concepto, v.monto, daterange('2026-01-01', NULL)
+  FROM (VALUES
+    (1, 'alta',               'Plano catastral (hasta 1,000 m²)',      500.00),
+    (2, 'alta',               'Plano: cada 100 m² adicionales',         50.00),
+    (3, 'fusion',             'Fusión de predios',                     500.00),
+    (4, 'subdivision',        'Subdivisión (por lote)',                250.00),
+    (5, 'cambio_propietario', 'Cambio de propietario',                 300.00)) AS v(n, tipo, concepto, monto)
+ -- Si ya se publicó una del mismo concepto, esa manda.
+ WHERE NOT EXISTS (SELECT 1 FROM catalogo.tarifa t WHERE t.tipo_tramite = v.tipo::catalogo.tipo_tramite AND t.concepto = v.concepto)
+ ORDER BY v.n;
 
 ALTER POLICY orden_alta ON pagos.orden_pago
     WITH CHECK (EXISTS (SELECT 1 FROM tramites.tramite t
@@ -77,6 +82,9 @@ ALTER TABLE tramites.tramite
     ADD COLUMN motivo_cambio    text CHECK (motivo_cambio IN ('compra', 'herencia', 'sentencia')),
     ADD COLUMN porcentaje       numeric(5,2) CHECK (porcentaje > 0 AND porcentaje <= 100),
     ADD COLUMN transmite_id     bigint REFERENCES padron.persona;
+UPDATE tramites.tramite t SET clave_solicitada = p.clave_catastral
+  FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+ WHERE tp.tramite_id = t.tramite_id AND t.tipo = 'cambio_propietario';
 
 -- La búsqueda responde lo mismo exista o no el predio: nunca un motivo de otros. Solo dice al solicitante
 -- lo suyo (ya es dueño de todo, o ya tiene una solicitud abierta con esa clave).

@@ -12,7 +12,7 @@ type Permiso = { permiso: string; descripcion: string }
 const PROHIBIDOS: Record<string, RegExp> = {
   ADM: /^(tramite|cedula|movimiento|controversia|pago|recibo|cobro):/,
   GES: /^(pago:resolver|recibo:cancelar|cobro:autorizar|movimiento:autorizar|cedula:firmar|controversia:resolver):/,
-  DIR: /^(recibo:pedir_cancelacion|cobro:proponer|predio:trazar|ot:abrir|cedula:editar):/,
+  DIR: /^(pago:proponer|recibo:pedir_cancelacion|cobro:proponer|predio:trazar|ot:abrir|cedula:editar):/,
 }
 const FIJOS_ADM = ['usuario:administrar:todos']
 

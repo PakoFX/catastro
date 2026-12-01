@@ -238,6 +238,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var propuesta = $"/api/v1/pagos/{d.GetProperty("pago_id").GetInt64()}/propuesta";
         Assert.Equal(HttpStatusCode.Conflict, (await Post(caja, resolucion, new { acepta = true, nota = "Va de una vez" })).Item1);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, resolucion, new { acepta = true, nota = "Yo lo resuelvo" })).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(caja, propuesta, new { nota = "Lo propongo yo" })).Item1); // solo GES propone
         Assert.Equal(HttpStatusCode.NoContent, (await Post(ges, propuesta, new { nota = "Devolver en el panel" })).Item1);
         Assert.Equal(HttpStatusCode.NoContent, (await Post(caja, resolucion, new { acepta = false, nota = "Falta el comprobante" })).Item1);
         Assert.Equal(HttpStatusCode.NoContent, (await Post(ges, propuesta, new { nota = "Devuelto en el panel de Openpay" })).Item1);

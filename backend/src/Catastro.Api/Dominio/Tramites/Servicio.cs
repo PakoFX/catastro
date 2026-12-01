@@ -192,9 +192,21 @@ public static class ServicioTramites
                 break;
             // RF-MOV-11: solo hasta aquí el cambio bloquea el predio; se paga con la tarifa vigente.
             case true when t.Tipo == TipoTramite.CambioPropietario:
-                cambio = await tx.MotivoNoCambio(t.Id, ct) is { } no
-                    ? throw new Conflicto(no)
-                    : t.Transicionar(EventoTramite.AprobarExpediente, actor, null);
+                if (await tx.MotivoNoCambio(t.Id, ct) is { } no)
+                {
+                    throw new Conflicto(no);
+                }
+                if (await tx.TramiteExento(t.Id, ct))
+                {
+                    // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
+                    var hoy = reloj.Hoy();
+                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                    await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                    cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
+                    break;
+                }
+                cambio = t.Transicionar(EventoTramite.AprobarExpediente, actor, null);
                 break;
             // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
             case true:
