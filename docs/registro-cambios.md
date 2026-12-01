@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · README al día con la 0.8.0
+
+- **Qué cambió:** README y el índice de `docs/`: versión, roles, funciones, migraciones, despliegue con respaldo y avance.
+- **Por qué:** seguía en la 0.3.0 y con roles que ya no existen.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert`; solo documentación.
+
 ## 2026-12-01 · Versión 0.8.0 a producción
 
 - **Qué cambió:** se libera la 0.8.0 (`release/0.8.0` → `main`). Notas en [versiones/v0.8.0.md](versiones/v0.8.0.md).
