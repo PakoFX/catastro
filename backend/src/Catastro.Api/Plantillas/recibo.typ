@@ -64,7 +64,7 @@
       #v(30pt)
       #line(length: 100%, stroke: 0.75pt + rgb("#9A9A9A"))
       #v(-2pt)
-      *Cancelación · Cajero y motivo*
+      *Cancelación · Autoridad y motivo*
     ],
   )
 ]

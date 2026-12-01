@@ -100,16 +100,15 @@ public class TramitesPruebas
         r.Transicionar(EventoTramite.Cancelar, A(10, Rol.Ciudadano), null);
     }
 
-    /// <summary>RF-ROL-02: el alta la resuelve el Autorizador, no el Director.</summary>
+    /// <summary>RF-ROL-02: el alta la resuelve el Director, que debe ser otra persona.</summary>
     [Fact]
-    public void Rf_Rol_02_ElAltaLaResuelveElAutorizador()
+    public void Rf_Rol_02_ElAltaLaResuelveElDirector()
     {
         var t = T(EstadoTramite.PorAutorizar);
         t.Tipo = TipoTramite.Alta;
-        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null));
-        Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Autorizador), null));
-        Assert.Equal(EstadoTramite.Emitido, t.Transicionar(EventoTramite.Firmar, A(30, Rol.Autorizador), null).A);
-        Assert.Throws<Prohibido>(() => T(EstadoTramite.PorAutorizar).Transicionar(EventoTramite.Firmar, A(30, Rol.Autorizador), null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.Firmar, A(30, Rol.Administrador), null));
+        Assert.Throws<SeparacionFunciones>(() => t.Transicionar(EventoTramite.Firmar, A(20, Rol.Director), null));
+        Assert.Equal(EstadoTramite.Emitido, t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null).A);
     }
 
     [Fact]

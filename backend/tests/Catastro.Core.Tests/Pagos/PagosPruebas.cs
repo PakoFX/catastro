@@ -12,7 +12,7 @@ public class PagosPruebas
     private static Actor A(Rol rol) => new(new UsuarioId(1), new PersonaId(1), rol);
 
     private static ReciboOficialGuardado Recibo(DateTimeOffset? canceladoEn = null) =>
-        new(1, 2, "REC-2026-0000001", "CAT-2026-000001", Dinero.Nuevo(969.98m), DateTimeOffset.UnixEpoch, canceladoEn, canceladoEn is null ? null : "Cobro duplicado");
+        new(1, 2, "REC-2026-0000001", "CAT-2026-000001", Dinero.Nuevo(969.98m), DateTimeOffset.UnixEpoch, canceladoEn, canceladoEn is null ? null : "Cobro duplicado", null, null);
 
     [Fact]
     public void Rf_Pag_07_CancelarUnReciboExigeJustificacionSiempre()
@@ -40,7 +40,7 @@ public class PagosPruebas
     {
         var o = Orden();
         Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOrden.Cancelar("x"), A(Rol.Gestor)));
-        Assert.Throws<Validacion>(() => o.Aplicar(new EventoOrden.Cancelar(" "), A(Rol.Cajero)));
+        Assert.Throws<Validacion>(() => o.Aplicar(new EventoOrden.Cancelar(" "), A(Rol.Director)));
         o.Aplicar(new EventoOrden.CargoCompletado(), null);
         Assert.Equal(EstadoOrdenPago.Pagada, o.Estado);
         Assert.Throws<TransicionInvalida>(() => o.Aplicar(new EventoOrden.Expirar(), null)); // pagada es final

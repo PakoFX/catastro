@@ -40,7 +40,7 @@ public class CuentasPruebas
         {
             Id = new UsuarioId(1),
             PersonaId = new PersonaId(1),
-            Rol = Rol.Cajero,
+            Rol = Rol.Director,
             Correo = Correo.Nuevo("a@b.mx"),
             PasswordHash = "",
             Estado = EstadoUsuario.Bloqueada,
@@ -50,7 +50,7 @@ public class CuentasPruebas
         {
             Id = new UsuarioId(1),
             PersonaId = new PersonaId(1),
-            Rol = Rol.Cajero,
+            Rol = Rol.Director,
             Correo = Correo.Nuevo("a@b.mx"),
             PasswordHash = "",
             Estado = EstadoUsuario.Verificada,

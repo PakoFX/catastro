@@ -189,7 +189,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (edi, editor, _) = await Con(api, Rol.Gestor);
         var (otroEdi, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
-        var (aut, _, _) = await Con(api, Rol.Autorizador);
         var (manzana, mx, my) = await Manzana();
         // Un predio vivo en la esquina suroeste de la manzana (para el traslape); el resto está libre.
         await PredioEn(manzana, ciu, mx + 5, my + 5, mx + 13, my + 13);
@@ -260,21 +259,20 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(edi, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
 
-        // --- El Autorizador regresa y luego autoriza; el Director no (RF-ROL-02) --------------------
-        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
+        // --- El Director regresa y luego autoriza (RF-ROL-02) --------------------
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(edi, "POST", Ruta("/autorizar"))).Estado); // el editor no autoriza
-        // La base tampoco deja escribir al Director como autorizador de un alta.
+        // La base tampoco deja escribir al Administrador como autorizador.
         await using (var c = Dueno())
         {
             var x = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync(
-                "UPDATE tramites.orden_trabajo SET autorizada_por = (SELECT max(usuario_id) FROM seguridad.usuario JOIN seguridad.rol USING (rol_id) WHERE clave = 'DIR') WHERE ot_id = @id", new { id }));
+                "UPDATE tramites.orden_trabajo SET autorizada_por = (SELECT max(usuario_id) FROM seguridad.usuario JOIN seguridad.rol USING (rol_id) WHERE clave = 'ADM') WHERE ot_id = @id", new { id }));
             Assert.Equal("P0020", x.SqlState);
         }
-        (e, d) = await Pedir(aut, "POST", Ruta("/regresar"), new { motivo = "Ajusta el frente" });
+        (e, d) = await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Ajusta el frente" });
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_trazo"), d.ToString());
         Assert.Equal("Ajusta el frente", Texto(d, "observaciones"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado);
-        (e, d) = await Pedir(aut, "POST", Ruta("/autorizar"));
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal("cerrada", Texto(d, "estado"));
         var clave = Texto(d.GetProperty("predios")[0], "clave");
@@ -305,9 +303,6 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ven, _, _) = await Con(api, Rol.Gestor);
         var (edi, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
-        var (aut, _, _) = await Con(api, Rol.Autorizador);
-        // El Autorizador solo ve altas: ninguna orden de otro movimiento (RLS).
-        Assert.All((await Pedir(aut, "GET", "/api/v1/ordenes-trabajo")).Cuerpo.EnumerateArray(), o => Assert.Equal("alta", Texto(o, "tipo")));
         // Centro (UTM) de la manzana: hueco de 24×12 m libre alrededor.
         var (manzana, mx, my) = await Manzana();
         var (cx, cy) = (mx + 25, my + 25);

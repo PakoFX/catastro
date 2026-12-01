@@ -14,7 +14,7 @@ export const AltaPersonal = zod.object({
   "nombre": zod.string(),
   "primer_apellido": zod.string(),
   "rfc": zod.string().nullish(),
-  "rol": zod.string().describe('Clave de un rol del personal: GES, AUT, DIR, CAJ, ADM o uno creado sobre ellos.'),
+  "rol": zod.string().describe('Clave de un rol del personal: GES, DIR, ADM o uno creado sobre ellos.'),
   "segundo_apellido": zod.string().nullish()
 }).describe('Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.')
 

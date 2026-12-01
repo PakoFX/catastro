@@ -8,7 +8,8 @@
 import * as zod from 'zod';
 
 export const CancelarReciboBody = zod.object({
-  "motivo": zod.string().describe('Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.')
+  "autoriza": zod.boolean().describe('`false` rechaza la solicitud; el recibo sigue vigente.'),
+  "motivo": zod.string().describe('Mínimo 5 caracteres. Queda en la bitácora.')
 })
 
 export type CancelarReciboBody = zod.input<typeof CancelarReciboBody>;

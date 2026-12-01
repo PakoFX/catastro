@@ -33,20 +33,18 @@ public class AdministracionPruebas
 
     /// <summary>RF-ROL-02: lo que cada base nunca recibe.</summary>
     [Theory]
-    [InlineData(Rol.Gestor, "pago:conciliar:todos")]
+    [InlineData(Rol.Gestor, "pago:resolver:todos")]
     [InlineData(Rol.Gestor, "recibo:cancelar:todos")]
     [InlineData(Rol.Gestor, "movimiento:autorizar:alta")]
     [InlineData(Rol.Gestor, "cedula:firmar:todos")]
     [InlineData(Rol.Gestor, "controversia:resolver:todos")]
-    [InlineData(Rol.Cajero, "movimiento:autorizar:alta")]
-    [InlineData(Rol.Cajero, "cedula:firmar:todos")]
     [InlineData(Rol.Administrador, "movimiento:autorizar:alta")]
     [InlineData(Rol.Administrador, "controversia:resolver:todos")]
-    [InlineData(Rol.Autorizador, "movimiento:autorizar:todos")]
-    [InlineData(Rol.Autorizador, "cedula:firmar:todos")]
-    [InlineData(Rol.Autorizador, "pago:conciliar:todos")]
-    [InlineData(Rol.Director, "movimiento:autorizar:alta")]
-    [InlineData(Rol.Director, "recibo:cancelar:todos")]
+    [InlineData(Rol.Administrador, "pago:conciliar:todos")]
+    [InlineData(Rol.Administrador, "recibo:cancelar:todos")]
+    [InlineData(Rol.Director, "predio:trazar:ot")]
+    [InlineData(Rol.Director, "cedula:editar:todos")]
+    [InlineData(Rol.Director, "recibo:pedir_cancelacion:todos")]
     public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
     {
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));

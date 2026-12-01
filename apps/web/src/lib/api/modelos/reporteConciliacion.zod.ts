@@ -17,9 +17,11 @@ export const ReporteConciliacion = zod.object({
   "monto_orden": zod.string(),
   "motivo": zod.string(),
   "openpay_id": zod.string(),
-  "pago_id": zod.int()
+  "pago_id": zod.int(),
+  "propuesta": zod.string().nullish().describe('Lo que propone el Gestor.')
 })),
-  "siguiente": zod.iso.datetime({"offset":true}).nullish().describe('Siguiente corrida automática.')
+  "siguiente": zod.iso.datetime({"offset":true}).nullish().describe('Siguiente corrida automática.'),
+  "cancelaciones": zod.array(zod.string()).describe('Folios de recibos con una cancelación pedida, en espera del Director.')
 })
 
 export type ReporteConciliacion = zod.input<typeof ReporteConciliacion>;

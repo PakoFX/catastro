@@ -29,17 +29,15 @@ public static class Demo
         foreach (var rol in Enum.GetValues<Rol>())
         {
             var correo = Correo.Nuevo($"{rol.Clave().ToLowerInvariant()}@demo.catastro.example");
-            // XAX + letra por rol: CURP válida y fija, para que correr esto dos veces no duplique. B, C, D y G
-            // fueron de NOT, VEN, EDI y ANA: no se reutilizan.
+            // XAX + letra por rol: CURP válida y fija, para que correr esto dos veces no duplique. B, C, D, F, G
+            // y K fueron de NOT, VEN, EDI, CAJ, ANA y AUT: no se reutilizan.
             var letra = rol switch
             {
                 Rol.Ciudadano => 'A',
                 Rol.Director => 'E',
-                Rol.Cajero => 'F',
                 Rol.Administrador => 'H',
                 Rol.Moral => 'I',
-                Rol.Gestor => 'J',
-                _ => 'K',
+                _ => 'J',
             };
             var curp = Curp.Completar($"XAX{letra}000101HVZXXX0");
             await using var tx = await pg.Iniciar(new Contexto(null, Guid.CreateVersion7()));

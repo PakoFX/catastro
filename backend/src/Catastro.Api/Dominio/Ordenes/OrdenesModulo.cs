@@ -66,7 +66,7 @@ public sealed class OrdenesModulo : IModulo
             .WithDescription("Permiso `predio:trazar:ot`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/ordenes-trabajo/{id:long}/autorizar", Autorizar).WithName("autorizar_orden")
-            .WithSummary("El Autorizador autoriza un alta y el Director lo demás (RF-EDI-04): se aplica el movimiento y el trámite queda emitido.")
+            .WithSummary("El Director autoriza la orden (RF-EDI-04): se aplica el movimiento y el trámite queda emitido.")
             .WithDescription("Ni el editor ni quien abrió la orden pueden autorizar. Permiso `movimiento:autorizar:alta` o `movimiento:autorizar:todos` (con segundo factor).")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/ordenes-trabajo/{id:long}/regresar", Regresar).WithName("regresar_orden")

@@ -1,6 +1,6 @@
 # Guía del equipo: qué cambió y cómo entrar
 
-Estado de la versión 0.6.1 (29 nov 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
+Estado de la versión 0.7.0 (1 dic 2026). Sirve para las personas y para sus IAs. Detalle: [ERS §14](requerimientos/ERS.md), [ADR-0006](adr/0006-roles-y-flujos-bpmn.md) y [registro de cambios](registro-cambios.md).
 
 > **Producción (https://pakofx.online) tiene esto desde la 0.6.0.** Las cuentas de la sección 2 son solo las locales; las de producción las da Pako por privado.
 
@@ -38,9 +38,7 @@ La contraseña de todas es `demo-catastro-2026`. Es pública a propósito: **sol
 | Ciudadano | `ciu@demo.catastro.example` | No |
 | Persona moral o notaría | `mor@demo.catastro.example` | No |
 | Gestor de casos | `ges@demo.catastro.example` | Sí |
-| Autorizador | `aut@demo.catastro.example` | Sí |
 | Director | `dir@demo.catastro.example` | Sí |
-| Cajero | `caj@demo.catastro.example` | Sí |
 | Administrador | `adm@demo.catastro.example` | Sí |
 
 **Segundo factor (TOTP):** la primera vez, la página muestra un QR. Escanéalo con una app autenticadora o copia el secreto, y guárdalo: se pide en cada sesión. Con `make` (necesita `python3`), `make totp CLAVE="EL SECRETO"` da el código sin la app. Si lo pierdes, el Administrador lo reinicia en Usuarios.
@@ -51,6 +49,7 @@ La contraseña de todas es `demo-catastro-2026`. Es pública a propósito: **sol
 | --- | --- |
 | `ven@`, `edi@` | Entran igual, como Gestor |
 | `not@` | Entra igual, como Persona moral o notaría |
+| `aut@`, `caj@` | Bloqueadas desde la 0034 (ADR-0007); el Administrador puede darles otro rol y desbloquearlas |
 | `ana@` | Bloqueada; el Administrador puede darle otro rol y desbloquearla |
 
 Quien cambió de rol tiene que volver a iniciar sesión.
@@ -77,14 +76,11 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 | Ciudadano | CIU | Igual |
 | Persona moral o notaría | MOR | Notaría y empresas |
 | Gestor de casos | GES | Ventanilla y Editor |
-| Autorizador | AUT | Nuevo |
 | Director | DIR | Igual, pero ya no autoriza altas |
-| Cajero | CAJ | Igual |
 | Administrador | ADM | Igual |
 
-- **Altas:** las autoriza solo el Autorizador. **Baja, fusión, subdivisión, cambio de propietario y de zona:** solo el Director, que además firma cédulas y constancias.
+- **Altas, baja, fusión, subdivisión, cambio de propietario y de zona:** solo el Director, que además firma cédulas y constancias.
 - Nadie autoriza lo que capturó o trazó. Cada rol tiene permisos prohibidos (`seguridad.fn_permiso_prohibido` y `ReglasAdministracion`, que deben coincidir).
-- El Autorizador solo ve trámites de alta.
 
 **Acceso.** Se entra y se recupera la contraseña con correo, CURP o RFC. El enlace de recuperación pide además un código de 6 dígitos del correo (3 envíos, 5 intentos). Las personas físicas y morales usan cuentas separadas, cada una con su correo.
 
@@ -99,7 +95,7 @@ Fases 12 a 16 de [PLAN.md](../PLAN.md): resto de cuentas y persona moral, trámi
 ## 6. Para las IAs
 
 - Lee [AGENTS.md](../AGENTS.md) primero. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta.
-- Los roles `VEN`, `EDI`, `NOT` y `ANA` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Autorizador`, `Rol.Moral`.
+- Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
 - La siguiente migración libre es la **0032** (revisa `db/migrations`). Las anteriores no se editan.
 - Quién autoriza cada trámite sale de `TipoTramite.QuienAutoriza()`; no lo repitas en otro lado.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.

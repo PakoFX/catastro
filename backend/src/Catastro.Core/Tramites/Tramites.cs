@@ -60,7 +60,7 @@ public static class Eventos
         _ => "de oficio",
     };
 
-    /// <summary>Quién da cada paso. El alta la resuelve el Autorizador; lo demás, el Director (ERS §14.1).</summary>
+    /// <summary>Quién da cada paso. Todo lo autoriza el Director (ERS §14.1).</summary>
     public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
@@ -68,7 +68,7 @@ public static class Eventos
         EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Gestor),
-        _ => new Quien.DelRol(tipo.QuienAutoriza()),
+        _ => new Quien.DelRol(Rol.Director),
     };
 
     public static bool ExigeMotivo(this EventoTramite e) =>

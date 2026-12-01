@@ -70,14 +70,12 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """);
     }
 
-    /// <summary>Ver recibos es de quien ve el predio: CIU y MOR los suyos; GES, AUT y DIR todos. CAJ y ADM no entran.</summary>
+    /// <summary>Ver recibos es de quien ve el predio: CIU y MOR los suyos; GES y DIR todos. ADM no entra.</summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 404)]
     [InlineData(Rol.Moral, 404)]
     [InlineData(Rol.Gestor, 200)]
     [InlineData(Rol.Director, 200)]
-    [InlineData(Rol.Autorizador, 200)]
-    [InlineData(Rol.Cajero, 403)]
     [InlineData(Rol.Administrador, 403)]
     public async Task Rf_40_PermisosPorRol(Rol rol, int ver)
     {

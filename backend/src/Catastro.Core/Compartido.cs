@@ -124,15 +124,13 @@ public static class EnumBd
         Cache<T>.DeTexto.TryGetValue(texto, out valor);
 }
 
-/// <summary>Los 7 roles de la ERS §14.1 (<c>seguridad.rol.clave</c>).</summary>
+/// <summary>Los 5 roles de la ERS §14.1 (<c>seguridad.rol.clave</c>).</summary>
 public enum Rol
 {
     [Etiqueta("CIU")] Ciudadano,
     [Etiqueta("MOR")] Moral,
     [Etiqueta("GES")] Gestor,
-    [Etiqueta("AUT")] Autorizador,
     [Etiqueta("DIR")] Director,
-    [Etiqueta("CAJ")] Cajero,
     [Etiqueta("ADM")] Administrador,
 }
 
@@ -149,9 +147,7 @@ public static class RolExtensiones
         Rol.Ciudadano => "Ciudadano",
         Rol.Moral => "Persona moral o notaría",
         Rol.Gestor => "Gestor de casos",
-        Rol.Autorizador => "Autorizador",
         Rol.Director => "Director",
-        Rol.Cajero => "Caja",
         _ => "Administrador",
     };
 }

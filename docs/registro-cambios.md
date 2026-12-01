@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Tres roles de personal
+
+- **Qué cambió:** se retiran Autorizador y Cajero (migración 0034). El Director autoriza también altas; el Gestor propone resolver discrepancias y cancelar recibos, y el Director decide. Un disparador impide marcar pagos a mano.
+- **Por qué:** Pako lo decidió al corregir los BPMN (ADR-0007).
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración nueva que recree los roles. Las cuentas AUT y CAJ quedaron bloqueadas y con rol CIU: hay que devolverles el suyo a mano.
+
 ## 2026-12-01 · Solo recibos del predial
 
 - **Qué cambió:** se quitan los recibos de luz y agua de la API, la web, el contrato y los datos demo: contratos, carga, convenio y sus permisos (migración 0033). Queda el historial del predial.

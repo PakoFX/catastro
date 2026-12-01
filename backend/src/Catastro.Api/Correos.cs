@@ -184,13 +184,13 @@ public static class Correos
     }
 
     /// <summary>
-    /// Aviso al solicitante: Caja canceló el recibo oficial de su trámite (RF-PAG-07). Como los demás avisos, solo
+    /// Aviso al solicitante: se canceló el recibo oficial de su trámite (RF-PAG-07). Como los demás avisos, solo
     /// folios y tipo: el motivo y el detalle no viajan por correo.
     /// </summary>
     public static EnviarCorreo AvisoReciboCancelado(Correo para, string folioRecibo, string folioTramite, TipoTramite tipo, string enlace) => new Plantilla(
         $"Se canceló tu recibo oficial · {folioRecibo}",
         "Se canceló tu recibo oficial",
-        [$"Caja canceló el recibo oficial {folioRecibo} de tu solicitud de {NombreTramite(tipo)} con folio {folioTramite}.", "Entra al sistema para ver tu trámite."],
+        [$"Se canceló el recibo oficial {folioRecibo} de tu solicitud de {NombreTramite(tipo)} con folio {folioTramite}.", "Entra al sistema para ver tu trámite."],
         ("Ver mi trámite", enlace),
         "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 }

@@ -48,14 +48,15 @@ public class OrdenesPruebas
         Assert.Throws<SeparacionFunciones>(() => o.Aplicar(new EventoOt.Autorizar(), A(10, Rol.Director), true));
     }
 
-    /// <summary>RF-ROL-02: el alta la autoriza AUT; los demás movimientos, DIR. Nadie autoriza lo que trazó o abrió.</summary>
+    /// <summary>RF-ROL-02: todo lo autoriza DIR. Nadie autoriza lo que trazó o abrió.</summary>
     [Theory]
-    [InlineData(TipoTramite.Alta, Rol.Autorizador, Rol.Director)]
-    [InlineData(TipoTramite.Fusion, Rol.Director, Rol.Autorizador)]
-    [InlineData(TipoTramite.Baja, Rol.Director, Rol.Autorizador)]
-    [InlineData(TipoTramite.CambioPropietario, Rol.Director, Rol.Autorizador)]
-    public void Rf_Rol_02_QuienAutorizaCadaMovimiento(TipoTramite tipo, Rol si, Rol no)
+    [InlineData(TipoTramite.Alta)]
+    [InlineData(TipoTramite.Fusion)]
+    [InlineData(TipoTramite.Baja)]
+    [InlineData(TipoTramite.CambioPropietario)]
+    public void Rf_Rol_02_SoloElDirectorAutoriza(TipoTramite tipo)
     {
+        const Rol si = Rol.Director, no = Rol.Administrador;
         var o = Ot(tipo);
         o.Aplicar(new EventoOt.Trazar(), A(20, Rol.Gestor), false);
         o.Aplicar(new EventoOt.EnviarAAutorizacion(), A(20, Rol.Gestor), true);

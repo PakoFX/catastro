@@ -235,18 +235,40 @@ public sealed partial class PgTx
         return new CorridaConciliacion(r.Expiradas, r.Consultas);
     }
 
-    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo);
+    private sealed record FilaDiscrepancia(long PagoId, string OpenpayId, string Folio, string Metodo, decimal Monto, decimal MontoOrden, DateTime? CompletadoEn, string Motivo, string? Propuesta, long? PropuestaPor);
 
     public async Task<IReadOnlyList<Discrepancia>> Discrepancias(CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaDiscrepancia>(Cmd(
             """
-            SELECT pago_id, openpay_id, folio, metodo, monto, monto_orden, completado_en, motivo
+            SELECT pago_id, openpay_id, folio, metodo, monto, monto_orden, completado_en, motivo, propuesta, propuesta_por
               FROM pagos.v_discrepancia ORDER BY completado_en DESC NULLS LAST
             """,
             null,
             ct))).Select(f => new Discrepancia(
                 new PagoId(f.PagoId), f.OpenpayId, f.Folio, f.Metodo, Dinero.Nuevo(f.Monto), Dinero.Nuevo(f.MontoOrden),
-                f.CompletadoEn is { } c ? Utc(c) : null, f.Motivo))];
+                f.CompletadoEn is { } c ? Utc(c) : null, f.Motivo, f.Propuesta,
+                f.PropuestaPor is { } q ? new UsuarioId(q) : null))];
+
+    /// <summary>Folios de recibos con una cancelación pedida, del más viejo al más reciente.</summary>
+    public async Task<IReadOnlyList<string>> CancelacionesPedidas(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<string>(Cmd(
+            "SELECT folio FROM pagos.recibo_oficial WHERE cancelacion_motivo IS NOT NULL AND cancelado_en IS NULL ORDER BY cancelacion_pedida_en", null, ct))];
+
+    /// <summary><c>false</c> si ya no estaba entre las discrepancias.</summary>
+    public async Task<bool> ProponerResolucion(PagoId pago, UsuarioId por, string propuesta, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.pago SET propuesta = @propuesta, propuesta_por = @por, propuesta_en = now()
+             WHERE pago_id = @pago AND pago_id IN (SELECT pago_id FROM pagos.v_discrepancia)
+            """,
+            new { pago = pago.Valor, por = por.Valor, propuesta },
+            ct)) == 1;
+
+    public async Task<bool> DevolverPropuesta(PagoId pago, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            "UPDATE pagos.pago SET propuesta = NULL, propuesta_por = NULL, propuesta_en = NULL WHERE pago_id = @pago AND resuelto_en IS NULL",
+            new { pago = pago.Valor },
+            ct)) == 1;
 
     /// <summary><c>false</c> si ya no estaba entre las discrepancias.</summary>
     public async Task<bool> ResolverDiscrepancia(PagoId pago, UsuarioId por, string nota, CancellationToken ct = default) =>
@@ -281,14 +303,14 @@ public sealed partial class PgTx
 
     private sealed record FilaReciboOficial(
         long ReciboId, long? DocumentoEmitidoId, string Folio, string FolioTramite, decimal Monto, DateTime EmitidoEn,
-        DateTime? CanceladoEn, string? MotivoCancelacion);
+        DateTime? CanceladoEn, string? MotivoCancelacion, string? CancelacionMotivo, long? CancelacionPedidaPor);
 
     /// <summary>Recibo oficial por su folio. Con <paramref name="bloquear"/>, <c>FOR UPDATE</c> para cancelarlo.</summary>
     public async Task<ReciboOficialGuardado?> ReciboOficial(string folio, bool bloquear, CancellationToken ct = default) =>
         await Conexion.QuerySingleOrDefaultAsync<FilaReciboOficial>(Cmd(
             $"""
             SELECT r.recibo_id, r.documento_emitido_id, r.folio, t.folio AS folio_tramite, p.monto, r.emitido_en,
-                   r.cancelado_en, r.motivo_cancelacion
+                   r.cancelado_en, r.motivo_cancelacion, r.cancelacion_motivo, r.cancelacion_pedida_por
               FROM pagos.recibo_oficial r
               JOIN pagos.pago p ON p.pago_id = r.pago_id
               JOIN pagos.orden_pago o ON o.orden_pago_id = p.orden_pago_id
@@ -300,8 +322,35 @@ public sealed partial class PgTx
             ct)) is { } f
             ? new ReciboOficialGuardado(
                 f.ReciboId, f.DocumentoEmitidoId, f.Folio, f.FolioTramite, Dinero.Nuevo(f.Monto), Utc(f.EmitidoEn),
-                f.CanceladoEn is { } c ? Utc(c) : null, f.MotivoCancelacion)
+                f.CanceladoEn is { } c ? Utc(c) : null, f.MotivoCancelacion, f.CancelacionMotivo,
+                f.CancelacionPedidaPor is { } q ? new UsuarioId(q) : null)
             : null;
+
+    public Task PedirCancelacionRecibo(ReciboOficialGuardado recibo, UsuarioId por, string motivo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.recibo_oficial SET cancelacion_motivo = @motivo, cancelacion_pedida_por = @por, cancelacion_pedida_en = now()
+             WHERE recibo_id = @id
+            """,
+            new { id = recibo.ReciboId, por = por.Valor, motivo },
+            ct));
+    }
+
+    /// <summary>Quita la solicitud: el recibo sigue vigente. El motivo del rechazo queda en las observaciones y en la bitácora.</summary>
+    public Task RechazarCancelacionRecibo(ReciboOficialGuardado recibo, string motivo, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        return Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE pagos.recibo_oficial SET cancelacion_motivo = NULL, cancelacion_pedida_por = NULL, cancelacion_pedida_en = NULL,
+                   observaciones = concat_ws(' · ', observaciones, 'Cancelación rechazada: ' || @motivo)
+             WHERE recibo_id = @id
+            """,
+            new { id = recibo.ReciboId, motivo },
+            ct));
+    }
 
     /// <summary>
     /// Marca cancelados el recibo (quién, cuándo y por qué) y su documento firmado, para que el verificador

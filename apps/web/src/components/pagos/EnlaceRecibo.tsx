@@ -3,7 +3,7 @@ import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PagoTramiteOutput } from '@/lib/api/modelos'
 
-/** Pago confirmado: descarga del recibo oficial firmado (dice si Caja lo canceló), o aviso mientras el worker lo emite. */
+/** Pago confirmado: descarga del recibo oficial firmado (dice si se canceló), o aviso mientras el worker lo emite. */
 export function EnlaceRecibo({ folio, recibo }: { folio: string; recibo: PagoTramiteOutput['recibo'] }) {
   if (!recibo)
     return (
