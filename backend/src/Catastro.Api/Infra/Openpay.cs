@@ -159,7 +159,7 @@ public sealed partial class Openpay : IPasarelaPago
                     w.WriteString("due_date", FechaOpenpay(t.FechaLimite));
                     break;
                 case MetodoCargo.Spei { FechaLimite: { } limite }:
-                    w.WriteString("due_date", limite.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+                    w.WriteString("due_date", FechaOpenpay(limite));
                     break;
                 default:
                     break;
@@ -202,9 +202,10 @@ public sealed partial class Openpay : IPasarelaPago
         {
             throw new InvalidOperationException($"openpay: estado de cargo desconocido: {status}");
         }
-        // Openpay deja el cargo en `completed` y agrega el objeto `refund` al devolverlo.
+        // Openpay deja el cargo en `completed` y agrega `refund` al devolverlo (respuesta real del sandbox). Solo cuenta la total.
         if (c.TryGetProperty("refund", out var dev) && dev.ValueKind == JsonValueKind.Object
-            && dev.TryGetProperty("status", out var ds) && ds.GetString() == "completed")
+            && dev.TryGetProperty("status", out var ds) && ds.GetString() == "completed"
+            && dev.TryGetProperty("amount", out var da) && Dinero.Parse(da.GetRawText()) == Dinero.Parse(c.GetProperty("amount").GetRawText()))
         {
             estadoCargo = EstadoCargo.Refunded;
         }

@@ -61,7 +61,7 @@ public class OpenpayPruebas
         var limite = new DateTimeOffset(2026, 11, 21, 5, 59, 59, TimeSpan.Zero);
         var spei = JsonElement.Parse(Openpay.CuerpoCargo(Solicitud(new MetodoCargo.Spei(limite))));
         Assert.Equal("bank_account", spei.GetProperty("method").GetString());
-        Assert.Equal("2026-11-21T05:59:59Z", spei.GetProperty("due_date").GetString());
+        Assert.Equal("2026-11-20T23:59:59", spei.GetProperty("due_date").GetString());
         foreach (var campo in new[] { "source_id", "device_session_id", "use_3d_secure", "redirect_url" })
         {
             Assert.False(spei.TryGetProperty(campo, out _), $"{campo} no va en SPEI");
@@ -179,5 +179,15 @@ public class OpenpayPruebas
             TipoContenido = request.Content?.Headers.ContentType?.ToString() ?? TipoContenido;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(respuesta, Encoding.UTF8, "application/json") });
         }
+    }
+
+    /// <summary>RF-MOV-08: devolver deja el cargo en <c>completed</c> con su <c>refund</c> (grabado del sandbox el 1 dic 2026).</summary>
+    [Theory]
+    [InlineData("10.00", EstadoCargo.Refunded)]
+    [InlineData("4.00", EstadoCargo.Completed)]
+    public void CargoDevuelto(string devuelto, EstadoCargo esperado)
+    {
+        var c = Openpay.Interpretar(200, $$"""{"id":"trqe1jey5eqrpdsaj1xm","status":"completed","amount":10.0,"method":"card","refund":{"status":"completed","amount":{{devuelto}},"transaction_type":"refund"}}""");
+        Assert.Equal(esperado, c.Estado);
     }
 }
