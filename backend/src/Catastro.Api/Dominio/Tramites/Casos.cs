@@ -19,6 +19,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="Mio">Lo lleva quien pregunta.</param>
 /// <param name="MotivoCambio"><c>compra</c>, <c>herencia</c> o <c>sentencia</c> (cambio de propietario).</param>
 /// <param name="CausaBaja"><c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
+/// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
 /// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
 public sealed record CasoTramite(
     string? Asignado,
@@ -28,6 +29,7 @@ public sealed record CasoTramite(
     string? Transmite,
     string? ClaveSolicitada,
     string? CausaBaja,
+    bool FaltaAceptar,
     IReadOnlyList<VisitaTramite> Visitas,
     IReadOnlyList<TipoDocumentoCaso> TiposDocumento);
 

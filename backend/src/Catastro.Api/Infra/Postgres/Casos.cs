@@ -22,7 +22,7 @@ public sealed partial class PgTx
 
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
-        bool DatosDePersonal);
+        bool DatosDePersonal, bool FaltaAceptar);
 
     private sealed record FilaVisita(long VisitaId, DateTime Programada, string? Nota, bool? Procede, string? Resultado, DateTime? RealizadaEn);
 
@@ -32,7 +32,9 @@ public sealed partial class PgTx
             $"""
             SELECT t.tramite_id, {NombreDe("p")} AS asignado_nombre, t.asignado_a, t.motivo_cambio, t.porcentaje,
                    {NombreDe("tr")} AS transmite, t.clave_solicitada, t.causa_baja,
-                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal
+                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal,
+                   t.tipo = 'no_adeudo' AND t.estado = 'recibido' AND NOT EXISTS (
+                       SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar
               FROM tramites.tramite t
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
@@ -60,6 +62,7 @@ public sealed partial class PgTx
             f.DatosDePersonal && !string.IsNullOrEmpty(f.Transmite) ? f.Transmite : null,
             f.ClaveSolicitada,
             f.CausaBaja,
+            f.FaltaAceptar,
             visitas,
             tipos);
     }
@@ -190,4 +193,37 @@ public sealed partial class PgTx
             new { id = pago.Valor },
             ct));
     }
+
+    public Task<bool> FaltaAceptar(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT tipo = 'no_adeudo' AND estado = 'recibido'
+                   AND NOT EXISTS (SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL)
+              FROM tramites.tramite t WHERE tramite_id = @id
+            """,
+            new { id = tramite.Valor },
+            ct));
+
+    /// <summary><c>false</c> si ya aceptó o agotó los envíos.</summary>
+    public async Task<bool> FijarCodigoAceptacion(TramiteId tramite, byte[] huella, DateTimeOffset vence, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO tramites.aceptacion AS a (tramite_id, codigo_hash, vence, envios) VALUES (@id, @huella, @vence, 1)
+            ON CONFLICT (tramite_id) DO UPDATE SET codigo_hash = excluded.codigo_hash, vence = excluded.vence, envios = a.envios + 1
+             WHERE a.aceptada_en IS NULL AND a.envios < 3 AND a.intentos < 5
+            """,
+            new { id = tramite.Valor, huella, vence },
+            ct)) == 1;
+
+    /// <summary>Cuenta el intento y dice si el código era el bueno y seguía vivo.</summary>
+    public Task<bool> UsarCodigoAceptacion(TramiteId tramite, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            UPDATE tramites.aceptacion
+               SET intentos = intentos + 1, aceptada_en = CASE WHEN codigo_hash = @huella AND vence > @ahora THEN @ahora END
+             WHERE tramite_id = @id AND aceptada_en IS NULL AND intentos < 5
+            RETURNING aceptada_en IS NOT NULL
+            """,
+            new { id = tramite.Valor, huella, ahora = ahora.ToUniversalTime() },
+            ct));
 }

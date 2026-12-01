@@ -7,6 +7,7 @@
  */
 
 export * from './abrirAltaExentaBody.zod';
+export * from './aceptarConstanciaBody.zod';
 export * from './adeudoPredial.zod';
 export * from './agregarDiaBody.zod';
 export * from './altaPersonal.zod';
@@ -29,6 +30,7 @@ export * from './catalogoResumen.zod';
 export * from './catalogoValores.zod';
 export * from './coberturaServicio.zod';
 export * from './cobrosTramite.zod';
+export * from './codigoAceptacion.zod';
 export * from './codigoTotp.zod';
 export * from './coeficienteCaptura.zod';
 export * from './coleccionPredios.zod';

@@ -15,6 +15,7 @@ export const CasoTramite = zod.object({
   "transmite": zod.string().nullish(),
   "clave_solicitada": zod.string().nullish(),
   "causa_baja": zod.string().nullish().describe('`duplicado`, `error_registro`, `via_publica` o `sentencia`.'),
+  "falta_aceptar": zod.boolean().describe('La constancia espera el código del solicitante (RF-TRA-12).'),
   "visitas": zod.array(zod.object({
   "id": zod.int(),
   "programada": zod.iso.datetime({"offset":true}).nullish(),
