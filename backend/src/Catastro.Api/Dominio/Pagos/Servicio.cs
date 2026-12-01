@@ -44,6 +44,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// <summary>Horas que vive una orden (y la ficha de tienda).</summary>
     public const int VigenciaOrdenHoras = 72;
 
+    /// <summary>Lo que dura una autenticación 3D Secure; después se permite otro intento con tarjeta.</summary>
+    public const int MinutosTarjetaEnCurso = 10;
+
     private const string PagoDesconocido = "pago desconocido";
 
     /// <summary>Guarda el evento y, si es nuevo, encola la re-consulta. <c>true</c> si era nuevo.</summary>
@@ -85,21 +88,27 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     public async Task<Conciliacion> ConciliarCargo(Contexto ctx, string openpayId, CancellationToken ct)
     {
         // Antes de llamar a Openpay: un id que no es nuestro (p. ej. el evento de prueba del panel) se cierra ya.
+        PagoRegistrado previo;
         await using (var tx = await sistema.Iniciar(ctx, ct))
         {
-            if (await tx.PagoParaActualizar(openpayId, ct) is null)
+            if (await tx.BuscarPago(openpayId, bloquear: false, ct) is not { } registrado)
             {
                 await tx.CerrarWebhooks(openpayId, PagoDesconocido, ct);
                 await tx.Confirmar(ct);
                 return new Conciliacion.PagoDesconocido();
             }
-            // Se suelta sin confirmar (rollback): nada externo con la transacción abierta.
+            previo = registrado;
+            await tx.Confirmar(ct);
         }
 
         var cargo = await pasarela.ConsultarCargo(openpayId, ct);
 
         await using var tx2 = await sistema.Iniciar(ctx, ct);
-        var pago = await tx2.PagoParaActualizar(openpayId, ct);
+        // Igual que al iniciar el pago, se bloquea el trámite antes que la orden.
+        var tramite = cargo.Estado == EstadoCargo.Completed && await tx2.FolioDeOrden(previo.OrdenId, ct) is { } folio
+            ? await tx2.TramiteParaActualizar(folio, ct)
+            : null;
+        var pago = await tx2.BuscarPago(openpayId, bloquear: true, ct);
         if (pago is null)
         {
             await tx2.CerrarWebhooks(openpayId, PagoDesconocido, ct);
@@ -117,7 +126,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx2.ActualizarPago(pago.Id, cargo, ct);
             if (cargo.Estado == EstadoCargo.Completed)
             {
-                error = await PagarOrden(tx2, pago.Id, pago.OrdenId, cargo, ct);
+                error = await PagarOrden(tx2, pago.Id, pago.OrdenId, tramite, cargo, ct);
             }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
         }
@@ -135,7 +144,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// misma transacción. Si no, el pago queda completado y el evento con el error para revisarlo en la conciliación.
     /// El recibo oficial (RF-PAG-06) se encola aquí: PDF, firma y R2 van fuera de la transacción.
     /// </summary>
-    private async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, CargoPasarela cargo, CancellationToken ct)
+    private async Task<string?> PagarOrden(PgTx tx, PagoId pago, OrdenPagoId ordenId, Tramite? t, CargoPasarela cargo, CancellationToken ct)
     {
         var orden = await tx.OrdenParaActualizar(ordenId, ct);
         if (orden is null)
@@ -154,8 +163,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             return e.Message;
         }
-        await tx.GuardarOrden(orden, ct);
-        if (await tx.FolioDeOrden(ordenId, ct) is not { } folio || await tx.TramiteParaActualizar(folio, ct) is not { } t)
+        if (t is null)
         {
             return "trámite inexistente";
         }
@@ -168,6 +176,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             return $"pago completado pero el trámite no avanzó: {e.Message}";
         }
+        await tx.GuardarOrden(orden, ct);
         if (!await tx.GuardarEstadoTramite(t, c, ct))
         {
             throw new Conflicto("el trámite cambió mientras tanto");
@@ -351,12 +360,30 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 var conceptos = await ConceptosDe(tx, t, ct);
                 orden = await tx.CrearOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), reloj.Ahora().AddHours(VigenciaOrdenHoras), ct);
             }
-            intentos = (await tx.Cargos(orden.Id, ct)).Count;
+            var cargos = await tx.Cargos(orden.Id, ct);
+            // La referencia viva del mismo método se reutiliza. Cambiar de método sí se puede: pagar una referencia es un acto
+            // aparte y, si se pagan las dos, sale como discrepancia. Una tarjeta en 3D Secure se espera.
+            var abiertos = cargos.Where(c => c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending).ToList();
+            if (abiertos.Any(c => c.Metodo == MetodoPago.Tarjeta && c.CreadoEn > reloj.Ahora().AddMinutes(-MinutosTarjetaEnCurso)))
+            {
+                throw new Conflicto("Ya hay un pago con tarjeta en curso; termínalo o espera unos minutos");
+            }
+            if (abiertos.FirstOrDefault(c => c.Metodo == metodo.Metodo && c.Referencia is not null) is { } abierto)
+            {
+                await tx.Confirmar(ct);
+                return (new CargoPasarela(abierto.OpenpayId, abierto.Estado, abierto.Monto, abierto.Referencia, abierto.UrlComprobante), abierto.Metodo);
+            }
+            intentos = cargos.Count;
             cliente = await tx.ClienteDe(actor.UsuarioId, ct) ?? throw new NoEncontrado("usuario");
             await tx.Confirmar(ct);
         }
 
-        var final = metodo is MetodoCargo.Tienda ? new MetodoCargo.Tienda(orden.FechaLimite) : metodo;
+        var final = metodo switch
+        {
+            MetodoCargo.Tienda => new MetodoCargo.Tienda(orden.FechaLimite),
+            MetodoCargo.Spei => new MetodoCargo.Spei(orden.FechaLimite),
+            _ => metodo,
+        };
         var solicitud = new SolicitudCargo(Cobro.OrderIdIntento(orden, intentos), orden.Monto, $"Trámite {folio}", final, cliente);
         CargoPasarela cargo;
         try
@@ -372,9 +399,19 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             throw new Conflicto("Ya hay un intento de pago en curso");
         }
 
-        await using var tx2 = await pg.Iniciar(ctx, ct);
-        await tx2.RegistrarCargo(orden.Id, final.Metodo, cargo, ct);
-        await tx2.Confirmar(ct);
+        // Openpay ya respondió: se registra aunque el cliente cierre la petición.
+        var persistir = CancellationToken.None;
+        var completado = cargo.Estado == EstadoCargo.Completed;
+        await using var tx2 = completado
+            ? await sistema.Iniciar(new Contexto(null, ctx.RequestId), persistir)
+            : await pg.Iniciar(ctx, persistir);
+        var tramite = completado ? await tx2.TramiteParaActualizar(folio, persistir) : null;
+        if (await tx2.RegistrarCargo(orden.Id, final.Metodo, cargo, persistir) is { } pago && completado)
+        {
+            var error = await PagarOrden(tx2, pago, orden.Id, tramite, cargo, persistir);
+            await tx2.CerrarWebhooks(cargo.OpenpayId, error, persistir);
+        }
+        await tx2.Confirmar(persistir);
         return (cargo, final.Metodo);
     }
 

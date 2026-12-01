@@ -113,7 +113,7 @@ public abstract record MetodoCargo
         public override MetodoPago Metodo => MetodoPago.Tarjeta;
     }
 
-    public sealed record Spei : MetodoCargo
+    public sealed record Spei(DateTimeOffset? FechaLimite = null) : MetodoCargo
     {
         public override MetodoPago Metodo => MetodoPago.Spei;
     }
