@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-01 · Solo recibos del predial
+
+- **Qué cambió:** se quitan los recibos de luz y agua de la API, la web, el contrato y los datos demo: contratos, carga, convenio y sus permisos (migración 0033). Queda el historial del predial.
+- **Por qué:** Pako lo pidió; RF-RET-01.
+- **Commit:** `pendiente` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración nueva que devuelva los permisos y los `GRANT`. No se borró ningún contrato ni recibo.
+
 ## 2026-11-29 · Versión 0.6.1 a producción
 
 - **Qué cambió:** se libera la 0.6.1 (`release/0.6.1` → `main`) con #96. Notas en [versiones/v0.6.1.md](versiones/v0.6.1.md).

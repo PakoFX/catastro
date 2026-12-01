@@ -570,8 +570,8 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
 
     /// <summary>RF-ROL-01: los permisos de cada rol de sistema son exactamente los de la matriz (ERS §14.1).</summary>
     [Theory]
-    [InlineData("MOR", "documento:subir:propios pago:pagar:propios predio:ver:instrumento predio:ver:propios predio:vincular:propios recibo:subir:propios tramite:solicitar:instrumento tramite:solicitar:propios")]
-    [InlineData("GES", "cedula:editar:todos documento:revisar:todos documento:subir:todos ot:abrir:todos predio:trazar:ot predio:ver:todos recibo:capturar:todos tramite:solicitar:a_nombre tramite:ver:todos")]
+    [InlineData("MOR", "documento:subir:propios pago:pagar:propios predio:ver:instrumento predio:ver:propios predio:vincular:propios tramite:solicitar:instrumento tramite:solicitar:propios")]
+    [InlineData("GES", "cedula:editar:todos documento:revisar:todos documento:subir:todos ot:abrir:todos predio:trazar:ot predio:ver:todos tramite:solicitar:a_nombre tramite:ver:todos")]
     [InlineData("CAJ", "pago:conciliar:todos recibo:cancelar:todos webhook:leer:todos")]
     public async Task Rf_Rol_01_PermisosDeLaMatriz(string clave, string esperados)
     {

@@ -103,8 +103,8 @@ function MisPredios() {
                 Constancia de no adeudo
               </Button>
               <Button asChild variant="outline">
-                <Link to="/recibos" search={{ predio: seleccionado, servicio: 'luz', pagina: 1 }}>
-                  Recibos de luz, agua y predial
+                <Link to="/recibos" search={{ predio: seleccionado, pagina: 1 }}>
+                  Recibos del predial
                 </Link>
               </Button>
               {puedeAlta &&

@@ -153,7 +153,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - **Listo cuando:** un valor rechazado no cambia ningún avalúo y un archivo con traslapes no se guarda.
 
 ## Fase 16 · Retiros
-- [ ] Recibos de luz y agua y cambio de zona por predio (RF-RET-01), sin borrar datos históricos
+- [x] Recibos de luz y agua (RF-RET-01), sin borrar datos históricos
+- [ ] Cambio de zona por predio (RF-RET-01), sin borrar datos históricos
 - **Listo cuando:** no quedan rutas ni pantallas de lo retirado y el contrato está al día.
 
 ## Variables de entorno (.env.example)

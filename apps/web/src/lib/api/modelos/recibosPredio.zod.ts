@@ -9,48 +9,15 @@ import * as zod from 'zod';
 
 export const RecibosPredio = zod.object({
   "elementos": zod.array(zod.object({
-  "con_archivo": zod.boolean().describe('Hay PDF o foto en `GET /predios/{uuid}/recibos/{id}/archivo`.'),
-  "consumo": zod.string().nullish(),
-  "estado": zod.string().describe('`pendiente`, `pagado`, `vencido` o `en_aclaracion`. Un pendiente con la fecha límite\npasada llega como `vencido`.'),
+  "clave": zod.string(),
+  "estado": zod.string().describe('`pendiente`, `pagado` o `vencido`. Un pendiente con la fecha límite pasada llega como `vencido`.'),
   "fecha_emision": zod.iso.date(),
   "fecha_limite": zod.iso.date(),
-  "id": zod.int().nullish().describe('`null` en el predial (sale del historial de Tesorería).'),
   "importe": zod.string(),
-  "numero_cuenta": zod.string().describe('RPU, cuenta de CMAS o clave catastral.'),
-  "origen": zod.string().describe('`convenio_archivo`, `carga_ciudadano`, `captura_ventanilla`, `proveedor_simulado` o `padron_predial`.'),
   "pagado_en": zod.iso.date().nullish(),
   "periodo_fin": zod.iso.date(),
-  "periodo_inicio": zod.iso.date(),
-  "proveedor": zod.string(),
-  "servicio": zod.string().describe('`luz`, `agua` o `predial`.'),
-  "unidad": zod.string().nullish()
-}).describe('Un recibo. `periodo_fin` es el último día facturado.')).describe('Historial del servicio pedido, del más reciente al más viejo.'),
-  "servicios": zod.array(zod.object({
-  "cuentas": zod.array(zod.object({
-  "id": zod.int(),
-  "numero_cuenta": zod.string(),
-  "proveedor": zod.string().describe('`CFE` o `CMAS`.'),
-  "servicio": zod.string().describe('`luz` o `agua`.')
-}).describe('Contrato de luz o agua vinculado al predio.')),
-  "servicio": zod.string(),
-  "ultimo": zod.union([zod.null(),zod.object({
-  "con_archivo": zod.boolean().describe('Hay PDF o foto en `GET /predios/{uuid}/recibos/{id}/archivo`.'),
-  "consumo": zod.string().nullish(),
-  "estado": zod.string().describe('`pendiente`, `pagado`, `vencido` o `en_aclaracion`. Un pendiente con la fecha límite\npasada llega como `vencido`.'),
-  "fecha_emision": zod.iso.date(),
-  "fecha_limite": zod.iso.date(),
-  "id": zod.int().nullish().describe('`null` en el predial (sale del historial de Tesorería).'),
-  "importe": zod.string(),
-  "numero_cuenta": zod.string().describe('RPU, cuenta de CMAS o clave catastral.'),
-  "origen": zod.string().describe('`convenio_archivo`, `carga_ciudadano`, `captura_ventanilla`, `proveedor_simulado` o `padron_predial`.'),
-  "pagado_en": zod.iso.date().nullish(),
-  "periodo_fin": zod.iso.date(),
-  "periodo_inicio": zod.iso.date(),
-  "proveedor": zod.string(),
-  "servicio": zod.string().describe('`luz`, `agua` o `predial`.'),
-  "unidad": zod.string().nullish()
-}).describe('Un recibo. `periodo_fin` es el último día facturado.')]).optional()
-}).describe('Tarjeta de un servicio: sus cuentas y el recibo más reciente.')).describe('Siempre `luz`, `agua` y `predial`, en ese orden.'),
+  "periodo_inicio": zod.iso.date()
+}).describe('Un recibo del predial. `periodo_fin` es el último día del periodo.')).describe('Historial del predial, del más reciente al más viejo.'),
   "total": zod.int()
 })
 
