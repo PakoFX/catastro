@@ -3,6 +3,14 @@ using Catastro.Core.Predios;
 
 namespace Catastro.Core.Ordenes;
 
+/// <summary>Por qué cambia el propietario (<c>tramite.motivo_cambio</c>, RF-MOV-11). Compra incluye donación.</summary>
+public enum MotivoCambio
+{
+    Compra,
+    Herencia,
+    Sentencia,
+}
+
 // Cambio de propietario (RF-MOV-02): el comprador lo pide, el propietario vigente puede oponerse dentro del
 // plazo y el Director resuelve la controversia antes de autorizar. Aquí van las reglas; el estado del predio
 // usa ReglasPredio.Aplicar. Portado de crates/core/src/propiedad.rs. El plazo de oposición se abre al aprobar
@@ -18,9 +26,12 @@ public enum AFavor
 /// <summary>La oposición del propietario: quién, por qué y cuándo.</summary>
 public sealed record Opuesta(string Por, string Motivo, DateTimeOffset En);
 
+public sealed record Espera(string Tipo, string Motivo, DateOnly? Hasta);
+
 /// <summary>Plazo de oposición de un cambio de propietario y lo que pasó en él.</summary>
 /// <param name="PlazoVencido"><c>plazo &lt; hoy</c> según la base (misma fecha que usa <c>tramites.oponerse</c>).</param>
-public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opuesta, AFavor? AFavor, string? MotivoResolucion)
+/// <param name="Espera">RF-MOV-09: la controversia espera <c>pruebas</c> o a un <c>juez</c>.</param>
+public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opuesta, AFavor? AFavor, string? MotivoResolucion, Espera? Espera = null)
 {
     /// <summary>El Director autoriza cuando el plazo pasó sin oposición o la resolvió a favor del comprador.</summary>
     public void PermiteAutorizar()
@@ -61,20 +72,23 @@ public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opues
 /// <summary>Lo que ve el propietario vigente: un cambio pedido sobre su predio.</summary>
 public sealed record OposicionPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
 
-/// <summary>Resultado de buscar el predio que se compra.</summary>
+/// <summary>Qué se sabe del predio pedido. Nunca se le dice al solicitante si existe.</summary>
 public abstract record PredioCompra
 {
-    public sealed record NoExiste : PredioCompra;
-
+    /// <summary>Algo del propio solicitante lo impide (ya es dueño o ya lo pidió).</summary>
     public sealed record NoSePuede(string Motivo) : PredioCompra;
 
-    public sealed record Disponible(PredioId Predio) : PredioCompra;
+    /// <param name="Predio"><c>null</c> si la clave no está en el padrón: lo ve el Gestor, no el solicitante.</param>
+    /// <param name="Transmite">El dueño vigente cuyos datos dio el solicitante, si coinciden.</param>
+    public sealed record Recibida(PredioId? Predio, PersonaId? Transmite) : PredioCompra;
 }
 
 public interface IRepoPropiedad
 {
-    /// <summary>El comprador no ve el predio (RLS): búsqueda por clave con permisos del dueño.</summary>
-    Task<PredioCompra> PredioParaCompra(string clave, CancellationToken ct = default);
+    /// <summary>El solicitante no ve el predio (RLS): búsqueda por clave con permisos del dueño.</summary>
+    Task<PredioCompra> PredioParaCambio(string clave, string? curpTransmite, CancellationToken ct = default);
+
+    Task GuardarDatosCambio(string folio, string clave, MotivoCambio motivo, decimal porcentaje, PersonaId? transmite, CancellationToken ct = default);
 
     Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default);
 
@@ -91,7 +105,8 @@ public interface IRepoPropiedad
     Task CambiarEstadoPredio(PredioId predio, EstadoPredio estado, CancellationToken ct = default);
 
     /// <summary>
-    /// Cierra hoy la propiedad vigente, registra al nuevo propietario (100 %) y deja la ficha del movimiento.
+    /// Cierra hoy la parte que se transmite (todo si es 100 %), registra al nuevo propietario, quita los accesos de
+    /// quien ya no es dueño y deja la ficha del movimiento.
     /// Devuelve el motivo si el predio ya no está activo; <c>null</c> si se aplicó.
     /// </summary>
     Task<string?> CambiarPropietario(TramiteId tramite, PredioId predio, PersonaId nuevo, string causa, CancellationToken ct = default);

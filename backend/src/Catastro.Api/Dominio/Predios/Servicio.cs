@@ -1,4 +1,5 @@
 using Catastro.Core;
+using Catastro.Core.Cuentas;
 using Catastro.Core.Predios;
 using Catastro.Core.Puertos;
 
@@ -87,6 +88,10 @@ public static class ServicioPredios
         ArgumentNullException.ThrowIfNull(folioRecibo);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
+        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        {
+            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+        }
         // ponytail: dos intentos simultáneos pueden pasar el límite por uno; aceptable para un tope de 5.
         var desde = reloj.Ahora().AddMinutes(-ReglasPredio.VentanaVincularMin);
         ReglasPredio.PuedeIntentarVincular(await tx.IntentosFallidosVinculacion(actor.UsuarioId, desde, ct));
@@ -100,6 +105,18 @@ public static class ServicioPredios
                 "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo");
         }
         await tx.VincularPredio(actor.PersonaId, candidato, ct);
+        // RF-CTA-13: conocer el folio de un recibo propio prueba la identidad de quien ya estaba en el padrón.
+        if (await tx.DeclaroSer(actor.UsuarioId, candidato.PropietarioId, ct) is var (declarado, padron))
+        {
+            if (!Nombres.Coinciden(declarado, padron))
+            {
+                throw new Conflicto("Tu nombre no coincide con el del padrón; pide al Gestor que valide tu identidad");
+            }
+            if (await tx.ProbarIdentidad(actor.UsuarioId, ct) is { } motivo)
+            {
+                throw new Conflicto(motivo);
+            }
+        }
         await tx.RegistrarIntentoVinculacion(actor.UsuarioId, true, ct);
         var predio = await tx.MiPredio(candidato.PredioId, ct) ?? throw new NoEncontrado("predio");
         await tx.Confirmar(ct);

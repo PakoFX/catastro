@@ -121,6 +121,48 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [ ] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
 - [ ] README con capturas y cómo correr todo
 
+## Fase 11 · Roles de los BPMN (ERS §14.1, ADR-0006)
+- [x] Migración: GES, AUT y MOR; conversión de cuentas y roles personalizados; permisos, RLS, `CHECK` y triggers (RF-ROL-01)
+- [x] API y web con los roles nuevos: permisos, menús y cuentas demo
+- [x] Separación de funciones con una prueba por rol (RF-ROL-02)
+- **Listo cuando:** la migración corre desde cero y sobre una copia con cuentas viejas, y ningún rol ve o hace más que en la matriz.
+
+## Fase 11b · Tres roles de personal (ADR-0007)
+- [x] AUT y CAJ se retiran; DIR autoriza todo y GES propone discrepancias y cancelaciones (RF-ROL-01, 02, RF-PAG-11)
+
+## Fase 12 · Cuentas y persona moral
+- [x] Entrar y recuperar con correo, CURP o RFC; código por correo (RF-CTA-10, 11)
+- [x] Cuentas separadas, registro de quien ya está en el padrón y reenvío del enlace (RF-CTA-12, 13, RF-VIN-05)
+- [x] Persona moral: documentos, validación y acceso limitado (RF-MOR-01, 02)
+- [x] Seguir un predio con autorización del dueño (RF-MOR-03)
+- **Listo cuando:** las pruebas demuestran que sin folio, validación o autorización no se ve ningún predio ajeno.
+
+## Fase 13 · Trámites y cobros
+- [x] Casos, documentos solicitados, visitas y rechazos (RF-CAS-01 a 04)
+- [x] Cobros propuestos y pago antes de trazar en alta, fusión y subdivisión (RF-COB-01, RF-MOV-08)
+- [x] Cambio de propietario: sin bloqueo previo, 15 días, porcentajes, adeudo y accesos (RF-MOV-09, RF-MOV-11)
+- [x] Cobro de la diferencia si el terreno mide más y devolución por Openpay (RF-MOV-08)
+- [x] Bienes exentos (RF-MOV-10)
+- [x] Aceptación de la constancia con código (RF-TRA-12)
+- [x] Predios de otra persona (RF-MOR-04, 05)
+- **Listo cuando:** un alta corre completa con Gestor, Director y pago en sandbox, incluida una devolución.
+
+## Fase 14 · Predial
+- [x] Predial en línea (RF-PAG-09)
+- [x] Sin caja: el pago lo confirma Openpay y cancelar un recibo pide dos personas (RF-PAG-10, 11)
+- **Listo cuando:** un predial pagado en línea queda abonado con su recibo, sin duplicarse.
+
+## Fase 15 · Cartografía y valores
+- [x] Importar KML y CSV con vista previa (RF-EDI-06)
+- [x] Captura completa de la cédula (RF-TRA-11)
+- [x] Propuestas de zonas y valores (RF-VAL-01)
+- **Listo cuando:** un valor rechazado no cambia ningún avalúo y un archivo con traslapes no se guarda.
+
+## Fase 16 · Retiros
+- [x] Recibos de luz y agua (RF-RET-01), sin borrar datos históricos
+- [x] Cambio de zona por predio (RF-RET-01), sin borrar datos históricos
+- **Listo cuando:** no quedan rutas ni pantallas de lo retirado y el contrato está al día.
+
 ## Variables de entorno (.env.example)
 
 ```

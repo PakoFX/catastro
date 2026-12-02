@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Catastro.Api.Infra;
 using Catastro.Core;
+using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 
@@ -110,7 +111,7 @@ public static class ServicioTramites
     /// pasa a revisión.
     /// </summary>
     public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(archivos);
@@ -137,7 +138,7 @@ public static class ServicioTramites
         var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
         await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
         var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-        if (Documentos.Situacion(requisitos, vigentes).Completo)
+        if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
         {
             var cambio = t.Estado == EstadoTramite.Recibido
                 ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
@@ -145,6 +146,16 @@ public static class ServicioTramites
             if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
             {
                 throw CambioMientras();
+            }
+            if (t.Estado == EstadoTramite.EnRevision && await tx2.EsDeOficio(t.Id, ct))
+            {
+                // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
+                await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+                if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                {
+                    throw CambioMientras();
+                }
             }
         }
         var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
@@ -173,6 +184,7 @@ public static class ServicioTramites
         {
             throw new SeparacionFunciones("nadie revisa su propio trámite");
         }
+        await ServicioCasos.Llevar(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
         await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
 
@@ -181,18 +193,31 @@ public static class ServicioTramites
         CambioEstado? cambio = null;
         switch (s.Dictamen)
         {
-            // RF-MOV-01..05: los movimientos pasan a la orden de trabajo (editor o Director), sin orden de pago.
-            case true when t.Tipo is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision or TipoTramite.Baja
-                or TipoTramite.CambioPropietario:
+            // Baja (gratis) y movimientos exentos: directo a la orden de trabajo.
+            case true when t.Tipo == TipoTramite.Baja || (Cobro.SeProponen(t.Tipo) && await tx.TramiteExento(t.Id, ct)):
                 await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                if (t.Tipo == TipoTramite.CambioPropietario)
-                {
-                    // RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.
-                    var hoy = reloj.Hoy();
-                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(30), ct);
-                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
-                }
                 cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
+                break;
+            // RF-COB-01: con el expediente completo falta que el Gestor proponga los cobros; nadie traza sin pago.
+            case true when Cobro.SeProponen(t.Tipo):
+                break;
+            // RF-MOV-11: solo hasta aquí el cambio bloquea el predio; se paga con la tarifa vigente.
+            case true when t.Tipo == TipoTramite.CambioPropietario:
+                if (await tx.MotivoNoCambio(t.Id, ct) is { } no)
+                {
+                    throw new Conflicto(no);
+                }
+                if (await tx.TramiteExento(t.Id, ct))
+                {
+                    // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
+                    var hoy = reloj.Hoy();
+                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                    await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                    cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
+                    break;
+                }
+                cambio = t.Transicionar(EventoTramite.AprobarExpediente, actor, null);
                 break;
             // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
             case true:
@@ -267,6 +292,10 @@ public static class ServicioTramites
         {
             throw CambioMientras();
         }
+        if (t.Tipo == TipoTramite.Cedula)
+        {
+            await tx.AplicarCaptura(t.Id, ct);
+        }
         await tx.Encolar(new EmitirDocumento(t.Id), null, ct);
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
@@ -282,6 +311,10 @@ public static class ServicioTramites
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.Tipo is not (TipoTramite.Cedula or TipoTramite.NoAdeudo))
+        {
+            throw new Conflicto("Este trámite se regresa desde su orden de trabajo");
+        }
         var cambio = t.Transicionar(EventoTramite.Regresar, actor, motivo);
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {

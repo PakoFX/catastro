@@ -70,12 +70,12 @@ public static class ReglasPredio
 
     public const long VentanaVincularMin = 60;
 
-    /// <summary>Máquina de estados del predio. Todo lo que no es oposición lo decide el Director (§4.1).</summary>
+    /// <summary>Máquina de estados del predio. Todo lo que no es oposición lo decide el Director (§14.1).</summary>
     public static EstadoPredio Aplicar(EstadoPredio estado, EventoPredio evento, Actor? actor)
     {
         if (evento != EventoPredio.Oponerse && actor?.Rol != Rol.Director)
         {
-            throw new Prohibido("solo el Director autoriza movimientos del predio");
+            throw new Prohibido("este movimiento del predio no te corresponde");
         }
         return (estado, evento) switch
         {
@@ -271,6 +271,14 @@ public interface IRepoPredios
 
     /// <summary>Idempotente: vincular dos veces no duplica.</summary>
     Task VincularPredio(PersonaId personaId, Candidato c, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-13: nombres declarado y del padrón si la cuenta, aún sin probar, declaró ser ese propietario.</summary>
+    Task<(string Declarado, string Padron)?> DeclaroSer(UsuarioId usuario, PersonaId propietario, CancellationToken ct = default);
+
+    Task<bool> IdentidadProbada(UsuarioId usuario, CancellationToken ct = default);
+
+    /// <summary>Une la cuenta a su persona del padrón. Regresa el motivo si no se puede.</summary>
+    Task<string?> ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default);
 
     Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default);
 

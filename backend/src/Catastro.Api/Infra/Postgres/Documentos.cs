@@ -13,13 +13,31 @@ public sealed partial class PgTx : IRepoDocumentos
     {
         var requisitos = (await Conexion.QueryAsync<Requisito>(Cmd(
             """
-            SELECT d.clave, d.nombre, r.obligatorio, r.condicion
-              FROM tramites.tramite t
-              JOIN padron.persona pe ON pe.persona_id = t.titular_id
-              JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo
-              JOIN catalogo.tipo_documento d USING (tipo_documento_id)
-             WHERE t.folio = @folio AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
-             ORDER BY r.obligatorio DESC, d.tipo_documento_id
+            SELECT q.clave, q.nombre, q.obligatorio, q.condicion
+              FROM (SELECT DISTINCT ON (d.tipo_documento_id) d.tipo_documento_id, d.clave, d.nombre, x.obligatorio, x.condicion
+                      FROM tramites.tramite t
+                      JOIN padron.persona pe ON pe.persona_id = t.titular_id
+                      JOIN seguridad.usuario su ON su.usuario_id = t.solicitante_id
+                      JOIN seguridad.rol sr ON sr.rol_id = su.rol_id
+                      JOIN LATERAL (
+                           SELECT r.tipo_documento_id,
+                                  -- RF-MOR-04/05: sobre un predio ajeno la carta poder es obligatoria.
+                                  r.obligatorio OR (d0.clave = 'CARTA_PODER' AND sr.base IN ('CIU', 'MOR') AND CASE WHEN t.tipo = 'alta' THEN t.titular_id <> su.persona_id
+                                       ELSE NOT EXISTS (SELECT 1 FROM padron.propietario_predio pp JOIN tramites.tramite_predio tp USING (predio_id)
+                                                         WHERE tp.tramite_id = t.tramite_id AND pp.persona_id = su.persona_id AND upper_inf(pp.vigencia)) END) AS obligatorio,
+                                  r.condicion, 1 AS orden
+                             FROM catalogo.requisito_tramite r
+                             JOIN catalogo.tipo_documento d0 USING (tipo_documento_id)
+                            WHERE r.tipo_tramite = t.tipo AND (r.tipo_persona IS NULL OR r.tipo_persona::text = pe.tipo_persona::text)
+                              AND CASE WHEN t.de_oficio THEN 'exento' = ANY (r.motivos)
+                                       ELSE r.motivos IS NULL OR coalesce(t.motivo_cambio, 'compra') = ANY (r.motivos) END
+                           UNION ALL
+                           -- RF-CAS-02: lo que pidió el Gestor es obligatorio.
+                           SELECT s.tipo_documento_id, true, s.motivo, 0 FROM tramites.documento_solicitado s WHERE s.tramite_id = t.tramite_id) x ON true
+                      JOIN catalogo.tipo_documento d ON d.tipo_documento_id = x.tipo_documento_id
+                     WHERE t.folio = @folio
+                     ORDER BY d.tipo_documento_id, x.orden) q
+             ORDER BY q.obligatorio DESC, q.tipo_documento_id
             """,
             new { folio },
             ct))).ToList();

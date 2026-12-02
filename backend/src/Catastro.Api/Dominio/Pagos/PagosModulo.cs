@@ -58,13 +58,40 @@ public sealed record CargoCreado(
     // snake_case daría "url3ds"; el contrato (y el front, para 3D Secure) usa "url_3ds".
     [property: System.Text.Json.Serialization.JsonPropertyName("url_3ds")] string? Url3ds);
 
-public sealed record DiscrepanciaPago(long PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo);
+public sealed record DiscrepanciaPago(long PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta);
 
-public sealed record ReporteConciliacion(IReadOnlyList<DiscrepanciaPago> Discrepancias, long CargosAbiertos, DateTimeOffset? Siguiente);
+/// <param name="Cancelaciones">Folios de recibos con una cancelación pedida, en espera del Director.</param>
+public sealed record ReporteConciliacion(
+    IReadOnlyList<DiscrepanciaPago> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
 
 public sealed record CorridaConciliacionDto(int OrdenesExpiradas, int CargosPorConsultar);
 
-public sealed record ResolucionDiscrepancia(string Nota);
+/// <param name="Nota">Qué se propone o por qué se decide así (mínimo 5 caracteres). Queda en la bitácora.</param>
+public sealed record PropuestaDiscrepancia(string Nota);
+
+/// <param name="Acepta"><c>false</c> devuelve la propuesta al Gestor.</param>
+/// <param name="Nota">Por qué (mínimo 5 caracteres). Queda en la bitácora.</param>
+public sealed record ResolucionDiscrepancia(bool Acepta, string Nota);
+
+/// <summary>Recibo oficial: qué ampara y si sigue vigente. Sin datos personales.</summary>
+/// <param name="Estado"><c>vigente</c> o <c>cancelado</c>.</param>
+/// <param name="CancelacionPedida">Justificación del Gestor mientras el Director decide.</param>
+public sealed record ReciboOficial(
+    string Folio, string FolioTramite, Dinero Monto, DateTimeOffset EmitidoEn, string Estado, DateTimeOffset? CanceladoEn, string? MotivoCancelacion, string? CancelacionPedida)
+{
+    public static ReciboOficial De(ReciboOficialGuardado r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Folio, r.FolioTramite, r.Monto, r.EmitidoEn, r.Cancelado ? "cancelado" : "vigente", r.CanceladoEn, r.MotivoCancelacion, r.CancelacionPedida);
+    }
+}
+
+/// <param name="Motivo">Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.</param>
+public sealed record SolicitudCancelacionRecibo(string Motivo);
+
+/// <param name="Autoriza"><c>false</c> rechaza la solicitud; el recibo sigue vigente.</param>
+/// <param name="Motivo">Por qué (mínimo 5 caracteres). Queda en la bitácora.</param>
+public sealed record DecisionCancelacionRecibo(bool Autoriza, string Motivo);
 
 /// <summary>Lo que se lee del cuerpo del webhook (lo demás se guarda tal cual, pero NO se cree).</summary>
 public sealed record EventoOpenpay(
@@ -77,35 +104,27 @@ public sealed record TransaccionOpenpay(string Id);
 public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? Pagina, [property: FromQuery(Name = "por_pagina")] int? PorPagina);
 
 /// <summary>Pagos en línea, webhook de Openpay y conciliación (RF-PAG). Portado de dominio/pagos/mod.rs.</summary>
-public sealed partial class PagosModulo : IModulo
+public sealed class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
-    private static readonly string[] LlavesOpenpay = ["OPENPAY_BASE_URL", "OPENPAY_MERCHANT_ID", "OPENPAY_PRIVATE_KEY"];
     private const string ConciliarPermiso = "pago:conciliar:todos";
+    private const string ProponerPermiso = "pago:proponer:todos";
+    private const string ResolverPermiso = "pago:resolver:todos";
+    private const string CancelarReciboPermiso = "recibo:cancelar:todos";
+    private const string PedirCancelacionPermiso = "recibo:pedir_cancelacion:todos";
     private static readonly string[] VerPago = [Pagar, "tramite:ver:todos", ConciliarPermiso];
 
     public static void Registrar(IServiceCollection servicios)
     {
-        // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves).
-        // PASARELA=falsa fuerza el doble aunque haya llaves (pruebas).
-        servicios.AddSingleton<IPasarelaPago>(sp =>
-        {
-            if (Environment.GetEnvironmentVariable("PASARELA") == "falsa")
-            {
-                PasarelaFalsaForzada(sp.GetRequiredService<ILogger<PasarelaFalsa>>());
-                return new PasarelaFalsa();
-            }
-            if (Openpay.DesdeEntorno(sp.GetRequiredService<ILogger<Openpay>>()) is { } o)
-            {
-                return o;
-            }
-            string[] faltan = [.. LlavesOpenpay.Where(n => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(n)))];
-            PasarelaFalsaSinLlaves(sp.GetRequiredService<ILogger<PasarelaFalsa>>(), string.Join(", ", faltan));
-            return new PasarelaFalsa();
-        });
+        // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves). Program.cs la resuelve al
+        // arrancar para que su línea en el log salga de inmediato.
+        servicios.AddSingleton(sp => ElegirPasarela.Desde(Environment.GetEnvironmentVariable, sp.GetRequiredService<ILoggerFactory>()));
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();
+        servicios.AddSingleton<IManejadorTrabajo, Tramites.ManejadorDevolverCargo>();
+        servicios.AddSingleton<IManejadorTrabajo, Predios.ManejadorRefrescarAdeudos>();
+        servicios.AddSingleton<IManejadorTrabajo, ManejadorAvisarReciboCancelado>();
         if (LlaveLocal.DesdeEntorno() is not null)
         {
             servicios.AddSingleton<EmisorRecibos>();
@@ -146,8 +165,20 @@ public sealed partial class PagosModulo : IModulo
             .WithSummary("Corre la conciliación diaria ahora.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/pagos/{pago_id:long}/resolucion", Resolver).WithName("resolver_discrepancia")
-            .WithSummary("Caja marca resuelta una discrepancia.")
+            .WithSummary("El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/pagos/{pago_id:long}/propuesta", Proponer).WithName("proponer_resolucion")
+            .WithSummary("El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422);
+        g.MapPost("/recibos-oficiales/{folio}/solicitud-cancelacion", PedirCancelacion).WithName("pedir_cancelacion_recibo")
+            .WithSummary("El Gestor pide cancelar un recibo con justificación. Permiso `recibo:pedir_cancelacion:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/recibos-oficiales/{folio}", ReciboOficialPorFolio).WithName("recibo_oficial")
+            .WithSummary("Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/recibos-oficiales/{folio}/cancelar", CancelarRecibo).WithName("cancelar_recibo")
+            .WithSummary("El Director autoriza o rechaza la cancelación que pidió el Gestor. Al autorizar se cancelan el recibo y su documento firmado; no cambia el trámite, la cédula ni el pago. Permiso `recibo:cancelar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
 
     /// <summary>Exige el primer permiso de la lista que pase (o el primero, para el mensaje).</summary>
@@ -283,7 +314,8 @@ public sealed partial class PagosModulo : IModulo
         s.Exigir(ConciliarPermiso);
         var r = await pagos.Reporte(s.Ctx, ct);
         return TypedResults.Ok(new ReporteConciliacion(
-            [.. r.Discrepancias.Select(d => new DiscrepanciaPago(d.PagoId.Valor, d.OpenpayId, d.Folio, d.Metodo, d.Monto, d.MontoOrden, d.CompletadoEn, d.Motivo))],
+            [.. r.Discrepancias.Select(d => new DiscrepanciaPago(d.PagoId.Valor, d.OpenpayId, d.Folio, d.Metodo, d.Monto, d.MontoOrden, d.CompletadoEn, d.Motivo, d.Propuesta))],
+            r.Cancelaciones,
             r.CargosAbiertos,
             r.Siguiente));
     }
@@ -295,16 +327,35 @@ public sealed partial class PagosModulo : IModulo
         return TypedResults.Ok(new CorridaConciliacionDto(r.OrdenesExpiradas, r.CargosPorConsultar));
     }
 
-    private static async Task<NoContent> Resolver([FromRoute(Name = "pago_id")] long pagoId, ResolucionDiscrepancia r, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    private static async Task<Ok<ReciboOficial>> ReciboOficialPorFolio(string folio, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
-        s.Exigir(ConciliarPermiso);
-        await pagos.ResolverDiscrepancia(s.Ctx, new PagoId(pagoId), r.Nota, ct);
+        ExigirAlguno(s, [PedirCancelacionPermiso, CancelarReciboPermiso]);
+        return TypedResults.Ok(ReciboOficial.De(await pagos.ReciboOficial(s.Ctx, folio, ct)));
+    }
+
+    private static async Task<Ok<ReciboOficial>> CancelarRecibo(string folio, DecisionCancelacionRecibo c, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(CancelarReciboPermiso);
+        return TypedResults.Ok(ReciboOficial.De(await pagos.CancelarRecibo(s.Ctx, folio, c.Autoriza, c.Motivo, ct)));
+    }
+
+    private static async Task<Ok<ReciboOficial>> PedirCancelacion(string folio, SolicitudCancelacionRecibo c, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(PedirCancelacionPermiso);
+        return TypedResults.Ok(ReciboOficial.De(await pagos.PedirCancelacion(s.Ctx, folio, c.Motivo, ct)));
+    }
+
+    private static async Task<NoContent> Proponer([FromRoute(Name = "pago_id")] long pagoId, PropuestaDiscrepancia p, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(ProponerPermiso);
+        await pagos.ProponerResolucion(s.Ctx, new PagoId(pagoId), p.Nota, ct);
         return TypedResults.NoContent();
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Pagos con la pasarela FALSA: PASARELA=falsa. Ningún cargo llega a Openpay")]
-    private static partial void PasarelaFalsaForzada(ILogger log);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Pagos con la pasarela FALSA: faltan {Variables}. Ningún cargo llega a Openpay")]
-    private static partial void PasarelaFalsaSinLlaves(ILogger log, string variables);
+    private static async Task<NoContent> Resolver([FromRoute(Name = "pago_id")] long pagoId, ResolucionDiscrepancia r, Sesion s, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(ResolverPermiso);
+        await pagos.ResolverDiscrepancia(s.Ctx, new PagoId(pagoId), r.Acepta, r.Nota, ct);
+        return TypedResults.NoContent();
+    }
 }

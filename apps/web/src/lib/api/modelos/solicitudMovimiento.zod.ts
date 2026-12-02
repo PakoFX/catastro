@@ -3,13 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.8.1
  */
 import * as zod from 'zod';
 
 export const SolicitudMovimiento = zod.object({
-  "predios": zod.array(zod.uuid()).describe('Fusión: dos o más predios colindantes; subdivisión: uno.'),
-  "tipo": zod.string().describe('`fusion` o `subdivision`.')
+  "tipo": zod.string().describe('`fusion`, `subdivision` o `baja`.'),
+  "predios": zod.array(zod.uuid()).describe('Fusión: dos o más predios colindantes; subdivisión y baja: uno.'),
+  "causa": zod.string().nullish().describe('Solo en la baja: `duplicado`, `error_registro`, `via_publica` o `sentencia`.')
 })
 
 export type SolicitudMovimiento = zod.input<typeof SolicitudMovimiento>;

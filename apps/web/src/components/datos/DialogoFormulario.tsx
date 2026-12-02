@@ -1,0 +1,115 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { useForm } from 'react-hook-form'
+import { z } from 'zod'
+
+import { Campo } from '@/components/acceso/Campo'
+import { CampoOpciones } from '@/components/acceso/CampoOpciones'
+import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Form } from '@/components/ui/form'
+import { Textarea } from '@/components/ui/textarea'
+import { aplicarErrorApi } from '@/lib/formulario'
+
+export type CampoDialogo = {
+  nombre: string
+  etiqueta: string
+  ayuda?: string
+  /** `area` = varios renglones; `opciones` = lista; lo demás, tipos de `<input>`. */
+  tipo?: 'text' | 'area' | 'opciones' | 'number' | 'date' | 'datetime-local'
+  opciones?: { valor: string; etiqueta: string }[]
+  opcional?: boolean
+  minimo?: number
+  inicial?: string
+}
+
+/** Diálogo con un formulario corto. Los valores llegan como texto; `accion` lanza y el error se pinta en su campo. */
+export function DialogoFormulario({
+  disparador,
+  titulo,
+  descripcion,
+  confirmar,
+  campos,
+  variante = 'default',
+  accion,
+}: {
+  disparador: ReactNode
+  titulo: string
+  descripcion: string
+  confirmar: string
+  campos: CampoDialogo[]
+  variante?: ComponentProps<typeof Button>['variant']
+  accion: (valores: Record<string, string>) => Promise<unknown>
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const esquema = useMemo(
+    () =>
+      z.object(
+        Object.fromEntries(
+          campos.map((c) => {
+            const texto = z.string().trim().max(2000, 'Máximo 2000 caracteres')
+            const minimo = c.minimo ?? 1
+            return [c.nombre, c.opcional ? texto : texto.min(minimo, minimo > 1 ? `Al menos ${minimo} caracteres` : 'Este dato es obligatorio')]
+          }),
+        ),
+      ),
+    [campos],
+  )
+  const iniciales = useMemo(() => Object.fromEntries(campos.map((c) => [c.nombre, c.inicial ?? ''])), [campos])
+  const form = useForm<Record<string, string>>({ resolver: zodResolver(esquema), mode: 'onTouched', values: iniciales })
+
+  async function enviar(valores: Record<string, string>) {
+    try {
+      await accion(valores)
+    } catch (e) {
+      aplicarErrorApi(form, e)
+      return
+    }
+    setAbierto(false)
+    form.reset()
+  }
+
+  return (
+    <Dialog open={abierto} onOpenChange={(a) => (setAbierto(a), a || form.reset())}>
+      <DialogTrigger asChild>{disparador}</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{titulo}</DialogTitle>
+          <DialogDescription>{descripcion}</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
+            <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+            {campos.map((c) =>
+              c.tipo === 'opciones' ? (
+                <CampoOpciones key={c.nombre} control={form.control} name={c.nombre} etiqueta={c.etiqueta} opciones={c.opciones ?? []} />
+              ) : (
+                <Campo
+                  key={c.nombre}
+                  control={form.control}
+                  name={c.nombre}
+                  etiqueta={c.etiqueta}
+                  ayuda={c.ayuda}
+                  opcional={c.opcional}
+                  type={c.tipo === 'area' ? undefined : c.tipo}
+                  step={c.tipo === 'number' ? 'any' : undefined}
+                >
+                  {c.tipo === 'area' ? (p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} /> : undefined}
+                </Campo>
+              ),
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setAbierto(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant={variante} disabled={form.formState.isSubmitting}>
+                {confirmar}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}

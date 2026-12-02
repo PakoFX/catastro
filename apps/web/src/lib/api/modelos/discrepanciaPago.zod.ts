@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.8.1
  */
 import * as zod from 'zod';
 
@@ -15,7 +15,8 @@ export const DiscrepanciaPago = zod.object({
   "monto_orden": zod.string(),
   "motivo": zod.string(),
   "openpay_id": zod.string(),
-  "pago_id": zod.int()
+  "pago_id": zod.int(),
+  "propuesta": zod.string().nullish().describe('Lo que propone el Gestor.')
 })
 
 export type DiscrepanciaPago = zod.input<typeof DiscrepanciaPago>;

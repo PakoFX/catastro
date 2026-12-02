@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
+import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { MapaEditor } from '@/components/editor/MapaEditor'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
@@ -34,7 +35,7 @@ function Orden() {
   useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
-  const autoriza = !!o && permisos.includes('movimiento:autorizar:todos') && o.estado === 'por_autorizar'
+  const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
   // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
   const pendientes = useDeferredValue(lotes)
   const enVivo = useQuery({
@@ -146,6 +147,11 @@ function Orden() {
             </p>
           )}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
+          {editable && (
+            <div>
+              <DialogoImportarTrazo ordenId={o.id} {...(subdivision ? { minLotes: 2, maxLotes: 50 } : { lotesEsperados: 1 })} onAplicar={setLotes} />
+            </div>
+          )}
           {editable && (
             <AccionesEditor
               orden={o}

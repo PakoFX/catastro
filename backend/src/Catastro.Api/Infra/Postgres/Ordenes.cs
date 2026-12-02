@@ -220,21 +220,25 @@ public sealed partial class PgTx : IRepoOrdenes
         long AbiertaPor,
         long? EditorId,
         long? AutorizadaPor,
-        string? Observaciones);
+        string? Observaciones,
+        string? Tipo);
 
     public async Task<OrdenTrabajo?> OrdenTrabajoParaActualizar(long id, CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenTrabajo>(Cmd(
             """
-            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones
-              FROM tramites.orden_trabajo WHERE ot_id = @id FOR UPDATE
+            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones,
+                   (SELECT t.tipo::text FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id) AS tipo
+              FROM tramites.orden_trabajo o WHERE ot_id = @id FOR UPDATE
             """,
             new { id },
             ct));
-        return r is null ? null : new OrdenTrabajo
+        // Sin tipo: el trámite no es visible para este rol (RLS).
+        return r?.Tipo is null ? null : new OrdenTrabajo
         {
             Id = r.OtId,
             TramiteId = new TramiteId(r.TramiteId),
+            Tipo = EnumBd.Parse<TipoTramite>(r.Tipo),
             Estado = EnumBd.Parse<EstadoOt>(r.Estado),
             AbiertaPor = new UsuarioId(r.AbiertaPor),
             EditorId = r.EditorId is { } e ? new UsuarioId(e) : null,
@@ -455,35 +459,6 @@ public sealed partial class PgTx : IRepoOrdenes
         return null;
     }
 
-    private sealed record FilaOrdenZona(long PredioId, long? TitularId, bool Activo, string? Zona, bool EnCurso);
-
-    public async Task<PredioZona?> PredioParaZona(string clave, CancellationToken ct = default)
-    {
-        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenZona>(Cmd(
-            """
-            SELECT f.predio_id, f.titular_id, f.estado = 'activo' AS activo, f.tipo_zona::text AS zona,
-                   EXISTS (SELECT 1 FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
-                            WHERE tp.predio_id = f.predio_id
-                              AND t.tipo IN ('cambio_propietario', 'fusion', 'subdivision', 'baja', 'cambio_zona')
-                              AND t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')) AS en_curso
-              FROM cartografia.v_predio_ficha f WHERE f.clave_catastral = @clave
-            """,
-            new { clave },
-            ct));
-        return r is null ? null : new PredioZona(
-            new PredioId(r.PredioId),
-            r.TitularId is { } t ? new PersonaId(t) : null,
-            r.Activo,
-            r.Zona is null ? null : EnumBd.Parse<TipoZona>(r.Zona),
-            r.EnCurso);
-    }
-
-    public Task ProponerZona(long ot, TipoZona zona, string motivo, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
-            "UPDATE tramites.orden_trabajo SET tipo_zona = @zona::text::catalogo.tipo_zona, motivo_zona = @motivo WHERE ot_id = @ot",
-            new { ot, zona = EnumBd.Texto(zona), motivo },
-            ct));
-
     public async Task AplicarZona(TramiteId tramite, PredioId predio, TipoZona zona, string causa, CancellationToken ct = default)
     {
         await Conexion.ExecuteAsync(Cmd(
@@ -516,19 +491,25 @@ public sealed partial class PgTx : IRepoOrdenes
 /// </summary>
 public sealed partial class PgTx : IRepoPropiedad
 {
-    private sealed record FilaOrdenCompra(long PredioId, string? Motivo);
+    private sealed record FilaOrdenCompra(long? PredioId, long? TransmiteId, string? Motivo);
 
-    public async Task<PredioCompra> PredioParaCompra(string clave, CancellationToken ct = default)
+    public async Task<PredioCompra> PredioParaCambio(string clave, string? curpTransmite, CancellationToken ct = default)
     {
-        var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenCompra>(Cmd(
-            "SELECT predio_id, motivo FROM tramites.predio_para_compra(@clave)", new { clave }, ct));
-        return r switch
-        {
-            null => new PredioCompra.NoExiste(),
-            { Motivo: { } m } => new PredioCompra.NoSePuede(m),
-            _ => new PredioCompra.Disponible(new PredioId(r.PredioId)),
-        };
+        var r = await Conexion.QuerySingleAsync<FilaOrdenCompra>(Cmd(
+            "SELECT predio_id, transmite_id, motivo FROM tramites.predio_para_cambio(@clave, @curpTransmite)", new { clave, curpTransmite }, ct));
+        return r.Motivo is { } m
+            ? new PredioCompra.NoSePuede(m)
+            : new PredioCompra.Recibida(r.PredioId is { } p ? new PredioId(p) : null, r.TransmiteId is { } q ? new PersonaId(q) : null);
     }
+
+    public Task GuardarDatosCambio(string folio, string clave, MotivoCambio motivo, decimal porcentaje, PersonaId? transmite, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.tramite SET clave_solicitada = @clave, motivo_cambio = @motivo, porcentaje = @porcentaje, transmite_id = @transmite
+             WHERE folio = @folio
+            """,
+            new { folio, clave, motivo = EnumBd.Texto(motivo), porcentaje, transmite = transmite?.Valor },
+            ct));
 
     private sealed record FilaOrdenOposicion(
         DateOnly Plazo,
@@ -537,6 +518,9 @@ public sealed partial class PgTx : IRepoPropiedad
         DateTime? OpuestaEn,
         string? AFavor,
         string? MotivoResolucion,
+        string? Espera,
+        string? EsperaMotivo,
+        DateOnly? EsperaHasta,
         string Por);
 
     public async Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default)
@@ -544,7 +528,7 @@ public sealed partial class PgTx : IRepoPropiedad
         var o = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenOposicion>(Cmd(
             """
             SELECT o.plazo, o.plazo < current_date AS vencido, o.motivo, o.opuesta_en, o.a_favor,
-                   o.motivo_resolucion,
+                   o.motivo_resolucion, o.espera, o.espera_motivo, o.espera_hasta,
                    concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por
               FROM tramites.oposicion o
               LEFT JOIN padron.persona pe ON pe.persona_id = o.persona_id
@@ -557,7 +541,8 @@ public sealed partial class PgTx : IRepoPropiedad
             return null;
         }
         var opuesta = (o.Motivo, o.OpuestaEn) is (string motivo, DateTime en) ? new Opuesta(o.Por, motivo, Utc(en)) : null;
-        return new Oposicion(o.Plazo, o.Vencido, opuesta, o.AFavor is null ? null : EnumBd.Parse<AFavor>(o.AFavor), o.MotivoResolucion);
+        return new Oposicion(o.Plazo, o.Vencido, opuesta, o.AFavor is null ? null : EnumBd.Parse<AFavor>(o.AFavor), o.MotivoResolucion,
+            (o.Espera, o.EsperaMotivo) is (string tipo, string porque) ? new Espera(tipo, porque, o.EsperaHasta) : null);
     }
 
     public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>
@@ -603,22 +588,36 @@ public sealed partial class PgTx : IRepoPropiedad
         {
             return "El predio ya no está activo";
         }
-        // Nada se borra: la propiedad vigente termina ayer y el comprador entra hoy, así la suma de porcentajes
+        // Nada se borra: la parte que se transmite termina ayer y el nuevo dueño entra hoy, así la suma de porcentajes
         // nunca pasa de 100 (si entró hoy, su rango queda vacío pero el renglón sigue).
+        var (parte, transmite) = await Conexion.QuerySingleAsync<(decimal, long?)>(Cmd(
+            "SELECT coalesce(porcentaje, 100), transmite_id FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+        var args = new { predio = predio.Valor, nuevo = nuevo.Valor, tramite = tramite.Valor, parte, transmite };
         await Conexion.ExecuteAsync(Cmd(
             """
-            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
-             WHERE predio_id = @predio AND upper_inf(vigencia)
-            """,
-            new { predio = predio.Valor },
-            ct));
-        await Conexion.ExecuteAsync(Cmd(
-            """
+            WITH cerrado AS (
+                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+                 WHERE predio_id = @predio AND upper_inf(vigencia) AND (@parte = 100 OR persona_id = @transmite)
+                RETURNING persona_id, tipo_vinculo, porcentaje)
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
-            VALUES (@nuevo, @predio, 'propietario', 100, @tramite)
+            SELECT persona_id, @predio, tipo_vinculo, porcentaje - @parte, @tramite FROM cerrado WHERE porcentaje > @parte
             """,
-            new { nuevo = nuevo.Valor, predio = predio.Valor, tramite = tramite.Valor },
+            args,
             ct));
+        // Si el nuevo ya era copropietario, su parte se suma en un solo renglón.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            WITH previa AS (
+                UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date)
+                 WHERE predio_id = @predio AND persona_id = @nuevo AND upper_inf(vigencia)
+                RETURNING porcentaje)
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje, tramite_id)
+            SELECT @nuevo, @predio, (CASE WHEN @parte = 100 THEN 'propietario' ELSE 'copropietario' END)::catalogo.tipo_vinculo,
+                   @parte + coalesce((SELECT sum(porcentaje) FROM previa), 0), @tramite
+            """,
+            args,
+            ct));
+        await Conexion.ExecuteAsync(Cmd("SELECT padron.quitar_vinculos_de_exduenos(@predio)", args, ct));
         await FichaMovimiento(predio, tramite, causa, ct);
         return null;
     }

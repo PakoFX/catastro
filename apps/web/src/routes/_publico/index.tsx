@@ -35,7 +35,6 @@ function Inicio() {
               <li>Fotografías del exterior</li>
             </TarjetaTramite>
             <TarjetaTramite titulo="Constancia de no adeudo" monto={monto('no_adeudo')} vigencia="60 días naturales" respuesta="Hasta 7 días hábiles">
-              <li>Recibo de agua del mes o constancia de CMAS</li>
               <li>Identificación oficial vigente</li>
               <li>Tu recibo predial lo consultamos nosotros</li>
             </TarjetaTramite>

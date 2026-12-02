@@ -17,7 +17,7 @@ public static class ServicioCuentas
     public const int HorasSesion = 12;
 
     /// <summary>RF-CTA-01/02/03/04: cuenta pendiente + token de verificación + correo en la cola.</summary>
-    public static async Task<UsuarioId> Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
+    public static async Task Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -27,32 +27,21 @@ public static class ServicioCuentas
         var hash = await p.Hash.Hashear(r.Contrasena);
 
         await using var tx = await almacen.Iniciar(ctx, ct);
-        if (r.EsPersonaMoral)
-        {
-            if (await tx.ExisteRfc(r.PersonaMoral!.Rfc, ct))
-            {
-                throw new Conflicto("Ya existe una cuenta con este RFC");
-            }
-        }
-        else
-        {
-            if (await tx.ExisteCurp(r.PersonaFisica!.Curp, ct))
-            {
-                throw new Conflicto("Ya existe una cuenta con esta CURP");
-            }
-        }
+        // Responde lo mismo haya o no cuenta: quien ya tiene una con ese correo se entera ahí.
         if (await tx.ExisteCorreo(r.Correo, ct))
         {
-            throw new Conflicto("Ya existe una cuenta con este correo");
+            await tx.Encolar(Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
+            await tx.Confirmar(ct);
+            return;
         }
-        var id = await tx.CrearCuenta(new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, Rol.Ciudadano.Clave()), ct);
-
+        // RF-CTA-13: no se consulta el padrón, así el registro no dice si una CURP o un RFC están ahí ni aparta su cuenta.
+        var id = await tx.CrearCuentaProvisional(
+            new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave()), ct);
         var token = p.Azar.Token();
         var proposito = PropositoToken.VerificarCorreo;
         await tx.CrearToken(id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
         await tx.Encolar(Correos.Verificacion(r.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
         await tx.Confirmar(ct);
-        return id;
     }
 
     /// <summary>
@@ -104,8 +93,30 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
+    /// <summary>Espera entre dos enlaces de verificación de la misma cuenta.</summary>
+    public const int MinutosEntreEnlaces = 2;
+
+    /// <summary>RF-CTA-04: otro enlace si la cuenta sigue pendiente. No dice si la cuenta existe.</summary>
+    public static async Task ReenviarVerificacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Correo correo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var proposito = PropositoToken.VerificarCorreo;
+        if (await tx.UsuarioPorCorreo(correo, ct) is not { Estado: EstadoUsuario.Pendiente } u
+            || await tx.TokenReciente(u.Id, proposito, p.Reloj.Ahora().AddMinutes(-MinutosEntreEnlaces), ct))
+        {
+            return;
+        }
+        var token = p.Azar.Token();
+        await tx.CrearToken(u.Id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
+        await tx.Encolar(Correos.Verificacion(u.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
+        await tx.Confirmar(ct);
+    }
+
     /// <summary>Login (RF-CTA-03/06). Mismo error para "no existe" y "contraseña mala".</summary>
-    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, Correo correo, Contrasena contrasena, CancellationToken ct = default)
+    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, IdentificadorAcceso quien, Contrasena contrasena, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -113,10 +124,10 @@ public static class ServicioCuentas
         ArgumentNullException.ThrowIfNull(reloj);
         var ahora = reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var usuario = await tx.UsuarioPorCorreo(correo, ct);
+        var usuario = await tx.UsuarioPorIdentificador(quien, ct);
         if (usuario is null)
         {
-            // Gasta lo mismo que un intento real para no revelar qué correos existen.
+            // Gasta lo mismo que un intento real para no revelar qué cuentas existen.
             await hash.Hashear(contrasena);
             throw new NoAutenticado();
         }
@@ -152,13 +163,13 @@ public static class ServicioCuentas
     /// RF-CTA-07: si el correo existe, manda un enlace de 30 min. La respuesta es la misma exista o no,
     /// para no revelar qué correos tienen cuenta.
     /// </summary>
-    public static async Task SolicitarRecuperacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Correo correo, CancellationToken ct = default)
+    public static async Task SolicitarRecuperacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, IdentificadorAcceso quien, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(p);
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var usuario = await tx.UsuarioPorCorreo(correo, ct);
+        var usuario = await tx.UsuarioPorIdentificador(quien, ct);
         if (usuario is null)
         {
             return;
@@ -170,16 +181,41 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
-    /// <summary>Cambia la contraseña con el token, desbloquea y revoca todas las sesiones.</summary>
-    public static async Task Restablecer<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, Contrasena contrasena, CancellationToken ct = default)
+    /// <summary>RF-CTA-11: manda al correo de la cuenta el código que pide el enlace. No dice si el enlace sirve.</summary>
+    public static async Task EnviarCodigo<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        token = (token ?? "").Trim();
+        var codigo = p.Azar.Codigo6();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (await tx.FijarCodigo(Hash.Sha256(token), HashCodigo(token, codigo), p.Reloj.Ahora(), ct) is { } correo)
+        {
+            await tx.Encolar(Correos.Codigo(correo, codigo), null, ct);
+            await tx.Confirmar(ct);
+        }
+    }
+
+    /// <summary>El código solo vale con su token: sin él, 6 dígitos no dicen nada.</summary>
+    private static byte[] HashCodigo(string token, string codigo) => Hash.Sha256($"{token}:{codigo}");
+
+    /// <summary>Cambia la contraseña con el token y su código, desbloquea y revoca todas las sesiones.</summary>
+    public static async Task Restablecer<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, string codigo, Contrasena contrasena, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(p);
         var hash = await p.Hash.Hashear(contrasena);
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var id = await tx.ConsumirToken(PropositoToken.RecuperarPassword, Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
-            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        token = (token ?? "").Trim();
+        var uso = await tx.ConsumirTokenConCodigo(Hash.Sha256(token), HashCodigo(token, (codigo ?? "").Trim()), p.Reloj.Ahora(), ct);
+        if (uso is UsoCodigo.CodigoMalo)
+        {
+            await tx.Confirmar(ct); // el intento cuenta aunque se responda error
+            throw new Validacion("codigo", "El código no es correcto");
+        }
+        var id = uso is UsoCodigo.Correcto c ? c.Usuario : throw new Validacion("token", "El enlace no es válido o ya venció; pide uno nuevo");
         await tx.CambiarPassword(id, hash, ct);
         await tx.RevocarSesionesDeUsuario(id, ct);
         await tx.Confirmar(ct);

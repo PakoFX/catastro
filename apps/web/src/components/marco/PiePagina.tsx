@@ -19,7 +19,7 @@ export function PiePagina() {
           <Enlace href="/">Cédula catastral</Enlace>
           <Enlace href="/">Constancia de no adeudo</Enlace>
           <Enlace href="/verificar">Verificar un documento</Enlace>
-          <Enlace href="/ingreso">Consultar mi predio</Enlace>
+          <Enlace href="/ingreso?volver=%2Fmis-predios">Consultar mi predio</Enlace>
         </Columna>
         <Columna titulo="Información">
           <Enlace href="/ayuda">Preguntas frecuentes</Enlace>

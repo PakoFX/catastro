@@ -40,7 +40,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar sembrar mapa demo datos llave inegi
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo datos llave inegi
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -180,6 +180,15 @@ estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §
 # ---------------------------------------------------------------------
 #  Despliegue (staging/produccion en este servidor)
 # ---------------------------------------------------------------------
+RESPALDOS ?= $(if $(CATASTRO_DIR),$(CATASTRO_DIR),$(HOME)/catastro)/respaldos
+respaldar: ## Copia la base (pg_dump) en RESPALDOS, solo legible por su dueño; conserva las 5 últimas
+	@if [ -z "$$($(COMPOSE) ps -q --status running postgis)" ]; then echo "  Sin base corriendo: no hay nada que respaldar"; exit 0; fi; \
+	umask 077; mkdir -p "$(RESPALDOS)"; f="$(RESPALDOS)/catastro-$(AMBIENTE)-$$(date -u +%Y%m%d-%H%M%S).dump"; \
+	$(COMPOSE) exec -T postgis sh -c 'pg_dump -Fc -U "$$POSTGRES_USER" catastro' > "$$f.parcial"; \
+	$(COMPOSE) exec -T postgis pg_restore --list < "$$f.parcial" >/dev/null; \
+	mv "$$f.parcial" "$$f"; echo "  Respaldo: $$f ($$(du -h "$$f" | cut -f1))"; \
+	ls -1t "$(RESPALDOS)"/catastro-$(AMBIENTE)-*.dump | tail -n +6 | xargs -r rm --
+
 desplegar: ## Migra y (re)levanta todo en contenedores. AMBIENTE=staging|produccion. Con IMAGEN_API/IMAGEN_WEB baja de GHCR; sin ellas compila aquí
 	@if [ "$(AMBIENTE)" != staging ] && [ "$(AMBIENTE)" != produccion ]; then echo "  desplegar es para staging o produccion"; exit 1; fi
 	@# Imágenes de GHCR = ya pasaron CI. Compilando aquí, produccion corre el check antes.
@@ -192,6 +201,8 @@ ifeq ($(IMAGEN_API),)
 else
 	$(COMPOSE) pull --quiet
 endif
+	@# Antes de migrar; si el respaldo falla, no se despliega.
+	@$(MAKE) --no-print-directory respaldar
 	$(COMPOSE) up -d --wait --wait-timeout 300 --remove-orphans api web martin
 	docker image prune -f >/dev/null
 	$(COMPOSE) ps

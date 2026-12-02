@@ -8,10 +8,11 @@ public class OrdenesPruebas
 {
     private static Actor A(long id, Rol rol) => new(new UsuarioId(id), new PersonaId(id), rol);
 
-    private static OrdenTrabajo Ot() => new()
+    private static OrdenTrabajo Ot(TipoTramite tipo = TipoTramite.Subdivision) => new()
     {
         Id = 1,
         TramiteId = new TramiteId(1),
+        Tipo = tipo,
         Estado = EstadoOt.Abierta,
         AbiertaPor = new UsuarioId(10),
     };
@@ -19,7 +20,7 @@ public class OrdenesPruebas
     [Fact]
     public void Rf_Edi_CaminoFelizYRegreso()
     {
-        var (edi, dir) = (A(20, Rol.Editor), A(30, Rol.Director));
+        var (edi, dir) = (A(20, Rol.Gestor), A(30, Rol.Director));
         var o = Ot();
         o.Aplicar(new EventoOt.Trazar(), edi, false);
         Assert.Equal((EstadoOt.EnTrazo, (UsuarioId?)new UsuarioId(20)), (o.Estado, o.EditorId));
@@ -37,14 +38,34 @@ public class OrdenesPruebas
     public void Rf_Edi_04_SeparacionDeFunciones()
     {
         var o = Ot();
-        o.Aplicar(new EventoOt.Trazar(), A(20, Rol.Editor), false);
+        o.Aplicar(new EventoOt.Trazar(), A(20, Rol.Gestor), false);
         // Otro editor no toma una OT ajena; el Director no traza; el editor no autoriza.
-        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOt.Trazar(), A(21, Rol.Editor), false));
+        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOt.Trazar(), A(21, Rol.Gestor), false));
         Assert.ThrowsAny<ErrorDominio>(() => o.Aplicar(new EventoOt.Trazar(), A(30, Rol.Director), false));
-        o.Aplicar(new EventoOt.EnviarAAutorizacion(), A(20, Rol.Editor), true);
-        Assert.ThrowsAny<ErrorDominio>(() => o.Aplicar(new EventoOt.Autorizar(), A(20, Rol.Editor), true));
+        o.Aplicar(new EventoOt.EnviarAAutorizacion(), A(20, Rol.Gestor), true);
+        Assert.ThrowsAny<ErrorDominio>(() => o.Aplicar(new EventoOt.Autorizar(), A(20, Rol.Gestor), true));
         // Un Director que trazó (mismo usuario) o abrió la OT no autoriza.
         Assert.Throws<SeparacionFunciones>(() => o.Aplicar(new EventoOt.Autorizar(), A(10, Rol.Director), true));
+    }
+
+    /// <summary>RF-ROL-02: todo lo autoriza DIR. Nadie autoriza lo que trazó o abrió.</summary>
+    [Theory]
+    [InlineData(TipoTramite.Alta)]
+    [InlineData(TipoTramite.Fusion)]
+    [InlineData(TipoTramite.Baja)]
+    [InlineData(TipoTramite.CambioPropietario)]
+    public void Rf_Rol_02_SoloElDirectorAutoriza(TipoTramite tipo)
+    {
+        const Rol si = Rol.Director, no = Rol.Administrador;
+        var o = Ot(tipo);
+        o.Aplicar(new EventoOt.Trazar(), A(20, Rol.Gestor), false);
+        o.Aplicar(new EventoOt.EnviarAAutorizacion(), A(20, Rol.Gestor), true);
+        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOt.Autorizar(), A(30, no), true));
+        Assert.Throws<Prohibido>(() => o.Aplicar(new EventoOt.Regresar("x"), A(30, no), true));
+        Assert.Throws<SeparacionFunciones>(() => o.Aplicar(new EventoOt.Autorizar(), A(20, si), true));
+        Assert.Throws<SeparacionFunciones>(() => o.Aplicar(new EventoOt.Autorizar(), A(10, si), true));
+        o.Aplicar(new EventoOt.Autorizar(), A(30, si), true);
+        Assert.Equal(EstadoOt.Cerrada, o.Estado);
     }
 
     [Fact]

@@ -8,11 +8,13 @@ import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { Indicador } from '@/components/datos/Indicador'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
+import { CancelarRecibo } from '@/components/pagos/CancelarRecibo'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
-import { getReporteConciliacionQueryOptions, useConciliarAhora, useResolverDiscrepancia } from '@/lib/api/endpoints/pagos/pagos'
+import { getReporteConciliacionQueryOptions, useConciliarAhora, useProponerResolucion, useResolverDiscrepancia } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
+import { consultaSesion } from '@/lib/sesion'
 
 const METODOS: Record<string, string> = { card: 'Tarjeta', bank_account: 'SPEI', store: 'Tienda' }
 
@@ -21,12 +23,17 @@ export const Route = createFileRoute('/personal/conciliacion')({
   component: Conciliacion,
 })
 
-/** RF-PAG-07: Caja revisa los cobros que no cuadran contra Openpay y los marca resueltos. */
+/** RF-PAG-07: el Gestor propone cómo resolver un cobro que no cuadra o cancelar un recibo; el Director decide. */
 function Conciliacion() {
   const reporte = useQuery(getReporteConciliacionQueryOptions())
   const conciliar = useConciliarAhora()
+  const proponer = useProponerResolucion()
   const resolver = useResolverDiscrepancia()
   const r = reporte.data?.data
+  const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
+  const decide = permisos.includes('pago:resolver:todos')
+  const puedeCancelar = permisos.includes('recibo:cancelar:todos')
+  const puedePedir = permisos.includes('recibo:pedir_cancelacion:todos')
 
   async function correr() {
     try {
@@ -88,21 +95,49 @@ function Conciliacion() {
                   <TableCell className="text-right tabular-nums">{formatoPesos(d.monto)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatoPesos(d.monto_orden)}</TableCell>
                   <TableCell>{d.completado_en ? formatoFecha(d.completado_en) : '—'}</TableCell>
-                  <TableCell className="max-w-72">{d.motivo}</TableCell>
+                  <TableCell className="max-w-72">
+                    {d.motivo}
+                    {d.propuesta && <span className="block text-sd text-muted-foreground">Propuesta: {d.propuesta}</span>}
+                  </TableCell>
                   <TableCell>
-                    <DialogoMotivo
-                      disparador={<Button variant="outline">Marcar resuelto</Button>}
-                      titulo={`Resolver cobro de ${d.folio}`}
-                      descripcion="Anota qué se hizo (por ejemplo, la devolución en el panel de Openpay). Queda en la bitácora."
-                      confirmar="Marcar resuelto"
-                      variante="default"
-                      minimo={5}
-                      accion={async (nota) => {
-                        await resolver.mutateAsync({ pagoId: d.pago_id, data: { nota } })
-                        toast.success('Discrepancia resuelta')
-                        await reporte.refetch()
-                      }}
-                    />
+                    {decide ? (
+                      <div className="flex gap-2">
+                        {([true, false] as const).map((acepta) => (
+                          <DialogoMotivo
+                            key={String(acepta)}
+                            disparador={
+                              <Button variant="outline" disabled={!d.propuesta}>
+                                {acepta ? 'Aceptar' : 'Devolver'}
+                              </Button>
+                            }
+                            titulo={`${acepta ? 'Aceptar la propuesta' : 'Devolver al Gestor'} · ${d.folio}`}
+                            descripcion={d.propuesta ?? ''}
+                            confirmar={acepta ? 'Aceptar' : 'Devolver'}
+                            variante="default"
+                            minimo={5}
+                            accion={async (nota) => {
+                              await resolver.mutateAsync({ pagoId: d.pago_id, data: { acepta, nota } })
+                              toast.success(acepta ? 'Discrepancia resuelta' : 'Propuesta devuelta')
+                              await reporte.refetch()
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <DialogoMotivo
+                        disparador={<Button variant="outline">Proponer solución</Button>}
+                        titulo={`Proponer solución para ${d.folio}`}
+                        descripcion="Anota qué se debe hacer (por ejemplo, devolver en el panel de Openpay). El Director decide y queda en la bitácora."
+                        confirmar="Enviar al Director"
+                        variante="default"
+                        minimo={5}
+                        accion={async (nota) => {
+                          await proponer.mutateAsync({ pagoId: d.pago_id, data: { nota } })
+                          toast.success('Propuesta enviada')
+                          await reporte.refetch()
+                        }}
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ))
@@ -110,6 +145,9 @@ function Conciliacion() {
           </TableBody>
         </Table>
       </MarcoTabla>
+
+      {/* Va al final: aparecer al cargar la sesión no empuja nada de arriba. */}
+      {(puedeCancelar || puedePedir) && <CancelarRecibo decide={puedeCancelar} pendientes={r?.cancelaciones ?? []} />}
     </div>
   )
 }

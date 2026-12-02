@@ -7,6 +7,7 @@ namespace Catastro.Core.Pagos;
 
 public enum EstadoOrdenPago
 {
+    PorAutorizar,
     Pendiente,
     Pagada,
     Expirada,
@@ -36,7 +37,7 @@ public static class PagosExtensiones
     /// <summary>Openpay manda eventos repetidos y fuera de orden: solo se avanza.</summary>
     public static bool PuedePasarA(this EstadoCargo actual, EstadoCargo nuevo) => (actual, nuevo) switch
     {
-        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed) => true,
+        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
         (EstadoCargo.InProgress, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
         (EstadoCargo.Completed, EstadoCargo.Refunded) => true,
         _ => false,
@@ -63,6 +64,9 @@ public abstract record EventoOrden
 
     public sealed record Expirar : EventoOrden;
 
+    /// <summary>RF-COB-01: el Director autoriza los cobros que propuso el Gestor.</summary>
+    public sealed record Autorizar : EventoOrden;
+
     public sealed record Cancelar(string Justificacion) : EventoOrden;
 }
 
@@ -75,19 +79,21 @@ public sealed record OrdenPago(OrdenPagoId Id, TramiteId TramiteId, string Order
     public void Aplicar(EventoOrden evento, Actor? actor)
     {
         ArgumentNullException.ThrowIfNull(evento);
-        var cajero = actor?.Rol == Rol.Cajero;
+        var director = actor?.Rol == Rol.Director;
         Estado = (Estado, evento, actor) switch
         {
             (EstadoOrdenPago.Pendiente, EventoOrden.CargoCompletado, null) => EstadoOrdenPago.Pagada,
             (EstadoOrdenPago.Pendiente, EventoOrden.Expirar, null) => EstadoOrdenPago.Expirada,
-            (EstadoOrdenPago.Pendiente, EventoOrden.Cancelar c, not null) when cajero => string.IsNullOrWhiteSpace(c.Justificacion)
+            (EstadoOrdenPago.PorAutorizar, EventoOrden.Autorizar, not null) when director => EstadoOrdenPago.Pendiente,
+            (EstadoOrdenPago.PorAutorizar, EventoOrden.Cancelar c, not null) when director => string.IsNullOrWhiteSpace(c.Justificacion)
                 ? throw new Validacion("justificacion", "La cancelación requiere justificación")
                 : EstadoOrdenPago.Cancelada,
-            (_, EventoOrden.Cancelar, _) when !cajero => throw new Prohibido("solo caja cancela órdenes"),
+            (_, EventoOrden.Cancelar or EventoOrden.Autorizar, _) when !director => throw new Prohibido("solo el Director decide los cobros"),
             _ => throw new TransicionInvalida("orden de pago", Estado.Texto(), evento switch
             {
                 EventoOrden.CargoCompletado => "cargo completado",
                 EventoOrden.Expirar => "expirar",
+                EventoOrden.Autorizar => "autorizar",
                 _ => "cancelar",
             }),
         };
@@ -107,7 +113,7 @@ public abstract record MetodoCargo
         public override MetodoPago Metodo => MetodoPago.Tarjeta;
     }
 
-    public sealed record Spei : MetodoCargo
+    public sealed record Spei(DateTimeOffset? FechaLimite = null) : MetodoCargo
     {
         public override MetodoPago Metodo => MetodoPago.Spei;
     }
@@ -141,10 +147,49 @@ public sealed record CargoPasarela(
 
 /// <summary>Renglón de la orden: una tarifa vigente del tipo de trámite (RF-PAG-01).</summary>
 /// <param name="Unidad"><c>MXN</c> o <c>UMA</c>.</param>
-public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad);
+/// <param name="HistorialId">Bimestre del predial; entonces no hay tarifa (RF-PAG-09).</param>
+public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null);
+
+/// <summary>Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra.</summary>
+public sealed record RenglonCobro(long TarifaId, int Cantidad);
+
+/// <summary>La orden más reciente de un movimiento, como la ven el Gestor y el Director (RF-COB-01).</summary>
+public sealed record PropuestaCobro(OrdenPago Orden, UsuarioId? Autor, string? Observaciones, IReadOnlyList<Concepto> Conceptos);
+
+/// <summary>Lo que resuelve el Director sobre los cobros.</summary>
+public enum DecisionCobro
+{
+    Autoriza,
+    Devuelve,
+    Rechaza,
+}
 
 public static class Cobro
 {
+    /// <summary>Movimientos cuyos cobros propone el Gestor y autoriza el Director antes de trabajar.</summary>
+    public static bool SeProponen(TipoTramite t) => t is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision;
+
+    /// <summary>Movimientos que se pagan antes de abrir su orden de trabajo.</summary>
+    public static bool AntesDeLaOrden(TipoTramite t) => SeProponen(t) || t == TipoTramite.CambioPropietario;
+
+    /// <summary>Conceptos con su importe. El servidor calcula: del navegador solo llegan tarifa y cantidad.</summary>
+    public static IReadOnlyList<Concepto> Renglones(IReadOnlyList<Concepto> tarifas, IReadOnlyList<RenglonCobro> pedidos)
+    {
+        ArgumentNullException.ThrowIfNull(tarifas);
+        ArgumentNullException.ThrowIfNull(pedidos);
+        if (pedidos.Count == 0 || pedidos.Select(p => p.TarifaId).Distinct().Count() != pedidos.Count)
+        {
+            throw new Validacion("renglones", "Elige al menos un concepto, sin repetir");
+        }
+        return [.. pedidos.Select(p =>
+        {
+            var t = tarifas.FirstOrDefault(x => x.TarifaId == p.TarifaId) ?? throw new Validacion("renglones", "Hay un concepto que no es de este trámite");
+            return p.Cantidad is < 1 or > 1000
+                ? throw new Validacion("renglones", "La cantidad va de 1 a 1000")
+                : t with { Monto = t.Monto.Multiplicar(p.Cantidad), Descripcion = p.Cantidad == 1 ? t.Descripcion : $"{t.Descripcion} × {p.Cantidad}" };
+        })];
+    }
+
     /// <summary>Total de la orden. El navegador nunca calcula montos: sale de aquí. Solo tarifas en MXN.</summary>
     public static Dinero MontoOrden(IReadOnlyList<Concepto> conceptos)
     {
@@ -182,7 +227,66 @@ public sealed record PagoRegistrado(PagoId Id, OrdenPagoId OrdenId, EstadoCargo 
 public sealed record EventoWebhook(WebhookId Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
 
 /// <summary>Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
-public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo);
+public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, UsuarioId? PropuestaPor);
+
+/// <summary>Recibo oficial tal como está guardado, para consultarlo o cancelarlo. Sin datos personales.</summary>
+public sealed record ReciboOficialGuardado(
+    long ReciboId, long? DocumentoEmitidoId, string Folio, string FolioTramite, Dinero Monto, DateTimeOffset EmitidoEn,
+    DateTimeOffset? CanceladoEn, string? MotivoCancelacion, string? CancelacionPedida, UsuarioId? PedidaPor)
+{
+    public bool Cancelado => CanceladoEn is not null;
+}
+
+/// <summary>
+/// El Gestor pide cancelar un recibo oficial con justificación y el Director, que debe ser otra persona, decide
+/// (ERS §14.1, RF-PAG-07).
+/// Cancelar solo marca el recibo y su documento firmado: no regresa el trámite, no cancela la cédula, no toca
+/// el pago ni reembolsa.
+/// </summary>
+public static class CancelacionRecibo
+{
+    public const int MinimoMotivo = 5;
+
+    /// <summary>El motivo sin espacios de sobra, o <see cref="Validacion"/> si no alcanza el mínimo.</summary>
+    public static string Justificacion(string? motivo)
+    {
+        var m = (motivo ?? "").Trim();
+        return m.EnumerateRunes().Count() < MinimoMotivo
+            ? throw new Validacion("motivo", $"Explica por qué se cancela (mínimo {MinimoMotivo} caracteres)")
+            : m;
+    }
+
+    /// <summary>Un recibo ya cancelado no se vuelve a cancelar.</summary>
+    public static void ExigirVigente(ReciboOficialGuardado recibo)
+    {
+        ArgumentNullException.ThrowIfNull(recibo);
+        if (recibo.Cancelado)
+        {
+            throw new Conflicto("El recibo ya está cancelado");
+        }
+    }
+
+    /// <summary>Pedir: el recibo sigue vigente y nadie lo ha pedido.</summary>
+    public static void ExigirSinPedir(ReciboOficialGuardado recibo)
+    {
+        ExigirVigente(recibo);
+        if (recibo.CancelacionPedida is not null)
+        {
+            throw new Conflicto("Ya hay una solicitud de cancelación de este recibo");
+        }
+    }
+
+    /// <summary>Decidir: hay una solicitud y es de otra persona.</summary>
+    public static string ExigirPedida(ReciboOficialGuardado recibo, UsuarioId quien)
+    {
+        ExigirVigente(recibo);
+        if (recibo.CancelacionPedida is not { } motivo)
+        {
+            throw new Conflicto("Nadie ha pedido cancelar este recibo");
+        }
+        return recibo.PedidaPor == quien ? throw new SeparacionFunciones("no puedes autorizar lo que tú pediste") : motivo;
+    }
+}
 
 /// <summary>Lo que hizo una corrida de la conciliación diaria.</summary>
 public sealed record CorridaConciliacion(int OrdenesExpiradas, int CargosPorConsultar);
@@ -220,4 +324,7 @@ public interface IPasarelaPago
 
     /// <summary>La verdad sobre un cargo: se consulta SIEMPRE antes de creerle a un webhook.</summary>
     Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default);
+
+    /// <summary>Devuelve completo un cargo con tarjeta. Openpay no devuelve SPEI ni tienda.</summary>
+    Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default);
 }

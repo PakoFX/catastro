@@ -65,6 +65,32 @@ public sealed class Usuario
     public bool RequiereMfa => Rol.EsPersonal();
 }
 
+/// <summary>RF-CTA-10: con qué se identifica quien entra o recupera su contraseña: correo, CURP o RFC.</summary>
+public sealed record IdentificadorAcceso(Correo? Correo, Curp? Curp, Rfc? Rfc)
+{
+    /// <summary>Lanza <see cref="ErrorValor"/> si no tiene forma de ninguno de los tres.</summary>
+    public static IdentificadorAcceso Nuevo(string texto)
+    {
+        var t = (texto ?? "").Trim();
+        if (t.Contains('@', StringComparison.Ordinal))
+        {
+            return new(Correo.Nuevo(t), null, null);
+        }
+        return t.Length == 18 ? new(null, Curp.Nueva(t), null) : new(null, null, Rfc.Nuevo(t));
+    }
+}
+
+/// <summary>Qué pasó al usar un enlace de recuperación con su código (RF-CTA-11).</summary>
+public abstract record UsoCodigo
+{
+    public sealed record Correcto(UsuarioId Usuario) : UsoCodigo;
+
+    public sealed record CodigoMalo : UsoCodigo;
+
+    /// <summary>El enlace no existe, venció, ya se usó o agotó sus intentos.</summary>
+    public sealed record EnlaceInvalido : UsoCodigo;
+}
+
 /// <summary>Registro de persona física (RF-CTA-01). Los value objects ya vienen validados.</summary>
 public sealed record NuevaPersonaFisica
 {
@@ -179,11 +205,34 @@ public static class PropositoTokenExtensiones
 /// <summary>Un rol tal como lo necesita el alta de personal.</summary>
 public sealed record RolCuenta(string Clave, string Nombre, Rol Base);
 
+/// <summary>Compara nombres sin distinguir acentos, mayúsculas ni espacios de más.</summary>
+public static class Nombres
+{
+    public static bool Coinciden(string a, string b) => Normal(a) == Normal(b);
+
+    // InvariantGlobalization no descompone acentos: se quitan con una tabla.
+    private const string Con = "ÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ";
+    private const string Sin = "AAAAAEEEEIIIIOOOOOUUUUNC";
+
+    private static string Normal(string s) => string.Join(' ', new string([.. (s ?? "").ToUpperInvariant()
+        .Select(c => Con.IndexOf(c, StringComparison.Ordinal) is >= 0 and var i ? Sin[i] : char.IsLetterOrDigit(c) ? c : ' ')])
+        .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+}
+
 public interface IRepoCuentas
 {
     Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default);
 
     Task<bool> ExisteRfc(Rfc rfc, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CTA-13: cuenta con persona provisional. La CURP o el RFC solo se declaran: nada del padrón cambia ni queda
+    /// apartado, y se une a su persona al probar quién es.
+    /// </summary>
+    Task<UsuarioId> CrearCuentaProvisional(NuevaCuenta cuenta, CancellationToken ct = default);
+
+    /// <summary>¿Se le mandó un enlace de ese tipo después de <paramref name="desde"/>?</summary>
+    Task<bool> TokenReciente(UsuarioId usuario, PropositoToken proposito, DateTimeOffset desde, CancellationToken ct = default);
 
     Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default);
 
@@ -191,6 +240,18 @@ public interface IRepoCuentas
     Task<UsuarioId> CrearCuenta(NuevaCuenta cuenta, CancellationToken ct = default);
 
     Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-10: por correo, o por la CURP o el RFC de la persona dueña de la cuenta.</summary>
+    Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CTA-11: guarda el código de un enlace de recuperación vigente y dice a qué correo mandarlo. <c>null</c> si el
+    /// enlace no sirve o ya gastó sus envíos.
+    /// </summary>
+    Task<Correo?> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>RF-CTA-11: usa el enlace solo con el código correcto; si no, cuenta el intento.</summary>
+    Task<UsoCodigo> ConsumirTokenConCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
 

@@ -35,7 +35,7 @@ type Datos = z.input<typeof esquema>
 export function DialogoNuevoRol({ roles, onCreado }: { roles: Rol[]; onCreado: (nombre: string) => void }) {
   const [abierto, setAbierto] = useState(false)
   const crear = useCrearRol()
-  const bases = roles.filter((r) => r.sistema && r.base !== 'CIU' && r.base !== 'NOT')
+  const bases = roles.filter((r) => r.sistema && r.base !== 'CIU' && r.base !== 'MOR')
   const form = useForm<Datos, unknown, z.output<typeof esquema>>({
     resolver: zodResolver(esquema),
     mode: 'onTouched',

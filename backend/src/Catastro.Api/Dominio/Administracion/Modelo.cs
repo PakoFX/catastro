@@ -135,7 +135,7 @@ public sealed record ConsultaPagina(
 }
 
 /// <param name="Q">Texto a buscar en nombre o correo.</param>
-/// <param name="Rol">Clave del rol: CIU, NOT, VEN, EDI, DIR, CAJ, ANA, ADM o uno creado.</param>
+/// <param name="Rol">Clave del rol: CIU, MOR, GES, DIR, ADM o uno creado.</param>
 /// <param name="Estado">activo | bloqueado | sin_verificar | baja</param>
 public sealed record ConsultaUsuarios(
     [property: FromQuery(Name = "q")] string? Q,
@@ -279,7 +279,7 @@ public sealed record UsuarioDetalleDto(
 }
 
 /// <summary>Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.</summary>
-/// <param name="Rol">Clave de un rol del personal: VEN, EDI, DIR, CAJ, ANA, ADM o uno creado sobre ellos.</param>
+/// <param name="Rol">Clave de un rol del personal: GES, DIR, ADM o uno creado sobre ellos.</param>
 public sealed record AltaPersonal(string Nombre, string PrimerApellido, string? SegundoApellido, string Curp, string? Rfc, string Correo, string Celular, string Rol);
 
 public sealed record PersonalCreado(long Id);
@@ -488,7 +488,7 @@ public sealed record Verificacion(bool Integra, long Total, long Rotos, long? Pr
 
 /// <summary>Rol nuevo (RF-ADM-01). Parte de un rol del personal y lleva sus propios permisos.</summary>
 /// <param name="Clave">Tres letras que no sean de un rol de sistema.</param>
-/// <param name="Base">VEN, EDI, DIR, CAJ, ANA o ADM.</param>
+/// <param name="Base">GES, DIR o ADM.</param>
 public sealed record CuerpoNuevoRol(string Clave, string Base, string Nombre, string? Descripcion, IReadOnlyList<string> Permisos);
 
 /// <summary>Permisos completos del rol: lo que no venga se quita.</summary>

@@ -32,8 +32,8 @@ public class CompartidoPruebas
     public void RolesConLasClavesDeLaBd()
     {
         Assert.Equal(Rol.Director, EnumBd.Parse<Rol>("DIR"));
-        Assert.Equal(8, EnumBd.Todos<Rol>().Count);
-        Assert.True(Rol.Ventanilla.EsPersonal() && !Rol.Ciudadano.EsPersonal());
+        Assert.Equal(5, EnumBd.Todos<Rol>().Count);
+        Assert.True(Rol.Gestor.EsPersonal() && !Rol.Ciudadano.EsPersonal());
         Assert.Equal("CIU", Rol.Ciudadano.Clave());
     }
 
@@ -47,9 +47,9 @@ public class CompartidoPruebas
     [Fact]
     public void ContextoExigeRol()
     {
-        var ctx = new Contexto(new Actor(new UsuarioId(1), new PersonaId(1), Rol.Cajero), Guid.CreateVersion7());
-        Assert.Equal(Rol.Cajero, ctx.ExigirRol(Rol.Cajero, Rol.Director).Rol);
-        Assert.Throws<Prohibido>(() => ctx.ExigirRol(Rol.Director));
+        var ctx = new Contexto(new Actor(new UsuarioId(1), new PersonaId(1), Rol.Director), Guid.CreateVersion7());
+        Assert.Equal(Rol.Director, ctx.ExigirRol(Rol.Gestor, Rol.Director).Rol);
+        Assert.Throws<Prohibido>(() => ctx.ExigirRol(Rol.Gestor));
         Assert.Throws<Prohibido>(() => Contexto.Sistema().ExigirActor());
     }
 
@@ -96,6 +96,7 @@ public class TrabajoJsonPruebas
     [InlineData("""{"tipo":"emitir_recibo","pago_id":7}""")]
     [InlineData("""{"tipo":"conciliar"}""")]
     [InlineData("""{"tipo":"avisar_tramite","tramite_id":3,"estado":"en_revision"}""")]
+    [InlineData("""{"tipo":"avisar_recibo_cancelado","recibo_id":12}""")]
     [InlineData("""{"tipo":"enviar_correo","para":"ana@correo.mx","asunto":"Hola","html":"<p>x</p>","texto":"x"}""")]
     public void IdaYVueltaIgualQueSerde(string json)
     {

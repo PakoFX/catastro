@@ -349,7 +349,7 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
         var r = await http.PostAsJsonAsync(new Uri("/api/v1/cuentas", UriKind.Relative), new { nombre = "Ana", segundo_apellido = (string?)null });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
         var campos = JsonElement.Parse(await r.Content.ReadAsStringAsync()).GetProperty("campos");
-        foreach (var c in new[] { "primer_apellido", "curp", "correo", "celular", "contrasena" })
+        foreach (var c in new[] { "correo", "celular", "contrasena" })
         {
             Assert.Equal("Este dato es obligatorio", campos.GetProperty(c).GetString());
         }
@@ -357,12 +357,30 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
         Assert.False(campos.TryGetProperty("cuerpo", out _));
     }
 
+    /// <summary>Apellido y CURP dependen del tipo de persona (la moral no los lleva): los exige la validación, no el contrato.</summary>
+    [Fact]
+    public async Task LaPersonaFisicaSinApellidoNiCurpVaEnCampos()
+    {
+        using var http = api.CreateClient();
+        var r = await http.PostAsJsonAsync(new Uri("/api/v1/cuentas", UriKind.Relative), new
+        {
+            nombre = "Ana",
+            correo = "ana.sin.curp@ejemplo.com",
+            celular = "9211234567",
+            contrasena = "una-contrasena-larga-2026",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+        var campos = JsonElement.Parse(await r.Content.ReadAsStringAsync()).GetProperty("campos");
+        Assert.True(campos.TryGetProperty("primer_apellido", out _));
+        Assert.True(campos.TryGetProperty("curp", out _));
+    }
+
     /// <summary>Portada de rls.rs (fase 2): un ciudadano NO ve predios ajenos, ventanilla sí y sin actor nada.</summary>
     [Fact]
     public async Task CiudadanoSoloVeLoSuyoYVentanillaTodo()
     {
         var ciudadano = await Escenario.Usuario(Rol.Ciudadano);
-        var ventanilla = await Escenario.Usuario(Rol.Ventanilla);
+        var ventanilla = await Escenario.Usuario(Rol.Gestor);
         var persona = await Escenario.PersonaDe(ciudadano);
         var (propio, _) = await Escenario.Predio(persona);
         var (ajeno, _) = await Escenario.Predio(null);
@@ -373,7 +391,7 @@ public sealed class BaseIntegracionPruebas(ApiDePrueba api, Xunit.Abstractions.I
                 "SELECT predio_id FROM cartografia.predio WHERE predio_id IN (@propio, @ajeno) ORDER BY 1", new { propio, ajeno }))];
         }
         Assert.Equal([propio], await Visibles(new Actor(ciudadano, persona, Rol.Ciudadano)));
-        Assert.Equal([propio, ajeno], await Visibles(new Actor(ventanilla, await Escenario.PersonaDe(ventanilla), Rol.Ventanilla)));
+        Assert.Equal([propio, ajeno], await Visibles(new Actor(ventanilla, await Escenario.PersonaDe(ventanilla), Rol.Gestor)));
         Assert.Empty(await Visibles(null)); // sin actor no se ve nada
     }
 

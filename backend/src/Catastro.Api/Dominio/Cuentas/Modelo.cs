@@ -145,6 +145,7 @@ public sealed record CuentaCreada(string Estado, string Mensaje);
 /// <param name="Token">El que llegó en el enlace del correo.</param>
 public sealed record SolicitudVerificacion(string Token);
 
+/// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudSesion(string Correo, string Contrasena);
 
 /// <param name="Rol">Clave del rol base (<c>CIU</c>, <c>DIR</c>…).</param>
@@ -153,9 +154,11 @@ public sealed record SolicitudSesion(string Correo, string Contrasena);
 /// <param name="Permisos">Permisos del rol, <c>recurso:accion:alcance</c>.</param>
 public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, IReadOnlyList<string> Permisos);
 
+/// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudRecuperacion(string Correo);
 
-public sealed record SolicitudRestablecer(string Token, string Contrasena);
+/// <param name="Codigo">Los 6 dígitos que llegaron al correo (RF-CTA-11).</param>
+public sealed record SolicitudRestablecer(string Token, string Codigo, string Contrasena);
 
 /// <param name="Secreto">Secreto en base32 (captura manual).</param>
 /// <param name="Uri">URI <c>otpauth://</c> para mostrar como QR.</param>
@@ -165,3 +168,5 @@ public sealed record NuevoTotp(string Secreto, string Uri, string QrPng);
 public sealed record ConfirmarTotp(string Secreto, string Codigo);
 
 public sealed record CodigoTotp(string Codigo);
+
+public sealed record SolicitudReenvio(string Correo);

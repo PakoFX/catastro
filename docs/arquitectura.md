@@ -134,7 +134,7 @@ La base es la pieza con más lógica del proyecto: 29 migraciones (`db/migration
 **Lógica dentro de la base**
 
 - **RLS**: políticas en 0001, 0009, 0010, 0014, 0015, 0016, 0018 y 0020; leen `seguridad.usuario_actual()` y `seguridad.rol_actual()`, que a su vez leen el `set_config` que pone la API.
-- **Bitácora**: trigger genérico `auditoria.fn_auditar` en las tablas de negocio; cadena de hashes (`fn_bitacora_hash`, solo inserción) y verificación con `auditoria.verificar_bitacora()` (0013).
+- **Bitácora**: trigger genérico `auditoria.fn_auditar` en las tablas de negocio; cadena de hashes (`fn_bitacora_hash`, solo inserción) y verificación con `auditoria.verificar_bitacora()` (0013, 0032).
 - **Inmutabilidad**: triggers `fn_documento_inmutable`, `fn_emitido_inmutable`, `fn_validar_firma`.
 - **Geometría**: `cartografia.mvt_predios(z, x, y)` arma teselas vectoriales de predios con RLS (las sirve la API, no Martin); `validar_trazo` y `motivo_no_movimiento` validan el editor; `predio_geom_hist` guarda versiones.
 - **Vistas materializadas** de cobertura de servicios y adeudos (`mv_servicios_*`, `padron.mv_adeudo_predio`), refrescadas con `auditoria.refrescar_vistas()`.

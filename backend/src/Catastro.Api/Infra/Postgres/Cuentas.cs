@@ -17,6 +17,38 @@ public sealed partial class PgTx : IRepoCuentas
             "SELECT EXISTS (SELECT 1 FROM padron.persona WHERE rfc = @rfc)",
             new { rfc = rfc.Valor }, ct));
 
+    public async Task<UsuarioId> CrearCuentaProvisional(NuevaCuenta cuenta, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cuenta);
+        async Task<long> Fisica(NuevaPersonaFisica p) => await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, provisional, curp_declarada, rfc_declarado)
+            VALUES ('fisica', @nombre, @paterno, @materno, true, @curp, @rfc) RETURNING persona_id
+            """,
+            new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
+            ct));
+        var persona = await Fisica(cuenta.Persona!);
+        if (cuenta.PersonaMoral is { } m)
+        {
+            persona = await Conexion.ExecuteScalarAsync<long>(Cmd(
+                """
+                INSERT INTO padron.persona (tipo_persona, razon_social, representante_id, provisional, rfc_declarado)
+                VALUES ('moral', @razon, @persona, true, @rfc) RETURNING persona_id
+                """,
+                new { razon = m.RazonSocial, persona, rfc = m.Rfc.Valor },
+                ct));
+        }
+        var id = await InsertarUsuario(persona, cuenta, ct);
+        await Conexion.ExecuteAsync(Cmd("UPDATE seguridad.usuario SET identidad_probada = false WHERE usuario_id = @id", new { id = id.Valor }, ct));
+        return id;
+    }
+
+    public Task<bool> TokenReciente(UsuarioId usuario, PropositoToken proposito, DateTimeOffset desde, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.token_un_uso WHERE usuario_id = @u AND proposito = @p AND expira > @desde)",
+            new { u = usuario.Valor, p = proposito.Texto(), desde = desde + proposito.Vigencia() },
+            ct));
+
     public Task<bool> ExisteCorreo(Correo correo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE correo = @correo::text::citext)", new { correo = correo.Valor }, ct));
@@ -28,58 +60,64 @@ public sealed partial class PgTx : IRepoCuentas
         if (cuenta.EsPersonaMoral)
         {
             var rep = cuenta.PersonaMoral!.Representante;
-            var repId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            // La CURP del representante no está probada: si ya está en el padrón, se usa tal cual sin cambiarle nada.
+            var repId = await Conexion.ExecuteScalarAsync<long?>(Cmd(
                 """
-                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
-                VALUES ('fisica', @nombre, @paterno, @materno, @curp)
-                ON CONFLICT (curp) DO UPDATE SET
-                    nombres = EXCLUDED.nombres,
-                    apellido_paterno = EXCLUDED.apellido_paterno,
-                    apellido_materno = EXCLUDED.apellido_materno
-                RETURNING persona_id
+                WITH nueva AS (
+                    INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp)
+                    VALUES ('fisica', @nombre, @paterno, @materno, @curp)
+                    ON CONFLICT (curp) DO NOTHING
+                    RETURNING persona_id
+                )
+                SELECT persona_id FROM nueva
+                UNION ALL
+                SELECT persona_id FROM padron.persona WHERE curp = @curp
+                LIMIT 1
                 """,
                 new { nombre = rep.Nombre, paterno = rep.PrimerApellido, materno = rep.SegundoApellido, curp = rep.Curp.Valor },
-                ct));
+                ct))
+                // Otra solicitud la insertó a la vez y esta consulta aún no la ve.
+                ?? throw new Conflicto("Hay otro registro en curso con la CURP del representante; intenta de nuevo");
 
             var m = cuenta.PersonaMoral;
-            personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            personaId = await Conexion.ExecuteScalarAsync<long?>(Cmd(
                 """
                 INSERT INTO padron.persona (tipo_persona, razon_social, rfc, representante_id)
                 VALUES ('moral', @razonSocial, @rfc, @repId)
-                ON CONFLICT (rfc) DO UPDATE SET
-                    razon_social = EXCLUDED.razon_social,
-                    representante_id = EXCLUDED.representante_id
+                ON CONFLICT DO NOTHING
                 RETURNING persona_id
                 """,
                 new { razonSocial = m.RazonSocial, rfc = m.Rfc.Valor, repId },
-                ct));
+                ct)) ?? throw new Conflicto("Ya existe una cuenta con este RFC");
         }
         else
         {
             var p = cuenta.PersonaFisica!;
-            personaId = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            personaId = await Conexion.ExecuteScalarAsync<long?>(Cmd(
                 """
                 INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, curp, rfc)
                 VALUES ('fisica', @nombre, @paterno, @materno, @curp, @rfc)
-                ON CONFLICT (curp) DO UPDATE SET
-                    nombres = EXCLUDED.nombres,
-                    apellido_paterno = EXCLUDED.apellido_paterno,
-                    apellido_materno = EXCLUDED.apellido_materno,
-                    rfc = COALESCE(EXCLUDED.rfc, padron.persona.rfc)
+                ON CONFLICT DO NOTHING
                 RETURNING persona_id
                 """,
                 new { nombre = p.Nombre, paterno = p.PrimerApellido, materno = p.SegundoApellido, curp = p.Curp.Valor, rfc = p.Rfc?.Valor },
-                ct));
+                ct)) ?? throw new Conflicto("Ya existe una cuenta con esta CURP o RFC");
         }
 
-        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+        return await InsertarUsuario(personaId, cuenta, ct);
+    }
+
+    private async Task<UsuarioId> InsertarUsuario(long personaId, NuevaCuenta cuenta, CancellationToken ct)
+    {
+        var id = await Conexion.ExecuteScalarAsync<long?>(Cmd(
             """
             INSERT INTO seguridad.usuario (persona_id, rol_id, correo, celular, password_hash)
             SELECT @personaId, rol_id, @correo::text::citext, @celular, @hash FROM seguridad.rol WHERE clave = @rol
             RETURNING usuario_id
             """,
             new { personaId, correo = cuenta.Correo.Valor, celular = cuenta.Celular.Valor, hash = cuenta.PasswordHash, rol = cuenta.Rol },
-            ct));
+            ct))
+            ?? throw new InvalidOperationException($"no existe el rol {cuenta.Rol} en la base; corre `migrar` primero");
         return new UsuarioId(id);
     }
 
@@ -118,6 +156,69 @@ public sealed partial class PgTx : IRepoCuentas
     public async Task<Usuario?> UsuarioPorCorreo(Correo correo, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.correo = @correo::text::citext", new { correo = correo.Valor }, ct)));
+
+    public async Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (id.Correo is { } correo)
+        {
+            return await UsuarioPorCorreo(correo, ct);
+        }
+        var (columna, declarada, valor) = id.Curp is { } c
+            ? ("curp = @valor::char(18)", "curp_declarada = @valor::char(18)", c.Valor)
+            : ("rfc = @valor", "rfc_declarado = @valor", id.Rfc!.Valor);
+        // Manda la cuenta que ya probó esa identidad. Sin ella, la que la declaró, pero solo si es una.
+        var filas = (await Conexion.QueryAsync<FilaUsuario>(Cmd(
+            SelectUsuario + $" WHERE u.persona_id = (SELECT persona_id FROM padron.persona WHERE {columna})", new { valor }, ct))).ToList();
+        if (filas.Count == 0)
+        {
+            filas = [.. await Conexion.QueryAsync<FilaUsuario>(Cmd(
+                SelectUsuario + $" WHERE u.estado <> 'pendiente' AND u.persona_id IN (SELECT persona_id FROM padron.persona WHERE provisional AND {declarada}) LIMIT 2",
+                new { valor },
+                ct))];
+        }
+        return filas.Count == 1 ? AUsuario(filas[0]) : null;
+    }
+
+    public async Task<Correo?> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        var correo = await Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            UPDATE seguridad.token_un_uso t SET codigo_hash = @codigoHash, codigo_envios = t.codigo_envios + 1
+              FROM seguridad.usuario u
+             WHERE t.token_hash = @tokenHash AND t.proposito = 'recuperar_password' AND t.usado_en IS NULL
+               AND t.expira > @ahora AND t.codigo_envios < @envios AND t.codigo_intentos < @intentos
+               AND u.usuario_id = t.usuario_id
+            RETURNING u.correo::text
+            """,
+            new { tokenHash, codigoHash, ahora, envios = ReglasCuentas.MaxEnviosCodigo, intentos = ReglasCuentas.MaxIntentosCodigo },
+            ct));
+        return correo is null ? null : Correo.Nuevo(correo);
+    }
+
+    private sealed record FilaCodigo(long UsuarioId, bool Coincide);
+
+    public async Task<UsoCodigo> ConsumirTokenConCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default)
+    {
+        // Un solo UPDATE: dos intentos a la vez no comparten el mismo conteo.
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaCodigo>(Cmd(
+            """
+            UPDATE seguridad.token_un_uso
+               SET codigo_intentos = codigo_intentos + 1,
+                   usado_en = CASE WHEN codigo_hash = @codigoHash THEN @ahora END
+             WHERE token_hash = @tokenHash AND proposito = 'recuperar_password' AND usado_en IS NULL
+               AND expira > @ahora AND codigo_intentos < @intentos
+            RETURNING usuario_id, usado_en IS NOT NULL AS coincide
+            """,
+            new { tokenHash, codigoHash, ahora, intentos = ReglasCuentas.MaxIntentosCodigo },
+            ct));
+        return f switch
+        {
+            null => new UsoCodigo.EnlaceInvalido(),
+            { Coincide: true } => new UsoCodigo.Correcto(new UsuarioId(f.UsuarioId)),
+            _ => new UsoCodigo.CodigoMalo(),
+        };
+    }
 
     public async Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default) =>
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(

@@ -50,6 +50,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public DateTime? BloqueadoHasta { get; init; }
         public bool TieneTotp { get; init; }
         public bool TieneNotaria { get; init; }
+        public bool EsMoral { get; init; }
     }
 
     private sealed class FilaAdmRol
@@ -132,8 +133,9 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmObjetivo>(Cmd(
             """
             SELECT u.usuario_id, r.clave::text AS rol, u.estado::text AS estado, u.bloqueado_hasta,
-                   u.totp_secreto_cifrado IS NOT NULL AS tiene_totp, u.notaria_id IS NOT NULL AS tiene_notaria
-              FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+                   u.totp_secreto_cifrado IS NOT NULL AS tiene_totp, u.notaria_id IS NOT NULL AS tiene_notaria,
+                   p.tipo_persona = 'moral' AS es_moral
+              FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id)
              WHERE u.usuario_id = @id
                FOR UPDATE OF u
             """,
@@ -141,7 +143,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             ct));
         return f is null ? null : new Objetivo(
             new UsuarioId(f.UsuarioId), f.Rol, EnumBd.Parse<EstadoUsuario>(f.Estado),
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneNotaria);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneNotaria, f.EsMoral);
     }
 
     public Task AsignarRolUsuario(UsuarioId id, string clave, CancellationToken ct = default) =>

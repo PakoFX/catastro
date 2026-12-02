@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.8.1
  */
 import * as zod from 'zod';
 
@@ -14,7 +14,7 @@ export const AltaPersonal = zod.object({
   "nombre": zod.string(),
   "primer_apellido": zod.string(),
   "rfc": zod.string().nullish(),
-  "rol": zod.string().describe('Clave de un rol del personal: VEN, EDI, DIR, CAJ, ANA, ADM o uno creado sobre ellos.'),
+  "rol": zod.string().describe('Clave de un rol del personal: GES, DIR, ADM o uno creado sobre ellos.'),
   "segundo_apellido": zod.string().nullish()
 }).describe('Alta de una cuenta del personal (RF-ADM-01). Sin contraseña: le llega un enlace para elegirla.')
 

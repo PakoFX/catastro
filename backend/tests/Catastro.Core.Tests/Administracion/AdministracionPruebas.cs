@@ -12,7 +12,7 @@ public class AdministracionPruebas
 {
     private static Actor A(long id) => new(new UsuarioId(id), new PersonaId(id), Rol.Administrador);
 
-    private static Objetivo O(long id) => new(new UsuarioId(id), "VEN", EstadoUsuario.Verificada, null, true, false);
+    private static Objetivo O(long id) => new(new UsuarioId(id), "GES", EstadoUsuario.Verificada, null, true, false);
 
     private static JsonElement J(string json) => JsonElement.Parse(json);
 
@@ -25,10 +25,30 @@ public class AdministracionPruebas
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["bitacora:leer:todos"], actuales, existentes));
         // Un rol creado con base ADM sí puede quedarse sin usuario:administrar.
         _ = ReglasAdministracion.CambioPermisos(Rol.Administrador, false, ["bitacora:leer:todos"], actuales, existentes);
-        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Ventanilla, false, ["no:existe:nada"], [], existentes));
-        var (a, q) = ReglasAdministracion.CambioPermisos(Rol.Ventanilla, true, ["tramite:ver:todos", " tramite:ver:todos"], actuales, existentes);
+        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Gestor, false, ["no:existe:nada"], [], existentes));
+        var (a, q) = ReglasAdministracion.CambioPermisos(Rol.Gestor, true, ["tramite:ver:todos", " tramite:ver:todos"], actuales, existentes);
         Assert.Equal(["tramite:ver:todos"], a);
         Assert.Equal(actuales, q);
+    }
+
+    /// <summary>RF-ROL-02: lo que cada base nunca recibe.</summary>
+    [Theory]
+    [InlineData(Rol.Gestor, "pago:resolver:todos")]
+    [InlineData(Rol.Gestor, "recibo:cancelar:todos")]
+    [InlineData(Rol.Gestor, "movimiento:autorizar:alta")]
+    [InlineData(Rol.Gestor, "cedula:firmar:todos")]
+    [InlineData(Rol.Gestor, "controversia:resolver:todos")]
+    [InlineData(Rol.Administrador, "movimiento:autorizar:alta")]
+    [InlineData(Rol.Administrador, "controversia:resolver:todos")]
+    [InlineData(Rol.Administrador, "pago:conciliar:todos")]
+    [InlineData(Rol.Administrador, "recibo:cancelar:todos")]
+    [InlineData(Rol.Director, "predio:trazar:ot")]
+    [InlineData(Rol.Director, "pago:proponer:todos")]
+    [InlineData(Rol.Director, "cedula:editar:todos")]
+    [InlineData(Rol.Director, "recibo:pedir_cancelacion:todos")]
+    public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
+    {
+        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
     }
 
     [Fact]
@@ -55,24 +75,26 @@ public class AdministracionPruebas
     [Fact]
     public void Rf_Adm_01_RolesCreados()
     {
-        var r = NuevoRol.Nuevo(" sup ", "VEN", "  Supervisor   de ventanilla ", "");
-        Assert.Equal(("SUP", Rol.Ventanilla, "Supervisor de ventanilla", (string?)null), (r.Clave, r.Base, r.Nombre, r.Descripcion));
-        foreach (var (clave, @base) in new[] { ("VEN", "VEN"), ("S1P", "VEN"), ("SUPE", "VEN"), ("SUP", "CIU"), ("SUP", "XYZ") })
+        var r = NuevoRol.Nuevo(" sup ", "GES", "  Supervisor   de ventanilla ", "");
+        Assert.Equal(("SUP", Rol.Gestor, "Supervisor de ventanilla", (string?)null), (r.Clave, r.Base, r.Nombre, r.Descripcion));
+        foreach (var (clave, @base) in new[] { ("GES", "GES"), ("S1P", "GES"), ("SUPE", "GES"), ("SUP", "CIU"), ("SUP", "XYZ") })
         {
             Assert.Throws<Validacion>(() => NuevoRol.Nuevo(clave, @base, "Supervisor", null));
         }
-        var rol = new RolConPermisos("SUP", Rol.Ventanilla, "Supervisor", null, [], 0);
+        var rol = new RolConPermisos("SUP", Rol.Gestor, "Supervisor", null, [], 0);
         ReglasAdministracion.ValidarBajaRol(rol);
         Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBajaRol(rol with { Usuarios = 2 })); // con cuentas
-        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBajaRol(rol with { Clave = "VEN" })); // de sistema
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBajaRol(rol with { Clave = "GES" })); // de sistema
     }
 
     [Fact]
     public void RolIgualONotariaSinNotaria()
     {
-        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarCambioRol(A(1), O(2), "VEN", Rol.Ventanilla));
-        var e = Assert.Throws<Validacion>(() => ReglasAdministracion.ValidarCambioRol(A(1), O(2), "NOT", Rol.Notaria));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarCambioRol(A(1), O(2), "GES", Rol.Gestor));
+        var e = Assert.Throws<Validacion>(() => ReglasAdministracion.ValidarCambioRol(A(1), O(2), "MOR", Rol.Moral));
         Assert.Equal("rol", e.Campo);
+        ReglasAdministracion.ValidarCambioRol(A(1), O(2) with { EsMoral = true }, "MOR", Rol.Moral);
+        ReglasAdministracion.ValidarCambioRol(A(1), O(2) with { TieneNotaria = true }, "MOR", Rol.Moral);
     }
 
     [Fact]

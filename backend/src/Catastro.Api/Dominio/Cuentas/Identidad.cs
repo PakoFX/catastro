@@ -1,0 +1,297 @@
+using System.Security.Cryptography;
+using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Sesiones;
+using Catastro.Core;
+using Catastro.Core.Puertos;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Catastro.Api.Dominio.Cuentas;
+
+/// <param name="Clave"><c>INE</c>, <c>ACTA_CONSTITUTIVA</c>, <c>PODER</c> o <c>CONSTANCIA_RFC</c>.</param>
+public sealed record DocumentoIdentidad(string Clave, string Nombre, DateTimeOffset? SubidoEn);
+
+/// <param name="Estado"><c>sin_enviar</c>, <c>por_revisar</c>, <c>observada</c>, <c>validada</c> o <c>rechazada</c>.</param>
+public sealed record MiIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, IReadOnlyList<DocumentoIdentidad> Documentos);
+
+public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTimeOffset? EnviadaEn);
+
+/// <param name="Representante">Quien representa a la persona moral.</param>
+/// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>
+/// <param name="Revision">Qué versión de los documentos se está viendo; va en la decisión.</param>
+/// <param name="CuentaPrevia">Esa persona ya tiene una cuenta: esta no se puede validar.</param>
+public sealed record IdentidadDetalle(
+    IdentidadResumen Resumen,
+    string? Representante,
+    string? EnPadron,
+    bool CuentaPrevia,
+    string? Motivo,
+    long Revision,
+    IReadOnlyList<DocumentoIdentidad> Documentos);
+
+/// <param name="Decision"><c>valida</c>, <c>observa</c> o <c>rechaza</c>.</param>
+/// <param name="Motivo">Obligatorio al observar o rechazar, y al validar sin documentos (qué se revisó en persona).</param>
+/// <param name="Revision">La que se vio; si los documentos cambiaron, se rechaza con 409.</param>
+public sealed record DecisionIdentidad(string Decision, string? Motivo, long Revision);
+
+/// <summary>RF-CTA-13, RF-MOR-01/02: documentos de identidad de la cuenta y su validación por un Gestor.</summary>
+public sealed class IdentidadModulo : IModulo
+{
+    private const string Validar = "identidad:validar:todos";
+
+    public static void Registrar(IServiceCollection servicios) => servicios.AddSingleton<ServicioIdentidad>();
+
+    public static void Mapear(RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var g = api.MapGroup("").WithTags("cuentas");
+        g.MapGet("/cuentas/identidad", Mia).WithName("mi_identidad")
+            .WithSummary("Si la cuenta ya probó quién es y qué documentos le faltan.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/cuentas/identidad/documentos", Subir).WithName("subir_documento_identidad")
+            .WithSummary("Sube un documento de identidad (multipart: tipo y archivo). Con todos, pasa a revisión.")
+            .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/identidades", Listar).WithName("identidades")
+            .WithSummary("Cuentas por validar; `buscar` encuentra por correo, CURP o RFC exactos. Permiso `identidad:validar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapGet("/identidades/{id:long}", Detalle).WithName("identidad")
+            .WithSummary("Datos declarados, coincidencia en el padrón y documentos de una cuenta por validar.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapGet("/identidades/{id:long}/documentos/{clave}", Archivo).WithName("archivo_identidad")
+            .WithSummary("El archivo de un documento de identidad.")
+            .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/identidades/{id:long}/decision", Decidir).WithName("decidir_identidad")
+            .WithSummary("El Gestor valida, observa o rechaza la identidad de una cuenta.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+    }
+
+    private static Actor Solicitante(Sesion s) =>
+        s.Actor.Rol.EsPersonal() ? throw new Prohibido("solo para ciudadanos y personas morales") : s.Actor;
+
+    private static async Task<Ok<MiIdentidad>> Mia(Sesion s, ServicioIdentidad servicio, CancellationToken ct)
+    {
+        Solicitante(s);
+        return TypedResults.Ok(await servicio.Mia(s.Ctx, ct));
+    }
+
+    private static async Task<Ok<MiIdentidad>> Subir(Sesion s, ServicioIdentidad servicio, HttpRequest req, CancellationToken ct)
+    {
+        Solicitante(s);
+        var (tipo, datos) = await Subida.Leer(req, ct);
+        return TypedResults.Ok(await servicio.Subir(s.Ctx, tipo, datos, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<IdentidadResumen>>> Listar(string? buscar, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
+    {
+        s.Exigir(Validar);
+        return TypedResults.Ok(await servicio.Listar(s.Ctx, buscar, ct));
+    }
+
+    private static async Task<Ok<IdentidadDetalle>> Detalle(long id, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
+    {
+        s.Exigir(Validar);
+        return TypedResults.Ok(await servicio.Detalle(s.Ctx, id, ct));
+    }
+
+    private static async Task<IResult> Archivo(long id, string clave, Sesion s, ServicioIdentidad servicio, HttpResponse res, CancellationToken ct)
+    {
+        s.Exigir(Validar);
+        var (datos, mime) = await servicio.Archivo(s.Ctx, id, clave, ct);
+        res.Headers.ContentDisposition = "inline";
+        res.Headers.CacheControl = "private, no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        return Results.Bytes(datos, mime);
+    }
+
+    private static async Task<Ok<IdentidadDetalle>> Decidir(long id, DecisionIdentidad d, Sesion s, ServicioIdentidad servicio, CancellationToken ct)
+    {
+        s.Exigir(Validar);
+        return TypedResults.Ok(await servicio.Decidir(s.Ctx, id, d.Decision ?? "", d.Motivo, d.Revision, ct));
+    }
+}
+
+/// <summary>Lee un envío multipart con <c>tipo</c> y <c>archivo</c>.</summary>
+public static class Subida
+{
+    public static async Task<(string Tipo, byte[] Datos)> Leer(HttpRequest req, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        IFormCollection form;
+        try
+        {
+            form = await req.ReadFormAsync(ct);
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException)
+        {
+            throw new Validacion("archivo", "No se pudo leer el envío");
+        }
+        var tipo = form["tipo"].ToString();
+        if (tipo.Length == 0)
+        {
+            throw new Validacion("tipo", "Elige el tipo de documento");
+        }
+        var archivo = form.Files.GetFile("archivo") ?? throw new Validacion("archivo", "Adjunta el archivo");
+        using var m = new MemoryStream();
+        await archivo.CopyToAsync(m, ct);
+        return (tipo, m.ToArray());
+    }
+}
+
+public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion config)
+{
+    private static readonly Dictionary<string, string> Documentos = new()
+    {
+        ["INE"] = "Identificación oficial",
+        ["ACTA_CONSTITUTIVA"] = "Acta constitutiva",
+        ["PODER"] = "Poder del representante",
+        ["CONSTANCIA_RFC"] = "Constancia de situación fiscal",
+    };
+
+    private static string[] Requeridos(string tipoPersona) =>
+        tipoPersona == "moral" ? ["ACTA_CONSTITUTIVA", "PODER", "INE", "CONSTANCIA_RFC"] : ["INE"];
+
+    private static IReadOnlyList<DocumentoIdentidad> Lista(string tipoPersona, IReadOnlyDictionary<string, DateTimeOffset> subidos) =>
+        [.. Requeridos(tipoPersona).Select(c => new DocumentoIdentidad(c, Documentos[c], subidos.TryGetValue(c, out var f) ? f : null))];
+
+    private static async Task<MiIdentidad> VistaMia(PgTx tx, UsuarioId u, CancellationToken ct)
+    {
+        var f = await tx.Identidad(u, ct) ?? throw new NoEncontrado("cuenta");
+        return new MiIdentidad(f.Probada, f.TipoPersona, f.Estado, f.Motivo, Lista(f.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
+    }
+
+    public async Task<MiIdentidad> Mia(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var v = await VistaMia(tx, ctx.ExigirActor().UsuarioId, ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    public async Task<MiIdentidad> Subir(Contexto ctx, string clave, byte[] datos, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(datos);
+        var u = ctx.ExigirActor().UsuarioId;
+        clave = (clave ?? "").Trim().ToUpperInvariant();
+        var mime = Core.Tramites.Documentos.TipoArchivo(datos);
+
+        async Task<FilaIdentidad> Puede(PgTx tx)
+        {
+            var f = await tx.Identidad(u, ct) ?? throw new NoEncontrado("cuenta");
+            if (f.Probada)
+            {
+                throw new Conflicto("Tu identidad ya está validada");
+            }
+            if (f.Estado == "rechazada")
+            {
+                throw new Conflicto("Tu solicitud fue rechazada; acude al Catastro");
+            }
+            return Requeridos(f.TipoPersona).Contains(clave) ? f : throw new Validacion("tipo", "Ese documento no se pide");
+        }
+
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            await Puede(tx);
+        }
+        var llave = $"identidades/{u}/{Guid.CreateVersion7()}.{Core.Tramites.Documentos.Extension(mime)}";
+        await archivos.Guardar(llave, mime, datos, ct);
+        await using var tx2 = await pg.Iniciar(ctx, ct);
+        var f = await Puede(tx2);
+        await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
+        var subidos = await tx2.DocumentosIdentidad(u, ct);
+        // Observada: basta con subir de nuevo lo corregido para volver a revisión.
+        if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+        {
+            await tx2.EnviarIdentidad(u, ct);
+        }
+        var v = await VistaMia(tx2, u, ct);
+        await tx2.Confirmar(ct);
+        return v;
+    }
+
+    public async Task<IReadOnlyList<IdentidadResumen>> Listar(Contexto ctx, string? buscar, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var b = buscar?.Trim();
+        var l = await tx.IdentidadesPorValidar(string.IsNullOrEmpty(b) ? null : b, ct);
+        await tx.Confirmar(ct);
+        return l;
+    }
+
+    private static async Task<IdentidadDetalle> VistaDetalle(PgTx tx, UsuarioId u, CancellationToken ct)
+    {
+        var (f, r) = await tx.IdentidadDetalle(u, ct) ?? throw new NoEncontrado("cuenta por validar");
+        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.CuentaPrevia, f.Motivo, await tx.RevisionIdentidad(u, ct), Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
+    }
+
+    public async Task<IdentidadDetalle> Detalle(Contexto ctx, long id, CancellationToken ct)
+    {
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var d = await VistaDetalle(tx, new UsuarioId(id), ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    public async Task<(byte[] Datos, string Mime)> Archivo(Contexto ctx, long id, string clave, CancellationToken ct)
+    {
+        (string Llave, string Mime) a;
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            a = await tx.ArchivoIdentidad(new UsuarioId(id), clave, ct) ?? throw new NoEncontrado("documento");
+            await tx.Confirmar(ct);
+        }
+        return (await archivos.Leer(a.Llave, ct), a.Mime);
+    }
+
+    public async Task<IdentidadDetalle> Decidir(Contexto ctx, long id, string decision, string? motivo, long revision, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        var estado = decision switch
+        {
+            "valida" => "validada",
+            "observa" => "observada",
+            "rechaza" => "rechazada",
+            _ => throw new Validacion("decision", "Elige valida, observa o rechaza"),
+        };
+        var m = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
+        var u = new UsuarioId(id);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var f = await tx.Identidad(u, ct) ?? throw new NoEncontrado("cuenta por validar");
+        if (f.Probada)
+        {
+            throw new Conflicto("La identidad de esta cuenta ya está validada");
+        }
+        if (f.Estado == "rechazada")
+        {
+            throw new Conflicto("La solicitud ya fue rechazada");
+        }
+        if (await tx.RevisionIdentidad(u, ct) != revision)
+        {
+            throw new Conflicto("Los documentos cambiaron; vuelve a revisarlos");
+        }
+        var completos = Requeridos(f.TipoPersona).All((await tx.DocumentosIdentidad(u, ct)).ContainsKey);
+        if (estado == "validada" && f.TipoPersona == "moral" && !completos)
+        {
+            throw new Conflicto("Faltan documentos de la persona moral");
+        }
+        // Un ciudadano puede validarse en ventanilla sin subir nada; queda escrito qué se revisó.
+        if ((estado != "validada" || !completos) && (m?.Length ?? 0) < 5)
+        {
+            throw new Validacion("motivo", "Explica el motivo en al menos 5 caracteres");
+        }
+        if (estado == "validada" && await tx.ProbarIdentidad(u, ct) is { } no)
+        {
+            throw new Conflicto(no);
+        }
+        await tx.GuardarDecisionIdentidad(u, estado, m, actor.UsuarioId, ct);
+        await tx.Encolar(Correos.Identidad(Correo.Nuevo(f.Correo), estado, m, $"{config.UrlPublica}/identidad"), null, ct);
+        var d = await VistaDetalle(tx, u, ct);
+        await tx.Confirmar(ct);
+        return d;
+    }
+}

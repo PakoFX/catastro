@@ -129,7 +129,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (sa, a) = await Con(Rol.Ciudadano);
         var (sb, b) = await Con(Rol.Ciudadano);
-        var (sv, _) = await Con(Rol.Ventanilla);
+        var (sv, _) = await Con(Rol.Gestor);
         var (ia, pa) = await PredioActivo(a);
         var (ib, pb) = await PredioActivo(b);
         // Predios contiguos: casi siempre en la misma tesela, a veces en la vecina.
@@ -202,7 +202,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 new { colonia, tramo, id });
             claves.Add(await Uno<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @id", new { id }));
         }
-        var (sv, _) = await Con(Rol.Ventanilla);
+        var (sv, _) = await Con(Rol.Gestor);
 
         // Paginación: dos páginas distintas y un total que las abarca.
         var p1 = await Get(sv, "/api/v1/predios?pagina=1&por_pagina=1");
@@ -251,15 +251,15 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var mal = await Get(sv, "/api/v1/predios?pagina=x");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
         Assert.True(mal.Json.GetProperty("campos").TryGetProperty("q", out _));
-        var (caja, _) = await Con(Rol.Cajero);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Get(caja, "/api/v1/predios")).Estado); // caja no ve predios
+        var (caja, _) = await Con(Rol.Administrador);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(caja, "/api/v1/predios")).Estado); // el administrador no ve predios
     }
 
     /// <summary>La notaría ve los predios de sus instrumentos y nada más.</summary>
     [Fact]
     public async Task NotariaVePrediosDeSuInstrumento()
     {
-        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Notaria);
+        var (http, usuario) = await Escenario.ClienteCon(api, Rol.Moral);
         var persona = await Escenario.PersonaDe(usuario);
         var (dentroId, dentro) = await PredioActivo(null);
         var (_, fuera) = await PredioActivo(null);
@@ -333,7 +333,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var sinFolio = await Post(sc, "/api/v1/predios/vincular", new { curp });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, sinFolio.Estado); // obligatorio (String en Rust)
 
-        var (sv, _) = await Con(Rol.Ventanilla);
+        var (sv, _) = await Con(Rol.Gestor);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(sv, "/api/v1/predios/vincular", new { curp, folio_recibo = folio })).Estado);
     }
 
@@ -353,17 +353,14 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
-    /// Autorización por rol en cada ruta, con los permisos de la BD: ver propios (CIU), instrumento (NOT),
-    /// todos (VEN, EDI, DIR, ANA); CAJ y ADM no ven predios. La ficha de un predio ajeno es 404 para CIU y NOT.
+    /// Autorización por rol en cada ruta, con los permisos de la BD: ver propios (CIU, MOR), instrumento (MOR),
+    /// todos (GES y DIR); ADM no ve predios. La ficha de un predio ajeno es 404 para CIU y MOR.
     /// </summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 200, 403, 404, 422, 200)]
-    [InlineData(Rol.Notaria, 200, 403, 404, 403, 200)]
-    [InlineData(Rol.Ventanilla, 403, 200, 200, 403, 200)]
-    [InlineData(Rol.Editor, 403, 200, 200, 403, 200)]
+    [InlineData(Rol.Moral, 200, 403, 404, 422, 200)]
+    [InlineData(Rol.Gestor, 403, 200, 200, 403, 200)]
     [InlineData(Rol.Director, 403, 200, 200, 403, 200)]
-    [InlineData(Rol.Analista, 403, 200, 200, 403, 200)]
-    [InlineData(Rol.Cajero, 403, 403, 403, 403, 403)]
     [InlineData(Rol.Administrador, 403, 403, 403, 403, 403)]
     public async Task Rf_Map_PermisosPorRol(Rol rol, int mios, int buscar, int fichaAjena, int vincular, int tesela)
     {

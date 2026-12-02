@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   BarChart3,
   BookOpenCheck,
+  Coins,
   FileSearch,
   Inbox,
   LayoutDashboard,
@@ -11,8 +12,8 @@ import {
   Map,
   MapPinned,
   ScrollText,
-  Receipt,
   Settings2,
+  UserCheck,
   Users,
   Wallet,
   Webhook,
@@ -24,6 +25,8 @@ type Ruta =
   | '/personal/visor-catastral'
   | '/personal/bandeja'
   | '/personal/ordenes'
+  | '/personal/identidades'
+  | '/personal/valores'
   | '/personal/trabajos'
   | '/personal/webhooks'
   | '/personal/conciliacion'
@@ -31,7 +34,6 @@ type Ruta =
   | '/personal/tarifas'
   | '/personal/bitacora'
   | '/personal/estadisticas'
-  | '/personal/recibos'
 
 const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: Ruta; search?: { estado: string } }[] = [
   { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
@@ -41,8 +43,9 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: R
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos' },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot', ruta: '/personal/ordenes' },
   { titulo: 'Autorización de trazos', icono: MapPinned, permiso: 'movimiento:autorizar:todos', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
-  { titulo: 'Cambios de zona', icono: MapPinned, permiso: 'ot:abrir:todos', ruta: '/personal/ordenes' },
-  { titulo: 'Recibos por convenio', icono: Receipt, permiso: 'recibo:capturar:todos', ruta: '/personal/recibos' },
+  { titulo: 'Identidades por validar', icono: UserCheck, permiso: 'identidad:validar:todos', ruta: '/personal/identidades' },
+  { titulo: 'Proponer zonas y valores', icono: Coins, permiso: 'valor:proponer:todos', ruta: '/personal/valores' },
+  { titulo: 'Autorizar zonas y valores', icono: Coins, permiso: 'valor:autorizar:todos', ruta: '/personal/valores' },
   { titulo: 'Pagos y conciliación', icono: Wallet, permiso: 'pago:conciliar:todos', ruta: '/personal/conciliacion' },
   { titulo: 'Estadísticas', icono: BarChart3, permiso: 'estadistica:ver:todos', ruta: '/personal/estadisticas' },
   { titulo: 'Usuarios y roles', icono: Users, permiso: 'usuario:administrar:todos', ruta: '/personal/usuarios' },

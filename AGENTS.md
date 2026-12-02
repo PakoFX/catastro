@@ -4,9 +4,61 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 
 - Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
 - Prototipo de referencia visual: `docs/prototipo/`.
+- **Qué cambió hace poco, roles y cuentas locales: `docs/guia-equipo.md`.** Léela antes de tocar roles, permisos o migraciones: `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` ya no existen.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
 El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El código de Rust ya no está en el repo: vive en la etiqueta `v0.3.1`.
+
+## Producción: lo que una IA NUNCA hace
+
+`main` ES producción: cada commit que llega a `main` se despliega solo en https://pakofx.online (ADR-0004), con usuarios y datos reales del equipo. Ninguna IA, en ningún caso:
+
+- Hace push, merge ni abre PR hacia `main`. Los releases (`release/X.Y.Z` → `main`) y hotfixes los hace **solo Pako** (dueño del repo) o una IA a la que él se lo pida explícitamente en esa misma conversación. "Termina la tarea" o "súbelo" no es permiso para tocar `main`.
+- Lanza el workflow «Desplegar», ni corre `make desplegar`, `make sembrar` o cualquier `make … AMBIENTE=produccion|staging` (en local y test, `make migrar`, `make borrar`, etc. sí se usan).
+- Entra a la VPS (SSH, Tailscale), lee o edita `.env.produccion`, ni consulta o escribe la base de producción.
+- Hace `git push --force` (ni `--force-with-lease`), reescribe historia ya subida, ni borra ramas que no creó en esa sesión.
+- Sube secretos: `.env*`, `*.key`, `*.pem`, llaves de Openpay, R2 o Resend. Si un secreto aparece en un diff, se detiene y avisa.
+
+Si una tarea parece necesitar algo de esta lista, la IA se detiene y se lo dice a la persona, con el comando exacto para que Pako lo corra o lo autorice.
+
+## Cómo se trabaja: local → rama → PR → Pako acepta
+
+La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se sube en una rama y **Pako revisa y acepta** el PR.
+
+1. `git switch develop && git pull`, y una rama nueva: `feature/<RF>-<tema>` o `bugfix/<tema>`.
+2. Se levanta el sistema en local (abajo) y se programa y prueba ahí.
+3. Commits en esa rama (pruebas en verde), `git push -u origin HEAD` y `gh pr create --base develop`.
+4. **Ahí se detiene la IA.** No fusiona su propio PR (ni con `gh pr merge`): Pako lo revisa y lo acepta. Si el CI falla o Pako pide cambios, se corrigen con commits nuevos en la misma rama.
+
+### Levantar en local
+
+Requisitos: Docker Desktop (abierto), .NET 10 SDK, `bun`, Git. El `.env` con las llaves de sandbox **lo pasa Pako por privado**: la IA nunca inventa llaves ni sube el `.env`. Sin él, solo copia `.env.example` a `.env` y llena `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand -hex 32` (pagos, correo y archivos quedan sin servicio real).
+
+Con `make` (Linux, macOS o **Git Bash** en Windows; `make` usa bash y no funciona en `cmd`):
+
+```
+make llave     # solo la primera vez: llave de firma de desarrollo
+make all       # PostGIS, migraciones, usuarios demo, datos (la 1.ª vez tarda minutos), Martin, API :8080 y web :5173
+```
+
+En `cmd` de Windows (sin `make`), desde la raíz del repo. Primera vez:
+
+```bat
+docker compose -p catastro-local --env-file .env up -d --wait
+dotnet run --project backend\src\Catastro.Api -- migrar
+set PERMITIR_DEMO=1
+dotnet run --project backend\src\Catastro.Api -- demo
+dotnet run --project backend\src\Catastro.Api -- llave
+for /f "tokens=1,* delims==" %a in ('findstr /b "DATABASE_URL_MIGRACIONES=" .env') do set "%a=%b"
+set PERMITIR_DATOS=1
+dotnet run --project backend\src\Catastro.Datagen
+```
+
+Cada día (dos ventanas): en una `docker compose -p catastro-local --env-file .env up -d --wait`, luego `docker compose -p catastro-local --env-file .env --profile mapa up -d martin` y `dotnet run --project backend\src\Catastro.Api`; en otra `cd apps\web && bun install && bun dev`. Tras un `git pull`, correr también `dotnet run --project backend\src\Catastro.Api -- migrar`.
+
+Web en http://localhost:5173, Swagger en http://localhost:8080/api/v1/docs. Usuarios demo con contraseña `demo-catastro-2026`: `ciu@`, `mor@`, `ges@`, `dir@` y `adm@` `@demo.catastro.example` (lista completa en el README).
+
+Errores comunes: «couldn't find env file» = falta `.env` en la raíz (o se guardó como `.env.txt`); «A compatible .NET SDK was not found» = falta el SDK 10.0.3xx o superior; enlaces simbólicos rotos en Windows = `git config --global core.symlinks true` y Modo de desarrollador antes de clonar.
 
 ## Skills del proyecto (léelas antes de tocar su área)
 
@@ -62,5 +114,6 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 ## Git
 
-Repo: https://github.com/WanderTheWeeb/catastro.
-Git Flow (ADR-0003): `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (merge commit + etiqueta `vX.Y.Z`, y back-merge a `develop`); el trabajo diario sale de `develop` y vuelve a `develop` por PR con squash, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Nunca push directo a `main` ni `develop`; la rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
+Repo: https://github.com/PakoFX/catastro.
+Registro de cambios: [`docs/registro-cambios.md`](docs/registro-cambios.md) (fecha, qué cambió, por qué, commit y cómo revertirlo); cada cambio que llega a `develop` agrega su entrada.
+Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Los PR a `develop` los acepta **Pako** con **«Rebase and merge»** (desde #70; las IAs no fusionan): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: PR obligatorio, los dos checks de CI en verde, también para administradores; sin force push ni borrado. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.

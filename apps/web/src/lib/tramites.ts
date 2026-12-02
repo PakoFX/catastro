@@ -8,6 +8,7 @@ export const TIPOS_TRAMITE: Record<string, string> = {
   subdivision: 'Subdivisión',
   baja: 'Baja',
   cambio_zona: 'Cambio de zona',
+  predial: 'Pago de predial',
 }
 
 type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro'
@@ -15,9 +16,9 @@ type Tono = 'exito' | 'aviso' | 'error' | 'info' | 'neutro'
 /** Estados de la máquina del trámite (ERS §8.1), en el orden del camino feliz. */
 export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayuda: string }> = {
   recibido: { etiqueta: 'Recibido', tono: 'info', ayuda: 'Sube los documentos que se piden abajo.' },
-  en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'Ventanilla revisa tu expediente.' },
+  en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'El Gestor revisa tu expediente y, si aplica, propone los cobros.' },
   observaciones: { etiqueta: 'Con observaciones', tono: 'aviso', ayuda: 'Corrige lo que se indica y vuelve a enviar.' },
-  por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Tu expediente fue aprobado; falta el pago.' },
+  por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Falta el pago; nadie trabaja el trámite hasta que se confirme.' },
   pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'Pago confirmado; pasa a firma.' },
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info', ayuda: 'Dirección revisa y firma el documento.' },
   emitido: { etiqueta: 'Emitido', tono: 'exito', ayuda: 'Tu documento está listo para descargar.' },

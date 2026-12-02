@@ -4,11 +4,13 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
+import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { DialogoAlta } from '@/components/predios/DialogoAlta'
 import { DialogoCompra } from '@/components/predios/DialogoCompra'
 import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
 import { DialogoVincular } from '@/components/predios/DialogoVincular'
+import { DialogoAltaDeOtro, PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { Button } from '@/components/ui/button'
@@ -70,6 +72,7 @@ function MisPredios() {
             <>
               <DialogoAlta onSolicitado={iniciado} />
               <DialogoCompra onSolicitado={iniciado} />
+              {sesion.rol === 'MOR' && <DialogoAltaDeOtro onSolicitado={iniciado} />}
             </>
           )}
           {puedeVincular && (
@@ -86,7 +89,9 @@ function MisPredios() {
         </div>
       </header>
 
+      <AvisoIdentidad />
       <AvisoOposiciones />
+      <PermisosDeMisPredios />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">
         <div className="flex flex-col gap-4 lg:order-none">
@@ -94,6 +99,7 @@ function MisPredios() {
             Predios {predios && <span className="text-muted-foreground">({predios.length})</span>}
           </h2>
           <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
+          {sesion.rol === 'MOR' && <SeguirPredio />}
           {seleccionado && (
             <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)}>
               <Button onClick={() => pedir('cedula')} disabled={solicitar.isPending}>
@@ -103,8 +109,8 @@ function MisPredios() {
                 Constancia de no adeudo
               </Button>
               <Button asChild variant="outline">
-                <Link to="/recibos" search={{ predio: seleccionado, servicio: 'luz', pagina: 1 }}>
-                  Recibos de luz, agua y predial
+                <Link to="/recibos" search={{ predio: seleccionado, pagina: 1 }}>
+                  Recibos del predial
                 </Link>
               </Button>
               {puedeAlta &&

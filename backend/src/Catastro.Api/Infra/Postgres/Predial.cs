@@ -1,0 +1,120 @@
+using System.Globalization;
+using Catastro.Api.Dominio.Predios;
+using Catastro.Core;
+using Catastro.Core.Cuentas;
+using Catastro.Core.Pagos;
+using Catastro.Core.Valores;
+using Dapper;
+
+namespace Catastro.Api.Infra.Postgres;
+
+/// <summary>Predial en línea, bienes exentos y predios de otra persona (0042).</summary>
+public sealed partial class PgTx
+{
+    private sealed record FilaBimestre(long HistorialId, short Ejercicio, short Periodo, decimal Saldo);
+
+    /// <summary>
+    /// Bimestres con saldo, del más viejo al más nuevo. Si todos los dueños de hoy llegaron por un trámite, solo desde que
+    /// adquirieron; los que vienen de la carga del padrón deben todo.
+    /// </summary>
+    public async Task<IReadOnlyList<BimestreAdeudado>> BimestresAdeudados(PredioId predio, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaBimestre>(Cmd(
+            """
+            WITH duenos AS (SELECT persona_id FROM padron.propietario_predio WHERE predio_id = @predio AND upper_inf(vigencia)),
+                 filas AS (SELECT v.* FROM padron.propietario_predio v JOIN duenos USING (persona_id) WHERE v.predio_id = @predio),
+                 desde AS (SELECT CASE WHEN bool_or(tramite_id IS NULL) THEN '-infinity'::date ELSE coalesce(min(lower(vigencia)), '-infinity') END AS f FROM filas)
+            SELECT h.historial_id, h.ejercicio, h.periodo, h.saldo
+              FROM padron.historial_predial h, desde
+             WHERE h.predio_id = @predio AND h.saldo > 0
+               AND (make_date(h.ejercicio, h.periodo * 2 - 1, 1) + interval '2 months')::date > coalesce(desde.f, '-infinity'::date)
+             ORDER BY h.ejercicio, h.periodo
+            """,
+            new { predio = predio.Valor },
+            ct))).Select(f => new BimestreAdeudado(f.HistorialId, f.Ejercicio, f.Periodo, Dinero.Nuevo(f.Saldo)))];
+
+    public Task BloquearPredial(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtextextended('predial:' || @predio, 0))", new { predio = predio.Valor }, ct));
+
+    public Task<bool> PredialDeOtro(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd("SELECT tramites.predial_de_otro(@predio)", new { predio = predio.Valor }, ct));
+
+    public Task<OrdenPago> CrearOrdenPredial(TramiteId tramite, IReadOnlyList<BimestreAdeudado> bimestres, DateTimeOffset limite, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(bimestres);
+        IReadOnlyList<Concepto> conceptos = [.. bimestres.Select(b => new Concepto(
+            0, string.Create(CultureInfo.InvariantCulture, $"Predial {b.Ejercicio}, bimestre {b.Periodo}"), b.Saldo, "MXN", b.Id))];
+        return CrearOrden(tramite, conceptos, Cobro.MontoOrden(conceptos), limite, ct);
+    }
+
+    /// <summary>Abona todo o nada. Regresa el motivo si algún bimestre ya cambió.</summary>
+    public Task<string?> AbonarPredial(OrdenPagoId orden, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT padron.abonar_predial(@id)", new { id = orden.Valor }, ct));
+
+    public Task RefrescarAdeudos(CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT auditoria.refrescar_vistas('predial')", null, ct));
+
+    // -----------------------------------------------------------------
+    // Bienes exentos y titulares que no son quien pide
+    // -----------------------------------------------------------------
+
+    /// <summary>Persona provisional: pasa al padrón (o es la que ya está) al autorizarse el alta.</summary>
+    public async Task<PersonaId> CrearPersonaProvisional(NuevaPersonaFisica? fisica, NuevaPersonaMoral? moral, CancellationToken ct = default)
+    {
+        var f = fisica ?? moral?.Representante ?? throw new ArgumentNullException(nameof(fisica));
+        var id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, apellido_materno, provisional, curp_declarada, rfc_declarado)
+            VALUES ('fisica', @nombre, @paterno, @materno, true, @curp, @rfc) RETURNING persona_id
+            """,
+            new { nombre = f.Nombre, paterno = f.PrimerApellido, materno = f.SegundoApellido, curp = f.Curp.Valor, rfc = f.Rfc?.Valor },
+            ct));
+        if (moral is not null)
+        {
+            id = await Conexion.ExecuteScalarAsync<long>(Cmd(
+                """
+                INSERT INTO padron.persona (tipo_persona, razon_social, representante_id, provisional, rfc_declarado)
+                VALUES ('moral', @razon, @rep, true, @rfc) RETURNING persona_id
+                """,
+                new { razon = moral.RazonSocial, rep = id, rfc = moral.Rfc.Valor },
+                ct));
+        }
+        return new PersonaId(id);
+    }
+
+    public Task MarcarDeOficio(string folio, string tipoRegistro, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.tramite SET de_oficio = true WHERE folio = @folio;
+            UPDATE cartografia.predio SET tipo_registro = @tipoRegistro::text::catalogo.tipo_registro
+             WHERE predio_id IN (SELECT predio_id FROM tramites.tramite_predio JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio)
+            """,
+            new { folio, tipoRegistro },
+            ct));
+
+    public Task<bool> EsDeOficio(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd("SELECT de_oficio FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+
+    // -----------------------------------------------------------------
+    // Seguir predios ajenos (RF-MOR-03)
+    // -----------------------------------------------------------------
+
+    private sealed record FilaSeguimiento(long SeguimientoId, string Clave, string Motivo, string Estado, DateTime CreadoEn);
+
+    private sealed record FilaSeguimientoDueno(long SeguimientoId, string Clave, string Quien, string Motivo, string Estado, DateTime CreadoEn);
+
+    public Task<string?> PedirSeguimiento(string clave, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT padron.pedir_seguimiento(@clave, @motivo)", new { clave, motivo }, ct));
+
+    public async Task<IReadOnlyList<Seguimiento>> MisSeguimientos(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaSeguimiento>(Cmd(
+            "SELECT seguimiento_id, clave, motivo, estado, creado_en FROM padron.seguimiento WHERE usuario_id = seguridad.usuario_actual() ORDER BY creado_en DESC LIMIT 100",
+            null,
+            ct))).Select(f => new Seguimiento(f.SeguimientoId, f.Clave, null, f.Motivo, f.Estado, Utc(f.CreadoEn)))];
+
+    public async Task<IReadOnlyList<Seguimiento>> SeguimientosDeMisPredios(CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaSeguimientoDueno>(Cmd("SELECT * FROM padron.seguimientos_de_mis_predios()", null, ct)))
+            .Select(f => new Seguimiento(f.SeguimientoId, f.Clave, f.Quien, f.Motivo, f.Estado, Utc(f.CreadoEn)))];
+
+    public Task<string?> DecidirSeguimiento(long id, string estado, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT padron.decidir_seguimiento(@id, @estado)", new { id, estado }, ct));
+}

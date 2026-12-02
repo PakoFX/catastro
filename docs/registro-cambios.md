@@ -1,0 +1,299 @@
+# Registro de cambios
+
+Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fecha, qué cambió, por qué, el commit y cómo revertirlo. Las notas de cada versión publicada siguen en [versiones/](versiones/).
+
+- **Fechas** en hora de Coatzacoalcos (UTC−6).
+- **Commit:** el hash corto del **último** commit del cambio en `develop`.
+  - Hasta #69 los PR se fusionaron con squash: un solo commit por cambio, que se revierte con `git revert <hash>`.
+  - Desde #70 se fusionan con «Rebase and merge»: cada commit pequeño llega por separado y un cambio de varios commits se revierte con `git revert <primero>^..<último>`. Si se anota «N commits», el primero es el que está N−1 commits antes del último (`git log --oneline -N <último>`).
+- **Revertir código no revierte datos.** Si un cambio escribió en la base (estados, filas en la cola), se dice aparte qué queda.
+- Una entrada no puede llevar el hash de su propio commit, y GitHub los reescribe al fusionar: queda `pendiente` y se completa con el siguiente cambio.
+- `develop` está protegida: cada cambio va en una rama corta con PR, espera los dos checks de CI en verde y se fusiona con `gh pr merge --rebase`. Cada commit compila y pasa las pruebas por sí solo.
+
+---
+
+## 2026-12-01 · Versión 0.8.1 a producción
+
+- **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.0 (`cc502e2`); no hay migraciones.
+
+## 2026-12-01 · README al día con la 0.8.0
+
+- **Qué cambió:** README y el índice de `docs/`: versión, roles, funciones, migraciones, despliegue con respaldo y avance.
+- **Por qué:** seguía en la 0.3.0 y con roles que ya no existen.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert`; solo documentación.
+
+## 2026-12-01 · Versión 0.8.0 a producción
+
+- **Qué cambió:** se libera la 0.8.0 (`release/0.8.0` → `main`). Notas en [versiones/v0.8.0.md](versiones/v0.8.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
+
+## 2026-12-01 · Se cierran los flujos del BPMN
+
+- **Qué cambió:** registro que no aparta identidades y validación de personas morales; casos, documentos pedidos, visitas y rechazos; cobro de la diferencia y devolución por Openpay; predial en línea; bienes exentos; predios de otra persona; zonas y valores con propuesta y aprobación; captura de la cédula; importación KML y CSV; aceptación de la constancia con código; un solo cobro por orden. El despliegue respalda la base antes de migrar. Migraciones 0038 a 0044. Se retira abrir cambios de zona por predio.
+- **Por qué:** Pako pidió resolver lo que faltaba del BPMN corregido (ADR-0007) y los riesgos que encontró la revisión.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** hacia adelante con un hotfix. Las migraciones agregan columnas, tablas y funciones y no borran datos, pero el código anterior no conoce el trámite `predial` ni las personas provisionales.
+
+## 2026-12-01 · Versión 0.7.0 a producción
+
+- **Qué cambió:** se libera la 0.7.0 (`release/0.7.0` → `main`). Notas en [versiones/v0.7.0.md](versiones/v0.7.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
+
+## 2026-12-01 · Registro de quien ya está en el padrón
+
+- **Qué cambió:** se puede crear la cuenta aunque la persona ya esté en el padrón (migración 0037): no cambia sus datos y no ve predios hasta dar el folio de un recibo suyo. Se puede pedir otro enlace de verificación y el registro ya no dice si una CURP, RFC o correo tiene cuenta.
+- **Por qué:** esas personas, y los representantes de empresas, no podían registrarse; un enlace vencido las dejaba atoradas (RF-CTA-13).
+- **Commit:** `247ad5b` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración que regrese la política `predio_ciudadano`.
+
+## 2026-12-01 · Se paga antes de trazar y se corrige el cambio de propietario
+
+- **Qué cambió:** el Gestor propone los cobros de alta, fusión y subdivisión y el Director los autoriza, devuelve o rechaza; la orden de trabajo se abre al confirmarse el pago (migraciones 0035 y 0036). El cambio de propietario se paga, no bloquea el predio hasta que se valida el documento, da 15 días hábiles, respeta porcentajes, revisa el adeudo y quita accesos.
+- **Por qué:** se hacía el plano sin pago; el cambio quitaba a todos los copropietarios y dejaba el acceso de quien ya no era dueño (ADR-0007).
+- **Commit:** `0cad32c` (1 commit)
+- **Cómo revertirlo:** `git revert`; el valor nuevo del ENUM se queda. Las tarifas nuevas se cierran en Catálogos. Los montos son de referencia.
+
+## 2026-12-01 · Tres roles de personal
+
+- **Qué cambió:** se retiran Autorizador y Cajero (migración 0034). El Director autoriza también altas; el Gestor propone resolver discrepancias y cancelar recibos, y el Director decide. Un disparador impide marcar pagos a mano.
+- **Por qué:** Pako lo decidió al corregir los BPMN (ADR-0007).
+- **Commit:** `277c6fa` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración nueva que recree los roles. Las cuentas AUT y CAJ quedaron bloqueadas y con rol CIU: hay que devolverles el suyo a mano.
+
+## 2026-12-01 · Solo recibos del predial
+
+- **Qué cambió:** se quitan los recibos de luz y agua de la API, la web, el contrato y los datos demo: contratos, carga, convenio y sus permisos (migración 0033). Queda el historial del predial.
+- **Por qué:** Pako lo pidió; RF-RET-01.
+- **Commit:** `6c2ac52` (1 commit)
+- **Cómo revertirlo:** `git revert` y una migración nueva que devuelva los permisos y los `GRANT`. No se borró ningún contrato ni recibo.
+
+## 2026-11-29 · Versión 0.6.1 a producción
+
+- **Qué cambió:** se libera la 0.6.1 (`release/0.6.1` → `main`) con #96. Notas en [versiones/v0.6.1.md](versiones/v0.6.1.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `32808c3` (`release: 0.6.1`)
+- **Cómo revertirlo:** plan de regreso en las notas; no hace falta restaurar la base.
+
+## 2026-11-29 · Verificar la bitácora tarda segundos
+
+- **Qué cambió:** la migración 0032 reescribe `auditoria.verificar_bitacora()` con un solo cruce; las pruebas que hace por fila son las mismas.
+- **Por qué:** con 184 000 filas pasaba de 5 minutos, más de lo que espera la API. Medido en local con 184 358 filas: 3.7 s.
+- **Commit:** `a4aaa94` (1 commit)
+- **Cómo revertirlo:** una migración nueva con la función de la 0013. No cambia datos.
+
+## 2026-11-29 · El correo con espacios al inicio ya no se rechaza
+
+- **Qué cambió:** en la web, el correo quita los espacios de los lados antes de validarse (ingreso, recuperación, registro y alta de personal).
+- **Por qué:** al pegar un correo con un espacio, la página decía «Escribe un correo válido».
+- **Commit:** `9e2bad7` (1 commit)
+- **Cómo revertirlo:** `git revert 9e2bad7`. Sin migración.
+
+## 2026-11-29 · Migrar bases viejas de Windows y `demo` que no miente
+
+- **Qué cambió:** el migrador reconoce la huella de una migración guardada con saltos de línea de Windows (así la calculaba la versión en Rust). Crear una cuenta con un rol que no está en la base falla en vez de decir «creado».
+- **Por qué:** una base local de noviembre respondía «la migración 9 cambió después de aplicarse», y `demo` sin migrar decía que creó `mor@`, `ges@` y `aut@` pero dejaba personas sin cuenta.
+- **Commit:** `dfb3008` (1 commit)
+- **Cómo revertirlo:** `git revert dfb3008`. Sin migración. Quien corrió `demo` antes de migrar debe borrar esas personas: ver la guía del equipo.
+
+## 2026-11-29 · Versión 0.6.0 a producción
+
+- **Qué cambió:** se libera la 0.6.0 (`release/0.6.0` → `main`) con #86, #90 y #91. Notas en [versiones/v0.6.0.md](versiones/v0.6.0.md).
+- **Por qué:** Pako lo pidió. Antes se respaldó la base, se restauró el respaldo en una base temporal y ahí se ensayaron las migraciones.
+- **Commit:** `c5e96fe` (`release: 0.6.0`). Además se creó la cuenta `aut@demo.catastro.example` en producción, sin TOTP todavía
+- **Cómo revertirlo:** plan de regreso en las notas: exige restaurar el respaldo, porque la 0030 convierte los roles.
+
+## 2026-11-29 · Guía del equipo
+
+- **Qué cambió:** `docs/guia-equipo.md` con la actualización de la copia local, las cuentas locales, lo que no va en git y lo que cambió; `AGENTS.md`, `README.md` y `docs/README.md` la enlazan.
+- **Por qué:** que el equipo y sus IAs trabajen con los roles nuevos.
+- **Commit:** `08f3b3e` (1 commit)
+- **Cómo revertirlo:** `git revert 08f3b3e`. Solo documentos.
+
+## 2026-11-28 · Entrar con CURP o RFC y código para recuperar la contraseña (fase 12)
+
+- **Qué cambió:** se inicia sesión y se recupera la contraseña con correo, CURP o RFC (RF-CTA-10). El enlace de recuperación pide además un código de 6 dígitos que llega al correo: 3 envíos y 5 intentos por enlace (RF-CTA-11, migración 0031, `POST /cuentas/restablecer/codigo`). El registro ya no actualiza a nadie del padrón ni en una carrera, y un RFC repetido responde 409 en vez de 500.
+- **Por qué:** ERS §14.2 y lo que encontró la revisión de #86.
+- **Commit:** `570bf0f` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`; las columnas de la 0031 quedan sin uso. Los enlaces ya enviados siguen sirviendo, con código.
+
+## 2026-11-28 · Roles de los BPMN (fase 11)
+
+- **Qué cambió:** migración 0030 y código con los roles CIU, MOR, GES, AUT, DIR, CAJ y ADM (RF-ROL-01). El alta la autoriza AUT (permiso nuevo `movimiento:autorizar:alta`) y los demás movimientos, DIR. La base y la API impiden dar a cada rol los permisos que su separación de funciones prohíbe, y la base rechaza a un autorizador que no corresponda al trámite (RF-ROL-02). AUT solo ve y cambia trámites de alta. Un movimiento ya no se regresa por la ruta de cédulas, que lo separaba de su orden. El registro de persona moral entra como MOR. Las cuentas demo nuevas son `mor@`, `ges@` y `aut@`.
+- **Por qué:** ERS §14.1 y ADR-0006.
+- **Commit:** `e10886d` (2 commits, el primero `1a7adea`)
+- **Antes de producción:** hace falta una cuenta AUT; sin ella nadie autoriza altas, tampoco las que ya esperan. Quien cambia de rol vuelve a iniciar sesión.
+- **Cómo revertirlo:** el código solo no basta: el anterior no conoce los roles nuevos. Se restaura el respaldo de la base previo a la 0030 junto con la imagen anterior. La conversión no guarda quién era VEN o EDI; las cuentas ANA quedan bloqueadas.
+
+## 2026-11-28 · La ERS recoge los roles y flujos de los BPMN
+
+- **Qué cambió:** ERS §14 (roles, matriz, 28 requerimientos y estados), ADR-0006 y fases 11 a 16 en `PLAN.md`. Solo documentos; el sistema todavía funciona como antes.
+- **Por qué:** los BPMN cambian los roles, agregan módulos y se contradicen en varios puntos; Pako decidió cómo queda cada uno.
+- **Commit:** `22f5c1f` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
+## 2026-11-28 · El registro de persona moral ya no cambia el nombre de alguien del padrón
+
+- **Qué cambió:** en `CrearCuenta`, si la CURP del representante ya está en `padron.persona`, se usa ese registro sin tocarlo; si no está, se da de alta como antes.
+- **Por qué:** el registro es anónimo y la CURP no se verifica. Desde la 0.5.0, registrar una persona moral con la CURP de otra persona le sobrescribía nombre y apellidos en el padrón. No daba acceso a sus predios. La prueba lo reproduce.
+- **Commit:** `80aacc3` (1 commit)
+- **Cómo revertirlo:** `git revert <hash>` (vuelve el hueco). Sin migración. No corrige nombres que se hayan cambiado antes, y `padron.persona` no tiene trigger de bitácora: los posibles afectados son los representantes con `creado_en` anterior al de una persona moral que tenga cuenta en `seguridad.usuario`, y el nombre original solo está en un respaldo.
+
+## 2026-11-28 · Versión 0.5.2 a producción
+
+- **Qué cambió:** se libera la 0.5.2 (`release/0.5.2` → `main`) con #83. Antes se reinició el TOTP de `ven@`, `edi@`, `dir@` y `adm@demo.catastro.example` en producción (queda en la bitácora como `REINICIAR_TOTP`). Notas en [versiones/v0.5.2.md](versiones/v0.5.2.md).
+- **Por qué:** Pako lo pidió; la firma del Director se cortaba con el padrón completo.
+- **Commit:** `7fb979c` (back-merge de `release: 0.5.2` `67b3ece` a `develop`)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.1 (`3ff225299bcbf2d5683ef482907b48a06f234f24`). Sin migraciones; el TOTP borrado no se recupera.
+
+## 2026-11-28 · La firma del Director ya no se corta a los 30 segundos
+
+- **Qué cambió:** `DatosEmision` arma la ficha (`v_predio_ficha`) solo para el predio del trámite, con `JOIN LATERAL … LIMIT 1`.
+- **Por qué:** con el padrón completo, firmar una cédula o constancia tardaba más de 30 s y respondía 408: el planificador, por RLS, calculaba la ficha de los 184 mil predios. Se encontró al hacer un pago completo en local; la consulta pasó a 4 ms.
+- **Commit:** `6161ded` (1 commit)
+- **Cómo revertirlo:** `git revert 6161ded`. Sin migración; no escribe datos.
+
+## 2026-11-28 · El registro de solicitudes ya no anota como 500 lo que el navegador cancela
+
+- **Qué cambió:** en `MiddlewareAuditoria`, una solicitud que el navegador canceló se anota como 499 (lo que ASP.NET ya daba) y una que agotó su tiempo, como 408. Los errores reales siguen como 500.
+- **Por qué:** en producción había 399 «errores 500» en `tiles/predios` y `predios/mios` entre el 25 y el 28 de noviembre. PostgreSQL tiene 357 «canceling statement due to user request» de esas horas: eran teselas canceladas al mover el mapa y páginas que se dejaron antes de cargar. Escondían los errores de verdad.
+- **Commit:** `269433a` (2 commits, el primero `30e59d8`)
+- **Cómo revertirlo:** `git revert 30e59d8^..269433a`. No cambia las filas ya registradas.
+
+## 2026-11-28 · Versión 0.5.1 a producción
+
+- **Qué cambió:** se libera la 0.5.1 (`release/0.5.1` → `main`) con #75, #78, #79 y #80. Notas en [versiones/v0.5.1.md](versiones/v0.5.1.md).
+- **Por qué:** Pako pidió juntar lo que funciona y subirlo a producción.
+- **Commit:** `44a3968` (back-merge de `release: 0.5.1` `3ff2252` a `develop`)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.5.0 (`d0f08c1051a97bd2d9f62f849f23737d983fe3f9`). Sin migraciones: la base no cambia.
+
+## 2026-11-28 · Contexto de las IAs: trabajo en local y PR que acepta Pako
+
+- **Qué cambió:** `AGENTS.md` explica el flujo local → rama → PR → Pako acepta (las IAs ya no fusionan sus PR) y cómo levantar el sistema en local, con `make` o con `cmd` de Windows, más los errores comunes. La skill `catastro-flujo` apunta ahí.
+- **Por qué:** entra gente nueva; Pako quiere que todo se pruebe en local y revisar cada PR antes de aceptarlo.
+- **Commit:** `4da79b9` (1 commit)
+- **Cómo revertirlo:** `git revert 4da79b9`. Solo es documentación.
+
+## 2026-11-28 · «Iniciar trámite» ya no regresa al login con la sesión abierta (#79)
+
+- **Qué cambió:**
+  - «Iniciar trámite» (cédula y no adeudo, en la portada) lleva:
+    - con sesión, a «Mis predios», donde se elige el predio;
+    - sin sesión, a `/ingreso?volver=/mis-predios`;
+    - al personal, a su backoffice.
+  - `/ingreso` y `/registro` no muestran el formulario si ya hay sesión: van a `volver` o al inicio del rol, y el personal sin segundo factor pasa antes por él. Se pregunta al servidor, no a la caché.
+  - La portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta» con sesión abierta, y «Consultar mi predio» del pie regresa a «Mis predios».
+  - `esPersonal`, `destinoConSesion` e `inicioTramite` viven en `apps/web/src/lib/roles.ts`, sin dependencias del API.
+- **Por qué:** era el «bucle» que reportó Pako. El botón era un enlace fijo a `/ingreso`: con sesión mandaba al login otra vez y, al entrar sin «volver», se regresaba a la portada.
+- **Commit:** `d902c04` (5 commits: ingreso/registro, enlaces, e2e, este registro y el número del PR)
+- **Cómo revertirlo:** `git revert 1f4882c^..d902c04`. Solo web; no escribe datos.
+
+## 2026-11-27 · El pago ya no se queda «Generando tu recibo oficial…» sin fin (#78)
+
+- **Qué cambió:**
+  - **Web:** con el pago confirmado y sin recibo, la página pregunta cada 3 s solo durante ~2 minutos. Después dice «Tu pago ya quedó. El recibo está tardando.» y ofrece «Volver a consultar». Aplica en la página de pago y en el expediente (componente `PagoConfirmado`), sin mover nada en pantalla.
+  - **API:** al arrancar, el log dice si falta la llave de firma (`FIRMA_LLAVE_PRIVADA_PATH`/`FIRMA_KID` o el archivo), si faltan `OPENPAY_WEBHOOK_USER`/`OPENPAY_WEBHOOK_PASSWORD` (cada aviso de Openpay recibe 401) o si `WORKER=0` apaga la cola. Solo nombres de variables, nunca valores.
+  - Sin cambios en el contrato ni migraciones.
+- **Por qué:** Pako reportó un «bucle» al pagar una cédula en producción. Se reprodujo en local:
+  - **Sin llave de firma:** el pago se confirma, pero el trabajo `emitir_recibo` se queda en la cola sin que nadie lo tome. La página preguntaba cada 3 s para siempre.
+  - **Con la llave:** el worker emite el recibo y la misma página lo muestra.
+  - La ruta del webhook es la misma que en Rust (`/api/v1/openpay/webhook`).
+  - Lo de `charge_pending` (3D Secure abandonado) queda pendiente de decisión, sin tocar.
+- **Commit:** `15fc0ba` (5 commits: API, web, e2e, este registro y el número del PR; el primero es `ffb258a`)
+- **Cómo revertirlo:** `git revert ffb258a^..15fc0ba`. No escribe datos.
+
+## 2026-11-27 · Contexto de las IAs al día: producción intocable
+
+- **Qué cambió:**
+  - `AGENTS.md` (lo leen Claude, Codex, Gemini y Antigravity) tiene la sección «Producción: lo que una IA NUNCA hace»: nada de push, merge o PR a `main`, ni despliegues, ni VPS, ni base de producción, ni force push, ni secretos. Releases y hotfixes, solo Pako.
+  - La skill `catastro-flujo`, `README.md` y ADR-0003 dicen «Rebase and merge» en lugar de squash, piden la entrada en este registro y explican el back-merge con rama temporal (nunca `--head main`).
+  - `README.md` ya no dice que producción solo tiene cartografía.
+- **Por qué:** entra gente nueva al proyecto y sus IAs seguían instrucciones viejas; `main` despliega solo a https://pakofx.online.
+- **Commit:** `936a61e` (1 commit)
+- **Cómo revertirlo:** `git revert 936a61e`. Solo es documentación.
+
+## 2026-11-26 · Versión 0.5.0 a producción
+
+- **Qué cambió:** se libera la 0.5.0 (`release/0.5.0` → `main`) con todo lo de arriba desde la 0.4.1. Notas en [versiones/v0.5.0.md](versiones/v0.5.0.md).
+- **Por qué:** Pako pidió juntar el trabajo del equipo y subirlo a producción.
+- **Commit:** `ec01117` (back-merge de `release: 0.5.0` `d0f08c1` a `develop`)
+- **Cómo revertirlo:** Actions → *Desplegar* → *Run workflow* con la etiqueta de la 0.4.1 (`f4d65d8fbeffeda11621b5d61bb1dd90ba006b6a`). Sin migraciones: la base no cambia.
+
+## 2026-11-26 · Registro por tipo de persona y QR para el 2FA (Katia)
+
+- **Qué cambió:**
+  - El registro pide el tipo de persona (física o moral) y valida sus datos según el tipo.
+  - Al configurar el segundo factor se muestra un QR para la app autenticadora, además de la clave.
+  - Se quita el botón «Verificar un documento» de la portada y Vite deduplica `react`/`react-dom`.
+  - Cambian el contrato (`docs/api/openapi.json`) y el cliente generado. Sin migración.
+- **Por qué:** trabajo de Katia (PR #71, cerrado por un conflicto en `apps/web/vite.config.ts`). Se reaplicó su commit sobre `develop` y el conflicto se resolvió conservando las dos cosas: la lectura de llaves de Openpay de `develop` y el `dedupe` de Katia.
+- **Commit:** `a922492` (3 commits, el primero `790f7bd`: el de Katia, este registro y el ajuste de la prueba `ElCampoObligatorioQueFaltaVaEnCampos`, que esperaba CURP y apellido obligatorios en el contrato)
+- **Cómo revertirlo:** `git revert 790f7bd^..a922492`. Las cuentas que se hayan registrado con el formulario nuevo se quedan.
+
+## 2026-11-25 · El registro sigue el flujo con «Rebase and merge» (#70)
+
+- **Qué cambió:** el encabezado de este registro explica el flujo nuevo (rama corta, PR, checks y `gh pr merge --rebase`), que el hash anotado es el del último commit del cambio y cómo revertir un cambio de varios commits. Se completa el hash de #69.
+- **Por qué:** Pako pidió fusionar con «Rebase and merge» en lugar de squash, para que cada commit pequeño llegue a `develop` por separado.
+- **Commit:** `8f1cff8` (1 commit)
+- **Cómo revertirlo:** `git revert 8f1cff8`. Solo es documentación.
+
+## 2026-11-25 · Registro de cambios (#69)
+
+- **Qué cambió:** se crea este archivo con lo ya fusionado (#64, #66, #67 y #68) y se enlaza desde `AGENTS.md`.
+- **Por qué:** regla nueva de Pako: cada cambio en `develop` queda registrado con la forma de revertirlo.
+- **Commit:** `0e81371`
+- **Cómo revertirlo:** `git revert 0e81371`. Solo es documentación.
+
+## 2026-11-25 · Caja cancela recibos oficiales y se avisa al ciudadano (#68)
+
+- **Qué cambió:**
+  - Dos operaciones nuevas en el contrato y la API (permiso `recibo:cancelar:todos`, solo CAJ): `GET /api/v1/recibos-oficiales/{folio}` y `POST /api/v1/recibos-oficiales/{folio}/cancelar` con `{ "motivo" }`, obligatorio y de al menos 5 caracteres.
+  - Al cancelar se marcan el recibo y su documento firmado, y el verificador muestra «cancelado».
+  - Se encola `avisar_recibo_cancelado`, un correo al solicitante (solo si su correo está verificado) sin el motivo.
+  - En la web, el panel «Cancelar un recibo oficial» en «Pagos y conciliación», y «· cancelado» en el botón del recibo del ciudadano.
+  - No cambia el trámite, la cédula ni el pago. Sin migración.
+- **Por qué:** ERS §4.1, §4.2 y RF-PAG-07, y el documento de descripción: el Cajero cancela recibos con justificación. El permiso existía, pero no había ruta ni pantalla. El aviso se pidió según el diagrama J3 de Evelyn.
+- **Pendiente de definir:** si cancelar debe afectar algo más (trámite, cédula, reembolso), y si el J3 pide otro texto o destinatario para el correo.
+- **Commit:** `a6f1aa8`
+- **Cómo revertirlo:** `git revert a6f1aa8`. Quita las rutas, los esquemas del contrato, el cliente generado, la pantalla y el aviso.
+  - **Datos que quedan:** los recibos ya cancelados siguen cancelados en la base. Los avisos `avisar_recibo_cancelado` que estén en la cola se quedan sin procesar, porque el worker solo toma los tipos que conoce. Si hiciera falta, se borran a mano desde `/api/v1/trabajos`.
+
+## 2026-11-24 · Documentación sin referencias a Rust (#67)
+
+- **Qué cambió:**
+  - `AGENTS.md` y la skill `catastro-flujo` apuntan al repo `PakoFX/catastro`.
+  - Las skills `catastro-docs` y `catastro-frontend` y el comentario de `orval.config.ts` dicen que `openapi.json` es el contrato.
+  - Se quitó `RUST_LOG` de `.env.example` y `.env.test`.
+  - `docs/README.md` enlaza los ADR 0003–0005 y las notas de v0.4.0 y v0.4.1.
+  - La ERS §1, §3 y §4.3 describe el stack en C# y los roles en `seguridad.rol` con la columna `base`.
+  - Ninguna regla de negocio ni la matriz de permisos cambió.
+- **Por qué:** desde la v0.4.0 el backend es C# (ADR-0005), y esos textos seguían describiendo Rust.
+- **Pendiente:** el resto de la ERS (§2, la introducción de §4, RF-ADM-01, §7–§12), `ERS.tex`, `arquitectura.md`/`.tex` y los comentarios «portado de Rust» del código.
+- **Commit:** `c328f54`
+- **Cómo revertirlo:** `git revert c328f54`. Solo textos; `.env.test` vuelve a traer `RUST_LOG`, que nadie lee.
+
+## 2026-11-24 · El recuadro de pago solo en trámites que se cobran (#66)
+
+- **Qué cambió:** el expediente del ciudadano (`/mis-tramites/{folio}`) solo muestra «Pago» si el tipo de trámite tiene tarifa vigente según `GET /tarifas/vigentes` (hoy cédula y no adeudo), sin lista fija. Mientras cargan las tarifas se ve el esqueleto; si no cargan, el recuadro se muestra como antes.
+- **Por qué:** el recuadro salía en todos los trámites, y en el alta (sin tarifa) pintaba «No hay tarifa vigente» en rojo.
+- **Commit:** `e0dd868`
+- **Cómo revertirlo:** `git revert e0dd868`. Puede chocar con #68 en `apps/web/e2e/recuadro-pago.spec.ts`, porque #68 agregó un caso al final: se conserva ese caso.
+
+## 2026-11-24 · Pasarela de pago visible en el log y sin 500 por configuración (#64)
+
+- **Qué cambió:**
+  - Al arrancar, el log dice qué pasarela se usa (Openpay real o falsa) y qué variables `OPENPAY_*` faltan, sin escribir llaves.
+  - Un `OPENPAY_*` con formato inválido ya no da 500 en todas las rutas de pago: registra el error y solo cobrar o verificar responden 503.
+  - El cargo se manda con `Content-Type: application/json` exacto.
+  - En local, Vite toma las llaves **públicas** de Openpay del `.env` de la raíz, nunca la privada.
+  - Integra el #65 de Pako (aviso como `Warning` y resolución de la pasarela al arrancar en `Program.cs`).
+- **Por qué:** el pago de cédula y no adeudo fallaba en la web. Se sospechó que el servidor usaba la pasarela falsa sin avisar; Pako confirmó después que no era eso, sino el recuadro de #66.
+- **Commit:** `43ceeb0`
+- **Cómo revertirlo:** `git revert 43ceeb0`. Puede chocar con #68 en `backend/src/Catastro.Api/Dominio/Pagos/PagosModulo.cs`, que agregó las rutas de recibos: se conservan esas rutas y la constante `CancelarReciboPermiso`. Al revertir vuelve el comportamiento del #65, que ya está en `develop` por separado.

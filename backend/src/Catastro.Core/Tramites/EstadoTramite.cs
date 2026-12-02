@@ -26,6 +26,7 @@ public enum TipoTramite
     Subdivision,
     Baja,
     CambioZona,
+    Predial,
 }
 
 public static class TramitesExtensiones

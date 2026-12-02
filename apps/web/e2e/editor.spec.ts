@@ -39,7 +39,7 @@ const orden = (estado: string, extra: object = {}) => ({
 const lote = { valida: true, area_m2: '198.40', dentro_municipio: true, manzana: '001', traslape: null }
 const valida = { ...lote, referencia_m2: '200.00', problema: null, dentro_origen: null, cuadra: null, lotes: [lote] }
 
-const editor = { rol: 'EDI', elevada: true, segundo_factor: true, permisos: ['predio:trazar:ot'] }
+const editor = { rol: 'GES', elevada: true, segundo_factor: true, permisos: ['predio:trazar:ot'] }
 const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:todos'] }
 
 async function simularApi(page: Page, sesion: object, detalle: object, validacion: Promise<void> = Promise.resolve()) {
@@ -85,8 +85,8 @@ test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ pa
   await expect(page.getByText('0.8 %')).toBeVisible()
 })
 
-test('RF-EDI-04 · el Director autoriza y aparece la clave', async ({ page }) => {
-  await simularApi(page, director, orden('por_autorizar', { validacion: valida }))
+test('RF-EDI-04 · el Director autoriza el alta y aparece la clave', async ({ page }) => {
+  await simularApi(page, autorizador, orden('por_autorizar', { validacion: valida }))
   await page.goto('/personal/ordenes/42')
   await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toHaveCount(0)
   await expect(page.getByLabel('Latitud del vértice 1')).toHaveCount(0)
@@ -113,39 +113,7 @@ test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ 
   await expect(page.getByText('Predio dado de baja')).toBeVisible()
 })
 
-const ventanilla = { rol: 'VEN', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'ot:abrir:todos'] }
-
-test('Cambio de zona · ventanilla lo abre; el rechazo aparece bajo la clave sin mover el diálogo', async ({ page }) => {
-  let soltar = () => {}
-  const respuesta = new Promise<void>((r) => (soltar = r))
-  let cuerpo: Record<string, string> = {}
-  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ventanilla }))
-  await page.route(/\/api\/v1\/ordenes-trabajo(\?.*)?$/, (r) => r.fulfill({ json: [] }))
-  await page.route('**/api/v1/ordenes-trabajo/cambio-zona', async (r) => {
-    cuerpo = r.request().postDataJSON()
-    await respuesta
-    await r.fulfill({
-      status: 409,
-      contentType: 'application/problem+json',
-      json: { type: 'about:blank', title: 'Conflicto', status: 409, detail: 'El predio ya tiene un movimiento en curso' },
-    })
-  })
-  await page.goto('/personal/ordenes')
-  await page.getByRole('button', { name: 'Cambio de zona' }).click()
-  const dialogo = page.getByRole('dialog')
-  await dialogo.getByLabel('Clave catastral').fill('0104-0000-1010-0100-7000-01')
-  await dialogo.getByLabel('Motivo').fill('Dictamen de desarrollo urbano 2026/114')
-  await dialogo.getByRole('button', { name: 'Enviar al Director' }).click()
-  await sinBrincos(
-    page,
-    { titulo: dialogo.getByRole('heading', { name: 'Cambio de zona de un predio' }), enviar: dialogo.getByRole('button', { name: 'Enviar al Director' }) },
-    async () => {
-      soltar()
-      await expect(dialogo.getByText('El predio ya tiene un movimiento en curso')).toBeVisible()
-    },
-  )
-  expect(cuerpo).toMatchObject({ clave: '0104000010100100700001', tipo_zona: 'suburbana' })
-})
+const autorizador = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:alta', 'movimiento:autorizar:todos'] }
 
 test('Cambio de zona · el Director ve de qué zona a cuál y lo autoriza', async ({ page }) => {
   const madre = predio({ rol: 'origen', estado: 'activo', clave: '0104000010100100700001', contorno: [anillo] })

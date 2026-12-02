@@ -8,14 +8,18 @@ import { Campo } from '@/components/acceso/Campo'
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
+import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
 import { celular, correo, curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
+import { saltarSiHaySesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_publico/registro')({
+  // Con sesión abierta no se crea otra cuenta: se va al inicio del rol.
+  beforeLoad: ({ context }) => saltarSiHaySesion(context.queryClient),
   head: () => ({ meta: [{ title: 'Crear cuenta · Catastro Coatzacoalcos' }] }),
   component: Registro,
 })
@@ -116,6 +120,7 @@ export function Registro() {
             Te enviamos un enlace a <strong className="text-foreground">{form.getValues('correo')}</strong> para confirmar tu
             cuenta. Vence en 24 horas.
           </p>
+          <ReenviarEnlace correo={form.getValues('correo')} />
           <Button asChild variant="outline">
             <Link to="/ingreso">Ir a iniciar sesión</Link>
           </Button>

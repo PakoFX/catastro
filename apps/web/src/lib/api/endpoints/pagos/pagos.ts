@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.4.1
+ * OpenAPI spec version: 0.8.1
  */
 import {
   useMutation,
@@ -26,21 +26,30 @@ import type {
 
 import {
   CargoCreado,
+  CobrosTramite,
   CorridaConciliacion,
   PaginaWebhooks,
   PagoTramite,
+  ReciboOficial,
   ReporteConciliacion
 } from '../../modelos';
 import type {
   CargoCreadoOutput,
+  CobrosTramiteOutput,
   CorridaConciliacionOutput,
+  DecisionCancelacionRecibo,
   EventoOpenpay,
   ListarWebhooksParams,
   PaginaWebhooksOutput,
   PagoTramiteOutput,
   Problema,
+  PropuestaDiscrepancia,
+  ReciboOficialOutput,
   ReporteConciliacionOutput,
   ResolucionDiscrepancia,
+  SolicitudCancelacionRecibo,
+  SolicitudCobros,
+  SolicitudDecisionCobros,
   SolicitudPago
 } from '../../modelos';
 
@@ -480,6 +489,11 @@ export type resolverDiscrepanciaResponse404 = {
   status: 404
 }
 
+export type resolverDiscrepanciaResponse409 = {
+  data: Problema
+  status: 409
+}
+
 export type resolverDiscrepanciaResponse422 = {
   data: Problema
   status: 422
@@ -488,7 +502,7 @@ export type resolverDiscrepanciaResponse422 = {
 export type resolverDiscrepanciaResponseSuccess = (resolverDiscrepanciaResponse204) & {
   headers: Headers;
 };
-export type resolverDiscrepanciaResponseError = (resolverDiscrepanciaResponse401 | resolverDiscrepanciaResponse403 | resolverDiscrepanciaResponse404 | resolverDiscrepanciaResponse422) & {
+export type resolverDiscrepanciaResponseError = (resolverDiscrepanciaResponse401 | resolverDiscrepanciaResponse403 | resolverDiscrepanciaResponse404 | resolverDiscrepanciaResponse409 | resolverDiscrepanciaResponse422) & {
   headers: Headers;
 };
 
@@ -501,8 +515,7 @@ export const getResolverDiscrepanciaUrl = (pagoId: number,) => {
 }
 
 /**
- * @summary Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).
-Permiso `pago:conciliar:todos`.
+ * @summary El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`.
  */
 export const resolverDiscrepancia = async (pagoId: number,
     resolucionDiscrepancia: ResolucionDiscrepancia, options?: RequestInit): Promise<resolverDiscrepanciaResponseSuccess> => {
@@ -582,10 +595,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ResolverDiscrepanciaMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type ResolverDiscrepanciaMutationVariables = {pagoId: number;data: ResolucionDiscrepancia}
 
-    /**
- * @summary Marca resuelta una discrepancia con la nota de qué se hizo (queda en bitácora).
-Permiso `pago:conciliar:todos`.
- */
+    /** @summary El Director decide una discrepancia con la propuesta del Gestor: la acepta o la devuelve. Permiso `pago:resolver:todos`. */
 export const useResolverDiscrepancia = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolverDiscrepancia>>, TError,ResolverDiscrepanciaMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -595,6 +605,286 @@ export const useResolverDiscrepancia = <TError = globalThis.Error & { info?: Pro
         TContext
       > => {
       return useMutation(getResolverDiscrepanciaMutationOptions(options), queryClient);
+    }
+    export type reciboOficialResponse200 = {
+  data: ReciboOficialOutput
+  status: 200
+}
+
+export type reciboOficialResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reciboOficialResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reciboOficialResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reciboOficialResponseSuccess = (reciboOficialResponse200) & {
+  headers: Headers;
+};
+export type reciboOficialResponseError = (reciboOficialResponse401 | reciboOficialResponse403 | reciboOficialResponse404) & {
+  headers: Headers;
+};
+
+export const getReciboOficialUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}`
+}
+
+/**
+ * @summary Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación.
+ */
+export const reciboOficial = async (folio: string, options?: RequestInit): Promise<reciboOficialResponseSuccess> => {
+
+  const res = await fetch(getReciboOficialUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reciboOficialResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reciboOficialResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ReciboOficial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reciboOficialResponseSuccess
+}
+
+
+
+
+
+export const getReciboOficialQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}`
+    ] as const;
+    }
+
+
+export const getReciboOficialQueryOptions = <TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReciboOficialQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof reciboOficial>>> = ({ signal }) => reciboOficial(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReciboOficialQueryResult = NonNullable<Awaited<ReturnType<typeof reciboOficial>>>
+export type ReciboOficialQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación. */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboOficial>>,
+          TError,
+          Awaited<ReturnType<typeof reciboOficial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación. */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboOficial>>,
+          TError,
+          Awaited<ReturnType<typeof reciboOficial>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación. */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Recibo oficial por su folio, para revisarlo antes de pedir o autorizar su cancelación. */
+export function useReciboOficial<TData = Awaited<ReturnType<typeof reciboOficial>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboOficial>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReciboOficialQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type cancelarReciboResponse200 = {
+  data: ReciboOficialOutput
+  status: 200
+}
+
+export type cancelarReciboResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cancelarReciboResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cancelarReciboResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cancelarReciboResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type cancelarReciboResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type cancelarReciboResponseSuccess = (cancelarReciboResponse200) & {
+  headers: Headers;
+};
+export type cancelarReciboResponseError = (cancelarReciboResponse401 | cancelarReciboResponse403 | cancelarReciboResponse404 | cancelarReciboResponse409 | cancelarReciboResponse422) & {
+  headers: Headers;
+};
+
+export const getCancelarReciboUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}/cancelar`
+}
+
+/**
+ * @summary El Director autoriza o rechaza la cancelación que pidió el Gestor. Al autorizar se cancelan el recibo y su documento firmado; no cambia el trámite, la cédula ni el pago. Permiso `recibo:cancelar:todos`.
+ */
+export const cancelarRecibo = async (folio: string,
+    decisionCancelacionRecibo: DecisionCancelacionRecibo, options?: RequestInit): Promise<cancelarReciboResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCancelarReciboUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionCancelacionRecibo)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cancelarReciboResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cancelarReciboResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ReciboOficial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as cancelarReciboResponseSuccess
+}
+
+
+
+
+
+export const getCancelarReciboMutationKey = () => ['cancelarRecibo'] as const;
+
+export const getCancelarReciboMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelarRecibo>>, TError,CancelarReciboMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelarRecibo>>, TError,CancelarReciboMutationVariables, TContext> => {
+
+const mutationKey = getCancelarReciboMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelarRecibo>>, CancelarReciboMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  cancelarRecibo(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelarReciboMutationResult = NonNullable<Awaited<ReturnType<typeof cancelarRecibo>>>
+    export type CancelarReciboMutationBody = DecisionCancelacionRecibo
+    export type CancelarReciboMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CancelarReciboMutationVariables = {folio: string;data: DecisionCancelacionRecibo}
+
+    /** @summary El Director autoriza o rechaza la cancelación que pidió el Gestor. Al autorizar se cancelan el recibo y su documento firmado; no cambia el trámite, la cédula ni el pago. Permiso `recibo:cancelar:todos`. */
+export const useCancelarRecibo = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelarRecibo>>, TError,CancelarReciboMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelarRecibo>>,
+        TError,
+        CancelarReciboMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelarReciboMutationOptions(options), queryClient);
     }
     export type ordenPagoTramiteResponse200 = {
   data: Blob
@@ -1337,7 +1627,7 @@ export const getListarWebhooksUrl = (params?: ListarWebhooksParams,) => {
 }
 
 /**
- * Permiso: `webhook:leer:todos` (ADM y CAJ).
+ * Permiso: `webhook:leer:todos` (ADM).
  * @summary Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.
  */
 export const listarWebhooks = async (params?: ListarWebhooksParams, options?: RequestInit): Promise<listarWebhooksResponseSuccess> => {
@@ -1400,7 +1690,7 @@ export type ListarWebhooksQueryError = globalThis.Error & { info?: Problema; sta
 
 
 /**
- * Permiso: `webhook:leer:todos` (ADM y CAJ).
+ * Permiso: `webhook:leer:todos` (ADM).
  * @summary Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.
  */
 export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhooks>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1414,7 +1704,7 @@ export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhoo
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Permiso: `webhook:leer:todos` (ADM y CAJ).
+ * Permiso: `webhook:leer:todos` (ADM).
  * @summary Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.
  */
 export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhooks>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1428,7 +1718,7 @@ export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhoo
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Permiso: `webhook:leer:todos` (ADM y CAJ).
+ * Permiso: `webhook:leer:todos` (ADM).
  * @summary Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.
  */
 export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhooks>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1436,7 +1726,7 @@ export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhoo
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Permiso: `webhook:leer:todos` (ADM y CAJ).
+ * Permiso: `webhook:leer:todos` (ADM).
  * @summary Bandeja del webhook, más recientes primero. Sin el cuerpo del evento.
  */
 export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhooks>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
@@ -1456,3 +1746,691 @@ export function useListarWebhooks<TData = Awaited<ReturnType<typeof listarWebhoo
 
 
 
+export type proponerResolucionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type proponerResolucionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerResolucionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerResolucionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type proponerResolucionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerResolucionResponseSuccess = (proponerResolucionResponse204) & {
+  headers: Headers;
+};
+export type proponerResolucionResponseError = (proponerResolucionResponse401 | proponerResolucionResponse403 | proponerResolucionResponse404 | proponerResolucionResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerResolucionUrl = (pagoId: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/pagos/${pagoId}/propuesta`
+}
+
+/**
+ * @summary El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`.
+ */
+export const proponerResolucion = async (pagoId: number,
+    propuestaDiscrepancia: PropuestaDiscrepancia, options?: RequestInit): Promise<proponerResolucionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerResolucionUrl(pagoId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(propuestaDiscrepancia)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerResolucionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerResolucionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: proponerResolucionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as proponerResolucionResponseSuccess
+}
+
+
+
+
+
+export const getProponerResolucionMutationKey = () => ['proponerResolucion'] as const;
+
+export const getProponerResolucionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerResolucion>>, TError,ProponerResolucionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerResolucion>>, TError,ProponerResolucionMutationVariables, TContext> => {
+
+const mutationKey = getProponerResolucionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerResolucion>>, ProponerResolucionMutationVariables> = (props) => {
+          const {pagoId,data} = props ?? {};
+
+          return  proponerResolucion(pagoId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerResolucionMutationResult = NonNullable<Awaited<ReturnType<typeof proponerResolucion>>>
+    export type ProponerResolucionMutationBody = PropuestaDiscrepancia
+    export type ProponerResolucionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerResolucionMutationVariables = {pagoId: number;data: PropuestaDiscrepancia}
+
+    /** @summary El Gestor propone cómo resolver una discrepancia. Permiso `pago:proponer:todos`. */
+export const useProponerResolucion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerResolucion>>, TError,ProponerResolucionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerResolucion>>,
+        TError,
+        ProponerResolucionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerResolucionMutationOptions(options), queryClient);
+    }
+    export type pedirCancelacionReciboResponse200 = {
+  data: ReciboOficialOutput
+  status: 200
+}
+
+export type pedirCancelacionReciboResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pedirCancelacionReciboResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type pedirCancelacionReciboResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pedirCancelacionReciboResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pedirCancelacionReciboResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type pedirCancelacionReciboResponseSuccess = (pedirCancelacionReciboResponse200) & {
+  headers: Headers;
+};
+export type pedirCancelacionReciboResponseError = (pedirCancelacionReciboResponse401 | pedirCancelacionReciboResponse403 | pedirCancelacionReciboResponse404 | pedirCancelacionReciboResponse409 | pedirCancelacionReciboResponse422) & {
+  headers: Headers;
+};
+
+export const getPedirCancelacionReciboUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/recibos-oficiales/${folio}/solicitud-cancelacion`
+}
+
+/**
+ * @summary El Gestor pide cancelar un recibo con justificación. Permiso `recibo:pedir_cancelacion:todos`.
+ */
+export const pedirCancelacionRecibo = async (folio: string,
+    solicitudCancelacionRecibo: SolicitudCancelacionRecibo, options?: RequestInit): Promise<pedirCancelacionReciboResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPedirCancelacionReciboUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCancelacionRecibo)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pedirCancelacionReciboResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pedirCancelacionReciboResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ReciboOficial.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as pedirCancelacionReciboResponseSuccess
+}
+
+
+
+
+
+export const getPedirCancelacionReciboMutationKey = () => ['pedirCancelacionRecibo'] as const;
+
+export const getPedirCancelacionReciboMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirCancelacionRecibo>>, TError,PedirCancelacionReciboMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pedirCancelacionRecibo>>, TError,PedirCancelacionReciboMutationVariables, TContext> => {
+
+const mutationKey = getPedirCancelacionReciboMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pedirCancelacionRecibo>>, PedirCancelacionReciboMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  pedirCancelacionRecibo(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PedirCancelacionReciboMutationResult = NonNullable<Awaited<ReturnType<typeof pedirCancelacionRecibo>>>
+    export type PedirCancelacionReciboMutationBody = SolicitudCancelacionRecibo
+    export type PedirCancelacionReciboMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type PedirCancelacionReciboMutationVariables = {folio: string;data: SolicitudCancelacionRecibo}
+
+    /** @summary El Gestor pide cancelar un recibo con justificación. Permiso `recibo:pedir_cancelacion:todos`. */
+export const usePedirCancelacionRecibo = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirCancelacionRecibo>>, TError,PedirCancelacionReciboMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pedirCancelacionRecibo>>,
+        TError,
+        PedirCancelacionReciboMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPedirCancelacionReciboMutationOptions(options), queryClient);
+    }
+    export type cobrosTramiteResponse200 = {
+  data: CobrosTramiteOutput
+  status: 200
+}
+
+export type cobrosTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cobrosTramiteResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cobrosTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cobrosTramiteResponseSuccess = (cobrosTramiteResponse200) & {
+  headers: Headers;
+};
+export type cobrosTramiteResponseError = (cobrosTramiteResponse401 | cobrosTramiteResponse403 | cobrosTramiteResponse404) & {
+  headers: Headers;
+};
+
+export const getCobrosTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros`
+}
+
+/**
+ * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
+ */
+export const cobrosTramite = async (folio: string, options?: RequestInit): Promise<cobrosTramiteResponseSuccess> => {
+
+  const res = await fetch(getCobrosTramiteUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cobrosTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cobrosTramiteResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CobrosTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as cobrosTramiteResponseSuccess
+}
+
+
+
+
+
+export const getCobrosTramiteQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros`
+    ] as const;
+    }
+
+
+export const getCobrosTramiteQueryOptions = <TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCobrosTramiteQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof cobrosTramite>>> = ({ signal }) => cobrosTramite(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CobrosTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof cobrosTramite>>>
+export type CobrosTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cobrosTramite>>,
+          TError,
+          Awaited<ReturnType<typeof cobrosTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof cobrosTramite>>,
+          TError,
+          Awaited<ReturnType<typeof cobrosTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCobrosTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type proponerCobrosResponse200 = {
+  data: CobrosTramiteOutput
+  status: 200
+}
+
+export type proponerCobrosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerCobrosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerCobrosResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type proponerCobrosResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerCobrosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerCobrosResponseSuccess = (proponerCobrosResponse200) & {
+  headers: Headers;
+};
+export type proponerCobrosResponseError = (proponerCobrosResponse401 | proponerCobrosResponse403 | proponerCobrosResponse404 | proponerCobrosResponse409 | proponerCobrosResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerCobrosUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros`
+}
+
+/**
+ * @summary El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`.
+ */
+export const proponerCobros = async (folio: string,
+    solicitudCobros: SolicitudCobros, options?: RequestInit): Promise<proponerCobrosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerCobrosUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudCobros)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerCobrosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerCobrosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CobrosTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerCobrosResponseSuccess
+}
+
+
+
+
+
+export const getProponerCobrosMutationKey = () => ['proponerCobros'] as const;
+
+export const getProponerCobrosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerCobros>>, TError,ProponerCobrosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerCobros>>, TError,ProponerCobrosMutationVariables, TContext> => {
+
+const mutationKey = getProponerCobrosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerCobros>>, ProponerCobrosMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  proponerCobros(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerCobrosMutationResult = NonNullable<Awaited<ReturnType<typeof proponerCobros>>>
+    export type ProponerCobrosMutationBody = SolicitudCobros
+    export type ProponerCobrosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerCobrosMutationVariables = {folio: string;data: SolicitudCobros}
+
+    /** @summary El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`. */
+export const useProponerCobros = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerCobros>>, TError,ProponerCobrosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerCobros>>,
+        TError,
+        ProponerCobrosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerCobrosMutationOptions(options), queryClient);
+    }
+    export type decidirCobrosResponse200 = {
+  data: CobrosTramiteOutput
+  status: 200
+}
+
+export type decidirCobrosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirCobrosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirCobrosResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirCobrosResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirCobrosResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirCobrosResponseSuccess = (decidirCobrosResponse200) & {
+  headers: Headers;
+};
+export type decidirCobrosResponseError = (decidirCobrosResponse401 | decidirCobrosResponse403 | decidirCobrosResponse404 | decidirCobrosResponse409 | decidirCobrosResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirCobrosUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/cobros/decision`
+}
+
+/**
+ * @summary El Director autoriza (queda por pagar), devuelve o rechaza los cobros. Permiso `cobro:autorizar:todos`.
+ */
+export const decidirCobros = async (folio: string,
+    solicitudDecisionCobros: SolicitudDecisionCobros, options?: RequestInit): Promise<decidirCobrosResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirCobrosUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudDecisionCobros)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirCobrosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirCobrosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CobrosTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirCobrosResponseSuccess
+}
+
+
+
+
+
+export const getDecidirCobrosMutationKey = () => ['decidirCobros'] as const;
+
+export const getDecidirCobrosMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirCobros>>, TError,DecidirCobrosMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirCobros>>, TError,DecidirCobrosMutationVariables, TContext> => {
+
+const mutationKey = getDecidirCobrosMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirCobros>>, DecidirCobrosMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  decidirCobros(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirCobrosMutationResult = NonNullable<Awaited<ReturnType<typeof decidirCobros>>>
+    export type DecidirCobrosMutationBody = SolicitudDecisionCobros
+    export type DecidirCobrosMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirCobrosMutationVariables = {folio: string;data: SolicitudDecisionCobros}
+
+    /** @summary El Director autoriza (queda por pagar), devuelve o rechaza los cobros. Permiso `cobro:autorizar:todos`. */
+export const useDecidirCobros = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirCobros>>, TError,DecidirCobrosMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirCobros>>,
+        TError,
+        DecidirCobrosMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirCobrosMutationOptions(options), queryClient);
+    }

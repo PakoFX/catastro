@@ -59,7 +59,7 @@ public sealed record UsuarioDetalle(
 
 /// <summary>Lo que las reglas necesitan saber del usuario sobre el que se actúa.</summary>
 /// <param name="Rol">Clave de su rol actual.</param>
-public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneNotaria);
+public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneNotaria, bool EsMoral = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
 public sealed record Motivo
@@ -317,8 +317,14 @@ public static class ReglasAdministracion
 
     public const string Oculto = "[protegido]";
 
-    /// <summary>Permisos que un rol con base ADM no recibe (separación de funciones, §4.2).</summary>
-    private static readonly string[] PrefijosSinAdm = ["tramite:", "cedula:", "movimiento:"];
+    /// <summary>Permisos que una base nunca recibe (RF-ROL-02). Espejo de <c>seguridad.fn_permiso_prohibido</c>.</summary>
+    private static string[] Prohibidos(Rol @base) => @base switch
+    {
+        Rol.Administrador => ["tramite:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:", "identidad:", "valor:"],
+        Rol.Gestor => ["pago:resolver:", "recibo:cancelar:", "cobro:autorizar:", "valor:autorizar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:"],
+        Rol.Director => ["pago:proponer:", "recibo:pedir_cancelacion:", "cobro:proponer:", "valor:proponer:", "movimiento:abrir:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
+        _ => [],
+    };
 
     private static readonly string[] Sensibles = ["hash", "secret", "token", "totp", "contrasena", "password", "llave_privada"];
 
@@ -338,7 +344,7 @@ public static class ReglasAdministracion
         }
     }
 
-    /// <summary>RF-ADM-01: cambio de rol (<paramref name="clave"/>, que parte de <paramref name="base"/>). El rol de notaría exige notaría asignada.</summary>
+    /// <summary>RF-ADM-01: cambio de rol (<paramref name="clave"/>, que parte de <paramref name="base"/>). El rol MOR exige ser persona moral o tener notaría asignada.</summary>
     public static void ValidarCambioRol(Actor actor, Objetivo objetivo, string clave, Rol @base)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -349,9 +355,9 @@ public static class ReglasAdministracion
         {
             throw new Conflicto($"La cuenta ya tiene el rol {clave}");
         }
-        if (@base == Rol.Notaria && !objetivo.TieneNotaria)
+        if (@base == Rol.Moral && !objetivo.TieneNotaria && !objetivo.EsMoral)
         {
-            throw new Validacion("rol", "Para el rol de notaría la cuenta debe tener una notaría asignada");
+            throw new Validacion("rol", "Para este rol la cuenta debe ser de persona moral o tener una notaría asignada");
         }
     }
 
@@ -418,12 +424,12 @@ public static class ReglasAdministracion
         {
             throw new Validacion("permisos", $"No existe el permiso {noExiste}");
         }
+        if (lista.FirstOrDefault(p => Prohibidos(@base).Any(r => p.StartsWith(r, StringComparison.Ordinal))) is { } prohibido)
+        {
+            throw new Validacion("permisos", $"Separación de funciones: {@base.Nombre()} no recibe {prohibido}");
+        }
         if (@base == Rol.Administrador)
         {
-            if (lista.FirstOrDefault(p => PrefijosSinAdm.Any(r => p.StartsWith(r, StringComparison.Ordinal))) is { } prohibido)
-            {
-                throw new Validacion("permisos", $"Separación de funciones: el administrador no recibe {prohibido}");
-            }
             if (PermisosAdmFijos.FirstOrDefault(p => sistema && !lista.Contains(p)) is { } fijo)
             {
                 throw new Validacion("permisos", $"El administrador no puede perder {fijo}");

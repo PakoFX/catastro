@@ -35,7 +35,7 @@ public abstract record EventoOt
     /// <summary>El Director aplica el trazo; la OT se cierra.</summary>
     public sealed record Autorizar : EventoOt;
 
-    /// <summary>El Director la cancela con motivo (RF-MOV-02: controversia a favor del propietario).</summary>
+    /// <summary>El Director la cancela con motivo: rechazo definitivo (RF-CAS-04) o controversia a favor del propietario.</summary>
     public sealed record Cancelar(string Motivo) : EventoOt;
 
     public string Nombre => this switch
@@ -53,6 +53,7 @@ public sealed class OrdenTrabajo
 {
     public required long Id { get; init; }
     public required TramiteId TramiteId { get; init; }
+    public required TipoTramite Tipo { get; init; }
     public required EstadoOt Estado { get; set; }
     public required UsuarioId AbiertaPor { get; init; }
     public UsuarioId? EditorId { get; set; }
@@ -64,14 +65,14 @@ public sealed class OrdenTrabajo
     {
         ArgumentNullException.ThrowIfNull(evento);
         ArgumentNullException.ThrowIfNull(actor);
-        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Rol.Director : Rol.Editor;
+        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Rol.Director : Rol.Gestor;
         if (actor.Rol != rol)
         {
             throw new Prohibido("este paso de la orden de trabajo no te corresponde");
         }
-        if (rol == Rol.Editor && EditorId is { } e && e != actor.UsuarioId)
+        if (rol == Rol.Gestor && EditorId is { } e && e != actor.UsuarioId)
         {
-            throw new Prohibido("la orden de trabajo la traza otro editor");
+            throw new Prohibido("la orden de trabajo la traza otro gestor");
         }
         Estado = (Estado, evento) switch
         {
@@ -80,7 +81,7 @@ public sealed class OrdenTrabajo
             (EstadoOt.EnTrazo, EventoOt.EnviarAAutorizacion) when hayBorrador => EstadoOt.PorAutorizar,
             (EstadoOt.EnTrazo, EventoOt.EnviarAAutorizacion) => throw new Conflicto("Traza el predio antes de enviarlo"),
             (EstadoOt.PorAutorizar, EventoOt.Regresar r) => ConMotivo(r.Motivo, EstadoOt.EnTrazo),
-            (EstadoOt.PorAutorizar, EventoOt.Cancelar c) => ConMotivo(c.Motivo, EstadoOt.Cancelada),
+            (EstadoOt.Abierta or EstadoOt.EnTrazo or EstadoOt.PorAutorizar, EventoOt.Cancelar c) => ConMotivo(c.Motivo, EstadoOt.Cancelada),
             (EstadoOt.PorAutorizar, EventoOt.Autorizar) => Autorizar(actor),
             _ => throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), evento.Nombre),
         };
@@ -170,10 +171,6 @@ public sealed record PredioOt(
     IReadOnlyList<double[][]> Lotes);
 
 public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Motivo);
-
-/// <summary>Predio que ventanilla busca por clave para cambiarle la zona.</summary>
-/// <param name="EnCurso">Ya tiene un movimiento sin terminar.</param>
-public sealed record PredioZona(PredioId Predio, PersonaId? Titular, bool Activo, TipoZona? Zona, bool EnCurso);
 
 /// <summary>Lo que el editor necesita para trazar.</summary>
 /// <param name="CajaColonia">[oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.</param>
@@ -302,10 +299,6 @@ public interface IRepoOrdenes
 
     /// <summary>Nueva geometría de un predio que ya tiene clave (el resultado de una fusión).</summary>
     Task<string?> CambiarGeometriaPredio(long ot, TramiteId tramite, PredioId predio, string geojson, string causa, CancellationToken ct = default);
-
-    Task<PredioZona?> PredioParaZona(string clave, CancellationToken ct = default);
-
-    Task ProponerZona(long ot, TipoZona zona, string motivo, CancellationToken ct = default);
 
     /// <summary>Fija la zona propia del predio y deja la ficha.</summary>
     Task AplicarZona(TramiteId tramite, PredioId predio, TipoZona zona, string causa, CancellationToken ct = default);

@@ -123,7 +123,7 @@ public sealed class TramitesModulo : IModulo
 
     private static async Task<Ok<DetalleTramiteDto>> SubirDocumento(string folio, Sesion s, Pg pg, IArchivos archivos, HttpRequest req, CancellationToken ct)
     {
-        s.Exigir(Subir);
+        s.Exigir(s.Tiene(Subir) ? Subir : "movimiento:abrir:exento");
         IFormCollection form;
         try
         {
