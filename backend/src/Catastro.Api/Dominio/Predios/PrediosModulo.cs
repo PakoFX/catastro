@@ -52,6 +52,7 @@ public sealed class PrediosModulo : IModulo
         mapa.MapGet("/tiles/predios/{z}/{x}/{y}", TeselaPredios).WithName("tesela")
             .WithSummary("Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.")
             .WithDescription("Capa `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos personales. "
+                + "Desde z16, capa `partes` con la barda y los salones de las escuelas (RF-MAP-07). "
                 + "Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.")
             .Produces<byte[]>(200, Mvt).Produces(304).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         mapa.MapGet("/colonias", Colonias).WithName("colonias")
