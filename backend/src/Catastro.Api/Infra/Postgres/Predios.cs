@@ -74,6 +74,9 @@ public sealed partial class PgTx : IRepoPredios
         public string? Clave { get; init; }
         public string Uso { get; init; } = "";
         public string Geojson { get; init; } = "";
+        public string Categoria { get; init; } = "";
+        public short Niveles { get; init; }
+        public short Variante { get; init; }
         public double X0 { get; init; }
         public double Y0 { get; init; }
         public double X1 { get; init; }
@@ -218,17 +221,19 @@ public sealed partial class PgTx : IRepoPredios
     {
         var filas = await Conexion.QueryAsync<FilaPredioGeo>(Cmd(
             """
-            SELECT uuid_publico AS uuid, clave_catastral::text AS clave, uso::text AS uso,
-                   ST_AsGeoJSON(geom, 7) AS geojson, ST_XMin(geom) AS x0, ST_YMin(geom) AS y0,
-                   ST_XMax(geom) AS x1, ST_YMax(geom) AS y1
-              FROM cartografia.predio
-             WHERE geom IS NOT NULL AND estado <> 'baja' AND (@uuid::uuid IS NULL OR uuid_publico = @uuid)
-             ORDER BY clave_catastral NULLS LAST, predio_id
+            SELECT p.uuid_publico AS uuid, p.clave_catastral::text AS clave, p.uso::text AS uso,
+                   ST_AsGeoJSON(p.geom, 7) AS geojson, v.categoria, v.niveles, v.variante,
+                   ST_XMin(p.geom) AS x0, ST_YMin(p.geom) AS y0, ST_XMax(p.geom) AS x1, ST_YMax(p.geom) AS y1
+              FROM cartografia.predio p
+             CROSS JOIN LATERAL cartografia.volumen_3d(p) v
+             WHERE p.geom IS NOT NULL AND p.estado <> 'baja' AND (@uuid::uuid IS NULL OR p.uuid_publico = @uuid)
+             ORDER BY p.clave_catastral NULLS LAST, p.predio_id
             """,
             new { uuid },
             ct));
         return [.. filas.Select(f => new GeometriaPredio(
-            f.Uuid, ClavePredio(f.Clave), EnumBd.Parse<UsoPredio>(f.Uso), f.Geojson, [f.X0, f.Y0, f.X1, f.Y1]))];
+            f.Uuid, ClavePredio(f.Clave), EnumBd.Parse<UsoPredio>(f.Uso), f.Geojson, [f.X0, f.Y0, f.X1, f.Y1],
+            new Volumen3D(f.Categoria, f.Niveles, f.Variante)))];
     }
 
     public async Task<byte[]> TeselaPredios(Tesela t, CancellationToken ct = default) =>

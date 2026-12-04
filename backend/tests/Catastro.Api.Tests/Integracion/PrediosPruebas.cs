@@ -109,6 +109,9 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/predios/{pb}/geometria")).Estado);
         var todas = await Get(ca, "/api/v1/predios/mios/geometria");
         Assert.Equal(1, todas.Json.GetProperty("features").GetArrayLength());
+        var props = todas.Json.GetProperty("features")[0].GetProperty("properties");
+        Assert.False(string.IsNullOrEmpty(props.GetProperty("categoria").GetString())); // RF-MAP-07
+        Assert.InRange(props.GetProperty("variante").GetInt32(), 0, 3);
         Assert.Equal(4, todas.Json.GetProperty("bbox").GetArrayLength());
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ca, "/api/v1/predios")).Estado); // la búsqueda es del personal
@@ -121,6 +124,51 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var vacia = await Get(cc, "/api/v1/predios/mios/geometria");
         Assert.Equal(0, vacia.Json.GetProperty("features").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, vacia.Json.GetProperty("bbox").ValueKind);
+    }
+
+    /// <summary>
+    /// RF-MAP-07: el volumen 3D sale del tipo de predio y es fijo por predio. El baldío queda plano, el lote
+    /// enorme se queda bajo y la altura de cada categoría cae en su rango.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Map_07_VolumenIlustrativoPorCategoria()
+    {
+        var (baldio, _) = await Escenario.Predio(null);
+        var (comercio, _) = await Escenario.Predio(null);
+        var (publico, _) = await Escenario.Predio(null);
+        var (obra, _) = await Escenario.Predio(null);
+        var (enorme, _) = await Escenario.Predio(null);
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.predio SET estado_fisico = 'baldio' WHERE predio_id = @baldio;
+            UPDATE cartografia.predio SET estado_fisico = 'construido', uso = 'comercial' WHERE predio_id = @comercio;
+            UPDATE cartografia.predio SET estado_fisico = 'construido', tipo_registro = 'institucion' WHERE predio_id = @publico;
+            UPDATE cartografia.predio SET estado_fisico = 'en_construccion' WHERE predio_id = @obra;
+            UPDATE cartografia.predio SET estado_fisico = 'construido', superficie_m2 = 50000 WHERE predio_id = @enorme;
+            """,
+            new { baldio, comercio, publico, obra, enorme });
+
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        async Task<Dictionary<long, (string Categoria, short Niveles, short Variante)>> Leer() =>
+            (await c.QueryAsync<(long, string, short, short)>(
+                """
+                SELECT p.predio_id, v.categoria, v.niveles, v.variante
+                  FROM cartografia.predio p CROSS JOIN LATERAL cartografia.volumen_3d(p) v
+                 WHERE p.predio_id = ANY(@ids)
+                """,
+                new { ids = new[] { baldio, comercio, publico, obra, enorme } }))
+            .ToDictionary(f => f.Item1, f => (f.Item2, f.Item3, f.Item4));
+
+        var v = await Leer();
+        Assert.Equal(("baldio", (short)0), (v[baldio].Categoria, v[baldio].Niveles));
+        Assert.Equal("comercio", v[comercio].Categoria);
+        Assert.InRange(v[comercio].Niveles, (short)1, (short)4);
+        Assert.Equal("publico", v[publico].Categoria);
+        Assert.InRange(v[publico].Niveles, (short)1, (short)3);
+        Assert.Equal(("obra", (short)1), (v[obra].Categoria, v[obra].Niveles));
+        Assert.Equal(("casa", (short)1), (v[enorme].Categoria, v[enorme].Niveles));
+        Assert.All(v.Values, x => Assert.InRange(x.Variante, (short)0, (short)3));
+        Assert.Equal(v, await Leer()); // fijo: la segunda lectura da lo mismo
     }
 
     /// <summary>RF-MAP-03: la tesela del ciudadano no trae predios ajenos; la del personal sí.</summary>
