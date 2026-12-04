@@ -20,6 +20,8 @@ const CAPAS = {
 } as const
 type Capa = keyof typeof CAPAS
 
+/** Zoom al elegir un predio: cerca, para ver el lote y su cuadra y no media ciudad. */
+const ZOOM_PREDIO = 19
 const SIN_MARGEN: PaddingOptions = { top: 0, right: 0, bottom: 0, left: 0 }
 
 /**
@@ -99,7 +101,7 @@ export function MapaPredios({
     if (!mapa) return
     mapa.setFilter('seleccion', ['==', ['get', 'uuid'], seleccionado ?? ''])
     const caja = predios?.features.find((f) => f.id === seleccionado)?.bbox
-    if (caja) mapa.fitBounds(caja as LngLatBoundsLike, { padding: 120, maxZoom: 18 })
+    if (caja) mapa.fitBounds(caja as LngLatBoundsLike, { padding: 80, maxZoom: ZOOM_PREDIO })
   }, [mapa, predios, seleccionado])
 
   return (
