@@ -9,7 +9,10 @@ import * as zod from 'zod';
 
 export const PropiedadesPredio = zod.object({
   "clave": zod.string().nullish(),
-  "uso": zod.string()
+  "uso": zod.string(),
+  "categoria": zod.string().describe('Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.'),
+  "niveles": zod.int().describe('Vista 3D: altura ilustrativa en niveles; 0 = plano. No es un dato catastral.'),
+  "variante": zod.int().describe('Vista 3D: 0 a 3, color o textura dentro de su categoría.')
 })
 
 export type PropiedadesPredio = zod.input<typeof PropiedadesPredio>;
