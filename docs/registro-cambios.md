@@ -12,25 +12,32 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-03 · Versión 0.8.2 a producción
+
+- **Qué cambió:** se libera la 0.8.2 (`release/0.8.2` → `main`). Notas en [versiones/v0.8.2.md](versiones/v0.8.2.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.1 (`71f118a`); no hay migraciones.
+
 ## 2026-12-03 · Mis predios con el mapa a pantalla completa
 
 - **Qué cambió:** en «Mis predios», el mapa ocupa toda la pantalla bajo el encabezado, sin pie de página, y la lista, la ficha y las acciones flotan encima: panel a la izquierda en escritorio y hoja abajo en el teléfono. La ruta pasa al grupo `_mapa` (la URL no cambia) y se parte en piezas por módulo (`AccionesMisPredios`, `TramitesDelPredio`).
 - **Por qué:** el profe pidió dar más espacio al mapa; partir la pantalla evita que cuatro módulos editen el mismo archivo.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `6d841b9` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`; solo web, no toca datos.
 
 ## 2026-12-01 · Versión 0.8.1 a producción
 
 - **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `71f118a`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.0 (`cc502e2`); no hay migraciones.
 
 ## 2026-12-01 · README al día con la 0.8.0
 
 - **Qué cambió:** README y el índice de `docs/`: versión, roles, funciones, migraciones, despliegue con respaldo y avance.
 - **Por qué:** seguía en la 0.3.0 y con roles que ya no existen.
-- **Commit:** `pendiente`
+- **Commit:** `3452823`
 - **Cómo revertirlo:** `git revert`; solo documentación.
 
 ## 2026-12-01 · Versión 0.8.0 a producción
