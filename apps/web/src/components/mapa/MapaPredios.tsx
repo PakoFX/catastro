@@ -8,8 +8,8 @@ import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
-import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from './estilo'
-import { activarVolumen, capasVolumen, pintarVolumen } from './vista3d'
+import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, TESELAS_PREDIOS, verFondo } from './estilo'
+import { activarVolumen, capasEscuela, capasVolumen, pintarVolumen } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
 const CAPAS = {
@@ -62,6 +62,9 @@ export function MapaPredios({
     m.on('load', () => {
       // RF-MAP-07: volúmenes debajo de los números de lote; solo se ven al inclinar.
       for (const capa of capasVolumen('predios-3d', 'predios')) m.addLayer(capa, 'predios-lote')
+      // Barda y salones de las escuelas: vienen en la tesela (por RLS, solo las de mis predios).
+      m.addSource('partes3d', { type: 'vector', tiles: [TESELAS_PREDIOS], minzoom: 16, maxzoom: 20 })
+      for (const capa of capasEscuela('predios-3d', 'partes3d')) m.addLayer(capa, 'predios-lote')
       soltar3d = activarVolumen(m, 'predios-3d')
       setMapa(m)
     })

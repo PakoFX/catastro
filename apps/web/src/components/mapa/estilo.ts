@@ -11,6 +11,8 @@ export const CENTRO: [number, number] = [-94.4706, 18.1447]
  * el mapa se pierde en un fondo vacío.
  */
 export const LIMITES = { maxBounds: [[-94.63, 18.05], [-94.23, 18.22]] as [[number, number], [number, number]], minZoom: 11 }
+/** Teselas de predios del API (filtradas por RLS): capas `predios` y, desde z16, `partes` (escuelas en 3D). */
+export const TESELAS_PREDIOS = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 export const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${capa}/{z}/{x}/{y}`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 
 // Fondos: el plano es propio (manzanas y calles de INEGI servidas por Martin); el plano de Esri se quitó
