@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-03 · Historial de revisión de documentos (RF-DOC-07)
+
+- **Qué cambió:** cada aprobación o rechazo manual de un documento queda en `tramites.documento_revision` con el Gestor, la fecha y el motivo (migración 0045). Varios Gestores pueden revisar documentos de un caso que lleva otro sin reasignarlo; el trigger de casos ajenos solo permite el cambio de estado si en la misma transacción se registró esa revisión. Se agrega `GET /api/v1/tramites/{folio}/documentos/revisiones` y el panel «Revisión de documentos» en la ficha, visible solo para GES y DIR.
+- **Por qué:** un caso tomado por un Gestor no podía ser revisado por otro, aunque el expediente estuviera listo; además no quedaba registro de quién había aprobado o rechazado cada documento (RF-DOC-07, ajuste a RF-CAS-01, ADR-0008).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert`; la migración 0045 y las revisiones ya guardadas quedan. Para retirar la tabla y volver al trigger de 0040 hace falta una migración nueva. El resto de pasos del caso sigue igual.
+
 ## 2026-12-01 · Versión 0.8.1 a producción
 
 - **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).

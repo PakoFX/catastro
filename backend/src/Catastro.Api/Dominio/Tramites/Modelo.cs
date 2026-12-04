@@ -32,6 +32,27 @@ public sealed record EventoTramiteDto(string? De, string A, string? Motivo, Date
 
 public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn);
 
+/// <summary>Una revisión manual del expediente (RF-DOC-07).</summary>
+/// <param name="Resultado"><c>aprobado_manual</c> o <c>rechazado</c>.</param>
+/// <param name="Motivo">Motivo del rechazo; <c>null</c> en una aprobación.</param>
+/// <param name="Revisor">Nombre del Gestor que revisó.</param>
+public sealed record DocumentoRevisionDto(
+    long DocumentoId,
+    string Clave,
+    string Nombre,
+    string Resultado,
+    string? Motivo,
+    string Revisor,
+    DateTimeOffset RevisadoEn,
+    DateTimeOffset SubidoEn)
+{
+    public static DocumentoRevisionDto De(DocumentoRevision r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new(r.Documento.Valor, r.Clave, r.Nombre, r.Resultado.Texto(), r.Motivo, r.Revisor, r.RevisadoEn, r.SubidoEn);
+    }
+}
+
 /// <param name="Documento">El último que se subió de este tipo; <c>null</c> si falta.</param>
 public sealed record RequisitoTramite(string Clave, string Nombre, bool Obligatorio, string? Condicion, DocumentoTramiteDto? Documento);
 

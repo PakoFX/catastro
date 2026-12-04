@@ -17,10 +17,12 @@ import { Requisitos } from './Requisitos'
 export function FichaTramite({
   tramite: t,
   accionesDocumento,
+  revisionesDocumento,
   children,
 }: {
   tramite: DetalleTramiteOutput
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
+  revisionesDocumento?: ReactNode
   children?: ReactNode
 }) {
   const estado = estadoTramite(t.estado)
@@ -57,6 +59,7 @@ export function FichaTramite({
           <Panel titulo="Historial">
             <Historial eventos={t.eventos} />
           </Panel>
+          {revisionesDocumento}
           <dl className="grid gap-2 text-sd">
             <div>
               <dt className="text-muted-foreground">A nombre de</dt>

@@ -179,7 +179,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var g = await c.ExecuteScalarAsync<string>(
             "SELECT ST_AsGeoJSON(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x1, @y1, 32615), 4326), 9)",
             new { x0, y0, x1, y1 });
-        var a = JsonDocument.Parse(g!).RootElement.GetProperty("coordinates")[0].Deserialize<double[][]>()!;
+        var a = JsonElement.Parse(g!).GetProperty("coordinates")[0].Deserialize<double[][]>()!;
         return a[..^1];
     }
 

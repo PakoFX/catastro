@@ -29,6 +29,7 @@ import {
   CasoTramite,
   DetalleTramite,
   DocumentoEmitido,
+  DocumentoRevision,
   PaginaTramites
 } from '../../modelos';
 import type {
@@ -39,6 +40,7 @@ import type {
   DatosCaptura,
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
+  DocumentoRevisionOutput,
   MisTramitesParams,
   OposicionVentanilla,
   PaginaTramitesOutput,
@@ -55,6 +57,8 @@ import type {
 import {
   entorno
 } from '@/lib/entorno';
+
+import * as zod from 'zod';
 
 
 
@@ -1508,7 +1512,149 @@ export const useRevisarDocumento = <TError = globalThis.Error & { info?: Problem
       > => {
       return useMutation(getRevisarDocumentoMutationOptions(options), queryClient);
     }
-    export type firmarResponse200 = {
+    export type revisionesDocumentosResponse200 = {
+  data: DocumentoRevisionOutput[]
+  status: 200
+}
+
+export type revisionesDocumentosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type revisionesDocumentosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type revisionesDocumentosResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type revisionesDocumentosResponseSuccess = (revisionesDocumentosResponse200) & {
+  headers: Headers;
+};
+export type revisionesDocumentosResponseError = (revisionesDocumentosResponse401 | revisionesDocumentosResponse403 | revisionesDocumentosResponse404) & {
+  headers: Headers;
+};
+
+export const getRevisionesDocumentosUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/revisiones`
+}
+
+/**
+ * @summary Historial de aprobaciones y rechazos manuales de los documentos del trámite. Permiso `tramite:ver:todos`.
+ */
+export const revisionesDocumentos = async (folio: string, options?: RequestInit): Promise<revisionesDocumentosResponseSuccess> => {
+
+  const res = await fetch(getRevisionesDocumentosUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: revisionesDocumentosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : revisionesDocumentosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(DocumentoRevision).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as revisionesDocumentosResponseSuccess
+}
+
+
+
+
+
+export const getRevisionesDocumentosQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/revisiones`
+    ] as const;
+    }
+
+
+export const getRevisionesDocumentosQueryOptions = <TData = Awaited<ReturnType<typeof revisionesDocumentos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revisionesDocumentos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRevisionesDocumentosQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof revisionesDocumentos>>> = ({ signal }) => revisionesDocumentos(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof revisionesDocumentos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RevisionesDocumentosQueryResult = NonNullable<Awaited<ReturnType<typeof revisionesDocumentos>>>
+export type RevisionesDocumentosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Historial de aprobaciones y rechazos manuales de los documentos del trámite. Permiso `tramite:ver:todos`. */
+export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisionesDocumentos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof revisionesDocumentos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revisionesDocumentos>>,
+          TError,
+          Awaited<ReturnType<typeof revisionesDocumentos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Historial de aprobaciones y rechazos manuales de los documentos del trámite. Permiso `tramite:ver:todos`. */
+export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisionesDocumentos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revisionesDocumentos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revisionesDocumentos>>,
+          TError,
+          Awaited<ReturnType<typeof revisionesDocumentos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Historial de aprobaciones y rechazos manuales de los documentos del trámite. Permiso `tramite:ver:todos`. */
+export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisionesDocumentos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revisionesDocumentos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Historial de aprobaciones y rechazos manuales de los documentos del trámite. Permiso `tramite:ver:todos`. */
+export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisionesDocumentos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revisionesDocumentos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRevisionesDocumentosQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type firmarResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }

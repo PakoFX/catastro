@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// Pantallas de los flujos corregidos (ADR-0007): casos, identidad, predial, valores y cédula. API simulada.
-const sesion = (page: Page, rol: string, permisos: string[]) =>
-  page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, permisos } }))
+// Pantallas de los flujos corregidos (ADR-0007/0008): casos, identidad, predial, valores y cédula. API simulada.
+const sesion = (page: Page, rol: string, permisos: string[], revisiones: object[] = []) => {
+  void page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, permisos } }))
+  return page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: revisiones }))
+}
 
 const FOLIO = 'CAT-2026-000888'
 const tramite = (estado: string, tipo = 'cedula') => ({
@@ -51,6 +53,37 @@ test('RF-CAS-01/02 · el Gestor toma el caso y pide un documento', async ({ page
   await page.getByRole('button', { name: 'Pedir', exact: true }).click()
   await expect(page.getByText('Documento pedido')).toBeVisible()
   expect(pedido).toEqual({ clave: 'CROQUIS', motivo: 'Para ubicarlo' })
+})
+
+test('RF-DOC-07 · el historial de documentos muestra revisor y motivo', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'], [
+    {
+      documento_id: 1,
+      clave: 'INE',
+      nombre: 'Identificación oficial',
+      resultado: 'aprobado_manual',
+      motivo: null,
+      revisor: 'Dos Gestor',
+      revisado_en: '2026-12-03T10:00:00Z',
+      subido_en: '2026-12-02T10:00:00Z',
+    },
+    {
+      documento_id: 2,
+      clave: 'PREDIAL',
+      nombre: 'Recibo predial',
+      resultado: 'rechazado',
+      motivo: 'El recibo está ilegible',
+      revisor: 'Dos Gestor',
+      revisado_en: '2026-12-03T11:00:00Z',
+      subido_en: '2026-12-02T10:00:00Z',
+    },
+  ])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('observaciones') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, asignado: 'Uno Gestor' } }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Revisión de documentos')).toBeVisible()
+  await expect(page.getByText('Dos Gestor')).toHaveCount(2)
+  await expect(page.getByText('El recibo está ilegible')).toBeVisible()
 })
 
 test('RF-MOR-02 · la persona moral ve qué documentos le faltan', async ({ page }) => {
