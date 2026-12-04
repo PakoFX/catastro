@@ -67,6 +67,9 @@ public sealed class TramitesModulo : IModulo
         g.MapPost("/{folio}/documentos/{id:long}/revision", RevisarDocumento).WithName("revisar_documento")
             .WithSummary("Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/{folio}/documentos/revisiones", RevisionesDocumentos).WithName("revisiones_documentos")
+            .WithSummary("Historial de aprobaciones y rechazos manuales de los documentos del trámite.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapGet("/{folio}/documentos/{id:long}/archivo", ArchivoDocumento).WithName("archivo_documento")
             .WithSummary("El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.")
             .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(404);
@@ -150,6 +153,13 @@ public sealed class TramitesModulo : IModulo
         EventoDocumento evento = r.Aprobar ? new EventoDocumento.AprobarManual() : new EventoDocumento.Rechazar(r.Motivo ?? "");
         return TypedResults.Ok(DetalleTramiteDto.De(
             await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, ct)));
+    }
+
+    private static async Task<Ok<IReadOnlyList<DocumentoRevisionDto>>> RevisionesDocumentos(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir("tramite:ver:todos");
+        var revisiones = await ServicioTramites.HistorialRevisiones(pg, s.Ctx, folio, ct);
+        return TypedResults.Ok<IReadOnlyList<DocumentoRevisionDto>>([.. revisiones.Select(DocumentoRevisionDto.De)]);
     }
 
     private static async Task<IResult> ArchivoDocumento(string folio, long id, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)
