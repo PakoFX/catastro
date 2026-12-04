@@ -144,6 +144,9 @@
   --mapa-comercio-0: #f2b544; --mapa-comercio-1: #e8806a; --mapa-comercio-2: #7fc4c0; --mapa-comercio-3: #f0d16a;
   --mapa-industria-0: #8e9aa6; --mapa-industria-1: #a7a9ac; --mapa-industria-2: #7d8c99; --mapa-industria-3: #b3a58f;
   --mapa-publico-0: #d9d2c3; --mapa-publico-1: #c7b9a0; --mapa-publico-2: #e0d7c6; --mapa-publico-3: #bfc6b8;
+  --mapa-escuela-0: #f0e2b6;  --mapa-escuela-1: #cfe3c4;  --mapa-escuela-2: #f3d1c0;  --mapa-escuela-3: #d6dff0;
+  --mapa-barda: #8a8f99;
+  --mapa-lamina: #5f8a6a;
   --mapa-obra-0: #b5b0a8;    --mapa-obra-1: #c9a97a;    --mapa-obra-2: #a8a39a;    --mapa-obra-3: #d4b483;
 
   --font-sans: "Noto Sans Variable", "Noto Sans", system-ui, sans-serif;

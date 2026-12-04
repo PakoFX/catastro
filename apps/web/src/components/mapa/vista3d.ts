@@ -16,7 +16,7 @@ import type { Base } from './estilo'
  * piso mide siempre 3.2 m.
  */
 export const INCLINACION_3D = 20 // grados
-export const CATEGORIAS_3D = ['casa', 'edificio', 'comercio', 'industria', 'publico', 'obra'] as const
+export const CATEGORIAS_3D = ['casa', 'edificio', 'comercio', 'industria', 'publico', 'escuela', 'obra'] as const
 export const VARIANTES = [0, 1, 2, 3] as const
 const ALTURA_NIVEL = 3.2 // m
 const MAX_NIVELES = 12 // el más alto que da cartografia.volumen_3d
@@ -41,7 +41,10 @@ const niveles: ExpressionSpecification = ['coalesce', ['get', 'niveles'], 0]
 const altura: ExpressionSpecification = ['*', niveles, ALTURA_NIVEL]
 const sinVentanas: ExpressionSpecification = ['in', categoria, ['literal', ['industria', 'obra']]]
 const esComercio: ExpressionSpecification = ['==', categoria, 'comercio']
-const conNiveles = (k: number): ExpressionSpecification => ['>', niveles, k]
+/** La escuela no se levanta como bloque: lleva barda y salones (`capasEscuela`). */
+const conNiveles = (k: number): ExpressionSpecification => ['all', ['>', niveles, k], ['!=', categoria, 'escuela']]
+const BARDA = 2.4 // m
+const VENTANA_SALON: [number, number] = [1.0, 2.3] // m desde el piso
 const porCategoria = (valores: Record<string, number | string>, otro: number | string) =>
   ['match', categoria, ...Object.entries(valores).flat(), otro] as ExpressionSpecification
 
@@ -107,6 +110,30 @@ export function colorPorCategoria(respaldo: string): ExpressionSpecification {
 const fondos = new WeakMap<maplibregl.Map, Base>()
 
 /** Prende el bloque (plano) o las franjas (satelital) si la cámara está inclinada; si no, nada. */
+/**
+ * Escuelas (capa `partes` de la tesela, `cartografia.partes_3d`): barda delgada en la orilla del lote y
+ * salones sueltos adentro. Son `id-barda` e `id-salon`; se ven al inclinar, en plano y en satelital.
+ */
+export function capasEscuela(id: string, fuente: string, minzoom?: number): Capa[] {
+  const parte = (p: string): ExpressionSpecification => ['==', ['get', 'parte'], p]
+  const c = (sufijo: string, filtro: FilterSpecification, base: number | ExpressionSpecification, alto: number | ExpressionSpecification) =>
+    capa(`${id}${sufijo}`, fuente, filtro, { 'fill-extrusion-base': base, 'fill-extrusion-height': alto }, 'partes', minzoom)
+  const salon = parte('salon')
+  const dosPisos: FilterSpecification = ['all', salon, ['>', niveles, 1]]
+  const [antepecho, dintel] = VENTANA_SALON
+  return [
+    c('-barda', parte('barda'), 0, BARDA),
+    // Salones de uno o dos pisos: muro, ventanas corridas, muro y lámina encima.
+    c('-salon', salon, 0, antepecho),
+    c('-salon-vidrio-0', salon, antepecho, dintel),
+    c('-salon-muro-1', salon, dintel, ['case', ['>', niveles, 1], ALTURA_NIVEL + antepecho, ALTURA_NIVEL]),
+    c('-salon-vidrio-1', dosPisos, ALTURA_NIVEL + antepecho, ALTURA_NIVEL + dintel),
+    c('-salon-tope', dosPisos, ALTURA_NIVEL + dintel, 2 * ALTURA_NIVEL),
+    c('-salon-techo', salon, altura, ['+', altura, 0.4]),
+  ]
+}
+const idsEscuela = (id: string) => ['-barda', '-salon', '-salon-vidrio-0', '-salon-muro-1', '-salon-vidrio-1', '-salon-tope', '-salon-techo'].map((s) => `${id}${s}`)
+
 function aplicar(m: maplibregl.Map, id: string) {
   const inclinado = m.getPitch() > INCLINACION_3D
   const satelite = fondos.get(m) === 'satelite'
@@ -115,6 +142,7 @@ function aplicar(m: maplibregl.Map, id: string) {
   }
   ver(id, inclinado && !satelite)
   for (const c of idsSatelite(id)) ver(c, inclinado && satelite)
+  for (const c of idsEscuela(id)) ver(c, inclinado)
 }
 
 /** Prende o apaga el volumen según la inclinación. Regresa la función que deja de escuchar. */
@@ -141,6 +169,13 @@ export function pintarVolumen(m: maplibregl.Map, id: string, base: Base) {
     m.setPaintProperty(`${id}-vidrio-${k}`, 'fill-extrusion-color', vidrio)
   }
   m.setPaintProperty(`${id}-toldo`, 'fill-extrusion-color', color)
+  if (m.getLayer(`${id}-barda`)) {
+    const escuela = ['match', ['to-string', ['get', 'variante']], ...VARIANTES.flatMap((v) => [String(v), t(`--mapa-escuela-${v}`)]), t('--muted')]
+    m.setPaintProperty(`${id}-barda`, 'fill-extrusion-color', t('--mapa-barda'))
+    for (const s of ['-salon', '-salon-muro-1', '-salon-tope']) m.setPaintProperty(`${id}${s}`, 'fill-extrusion-color', escuela as ExpressionSpecification)
+    for (const s of ['-salon-vidrio-0', '-salon-vidrio-1']) m.setPaintProperty(`${id}${s}`, 'fill-extrusion-color', t('--mapa-vidrio'))
+    m.setPaintProperty(`${id}-salon-techo`, 'fill-extrusion-color', t('--mapa-lamina'))
+  }
   m.setPaintProperty(`${id}-techo`, 'fill-extrusion-color', ['case', esComercio, color, porCategoria({ casa: t('--mapa-teja'), edificio: t('--mapa-remate') }, t('--mapa-techo'))])
   aplicar(m, id)
 }

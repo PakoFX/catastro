@@ -4,13 +4,11 @@ import maplibregl, { type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
-import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
-import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
-import { entorno } from '@/lib/entorno'
+import { CENTRO, ESTILO, LIMITES, pintarCartografia, TESELAS_PREDIOS, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { activarVolumen, capasEscuela, capasVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
-const tiles = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 
 const ESTILO_MUNICIPAL: StyleSpecification = {
   ...ESTILO,
@@ -18,7 +16,7 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
     ...ESTILO.sources,
     mvtPredios: {
       type: 'vector',
-      tiles: [tiles],
+      tiles: [TESELAS_PREDIOS],
       minzoom: 15,
       maxzoom: 20,
     },
@@ -43,6 +41,7 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       paint: { 'line-width': 1.2 },
     },
     ...capasVolumen('lotes-3d', 'mvtPredios', 'predios', ZOOM.lotesDesde),
+    ...capasEscuela('lotes-3d', 'mvtPredios', 16),
     {
       id: 'lote-seleccionado',
       type: 'line',
