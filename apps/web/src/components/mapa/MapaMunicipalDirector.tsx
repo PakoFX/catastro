@@ -3,9 +3,11 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibregl, { type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
+import { Boton3D } from '@/components/mapa/Boton3D'
 import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { activarVolumen, capaVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
 import { entorno } from '@/lib/entorno'
-import { useTemaOscuro } from '@/lib/tema'
+import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
 const tiles = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
@@ -29,17 +31,8 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       source: 'mvtPredios',
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
-      paint: {
-        'fill-color': [
-          'match',
-          ['get', 'uso'],
-          'COMERCIAL', '#f59e0b',
-          'INDUSTRIAL', '#8b5cf6',
-          'INSTITUCIONAL', '#3b82f6',
-          /* HABITACIONAL u otros */ '#10b981'
-        ],
-        'fill-opacity': 0.45,
-      },
+      // Color por categoría (RF-MAP-07): lo pone `pintar` con los tokens de theme.css.
+      paint: { 'fill-opacity': 0.45 },
     },
     {
       id: 'lotes-linea',
@@ -47,11 +40,9 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       source: 'mvtPredios',
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
-      paint: {
-        'line-color': '#047857',
-        'line-width': 1.2,
-      },
+      paint: { 'line-width': 1.2 },
     },
+    capaVolumen('lotes-3d', 'mvtPredios', 'predios', ZOOM.lotesDesde),
     {
       id: 'lote-seleccionado',
       type: 'line',
@@ -59,10 +50,7 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
       filter: ['==', ['get', 'id'], ''],
-      paint: {
-        'line-color': '#ef4444',
-        'line-width': 3.5,
-      },
+      paint: { 'line-width': 3.5 },
     },
   ],
 }
@@ -124,8 +112,15 @@ export function MapaMunicipalDirector({
       m.getCanvas().style.cursor = ''
     })
 
-    m.on('load', () => setMapa(m))
-    return () => m.remove()
+    let soltar3d = () => {}
+    m.on('load', () => {
+      soltar3d = activarVolumen(m, 'lotes-3d')
+      setMapa(m)
+    })
+    return () => {
+      soltar3d()
+      m.remove()
+    }
   }, [])
 
   useEffect(() => {
@@ -139,6 +134,10 @@ export function MapaMunicipalDirector({
       }
     }
     pintarCartografia(mapa, base)
+    mapa.setPaintProperty('lotes-relleno', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
+    mapa.setPaintProperty('lotes-linea', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--background'))
+    mapa.setPaintProperty('lote-seleccionado', 'line-color', colorDeToken('--progress'))
+    pintarVolumen(mapa, 'lotes-3d', base)
   }, [mapa, base, capas, oscuro])
 
   useEffect(() => {
@@ -151,18 +150,21 @@ export function MapaMunicipalDirector({
       <div ref={nodo} className="size-full" role="region" aria-label="Mapa Catastral Municipal" />
       
       <div className="absolute left-3 top-3 flex flex-col gap-2 z-10 max-w-xs">
-        <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
-          {(['plano', 'satelite'] as const).map((b) => (
-            <button
-              key={b}
-              type="button"
-              aria-pressed={base === b}
-              onClick={() => setBase(b)}
-              className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            >
-              {b === 'plano' ? 'Plano' : 'Satelital'}
-            </button>
-          ))}
+        <div className="flex gap-2">
+          <Boton3D mapa={mapa} />
+          <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+            {(['plano', 'satelite'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={base === b}
+                onClick={() => setBase(b)}
+                className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              >
+                {b === 'plano' ? 'Plano' : 'Satelital'}
+              </button>
+            ))}
+          </div>
         </div>
 
         <fieldset className="rounded-sm border border-border bg-background/95 backdrop-blur-xs px-3 py-2 text-sd shadow-sm">
