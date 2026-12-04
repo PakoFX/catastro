@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
 import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from './estilo'
-import { activarVolumen, capaVolumen, pintarVolumen } from './vista3d'
+import { activarVolumen, capasVolumen, pintarVolumen } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
 const CAPAS = {
@@ -59,7 +59,7 @@ export function MapaPredios({
     let soltar3d = () => {}
     m.on('load', () => {
       // RF-MAP-07: volúmenes debajo de los números de lote; solo se ven al inclinar.
-      m.addLayer(capaVolumen('predios-3d', 'predios'), 'predios-lote')
+      for (const capa of capasVolumen('predios-3d', 'predios')) m.addLayer(capa, 'predios-lote')
       soltar3d = activarVolumen(m, 'predios-3d')
       setMapa(m)
     })
