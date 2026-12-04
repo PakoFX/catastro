@@ -14,7 +14,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ## 2026-12-04 · Vista 3D ilustrativa del mapa (RF-MAP-07)
 
-- **Qué cambió:** al inclinar la cámara, «Mis predios» y el visor catastral levantan cada predio sobre su polígono con una altura inventada por categoría (baldío plano, casa, edificio, comercio, industria, bien público y obra): bloques de color en plano y texturas de fachada en satelital, con un botón «3D». La migración 0046 agrega `cartografia.volumen_3d` y la tesela y el GeoJSON de predios llevan `categoria`, `niveles` y `variante`. El visor colorea los lotes por categoría con los tokens del tema (antes todos salían verdes). RF-MAP-01 ya no dice «sin 3D» (ADR-0009).
+- **Qué cambió:** al inclinar la cámara, «Mis predios» y el visor catastral levantan cada predio sobre su polígono con una altura inventada por categoría (baldío plano, casa, edificio, comercio, industria, bien público y obra): bloques sólidos de color en plano y la fachada piso por piso en satelital, con un botón «3D»; al elegir un predio el mapa acerca más. La migración 0046 agrega `cartografia.volumen_3d` y la tesela y el GeoJSON de predios llevan `categoria`, `niveles` y `variante`. El visor colorea los lotes por categoría con los tokens del tema (antes todos salían verdes). RF-MAP-01 ya no dice «sin 3D» (ADR-0009).
 - **Por qué:** Pako lo propuso para que la ciudad se lea de un vistazo, como en Google Maps.
 - **Commit:** `pendiente` (10 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0046 solo crea una función y reemplaza `cartografia.mvt_predios`; no escribe datos. En una base ya migrada hace falta una migración nueva que regrese `mvt_predios` a la de la 0001 y borre `cartografia.volumen_3d`.
