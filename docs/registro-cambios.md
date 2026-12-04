@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-03 · Mis predios con el mapa a pantalla completa
+
+- **Qué cambió:** en «Mis predios», el mapa ocupa toda la pantalla bajo el encabezado, sin pie de página, y la lista, la ficha y las acciones flotan encima: panel a la izquierda en escritorio y hoja abajo en el teléfono. La ruta pasa al grupo `_mapa` (la URL no cambia) y se parte en piezas por módulo (`AccionesMisPredios`, `TramitesDelPredio`).
+- **Por qué:** el profe pidió dar más espacio al mapa; partir la pantalla evita que cuatro módulos editen el mismo archivo.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`; solo web, no toca datos.
+
 ## 2026-12-01 · Versión 0.8.1 a producción
 
 - **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).
