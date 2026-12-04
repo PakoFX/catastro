@@ -59,7 +59,7 @@ export function MapaPredios({
     m.on('mouseenter', 'predios', () => (m.getCanvas().style.cursor = 'pointer'))
     m.on('mouseleave', 'predios', () => (m.getCanvas().style.cursor = ''))
     let soltar3d = () => {}
-    m.on('load', () => {
+    m.on('style.load', () => {
       // RF-MAP-07: volúmenes debajo de los números de lote; solo se ven al inclinar.
       for (const capa of capasVolumen('predios-3d', 'predios')) m.addLayer(capa, 'predios-lote')
       // Barda y salones de las escuelas: vienen en la tesela (por RLS, solo las de mis predios).

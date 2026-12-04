@@ -69,6 +69,7 @@ export * from './detalleTramite.zod';
 export * from './discrepanciaPago.zod';
 export * from './documentoEmitido.zod';
 export * from './documentoIdentidad.zod';
+export * from './documentoRevision.zod';
 export * from './documentoTramite.zod';
 export * from './editarTipoDocumentoBody.zod';
 export * from './enviarCodigoBody.zod';

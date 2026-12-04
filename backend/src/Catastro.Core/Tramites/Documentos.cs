@@ -56,6 +56,17 @@ public sealed record DocumentoExpediente(
     string? MotivoRechazo,
     DateTimeOffset SubidoEn);
 
+/// <summary>Una aprobación o rechazo manual del expediente, para el historial de revisión.</summary>
+public sealed record DocumentoRevision(
+    DocumentoId Documento,
+    string Clave,
+    string Nombre,
+    EstadoDocumento Resultado,
+    string? Motivo,
+    string Revisor,
+    DateTimeOffset RevisadoEn,
+    DateTimeOffset SubidoEn);
+
 /// <summary>Cómo va el expediente (RF-DOC-01): decide qué se puede subir y cuándo avanza el trámite.</summary>
 /// <param name="Faltan">Obligatorios sin documento entregado.</param>
 /// <param name="PorRevisar">Documentos que esperan revisión.</param>
@@ -209,6 +220,9 @@ public interface IRepoDocumentos
     Task<Documento?> DocumentoParaActualizar(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
 
     Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default);
+
+    /// <summary>Revisiones manuales del expediente; <c>null</c> si el trámite no existe o no se ve.</summary>
+    Task<IReadOnlyList<DocumentoRevision>?> HistorialRevisiones(string folio, CancellationToken ct = default);
 
     /// <summary>Llave y tipo del archivo, si es de ese trámite.</summary>
     Task<(string Llave, string Mime)?> ArchivoDocumento(string folio, DocumentoId id, CancellationToken ct = default);

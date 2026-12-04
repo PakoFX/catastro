@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Clock, Mail, MapPin, Phone } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -19,7 +20,11 @@ export function PiePagina() {
           <Enlace href="/">Cédula catastral</Enlace>
           <Enlace href="/">Constancia de no adeudo</Enlace>
           <Enlace href="/verificar">Verificar un documento</Enlace>
-          <Enlace href="/ingreso?volver=%2Fmis-predios">Consultar mi predio</Enlace>
+          <li>
+            <Link to="/mis-predios" search={{}} className="text-b1 underline-offset-4 hover:underline">
+              Consultar mi predio
+            </Link>
+          </li>
         </Columna>
         <Columna titulo="Información">
           <Enlace href="/ayuda">Preguntas frecuentes</Enlace>

@@ -112,7 +112,7 @@ export function MapaMunicipalDirector({
     })
 
     let soltar3d = () => {}
-    m.on('load', () => {
+    m.on('style.load', () => {
       soltar3d = activarVolumen(m, 'lotes-3d')
       setMapa(m)
     })

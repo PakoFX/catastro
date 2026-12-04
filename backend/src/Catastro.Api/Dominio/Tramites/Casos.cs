@@ -192,6 +192,25 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         }
     }
 
+    /// <summary>
+    /// RF-DOC-07: revisar un documento no cambia al responsable del caso. Si está libre,
+    /// se asigna al Gestor que revisa; si lo lleva otro, se permite la revisión sin reasignarlo.
+    /// </summary>
+    public static async Task LlevarDocumento<TTx>(TTx tx, Tramite t, Actor actor, CancellationToken ct)
+        where TTx : IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        ArgumentNullException.ThrowIfNull(actor);
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            throw new SeparacionFunciones("nadie atiende su propio trámite");
+        }
+        if (await tx.CasoAsignado(t.Id, ct) is null)
+        {
+            await tx.AsignarCaso(t.Id, actor.UsuarioId, ct);
+        }
+    }
+
     private static async Task<Tramite> Tramite(PgTx tx, string folio, CancellationToken ct) =>
         await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
 

@@ -37,6 +37,7 @@ async function simularApi(page: Page, sesion: object, { estado, listo }: { estad
   void listo.then(() => (hay = true))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle(actual) }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) =>

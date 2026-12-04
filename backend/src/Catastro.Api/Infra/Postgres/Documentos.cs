@@ -98,10 +98,10 @@ public sealed partial class PgTx : IRepoDocumentos
             new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia);
     }
 
-    public Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default)
+    public async Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cambio);
-        return Conexion.ExecuteAsync(Cmd(
+        await Conexion.ExecuteAsync(Cmd(
             """
             UPDATE tramites.documento
                SET estado = @estado::text::catalogo.estado_documento, revisado_por = coalesce(@revisor, revisado_por),
@@ -110,6 +110,49 @@ public sealed partial class PgTx : IRepoDocumentos
             """,
             new { id = id.Valor, estado = cambio.Estado.Texto(), revisor = cambio.RevisadoPor?.Valor, motivo = cambio.MotivoRechazo },
             ct));
+        if (cambio.RevisadoPor is { } revisor)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                INSERT INTO tramites.documento_revision (documento_id, revisado_por, resultado, motivo)
+                VALUES (@id, @revisor, @estado::text::catalogo.estado_documento, @motivo)
+                """,
+                new { id = id.Valor, revisor = revisor.Valor, estado = cambio.Estado.Texto(), motivo = cambio.MotivoRechazo },
+                ct));
+        }
+    }
+
+    private sealed record FilaRevision(
+        long DocumentoId, string Clave, string Nombre, string Resultado, string? Motivo, string Revisor, DateTime RevisadoEn, DateTime SubidoEn);
+
+    public async Task<IReadOnlyList<DocumentoRevision>?> HistorialRevisiones(string folio, CancellationToken ct = default)
+    {
+        var existe = await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM tramites.tramite WHERE folio = @folio)",
+            new { folio },
+            ct));
+        if (!existe)
+        {
+            return null;
+        }
+        var filas = await Conexion.QueryAsync<FilaRevision>(Cmd(
+            $"""
+            SELECT r.documento_id, td.clave, td.nombre, r.resultado::text AS resultado,
+                   r.motivo, {NombreDe("p")} AS revisor, r.creado_en AS revisado_en, d.subido_en
+              FROM tramites.documento_revision r
+              JOIN tramites.documento d USING (documento_id)
+              JOIN tramites.tramite t USING (tramite_id)
+              JOIN catalogo.tipo_documento td USING (tipo_documento_id)
+              JOIN seguridad.usuario u ON u.usuario_id = r.revisado_por
+              JOIN padron.persona p ON p.persona_id = u.persona_id
+             WHERE t.folio = @folio
+             ORDER BY r.creado_en, r.revision_id
+            """,
+            new { folio },
+            ct));
+        return [.. filas.Select(f => new DocumentoRevision(
+            new DocumentoId(f.DocumentoId), f.Clave, f.Nombre, EnumBd.Parse<EstadoDocumento>(f.Resultado), f.Motivo,
+            f.Revisor, Utc(f.RevisadoEn), Utc(f.SubidoEn)))];
     }
 
     private sealed record FilaArchivo(string StorageKey, string Mime);

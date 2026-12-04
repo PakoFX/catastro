@@ -9,8 +9,14 @@ import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
+import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getBandejaQueryKey, getDetalleQueryKey, getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import {
+  getBandejaQueryKey,
+  getDetalleQueryKey,
+  getDetalleQueryOptions,
+  getRevisionesDocumentosQueryKey,
+} from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { consultaSesion } from '@/lib/sesion'
 
@@ -24,6 +30,7 @@ function TramiteBandeja() {
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleQueryOptions(folio))
   const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
+  const puedeVerTodo = permisos.includes('tramite:ver:todos')
   const puedeRevisar = permisos.includes('documento:revisar:todos')
   const puedeFirmar = permisos.includes('cedula:firmar:todos')
   const exento = permisos.includes('movimiento:abrir:exento')
@@ -34,7 +41,10 @@ function TramiteBandeja() {
 
   async function actualizar(nuevo: DetalleTramiteOutput) {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
-    await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getBandejaQueryKey()[0]) })
+    await Promise.all([
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getBandejaQueryKey()[0]) }),
+      queryClient.invalidateQueries({ queryKey: getRevisionesDocumentosQueryKey(folio) }),
+    ])
   }
 
   return (
@@ -45,6 +55,7 @@ function TramiteBandeja() {
       {t ? (
         <FichaTramite
           tramite={t}
+          revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
           accionesDocumento={(r) =>
             exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
               <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />

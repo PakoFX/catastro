@@ -174,6 +174,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide | M |
 | RF-DOC-05 | Revisión manual de ventanilla con motivo de rechazo obligatorio | M |
 | RF-DOC-06 | El titular del documento de propiedad debe coincidir con el titular del trámite | M |
+| RF-DOC-07 | Historial de revisión por documento: quién aprobó o rechazó, cuándo y el motivo. Varios Gestores pueden revisar documentos del mismo trámite sin cambiar al responsable del caso | M |
 
 ### 5.4 Trámites (TRA)
 
@@ -875,7 +876,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
 | RF-MOR-04 | Registrar el predio de otra persona con instrumento público (notaría) o carta poder notariada | P3 | 13 |
 | RF-MOR-05 | Cédula o constancia de un predio ajeno autorizado, con instrumento o carta poder | P4 | 13 |
-| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta; otro Gestor no los toca. Alerta del plazo de 15 días hábiles | G1 | 13 |
+| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta; otro Gestor no los toca, salvo la revisión de documentos del expediente (RF-DOC-07), que no cambia al responsable. Alerta del plazo de 15 días hábiles | G1 | 13 |
 | RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
