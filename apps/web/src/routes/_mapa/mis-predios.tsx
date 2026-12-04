@@ -16,7 +16,7 @@ import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions 
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
-export const Route = createFileRoute('/_publico/mis-predios')({
+export const Route = createFileRoute('/_mapa/mis-predios')({
   validateSearch: z.object({ predio: z.uuid().optional().catch(undefined) }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),

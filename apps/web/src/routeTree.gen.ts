@@ -9,14 +9,15 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as MapaRouteRouteImport } from './routes/_mapa/route'
 import { Route as PublicoRouteRouteImport } from './routes/_publico/route'
 import { Route as PersonalRouteRouteImport } from './routes/personal/route'
+import { Route as MapaMisPrediosRouteImport } from './routes/_mapa/mis-predios'
 import { Route as PublicoIndexRouteImport } from './routes/_publico/index'
 import { Route as PublicoAccesibilidadRouteImport } from './routes/_publico/accesibilidad'
 import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
 import { Route as PublicoIdentidadRouteImport } from './routes/_publico/identidad'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
-import { Route as PublicoMisPrediosRouteImport } from './routes/_publico/mis-predios'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
 import { Route as PublicoRecibosRouteImport } from './routes/_publico/recibos'
 import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
@@ -50,6 +51,10 @@ import { Route as PersonalUsuariosIndexRouteImport } from './routes/personal/usu
 import { Route as PersonalUsuariosIdRouteImport } from './routes/personal/usuarios/$id'
 import { Route as PublicoMisTramitesFolioPagoRouteImport } from './routes/_publico/mis-tramites/$folio_.pago'
 
+const MapaRouteRoute = MapaRouteRouteImport.update({
+  id: '/_mapa',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PublicoRouteRoute = PublicoRouteRouteImport.update({
   id: '/_publico',
   getParentRoute: () => rootRouteImport,
@@ -58,6 +63,11 @@ const PersonalRouteRoute = PersonalRouteRouteImport.update({
   id: '/personal',
   path: '/personal',
   getParentRoute: () => rootRouteImport,
+} as any)
+const MapaMisPrediosRoute = MapaMisPrediosRouteImport.update({
+  id: '/mis-predios',
+  path: '/mis-predios',
+  getParentRoute: () => MapaRouteRoute,
 } as any)
 const PublicoIndexRoute = PublicoIndexRouteImport.update({
   id: '/',
@@ -82,11 +92,6 @@ const PublicoIdentidadRoute = PublicoIdentidadRouteImport.update({
 const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
   id: '/ingreso',
   path: '/ingreso',
-  getParentRoute: () => PublicoRouteRoute,
-} as any)
-const PublicoMisPrediosRoute = PublicoMisPrediosRouteImport.update({
-  id: '/mis-predios',
-  path: '/mis-predios',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoPrivacidadRoute = PublicoPrivacidadRouteImport.update({
@@ -254,11 +259,11 @@ const PublicoMisTramitesFolioPagoRoute =
 export interface FileRoutesByFullPath {
   '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalRouteRouteWithChildren
+  '/mis-predios': typeof MapaMisPrediosRoute
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
-  '/mis-predios': typeof PublicoMisPrediosRoute
   '/privacidad': typeof PublicoPrivacidadRoute
   '/recibos': typeof PublicoRecibosRoute
   '/recuperar': typeof PublicoRecuperarRoute
@@ -293,11 +298,12 @@ export interface FileRoutesByFullPath {
   '/mis-tramites/$folio/pago': typeof PublicoMisTramitesFolioPagoRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof PublicoIndexRoute
+  '/mis-predios': typeof MapaMisPrediosRoute
   '/accesibilidad': typeof PublicoAccesibilidadRoute
   '/ayuda': typeof PublicoAyudaRoute
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
-  '/mis-predios': typeof PublicoMisPrediosRoute
   '/privacidad': typeof PublicoPrivacidadRoute
   '/recibos': typeof PublicoRecibosRoute
   '/recuperar': typeof PublicoRecuperarRoute
@@ -318,7 +324,6 @@ export interface FileRoutesByTo {
   '/personal/valores': typeof PersonalValoresRoute
   '/personal/visor-catastral': typeof PersonalVisorCatastralRoute
   '/personal/webhooks': typeof PersonalWebhooksRoute
-  '/': typeof PublicoIndexRoute
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
@@ -334,13 +339,14 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/_mapa': typeof MapaRouteRouteWithChildren
   '/_publico': typeof PublicoRouteRouteWithChildren
   '/personal': typeof PersonalRouteRouteWithChildren
+  '/_mapa/mis-predios': typeof MapaMisPrediosRoute
   '/_publico/accesibilidad': typeof PublicoAccesibilidadRoute
   '/_publico/ayuda': typeof PublicoAyudaRoute
   '/_publico/identidad': typeof PublicoIdentidadRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
-  '/_publico/mis-predios': typeof PublicoMisPrediosRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
   '/_publico/recibos': typeof PublicoRecibosRoute
   '/_publico/recuperar': typeof PublicoRecuperarRoute
@@ -380,11 +386,11 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/personal'
+    | '/mis-predios'
     | '/accesibilidad'
     | '/ayuda'
     | '/identidad'
     | '/ingreso'
-    | '/mis-predios'
     | '/privacidad'
     | '/recibos'
     | '/recuperar'
@@ -419,11 +425,12 @@ export interface FileRouteTypes {
     | '/mis-tramites/$folio/pago'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
+    | '/mis-predios'
     | '/accesibilidad'
     | '/ayuda'
     | '/identidad'
     | '/ingreso'
-    | '/mis-predios'
     | '/privacidad'
     | '/recibos'
     | '/recuperar'
@@ -444,7 +451,6 @@ export interface FileRouteTypes {
     | '/personal/valores'
     | '/personal/visor-catastral'
     | '/personal/webhooks'
-    | '/'
     | '/personal'
     | '/error/$codigo'
     | '/mis-tramites/$folio'
@@ -459,13 +465,14 @@ export interface FileRouteTypes {
     | '/mis-tramites/$folio/pago'
   id:
     | '__root__'
+    | '/_mapa'
     | '/_publico'
     | '/personal'
+    | '/_mapa/mis-predios'
     | '/_publico/accesibilidad'
     | '/_publico/ayuda'
     | '/_publico/identidad'
     | '/_publico/ingreso'
-    | '/_publico/mis-predios'
     | '/_publico/privacidad'
     | '/_publico/recibos'
     | '/_publico/recuperar'
@@ -502,12 +509,20 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  MapaRouteRoute: typeof MapaRouteRouteWithChildren
   PublicoRouteRoute: typeof PublicoRouteRouteWithChildren
   PersonalRouteRoute: typeof PersonalRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/_mapa': {
+      id: '/_mapa'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof MapaRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_publico': {
       id: '/_publico'
       path: ''
@@ -521,6 +536,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/personal'
       preLoaderRoute: typeof PersonalRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_mapa/mis-predios': {
+      id: '/_mapa/mis-predios'
+      path: '/mis-predios'
+      fullPath: '/mis-predios'
+      preLoaderRoute: typeof MapaMisPrediosRouteImport
+      parentRoute: typeof MapaRouteRoute
     }
     '/_publico/': {
       id: '/_publico/'
@@ -555,13 +577,6 @@ declare module '@tanstack/react-router' {
       path: '/ingreso'
       fullPath: '/ingreso'
       preLoaderRoute: typeof PublicoIngresoRouteImport
-      parentRoute: typeof PublicoRouteRoute
-    }
-    '/_publico/mis-predios': {
-      id: '/_publico/mis-predios'
-      path: '/mis-predios'
-      fullPath: '/mis-predios'
-      preLoaderRoute: typeof PublicoMisPrediosRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/privacidad': {
@@ -791,12 +806,23 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface MapaRouteRouteChildren {
+  MapaMisPrediosRoute: typeof MapaMisPrediosRoute
+}
+
+const MapaRouteRouteChildren: MapaRouteRouteChildren = {
+  MapaMisPrediosRoute: MapaMisPrediosRoute,
+}
+
+const MapaRouteRouteWithChildren = MapaRouteRoute._addFileChildren(
+  MapaRouteRouteChildren,
+)
+
 interface PublicoRouteRouteChildren {
   PublicoAccesibilidadRoute: typeof PublicoAccesibilidadRoute
   PublicoAyudaRoute: typeof PublicoAyudaRoute
   PublicoIdentidadRoute: typeof PublicoIdentidadRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
-  PublicoMisPrediosRoute: typeof PublicoMisPrediosRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
   PublicoRecibosRoute: typeof PublicoRecibosRoute
   PublicoRecuperarRoute: typeof PublicoRecuperarRoute
@@ -819,7 +845,6 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoAyudaRoute: PublicoAyudaRoute,
   PublicoIdentidadRoute: PublicoIdentidadRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
-  PublicoMisPrediosRoute: PublicoMisPrediosRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,
   PublicoRecibosRoute: PublicoRecibosRoute,
   PublicoRecuperarRoute: PublicoRecuperarRoute,
@@ -888,6 +913,7 @@ const PersonalRouteRouteWithChildren = PersonalRouteRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
+  MapaRouteRoute: MapaRouteRouteWithChildren,
   PublicoRouteRoute: PublicoRouteRouteWithChildren,
   PersonalRouteRoute: PersonalRouteRouteWithChildren,
 }
