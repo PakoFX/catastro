@@ -126,7 +126,10 @@ public sealed record ConsultaPredios(
     }
 }
 
-public sealed record PropiedadesPredio(string? Clave, string Uso);
+/// <param name="Categoria">Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.</param>
+/// <param name="Niveles">Vista 3D: altura ilustrativa en niveles; 0 = plano. No es un dato catastral.</param>
+/// <param name="Variante">Vista 3D: 0 a 3, color o textura dentro de su categoría.</param>
+public sealed record PropiedadesPredio(string? Clave, string Uso, string Categoria, short Niveles, short Variante);
 
 /// <summary>GeoJSON <c>Feature</c> de un predio (WGS84, EPSG:4326).</summary>
 /// <param name="Geometry">Geometría GeoJSON (<c>MultiPolygon</c>), tal como la da PostGIS.</param>
@@ -141,7 +144,7 @@ public sealed record GeoPredio(
     public static GeoPredio De(GeometriaPredio g)
     {
         ArgumentNullException.ThrowIfNull(g);
-        return new("Feature", g.Uuid, JsonElement.Parse(g.GeoJson), new PropiedadesPredio(g.Clave?.Valor, EnumBd.Texto(g.Uso)), g.Bbox);
+        return new("Feature", g.Uuid, JsonElement.Parse(g.GeoJson), new PropiedadesPredio(g.Clave?.Valor, EnumBd.Texto(g.Uso), g.Volumen.Categoria, g.Volumen.Niveles, g.Volumen.Variante), g.Bbox);
     }
 }
 

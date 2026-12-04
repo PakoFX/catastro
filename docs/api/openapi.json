@@ -11053,7 +11053,10 @@
       "PropiedadesPredio": {
         "type": "object",
         "required": [
-          "uso"
+          "uso",
+          "categoria",
+          "niveles",
+          "variante"
         ],
         "properties": {
           "clave": {
@@ -11065,6 +11068,23 @@
           "uso": {
             "type": "string",
             "example": "habitacional"
+          },
+          "categoria": {
+            "type": "string",
+            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.",
+            "example": "casa"
+          },
+          "niveles": {
+            "type": "integer",
+            "format": "int16",
+            "description": "Vista 3D: altura ilustrativa en niveles; 0 = plano. No es un dato catastral.",
+            "example": 2
+          },
+          "variante": {
+            "type": "integer",
+            "format": "int16",
+            "description": "Vista 3D: 0 a 3, color o textura dentro de su categoría.",
+            "example": 1
           }
         }
       },
