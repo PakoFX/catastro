@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike } from 'maplibre-gl'
+import maplibregl, { type GeoJSONSource, type GeoJSONSourceSpecification, type LngLatBoundsLike, type PaddingOptions } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import type { ColeccionPrediosOutput } from '@/lib/api/modelos'
@@ -18,16 +18,23 @@ const CAPAS = {
 } as const
 type Capa = keyof typeof CAPAS
 
-/** Mapa de predios propios (GeoJSON chico). Clic en un predio = `onSeleccionar(uuid)`. */
+const SIN_MARGEN: PaddingOptions = { top: 0, right: 0, bottom: 0, left: 0 }
+
+/**
+ * Mapa de predios propios (GeoJSON chico). Clic en un predio = `onSeleccionar(uuid)`.
+ * `margen`: píxeles que tapan los paneles flotantes; el mapa centra y encuadra los predios en lo que queda libre.
+ */
 export function MapaPredios({
   predios,
   seleccionado,
   onSeleccionar,
+  margen = SIN_MARGEN,
   className,
 }: {
   predios?: ColeccionPrediosOutput
   seleccionado?: string
   onSeleccionar: (uuid: string) => void
+  margen?: PaddingOptions
   className?: string
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -50,6 +57,10 @@ export function MapaPredios({
     m.on('load', () => setMapa(m))
     return () => m.remove()
   }, [])
+
+  useEffect(() => {
+    mapa?.setPadding(margen)
+  }, [mapa, margen])
 
   // Fondo y colores siguen al tema (los tokens de theme.css, no hex sueltos).
   useEffect(() => {
@@ -82,7 +93,8 @@ export function MapaPredios({
   return (
     <div className={cn('relative overflow-hidden rounded-md border border-border', className)}>
       <div ref={nodo} className="size-full" role="region" aria-label="Mapa de tus predios. La lista a un lado tiene la misma información." />
-      <div className="absolute left-3 top-3 flex flex-col gap-2">
+      {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flotan los paneles de la pantalla. */}
+      <div className="absolute right-12 top-2.5 flex flex-col items-end gap-2">
         <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
           {(['plano', 'satelite'] as const).map((b) => (
             <button
@@ -96,15 +108,18 @@ export function MapaPredios({
             </button>
           ))}
         </div>
-        <fieldset className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
-          <legend className="sr-only">Capas</legend>
-          {(Object.keys(CAPAS) as Capa[]).map((c) => (
-            <label key={c} className="flex items-center gap-2 py-0.5">
-              <input type="checkbox" checked={capas[c]} onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))} className="accent-primary" />
-              {CAPAS[c].texto}
-            </label>
-          ))}
-        </fieldset>
+        <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
+          <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
+          <fieldset className="px-3 pb-2">
+            <legend className="sr-only">Capas</legend>
+            {(Object.keys(CAPAS) as Capa[]).map((c) => (
+              <label key={c} className="flex items-center gap-2 py-0.5">
+                <input type="checkbox" checked={capas[c]} onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))} className="accent-primary" />
+                {CAPAS[c].texto}
+              </label>
+            ))}
+          </fieldset>
+        </details>
       </div>
     </div>
   )
