@@ -212,7 +212,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-MAP-04 | Búsqueda por clave catastral de 22 dígitos, propietario/titular, calle y colonia; filtros por zona, uso y tipo de registro | M | Implementado |
 | RF-MAP-05 | Botón Agregar predio que abre el trámite de alta | M | Implementado |
 | RF-MAP-06 | Visor cartográfico municipal integral para Director y personal (`/personal/visor-catastral`), con navegación fluida sobre los 184k predios, selección de lote con resaltado en mapa, panel desplegable de `FichaPredio` (datos técnicos, clave, titular, superficie, valor) y buscador unificado | M | Implementado |
-| RF-MAP-07 | Vista 3D al inclinar la cámara (más de 20°) en «Mis predios» y en el visor municipal: cada predio se levanta sobre su polígono con una altura ilustrativa según su categoría (baldío plano, casa, edificio, comercio, industria, bien público, obra). En plano, bloques de color por categoría; en satelital, texturas generadas por categoría con variantes de color. La altura es ilustrativa, no un dato catastral (ADR-0009) | S | En desarrollo |
+| RF-MAP-07 | Vista 3D al inclinar la cámara (más de 20°) en «Mis predios» y en el visor municipal: cada predio se levanta sobre su polígono con una altura ilustrativa según su categoría (baldío plano, casa, edificio, comercio, industria, bien público, obra). En plano, bloques de color por categoría; en satelital, texturas generadas por categoría con variantes de color. La altura es ilustrativa, no un dato catastral (ADR-0009) | S | Implementado |
 
 ### 5.7 Editor cartográfico (EDI)
 
