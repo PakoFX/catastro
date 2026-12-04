@@ -20,17 +20,39 @@ export const CATEGORIAS_3D = ['casa', 'edificio', 'comercio', 'industria', 'publ
 export const VARIANTES = [0, 1, 2, 3] as const
 const ALTURA_NIVEL = 3.2 // m
 const MAX_NIVELES = 12 // el más alto que da cartografia.volumen_3d
-const ANTEPECHO = 0.9 // m de muro bajo la ventana
-const DINTEL = 2.6 // m: arriba de esto, muro y losa hasta el piso siguiente
-const TECHO = 0.3 // m de losa encima
+
+/**
+ * Fachada de cada categoría, en metros desde el piso: [antepecho, dintel] es la franja de vidrio; arriba
+ * del dintel va muro hasta el piso siguiente. Casa: ventana chica. Edificio: casi todo vidrio. Comercio: en
+ * planta baja aparador de piso a toldo. Industria y obra: muro corrido, sin ventanas.
+ */
+const FACHADA: Record<string, [number, number]> = { casa: [1.1, 2.2], edificio: [0.4, 2.9], comercio: [1.0, 2.3], publico: [0.8, 2.8] }
+const FACHADA_OTRA: [number, number] = [0.9, 2.6]
+const APARADOR: [number, number] = [0.2, 2.2] // planta baja del comercio
+const TOLDO = 3.0 // m: el toldo del comercio va del aparador a esta altura
+/** Remate encima del último piso: teja en la casa, corona oscura en el edificio, letrero del color del negocio en el comercio, losa en lo demás. */
+const REMATE: Record<string, number> = { casa: 0.9, edificio: 0.6, comercio: 1.0 }
+const REMATE_OTRO = 0.3
 
 /** `casa-2`: categoría y variante del predio. */
 const claveVariante: ExpressionSpecification = ['concat', ['get', 'categoria'], '-', ['to-string', ['get', 'variante']]]
+const categoria: ExpressionSpecification = ['get', 'categoria']
 const niveles: ExpressionSpecification = ['coalesce', ['get', 'niveles'], 0]
 const altura: ExpressionSpecification = ['*', niveles, ALTURA_NIVEL]
-/** Industria y obra no llevan ventanas: su muro es corrido. */
-const sinVentanas: ExpressionSpecification = ['in', ['get', 'categoria'], ['literal', ['industria', 'obra']]]
+const sinVentanas: ExpressionSpecification = ['in', categoria, ['literal', ['industria', 'obra']]]
+const esComercio: ExpressionSpecification = ['==', categoria, 'comercio']
 const conNiveles = (k: number): ExpressionSpecification => ['>', niveles, k]
+const porCategoria = (valores: Record<string, number | string>, otro: number | string) =>
+  ['match', categoria, ...Object.entries(valores).flat(), otro] as ExpressionSpecification
+
+/** Antepecho (i = 0) o dintel (i = 1) del piso k, en metros desde el suelo. */
+function franja(k: number, i: 0 | 1): ExpressionSpecification {
+  const valores = Object.fromEntries(Object.entries(FACHADA).map(([c, f]) => [c, k * ALTURA_NIVEL + (k === 0 && c === 'comercio' ? APARADOR : f)[i]]))
+  return porCategoria(valores, k * ALTURA_NIVEL + FACHADA_OTRA[i])
+}
+/** Hasta dónde llega lo del piso k (vidrio y, en la planta baja del comercio, el toldo): ahí empieza el muro siguiente. */
+const finDelPiso = (k: number): ExpressionSpecification =>
+  ['case', sinVentanas, (k + 1) * ALTURA_NIVEL, ...(k === 0 ? [esComercio, TOLDO] : []), franja(k, 1)] as ExpressionSpecification
 
 type Capa = FillExtrusionLayerSpecification
 type Pintura = NonNullable<Capa['paint']>
@@ -50,27 +72,29 @@ function capa(id: string, fuente: string, filtro: FilterSpecification, pintura: 
 
 const idsSatelite = (id: string) => [
   ...Array.from({ length: MAX_NIVELES }, (_, k) => [`${id}-muro-${k}`, `${id}-vidrio-${k}`]).flat(),
+  `${id}-toldo`,
   `${id}-techo`,
 ]
 
 /**
  * Capas del volumen; nacen ocultas y las prende `activarVolumen` al inclinar. Sin niveles (baldío) no se
- * levanta. `id` es el bloque del plano; las franjas del satelital son `id-muro-k`, `id-vidrio-k` y `id-techo`.
+ * levanta. `id` es el bloque del plano; la fachada del satelital son `id-muro-k`, `id-vidrio-k`, `id-toldo`
+ * e `id-techo`, sin encimarse (dos caras en el mismo lugar parpadean).
  */
 export function capasVolumen(id: string, fuente: string, capaFuente?: string, minzoom?: number): Capa[] {
-  const capas = [capa(id, fuente, conNiveles(0), { 'fill-extrusion-base': 0, 'fill-extrusion-height': altura }, capaFuente, minzoom)]
+  const c = (sufijo: string, filtro: FilterSpecification, base: number | ExpressionSpecification, alto: number | ExpressionSpecification) =>
+    capa(`${id}${sufijo}`, fuente, filtro, { 'fill-extrusion-base': base, 'fill-extrusion-height': alto }, capaFuente, minzoom)
+  const capas = [c('', conNiveles(0), 0, altura)]
   for (let k = 0; k < MAX_NIVELES; k++) {
-    const piso = k * ALTURA_NIVEL
-    // Muro: del dintel del piso de abajo (o del suelo) al antepecho; corrido en industria y obra.
-    const muroDesde = k === 0 ? 0 : piso - (ALTURA_NIVEL - DINTEL)
-    const muroHasta: ExpressionSpecification = ['case', sinVentanas, piso + ALTURA_NIVEL, piso + ANTEPECHO]
-    capas.push(capa(`${id}-muro-${k}`, fuente, conNiveles(k), { 'fill-extrusion-base': muroDesde, 'fill-extrusion-height': muroHasta }, capaFuente, minzoom))
-    const conVentanas: FilterSpecification = ['all', conNiveles(k), ['!', sinVentanas]]
-    capas.push(capa(`${id}-vidrio-${k}`, fuente, conVentanas, { 'fill-extrusion-base': piso + ANTEPECHO, 'fill-extrusion-height': piso + DINTEL }, capaFuente, minzoom))
+    const muroHasta: ExpressionSpecification = ['case', sinVentanas, (k + 1) * ALTURA_NIVEL, franja(k, 0)]
+    capas.push(c(`-muro-${k}`, conNiveles(k), k === 0 ? 0 : finDelPiso(k - 1), muroHasta))
+    capas.push(c(`-vidrio-${k}`, ['all', conNiveles(k), ['!', sinVentanas]], franja(k, 0), franja(k, 1)))
   }
-  // Dintel del piso más alto y losa del techo.
-  const techoDesde: ExpressionSpecification = ['case', sinVentanas, altura, ['-', altura, ALTURA_NIVEL - DINTEL]]
-  capas.push(capa(`${id}-techo`, fuente, conNiveles(0), { 'fill-extrusion-base': techoDesde, 'fill-extrusion-height': ['+', altura, TECHO] }, capaFuente, minzoom))
+  capas.push(c('-toldo', ['all', conNiveles(0), esComercio], APARADOR[1], TOLDO))
+  // Del dintel del último piso al remate.
+  const ultimoDintel = porCategoria(Object.fromEntries(Object.entries(FACHADA).map(([cat, f]) => [cat, f[1]])), FACHADA_OTRA[1])
+  const techoDesde: ExpressionSpecification = ['case', sinVentanas, altura, ['all', esComercio, ['==', niveles, 1]], TOLDO, ['+', ['-', altura, ALTURA_NIVEL], ultimoDintel]]
+  capas.push(c('-techo', conNiveles(0), techoDesde, ['+', altura, porCategoria(REMATE, REMATE_OTRO)]))
   return capas
 }
 
@@ -107,12 +131,16 @@ export function activarVolumen(m: maplibregl.Map, id: string) {
 export function pintarVolumen(m: maplibregl.Map, id: string, base: Base) {
   if (!m.getLayer(id)) return
   fondos.set(m, base)
-  const color = colorPorCategoria(colorDeToken('--muted'))
+  const t = colorDeToken
+  const color = colorPorCategoria(t('--muted'))
+  const muro: ExpressionSpecification = ['case', esComercio, t('--mapa-muro-comercio'), color]
+  const vidrio = porCategoria({ edificio: t('--mapa-vidrio-edificio'), comercio: t('--mapa-aparador') }, t('--mapa-vidrio'))
   m.setPaintProperty(id, 'fill-extrusion-color', color)
   for (let k = 0; k < MAX_NIVELES; k++) {
-    m.setPaintProperty(`${id}-muro-${k}`, 'fill-extrusion-color', color)
-    m.setPaintProperty(`${id}-vidrio-${k}`, 'fill-extrusion-color', colorDeToken('--mapa-vidrio'))
+    m.setPaintProperty(`${id}-muro-${k}`, 'fill-extrusion-color', muro)
+    m.setPaintProperty(`${id}-vidrio-${k}`, 'fill-extrusion-color', vidrio)
   }
-  m.setPaintProperty(`${id}-techo`, 'fill-extrusion-color', colorDeToken('--mapa-techo'))
+  m.setPaintProperty(`${id}-toldo`, 'fill-extrusion-color', color)
+  m.setPaintProperty(`${id}-techo`, 'fill-extrusion-color', ['case', esComercio, color, porCategoria({ casa: t('--mapa-teja'), edificio: t('--mapa-remate') }, t('--mapa-techo'))])
   aplicar(m, id)
 }
