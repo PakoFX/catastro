@@ -1,24 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { MapaPredios } from '@/components/mapa/MapaPredios'
+import { AccionesMisPredios } from '@/components/predios/AccionesMisPredios'
 import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
-import { DialogoAlta } from '@/components/predios/DialogoAlta'
-import { DialogoCompra } from '@/components/predios/DialogoCompra'
-import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
-import { DialogoVincular } from '@/components/predios/DialogoVincular'
-import { DialogoAltaDeOtro, PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
+import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
-import { Button } from '@/components/ui/button'
+import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
-import { interpretarError } from '@/lib/api/cliente'
-import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import type { DetalleTramiteOutput } from '@/lib/api/modelos'
+import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/_publico/mis-predios')({
@@ -40,24 +35,16 @@ function MisPredios() {
   const seleccionado = predio ?? predios?.[0]?.uuid
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
   const seleccionar = (uuid: string) => navegar({ search: { predio: uuid }, replace: true })
-  const puedeVincular = sesion.permisos.includes('predio:vincular:propios')
-  const puedeAlta = sesion.permisos.includes('tramite:solicitar:propios')
-  const solicitar = useSolicitar()
 
   function iniciado(t: DetalleTramiteOutput) {
     toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
     navegar({ to: '/mis-tramites/$folio', params: { folio: t.folio } })
   }
 
-  async function pedir(tipo: 'cedula' | 'no_adeudo') {
-    if (!seleccionado) return
-    try {
-      const { data } = await solicitar.mutateAsync({ data: { tipo, predio: seleccionado } })
-      toast.success(`Trámite ${data.folio} recibido`)
-      navegar({ to: '/mis-tramites/$folio', params: { folio: data.folio } })
-    } catch (e) {
-      toast.error(interpretarError(e).detalle ?? 'No se pudo iniciar el trámite')
-    }
+  async function vinculado(p: MiPredioOutput) {
+    await Promise.all([getMisPrediosQueryKey(), getMisGeometriasQueryKey()].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+    seleccionar(p.uuid)
+    toast.success('Predio vinculado')
   }
 
   return (
@@ -67,26 +54,7 @@ function MisPredios() {
           <h1 className="font-serif text-h1">Mis predios</h1>
           <p className="text-b1 text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          {puedeAlta && (
-            <>
-              <DialogoAlta onSolicitado={iniciado} />
-              <DialogoCompra onSolicitado={iniciado} />
-              {sesion.rol === 'MOR' && <DialogoAltaDeOtro onSolicitado={iniciado} />}
-            </>
-          )}
-          {puedeVincular && (
-            <DialogoVincular
-              onVinculado={async (p) => {
-                await Promise.all(
-                  [getMisPrediosQueryKey(), getMisGeometriasQueryKey()].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-                )
-                seleccionar(p.uuid)
-                toast.success('Predio vinculado')
-              }}
-            />
-          )}
-        </div>
+        <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />
       </header>
 
       <AvisoIdentidad />
@@ -102,27 +70,7 @@ function MisPredios() {
           {sesion.rol === 'MOR' && <SeguirPredio />}
           {seleccionado && (
             <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)}>
-              <Button onClick={() => pedir('cedula')} disabled={solicitar.isPending}>
-                Solicitar cédula catastral
-              </Button>
-              <Button variant="outline" onClick={() => pedir('no_adeudo')} disabled={solicitar.isPending}>
-                Constancia de no adeudo
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/recibos" search={{ predio: seleccionado, pagina: 1 }}>
-                  Recibos del predial
-                </Link>
-              </Button>
-              {puedeAlta &&
-                (['fusion', 'subdivision', 'baja'] as const).map((tipo) => (
-                  <DialogoMovimiento
-                    key={tipo}
-                    tipo={tipo}
-                    predio={seleccionado}
-                    predios={predios ?? []}
-                    onSolicitado={iniciado}
-                  />
-                ))}
+              <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
             </FichaPredio>
           )}
         </div>
