@@ -126,6 +126,19 @@
   --error-bg: oklch(0.9388 0.0230 17.57);                      /* rojo-100 #FAE5E5 */
   --error-fg: oklch(0.4399 0.1706 26.73);                      /* rojo-500 #9B0F15 */
 
+  /*
+   * Mapa por categoría de predio (RF-MAP-07, ADR-0009): relleno de los lotes y volumen 3D.
+   * Cuatro variantes por categoría para que dos predios vecinos no salgan iguales. Son colores de
+   * datos (paleta de fachadas), no de la interfaz: valen igual en ambos temas.
+   */
+  --mapa-baldio: #d3e0bc;
+  --mapa-casa-0: #e8b08a;    --mapa-casa-1: #f2dfb4;    --mapa-casa-2: #a9c7de;    --mapa-casa-3: #b9d8b0;
+  --mapa-edificio-0: #c9ced6; --mapa-edificio-1: #9fb3c8; --mapa-edificio-2: #d8c9b8; --mapa-edificio-3: #b8b0c9;
+  --mapa-comercio-0: #f2b544; --mapa-comercio-1: #e8806a; --mapa-comercio-2: #7fc4c0; --mapa-comercio-3: #f0d16a;
+  --mapa-industria-0: #8e9aa6; --mapa-industria-1: #a7a9ac; --mapa-industria-2: #7d8c99; --mapa-industria-3: #b3a58f;
+  --mapa-publico-0: #d9d2c3; --mapa-publico-1: #c7b9a0; --mapa-publico-2: #e0d7c6; --mapa-publico-3: #bfc6b8;
+  --mapa-obra-0: #b5b0a8;    --mapa-obra-1: #c9a97a;    --mapa-obra-2: #a8a39a;    --mapa-obra-3: #d4b483;
+
   --font-sans: "Noto Sans Variable", "Noto Sans", system-ui, sans-serif;
   --font-serif: "Patria", "Noto Serif", Georgia, serif;
   --font-mono: "Source Code Pro", ui-monospace, monospace;
