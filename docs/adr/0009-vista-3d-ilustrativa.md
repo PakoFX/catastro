@@ -1,0 +1,22 @@
+# ADR-0009 · Vista 3D ilustrativa del mapa
+
+**Estado:** aceptada · 3 dic 2026 (Pako). Cambia RF-MAP-01, que decía «sin 3D».
+
+## Contexto
+
+El mapa se ve plano aunque se incline la cámara, y desde la ficha no se distingue un terreno baldío de una casa, un comercio o un edificio. Pako propuso levantar cada predio en 3D, como en Google Maps, para que la ciudad se lea de un vistazo al inclinarla. El padrón ficticio solo trae construcciones de 1 o 2 niveles, así que las alturas reales saldrían casi todas iguales.
+
+## Decisión
+
+- **Solo al inclinar.** Visto desde arriba (inclinación de 20° o menos) el mapa sigue plano. Al inclinarlo se prende la capa 3D; un botón «3D» inclina y regresa la cámara.
+- **El volumen sale del polígono del predio** y solo se le da una altura. No se modelan techos ni construcciones dentro del lote.
+- **Categoría** por predio, calculada en la base (`cartografia.volumen_3d`): baldío, casa, edificio, comercio, industria, bien público y obra, a partir del estado físico, el uso, el tipo de registro y la superficie.
+- **Altura ilustrativa e inventada por categoría**, fija por predio: sale de un hash de su UUID, así que dos casas pegadas tienen niveles distintos y cada predio se ve igual en cada visita. El baldío queda plano. No es un dato catastral: no se guarda ni se muestra en la ficha.
+- **Plano:** bloques de color por categoría con variantes. **Satelital:** texturas dibujadas en el navegador (ventanas, fachadas, láminas) con varias variantes de color por categoría; no se descargan imágenes.
+- **Dónde:** «Mis predios» y el visor municipal. Las teselas y el GeoJSON de los predios llevan `categoria`, `niveles` y `variante`.
+
+## Consecuencias
+
+- La altura puede no coincidir con las construcciones de la ficha; la ERS (RF-MAP-07) y la interfaz lo dicen.
+- Más trabajo de GPU al inclinar en el visor; desde arriba no cambia nada.
+- Si un día hay alturas reales (niveles por construcción), solo cambia `cartografia.volumen_3d`.
