@@ -7,7 +7,9 @@ import type { ColeccionPrediosOutput } from '@/lib/api/modelos'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
+import { Boton3D } from './Boton3D'
 import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo } from './estilo'
+import { activarVolumen, capaVolumen, pintarVolumen } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
 const CAPAS = {
@@ -54,8 +56,17 @@ export function MapaPredios({
     })
     m.on('mouseenter', 'predios', () => (m.getCanvas().style.cursor = 'pointer'))
     m.on('mouseleave', 'predios', () => (m.getCanvas().style.cursor = ''))
-    m.on('load', () => setMapa(m))
-    return () => m.remove()
+    let soltar3d = () => {}
+    m.on('load', () => {
+      // RF-MAP-07: volúmenes debajo de los números de lote; solo se ven al inclinar.
+      m.addLayer(capaVolumen('predios-3d', 'predios'), 'predios-lote')
+      soltar3d = activarVolumen(m, 'predios-3d')
+      setMapa(m)
+    })
+    return () => {
+      soltar3d()
+      m.remove()
+    }
   }, [])
 
   useEffect(() => {
@@ -74,6 +85,7 @@ export function MapaPredios({
     mapa.setPaintProperty('predios', 'fill-color', primario)
     mapa.setPaintProperty('predios-borde', 'line-color', primario)
     mapa.setPaintProperty('seleccion', 'line-color', colorDeToken('--progress'))
+    pintarVolumen(mapa, 'predios-3d', base)
   }, [mapa, base, capas, oscuro])
 
   useEffect(() => {
@@ -95,7 +107,9 @@ export function MapaPredios({
       <div ref={nodo} className="size-full" role="region" aria-label="Mapa de tus predios. La lista a un lado tiene la misma información." />
       {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flotan los paneles de la pantalla. */}
       <div className="absolute right-12 top-2.5 flex flex-col items-end gap-2">
-        <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+        <div className="flex gap-2">
+          <Boton3D mapa={mapa} />
+          <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
           {(['plano', 'satelite'] as const).map((b) => (
             <button
               key={b}
@@ -107,6 +121,7 @@ export function MapaPredios({
               {b === 'plano' ? 'Plano' : 'Satelital'}
             </button>
           ))}
+          </div>
         </div>
         <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
           <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
