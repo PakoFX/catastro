@@ -12,7 +12,7 @@ El mapa se ve plano aunque se incline la cámara, y desde la ficha no se disting
 - **El volumen sale del polígono del predio** y solo se le da una altura. No se modelan techos ni construcciones dentro del lote.
 - **Categoría** por predio, calculada en la base (`cartografia.volumen_3d`): baldío, casa, edificio, comercio, industria, bien público y obra, a partir del estado físico, el uso, el tipo de registro y la superficie.
 - **Altura ilustrativa e inventada por categoría**, fija por predio: sale de un hash de su UUID, así que dos casas pegadas tienen niveles distintos y cada predio se ve igual en cada visita. El baldío queda plano. No es un dato catastral: no se guarda ni se muestra en la ficha.
-- **Plano:** bloques de color por categoría con variantes. **Satelital:** texturas dibujadas en el navegador (ventanas, fachadas, láminas) con varias variantes de color por categoría; no se descargan imágenes.
+- **Plano:** bloques de color por categoría con variantes. **Satelital:** la fachada piso por piso (muro del color de la variante, franja de vidrio y losa), hecha con geometría y no con textura: MapLibre escala el patrón de las paredes con el zoom de cada tesela y, con la cámara inclinada, cada tesela trae el suyo, así que las ventanas cambiaban de tamaño al acercar. Industria y obra van con muro corrido.
 - **Dónde:** «Mis predios» y el visor municipal. Las teselas y el GeoJSON de los predios llevan `categoria`, `niveles` y `variante`.
 
 ## Consecuencias

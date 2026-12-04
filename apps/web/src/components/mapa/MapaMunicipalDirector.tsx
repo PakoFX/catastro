@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
 import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
-import { activarVolumen, capaVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
+import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
 import { entorno } from '@/lib/entorno'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
@@ -42,7 +42,7 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       minzoom: ZOOM.lotesDesde,
       paint: { 'line-width': 1.2 },
     },
-    capaVolumen('lotes-3d', 'mvtPredios', 'predios', ZOOM.lotesDesde),
+    ...capasVolumen('lotes-3d', 'mvtPredios', 'predios', ZOOM.lotesDesde),
     {
       id: 'lote-seleccionado',
       type: 'line',
