@@ -67,6 +67,7 @@ Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Cod
 - `catastro-flujo`: cómo se trabaja de punta a punta (ramas, orden, pruebas, commits, PR). Empieza aquí.
 - `catastro-backend`: todo bajo `backend/` y `db/migrations/`.
 - `catastro-frontend`: todo bajo `apps/web/` (Tailwind sin clases propias, composición, Context solo entre hermanos, Zod en toda frontera).
+- `catastro-diseno`: guía visual y patrones reutilizables para pantallas, responsive, movimiento y selección de trámites.
 - `catastro-docs`: `docs/`, documentos LaTeX con la plantilla institucional, ADRs, diagramas (diagram-design, nunca Mermaid) y OpenAPI/Swagger.
 
 ## Estructura (ERS §11.1)

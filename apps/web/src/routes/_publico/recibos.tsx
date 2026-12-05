@@ -49,7 +49,7 @@ function Recibos() {
 
   if (lista.isSuccess && predios?.length === 0) {
     return (
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 sm:px-6">
+      <div className="mx-auto flex max-w-[1800px] flex-col gap-4 px-4 py-8 sm:px-6">
         <h1 className="font-serif text-h1">Recibos del predial</h1>
         <p className="text-b1">
           Aún no tienes predios vinculados.{' '}
@@ -63,7 +63,7 @@ function Recibos() {
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex max-w-[1800px] flex-col gap-8 px-4 py-8 sm:px-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="font-serif text-h1">Recibos del predial</h1>

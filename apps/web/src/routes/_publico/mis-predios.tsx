@@ -22,14 +22,14 @@ import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/_publico/mis-predios')({
-  validateSearch: z.object({ predio: z.uuid().optional().catch(undefined) }),
+  validateSearch: z.object({ predio: z.uuid().optional().catch(undefined), tipo: z.enum(['cedula', 'no_adeudo']).optional().catch(undefined) }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
   component: MisPredios,
 })
 
 function MisPredios() {
-  const { predio } = Route.useSearch()
+  const { predio, tipo } = Route.useSearch()
   const navegar = Route.useNavigate()
   const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
@@ -39,7 +39,7 @@ function MisPredios() {
   // Sin selección en la URL, se muestra el primero.
   const seleccionado = predio ?? predios?.[0]?.uuid
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
-  const seleccionar = (uuid: string) => navegar({ search: { predio: uuid }, replace: true })
+  const seleccionar = (uuid: string) => navegar({ search: { predio: uuid, tipo }, replace: true })
   const puedeVincular = sesion.permisos.includes('predio:vincular:propios')
   const puedeAlta = sesion.permisos.includes('tramite:solicitar:propios')
   const solicitar = useSolicitar()
@@ -61,7 +61,7 @@ function MisPredios() {
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-5 py-8 sm:px-8 lg:px-12 2xl:px-16">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif text-h1">Mis predios</h1>
@@ -93,7 +93,7 @@ function MisPredios() {
       <AvisoOposiciones />
       <PermisosDeMisPredios />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(320px,32%)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4 lg:order-none">
           <h2 className="text-sh1 font-semibold">
             Predios {predios && <span className="text-muted-foreground">({predios.length})</span>}
@@ -102,11 +102,13 @@ function MisPredios() {
           {sesion.rol === 'MOR' && <SeguirPredio />}
           {seleccionado && (
             <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)}>
-              <Button onClick={() => pedir('cedula')} disabled={solicitar.isPending}>
-                Solicitar cédula catastral
-              </Button>
-              <Button variant="outline" onClick={() => pedir('no_adeudo')} disabled={solicitar.isPending}>
-                Constancia de no adeudo
+              <fieldset className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
+                <legend className="px-1 font-semibold">Selecciona tu trámite</legend>
+                <label className="flex cursor-pointer items-center gap-2"><input type="radio" name="tipo-predio-tramite" checked={(tipo ?? 'cedula') === 'cedula'} onChange={() => navegar({ search: { predio: seleccionado, tipo: 'cedula' }, replace: true })} className="size-4 accent-primary" /> Cédula catastral</label>
+                <label className="flex cursor-pointer items-center gap-2"><input type="radio" name="tipo-predio-tramite" checked={tipo === 'no_adeudo'} onChange={() => navegar({ search: { predio: seleccionado, tipo: 'no_adeudo' }, replace: true })} className="size-4 accent-primary" /> Constancia de no adeudo</label>
+              </fieldset>
+              <Button onClick={() => pedir(tipo ?? 'cedula')} disabled={solicitar.isPending}>
+                {solicitar.isPending ? 'Iniciando…' : 'Iniciar trámite'}
               </Button>
               <Button asChild variant="outline">
                 <Link to="/recibos" search={{ predio: seleccionado, pagina: 1 }}>

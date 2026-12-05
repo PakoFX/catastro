@@ -47,7 +47,7 @@ test('sin sesión · «Iniciar trámite» pide entrar y después lleva a «Mis p
   await simularApi(page, { conSesion: false })
   await page.goto('/')
   await page.getByRole('link', { name: 'Iniciar trámite' }).first().click()
-  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios')
+  await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios?tipo=cedula')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
@@ -59,16 +59,16 @@ test('con sesión · «Iniciar trámite» va directo a «Mis predios» sin pasar
   await simularApi(page, { conSesion: true })
   await page.goto('/')
   const iniciar = page.getByRole('link', { name: 'Iniciar trámite' }).first()
-  await expect(iniciar).toHaveAttribute('href', '/mis-predios')
+  await expect(iniciar).toHaveAttribute('href', '/mis-predios?tipo=cedula')
   await iniciar.click()
   await expect(misPredios(page)).toBeVisible()
   await seQuedaEn(page, '/mis-predios')
 })
 
-test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta»', async ({ page }) => {
+test('con sesión · la portada ofrece acceso a Mis predios al tener sesión', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  await expect(page.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
+  await expect(page.locator('section[aria-labelledby="portada-titulo"]').getByRole('link', { name: 'Mis predios' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
 })
 
@@ -102,4 +102,14 @@ test('sin sesión · /ingreso y /registro siguen mostrando su formulario', async
   await page.goto('/registro')
   await expect(page.getByRole('heading', { name: 'Registro de Contribuyente' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0) // no hay portada aquí
+})
+
+
+test('la selección de constancia se conserva al iniciar el trámite', async ({ page }) => {
+  await simularApi(page, { conSesion: true })
+  await page.goto('/')
+  await page.getByRole('radio', { name: 'Seleccionar Constancia de no adeudo' }).check()
+  await page.getByRole('link', { name: 'Iniciar trámite' }).click()
+  await expect(page).toHaveURL((u) => u.pathname === '/mis-predios' && u.searchParams.get('tipo') === 'no_adeudo')
+  await expect(misPredios(page)).toBeVisible()
 })

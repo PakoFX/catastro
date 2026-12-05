@@ -30,7 +30,7 @@ function MisTramites() {
   const datos = lista.data?.data
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex max-w-[1800px] flex-col gap-6 px-4 py-8 sm:px-6">
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
         <p className="text-b1 text-muted-foreground">
