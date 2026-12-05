@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { PasosTramite } from '@/components/inicio/PasosTramite'
@@ -49,13 +48,13 @@ function Inicio() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-progress/50 bg-card px-6 py-5 shadow-sm">
             <p className="text-b1">Seleccionaste <strong className="text-primary">{tipo === 'cedula' ? 'Cédula catastral' : 'Constancia de no adeudo'}</strong></p>
-            <Button asChild className="group w-full sm:w-auto">
+            <Button asChild className="w-full sm:w-auto">
               {destino === 'ingreso' ? (
-                <Link to="/ingreso" search={{ volver }}>Iniciar trámite <ArrowRight className="transition-transform group-hover:translate-x-1" aria-hidden /></Link>
+                <Link to="/ingreso" search={{ volver }}>Iniciar trámite</Link>
               ) : destino === 'personal' ? (
-                <Link to="/personal">Iniciar trámite <ArrowRight className="transition-transform group-hover:translate-x-1" aria-hidden /></Link>
+                <Link to="/personal">Iniciar trámite</Link>
               ) : (
-                <Link to="/mis-predios" search={{ tipo }}>Iniciar trámite <ArrowRight className="transition-transform group-hover:translate-x-1" aria-hidden /></Link>
+                <Link to="/mis-predios" search={{ tipo }}>Iniciar trámite</Link>
               )}
             </Button>
           </div>

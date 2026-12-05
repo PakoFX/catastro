@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-05 · Ajustes de la portada y navegación pública
+
+- **Qué cambió:** la portada usa la fotografía aérea de Coatzacoalcos y el título «El catastro de Coatzacoalcos, a tu alcance»; el encabezado muestra el logotipo institucional en un formato más compacto, los botones de la portada ya no tienen flechas, «Ayuda» queda antes de cerrar sesión y el pie usa gris oscuro.
+- **Por qué:** mejorar la presentación y el orden de navegación solicitados para la web.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert` del commit de este cambio; no modifica datos.
+
 ## 2026-12-01 · Versión 0.8.1 a producción
 
 - **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).

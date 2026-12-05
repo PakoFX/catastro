@@ -6,7 +6,7 @@ import logo from '@/assets/logo-coatzacoalcos.webp'
 // Datos de contacto ficticios: prototipo académico.
 export function PiePagina() {
   return (
-    <footer className="mt-auto border-t-4 border-progress bg-table-header text-table-header-foreground">
+    <footer className="mt-auto border-t-4 border-progress bg-[#303030] text-table-header-foreground">
       <div className="mx-auto grid w-full max-w-[1800px] gap-10 px-5 py-12 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] lg:px-12 2xl:px-16">
         <div className="flex flex-col gap-4">
           <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-fit" />
