@@ -81,7 +81,7 @@ test('RF-DOC-07 · el historial de documentos muestra revisor y motivo', async (
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('observaciones') }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, asignado: 'Uno Gestor' } }))
   await page.goto(`/personal/bandeja/${FOLIO}`)
-  await expect(page.getByText('Revisión de documentos')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Revisión de documentos' })).toBeVisible()
   await expect(page.getByText('Dos Gestor')).toHaveCount(2)
   await expect(page.getByText('El recibo está ilegible')).toBeVisible()
 })

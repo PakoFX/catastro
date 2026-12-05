@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.8.1"
+    "version": "0.8.2"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -3584,7 +3584,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Desde z16, capa `partes` con la barda y los salones de las\nescuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
         "operationId": "tesela",
         "parameters": [
           {
@@ -11168,7 +11168,10 @@
       "PropiedadesPredio": {
         "type": "object",
         "required": [
-          "uso"
+          "uso",
+          "categoria",
+          "niveles",
+          "variante"
         ],
         "properties": {
           "clave": {
@@ -11180,6 +11183,23 @@
           "uso": {
             "type": "string",
             "example": "habitacional"
+          },
+          "categoria": {
+            "type": "string",
+            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.",
+            "example": "casa"
+          },
+          "niveles": {
+            "type": "integer",
+            "format": "int16",
+            "description": "Vista 3D: altura ilustrativa en niveles; 0 = plano. No es un dato catastral.",
+            "example": 2
+          },
+          "variante": {
+            "type": "integer",
+            "format": "int16",
+            "description": "Vista 3D: 0 a 3, color o textura dentro de su categoría.",
+            "example": 1
           }
         }
       },

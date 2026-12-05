@@ -12,6 +12,27 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-04 · Vista 3D ilustrativa del mapa (RF-MAP-07)
+
+- **Qué cambió:** al inclinar la cámara, «Mis predios» y el visor catastral levantan cada predio sobre su polígono con una altura inventada por categoría (baldío plano, casa, edificio, comercio, industria, bien público, escuela con barda y salones, y obra): bloques sólidos de color en plano y la fachada piso por piso en satelital, con un botón «3D»; al elegir un predio el mapa acerca más. La migración 0046 agrega `cartografia.volumen_3d` y la tesela y el GeoJSON de predios llevan `categoria`, `niveles` y `variante`. La 0047 agrega la escuela y `cartografia.partes_3d` (barda y salones, capa `partes` de la tesela). El visor colorea los lotes por categoría con los tokens del tema (antes todos salían verdes). RF-MAP-01 ya no dice «sin 3D» (ADR-0009).
+- **Por qué:** Pako lo propuso para que la ciudad se lea de un vistazo, como en Google Maps.
+- **Commit:** `pendiente` (10 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0046 y la 0047 solo crean funciones y reemplazan `cartografia.mvt_predios`; no escriben datos. En una base ya migrada hace falta una migración nueva que regrese `mvt_predios` a la de la 0001 y borre `cartografia.volumen_3d` y `cartografia.partes_3d`.
+
+## 2026-12-03 · Versión 0.8.2 a producción
+
+- **Qué cambió:** se libera la 0.8.2 (`release/0.8.2` → `main`). Notas en [versiones/v0.8.2.md](versiones/v0.8.2.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `42dbf90`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.1 (`71f118a`); no hay migraciones.
+
+## 2026-12-03 · Mis predios con el mapa a pantalla completa
+
+- **Qué cambió:** en «Mis predios», el mapa ocupa toda la pantalla bajo el encabezado, sin pie de página, y la lista, la ficha y las acciones flotan encima: panel a la izquierda en escritorio y hoja abajo en el teléfono. La ruta pasa al grupo `_mapa` (la URL no cambia) y se parte en piezas por módulo (`AccionesMisPredios`, `TramitesDelPredio`).
+- **Por qué:** el profe pidió dar más espacio al mapa; partir la pantalla evita que cuatro módulos editen el mismo archivo.
+- **Commit:** `6d841b9` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`; solo web, no toca datos.
+
 ## 2026-12-03 · Historial de revisión de documentos (RF-DOC-07)
 
 - **Qué cambió:** cada aprobación o rechazo manual de un documento queda en `tramites.documento_revision` con el Gestor, la fecha y el motivo (migración 0045). Varios Gestores pueden revisar documentos de un caso que lleva otro sin reasignarlo; el trigger de casos ajenos solo permite el cambio de estado si en la misma transacción se registró esa revisión. Se agrega `GET /api/v1/tramites/{folio}/documentos/revisiones` y el panel «Revisión de documentos» en la ficha, visible solo para GES y DIR.
@@ -23,14 +44,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.8.1 (`release/0.8.1` → `main`). Notas en [versiones/v0.8.1.md](versiones/v0.8.1.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `71f118a`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.0 (`cc502e2`); no hay migraciones.
 
 ## 2026-12-01 · README al día con la 0.8.0
 
 - **Qué cambió:** README y el índice de `docs/`: versión, roles, funciones, migraciones, despliegue con respaldo y avance.
 - **Por qué:** seguía en la 0.3.0 y con roles que ya no existen.
-- **Commit:** `pendiente`
+- **Commit:** `3452823`
 - **Cómo revertirlo:** `git revert`; solo documentación.
 
 ## 2026-12-01 · Versión 0.8.0 a producción

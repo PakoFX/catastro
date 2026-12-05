@@ -1,0 +1,84 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { sinBrincos } from './sinBrincos'
+
+// Mis predios con el mapa a pantalla completa: el mapa llena todo bajo el encabezado y el panel (lista, ficha y
+// acciones) flota encima; a la izquierda en escritorio, abajo en el teléfono. API simulada (page.route).
+
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
+const mio = (uuid: string, clave: string, calle: string) => ({
+  uuid,
+  clave,
+  colonia: 'Centro',
+  calle_frente: calle,
+  numero_postal: '12',
+  estado: 'activo',
+  superficie_m2: '100.00',
+  al_corriente: true,
+  cedula_folio: null,
+  cedula_vence: null,
+})
+const A = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
+const B = '01a1d405-582f-7a5c-aa4b-0cc1dec0070b'
+const ficha = (uuid: string, calle: string) => ({
+  ...mio(uuid, '0104000010100100700001', calle),
+  codigo_postal: '96400',
+  exento: false,
+  manzana: '001',
+  region: '001',
+  saldo_predial: '0.00',
+  superficie_calc_m2: '100.00',
+  tipo_predio: 'urbano',
+  tipo_registro: 'escritura',
+  titular: 'DEMO CIU',
+  uso: 'habitacional',
+  valor_autorizado: true,
+  valor_suelo_m2: '1500.00',
+  zona: '01',
+})
+
+async function simularApi(page: Page) {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [mio(A, '0104000010100100700001', 'Hidalgo'), mio(B, '0104000010100100700002', 'Juárez')] }),
+  )
+  await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha(A, 'Hidalgo') }))
+  await page.route(`**/api/v1/predios/${B}`, (r) => r.fulfill({ json: ficha(B, 'Juárez') }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+}
+
+const mapa = (page: Page) => page.getByRole('region', { name: /Mapa de tus predios/ })
+const panel = (page: Page) => page.getByRole('region', { name: 'Mis predios' })
+
+test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+
+  const ventana = page.viewportSize()!
+  const m = (await mapa(page).boundingBox())!
+  expect(m.x).toBe(0)
+  expect(Math.round(m.width)).toBe(ventana.width)
+  expect(Math.round(m.y + m.height)).toBe(ventana.height)
+  await expect(page.getByRole('contentinfo')).toHaveCount(0)
+
+  // El panel queda dentro del mapa (encima), no a un lado.
+  const p = (await panel(page).boundingBox())!
+  expect(p.y).toBeGreaterThanOrEqual(m.y)
+  expect(p.y + p.height).toBeLessThanOrEqual(m.y + m.height + 0.5)
+  await expect(page.getByRole('button', { name: 'Vincular predio' })).toBeVisible()
+})
+
+test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el panel', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+
+  await sinBrincos(page, { mapa: mapa(page), panel: panel(page) }, async () => {
+    await page.getByRole('button', { name: /Juárez 12/ }).click()
+    await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
+  })
+})

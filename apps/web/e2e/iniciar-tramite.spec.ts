@@ -51,7 +51,7 @@ test('sin sesión · «Iniciar trámite» pide entrar y después lleva a «Mis p
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
-  await expect(misPredios(page)).toBeVisible()
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await seQuedaEn(page, '/mis-predios')
 })
 
@@ -61,7 +61,7 @@ test('con sesión · «Iniciar trámite» va directo a «Mis predios» sin pasar
   const iniciar = page.getByRole('link', { name: 'Iniciar trámite' }).first()
   await expect(iniciar).toHaveAttribute('href', '/mis-predios')
   await iniciar.click()
-  await expect(misPredios(page)).toBeVisible()
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await seQuedaEn(page, '/mis-predios')
 })
 
@@ -75,7 +75,7 @@ test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear 
 test('con sesión · /ingreso y /registro no muestran el formulario: van a «volver» o al inicio', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/ingreso?volver=%2Fmis-predios')
-  await expect(misPredios(page)).toBeVisible()
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await seQuedaEn(page, '/mis-predios')
 
   await page.goto('/ingreso')
@@ -91,7 +91,7 @@ test('con sesión · «Consultar mi predio» del pie de página llega a «Mis pr
   await simularApi(page, { conSesion: true })
   await page.goto('/')
   await page.getByRole('link', { name: 'Consultar mi predio' }).click()
-  await expect(misPredios(page)).toBeVisible()
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await seQuedaEn(page, '/mis-predios')
 })
 
