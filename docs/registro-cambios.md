@@ -12,12 +12,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-12-06 · Push directo a develop y reglas obligatorias para las IAs
+## 2026-12-06 · Cada quien fusiona su PR a develop y reglas obligatorias para las IAs
 
-- **Qué cambió:** `develop` ya no exige PR ni los checks del CI (siguen corriendo en cada push); `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048. AGENTS.md agrega reglas obligatorias para toda IA: nunca firmar como coautora (`Co-Authored-By`) y actualizarse desde `develop` antes de trabajar.
-- **Por qué:** Pako lo pidió para que todo el equipo pueda subir a `develop`, que ninguna IA aparezca como colaboradora y que nadie trabaje sobre una copia vieja.
+- **Qué cambió:** a `develop` se sigue entrando solo por PR con los dos checks del CI en verde, pero ya no espera a Pako: cada quien fusiona el suyo; `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048. AGENTS.md agrega reglas obligatorias para toda IA: nunca firmar como coautora (`Co-Authored-By`) y actualizarse desde `develop` antes de trabajar.
+- **Por qué:** Pako lo pidió para que el equipo no dependa de él para subir a `develop` sin dejar que entre código que no pasa las pruebas, que ninguna IA aparezca como colaboradora y que nadie trabaje sobre una copia vieja.
 - **Commit:** `pendiente`
-- **Cómo revertirlo:** volver a poner en GitHub la protección de `develop` (PR y los dos checks) y `git revert` de este commit; solo documentación.
+- **Cómo revertirlo:** `git revert` de estos commits; solo documentación. La protección de `develop` en GitHub no cambió (PR, dos checks, 0 aprobaciones).
 
 ## 2026-12-05 · Historial del predial por año, con descarga en CSV (RF-40)
 
