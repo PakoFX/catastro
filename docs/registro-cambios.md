@@ -12,11 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Historial de cada predio: dueños y movimientos (RF-MOV-12)
+
+- **Qué cambió:**
+  - Endpoint `GET /api/v1/predios/{uuid}/historial` (`historial_predio`) con los dueños, vigentes y anteriores (porcentaje, desde, hasta y folio), y los movimientos catastrales del predio (tipo, estado, rol, fechas y folio).
+  - La migración 0050 agrega `padron.duenos_predio` y `padron.movimientos_predio` (SECURITY DEFINER; la API las llama solo después de resolver el predio con el RLS de `cartografia.predio`).
+  - Qué ve el ciudadano es regla de `Catastro.Core` (`ReglasHistorial`): nombre abreviado de los demás dueños, folio solo en sus trámites y, de lo ajeno, solo lo emitido.
+  - En la web, «Historial del predio» se despliega bajo la ficha en Mis predios y en el visor del personal, y solo consulta al abrirlo.
+  - RF-MOV-12 queda en la ERS. Se quita la tarea 5 de `docs/pendientes.md`.
+- **Por qué:** era el punto «Historial de cada predio: dueños anteriores y movimientos» del área 4, sin endpoint ni pantalla.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La 0050 solo agrega dos funciones; en una base ya migrada se quitan con una migración nueva (`DROP FUNCTION padron.duenos_predio(bigint), padron.movimientos_predio(bigint)`).
+
 ## 2026-12-06 · Quién lleva cada área y los puntos del profe en los pendientes
 
 - **Qué cambió:** `docs/guia-equipo.md` agrega la tabla de las 7 áreas, con su persona y lo que abarca. `docs/pendientes.md` agrega los 6 puntos del profe revisados contra el código (1 hecho; 2 y 4 juntos en la tarea 6, para Miguel y Diony; 3 en la 7, para Kat y Eve; 5 en la 8, para Jessica; 6 en la 9, para Kat, con los choques de la rama `front`) y la tarea 5, el historial de dueños y movimientos de cada predio (Eve).
 - **Por qué:** para que la IA de cada quien sepa qué es de su área y qué le toca del profe, sin preguntar.
-- **Commit:** `pendiente`
+- **Commit:** `39d5a9f`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-06 · Pendientes del equipo en `docs/pendientes.md`

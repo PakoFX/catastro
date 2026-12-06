@@ -42,6 +42,11 @@ public sealed class PrediosModulo : IModulo
         predios.MapGet("/{uuid}", Ficha).WithName("ficha").WithTags("predios")
             .WithSummary("Ficha del predio. Un predio que el actor no puede ver responde 404.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        predios.MapGet("/{uuid}/historial", Historial).WithName("historial_predio").WithTags("predios")
+            .WithSummary("RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.")
+            .WithDescription("El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás "
+                + "dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         predios.MapGet("/{uuid}/geometria", Geometria).WithName("geometria").WithTags("mapa")
             .WithSummary("Geometría GeoJSON de un predio (para acercar y resaltar).")
             .Produces<GeoPredio>(200, GeoJson).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
@@ -90,6 +95,12 @@ public sealed class PrediosModulo : IModulo
     {
         ExigirAlguno(s, VerPredios);
         return TypedResults.Ok(FichaPredioDto.De(await ServicioPredios.Ficha(pg, s.Ctx, Uuid(uuid), ct)));
+    }
+
+    private static async Task<Ok<HistorialPredio>> Historial(string uuid, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPredios);
+        return TypedResults.Ok(await ServicioHistorial.Consultar(pg, s.Ctx, Uuid(uuid), s.Tiene("predio:ver:todos"), ct));
     }
 
     private static async Task<IResult> Geometria(string uuid, Sesion s, Pg pg, CancellationToken ct)
