@@ -213,8 +213,9 @@ Git Flow (ADR-0003):
 | `hotfix/X.Y.Z` | `main` | `main` | Igual que un release |
 
 - Commits con Conventional Commits en español: `feat(pagos): agrega cargo SPEI`.
-- Pruebas en verde antes de cada commit; el CI bloquea el PR si algo falla.
-- Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR y CI obligatorios).
+- Pruebas en verde antes de cada commit; el CI bloquea el PR a `main` si algo falla.
+- Nunca push directo a `main`: está protegida (PR y CI obligatorios).
+- A `develop` se puede subir directo (desde el 5 dic 2026) o por PR. El CI corre igual, pero no bloquea: si lo rompes, arréglalo de inmediato.
 - `main` es producción: solo Pako hace releases y hotfixes. Nadie más (ni su IA) fusiona hacia `main`.
 - Cada cambio agrega su entrada en [`docs/registro-cambios.md`](docs/registro-cambios.md).
 - El back-merge se hace desde una rama temporal creada a partir de `main`, no desde `main`: el repositorio borra la rama de origen al fusionar.

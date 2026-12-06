@@ -32,7 +32,8 @@ Ramas cortas (1–3 días). Una rama = un requisito o una fase. Docs, chore y pr
 | `release/X.Y.Z` | `develop` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · **solo Pako** |
 | `hotfix/X.Y.Z` | `main` | `main` | merge commit + etiqueta `vX.Y.Z` + back-merge a `develop` · **solo Pako** |
 
-- Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR, los dos checks de CI, también para admins; sin force push ni borrado).
+- Nunca push directo a `main`: está protegida (PR y los dos checks de CI, también para admins).
+- `develop` acepta push directo del equipo desde el 5 dic 2026; el CI corre pero no bloquea, así que quien lo rompa lo arregla de inmediato. Una IA usa rama y PR salvo que Pako pida otra cosa. Ninguna de las dos admite force push ni borrado.
 - Nunca `git push --force` ni `--force-with-lease`, ni reescribir commits ya subidos. Si hay que corregir algo después de subir, va en un commit nuevo.
 - No se borran ramas ajenas; cada quien borra la suya al fusionar.
 - En `release/*` solo entran correcciones, número de versión y notas; nada nuevo.

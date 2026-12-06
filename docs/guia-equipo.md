@@ -22,6 +22,8 @@ Con `make` (Git Bash, Linux, macOS): `git switch develop && git pull && make up 
 
 Si corres la API dentro de Docker (`catastro-local-api-1`), detenla antes o reconstruye su imagen: la versión vieja no conoce los roles nuevos.
 
+**Subir cambios a `develop`:** desde el 5 dic 2026 cualquiera del equipo puede hacer push directo a `develop` (o abrir PR, si prefiere que Pako lo revise). El CI corre en cada push pero ya no bloquea: corre las pruebas antes de subir y, si algo se rompe, arréglalo de inmediato. A `main` solo llega Pako, por PR. Nadie puede hacer force push ni borrar `develop` o `main`.
+
 Para que `mor@` quede ligada a la notaría de prueba, corre después los datos (si ya los tienes, no se regeneran):
 
 - `cmd`: `for /f "tokens=1,* delims==" %a in ('findstr /b "DATABASE_URL_MIGRACIONES=" .env') do set "%a=%b"`, luego `set PERMITIR_DATOS=1` y `dotnet run --project backend\src\Catastro.Datagen`.
@@ -104,9 +106,9 @@ Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las 
 
 ## 6. Para las IAs
 
-- Lee [AGENTS.md](../AGENTS.md) primero. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta.
+- Lee [AGENTS.md](../AGENTS.md) primero. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta. Aunque `develop` ya acepta push directo, una IA no lo usa salvo que Pako lo pida.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migración libre es la **0046** (revisa `db/migrations`). Las anteriores no se editan.
+- La siguiente migración libre es la **0048** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual). Las anteriores no se editan.
 - Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
