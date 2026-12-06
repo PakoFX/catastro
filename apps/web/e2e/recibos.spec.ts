@@ -19,11 +19,14 @@ const predio = {
   cedula_vence: null,
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10)
+/** Sin pagar: el último pendiente, uno vencido y uno de 2010 ya prescrito (RF-PAG-09). */
+const sinPagar = (anio: number, b: number) =>
+  anio === 2026 && b === 6 ? 'pendiente' : anio === 2025 && b === 6 ? 'vencido' : anio === 2010 && b === 1 ? 'prescrito' : null
 /** Bimestre `b` (1–6) del año, como lo manda el API (`periodo_fin` es el último día). */
 const recibo = (anio: number, b: number) => {
   const inicio = new Date(Date.UTC(anio, 2 * b - 2, 1))
   const fin = new Date(Date.UTC(anio, 2 * b, 0))
-  const pendiente = anio === 2026 && b === 6
+  const estado = sinPagar(anio, b)
   return {
     clave: predio.clave,
     periodo_inicio: iso(inicio),
@@ -31,8 +34,8 @@ const recibo = (anio: number, b: number) => {
     fecha_emision: iso(inicio),
     fecha_limite: iso(fin),
     importe: '689.50',
-    estado: pendiente ? 'pendiente' : anio === 2025 && b === 6 ? 'vencido' : 'pagado',
-    pagado_en: pendiente || (anio === 2025 && b === 6) ? null : iso(inicio),
+    estado: estado ?? 'pagado',
+    pagado_en: estado ? null : iso(inicio),
   }
 }
 /** 2010–2026, del más reciente al más viejo: 102 bimestres, más de una página de 100. */
@@ -75,6 +78,7 @@ test('RF-40 · historial del predial por año, completo aunque pase de una pági
   })
   await expect(page.getByRole('row')).toHaveCount(7)
   await expect(page).toHaveURL(/anio=2010/)
+  await expect(page.getByText('Prescrito')).toBeVisible() // RF-PAG-09: sin pagar hace más de 30 bimestres
 
   await anio.click()
   await page.getByRole('option', { name: '2025' }).click()

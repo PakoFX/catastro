@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · El predial prescribe a los 5 años (RF-PAG-09, RF-40)
+
+- **Qué cambió:** del predial sin pagar solo se cobran los últimos 30 bimestres contando el actual, de hoy hacia atrás; lo anterior prescribe. La migración 0048 agrega `padron.predial_prescrito` (la misma regla que `ReglasRecibos.Prescrito` en Core) y con ella rehace `padron.mv_adeudo_predio` (con `v_predio_ficha` y `v_mis_predios`, iguales) y las funciones `motivo_no_movimiento` y `motivo_no_cambio`: lo prescrito ya no suma al saldo, no se cobra en línea y no detiene fusión, subdivisión, baja ni cambio de propietario. El historial lo muestra como «Prescrito» (estado `prescrito`; en el contrato solo cambia la descripción de `estado`). La constancia de no adeudo no cambia: ya solo revisa los últimos 3 años. La regla queda en la ERS.
+- **Por qué:** así se cobra en el municipio; Pako aprobó agregarlo.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0048 no escribe datos, pero una base ya migrada necesita una migración nueva que regrese la vista y las dos funciones a las de la 0036 y borre `padron.predial_prescrito`.
+
 ## 2026-12-05 · Historial del predial por año, con descarga en CSV (RF-40)
 
 - **Qué cambió:** en «Recibos del predial», el historial se elige por año (selector «Año», del más reciente al más viejo, en la URL como `?anio=`) en vez de páginas de 6, y el botón «Descargar CSV» baja los bimestres de ese año (periodo, importe tal como lo manda la API, fecha límite, estado y fecha de pago; sin folios). La web pide todo el historial de 100 en 100 con el endpoint que ya existía. En el backend, el historial empieza donde empieza el adeudo: si los dueños de hoy llegaron por un trámite, solo desde el bimestre en que adquirieron. Sin cambios en el contrato ni en la base.
 - **Por qué:** el profe pidió que el ciudadano pueda descargar el historial del predial de su predio, también de años anteriores.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `d603d17` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`; no toca datos.
 
 ## 2026-12-04 · Vista 3D ilustrativa del mapa (RF-MAP-07)
@@ -44,7 +51,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** cada aprobación o rechazo manual de un documento queda en `tramites.documento_revision` con el Gestor, la fecha y el motivo (migración 0045). Varios Gestores pueden revisar documentos de un caso que lleva otro sin reasignarlo; el trigger de casos ajenos solo permite el cambio de estado si en la misma transacción se registró esa revisión. Se agrega `GET /api/v1/tramites/{folio}/documentos/revisiones` y el panel «Revisión de documentos» en la ficha, visible solo para GES y DIR.
 - **Por qué:** un caso tomado por un Gestor no podía ser revisado por otro, aunque el expediente estuviera listo; además no quedaba registro de quién había aprobado o rechazado cada documento (RF-DOC-07, ajuste a RF-CAS-01, ADR-0008).
-- **Commit:** `pendiente`
+- **Commit:** `c5a9244`
 - **Cómo revertirlo:** `git revert`; la migración 0045 y las revisiones ya guardadas quedan. Para retirar la tabla y volver al trigger de 0040 hace falta una migración nueva. El resto de pasos del caso sigue igual.
 
 ## 2026-12-01 · Versión 0.8.1 a producción
