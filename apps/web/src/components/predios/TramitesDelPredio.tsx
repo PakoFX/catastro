@@ -40,7 +40,7 @@ export function TramitesDelPredio({
         Constancia de no adeudo
       </Button>
       <Button asChild variant="outline">
-        <Link to="/recibos" search={{ predio, pagina: 1 }}>
+        <Link to="/recibos" search={{ predio }}>
           Recibos del predial
         </Link>
       </Button>

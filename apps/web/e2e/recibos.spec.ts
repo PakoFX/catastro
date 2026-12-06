@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
@@ -16,40 +18,73 @@ const predio = {
   cedula_folio: null,
   cedula_vence: null,
 }
-const recibo = (anio: number, estado: string) => ({
-  clave: predio.clave,
-  periodo_inicio: `${anio}-09-01`,
-  periodo_fin: `${anio}-10-31`,
-  fecha_emision: `${anio}-09-01`,
-  fecha_limite: `${anio}-10-31`,
-  importe: '689.50',
-  estado,
-  pagado_en: estado === 'pagado' ? `${anio}-09-05` : null,
-})
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+/** Bimestre `b` (1–6) del año, como lo manda el API (`periodo_fin` es el último día). */
+const recibo = (anio: number, b: number) => {
+  const inicio = new Date(Date.UTC(anio, 2 * b - 2, 1))
+  const fin = new Date(Date.UTC(anio, 2 * b, 0))
+  const pendiente = anio === 2026 && b === 6
+  return {
+    clave: predio.clave,
+    periodo_inicio: iso(inicio),
+    periodo_fin: iso(fin),
+    fecha_emision: iso(inicio),
+    fecha_limite: iso(fin),
+    importe: '689.50',
+    estado: pendiente ? 'pendiente' : anio === 2025 && b === 6 ? 'vencido' : 'pagado',
+    pagado_en: pendiente || (anio === 2025 && b === 6) ? null : iso(inicio),
+  }
+}
+/** 2010–2026, del más reciente al más viejo: 102 bimestres, más de una página de 100. */
+const historial = Array.from({ length: 17 }, (_, i) => 2026 - i).flatMap((anio) => [6, 5, 4, 3, 2, 1].map((b) => recibo(anio, b)))
 
-test('RF-40 · recibos del predial sin luz ni agua; cambiar de página no mueve la pantalla', async ({ page }) => {
+test('RF-40 · historial del predial por año, completo aunque pase de una página, y su CSV sin folios', async ({ page }) => {
   let soltar = () => {}
-  const segunda = new Promise<void>((r) => (soltar = r))
+  const primera = new Promise<void>((r) => (soltar = r))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [predio] }))
   await page.route(`**/api/v1/predios/${A}/recibos?**`, async (r) => {
-    const pagina = Number(new URL(r.request().url()).searchParams.get('pagina'))
-    if (pagina === 2) await segunda
-    await r.fulfill({
-      json: { elementos: pagina === 2 ? [recibo(2024, 'pagado'), recibo(2023, 'pagado')] : [recibo(2026, 'pendiente'), recibo(2025, 'vencido')], total: 12 },
-    })
+    const q = new URL(r.request().url()).searchParams
+    const pagina = Number(q.get('pagina'))
+    const por = Number(q.get('por_pagina'))
+    if (pagina === 1) await primera
+    await r.fulfill({ json: { elementos: historial.slice((pagina - 1) * por, pagina * por), total: historial.length } })
   })
   await page.goto('/recibos')
   const titulo = page.getByRole('heading', { name: 'Recibos del predial' })
-  await expect(titulo).toBeVisible()
-  await expect(page.getByText(/Hidalgo 214, Centro · clave/)).toBeVisible()
-  await expect(page.getByText('Vencido').first()).toBeVisible()
-  await expect(page.getByText(/luz|agua|CFE|CMAS/i)).toHaveCount(0)
+  const anio = page.getByRole('combobox', { name: 'Año' })
+  const descargar = page.getByRole('button', { name: 'Descargar CSV' })
+  const encabezado = page.getByRole('columnheader', { name: 'Importe' })
+  await expect(descargar).toBeDisabled()
 
-  await page.getByRole('button', { name: /siguiente/i }).click()
-  await sinBrincos(page, { titulo, tabla: page.getByRole('columnheader', { name: 'Importe' }) }, async () => {
+  // Cargando → con datos: nada se mueve.
+  await sinBrincos(page, { titulo, anio, descargar, encabezado }, async () => {
     soltar()
-    await expect(page.getByText('oct 2024')).toBeVisible()
+    await expect(anio).toHaveText('2026')
   })
+  await expect(page.getByText(/Hidalgo 214, Centro · clave/)).toBeVisible()
+  await expect(page.getByRole('row')).toHaveCount(7) // encabezado + 6 bimestres
+  await expect(page.getByText('Pendiente')).toBeVisible()
+  await expect(page.getByText(/luz|agua|CFE|CMAS|folio/i)).toHaveCount(0)
+
+  // Un año de la segunda página: el historial llegó completo.
+  await sinBrincos(page, { titulo, anio, descargar, encabezado }, async () => {
+    await anio.click()
+    await page.getByRole('option', { name: '2010' }).click()
+    await expect(page.getByText('feb 2010')).toBeVisible()
+  })
+  await expect(page.getByRole('row')).toHaveCount(7)
+  await expect(page).toHaveURL(/anio=2010/)
+
+  await anio.click()
+  await page.getByRole('option', { name: '2025' }).click()
+  const [archivo] = await Promise.all([page.waitForEvent('download'), descargar.click()])
+  expect(archivo.suggestedFilename()).toBe(`predial-${predio.clave}-2025.csv`)
+  const csv = (await readFile(await archivo.path())).toString('utf8')
+  const lineas = csv.replace(/^﻿/, '').trim().split('\r\n')
+  expect(lineas[0]).toBe('Inicio del periodo,Fin del periodo,Importe,Fecha límite,Estado,Pagado el')
+  expect(lineas).toHaveLength(7)
+  expect(lineas[1]).toBe('2025-11-01,2025-12-31,689.50,2025-12-31,Vencido,')
+  expect(csv).not.toMatch(/folio/i)
   await page.screenshot({ path: 'test-results/recibos.png', fullPage: true })
 })
