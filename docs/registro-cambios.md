@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Pendientes del equipo en `docs/pendientes.md`
+
+- **Qué cambió:** archivo nuevo `docs/pendientes.md` con las fallas abiertas que le tocan a otra persona o área, cada una con síntoma, causa comprobada, arreglo y cómo comprobarlo. `AGENTS.md` lo agrega a lo que toda IA lee al empezar. Arranca con cuatro: e2e de pago sin llaves de Openpay en local, `bunx` en Windows con winget, accesibilidad de las demás pantallas y el release de la prescripción.
+- **Por qué:** lo que una persona encuentra en el área de otra se quedaba en su conversación; así lo ve la IA de quien lo tiene que arreglar.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-06 · Accesibilidad de Mis predios y Recibos del predial (axe, ambos temas)
 
 - **Qué cambió:** prueba e2e nueva (`e2e/accesibilidad-predios.spec.ts`, con `@axe-core/playwright`) que revisa WCAG 2.1 A y AA en Mis predios con la ficha abierta y en Recibos del predial con un bimestre de cada estado, en tema claro y oscuro, en escritorio y teléfono. Corrige lo que encontró: el enlace del logotipo del encabezado ya nombra lo que se ve («Ir al inicio:» solo para lectores de pantalla, en lugar de un `aria-label` distinto al texto), el mapa del pie de página va dentro de un `<li>` de su lista, y la tabla de recibos, que en el teléfono se desplaza de lado, se alcanza con el teclado (`Table` acepta `contenedor` para eso; las demás tablas no cambian).
 - **Por qué:** casilla de accesibilidad de la Fase 10 del `PLAN.md`, para las pantallas de predios. El contraste ya pasaba en los dos temas. Las demás áreas pueden copiar la prueba para sus pantallas; la casilla sigue abierta hasta que las cubran.
-- **Commit:** `pendiente`
+- **Commit:** `a35b7a7`
 - **Cómo revertirlo:** `git revert <hash>` y `bun install` en `apps/web`.
 
 ## 2026-12-06 · El adeudo de la ficha se refresca al empezar cada bimestre (RF-PAG-09)
