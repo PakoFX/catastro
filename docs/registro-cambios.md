@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
+
+- **Qué cambió:** `TarjetaTramite` recibe `tipo` y lo manda a Mis predios. Con sesión va directo (`/mis-predios?tipo=…`); sin ella, pasa por el ingreso (`volver=/mis-predios?tipo=…`). El enlace se oye «Iniciar trámite de cédula catastral» en un lector de pantalla. Se termina la tarea 7 de `docs/pendientes.md`, y en la 9 se avisa a Kat del choque con su rama `front`.
+- **Por qué:** los dos botones llevaban al mismo lugar sin decir cuál se eligió. Lo hizo Eve, con permiso, para ayudar con la parte de Kat.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-06 · Mis predios recibe el trámite elegido en la portada (punto 3 del profe)
 
 - **Qué cambió:** `/mis-predios` acepta `?tipo=cedula` o `?tipo=no_adeudo`. Muestra un aviso con el trámite elegido, deja su botón de la ficha como principal y conserva el tipo al cambiar de predio. Un tipo desconocido se ignora y el trámite no se inicia solo. La tarea 7 de `docs/pendientes.md` queda solo con la parte de la portada (Kat).
 - **Por qué:** los dos «Iniciar trámite» de la portada llevaban al mismo lugar sin decir cuál se eligió.
-- **Commit:** `pendiente`
+- **Commit:** `3ed1ee7`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-06 · Historial de cada predio: dueños y movimientos (RF-MOV-12)

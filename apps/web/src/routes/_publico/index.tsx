@@ -28,13 +28,13 @@ function Inicio() {
             </p>
           </div>
           <div className="flex flex-wrap gap-6">
-            <TarjetaTramite titulo="Cédula catastral" monto={monto('cedula')} vigencia="90 días naturales" respuesta="Hasta 15 días hábiles">
+            <TarjetaTramite tipo="cedula" titulo="Cédula catastral" monto={monto('cedula')} vigencia="90 días naturales" respuesta="Hasta 15 días hábiles">
               <li>Escritura o documento de propiedad</li>
               <li>Identificación oficial vigente</li>
               <li>Plano o croquis con medidas de construcciones</li>
               <li>Fotografías del exterior</li>
             </TarjetaTramite>
-            <TarjetaTramite titulo="Constancia de no adeudo" monto={monto('no_adeudo')} vigencia="60 días naturales" respuesta="Hasta 7 días hábiles">
+            <TarjetaTramite tipo="no_adeudo" titulo="Constancia de no adeudo" monto={monto('no_adeudo')} vigencia="60 días naturales" respuesta="Hasta 7 días hábiles">
               <li>Identificación oficial vigente</li>
               <li>Tu recibo predial lo consultamos nosotros</li>
             </TarjetaTramite>
