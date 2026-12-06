@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Push directo a develop
+
+- **Qué cambió:** `develop` ya no exige PR ni los checks del CI (siguen corriendo en cada push); `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048.
+- **Por qué:** Pako lo pidió para que todo el equipo pueda subir a `develop`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a poner en GitHub la protección de `develop` (PR y los dos checks) y `git revert` de este commit; solo documentación.
+
 ## 2026-12-05 · Historial del predial por año, con descarga en CSV (RF-40)
 
 - **Qué cambió:** en «Recibos del predial», el historial se elige por año (selector «Año», del más reciente al más viejo, en la URL como `?anio=`) en vez de páginas de 6, y el botón «Descargar CSV» baja los bimestres de ese año (periodo, importe tal como lo manda la API, fecha límite, estado y fecha de pago; sin folios). La web pide todo el historial de 100 en 100 con el endpoint que ya existía. En el backend, el historial empieza donde empieza el adeudo: si los dueños de hoy llegaron por un trámite, solo desde el bimestre en que adquirieron. Sin cambios en el contrato ni en la base.
