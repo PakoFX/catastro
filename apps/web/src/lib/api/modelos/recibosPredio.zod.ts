@@ -10,7 +10,7 @@ import * as zod from 'zod';
 export const RecibosPredio = zod.object({
   "elementos": zod.array(zod.object({
   "clave": zod.string(),
-  "estado": zod.string().describe('`pendiente`, `pagado` o `vencido`. Un pendiente con la fecha límite pasada llega como `vencido`.'),
+  "estado": zod.string().describe('`pendiente`, `pagado`, `vencido` o `prescrito`. Un pendiente con la fecha límite pasada llega como `vencido`; uno fuera de los últimos 30 bimestres, como `prescrito` (ya no se cobra).'),
   "fecha_emision": zod.iso.date(),
   "fecha_limite": zod.iso.date(),
   "importe": zod.string(),

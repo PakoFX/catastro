@@ -15,7 +15,7 @@ public sealed partial class PgTx
 
     /// <summary>
     /// Bimestres con saldo, del más viejo al más nuevo. Si todos los dueños de hoy llegaron por un trámite, solo desde que
-    /// adquirieron; los que vienen de la carga del padrón deben todo.
+    /// adquirieron; los que vienen de la carga del padrón deben todo. Lo prescrito (más de 30 bimestres, 0048) no se cobra.
     /// </summary>
     public async Task<IReadOnlyList<BimestreAdeudado>> BimestresAdeudados(PredioId predio, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaBimestre>(Cmd(
@@ -25,7 +25,7 @@ public sealed partial class PgTx
                  desde AS (SELECT CASE WHEN bool_or(tramite_id IS NULL) THEN '-infinity'::date ELSE coalesce(min(lower(vigencia)), '-infinity') END AS f FROM filas)
             SELECT h.historial_id, h.ejercicio, h.periodo, h.saldo
               FROM padron.historial_predial h, desde
-             WHERE h.predio_id = @predio AND h.saldo > 0
+             WHERE h.predio_id = @predio AND h.saldo > 0 AND NOT padron.predial_prescrito(h.ejercicio, h.periodo)
                AND (make_date(h.ejercicio, h.periodo * 2 - 1, 1) + interval '2 months')::date > coalesce(desde.f, '-infinity'::date)
              ORDER BY h.ejercicio, h.periodo
             """,
