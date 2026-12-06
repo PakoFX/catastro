@@ -55,6 +55,16 @@ async function simularApi(page: Page) {
   await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha }))
+  await page.route(`**/api/v1/predios/${A}/historial`, (r) =>
+    r.fulfill({
+      json: {
+        duenos: [{ nombre: 'DEMO CIU', porcentaje: '100.00', desde: '2024-05-01', hasta: null, folio: 'CAT-2024-000123' }],
+        movimientos: [
+          { tipo: 'cambio_propietario', estado: 'emitido', rol: 'objeto', solicitado_en: '2024-04-01T16:00:00Z', resuelto_en: '2024-05-01T18:00:00Z', folio: null },
+        ],
+      },
+    }),
+  )
   await page.route(`**/api/v1/predios/${A}/recibos?**`, (r) => r.fulfill({ json: { elementos: recibos, total: recibos.length } }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
@@ -72,11 +82,13 @@ async function revisar(page: Page) {
 }
 
 for (const tema of ['claro', 'oscuro'] as const) {
-  test(`Accesibilidad · Mis predios con la ficha abierta, tema ${tema}`, async ({ page }) => {
+  test(`Accesibilidad · Mis predios con la ficha y el historial abiertos, tema ${tema}`, async ({ page }) => {
     await conTema(page, tema)
     await simularApi(page)
     await page.goto('/mis-predios')
     await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+    await page.getByText('Historial del predio', { exact: true }).click()
+    await expect(page.getByRole('group').getByText('Cambio de propietario')).toBeVisible()
     await revisar(page)
   })
 

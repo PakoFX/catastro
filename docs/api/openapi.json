@@ -2526,6 +2526,69 @@
         }
       }
     },
+    "/api/v1/predios/{uuid}/historial": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.",
+        "description": "El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.",
+        "operationId": "historial_predio",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistorialPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios/{uuid}/recibos": {
       "get": {
         "tags": [
@@ -14022,6 +14085,126 @@
           "codigo": {
             "type": "string",
             "description": "Los 6 dígitos que llegaron al correo."
+          }
+        }
+      },
+      "HistorialPredio": {
+        "type": "object",
+        "description": "Historial del predio (RF-MOV-12): dueños del más reciente al más viejo (los vigentes primero) y movimientos del más nuevo al más viejo.",
+        "required": [
+          "duenos",
+          "movimientos"
+        ],
+        "properties": {
+          "duenos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuenoPredio"
+            }
+          },
+          "movimientos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovimientoPredio"
+            }
+          }
+        }
+      },
+      "DuenoPredio": {
+        "type": "object",
+        "description": "Un dueño del predio. El ciudadano ve abreviado a quien no es él y el folio solo de sus trámites.",
+        "required": [
+          "nombre",
+          "porcentaje",
+          "desde",
+          "hasta",
+          "folio"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Completo para el personal y para la persona misma; abreviado («Juan P. L.») para los demás."
+          },
+          "porcentaje": {
+            "type": "string",
+            "description": "Porción de la propiedad, en por ciento (texto decimal).",
+            "example": "100.00"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Día en que dejó de ser dueño; `null` si lo sigue siendo."
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trámite que lo hizo dueño; `null` si vino de la carga del padrón o el ciudadano no lo pidió."
+          }
+        }
+      },
+      "MovimientoPredio": {
+        "type": "object",
+        "description": "Un movimiento catastral del predio.",
+        "required": [
+          "tipo",
+          "estado",
+          "rol",
+          "solicitado_en",
+          "resuelto_en",
+          "folio"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "alta",
+              "cambio_propietario",
+              "fusion",
+              "subdivision",
+              "baja",
+              "cambio_zona"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "Estado del trámite (`recibido`, `en_revision`, …, `emitido`, `rechazado`, `vencido`, `cancelado`)."
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "objeto",
+              "origen",
+              "resultado"
+            ],
+            "description": "Papel del predio: `objeto`, `origen` (predio que se fusionó o se subdividió) o `resultado` (predio que salió de él)."
+          },
+          "solicitado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resuelto_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo terminó; `null` si sigue en curso."
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo para el personal y en los trámites que pidió el ciudadano."
           }
         }
       }

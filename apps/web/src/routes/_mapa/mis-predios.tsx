@@ -9,6 +9,7 @@ import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
 import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
 import { FichaPredio } from '@/components/predios/FichaPredio'
+import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
@@ -92,6 +93,7 @@ function MisPredios() {
               <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
             </FichaPredio>
           )}
+          {seleccionado && <HistorialDelPredio predio={seleccionado} />}
         </section>
       </div>
     </div>

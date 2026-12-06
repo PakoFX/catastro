@@ -236,6 +236,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
 | RF-MOV-06 | Bienes de dominio público municipal, ejidales e institucionales: registro y modificación restringido a perfil Director | M | Implementado |
 | RF-MOV-07 | Cambio de zona de oficio: reasignación de zona urbana (`01`) a rural (`02`) o viceversa a nivel predio con justificación técnica registrada en bitácora | M | Implementado |
+| RF-MOV-12 | Historial de cada predio: dueños vigentes y anteriores (porcentaje, desde, hasta y folio del trámite que los hizo dueños) y movimientos catastrales (alta, cambio de propietario, fusión, subdivisión, baja y cambio de zona) con su estado y fechas. El personal lo ve completo; el ciudadano ve abreviado el nombre de los demás dueños («Juan P. L.»), el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos (decisión de Evelyn, 6 dic 2026) | S | Implementado |
 
 ### 5.9 Estadísticas (EST)
 

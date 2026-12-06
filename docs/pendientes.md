@@ -135,32 +135,6 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
-## 5. Historial de cada predio: dueños anteriores y movimientos
-
-- **Área:** 4, predios y movimientos (Eve).
-- **Encontrado:** 2026-12-06, revisando la lista del área contra el código.
-- **Quién la toma:** Eve.
-
-**Qué pasa.** Es un punto del área 4, pero no hay endpoint ni pantalla. La API de predios tiene `ficha`, `geometria`, `recibos_predio`, `adeudo_predial` y `pagar_predial`, y ninguna devuelve los dueños anteriores ni los movimientos del predio.
-
-**Los datos ya están:**
-- `padron.propietario_predio`: cada dueño con su `porcentaje`, su `vigencia` (rango de fechas: los cerrados son los dueños anteriores) y el `tramite_id` que lo originó.
-- `tramites.tramite_predio` con `tramites.tramite`: los trámites del predio (alta, fusión, subdivisión, baja, cambio de propietario, cambio de zona) con su folio, su estado y sus fechas.
-
-**Cómo arreglarlo (orden del repo):**
-1. Lee la ERS (RF-MOV-01 a 11, RF-VIN-04) y anota el requisito si falta.
-2. Endpoint `GET /api/v1/predios/{uuid}/historial`, con dos listas:
-   - `duenos`: nombre o titular, porcentaje, desde, hasta y folio del trámite.
-   - `movimientos`: tipo, folio, estado y fecha.
-3. Permisos como la ficha (`predio:ver:todos` o `predio:ver:propios`).
-4. Decide con Eve qué ve el ciudadano de los dueños anteriores. Lo más privado: el nombre abreviado o solo las fechas.
-5. Prueba de integración y de autorización por rol, el contrato en `openapi.json` y `make openapi`.
-6. Web: una pestaña o panel «Historial» en la ficha de Mis predios y en el visor del personal, sin brincos, con su e2e y su revisión de axe.
-
-**Cómo comprobarlo.** Después de un cambio de propietario aprobado, el historial del predio muestra al dueño anterior con su fecha de fin, al nuevo y el folio del trámite.
-
----
-
 ## 1. Las e2e de pago fallan en local sin llaves de Openpay (RF-PAG-01, RF-PAG-02)
 
 - **Área:** pagos (Jessica). Toca `apps/web/playwright.config.ts`, que es de todos.
