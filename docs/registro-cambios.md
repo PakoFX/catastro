@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Versión 0.9.0 a producción
+
+- **Qué cambió:** se libera la 0.9.0 (`release/0.9.0` → `main`): vista 3D del mapa, historial de revisión de documentos e historial del predial por año. Notas en [versiones/v0.9.0.md](versiones/v0.9.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.2 (`42dbf90`); las migraciones 0045 a 0047 solo agregan una tabla y funciones, no hace falta deshacerlas.
+
 ## 2026-12-06 · Cada quien fusiona su PR a develop y reglas obligatorias para las IAs
 
 - **Qué cambió:** a `develop` se sigue entrando solo por PR con los dos checks del CI en verde, pero ya no espera a Pako: cada quien fusiona el suyo; `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048. AGENTS.md agrega reglas obligatorias para toda IA: nunca firmar como coautora (`Co-Authored-By`) y actualizarse desde `develop` antes de trabajar. También les da autonomía: lo que puedan resolver y comprobar con lo que ya hicieron los demás lo hacen sin preguntarle a Pako. Y una sección «Si algo falla» con los errores de git, GitHub, migraciones y local que ya le han salido al equipo y qué hacer con cada uno.
