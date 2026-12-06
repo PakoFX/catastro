@@ -1,11 +1,17 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/** `contenedor`: atributos del recuadro que se desplaza de lado (p. ej. `tabIndex` y `aria-label` para el teclado). */
+function Table({
+  className,
+  contenedor,
+  ...props
+}: React.ComponentProps<"table"> & { contenedor?: React.ComponentProps<"div"> }) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      {...contenedor}
+      className={cn("relative w-full overflow-x-auto", contenedor?.className)}
     >
       <table
         data-slot="table"

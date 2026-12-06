@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Accesibilidad de Mis predios y Recibos del predial (axe, ambos temas)
+
+- **Qué cambió:** prueba e2e nueva (`e2e/accesibilidad-predios.spec.ts`, con `@axe-core/playwright`) que revisa WCAG 2.1 A y AA en Mis predios con la ficha abierta y en Recibos del predial con un bimestre de cada estado, en tema claro y oscuro, en escritorio y teléfono. Corrige lo que encontró: el enlace del logotipo del encabezado ya nombra lo que se ve («Ir al inicio:» solo para lectores de pantalla, en lugar de un `aria-label` distinto al texto), el mapa del pie de página va dentro de un `<li>` de su lista, y la tabla de recibos, que en el teléfono se desplaza de lado, se alcanza con el teclado (`Table` acepta `contenedor` para eso; las demás tablas no cambian).
+- **Por qué:** casilla de accesibilidad de la Fase 10 del `PLAN.md`, para las pantallas de predios. El contraste ya pasaba en los dos temas. Las demás áreas pueden copiar la prueba para sus pantallas; la casilla sigue abierta hasta que las cubran.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y `bun install` en `apps/web`.
+
 ## 2026-12-06 · El adeudo de la ficha se refresca al empezar cada bimestre (RF-PAG-09)
 
 - **Qué cambió:** el trabajo `refrescar_adeudos` ya no corre solo después de un pago: la migración 0049 agrega `padron.siguiente_bimestre` y `padron.agendar_refresco_adeudos`, y cada refresco deja agendado uno para el inicio del siguiente bimestre (00:05 en Coatzacoalcos), como la conciliación diaria. La migración agenda el primero.
 - **Por qué:** con la prescripción, un bimestre deja de cobrarse al cambiar de bimestre aunque nadie pague; sin refresco, la ficha y «mis predios» seguían mostrando ese saldo y «no al corriente».
-- **Commit:** `pendiente`
+- **Commit:** `6faed3c`
 - **Cómo revertirlo:** `git revert <hash>`. En una base ya migrada queda el trabajo agendado en `auditoria.cola_trabajo`: se descarta desde `/api/v1/trabajos` o con una migración que lo marque terminado y borre las dos funciones.
 
 ## 2026-12-06 · El predial prescribe a los 5 años (RF-PAG-09, RF-40)
