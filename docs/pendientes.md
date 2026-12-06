@@ -19,7 +19,7 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | --- | --- | --- | --- |
 | 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
 | 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: no dice quién hizo cada paso | 6 |
-| 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | En curso en la rama `front` (Kat); falta que Mis predios use el tipo | 7 |
+| 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | Mis predios ya entiende `?tipo=` (#127, Eve); falta que la portada lo mande (rama `front`, Kat) | 7 |
 | 4 | «Registrar qué gestor valida cada uno de los trámites» | Ya se guarda; no se muestra | 6 |
 | 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
 | 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | En curso en la rama `front` (Kat), sin PR | 9 |
@@ -82,24 +82,26 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ## 7. Los dos «Iniciar trámite» de la portada llevan al mismo lugar (punto 3 del profe)
 
-- **Área:** 1, portal (Kat), con 4, Mis predios (Eve).
+- **Área:** 1, portal (Kat). La parte de Mis predios (Eve) ya está (#127).
 - **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** Kat la portada; Eve que Mis predios entienda el tipo.
+- **Quién la toma:** Kat.
 
-**Qué pasa.** En `develop`, las tarjetas «Cédula catastral» y «Constancia de no adeudo» (`apps/web/src/components/inicio/TarjetaTramite.tsx`) llevan las dos a `/mis-predios` (o a `/ingreso?volver=/mis-predios`) sin decir cuál se eligió. El ciudadano llega a la misma pantalla y tiene que volver a elegir.
+**Qué pasa.** En `develop`, las tarjetas «Cédula catastral» y «Constancia de no adeudo» (`apps/web/src/components/inicio/TarjetaTramite.tsx`) llevan las dos a `/mis-predios` (o a `/ingreso?volver=/mis-predios`) sin decir cuál se eligió.
 
-**Lo que ya hay en `front`.** La portada deja elegir el tipo y manda `/mis-predios?tipo=<cedula|no_adeudo>`. Pero `apps/web/src/routes/_mapa/mis-predios.tsx` solo acepta `predio` en la búsqueda (`validateSearch: z.object({ predio: … })`), así que **`tipo` se pierde** y no cambia nada.
+**Lo que ya está del lado de Mis predios (#127).** `/mis-predios` acepta `?tipo=cedula` o `?tipo=no_adeudo` (`apps/web/src/routes/_mapa/mis-predios.tsx`). Con él:
+- Muestra el aviso «Vas a solicitar la constancia de no adeudo: elige el predio y presiona…» (`AvisoTramiteElegido.tsx`).
+- El botón de ese trámite en la ficha queda como principal (`TramitesDelPredio`, prop `elegido`).
+- El tipo se conserva al cambiar de predio y un tipo desconocido se ignora.
+- No inicia el trámite solo: la persona confirma con el botón.
+- Funciona también pasando por el ingreso: `/ingreso?volver=/mis-predios?tipo=no_adeudo` regresa con el tipo, porque el ingreso navega con `href`.
 
-**Cómo arreglarlo:**
-- **Eve, en Mis predios:**
-  - Aceptar `tipo: z.enum(['cedula', 'no_adeudo']).optional().catch(undefined)` en `validateSearch`.
-  - Al abrir la ficha de un predio con `tipo`, destacar esa acción o abrir directo su solicitud.
-  - Con un solo predio, abrir ese.
-  - Cuidar que no haya brincos (`sinBrincos`).
-- **Kat, en la portada:** que el «Iniciar trámite» de cada tarjeta mande su `tipo`, también al pasar por `/ingreso` (`volver: '/mis-predios?tipo=…'`).
-- **Prueba:** `e2e/iniciar-tramite.spec.ts`. Desde la tarjeta de constancia se llega a Mis predios con la constancia ya elegida, y desde la de cédula, con la cédula.
+**Lo que falta (Kat, en la portada).** Que el «Iniciar trámite» de cada tarjeta mande su tipo. Tu rama `front` ya lo hace con `search={{ tipo }}`. Al pasarla a `develop` (tarea 9), revisa:
+- **Con sesión:** `<Link to="/mis-predios" search={{ tipo: 'no_adeudo' }}>`.
+- **Sin sesión:** `<Link to="/ingreso" search={{ volver: '/mis-predios?tipo=no_adeudo' }}>`.
+- **Personal:** sigue yendo a `/personal`.
+- **Prueba en `e2e/iniciar-tramite.spec.ts`:** desde la tarjeta de constancia se llega a `/mis-predios?tipo=no_adeudo` y se ve el aviso; desde la de cédula, a `?tipo=cedula`.
 
-**Cómo comprobarlo.** Los dos botones llevan a la misma pantalla, pero cada uno con su trámite ya elegido. Así la respuesta al profe es «sí, a propósito: primero eliges el predio».
+**Cómo comprobarlo.** Los dos botones llevan a Mis predios, cada uno con su trámite ya elegido. Así la respuesta al profe es «sí, a propósito: primero eliges el predio».
 
 ---
 
