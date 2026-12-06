@@ -790,7 +790,7 @@ Esta sección agrega lo que faltaba al alcance original. El modelo de datos vive
 
 | ID | Requerimiento | Actor |
 | --- | --- | --- |
-| RF-40 | Al seleccionar una vivienda o lote (en el mapa o en el selector), el ciudadano consulta el historial de sus recibos del predial. | Ciudadano |
+| RF-40 | Al seleccionar una vivienda o lote (en el mapa o en el selector), el ciudadano consulta el historial de sus recibos del predial por año, desde que adquirió el predio, y lo descarga en CSV. Lo que no pagó y prescribió (RF-PAG-09) se muestra como «Prescrito». | Ciudadano |
 | RF-41 | Retirado. El ciudadano vincula un contrato de servicio (RPU de CFE, cuenta de CMAS) a un predio suyo y puede subir el PDF de un recibo. | Ciudadano |
 | RF-42 | Retirado. Ventanilla captura recibos y carga archivos de convenio por lote; cada recibo registra su origen. | Ventanilla |
 | RF-43 | Todo documento emitido (cédula, no adeudo, recibo oficial, orden de pago) se firma con Ed25519 sobre una carga canónica y lleva un QR verificable. | Sistema |
@@ -888,7 +888,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-TRA-10 | La constancia se emite con firma del Director | C3 | 13 |
 | RF-TRA-12 | El solicitante acepta la constancia con un código de 6 dígitos de su correo (3 envíos, 5 intentos, 30 minutos); sin aceptar no pasa a revisión | C3 | 13 |
 | RF-TRA-13 | La baja lleva causa (duplicado, error de registro, vía pública o sentencia) y el cambio de propietario pide el documento de su motivo | C5, C6 | 13 |
-| RF-PAG-09 | Pagar el predial en línea por periodos desde la adquisición; el rol interno solo consulta | S9 | 14 |
+| RF-PAG-09 | Pagar el predial en línea por periodos desde la adquisición; el rol interno solo consulta. Prescripción: del predial sin pagar solo se cobran los últimos 5 años, los 30 bimestres más recientes contando el actual, de hoy hacia atrás; lo anterior prescribe, no cuenta como adeudo ni detiene trámites, y se conserva en el historial (decisión de Pako, 6 dic 2026) | S9 | 14 |
 | RF-PAG-10 | Todo pago (tarjeta, SPEI o tienda) lo confirma Openpay y el recibo sale solo. Sin cuenta, GES imprime la orden con su referencia | S5 | 14 |
 | RF-PAG-11 | GES pide cancelar un recibo y DIR decide; cancelarlo cancela el documento ligado y el QR lo muestra | G13 | 14 |
 | RF-EDI-06 | Importar KML o CSV de vértices con vista previa de errores y traslapes; nada se guarda hasta confirmar | G3 | 15 |
