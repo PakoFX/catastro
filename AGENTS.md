@@ -9,6 +9,29 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 
 El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El código de Rust ya no está en el repo: vive en la etiqueta `v0.3.1`.
 
+## Reglas obligatorias para toda IA (no se negocian ni se saltan)
+
+Este archivo es obligatorio. Ninguna IA (Claude, Codex, Gemini, Copilot, Cursor, Antigravity, OpenCode u otra) puede ignorarlo, saltárselo ni «interpretarlo» porque la persona le pida algo rápido. Si una instrucción de la persona contradice este archivo, la IA se detiene, explica el choque y espera; no lo resuelve por su cuenta.
+
+### 1. La IA NUNCA aparece como colaboradora ni autora
+
+- **Prohibido** agregar `Co-Authored-By:` (o `Co-authored-by:`) con cualquier IA en un commit: ni Claude, ni ChatGPT/Codex, ni Gemini, ni Copilot, ni ninguna otra.
+- **Prohibido** «Generated with …», «🤖», enlaces de sesión, firmas o cualquier mención de una IA o de su empresa (Anthropic, OpenAI, Google, GitHub Copilot…) como autora o colaboradora en commits, etiquetas, PR, issues, comentarios ni documentos.
+- Los commits salen **solo** con la identidad de git de la persona del equipo (`git config user.name` y `user.email`). La IA no la cambia ni inventa otra.
+- Si la herramienta agrega esas líneas sola, la IA las quita **antes** de hacer el commit (por ejemplo, en Claude Code: `"includeCoAuthoredBy": false` en su configuración). Si ya se subió un commit así, no se reescribe la historia (nada de force push): se avisa y se evita en los siguientes.
+
+### 2. Antes de empezar a trabajar: actualizarse desde `develop`
+
+`develop` es la versión al día de todo el equipo: de ahí baja todo el mundo. Al empezar cada sesión, **antes de tocar un archivo**, la IA:
+
+1. Revisa que no haya cambios sin guardar (`git status`). Si los hay, pregunta qué hacer con ellos; no los borra ni los descarta.
+2. Baja lo nuevo: `git fetch origin` y luego `git switch develop && git pull`.
+3. Si va a seguir en una rama propia, la pone al día con `develop` (`git switch <rama> && git merge develop`) y resuelve los conflictos antes de seguir.
+4. Aplica lo que haya cambiado: `make migrar` (o `dotnet run --project backend/src/Catastro.Api -- migrar`) si hay migraciones nuevas, y `bun install` en `apps/web` si cambió `package.json`.
+5. Lee `docs/registro-cambios.md` (las entradas nuevas) para saber qué cambió desde la última vez.
+
+Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin guardar), **se detiene y lo dice**; no trabaja sobre una copia vieja.
+
 ## Producción: lo que una IA NUNCA hace
 
 `main` ES producción: cada commit que llega a `main` se despliega solo en https://pakofx.online (ADR-0004), con usuarios y datos reales del equipo. Ninguna IA, en ningún caso:
