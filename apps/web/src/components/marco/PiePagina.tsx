@@ -46,7 +46,7 @@ export function PiePagina() {
               </a>
             </div>
           </Dato>
-          <div className="my-1 overflow-hidden rounded-md border border-table-header-foreground/20 shadow-sm">
+          <li className="my-1 overflow-hidden rounded-md border border-table-header-foreground/20 shadow-sm">
             <iframe
               title="Ubicación de la Dirección de Catastro - Palacio Municipal de Coatzacoalcos"
               src="https://maps.google.com/maps?q=Palacio+Municipal+de+Coatzacoalcos,+Av.+Ignacio+Zaragoza+404,+Centro,+Coatzacoalcos,+Veracruz&t=&z=16&ie=UTF8&iwloc=&output=embed"
@@ -54,7 +54,7 @@ export function PiePagina() {
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
             />
-          </div>
+          </li>
           <Dato icono={<Clock />}>Lunes a viernes de 8:00 a 15:00 h</Dato>
           <Dato icono={<Phone />}>921 000 0000, ext. 1200</Dato>
           <Dato icono={<Mail />}>catastro@pakofx.online</Dato>

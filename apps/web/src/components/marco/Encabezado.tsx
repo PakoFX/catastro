@@ -30,7 +30,8 @@ export function Encabezado() {
       <BarraAccesibilidad />
       <div className="border-b-4 border-progress bg-table-header text-table-header-foreground">
         <div className="mx-auto flex min-h-18 max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
-          <Link to="/" className="flex items-center gap-4" aria-label="Catastro Municipal, inicio">
+          <Link to="/" className="flex items-center gap-4">
+            <span className="sr-only">Ir al inicio:</span>
             <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-auto" />
             <span className="hidden flex-col border-l border-table-header-foreground/40 pl-4 md:flex">
               <span className="font-serif text-sh1 font-normal">Catastro Municipal</span>
