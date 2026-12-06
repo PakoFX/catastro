@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Quién lleva cada área y los puntos del profe en los pendientes
+
+- **Qué cambió:** `docs/guia-equipo.md` agrega la tabla de las 7 áreas, con su persona y lo que abarca. `docs/pendientes.md` agrega los 6 puntos del profe revisados contra el código (1 hecho; 2 y 4 juntos en la tarea 6, para Miguel y Diony; 3 en la 7, para Kat y Eve; 5 en la 8, para Jessica; 6 en la 9, para Kat, con los choques de la rama `front`) y la tarea 5, el historial de dueños y movimientos de cada predio (Eve).
+- **Por qué:** para que la IA de cada quien sepa qué es de su área y qué le toca del profe, sin preguntar.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-06 · Pendientes del equipo en `docs/pendientes.md`
 
 - **Qué cambió:** archivo nuevo `docs/pendientes.md` con las fallas abiertas que le tocan a otra persona o área, cada una con síntoma, causa comprobada, arreglo y cómo comprobarlo. `AGENTS.md` lo agrega a lo que toda IA lee al empezar. Arranca con cuatro: e2e de pago sin llaves de Openpay en local, `bunx` en Windows con winget, accesibilidad de las demás pantallas y el release de la prescripción.
 - **Por qué:** lo que una persona encuentra en el área de otra se quedaba en su conversación; así lo ve la IA de quien lo tiene que arreglar.
-- **Commit:** `pendiente`
+- **Commit:** `a9679c0`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-06 · Accesibilidad de Mis predios y Recibos del predial (axe, ambos temas)

@@ -7,7 +7,157 @@ Fallas y tareas abiertas que alguien encontró y que **le tocan a otra persona o
 - **Al terminar:** borra la tarea de aquí en el PR que la arregla. El registro de cambios ya guarda qué se hizo.
 - **Algo nuevo que no es tuyo:** agrégalo con el mismo formato: dónde, síntoma exacto, causa comprobada (no supuesta), cómo arreglarlo y cómo comprobarlo.
 
-Lo más nuevo va arriba.
+Lo más nuevo va arriba. Quién lleva cada área: [guia-equipo.md](guia-equipo.md), sección 5.
+
+---
+
+## Revisión del profe (diciembre 2026)
+
+Lo que pidió el profe, revisado contra el código el 2026-12-06:
+
+| # | Lo que dijo el profe | Estado | Tarea |
+| --- | --- | --- | --- |
+| 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
+| 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: no dice quién hizo cada paso | 6 |
+| 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | En curso en la rama `front` (Kat); falta que Mis predios use el tipo | 7 |
+| 4 | «Registrar qué gestor valida cada uno de los trámites» | Ya se guarda; no se muestra | 6 |
+| 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
+| 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | En curso en la rama `front` (Kat), sin PR | 9 |
+
+---
+
+## 9. Quitar el vino de la portada y subir la rama `front` (punto 6 del profe)
+
+- **Área:** 1, portal y pantallas (Kat).
+- **Encontrado:** 2026-12-06, revisando los puntos del profe.
+- **Quién la toma:** Kat.
+
+**Qué pasa.** En `develop`, la portada (`apps/web/src/components/inicio/Portada.tsx`) sigue siendo una franja `bg-table-header` (vino, en tema claro) con «Ir a mis predios» o «Crear cuenta». El encabezado (`marco/Encabezado.tsx`) usa el mismo fondo. La rama `origin/front` ya rediseña la portada con foto (`coatzacoalcos-aereo.jpg`) y nuevos tokens en `theme.css`. Va adelantada, pero **no tiene PR** y no se puede fusionar como está.
+
+**`front` choca con `develop`** (comprobado con `git merge-tree`):
+
+| Archivo | Por qué |
+| --- | --- |
+| `apps/web/src/components/marco/Encabezado.tsx` | #123 corrigió su accesibilidad: el enlace del logotipo ya no lleva `aria-label`, sino `<span className="sr-only">Ir al inicio:</span>`. Conserva ese arreglo en tu diseño. |
+| `apps/web/src/components/marco/Marco.tsx` | Cambió en `develop` después de que saliste. |
+| `apps/web/src/routes/_publico/mis-predios.tsx` | **Ya no existe**: Mis predios se movió a `apps/web/src/routes/_mapa/mis-predios.tsx` (mapa a pantalla completa). Pasa tus cambios a ese archivo; es de Eve en la lógica, así que avísale. |
+| `docs/registro-cambios.md` | Se quedan las dos entradas, la tuya arriba. |
+
+**Cómo arreglarlo:**
+1. `git switch -c feature/portada-sin-vino origin/develop` y pasar los commits de `front` con `git cherry-pick 5705cfc 4053e4c`. Resuelve los choques de arriba. La rama `front` tiene un merge commit, y «Rebase and merge» no lo acepta.
+2. Revisa que la portada ya no tenga el bloque vino donde dice «mis predios», en los dos temas.
+3. Corre `bun x playwright test e2e/accesibilidad-predios.spec.ts e2e/iniciar-tramite.spec.ts`. El encabezado y el pie deben seguir sin fallas de axe.
+4. Abre el PR a `develop` y cierra la rama `front` cuando entre.
+
+**Cómo comprobarlo.** En http://localhost:5173, sin sesión y con sesión de ciudadano, la portada no tiene la franja vino. El CI sale en verde.
+
+---
+
+## 8. Desglose del cobro con impuestos al pagar (punto 5 del profe)
+
+- **Área:** 7, pagos y recibos (Jessica).
+- **Encontrado:** 2026-12-06, revisando los puntos del profe.
+- **Quién la toma:** —
+
+**Qué hay.**
+- La API ya manda `PagoTramite.conceptos` (`ConceptoPago`: `descripcion`, `monto`) y `monto`.
+- La pantalla de pago (`apps/web/src/components/pagos/ResumenOrden.tsx`) pinta cada concepto y el **Total**.
+- No hay subtotal, impuestos ni fundamento de cada cobro.
+- La ERS (RF-PAG-01, RF-PAG-06) no dice qué impuestos aplican. La tabla `tarifa` solo guarda `concepto` y `monto`.
+
+**Lo que falta decidir (con tu persona y, si cambia la ERS, con Pako):**
+- **Qué impuestos o cargos se muestran.** Los derechos municipales por cédula o constancia normalmente no causan IVA, y entonces el desglose diría «IVA: no aplica (derecho municipal)». Si hay un adicional, se indica con su porcentaje y su fundamento.
+- **Para el predial:** si el desglose va por bimestre (importe de cada uno) y si se separan recargos.
+
+**Cómo arreglarlo (orden del repo):**
+1. Anota la regla en la ERS (RF-PAG-01 y RF-PAG-06).
+2. Si hay un impuesto o adicional que calcular: hazlo en `Catastro.Core` con `Dinero` (nunca `double`) y con pruebas, y agrégalo a los conceptos en el backend. El navegador nunca calcula montos.
+3. Contrato: agrega a `PagoTramite` lo que haga falta (por ejemplo `subtotal` e `impuestos: ConceptoPago[]`), o deja que los impuestos lleguen como conceptos con una marca. Después, `make openapi`.
+4. Web: en `ResumenOrden.tsx`, pon «Subtotal», cada impuesto y el «Total», sin brincos: las filas siempre están. Haz lo mismo en el recibo oficial (RF-PAG-06), que es tuyo.
+5. e2e: `pago.spec.ts` con un fixture que traiga impuesto. Arregla antes la tarea 1, o no te correrá en local.
+
+**Cómo comprobarlo.** Al pagar una cédula se ve qué se cobra, el subtotal, el impuesto (o «no aplica») y el total, igual que en el recibo.
+
+---
+
+## 7. Los dos «Iniciar trámite» de la portada llevan al mismo lugar (punto 3 del profe)
+
+- **Área:** 1, portal (Kat), con 4, Mis predios (Eve).
+- **Encontrado:** 2026-12-06, revisando los puntos del profe.
+- **Quién la toma:** Kat la portada; Eve que Mis predios entienda el tipo.
+
+**Qué pasa.** En `develop`, las tarjetas «Cédula catastral» y «Constancia de no adeudo» (`apps/web/src/components/inicio/TarjetaTramite.tsx`) llevan las dos a `/mis-predios` (o a `/ingreso?volver=/mis-predios`) sin decir cuál se eligió. El ciudadano llega a la misma pantalla y tiene que volver a elegir.
+
+**Lo que ya hay en `front`.** La portada deja elegir el tipo y manda `/mis-predios?tipo=<cedula|no_adeudo>`. Pero `apps/web/src/routes/_mapa/mis-predios.tsx` solo acepta `predio` en la búsqueda (`validateSearch: z.object({ predio: … })`), así que **`tipo` se pierde** y no cambia nada.
+
+**Cómo arreglarlo:**
+- **Eve, en Mis predios:**
+  - Aceptar `tipo: z.enum(['cedula', 'no_adeudo']).optional().catch(undefined)` en `validateSearch`.
+  - Al abrir la ficha de un predio con `tipo`, destacar esa acción o abrir directo su solicitud.
+  - Con un solo predio, abrir ese.
+  - Cuidar que no haya brincos (`sinBrincos`).
+- **Kat, en la portada:** que el «Iniciar trámite» de cada tarjeta mande su `tipo`, también al pasar por `/ingreso` (`volver: '/mis-predios?tipo=…'`).
+- **Prueba:** `e2e/iniciar-tramite.spec.ts`. Desde la tarjeta de constancia se llega a Mis predios con la constancia ya elegida, y desde la de cédula, con la cédula.
+
+**Cómo comprobarlo.** Los dos botones llevan a la misma pantalla, pero cada uno con su trámite ya elegido. Así la respuesta al profe es «sí, a propósito: primero eliges el predio».
+
+---
+
+## 6. La línea del tiempo del trámite no dice quién validó cada paso (puntos 2 y 4 del profe)
+
+- **Área:** 6, atención del personal (Miguel): registrar y mostrar al gestor. 5, trámites del ciudadano (Diony): la línea del tiempo.
+- **Encontrado:** 2026-12-06, revisando los puntos del profe.
+- **Quién la toma:** —
+
+**Qué hay (comprobado):**
+- **La base ya guarda quién hizo cada cosa:**
+  - `tramites.tramite_evento.usuario_id`: quién movió cada estado (`NULL` = el sistema).
+  - `tramites.tramite.atendido_por`: el gestor del caso.
+  - `tramites.tramite.autorizado_por`: el director.
+  - `tramites.documento_revision.revisado_por`: quién aprobó o rechazó cada documento (RF-DOC-07).
+  - La bitácora (`auditoria.bitacora`) también lo registra.
+- **Lo único que se ve hoy** es el revisor de cada documento: `DocumentoRevision.revisor`, en `RevisionesDocumento.tsx`.
+- **La línea del tiempo** (`apps/web/src/components/tramites/Historial.tsx`) solo muestra estado, fecha y motivo, porque el contrato `EventoTramite` (`de`, `a`, `creado_en`, `motivo`) no trae quién.
+- **El detalle del trámite** tampoco trae el gestor ni el director.
+
+**Cómo arreglarlo:**
+1. **Contrato:** agrega a `EventoTramite` un campo `quien` (texto o `null`) y, en el detalle del trámite para el personal, `gestor` y `director` (nombre o `null`). Después, `make openapi`.
+2. **API** (Miguel):
+   - En la consulta de los eventos, haz `LEFT JOIN seguridad.usuario` por `usuario_id`.
+   - Para el **personal**, el nombre de la persona. Para el **ciudadano**, decide con tu persona. Lo más simple y privado es mostrarle solo el rol («Gestor», «Director», «Sistema»).
+   - Prueba de autorización por rol: el ciudadano no ve nombres del personal, si así se decide.
+3. **Web** (Diony):
+   - En `Historial.tsx`, un renglón «por <quien>» debajo de la fecha, siempre presente («—» si no hay), para que no brinque.
+   - En la ficha del trámite del personal, «Gestor: …» y «Autorizó: …».
+4. **e2e:** fixture con `quien` y `sinBrincos` al cargar.
+
+**Cómo comprobarlo.** En un trámite emitido, la línea del tiempo dice quién tomó el caso, quién aprobó los documentos y qué director autorizó. Eso responde los puntos 2 y 4 del profe.
+
+---
+
+## 5. Historial de cada predio: dueños anteriores y movimientos
+
+- **Área:** 4, predios y movimientos (Eve).
+- **Encontrado:** 2026-12-06, revisando la lista del área contra el código.
+- **Quién la toma:** Eve.
+
+**Qué pasa.** Es un punto del área 4, pero no hay endpoint ni pantalla. La API de predios tiene `ficha`, `geometria`, `recibos_predio`, `adeudo_predial` y `pagar_predial`, y ninguna devuelve los dueños anteriores ni los movimientos del predio.
+
+**Los datos ya están:**
+- `padron.propietario_predio`: cada dueño con su `porcentaje`, su `vigencia` (rango de fechas: los cerrados son los dueños anteriores) y el `tramite_id` que lo originó.
+- `tramites.tramite_predio` con `tramites.tramite`: los trámites del predio (alta, fusión, subdivisión, baja, cambio de propietario, cambio de zona) con su folio, su estado y sus fechas.
+
+**Cómo arreglarlo (orden del repo):**
+1. Lee la ERS (RF-MOV-01 a 11, RF-VIN-04) y anota el requisito si falta.
+2. Endpoint `GET /api/v1/predios/{uuid}/historial`, con dos listas:
+   - `duenos`: nombre o titular, porcentaje, desde, hasta y folio del trámite.
+   - `movimientos`: tipo, folio, estado y fecha.
+3. Permisos como la ficha (`predio:ver:todos` o `predio:ver:propios`).
+4. Decide con Eve qué ve el ciudadano de los dueños anteriores. Lo más privado: el nombre abreviado o solo las fechas.
+5. Prueba de integración y de autorización por rol, el contrato en `openapi.json` y `make openapi`.
+6. Web: una pestaña o panel «Historial» en la ficha de Mis predios y en el visor del personal, sin brincos, con su e2e y su revisión de axe.
+
+**Cómo comprobarlo.** Después de un cambio de propietario aprobado, el historial del predio muestra al dueño anterior con su fecha de fin, al nuevo y el folio del trámite.
 
 ---
 
