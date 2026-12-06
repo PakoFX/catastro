@@ -108,7 +108,7 @@ Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las 
 
 - Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migración libre es la **0049** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual; la 0048 es la prescripción del predial). Las anteriores no se editan.
+- La siguiente migración libre es la **0050** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripción del predial y su refresco por bimestre). Las anteriores no se editan.
 - Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.

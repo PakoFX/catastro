@@ -50,8 +50,15 @@ public sealed partial class PgTx
     public Task<string?> AbonarPredial(OrdenPagoId orden, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT padron.abonar_predial(@id)", new { id = orden.Valor }, ct));
 
-    public Task RefrescarAdeudos(CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd("SELECT auditoria.refrescar_vistas('predial')", null, ct));
+    /// <summary>
+    /// Refresca el adeudo de la ficha y deja agendado el refresco del siguiente bimestre, cuando prescribe uno más
+    /// (0049). Si ya hay uno agendado no agrega otro.
+    /// </summary>
+    public async Task RefrescarAdeudos(CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd("SELECT auditoria.refrescar_vistas('predial')", null, ct));
+        await Conexion.ExecuteAsync(Cmd("SELECT padron.agendar_refresco_adeudos()", null, ct));
+    }
 
     // -----------------------------------------------------------------
     // Bienes exentos y titulares que no son quien pide

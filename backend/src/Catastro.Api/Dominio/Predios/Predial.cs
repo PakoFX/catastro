@@ -119,7 +119,10 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
     }
 }
 
-/// <summary>Trabajo <c>refrescar_adeudos</c>: la ficha del predio muestra el saldo desde una vista materializada.</summary>
+/// <summary>
+/// Trabajo <c>refrescar_adeudos</c>: la ficha del predio muestra el saldo desde una vista materializada. Corre después de
+/// cada pago y al empezar cada bimestre; cada corrida agenda la del siguiente (0049).
+/// </summary>
 public sealed class ManejadorRefrescarAdeudos(PgSistema sistema) : Catastro.Api.Trabajos.IManejadorTrabajo
 {
     public string Tipo => "refrescar_adeudos";

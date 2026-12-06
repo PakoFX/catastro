@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Catastro.Core;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Catastro.Api.Tests.Integracion;
 
@@ -93,6 +94,36 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Pag_09_PrescripcionIgualQueEnCore(int ejercicio, int periodo, string hoy, bool prescrito) =>
         Assert.Equal(prescrito, await Escenario.Escalar<bool>(
             "SELECT padron.predial_prescrito(@ejercicio, @periodo, @hoy::date)", new { ejercicio, periodo, hoy }));
+
+    /// <summary>RF-PAG-09: el refresco del adeudo se agenda al empezar el siguiente bimestre, 00:05 en Coatzacoalcos.</summary>
+    [Theory]
+    [InlineData("2026-12-06 10:00-06", "2027-01-01 00:05-06")]
+    [InlineData("2026-11-01 00:01-06", "2027-01-01 00:05-06")]
+    [InlineData("2026-10-31 23:59-06", "2026-11-01 00:05-06")]
+    [InlineData("2026-11-01 05:59+00", "2026-11-01 00:05-06")] // todavía es 31 de octubre en Coatzacoalcos
+    [InlineData("2026-01-01 00:05-06", "2026-03-01 00:05-06")]
+    public async Task Rf_Pag_09_SiguienteBimestre(string ahora, string siguiente) =>
+        Assert.True(await Escenario.Escalar<bool>(
+            "SELECT padron.siguiente_bimestre(@ahora::timestamptz) = @siguiente::timestamptz", new { ahora, siguiente }));
+
+    /// <summary>
+    /// RF-PAG-09: cada refresco del adeudo (después de un pago o al empezar el bimestre) deja agendado uno solo para el
+    /// siguiente bimestre, así lo que prescribe sale de la ficha aunque nadie pague.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_09_ElRefrescoDelAdeudoSeAgendaSolo()
+    {
+        const string Agendados = """
+            SELECT count(*) FROM auditoria.cola_trabajo
+             WHERE tipo = 'refrescar_adeudos' AND terminado_en IS NULL AND ejecutar_en > now()
+            """;
+        var manejador = new Dominio.Predios.ManejadorRefrescarAdeudos(api.Services.GetRequiredService<Infra.Postgres.PgSistema>());
+        await manejador.Ejecutar(new Core.Puertos.RefrescarAdeudos(), CancellationToken.None);
+        await manejador.Ejecutar(new Core.Puertos.RefrescarAdeudos(), CancellationToken.None);
+        Assert.Equal(1L, await Escenario.Escalar<long>(Agendados));
+        Assert.True(await Escenario.Escalar<bool>(
+            "SELECT bool_and(ejecutar_en = padron.siguiente_bimestre()) FROM auditoria.cola_trabajo WHERE tipo = 'refrescar_adeudos' AND terminado_en IS NULL AND ejecutar_en > now()"));
+    }
 
     /// <summary>
     /// RF-PAG-09 y RF-40: lo que no se pagó hace más de 30 bimestres prescribe. Se ve «prescrito» en el historial, no se
