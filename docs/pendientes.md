@@ -19,7 +19,7 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | --- | --- | --- | --- |
 | 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
 | 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: no dice quién hizo cada paso | 6 |
-| 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | Mis predios ya entiende `?tipo=` (#127, Eve); falta que la portada lo mande (rama `front`, Kat) | 7 |
+| 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | **Hecho** (#127 y #128, Eve): cada «Iniciar trámite» lleva a Mis predios con su trámite ya elegido; respuesta al profe: «sí, a propósito: primero eliges el predio» | — |
 | 4 | «Registrar qué gestor valida cada uno de los trámites» | Ya se guarda; no se muestra | 6 |
 | 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
 | 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | En curso en la rama `front` (Kat), sin PR | 9 |
@@ -41,6 +41,7 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | `apps/web/src/components/marco/Encabezado.tsx` | #123 corrigió su accesibilidad: el enlace del logotipo ya no lleva `aria-label`, sino `<span className="sr-only">Ir al inicio:</span>`. Conserva ese arreglo en tu diseño. |
 | `apps/web/src/components/marco/Marco.tsx` | Cambió en `develop` después de que saliste. |
 | `apps/web/src/routes/_publico/mis-predios.tsx` | **Ya no existe**: Mis predios se movió a `apps/web/src/routes/_mapa/mis-predios.tsx` (mapa a pantalla completa). Pasa tus cambios a ese archivo; es de Eve en la lógica, así que avísale. |
+| `apps/web/src/components/inicio/TarjetaTramite.tsx` y `apps/web/src/routes/_publico/index.tsx` | #128 (Eve, con tu tarea 7) hizo que cada «Iniciar trámite» lleve su `tipo`: `search={{ tipo }}` con sesión y `volver: '/mis-predios?tipo=…'` sin ella, más el texto oculto « de cédula catastral» para lectores de pantalla. Tu rediseño con selección por radio ya manda `tipo`; conserva las dos rutas (con y sin sesión) y deja pasando las pruebas de `e2e/iniciar-tramite.spec.ts` que buscan `Iniciar trámite de constancia de no adeudo` (si cambias el texto, cambia la prueba). |
 | `docs/registro-cambios.md` | Se quedan las dos entradas, la tuya arriba. |
 
 **Cómo arreglarlo:**
@@ -77,31 +78,6 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 5. e2e: `pago.spec.ts` con un fixture que traiga impuesto. Arregla antes la tarea 1, o no te correrá en local.
 
 **Cómo comprobarlo.** Al pagar una cédula se ve qué se cobra, el subtotal, el impuesto (o «no aplica») y el total, igual que en el recibo.
-
----
-
-## 7. Los dos «Iniciar trámite» de la portada llevan al mismo lugar (punto 3 del profe)
-
-- **Área:** 1, portal (Kat). La parte de Mis predios (Eve) ya está (#127).
-- **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** Kat.
-
-**Qué pasa.** En `develop`, las tarjetas «Cédula catastral» y «Constancia de no adeudo» (`apps/web/src/components/inicio/TarjetaTramite.tsx`) llevan las dos a `/mis-predios` (o a `/ingreso?volver=/mis-predios`) sin decir cuál se eligió.
-
-**Lo que ya está del lado de Mis predios (#127).** `/mis-predios` acepta `?tipo=cedula` o `?tipo=no_adeudo` (`apps/web/src/routes/_mapa/mis-predios.tsx`). Con él:
-- Muestra el aviso «Vas a solicitar la constancia de no adeudo: elige el predio y presiona…» (`AvisoTramiteElegido.tsx`).
-- El botón de ese trámite en la ficha queda como principal (`TramitesDelPredio`, prop `elegido`).
-- El tipo se conserva al cambiar de predio y un tipo desconocido se ignora.
-- No inicia el trámite solo: la persona confirma con el botón.
-- Funciona también pasando por el ingreso: `/ingreso?volver=/mis-predios?tipo=no_adeudo` regresa con el tipo, porque el ingreso navega con `href`.
-
-**Lo que falta (Kat, en la portada).** Que el «Iniciar trámite» de cada tarjeta mande su tipo. Tu rama `front` ya lo hace con `search={{ tipo }}`. Al pasarla a `develop` (tarea 9), revisa:
-- **Con sesión:** `<Link to="/mis-predios" search={{ tipo: 'no_adeudo' }}>`.
-- **Sin sesión:** `<Link to="/ingreso" search={{ volver: '/mis-predios?tipo=no_adeudo' }}>`.
-- **Personal:** sigue yendo a `/personal`.
-- **Prueba en `e2e/iniciar-tramite.spec.ts`:** desde la tarjeta de constancia se llega a `/mis-predios?tipo=no_adeudo` y se ve el aviso; desde la de cédula, a `?tipo=cedula`.
-
-**Cómo comprobarlo.** Los dos botones llevan a Mis predios, cada uno con su trámite ya elegido. Así la respuesta al profe es «sí, a propósito: primero eliges el predio».
 
 ---
 
