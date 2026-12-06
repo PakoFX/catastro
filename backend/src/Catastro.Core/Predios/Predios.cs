@@ -187,7 +187,13 @@ public sealed record PredioEncontrado(
     string? Titular);
 
 /// <summary>Geometría en GeoJSON (WGS84) con su caja <c>[oeste, sur, este, norte]</c>.</summary>
-public sealed record GeometriaPredio(Guid Uuid, ClaveCatastral? Clave, UsoPredio Uso, string GeoJson, IReadOnlyList<double> Bbox);
+public sealed record GeometriaPredio(Guid Uuid, ClaveCatastral? Clave, UsoPredio Uso, string GeoJson, IReadOnlyList<double> Bbox, Volumen3D Volumen);
+
+/// <summary>Volumen ilustrativo para la vista 3D (RF-MAP-07, ADR-0009); lo calcula <c>cartografia.volumen_3d</c>. No es un dato catastral.</summary>
+/// <param name="Categoria">baldio, casa, edificio, comercio, industria, publico u obra.</param>
+/// <param name="Niveles">0 = plano (baldío).</param>
+/// <param name="Variante">0 a 3: color o textura dentro de su categoría.</param>
+public sealed record Volumen3D(string Categoria, short Niveles, short Variante);
 
 public sealed record Colonia(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox);
 

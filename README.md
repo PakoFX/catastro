@@ -7,7 +7,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `0.8.2` ([notas](docs/versiones/v0.8.2.md)) |
+| **Versión** | `0.9.0` ([notas](docs/versiones/v0.9.0.md)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -215,6 +215,7 @@ Git Flow (ADR-0003):
 - Commits con Conventional Commits en español: `feat(pagos): agrega cargo SPEI`.
 - Pruebas en verde antes de cada commit; el CI bloquea el PR si algo falla.
 - Nunca push directo a `main` ni a `develop`: las dos están protegidas (PR y CI obligatorios).
+- A `develop` cada quien fusiona su propio PR («Rebase and merge») cuando el CI está en verde; a `main` solo Pako.
 - `main` es producción: solo Pako hace releases y hotfixes. Nadie más (ni su IA) fusiona hacia `main`.
 - Cada cambio agrega su entrada en [`docs/registro-cambios.md`](docs/registro-cambios.md).
 - El back-merge se hace desde una rama temporal creada a partir de `main`, no desde `main`: el repositorio borra la rama de origen al fusionar.

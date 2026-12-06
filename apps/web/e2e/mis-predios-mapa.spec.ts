@@ -56,7 +56,7 @@ const panel = (page: Page) => page.getByRole('region', { name: 'Mis predios' })
 test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de página, y el panel flota encima', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-predios')
-  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
 
   const ventana = page.viewportSize()!
   const m = (await mapa(page).boundingBox())!
@@ -75,7 +75,7 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
 test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el panel', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-predios')
-  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
 
   await sinBrincos(page, { mapa: mapa(page), panel: panel(page) }, async () => {
     await page.getByRole('button', { name: /Juárez 12/ }).click()

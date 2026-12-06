@@ -22,6 +22,8 @@ Con `make` (Git Bash, Linux, macOS): `git switch develop && git pull && make up 
 
 Si corres la API dentro de Docker (`catastro-local-api-1`), detenla antes o reconstruye su imagen: la versión vieja no conoce los roles nuevos.
 
+**Subir cambios a `develop`:** no se sube directo. Trabaja en una rama (`feature/<RF>-<tema>` o `bugfix/<tema>`), súbela y abre un PR hacia `develop`. Cuando los dos checks del CI salgan en verde, **tú misma o tú mismo lo fusionas** con «Rebase and merge»; no hace falta esperar a Pako (desde el 6 dic 2026). Si el CI falla, corrige con commits nuevos en la misma rama. A `main` solo llega Pako. Nadie puede hacer force push ni borrar `develop` o `main`.
+
 Para que `mor@` quede ligada a la notaría de prueba, corre después los datos (si ya los tienes, no se regeneran):
 
 - `cmd`: `for /f "tokens=1,* delims==" %a in ('findstr /b "DATABASE_URL_MIGRACIONES=" .env') do set "%a=%b"`, luego `set PERMITIR_DATOS=1` y `dotnet run --project backend\src\Catastro.Datagen`.
@@ -90,24 +92,24 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 - Registrarse ya no aparta la CURP o el RFC de nadie. La cuenta nace provisional y se une al padrón con su recibo, con un Gestor («Identidades por validar») o al autorizarse su alta.
 - La persona moral nueva sube sus documentos en «Mi identidad» y no ve predios ni tramita hasta que el Gestor la valida. Las que ya existían siguen igual.
-- El Gestor toma casos, pide documentos, programa visitas y rechaza. Un caso tomado no lo toca otro Gestor.
+- El Gestor toma casos, pide documentos, programa visitas y rechaza. Un caso tomado no lo toca otro Gestor, salvo para aprobar o rechazar sus documentos: esa revisión no cambia al responsable (ADR-0008).
 - Si el alta mide más, se cobra la diferencia antes de autorizar. Si se rechaza sin plano, la tarjeta se devuelve sola; SPEI y tienda salen en Conciliación para devolverlos a mano.
 - El predial se paga en Recibos. El Gestor abre altas sin cobro desde Órdenes de trabajo.
 - Zonas, manzanas, servicios y valores: los propone el Gestor y los aprueba el Director.
 - El cambio de zona por predio ya no se abre; las órdenes que existían se pueden terminar.
 
-**Base de datos.** Migraciones hasta la `0044`.
+**Base de datos.** Migraciones hasta la `0045`.
 
 ## 5. Qué falta
 
-Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). **Antes de empezar una, pregunta a Pako.** No entran el chat ni la asesoría.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 
-- Lee [AGENTS.md](../AGENTS.md) primero. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta.
+- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migración libre es la **0045** (revisa `db/migrations`). Las anteriores no se editan.
-- Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes.
+- La siguiente migración libre es la **0048** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual). Las anteriores no se editan.
+- Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
 - No entres a producción ni publiques a `main`.

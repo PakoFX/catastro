@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.8.2
+ * OpenAPI spec version: 0.9.0
  */
 import {
   useQuery
@@ -533,7 +533,8 @@ export const getTeselaUrl = (z: number,
 /**
  * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
 `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+personales. Desde z16, capa `partes` con la barda y los salones de las
+escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export const tesela = async (z: number,
@@ -603,7 +604,8 @@ export type TeselaQueryError = globalThis.Error & { info?: void | Problema; stat
 /**
  * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
 `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+personales. Desde z16, capa `partes` con la barda y los salones de las
+escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
@@ -621,7 +623,8 @@ export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = g
 /**
  * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
 `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+personales. Desde z16, capa `partes` con la barda y los salones de las
+escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
@@ -639,7 +642,8 @@ export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = g
 /**
  * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
 `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+personales. Desde z16, capa `partes` con la barda y los salones de las
+escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
@@ -651,7 +655,8 @@ export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = g
 /**
  * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
 `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+personales. Desde z16, capa `partes` con la barda y los salones de las
+escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(

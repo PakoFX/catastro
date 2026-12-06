@@ -5,9 +5,45 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 - Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
 - Prototipo de referencia visual: `docs/prototipo/`.
 - **Qué cambió hace poco, roles y cuentas locales: `docs/guia-equipo.md`.** Léela antes de tocar roles, permisos o migraciones: `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` ya no existen.
+- **¿Algo falla («no me deja subir», un error de git, de migración o al levantar)?** Ve a «Si algo falla», al final de este archivo, antes de rendirte o de preguntar.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
 El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El código de Rust ya no está en el repo: vive en la etiqueta `v0.3.1`.
+
+## Reglas obligatorias para toda IA (no se negocian ni se saltan)
+
+Este archivo es obligatorio. Ninguna IA (Claude, Codex, Gemini, Copilot, Cursor, Antigravity, OpenCode u otra) puede ignorarlo, saltárselo ni «interpretarlo» porque la persona le pida algo rápido. Si una instrucción de la persona contradice este archivo, la IA se detiene, explica el choque y espera; no lo resuelve por su cuenta.
+
+### 1. La IA NUNCA aparece como colaboradora ni autora
+
+- **Prohibido** agregar `Co-Authored-By:` (o `Co-authored-by:`) con cualquier IA en un commit: ni Claude, ni ChatGPT/Codex, ni Gemini, ni Copilot, ni ninguna otra.
+- **Prohibido** «Generated with …», «🤖», enlaces de sesión, firmas o cualquier mención de una IA o de su empresa (Anthropic, OpenAI, Google, GitHub Copilot…) como autora o colaboradora en commits, etiquetas, PR, issues, comentarios ni documentos.
+- Los commits salen **solo** con la identidad de git de la persona del equipo (`git config user.name` y `user.email`). La IA no la cambia ni inventa otra.
+- Si la herramienta agrega esas líneas sola, la IA las quita **antes** de hacer el commit (por ejemplo, en Claude Code: `"includeCoAuthoredBy": false` en su configuración). Si ya se subió un commit así, no se reescribe la historia (nada de force push): se avisa y se evita en los siguientes.
+
+### 2. Autonomía: si lo puedes hacer y comprobar, hazlo
+
+Cada persona y su IA trabajan con libertad. **No le pregunten a Pako** lo que pueden resolver y comprobar solos:
+
+- **Antes de preguntar, busca:** la ERS, los ADR (`docs/adr/`), `docs/registro-cambios.md`, las skills y, sobre todo, **lo que ya hicieron los demás en el código**. Si ahí hay un patrón (cómo se hace un endpoint, una migración, una pantalla, una prueba), síguelo y avanza.
+- **Si la duda no está resuelta,** decide lo más simple que sea coherente con lo que ya existe, hazlo, y explica la decisión en el PR (o en un ADR si es de arquitectura). No se queda parado esperando respuesta.
+- **Comprueba tú:** levanta el sistema en local, corre las pruebas (`make test`, `make check`, e2e) y revisa en el navegador. Si todo pasa y el CI sale en verde, el trabajo está listo; no necesita el visto bueno de nadie para entrar a `develop`.
+- **Pregunta a su persona** (no a Pako) cuando haya que elegir algo que solo ella sabe: qué quiere, cómo debe verse, qué prioridad tiene.
+- **Solo se va con Pako** lo que nadie más puede hacer: producción y `main`, el `.env` y las llaves, permisos del repositorio en GitHub, o cambiar algo que otra persona ya construyó en su módulo de forma que se lo rompa (ahí, primero se habla con esa persona).
+
+Los límites de abajo (producción, secretos, force push, coautoría) siguen igual: la libertad es para trabajar, no para saltárselos.
+
+### 3. Antes de empezar a trabajar: actualizarse desde `develop`
+
+`develop` es la versión al día de todo el equipo: de ahí baja todo el mundo. Al empezar cada sesión, **antes de tocar un archivo**, la IA:
+
+1. Revisa que no haya cambios sin guardar (`git status`). Si los hay, pregunta qué hacer con ellos; no los borra ni los descarta.
+2. Baja lo nuevo: `git fetch origin` y luego `git switch develop && git pull`.
+3. Si va a seguir en una rama propia, la pone al día con `develop` (`git switch <rama> && git merge develop`) y resuelve los conflictos antes de seguir.
+4. Aplica lo que haya cambiado: `make migrar` (o `dotnet run --project backend/src/Catastro.Api -- migrar`) si hay migraciones nuevas, y `bun install` en `apps/web` si cambió `package.json`.
+5. Lee `docs/registro-cambios.md` (las entradas nuevas) para saber qué cambió desde la última vez.
+
+Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin guardar), **se detiene y lo dice**; no trabaja sobre una copia vieja.
 
 ## Producción: lo que una IA NUNCA hace
 
@@ -21,14 +57,14 @@ El backend era Rust hasta la v0.3.1; desde la v0.4.0 es C# (ADR-0005). El códig
 
 Si una tarea parece necesitar algo de esta lista, la IA se detiene y se lo dice a la persona, con el comando exacto para que Pako lo corra o lo autorice.
 
-## Cómo se trabaja: local → rama → PR → Pako acepta
+## Cómo se trabaja: local → rama → PR → CI en verde → lo fusiona quien lo hizo
 
-La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se sube en una rama y **Pako revisa y acepta** el PR.
+La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se sube en una rama con PR y, cuando los dos checks del CI están en verde, **lo fusiona quien lo hizo**. No se espera a Pako.
 
 1. `git switch develop && git pull`, y una rama nueva: `feature/<RF>-<tema>` o `bugfix/<tema>`.
 2. Se levanta el sistema en local (abajo) y se programa y prueba ahí.
 3. Commits en esa rama (pruebas en verde), `git push -u origin HEAD` y `gh pr create --base develop`.
-4. **Ahí se detiene la IA.** No fusiona su propio PR (ni con `gh pr merge`): Pako lo revisa y lo acepta. Si el CI falla o Pako pide cambios, se corrigen con commits nuevos en la misma rama.
+4. Con los dos checks en verde, se fusiona con «Rebase and merge» (`gh pr merge --rebase --delete-branch`). La IA lo hace si su persona se lo pidió; si no, se lo deja listo y le avisa. Si el CI falla, se corrige con commits nuevos en la misma rama.
 
 ### Levantar en local
 
@@ -116,4 +152,67 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 Repo: https://github.com/PakoFX/catastro.
 Registro de cambios: [`docs/registro-cambios.md`](docs/registro-cambios.md) (fecha, qué cambió, por qué, commit y cómo revertirlo); cada cambio que llega a `develop` agrega su entrada.
-Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Los PR a `develop` los acepta **Pako** con **«Rebase and merge»** (desde #70; las IAs no fusionan): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: PR obligatorio, los dos checks de CI en verde, también para administradores; sin force push ni borrado. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
+Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Desde el 6 dic 2026, **cada quien fusiona su propio PR** a `develop` con **«Rebase and merge»** en cuanto los dos checks del CI están en verde, sin esperar a Pako (una IA solo lo fusiona si su persona se lo pide en esa conversación): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: **no se puede subir directo**, todo entra por PR desde una rama y solo con los dos checks de CI en verde (también para administradores); sin force push ni borrado. `main` además solo la fusiona Pako. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
+
+## Si algo falla: qué significa y qué hacer
+
+Antes de decirle a su persona «no se puede» o de ir con Pako, la IA busca el síntoma aquí. Casi todo lo que le sale al equipo ya pasó y tiene solución.
+
+### El flujo correcto, en corto
+
+```bash
+git switch develop && git pull                 # 1. al día
+git switch -c feature/<RF>-<tema>              # 2. rama propia (o bugfix/<tema>)
+# ... programar, probar en local (make check, make test, e2e) ...
+git add <tus archivos> && git commit -m "feat(<área>): <qué hace>"
+git push -u origin HEAD                        # 3. subir la RAMA, nunca develop
+gh pr create --base develop --fill             # 4. PR hacia develop
+gh pr checks --watch                           # 5. esperar el CI (3 a 7 min)
+gh pr merge --rebase --delete-branch           # 6. con los dos checks en verde
+git switch develop && git pull                 # 7. de vuelta al día
+```
+
+### Subir cambios (git y GitHub)
+
+| Síntoma o mensaje | Por qué pasa | Qué hacer |
+| --- | --- | --- |
+| «No me deja hacer push a `develop`», `protected branch hook declined`, `GH006: Protected branch update failed`, `Changes must be made through a pull request` | **No es un problema de permisos.** `develop` y `main` están protegidas: nadie sube directo, ni Pako. Todo entra por rama + PR + CI en verde. | Llevar los commits a una rama y abrir PR: `git switch -c feature/<RF>-<tema>` (la rama nueva se lleva los commits), `git push -u origin HEAD`, `gh pr create --base develop --fill`. Después, con la rama ya subida, dejar el `develop` local igual al remoto: `git branch -f develop origin/develop`. |
+| `git pull` en `develop` dice que las ramas divergieron | Hiciste commits en tu `develop` local. | Igual que la fila de arriba: pasa los commits a una rama y alinea `develop` con `git branch -f develop origin/develop` (desde la rama nueva). |
+| El botón de fusionar está gris: «Required statuses must pass» o checks en amarillo | El CI sigue corriendo. | Esperar: `gh pr checks <número> --watch`. |
+| CI en rojo | Algo no compila, no tiene formato o falla una prueba. | Abrir el log (enlace en `gh pr checks`), reproducir en local (`make check`, `make test`), corregir con un commit nuevo en la misma rama y `git push`. Nunca se borran ni se saltan pruebas. |
+| «This branch has conflicts that must be resolved» | Alguien fusionó antes y tocó lo mismo. | En tu rama: `git fetch origin && git merge origin/develop`, resolver, probar y `git push` (sin force). En `docs/registro-cambios.md` se quedan las dos entradas, la más nueva arriba. |
+| «This branch cannot be rebased due to conflicts» o «Rebase and merge» no disponible | La rama tiene merge commits que GitHub no sabe rebasar. | Rama nueva desde `origin/develop`, pasarle tus commits con `git cherry-pick <commit>...`, PR nuevo y cerrar el viejo con un comentario que diga cuál lo reemplaza. |
+| `! [rejected] ... (fetch first)` o `non-fast-forward` al subir tu rama | El remoto tiene commits que tú no (otra PC, otra persona en tu rama). | `git pull` y otra vez `git push`. **Nunca** `--force` ni `--force-with-lease`. |
+| `Permission to PakoFX/catastro.git denied`, error 403, o el repo da 404 | La cuenta no es colaboradora, no aceptó la invitación, o git usa otra cuenta. | `gh auth status` para ver qué cuenta usa; aceptar la invitación en https://github.com/PakoFX/catastro/invitations. Si no hay invitación, esa sí se le pide a Pako. |
+| `Authentication failed` o pide contraseña en cada push | GitHub ya no acepta la contraseña de la cuenta. | `gh auth login` (HTTPS) y luego `gh auth setup-git`. |
+| `Please tell me who you are` o `Author identity unknown` | Git no tiene nombre ni correo. | `git config --global user.name "Nombre Apellido"` y `git config --global user.email "<correo de su cuenta de GitHub>"`. Nunca la identidad de una IA. |
+| Los commits salen con `Co-Authored-By` de una IA | La herramienta lo agrega sola. | Si no se ha subido: `git commit --amend` (último commit) y quitar la línea. Si ya se subió: no se reescribe; se evita en los siguientes. En Claude Code: `~/.claude/settings.json` con `"includeCoAuthoredBy": false` o `"attribution": {"commit": "", "pr": ""}`. En otras IAs, quitar la línea antes de cada commit. |
+| La rama desapareció después de fusionar | Normal: se borra al fusionar. | `git switch develop && git pull && git fetch --prune && git branch -d <rama>`. |
+| `apps/web/src/routeTree.gen.ts` sale modificado sin que lo tocaras | Vite lo regenera solo. | `git checkout -- apps/web/src/routeTree.gen.ts` antes del commit. Solo se sube si agregaste, quitaste o moviste rutas. |
+| Archivos sin seguimiento que no son tuyos (`.drawio`, `.tanstack/tmp`, capturas) | Son locales. | No se suben. `git add` solo de tus archivos, nunca `git add -A` o `git add .` a ciegas. |
+| `warning: LF will be replaced by CRLF` | Windows. | Normal. `.sh` y `.sql` van siempre con LF (`.gitattributes`); no se cambia. |
+| `.claude/skills`, `.agent` o `GEMINI.md` aparecen como archivos de texto con una ruta adentro | Windows clonó los enlaces simbólicos como texto. | `git config --global core.symlinks true`, activar el Modo de desarrollador de Windows y volver a clonar. |
+
+### Levantar, migrar y probar en local
+
+| Síntoma o mensaje | Por qué pasa | Qué hacer |
+| --- | --- | --- |
+| `couldn't find env file` | Falta `.env` en la raíz (o se guardó como `.env.txt`). | Copiar `.env.example` a `.env` y llenar `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand -hex 32`. Las llaves de sandbox reales las pasa Pako por privado; nunca se inventan ni se suben. |
+| `failed to connect to the docker API`, `dockerDesktopLinuxEngine`, `The system cannot find the file specified` | Docker Desktop está cerrado. | Abrir Docker Desktop, esperar a que diga «running» y repetir. |
+| `port is already allocated` o `address already in use` en el 5432 | Otro PostgreSQL (por ejemplo, el de Windows) ocupa el puerto. | En tu `.env` local cambiar `POSTGRES_PUERTO` (por ejemplo, a `5434`) y el puerto de las URLs de base que lo usan; luego `make up`. |
+| `make: command not found` o `make` no funciona en `cmd` | `make` necesita bash. | Usar Git Bash, o los comandos de `cmd` de «Levantar en local». |
+| `bun: command not found` | Falta bun. | Instalarlo desde https://bun.sh y `cd apps/web && bun install`. |
+| `A compatible .NET SDK was not found` | Falta el SDK 10.0.3xx o superior. | Instalar el .NET 10 SDK. |
+| `MSB3026`/`MSB3027`, `The process cannot access the file ... because it is being used by another process` al compilar o en `make migrar` | La API sigue corriendo y tiene los DLL abiertos. | Detener la API (Ctrl+C en su ventana o cerrar el proceso `Catastro.Api`), migrar o compilar, y volver a levantarla. |
+| `la migración N cambió después de aplicarse` | Se editó una migración ya aplicada (prohibido). | No se editan migraciones aplicadas: lo nuevo va en la siguiente. Si el cambio vino de `develop`, avisar a quien la cambió. En local se puede reconstruir la base con `make borrar` y `make all` (borra tus datos locales). |
+| `la migración N quedó a medias` | Falló a la mitad. | Ver el error con `make psql`. En local, `make borrar` y `make all`. |
+| Llega una migración con número menor que las que ya tienes (por ejemplo, la 0045 después de la 0047) | Dos personas tomaron números en paralelo. | Normal: `make migrar` aplica las que falten. La tuya lleva el número más alto de `db/migrations` + 1. |
+| Falla la prueba `CadaOperacionCoincideConElContrato` | La API en C# y `docs/api/openapi.json` no coinciden. | Actualizar `docs/api/openapi.json` con la operación nueva o cambiada (ruta, `operationId`, respuestas, esquemas) y luego `make openapi` para regenerar el cliente. Los tipos TS nunca se escriben a mano. |
+| CI: `dotnet format --verify-no-changes` falla | Formato. | `make fmt` y commit. |
+| Playwright no arranca o `port 5174 is already in use` | Las e2e levantan su propio Vite en el 5174. | Cerrar lo que use el 5174 o dejar uno corriendo ahí (`reuseExistingServer`). |
+| No entra con las cuentas demo | No se crearon o se usa otra contraseña. | `make demo`; la contraseña es `demo-catastro-2026` salvo que tu `.env` defina `DEMO_CONTRASENA`. |
+| «Cuenta bloqueada temporalmente» | Cinco intentos fallidos. | Esperar 15 minutos. |
+| El mapa sale vacío | Sin sesión, sin cartografía o Martin apagado. | Iniciar sesión con un rol que vea predios (el ciudadano solo ve los suyos; Gestor y Director, todos), `make datos` si la base no tiene cartografía y `make mapa` para Martin. |
+| Procesos que se cierran solos o la PC muy lenta | Poca memoria (Docker + API + Vite + navegador). | Cerrar programas y pestañas; levantar solo lo que se usa. |
+
+Si después de esto algo sigue sin salir, la IA lo intenta resolver con lo que hay en el repo (código, ADR, registro de cambios). Solo si es de producción, de secretos o de permisos del repositorio se le pasa a Pako, con el error exacto y lo que ya se intentó.

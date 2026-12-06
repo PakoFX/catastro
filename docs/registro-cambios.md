@@ -12,11 +12,39 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Versión 0.9.0 a producción
+
+- **Qué cambió:** se libera la 0.9.0 (`release/0.9.0` → `main`): vista 3D del mapa, historial de revisión de documentos e historial del predial por año. Notas en [versiones/v0.9.0.md](versiones/v0.9.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.2 (`42dbf90`); las migraciones 0045 a 0047 solo agregan una tabla y funciones, no hace falta deshacerlas.
+
+## 2026-12-06 · Cada quien fusiona su PR a develop y reglas obligatorias para las IAs
+
+- **Qué cambió:** a `develop` se sigue entrando solo por PR con los dos checks del CI en verde, pero ya no espera a Pako: cada quien fusiona el suyo; `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048. AGENTS.md agrega reglas obligatorias para toda IA: nunca firmar como coautora (`Co-Authored-By`) y actualizarse desde `develop` antes de trabajar. También les da autonomía: lo que puedan resolver y comprobar con lo que ya hicieron los demás lo hacen sin preguntarle a Pako. Y una sección «Si algo falla» con los errores de git, GitHub, migraciones y local que ya le han salido al equipo y qué hacer con cada uno.
+- **Por qué:** Pako lo pidió para que el equipo no dependa de él para subir a `develop` sin dejar que entre código que no pasa las pruebas, que ninguna IA aparezca como colaboradora y que nadie trabaje sobre una copia vieja.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert` de estos commits; solo documentación. La protección de `develop` en GitHub no cambió (PR, dos checks, 0 aprobaciones).
+
+## 2026-12-05 · Historial del predial por año, con descarga en CSV (RF-40)
+
+- **Qué cambió:** en «Recibos del predial», el historial se elige por año (selector «Año», del más reciente al más viejo, en la URL como `?anio=`) en vez de páginas de 6, y el botón «Descargar CSV» baja los bimestres de ese año (periodo, importe tal como lo manda la API, fecha límite, estado y fecha de pago; sin folios). La web pide todo el historial de 100 en 100 con el endpoint que ya existía. En el backend, el historial empieza donde empieza el adeudo: si los dueños de hoy llegaron por un trámite, solo desde el bimestre en que adquirieron. Sin cambios en el contrato ni en la base.
+- **Por qué:** el profe pidió que el ciudadano pueda descargar el historial del predial de su predio, también de años anteriores.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`; no toca datos.
+
+## 2026-12-04 · Vista 3D ilustrativa del mapa (RF-MAP-07)
+
+- **Qué cambió:** al inclinar la cámara, «Mis predios» y el visor catastral levantan cada predio sobre su polígono con una altura inventada por categoría (baldío plano, casa, edificio, comercio, industria, bien público, escuela con barda y salones, y obra): bloques sólidos de color en plano y la fachada piso por piso en satelital, con un botón «3D»; al elegir un predio el mapa acerca más. La migración 0046 agrega `cartografia.volumen_3d` y la tesela y el GeoJSON de predios llevan `categoria`, `niveles` y `variante`. La 0047 agrega la escuela y `cartografia.partes_3d` (barda y salones, capa `partes` de la tesela). El visor colorea los lotes por categoría con los tokens del tema (antes todos salían verdes). RF-MAP-01 ya no dice «sin 3D» (ADR-0009).
+- **Por qué:** Pako lo propuso para que la ciudad se lea de un vistazo, como en Google Maps.
+- **Commit:** `87d557a` (10 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0046 y la 0047 solo crean funciones y reemplazan `cartografia.mvt_predios`; no escriben datos. En una base ya migrada hace falta una migración nueva que regrese `mvt_predios` a la de la 0001 y borre `cartografia.volumen_3d` y `cartografia.partes_3d`.
+
 ## 2026-12-03 · Versión 0.8.2 a producción
 
 - **Qué cambió:** se libera la 0.8.2 (`release/0.8.2` → `main`). Notas en [versiones/v0.8.2.md](versiones/v0.8.2.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `42dbf90`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.1 (`71f118a`); no hay migraciones.
 
 ## 2026-12-03 · Mis predios con el mapa a pantalla completa
@@ -25,6 +53,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** el profe pidió dar más espacio al mapa; partir la pantalla evita que cuatro módulos editen el mismo archivo.
 - **Commit:** `6d841b9` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`; solo web, no toca datos.
+
+## 2026-12-03 · Historial de revisión de documentos (RF-DOC-07)
+
+- **Qué cambió:** cada aprobación o rechazo manual de un documento queda en `tramites.documento_revision` con el Gestor, la fecha y el motivo (migración 0045). Varios Gestores pueden revisar documentos de un caso que lleva otro sin reasignarlo; el trigger de casos ajenos solo permite el cambio de estado si en la misma transacción se registró esa revisión. Se agrega `GET /api/v1/tramites/{folio}/documentos/revisiones` y el panel «Revisión de documentos» en la ficha, visible solo para GES y DIR.
+- **Por qué:** un caso tomado por un Gestor no podía ser revisado por otro, aunque el expediente estuviera listo; además no quedaba registro de quién había aprobado o rechazado cada documento (RF-DOC-07, ajuste a RF-CAS-01, ADR-0008).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert`; la migración 0045 y las revisiones ya guardadas quedan. Para retirar la tabla y volver al trigger de 0040 hace falta una migración nueva. El resto de pasos del caso sigue igual.
 
 ## 2026-12-01 · Versión 0.8.1 a producción
 

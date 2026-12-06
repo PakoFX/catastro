@@ -16,6 +16,10 @@ export async function sinBrincos(page: Page, elementos: Record<string, Locator>,
     }
     return cajas
   }
+  // La primera medida no debe caer a medio cambio de fuente (font-display: swap): eso no lo provoca la transición.
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
   const antes = await medir()
   await transicion()
   await expect.poll(medir, { message: 'el layout se movió' }).toEqual(antes)

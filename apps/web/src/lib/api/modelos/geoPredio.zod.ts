@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.8.2
+ * OpenAPI spec version: 0.9.0
  */
 import * as zod from 'zod';
 
@@ -15,7 +15,10 @@ export const GeoPredio = zod.object({
   "id": zod.uuid(),
   "properties": zod.object({
   "clave": zod.string().nullish(),
-  "uso": zod.string()
+  "uso": zod.string(),
+  "categoria": zod.string().describe('Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.'),
+  "niveles": zod.int().describe('Vista 3D: altura ilustrativa en niveles; 0 = plano. No es un dato catastral.'),
+  "variante": zod.int().describe('Vista 3D: 0 a 3, color o textura dentro de su categoría.')
 }),
   "type": zod.string()
 }).describe('GeoJSON `Feature` de un predio (WGS84, EPSG:4326).')

@@ -117,6 +117,11 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           )}
         </div>
       )}
+      {gestor && !c.mio && c.asignado && (
+        <p className="text-sd text-muted-foreground">
+          Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
+        </p>
+      )}
       <div className="flex flex-wrap gap-3">
         {trabajable && ['en_revision', 'observaciones'].includes(t.estado) && (
           <DialogoFormulario

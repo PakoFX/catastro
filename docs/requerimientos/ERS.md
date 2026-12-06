@@ -174,6 +174,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide | M |
 | RF-DOC-05 | Revisión manual de ventanilla con motivo de rechazo obligatorio | M |
 | RF-DOC-06 | El titular del documento de propiedad debe coincidir con el titular del trámite | M |
+| RF-DOC-07 | Historial de revisión por documento: quién aprobó o rechazó, cuándo y el motivo. Varios Gestores pueden revisar documentos del mismo trámite sin cambiar al responsable del caso | M |
 
 ### 5.4 Trámites (TRA)
 
@@ -206,12 +207,13 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad | Estado |
 | --- | --- | --- | --- |
-| RF-MAP-01 | Mapa base plano y satelital conmutables, sin 3D | M | Implementado |
+| RF-MAP-01 | Mapa base plano y satelital conmutables. Visto desde arriba es plano; el volumen 3D solo aparece al inclinar la cámara (RF-MAP-07, ADR-0009) | M | Implementado |
 | RF-MAP-02 | Pirámide de visualización jerárquica por zoom: límite municipal (z < 12.5), regiones/AGEBs (z 12–14), colonias (z 10–15.5), manzanas y sus números (z 15.5–16.5), lotes catastrales MVT con RLS (z ≥ 16.5) y etiquetas de número de lote (z ≥ 18); calles con grosor interpolado dinámico | M | Implementado |
 | RF-MAP-03 | Al iniciar sesión se abre el mapa filtrado en el servidor según rol (ciudadano solo sus predios, notaría sus instrumentos, personal con cobertura total) | M | Implementado |
 | RF-MAP-04 | Búsqueda por clave catastral de 22 dígitos, propietario/titular, calle y colonia; filtros por zona, uso y tipo de registro | M | Implementado |
 | RF-MAP-05 | Botón Agregar predio que abre el trámite de alta | M | Implementado |
 | RF-MAP-06 | Visor cartográfico municipal integral para Director y personal (`/personal/visor-catastral`), con navegación fluida sobre los 184k predios, selección de lote con resaltado en mapa, panel desplegable de `FichaPredio` (datos técnicos, clave, titular, superficie, valor) y buscador unificado | M | Implementado |
+| RF-MAP-07 | Vista 3D al inclinar la cámara (más de 20°) en «Mis predios» y en el visor municipal: cada predio se levanta sobre su polígono con una altura ilustrativa según su categoría (baldío plano, casa, edificio, comercio, industria, bien público, escuela con barda y salones, obra). En plano, bloques de color por categoría; en satelital, la fachada piso por piso (muro, vidrio y losa) con el color de la variante. La altura es ilustrativa, no un dato catastral (ADR-0009) | S | Implementado |
 
 ### 5.7 Editor cartográfico (EDI)
 
@@ -874,7 +876,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
 | RF-MOR-04 | Registrar el predio de otra persona con instrumento público (notaría) o carta poder notariada | P3 | 13 |
 | RF-MOR-05 | Cédula o constancia de un predio ajeno autorizado, con instrumento o carta poder | P4 | 13 |
-| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta; otro Gestor no los toca. Alerta del plazo de 15 días hábiles | G1 | 13 |
+| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta; otro Gestor no los toca, salvo la revisión de documentos del expediente (RF-DOC-07), que no cambia al responsable. Alerta del plazo de 15 días hábiles | G1 | 13 |
 | RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |

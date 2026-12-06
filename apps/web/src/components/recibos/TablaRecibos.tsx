@@ -24,7 +24,7 @@ export function TablaRecibos({ recibos, estado }: { recibos?: ReciboPredialOutpu
       </TableHeader>
       <TableBody>
         {estado === 'cargando' ? (
-          <FilasCargando columnas={COLUMNAS} />
+          <FilasCargando columnas={COLUMNAS} filas={6} />
         ) : estado ? (
           <FilaMensaje columnas={COLUMNAS}>{estado}</FilaMensaje>
         ) : recibos?.length === 0 ? (

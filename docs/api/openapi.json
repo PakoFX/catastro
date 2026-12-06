@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.8.2"
+    "version": "0.9.0"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -3584,7 +3584,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Desde z16, capa `partes` con la barda y los salones de las\nescuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
         "operationId": "tesela",
         "parameters": [
           {
@@ -4932,6 +4932,71 @@
           },
           "422": {
             "description": "Rechazo sin motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/revisiones": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Historial de aprobaciones y rechazos manuales de los documentos del trámite. Permiso `tramite:ver:todos`.",
+        "operationId": "revisiones_documentos",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Las revisiones, de la más vieja a la más nueva",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentoRevision"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso `tramite:ver:todos`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El trámite no existe",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9874,6 +9939,56 @@
           }
         }
       },
+      "DocumentoRevision": {
+        "type": "object",
+        "description": "Una revisión manual del expediente (RF-DOC-07).",
+        "required": [
+          "documento_id",
+          "clave",
+          "nombre",
+          "resultado",
+          "motivo",
+          "revisor",
+          "revisado_en",
+          "subido_en"
+        ],
+        "properties": {
+          "documento_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "clave": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "resultado": {
+            "type": "string",
+            "description": "`aprobado_manual` o `rechazado`.",
+            "example": "aprobado_manual"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo del rechazo; `null` en una aprobación."
+          },
+          "revisor": {
+            "type": "string",
+            "description": "Nombre del Gestor que revisó."
+          },
+          "revisado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "EstadisticasServicios": {
         "type": "object",
         "description": "RF-EST-01/02: tablero de servicios con el filtro aplicado.",
@@ -11053,7 +11168,10 @@
       "PropiedadesPredio": {
         "type": "object",
         "required": [
-          "uso"
+          "uso",
+          "categoria",
+          "niveles",
+          "variante"
         ],
         "properties": {
           "clave": {
@@ -11065,6 +11183,23 @@
           "uso": {
             "type": "string",
             "example": "habitacional"
+          },
+          "categoria": {
+            "type": "string",
+            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.",
+            "example": "casa"
+          },
+          "niveles": {
+            "type": "integer",
+            "format": "int16",
+            "description": "Vista 3D: altura ilustrativa en niveles; 0 = plano. No es un dato catastral.",
+            "example": 2
+          },
+          "variante": {
+            "type": "integer",
+            "format": "int16",
+            "description": "Vista 3D: 0 a 3, color o textura dentro de su categoría.",
+            "example": 1
           }
         }
       },

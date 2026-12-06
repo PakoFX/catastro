@@ -184,7 +184,7 @@ public static class ServicioTramites
         {
             throw new SeparacionFunciones("nadie revisa su propio trámite");
         }
-        await ServicioCasos.Llevar(tx, t, actor, ct);
+        await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
         await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
 
@@ -237,6 +237,18 @@ public static class ServicioTramites
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return d;
+    }
+
+    /// <summary>RF-DOC-07: revisiones manuales del expediente, si quien pide ve el trámite (RLS).</summary>
+    public static async Task<IReadOnlyList<DocumentoRevision>> HistorialRevisiones<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var revisiones = await tx.HistorialRevisiones(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return revisiones;
     }
 
     /// <summary>El archivo de un documento, si quien pide ve el trámite (RLS).</summary>
