@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · El adeudo de la ficha se refresca al empezar cada bimestre (RF-PAG-09)
+
+- **Qué cambió:** el trabajo `refrescar_adeudos` ya no corre solo después de un pago: la migración 0049 agrega `padron.siguiente_bimestre` y `padron.agendar_refresco_adeudos`, y cada refresco deja agendado uno para el inicio del siguiente bimestre (00:05 en Coatzacoalcos), como la conciliación diaria. La migración agenda el primero.
+- **Por qué:** con la prescripción, un bimestre deja de cobrarse al cambiar de bimestre aunque nadie pague; sin refresco, la ficha y «mis predios» seguían mostrando ese saldo y «no al corriente».
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. En una base ya migrada queda el trabajo agendado en `auditoria.cola_trabajo`: se descarta desde `/api/v1/trabajos` o con una migración que lo marque terminado y borre las dos funciones.
+
 ## 2026-12-06 · El predial prescribe a los 5 años (RF-PAG-09, RF-40)
 
 - **Qué cambió:** del predial sin pagar solo se cobran los últimos 30 bimestres contando el actual, de hoy hacia atrás; lo anterior prescribe. La migración 0048 agrega `padron.predial_prescrito` (la misma regla que `ReglasRecibos.Prescrito` en Core) y con ella rehace `padron.mv_adeudo_predio` (con `v_predio_ficha` y `v_mis_predios`, iguales) y las funciones `motivo_no_movimiento` y `motivo_no_cambio`: lo prescrito ya no suma al saldo, no se cobra en línea y no detiene fusión, subdivisión, baja ni cambio de propietario. El historial lo muestra como «Prescrito» (estado `prescrito`; en el contrato solo cambia la descripción de `estado`). La constancia de no adeudo no cambia: ya solo revisa los últimos 3 años. La regla queda en la ERS.
 - **Por qué:** así se cobra en el municipio; Pako aprobó agregarlo.
-- **Commit:** `pendiente` (3 commits)
+- **Commit:** `d56cb3c` (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0048 no escribe datos, pero una base ya migrada necesita una migración nueva que regrese la vista y las dos funciones a las de la 0036 y borre `padron.predial_prescrito`.
 
 ## 2026-12-06 · Versión 0.9.0 a producción
