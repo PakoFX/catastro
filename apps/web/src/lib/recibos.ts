@@ -3,6 +3,8 @@ const ESTADOS: Record<string, { etiqueta: string; tono: Tono }> = {
   pendiente: { etiqueta: 'Pendiente', tono: 'aviso' },
   pagado: { etiqueta: 'Pagado', tono: 'exito' },
   vencido: { etiqueta: 'Vencido', tono: 'error' },
+  /** RF-PAG-09: sin pagar y fuera de los últimos 30 bimestres; ya no se cobra. */
+  prescrito: { etiqueta: 'Prescrito', tono: 'neutro' },
 }
 export const estadoRecibo = (estado: string) => ESTADOS[estado] ?? { etiqueta: estado, tono: 'neutro' as const }
 
