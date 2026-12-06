@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Catastro.Core;
 
@@ -46,6 +47,39 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, h2) = await Get(ca, $"{ruta}?pagina=2&por_pagina=1");
         Assert.Equal("pagado", h2.GetProperty("elementos")[0].GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(ca, $"{ruta}?pagina=x")).Estado);
+    }
+
+    /// <summary>RF-40: si el dueño llegó por un trámite, el historial empieza en el bimestre en que adquirió (como el adeudo).</summary>
+    [Fact]
+    public async Task Rf_40_HistorialDesdeLaAdquisicion()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (id, uuid) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(id);
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
+            SELECT @id, 2025, p, 100, 0 FROM generate_series(1, 6) p
+            """,
+            new { id });
+        var ruta = $"/api/v1/predios/{uuid}/recibos?por_pagina=100";
+        Assert.Equal(6, (await Get(ca, ruta)).Cuerpo.GetProperty("total").GetInt64()); // de la carga del padrón: todo
+
+        var r = await ca.PostAsync(U("/api/v1/tramites"), JsonContent.Create(new { tipo = "no_adeudo", predio = uuid }));
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        var folio = JsonElement.Parse(await r.Content.ReadAsStringAsync()).GetProperty("folio").GetString();
+        await Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio
+               SET tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio), vigencia = daterange('2025-07-15', NULL)
+             WHERE predio_id = @id
+            """,
+            new { id, folio });
+        var (_, h) = await Get(ca, ruta);
+        Assert.Equal(3, h.GetProperty("total").GetInt64()); // jul-ago (adquirió a medio bimestre), sep-oct y nov-dic
+        Assert.Equal(
+            ["2025-11-01", "2025-09-01", "2025-07-01"],
+            h.GetProperty("elementos").EnumerateArray().Select(e => e.GetProperty("periodo_inicio").GetString()));
     }
 
     [Fact]

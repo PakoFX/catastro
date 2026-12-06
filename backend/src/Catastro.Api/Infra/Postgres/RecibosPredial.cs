@@ -33,17 +33,36 @@ public sealed partial class PgTx : IRepoRecibosPredial
             ? new PredioId(id)
             : null;
 
+    /// <summary>
+    /// RF-40: el historial empieza donde empieza el adeudo (<see cref="BimestresAdeudados"/>). Si todos los dueños de hoy
+    /// llegaron por un trámite, solo desde que adquirieron; si alguno viene de la carga del padrón, todo.
+    /// </summary>
+    private const string DesdeAdquisicion =
+        """
+        WITH duenos AS (SELECT persona_id FROM padron.propietario_predio WHERE predio_id = @predio AND upper_inf(vigencia)),
+             filas AS (SELECT v.* FROM padron.propietario_predio v JOIN duenos USING (persona_id) WHERE v.predio_id = @predio),
+             desde AS (SELECT CASE WHEN bool_or(tramite_id IS NULL) THEN '-infinity'::date
+                                   ELSE coalesce(min(lower(vigencia)), '-infinity') END AS f FROM filas)
+        """;
+
     public async Task<(IReadOnlyList<Recibo> Recibos, long Total)> RecibosPredial(PredioId predio, Pagina pagina, CancellationToken ct = default)
     {
         var args = new { predio = predio.Valor, limite = pagina.Limite, desplazamiento = pagina.Desplazamiento };
         var total = await Conexion.ExecuteScalarAsync<long>(Cmd(
-            "SELECT count(*) FROM padron.v_recibos_predio WHERE predio_id = @predio AND servicio = 'predial'", args, ct));
+            $"""
+            {DesdeAdquisicion}
+            SELECT count(*) FROM padron.v_recibos_predio, desde
+             WHERE predio_id = @predio AND servicio = 'predial' AND upper(periodo) > desde.f
+            """,
+            args,
+            ct));
         var filas = await Conexion.QueryAsync<FilaReciboPredial>(Cmd(
-            """
+            $"""
+            {DesdeAdquisicion}
             SELECT coalesce(numero_cuenta, '') AS numero_cuenta, lower(periodo) AS inicio, upper(periodo) AS fin,
                    fecha_emision, fecha_limite, importe, estado, pagado_en
-              FROM padron.v_recibos_predio
-             WHERE predio_id = @predio AND servicio = 'predial'
+              FROM padron.v_recibos_predio, desde
+             WHERE predio_id = @predio AND servicio = 'predial' AND upper(periodo) > desde.f
              ORDER BY lower(periodo) DESC
              LIMIT @limite OFFSET @desplazamiento
             """,
