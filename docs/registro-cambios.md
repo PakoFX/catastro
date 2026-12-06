@@ -12,10 +12,10 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-12-06 · Push directo a develop
+## 2026-12-06 · Push directo a develop y reglas obligatorias para las IAs
 
-- **Qué cambió:** `develop` ya no exige PR ni los checks del CI (siguen corriendo en cada push); `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048.
-- **Por qué:** Pako lo pidió para que todo el equipo pueda subir a `develop`.
+- **Qué cambió:** `develop` ya no exige PR ni los checks del CI (siguen corriendo en cada push); `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048. AGENTS.md agrega reglas obligatorias para toda IA: nunca firmar como coautora (`Co-Authored-By`) y actualizarse desde `develop` antes de trabajar.
+- **Por qué:** Pako lo pidió para que todo el equipo pueda subir a `develop`, que ninguna IA aparezca como colaboradora y que nadie trabaje sobre una copia vieja.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** volver a poner en GitHub la protección de `develop` (PR y los dos checks) y `git revert` de este commit; solo documentación.
 

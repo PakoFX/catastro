@@ -106,7 +106,7 @@ Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las 
 
 ## 6. Para las IAs
 
-- Lee [AGENTS.md](../AGENTS.md) primero. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta. Aunque `develop` ya acepta push directo, una IA no lo usa salvo que Pako lo pida.
+- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR: Pako lo acepta. Aunque `develop` ya acepta push directo, una IA no lo usa salvo que Pako lo pida.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
 - La siguiente migración libre es la **0048** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual). Las anteriores no se editan.
 - Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
