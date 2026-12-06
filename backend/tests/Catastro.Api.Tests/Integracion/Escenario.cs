@@ -153,6 +153,13 @@ public static class Escenario
         await c.ExecuteAsync(sql, args);
     }
 
+    /// <summary>Un valor leído con el dueño de las tablas (no pasa por RLS).</summary>
+    public static async Task<T> Escalar<T>(string sql, object? args = null)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        return (await c.ExecuteScalarAsync<T>(sql, args))!;
+    }
+
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>
     public static async Task<(HttpClient Http, UsuarioId Usuario)> ClienteCon(ApiDePrueba api, Rol rol)
     {

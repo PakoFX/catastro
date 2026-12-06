@@ -82,6 +82,64 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             h.GetProperty("elementos").EnumerateArray().Select(e => e.GetProperty("periodo_inicio").GetString()));
     }
 
+    /// <summary>La regla de la base da lo mismo que <c>ReglasRecibos.Prescrito</c>: los mismos casos que Catastro.Core.Tests.</summary>
+    [Theory]
+    [InlineData(2022, 1, "2026-12-06", false)]
+    [InlineData(2021, 6, "2026-12-06", true)]
+    [InlineData(2026, 6, "2026-12-06", false)]
+    [InlineData(2021, 6, "2026-10-31", false)]
+    [InlineData(2021, 1, "2026-01-01", true)]
+    [InlineData(2021, 2, "2026-01-01", false)]
+    public async Task Rf_Pag_09_PrescripcionIgualQueEnCore(int ejercicio, int periodo, string hoy, bool prescrito) =>
+        Assert.Equal(prescrito, await Escenario.Escalar<bool>(
+            "SELECT padron.predial_prescrito(@ejercicio, @periodo, @hoy::date)", new { ejercicio, periodo, hoy }));
+
+    /// <summary>
+    /// RF-PAG-09 y RF-40: lo que no se pagó hace más de 30 bimestres prescribe. Se ve «prescrito» en el historial, no se
+    /// cobra, no suma al saldo de la ficha y no detiene una baja.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Pag_09_ElPredialPrescribeALos30Bimestres()
+    {
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (id, uuid) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(id);
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        var actual = (hoy.Year * 6) + ((hoy.Month - 1) / 2);
+        (int Ejercicio, int Periodo) Atras(int n) => ((actual - n) / 6, ((actual - n) % 6) + 1);
+        var (viejo, ultimo) = (Atras(30), Atras(29)); // el 31 contando el actual prescribe; el 30 todavía se cobra
+        var args = new { id, ve = viejo.Ejercicio, vp = viejo.Periodo, ue = ultimo.Ejercicio, up = ultimo.Periodo };
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
+            VALUES (@id, @ve, @vp, 100, 0), (@id, @ue, @up, 80, 0)
+            """,
+            args);
+        const string MotivoBaja = "SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@id]::bigint[])";
+
+        var (_, h) = await Get(ca, $"/api/v1/predios/{uuid}/recibos");
+        Assert.Equal(["vencido", "prescrito"], h.GetProperty("elementos").EnumerateArray().Select(e => e.GetProperty("estado").GetString()));
+
+        var (e, adeudo) = await Get(ca, $"/api/v1/predios/{uuid}/predial");
+        Assert.True(e == HttpStatusCode.OK, adeudo.ToString());
+        var b = Assert.Single(adeudo.GetProperty("bimestres").EnumerateArray());
+        Assert.Equal((ultimo.Ejercicio, ultimo.Periodo), (b.GetProperty("ejercicio").GetInt32(), b.GetProperty("periodo").GetInt32()));
+        Assert.Equal("80.00", adeudo.GetProperty("total").GetString());
+
+        await Escenario.Sql("SELECT auditoria.refrescar_vistas('predial')");
+        Assert.Equal("80.00", (await Get(ca, $"/api/v1/predios/{uuid}")).Cuerpo.GetProperty("saldo_predial").GetString());
+        Assert.Equal("Hay predial pendiente; ponte al corriente antes del movimiento", await Escenario.Escalar<string?>(MotivoBaja, args));
+
+        // Pagado lo que se cobra, lo prescrito ya no detiene nada y la ficha queda al corriente.
+        await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 80 WHERE predio_id = @id AND ejercicio = @ue AND periodo = @up", args);
+        await Escenario.Sql("SELECT auditoria.refrescar_vistas('predial')");
+        Assert.Null(await Escenario.Escalar<string?>(MotivoBaja, args));
+        var ficha = (await Get(ca, $"/api/v1/predios/{uuid}")).Cuerpo;
+        Assert.Equal("0.00", ficha.GetProperty("saldo_predial").GetString());
+        Assert.True(ficha.GetProperty("al_corriente").GetBoolean());
+        Assert.Empty((await Get(ca, $"/api/v1/predios/{uuid}/predial")).Cuerpo.GetProperty("bimestres").EnumerateArray());
+    }
+
     [Fact]
     public async Task Rf_Ret_01_LuzYAguaRetirados()
     {

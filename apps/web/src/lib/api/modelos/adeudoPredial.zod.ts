@@ -13,7 +13,7 @@ export const AdeudoPredial = zod.object({
   "ejercicio": zod.int(),
   "periodo": zod.int().describe('Bimestre, de 1 a 6.'),
   "saldo": zod.string()
-})).describe('Los que faltan por pagar desde la adquisición, del más viejo al más nuevo.'),
+})).describe('Los que faltan por pagar desde la adquisición y dentro de los últimos 30 bimestres (lo más viejo prescribe), del más viejo al más nuevo.'),
   "total": zod.string(),
   "folio_en_curso": zod.string().nullish().describe('Pago que ya empezaste; se termina desde ahí.')
 })
