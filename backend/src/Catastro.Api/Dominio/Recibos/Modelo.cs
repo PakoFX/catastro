@@ -23,7 +23,7 @@ public sealed record ConsultaRecibos(
 }
 
 /// <summary>Un recibo del predial. <c>periodo_fin</c> es el último día del periodo.</summary>
-/// <param name="Estado">Un pendiente con la fecha límite pasada llega como <c>vencido</c>.</param>
+/// <param name="Estado">Un pendiente con la fecha límite pasada llega como <c>vencido</c>; uno fuera de los últimos 30 bimestres, como <c>prescrito</c> (ya no se cobra).</param>
 public sealed record ReciboPredial(
     string Clave,
     DateOnly PeriodoInicio,
@@ -34,12 +34,12 @@ public sealed record ReciboPredial(
     string Estado,
     DateOnly? PagadoEn)
 {
-    /// <param name="hoy">Fecha con la que un pendiente se ve vencido.</param>
+    /// <param name="hoy">Fecha con la que un pendiente se ve vencido o prescrito.</param>
     public static ReciboPredial De(Recibo r, DateOnly hoy)
     {
         ArgumentNullException.ThrowIfNull(r);
         return new(r.Clave, r.PeriodoInicio, r.PeriodoFin.AddDays(-1), r.FechaEmision, r.FechaLimite, r.Importe,
-            EnumBd.Texto(r.Estado.Efectivo(r.FechaLimite, hoy)), r.PagadoEn);
+            EnumBd.Texto(r.Estado.Efectivo(r.PeriodoInicio, r.FechaLimite, hoy)), r.PagadoEn);
     }
 }
 

@@ -11,6 +11,9 @@ public enum EstadoRecibo
     Pendiente,
     Pagado,
     Vencido,
+
+    /// <summary>Sin pagar y fuera de los últimos 30 bimestres: ya no se cobra (RF-PAG-09).</summary>
+    Prescrito,
 }
 
 /// <summary>Un periodo del predial en <c>padron.v_recibos_predio</c>. <see cref="PeriodoFin"/> es exclusivo.</summary>
@@ -26,9 +29,22 @@ public sealed record Recibo(
 
 public static class ReglasRecibos
 {
-    /// <summary>Un pendiente con la fecha límite pasada se muestra vencido aunque nadie lo haya marcado.</summary>
-    public static EstadoRecibo Efectivo(this EstadoRecibo estado, DateOnly fechaLimite, DateOnly hoy) =>
-        estado == EstadoRecibo.Pendiente && fechaLimite < hoy ? EstadoRecibo.Vencido : estado;
+    /// <summary>Bimestres que se cobran, contando el de hoy: 5 años.</summary>
+    public const int BimestresCobrables = 30;
+
+    /// <summary>
+    /// RF-PAG-09: del predial sin pagar solo se cobran los últimos 30 bimestres contando el actual, de hoy hacia atrás;
+    /// lo más viejo prescribe. La misma regla que <c>padron.predial_prescrito</c> (0048).
+    /// </summary>
+    public static bool Prescrito(int ejercicio, int periodo, DateOnly hoy) =>
+        (hoy.Year * 6) + ((hoy.Month - 1) / 2) - ((ejercicio * 6) + periodo - 1) >= BimestresCobrables;
+
+    /// <summary>Lo pendiente que ya prescribió se muestra prescrito; si no, con la fecha límite pasada, vencido.</summary>
+    public static EstadoRecibo Efectivo(this EstadoRecibo estado, DateOnly periodoInicio, DateOnly fechaLimite, DateOnly hoy) =>
+        estado != EstadoRecibo.Pendiente ? estado
+        : Prescrito(periodoInicio.Year, ((periodoInicio.Month - 1) / 2) + 1, hoy) ? EstadoRecibo.Prescrito
+        : fechaLimite < hoy ? EstadoRecibo.Vencido
+        : estado;
 }
 
 /// <summary>
