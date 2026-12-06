@@ -82,3 +82,37 @@ test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el pa
     await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
   })
 })
+
+test('RF-TRA · con el trámite elegido en la portada, Mis predios lo avisa, lo resalta y lo conserva al cambiar de predio', async ({ page }) => {
+  await simularApi(page)
+  const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })
+  const constancia = page.getByRole('button', { name: 'Constancia de no adeudo' })
+
+  // Sin tipo: la cédula es la principal y no hay aviso.
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/Vas a solicitar/)).toHaveCount(0)
+  await expect(cedula).toHaveAttribute('data-variant', 'default')
+  await expect(constancia).toHaveAttribute('data-variant', 'outline')
+  const cajas = { cedula: await cedula.boundingBox(), constancia: await constancia.boundingBox() }
+
+  // Con la constancia elegida: aviso, la constancia es la principal y los botones no cambian de tamaño.
+  await page.goto('/mis-predios?tipo=no_adeudo')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Vas a solicitar la constancia de no adeudo' })).toBeVisible()
+  await expect(constancia).toHaveAttribute('data-variant', 'default')
+  await expect(cedula).toHaveAttribute('data-variant', 'outline')
+  expect((await cedula.boundingBox())?.height).toBe(cajas.cedula?.height)
+  expect((await constancia.boundingBox())?.width).toBe(cajas.constancia?.width)
+
+  // Elegir otro predio conserva el trámite elegido.
+  await page.getByRole('button', { name: /Juárez 12/ }).click()
+  await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
+  await expect(page).toHaveURL(/tipo=no_adeudo/)
+  await expect(constancia).toHaveAttribute('data-variant', 'default')
+
+  // Un tipo que no existe se ignora.
+  await page.goto('/mis-predios?tipo=otro')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/Vas a solicitar/)).toHaveCount(0)
+})
