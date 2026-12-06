@@ -20,7 +20,19 @@ Este archivo es obligatorio. Ninguna IA (Claude, Codex, Gemini, Copilot, Cursor,
 - Los commits salen **solo** con la identidad de git de la persona del equipo (`git config user.name` y `user.email`). La IA no la cambia ni inventa otra.
 - Si la herramienta agrega esas líneas sola, la IA las quita **antes** de hacer el commit (por ejemplo, en Claude Code: `"includeCoAuthoredBy": false` en su configuración). Si ya se subió un commit así, no se reescribe la historia (nada de force push): se avisa y se evita en los siguientes.
 
-### 2. Antes de empezar a trabajar: actualizarse desde `develop`
+### 2. Autonomía: si lo puedes hacer y comprobar, hazlo
+
+Cada persona y su IA trabajan con libertad. **No le pregunten a Pako** lo que pueden resolver y comprobar solos:
+
+- **Antes de preguntar, busca:** la ERS, los ADR (`docs/adr/`), `docs/registro-cambios.md`, las skills y, sobre todo, **lo que ya hicieron los demás en el código**. Si ahí hay un patrón (cómo se hace un endpoint, una migración, una pantalla, una prueba), síguelo y avanza.
+- **Si la duda no está resuelta,** decide lo más simple que sea coherente con lo que ya existe, hazlo, y explica la decisión en el PR (o en un ADR si es de arquitectura). No se queda parado esperando respuesta.
+- **Comprueba tú:** levanta el sistema en local, corre las pruebas (`make test`, `make check`, e2e) y revisa en el navegador. Si todo pasa y el CI sale en verde, el trabajo está listo; no necesita el visto bueno de nadie para entrar a `develop`.
+- **Pregunta a su persona** (no a Pako) cuando haya que elegir algo que solo ella sabe: qué quiere, cómo debe verse, qué prioridad tiene.
+- **Solo se va con Pako** lo que nadie más puede hacer: producción y `main`, el `.env` y las llaves, permisos del repositorio en GitHub, o cambiar algo que otra persona ya construyó en su módulo de forma que se lo rompa (ahí, primero se habla con esa persona).
+
+Los límites de abajo (producción, secretos, force push, coautoría) siguen igual: la libertad es para trabajar, no para saltárselos.
+
+### 3. Antes de empezar a trabajar: actualizarse desde `develop`
 
 `develop` es la versión al día de todo el equipo: de ahí baja todo el mundo. Al empezar cada sesión, **antes de tocar un archivo**, la IA:
 
@@ -44,14 +56,14 @@ Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin g
 
 Si una tarea parece necesitar algo de esta lista, la IA se detiene y se lo dice a la persona, con el comando exacto para que Pako lo corra o lo autorice.
 
-## Cómo se trabaja: local → rama → PR → Pako acepta
+## Cómo se trabaja: local → rama → PR → CI en verde → lo fusiona quien lo hizo
 
-La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se sube en una rama y **Pako revisa y acepta** el PR.
+La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se sube en una rama con PR y, cuando los dos checks del CI están en verde, **lo fusiona quien lo hizo**. No se espera a Pako.
 
 1. `git switch develop && git pull`, y una rama nueva: `feature/<RF>-<tema>` o `bugfix/<tema>`.
 2. Se levanta el sistema en local (abajo) y se programa y prueba ahí.
 3. Commits en esa rama (pruebas en verde), `git push -u origin HEAD` y `gh pr create --base develop`.
-4. **Ahí se detiene la IA.** No fusiona su propio PR (ni con `gh pr merge`): Pako lo revisa y lo acepta. Si el CI falla o Pako pide cambios, se corrigen con commits nuevos en la misma rama.
+4. Con los dos checks en verde, se fusiona con «Rebase and merge» (`gh pr merge --rebase --delete-branch`). La IA lo hace si su persona se lo pidió; si no, se lo deja listo y le avisa. Si el CI falla, se corrige con commits nuevos en la misma rama.
 
 ### Levantar en local
 
