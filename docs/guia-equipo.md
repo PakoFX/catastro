@@ -102,7 +102,7 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 ## 5. Qué falta
 
-Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). **Antes de empezar una, pregunta a Pako.** No entran el chat ni la asesoría.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 

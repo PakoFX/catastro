@@ -11,11 +11,11 @@ Repo: https://github.com/PakoFX/catastro · Git Flow (`docs/adr/0003-git-flow.md
 
 ## 1. Tomar el trabajo
 
-- Se trabaja **en local** (cómo levantarlo: `AGENTS.md` → «Levantar en local») y lo terminado sube en una rama con PR que **acepta Pako**.
+- Se trabaja **en local** (cómo levantarlo: `AGENTS.md` → «Levantar en local») y lo terminado sube en una rama con PR y, con el CI en verde, **lo fusiona quien lo hizo** (no se espera a Pako).
 - La unidad es una **fase de `PLAN.md`** o un **requisito de la ERS** (`RF-PAG-03`). Una a la vez.
 - Lee el requisito en `docs/requerimientos/ERS.md` (criterio de aceptación, roles, estados) y la pantalla en `docs/prototipo/` si tiene UI.
 - Carga la skill del área: `catastro-backend`, `catastro-frontend`, `catastro-docs`.
-- Si algo de la ERS es ambiguo o choca con el código, **pregunta antes de inventar**; la respuesta se anota en la ERS o en un ADR.
+- Si algo de la ERS es ambiguo o choca con el código, **busca primero** en los ADR, el registro de cambios y lo que ya hicieron los demás, y sigue ese patrón. Si aun así no está claro, decide lo más simple coherente con lo existente y explícalo en el PR (o en la ERS o un ADR). No le preguntes a Pako lo que puedes resolver y comprobar tú (ver `AGENTS.md` → «Autonomía»).
 
 ## 2. Rama (Git Flow)
 
@@ -88,7 +88,7 @@ git push -u origin HEAD
 gh pr create --base develop --title "feat(pagos): cargo por SPEI (RF-PAG-03)" --body-file -
 ```
 
-Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. **Aquí termina el trabajo de la IA:** no fusiona su PR. Pako lo revisa y lo acepta con «Rebase and merge» cuando los dos checks de CI están en verde; si pide cambios, van en commits nuevos en la misma rama. Ya fusionado, se borra la rama local:
+Cuerpo: qué requisito cubre, cómo se probó (comandos y resultado), capturas si hay UI, y la casilla de definición de terminado. Cuando los dos checks de CI están en verde, se fusiona con «Rebase and merge» (`gh pr merge --rebase --delete-branch`): lo hace la persona, o su IA si ella se lo pidió. Si el CI falla, se corrige con commits nuevos en la misma rama. Ya fusionado, se borra la rama local:
 
 ```
 git switch develop && git pull && git branch -d feature/RF-PAG-03-spei
