@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-05 · Historial del predial por año, con descarga en CSV (RF-40)
+
+- **Qué cambió:** en «Recibos del predial», el historial se elige por año (selector «Año», del más reciente al más viejo, en la URL como `?anio=`) en vez de páginas de 6, y el botón «Descargar CSV» baja los bimestres de ese año (periodo, importe tal como lo manda la API, fecha límite, estado y fecha de pago; sin folios). La web pide todo el historial de 100 en 100 con el endpoint que ya existía. En el backend, el historial empieza donde empieza el adeudo: si los dueños de hoy llegaron por un trámite, solo desde el bimestre en que adquirieron. Sin cambios en el contrato ni en la base.
+- **Por qué:** el profe pidió que el ciudadano pueda descargar el historial del predial de su predio, también de años anteriores.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`; no toca datos.
+
 ## 2026-12-04 · Vista 3D ilustrativa del mapa (RF-MAP-07)
 
 - **Qué cambió:** al inclinar la cámara, «Mis predios» y el visor catastral levantan cada predio sobre su polígono con una altura inventada por categoría (baldío plano, casa, edificio, comercio, industria, bien público, escuela con barda y salones, y obra): bloques sólidos de color en plano y la fachada piso por piso en satelital, con un botón «3D»; al elegir un predio el mapa acerca más. La migración 0046 agrega `cartografia.volumen_3d` y la tesela y el GeoJSON de predios llevan `categoria`, `niveles` y `variante`. La 0047 agrega la escuela y `cartografia.partes_3d` (barda y salones, capa `partes` de la tesela). El visor colorea los lotes por categoría con los tokens del tema (antes todos salían verdes). RF-MAP-01 ya no dice «sin 3D» (ADR-0009).
 - **Por qué:** Pako lo propuso para que la ciudad se lea de un vistazo, como en Google Maps.
-- **Commit:** `pendiente` (10 commits)
+- **Commit:** `87d557a` (10 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0046 y la 0047 solo crean funciones y reemplazan `cartografia.mvt_predios`; no escriben datos. En una base ya migrada hace falta una migración nueva que regrese `mvt_predios` a la de la 0001 y borre `cartografia.volumen_3d` y `cartografia.partes_3d`.
 
 ## 2026-12-03 · Versión 0.8.2 a producción
