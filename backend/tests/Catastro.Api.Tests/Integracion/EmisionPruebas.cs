@@ -41,6 +41,10 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
         var id = await c.ExecuteScalarAsync<long>(
             "UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio RETURNING tramite_id", new { folio });
+        if (tipo == "cedula")
+        {
+            await Escenario.Capturar(folio, await Escenario.Usuario(Rol.Gestor)); // BPMN G7: sin captura no se firma
+        }
         return (folio, id);
     }
 

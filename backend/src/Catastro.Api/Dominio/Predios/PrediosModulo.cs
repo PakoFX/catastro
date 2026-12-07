@@ -33,7 +33,7 @@ public sealed class PrediosModulo : IModulo
             .WithDescription("Permiso: `predio:ver:propios` o `predio:ver:instrumento`.")
             .ProducesProblem(401).ProducesProblem(403);
         predios.MapGet("/mios/geometria", MisGeometrias).WithName("mis_geometrias").WithTags("mapa")
-            .WithSummary("Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y notaría no necesitan teselas).")
+            .WithSummary("Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.")
             .Produces<ColeccionPredios>(200, GeoJson).ProducesProblem(401).ProducesProblem(403);
         predios.MapGet("", Buscar).WithName("buscar").WithTags("predios")
             .WithSummary("Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).")
@@ -41,6 +41,11 @@ public sealed class PrediosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         predios.MapGet("/{uuid}", Ficha).WithName("ficha").WithTags("predios")
             .WithSummary("Ficha del predio. Un predio que el actor no puede ver responde 404.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        predios.MapGet("/{uuid}/historial", Historial).WithName("historial_predio").WithTags("predios")
+            .WithSummary("RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.")
+            .WithDescription("El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás "
+                + "dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         predios.MapGet("/{uuid}/geometria", Geometria).WithName("geometria").WithTags("mapa")
             .WithSummary("Geometría GeoJSON de un predio (para acercar y resaltar).")
@@ -51,9 +56,17 @@ public sealed class PrediosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422).ProducesProblem(429);
         mapa.MapGet("/tiles/predios/{z}/{x}/{y}", TeselaPredios).WithName("tesela")
             .WithSummary("Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.")
-            .WithDescription("Capa `predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos personales. "
-                + "Desde z16, capa `partes` con la barda y los salones de las escuelas (RF-MAP-07). "
-                + "Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.")
+            .WithDescription("Plano incluye la capa `cuerpos` desde z13. "
+                + "Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. "
+                + "Área geométrica mínima de 400 m² en z13 y 175 m² en z14. "
+                + "Desde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales. "
+                + "En z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. "
+                + "El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16. "
+                + "Satelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. "
+                + "El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. "
+                + "En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. "
+                + "Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. "
+                + "Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.")
             .Produces<byte[]>(200, Mvt).Produces(304).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         mapa.MapGet("/colonias", Colonias).WithName("colonias")
             .WithSummary("Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.");
@@ -92,6 +105,12 @@ public sealed class PrediosModulo : IModulo
         return TypedResults.Ok(FichaPredioDto.De(await ServicioPredios.Ficha(pg, s.Ctx, Uuid(uuid), ct)));
     }
 
+    private static async Task<Ok<HistorialPredio>> Historial(string uuid, Sesion s, Pg pg, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPredios);
+        return TypedResults.Ok(await ServicioHistorial.Consultar(pg, s.Ctx, Uuid(uuid), s.Tiene("predio:ver:todos"), ct));
+    }
+
     private static async Task<IResult> Geometria(string uuid, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, VerPredios);
@@ -111,6 +130,7 @@ public sealed class PrediosModulo : IModulo
         string z,
         string x,
         string y,
+        [FromQuery] string? fondo,
         [FromHeader(Name = "If-None-Match")] string? ifNoneMatch,
         Sesion s,
         Pg pg,
@@ -129,7 +149,11 @@ public sealed class PrediosModulo : IModulo
         {
             throw new Validacion("y", "La tesela no existe");
         }
-        var mvt = await ServicioPredios.Tesela(pg, s.Ctx, Tesela.Nueva(zoom, columna, renglon), ct);
+        if (fondo is not (null or "plano" or "satelital"))
+        {
+            throw new Validacion("fondo", "Elige plano o satelital");
+        }
+        var mvt = await ServicioPredios.Tesela(pg, s.Ctx, Tesela.Nueva(zoom, columna, renglon), fondo, ct);
 
         // El ETag sale del contenido: cada rol/usuario ve otra tesela, por eso `private` y `Vary: Cookie`.
         var etag = $"\"{Convert.ToHexStringLower(SHA256.HashData(mvt).AsSpan(0, 12))}\"";

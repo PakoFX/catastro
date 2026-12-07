@@ -89,6 +89,9 @@ public sealed partial class PgTx
             new { id = tramite.Valor, datos, por = por.Valor },
             ct));
 
+    public Task<bool> TieneCaptura(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd("SELECT EXISTS (SELECT 1 FROM tramites.captura_cedula WHERE tramite_id = @id)", new { id = tramite.Valor }, ct));
+
     public Task AplicarCaptura(TramiteId tramite, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("SELECT tramites.aplicar_captura(@id)", new { id = tramite.Valor }, ct));
 

@@ -3,13 +3,13 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.9.0
+ * OpenAPI spec version: 0.10.0
  */
 import * as zod from 'zod';
 
 export const ReciboPredial = zod.object({
   "clave": zod.string(),
-  "estado": zod.string().describe('`pendiente`, `pagado` o `vencido`. Un pendiente con la fecha límite pasada llega como `vencido`.'),
+  "estado": zod.string().describe('`pendiente`, `pagado`, `vencido` o `prescrito`. Un pendiente con la fecha límite pasada llega como `vencido`; uno fuera de los últimos 30 bimestres, como `prescrito` (ya no se cobra).'),
   "fecha_emision": zod.iso.date(),
   "fecha_limite": zod.iso.date(),
   "importe": zod.string(),

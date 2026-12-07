@@ -102,13 +102,29 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 ## 5. Qué falta
 
+Las fallas y tareas abiertas, con su detalle, están en [pendientes.md](pendientes.md).
+
+**Quién lleva qué.** Si algo es del área de otra persona, anótalo en `pendientes.md` en vez de cambiarlo tú.
+
+| Área | Persona | Qué abarca |
+| --- | --- | --- |
+| 1. Portal y pantallas | Kat | Imagen del sitio (colores, inicio con foto y menos vino); pantallas del ciudadano (inicio, Mis predios, Mis trámites, Recibos, pago, perfil) y del personal (bandeja, visor, usuarios, roles, bitácora, estadísticas, catálogos, valores, tarifas); el flujo de iniciar un trámite; tablero por rol; Ayuda con guía por trámite y preguntas frecuentes |
+| 2. Seguridad y control | César | Cuentas (registro, ingreso, recuperación, segundo factor); roles y permisos en la base y la API; bitácora; firma y validez de documentos; modelo de datos y revisión de seguridad |
+| 3. Mapa y cartografía | Pako | Mapa del ciudadano y visor municipal; editor de predios; zonas, valores del suelo y estadísticas en el mapa; despliegue, servidor y pruebas de carga |
+| 4. Predios y movimientos | Eve | Vincular predios (con copropiedad); altas, bajas, fusiones y subdivisiones; cambio de propietario con oposición; predios de terceros (notarías, cartas poder); bienes públicos, ejidos e instituciones; estado del predial por predio; historial de dueños y movimientos de cada predio |
+| 5. Trámites del ciudadano | Diony | Cédula y constancia de no adeudo; expediente y documentos; revisión automática (QR de la INE); folio, acuse y fecha límite en días hábiles; aceptación de la constancia por correo; seguimiento y cancelación; avisos por correo |
+| 6. Atención del personal | Miguel | Bandeja de los gestores; reparto automático y reasignación; revisión, autorización y emisión de la cédula |
+| 7. Pagos y recibos | Jessica | Cobro en línea (tarjeta, SPEI, tienda) y conciliación; desglose del cobro (conceptos, impuestos, total); recibos y documentos, también de años anteriores; verificador por QR |
+
+Las pantallas son de Kat en lo visual y del área dueña en lo que hacen: si Kat rediseña Mis predios, la lógica sigue siendo de Eve. Se ponen de acuerdo antes de tocar el mismo archivo.
+
 Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 
 - Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migración libre es la **0048** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual). Las anteriores no se editan.
+- La siguiente migración libre es la **0053** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripción del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, quién hizo cada paso del trámite; la 0052, el reparto y la reasignación de casos). Las anteriores no se editan.
 - Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.

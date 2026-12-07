@@ -14,7 +14,7 @@ namespace Catastro.Api.Dominio.Predios;
 /// <param name="Periodo">Bimestre, de 1 a 6.</param>
 public sealed record BimestreAdeudado(long Id, short Ejercicio, short Periodo, Dinero Saldo);
 
-/// <param name="Bimestres">Los que faltan por pagar desde la adquisición, del más viejo al más nuevo.</param>
+/// <param name="Bimestres">Los que faltan por pagar desde la adquisición y dentro de los últimos 30 bimestres (lo más viejo prescribe), del más viejo al más nuevo.</param>
 /// <param name="FolioEnCurso">Pago que ya empezaste; se termina desde ahí.</param>
 public sealed record AdeudoPredial(IReadOnlyList<BimestreAdeudado> Bimestres, Dinero Total, string? FolioEnCurso);
 
@@ -119,7 +119,10 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
     }
 }
 
-/// <summary>Trabajo <c>refrescar_adeudos</c>: la ficha del predio muestra el saldo desde una vista materializada.</summary>
+/// <summary>
+/// Trabajo <c>refrescar_adeudos</c>: la ficha del predio muestra el saldo desde una vista materializada. Corre después de
+/// cada pago y al empezar cada bimestre; cada corrida agenda la del siguiente (0049).
+/// </summary>
 public sealed class ManejadorRefrescarAdeudos(PgSistema sistema) : Catastro.Api.Trabajos.IManejadorTrabajo
 {
     public string Tipo => "refrescar_adeudos";

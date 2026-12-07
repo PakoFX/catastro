@@ -59,6 +59,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(DevolverCargo), "devolver_cargo")]
 [JsonDerivedType(typeof(RefrescarAdeudos), "refrescar_adeudos")]
 [JsonDerivedType(typeof(RefrescarServicios), "refrescar_servicios")]
+[JsonDerivedType(typeof(RepartirCasos), "repartir_casos")]
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
@@ -78,6 +79,9 @@ public sealed record Vencimientos : Trabajo;
 
 /// <summary>Conciliación diaria contra Openpay (RF-PAG-07); se agenda sola cada día.</summary>
 public sealed record Conciliar : Trabajo;
+
+/// <summary>RF-CAS-05: reparte lo que nadie tomó en un día hábil; cada corrida agenda la siguiente.</summary>
+public sealed record RepartirCasos : Trabajo;
 
 /// <summary>Recibo oficial firmado de un cargo completado (RF-PAG-06).</summary>
 public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;

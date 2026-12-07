@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.9.0"
+    "version": "0.10.0"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -2249,7 +2249,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y\nnotaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.",
+        "summary": "Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.\nPermiso: `predio:ver:propios` o `predio:ver:instrumento`.",
         "operationId": "mis_geometrias",
         "responses": {
           "200": {
@@ -2489,6 +2489,69 @@
               "application/geo+json": {
                 "schema": {
                   "$ref": "#/components/schemas/GeoPredio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/historial": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.",
+        "description": "El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.",
+        "operationId": "historial_predio",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistorialPredio"
                 }
               }
             }
@@ -3584,7 +3647,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Desde z16, capa `partes` con la barda y los salones de las\nescuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.\nPlano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.\nDesde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.\nEn z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.\nSatelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
         "operationId": "tesela",
         "parameters": [
           {
@@ -3616,6 +3679,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "fondo",
+            "in": "query",
+            "description": "Plano devuelve cuerpos desde z13. Satelital devuelve cuerpos de z13 a z15 y piezas desde z16. Sin el parámetro se incluyen ambas conforme al zoom.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["plano", "satelital"]
             }
           },
           {
@@ -5008,12 +5081,84 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/enviar-a-firma": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Gestor que lleva la cédula revisa su captura y la envía a la firma del Director\n(BPMN G7): pasa a «por autorizar». Solo con la captura guardada, y la cédula pagada\no exenta con el expediente aprobado. Permiso `cedula:editar:todos`.",
+        "operationId": "enviar_a_firma",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso, o el caso lo lleva otro Gestor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es cédula, falta la captura, o no está pagada ni es exenta con el expediente aprobado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/firmar": {
       "post": {
         "tags": [
           "tramites"
         ],
-        "summary": "El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o\nconstancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la\nconstancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).",
+        "summary": "El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o\nconstancia) se genera y firma en segundo plano. Exige llave de firma vigente; la cédula, su\ncaptura, y la constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).",
         "operationId": "firmar",
         "parameters": [
           {
@@ -5068,7 +5213,7 @@
             }
           },
           "409": {
-            "description": "No está «por autorizar», sin llave vigente o predio con adeudo",
+            "description": "No está «por autorizar», sin llave vigente, cédula sin captura o predio con adeudo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5517,7 +5662,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El Director regresa un trámite «por autorizar» a observaciones, con motivo.\nPermiso `cedula:firmar:todos` (con segundo factor).",
+        "summary": "El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve\nal Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,\na observaciones. Permiso `cedula:firmar:todos` (con segundo factor).",
         "operationId": "regresar",
         "parameters": [
           {
@@ -7280,6 +7425,141 @@
           },
           "409": {
             "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/caso/reasignar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.",
+        "operationId": "reasignar_caso",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReasignacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director reasigna",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El trámite ya terminó o ya lo lleva ese Gestor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo, el Gestor no está activo o pidió el trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/casos/gestores": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.",
+        "operationId": "gestores_activos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GestorCaso"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso: solo el Director",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9808,6 +10088,20 @@
                   "$ref": "#/components/schemas/RequisitoTramite"
                 },
                 "description": "Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01)."
+              },
+              "gestor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nombre del Gestor del caso (quien lo lleva o el último que lo atendió). Solo para el personal; `null` para los demás."
+              },
+              "director": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nombre del Director que firmó. Solo para el personal; `null` para los demás."
               }
             }
           }
@@ -10214,6 +10508,13 @@
               "string",
               "null"
             ]
+          },
+          "quien": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién hizo el paso: el nombre para el personal (GES, DIR); para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema»."
           }
         }
       },
@@ -11186,7 +11487,7 @@
           },
           "categoria": {
             "type": "string",
-            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.",
+            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico, escuela u obra.",
             "example": "casa"
           },
           "niveles": {
@@ -12784,7 +13085,7 @@
           },
           "estado": {
             "type": "string",
-            "description": "`pendiente`, `pagado` o `vencido`. Un pendiente con la fecha límite pasada llega como `vencido`."
+            "description": "`pendiente`, `pagado`, `vencido` o `prescrito`. Un pendiente con la fecha límite pasada llega como `vencido`; uno fuera de los últimos 30 bimestres, como `prescrito` (ya no se cobra)."
           },
           "fecha_emision": {
             "type": "string",
@@ -13323,6 +13624,49 @@
           }
         }
       },
+      "GestorCaso": {
+        "required": [
+          "id",
+          "nombre",
+          "abiertos"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Usuario del Gestor."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "abiertos": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Casos que lleva y no han terminado."
+          }
+        }
+      },
+      "SolicitudReasignacion": {
+        "required": [
+          "gestor",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "gestor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Usuario del Gestor que recibe el caso."
+          },
+          "motivo": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "Por qué se reasigna; queda en el historial del caso."
+          }
+        }
+      },
       "VisitaTramite": {
         "required": [
           "id"
@@ -13421,7 +13765,7 @@
             "items": {
               "$ref": "#/components/schemas/BimestreAdeudado"
             },
-            "description": "Los que faltan por pagar desde la adquisición, del más viejo al más nuevo."
+            "description": "Los que faltan por pagar desde la adquisición y dentro de los últimos 30 bimestres (lo más viejo prescribe), del más viejo al más nuevo."
           },
           "total": {
             "type": "string",
@@ -13837,6 +14181,7 @@
         "required": [
           "capturada",
           "editable",
+          "enviable",
           "tipo_predio",
           "datos",
           "avaluo",
@@ -13852,6 +14197,10 @@
           "editable": {
             "type": "boolean",
             "description": "El trámite todavía admite captura."
+          },
+          "enviable": {
+            "type": "boolean",
+            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado."
           },
           "tipo_predio": {
             "type": "string"
@@ -14022,6 +14371,126 @@
           "codigo": {
             "type": "string",
             "description": "Los 6 dígitos que llegaron al correo."
+          }
+        }
+      },
+      "HistorialPredio": {
+        "type": "object",
+        "description": "Historial del predio (RF-MOV-12): dueños del más reciente al más viejo (los vigentes primero) y movimientos del más nuevo al más viejo.",
+        "required": [
+          "duenos",
+          "movimientos"
+        ],
+        "properties": {
+          "duenos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuenoPredio"
+            }
+          },
+          "movimientos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovimientoPredio"
+            }
+          }
+        }
+      },
+      "DuenoPredio": {
+        "type": "object",
+        "description": "Un dueño del predio. El ciudadano ve abreviado a quien no es él y el folio solo de sus trámites.",
+        "required": [
+          "nombre",
+          "porcentaje",
+          "desde",
+          "hasta",
+          "folio"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "description": "Completo para el personal y para la persona misma; abreviado («Juan P. L.») para los demás."
+          },
+          "porcentaje": {
+            "type": "string",
+            "description": "Porción de la propiedad, en por ciento (texto decimal).",
+            "example": "100.00"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Día en que dejó de ser dueño; `null` si lo sigue siendo."
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trámite que lo hizo dueño; `null` si vino de la carga del padrón o el ciudadano no lo pidió."
+          }
+        }
+      },
+      "MovimientoPredio": {
+        "type": "object",
+        "description": "Un movimiento catastral del predio.",
+        "required": [
+          "tipo",
+          "estado",
+          "rol",
+          "solicitado_en",
+          "resuelto_en",
+          "folio"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "alta",
+              "cambio_propietario",
+              "fusion",
+              "subdivision",
+              "baja",
+              "cambio_zona"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "Estado del trámite (`recibido`, `en_revision`, …, `emitido`, `rechazado`, `vencido`, `cancelado`)."
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "objeto",
+              "origen",
+              "resultado"
+            ],
+            "description": "Papel del predio: `objeto`, `origen` (predio que se fusionó o se subdividió) o `resultado` (predio que salió de él)."
+          },
+          "solicitado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resuelto_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo terminó; `null` si sigue en curso."
+          },
+          "folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo para el personal y en los trámites que pidió el ciudadano."
           }
         }
       }

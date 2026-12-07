@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { MapaMunicipalDirector } from '@/components/mapa/MapaMunicipalDirector'
 import { FichaPredio } from '@/components/predios/FichaPredio'
+import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getFichaQueryOptions, getBuscarQueryOptions } from '@/lib/api/endpoints/predios/predios'
@@ -120,6 +121,7 @@ function VisorCatastral() {
                 </Button>
               </div>
               <FichaPredio ficha={ficha.data?.data} />
+              <HistorialDelPredio predio={predio} />
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border bg-card/60 p-8 text-center text-muted-foreground">

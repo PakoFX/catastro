@@ -5,6 +5,7 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 - Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
 - Prototipo de referencia visual: `docs/prototipo/`.
 - **Qué cambió hace poco, roles y cuentas locales: `docs/guia-equipo.md`.** Léela antes de tocar roles, permisos o migraciones: `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` ya no existen.
+- **Fallas abiertas que le tocan a alguien del equipo: `docs/pendientes.md`.** Con causa, arreglo y cómo comprobarlo.
 - **¿Algo falla («no me deja subir», un error de git, de migración o al levantar)?** Ve a «Si algo falla», al final de este archivo, antes de rendirte o de preguntar.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
@@ -42,6 +43,7 @@ Los límites de abajo (producción, secretos, force push, coautoría) siguen igu
 3. Si va a seguir en una rama propia, la pone al día con `develop` (`git switch <rama> && git merge develop`) y resuelve los conflictos antes de seguir.
 4. Aplica lo que haya cambiado: `make migrar` (o `dotnet run --project backend/src/Catastro.Api -- migrar`) si hay migraciones nuevas, y `bun install` en `apps/web` si cambió `package.json`.
 5. Lee `docs/registro-cambios.md` (las entradas nuevas) para saber qué cambió desde la última vez.
+6. Lee `docs/pendientes.md`: fallas que otra persona encontró y que pueden ser de tu área. Si una es tuya, avísale a tu persona; si encuentras una que no es tuya, anótala ahí con el mismo formato en vez de arreglarla por tu cuenta.
 
 Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin guardar), **se detiene y lo dice**; no trabaja sobre una copia vieja.
 
@@ -103,6 +105,7 @@ Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Cod
 - `catastro-flujo`: cómo se trabaja de punta a punta (ramas, orden, pruebas, commits, PR). Empieza aquí.
 - `catastro-backend`: todo bajo `backend/` y `db/migrations/`.
 - `catastro-frontend`: todo bajo `apps/web/` (Tailwind sin clases propias, composición, Context solo entre hermanos, Zod en toda frontera).
+- `catastro-diseno`: guía visual y patrones reutilizables para pantallas, responsive, movimiento y selección de trámites.
 - `catastro-docs`: `docs/`, documentos LaTeX con la plantilla institucional, ADRs, diagramas (diagram-design, nunca Mermaid) y OpenAPI/Swagger.
 
 ## Estructura (ERS §11.1)

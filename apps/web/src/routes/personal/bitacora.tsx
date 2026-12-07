@@ -36,7 +36,7 @@ function Bitacora() {
   const entidades = useQuery({ ...getEntidadesBitacoraQueryOptions(), enabled: b.vista === 'cambios' })
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6">
+    <div className="mx-auto flex max-w-[1800px] flex-col gap-6">
       <EncabezadoPagina titulo="Bitácora" descripcion="Quién cambió qué y cuándo, y cada solicitud que recibió la API. Los datos sensibles se muestran como [protegido]." />
       <Tabs value={b.vista} onValueChange={(v) => navegar({ search: { vista: v === 'solicitudes' ? 'solicitudes' : 'cambios', pagina: 1 } })}>
         <TabsList>

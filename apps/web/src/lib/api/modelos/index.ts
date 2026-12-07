@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.9.0
+ * OpenAPI spec version: 0.10.0
  */
 
 export * from './abrirAltaExentaBody.zod';
@@ -71,6 +71,7 @@ export * from './documentoEmitido.zod';
 export * from './documentoIdentidad.zod';
 export * from './documentoRevision.zod';
 export * from './documentoTramite.zod';
+export * from './duenoPredio.zod';
 export * from './editarTipoDocumentoBody.zod';
 export * from './enviarCodigoBody.zod';
 export * from './esperaControversia.zod';
@@ -87,8 +88,10 @@ export * from './eventoTramite.zod';
 export * from './fichaPredio.zod';
 export * from './fijarPermisosBody.zod';
 export * from './geoPredio.zod';
+export * from './gestorCaso.zod';
 export * from './guardarCapturaBody.zod';
 export * from './guardarRequisitoBody.zod';
+export * from './historialPredio.zod';
 export * from './identidadDetalle.zod';
 export * from './identidadResumen.zod';
 export * from './identidadesParams.zod';
@@ -113,6 +116,7 @@ export * from './listarWebhooksParams.zod';
 export * from './miIdentidad.zod';
 export * from './miPredio.zod';
 export * from './misTramitesParams.zod';
+export * from './movimientoPredio.zod';
 export * from './nuevoTotp.zod';
 export * from './opcionValor.zod';
 export * from './oponerseBody.zod';
@@ -149,6 +153,7 @@ export * from './propuestaDiscrepancia.zod';
 export * from './propuestaValor.zod';
 export * from './propuestasValorParams.zod';
 export * from './publicarTarifaBody.zod';
+export * from './reasignarCasoBody.zod';
 export * from './rechazarOrdenBody.zod';
 export * from './rechazarTramiteBody.zod';
 export * from './reciboOficial.zod';
@@ -200,6 +205,7 @@ export * from './solicitudHttp.zod';
 export * from './solicitudMovimiento.zod';
 export * from './solicitudPago.zod';
 export * from './solicitudPagoPredial.zod';
+export * from './solicitudReasignacion.zod';
 export * from './solicitudRecuperacion.zod';
 export * from './solicitudReenvio.zod';
 export * from './solicitudRegistro.zod';
@@ -221,6 +227,7 @@ export * from './tarifaFila.zod';
 export * from './tarifaVigente.zod';
 export * from './teselaHeaders.zod';
 export * from './teselaMvt.zod';
+export * from './teselaParams.zod';
 export * from './tipoDocumentoCaso.zod';
 export * from './tipologiaCaptura.zod';
 export * from './titularAlta.zod';

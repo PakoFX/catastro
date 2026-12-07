@@ -53,6 +53,10 @@ describe('RF-40 · historial del predial por año', () => {
     expect(csv).not.toContain('0104000010100100700001') // ni la cuenta de cada recibo
   })
 
+  test('RF-PAG-09 · lo prescrito sale como «Prescrito»', () => {
+    expect(csvHistorial([recibo('2020-01-01', '2020-02-29', 'prescrito')])).toContain('2020-01-01,2020-02-29,1234.50,2020-02-29,Prescrito,')
+  })
+
   test('escapa comas y comillas', () => {
     expect(csvHistorial([recibo('2025-01-01', '2025-02-28', 'raro, "x"')])).toContain('"raro, ""x"""')
   })

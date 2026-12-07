@@ -138,6 +138,31 @@ public static class Escenario
             new { predioId, manzana, lote, clave = clave.Valor });
     }
 
+    /// <summary>
+    /// BPMN G7: el Gestor guarda la captura de la cédula con lo que el predio ya tiene (destino, suelo, méritos y
+    /// construcciones vigentes), así que firmarla no cambia el predio.
+    /// </summary>
+    public static Task Capturar(string folio, UsuarioId gestor) => Sql(
+        """
+        INSERT INTO tramites.captura_cedula (tramite_id, datos, capturada_por)
+        SELECT t.tramite_id,
+               jsonb_build_object(
+                   'uso', p.uso, 'estado_fisico', p.estado_fisico, 'tipo_suelo', p.tipo_suelo,
+                   'coeficientes', coalesce((SELECT jsonb_agg(pc.coeficiente_id) FROM cartografia.predio_coeficiente pc
+                                               JOIN catalogo.coeficiente k USING (coeficiente_id)
+                                              WHERE pc.predio_id = p.predio_id AND k.aplica_a = 'terreno'), '[]'),
+                   'construcciones', coalesce((SELECT jsonb_agg(jsonb_build_object(
+                                                   'id', c.construccion_id, 'tipologia_id', c.tipologia_id, 'estado', c.estado_conservacion,
+                                                   'terminacion', c.terminacion_obra, 'anio', c.anio_construccion, 'area_m2', c.area_m2,
+                                                   'niveles', c.niveles))
+                                                 FROM cartografia.construccion c WHERE c.predio_id = p.predio_id AND c.vigente), '[]')),
+               @gestor
+          FROM tramites.tramite t JOIN tramites.tramite_predio tp USING (tramite_id) JOIN cartografia.predio p USING (predio_id)
+         WHERE t.folio = @folio
+         LIMIT 1
+        """,
+        new { folio, gestor = gestor.Valor });
+
     /// <summary>Persona del usuario (para hacerlo dueño de un predio).</summary>
     public static async Task<PersonaId> PersonaDe(UsuarioId usuario)
     {
@@ -151,6 +176,13 @@ public static class Escenario
     {
         await using var c = new NpgsqlConnection(UrlDueno);
         await c.ExecuteAsync(sql, args);
+    }
+
+    /// <summary>Un valor leído con el dueño de las tablas (no pasa por RLS).</summary>
+    public static async Task<T> Escalar<T>(string sql, object? args = null)
+    {
+        await using var c = new NpgsqlConnection(UrlDueno);
+        return (await c.ExecuteScalarAsync<T>(sql, args))!;
     }
 
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>

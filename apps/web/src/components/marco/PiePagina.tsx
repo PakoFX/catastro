@@ -7,8 +7,8 @@ import logo from '@/assets/logo-coatzacoalcos.webp'
 // Datos de contacto ficticios: prototipo académico.
 export function PiePagina() {
   return (
-    <footer className="mt-auto border-t-4 border-progress bg-table-header text-table-header-foreground">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
+    <footer className="mt-auto border-t-4 border-progress bg-footer-surface text-table-header-foreground">
+      <div className="mx-auto grid w-full max-w-[1800px] gap-10 px-5 py-12 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] lg:px-12 2xl:px-16">
         <div className="flex flex-col gap-4">
           <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-fit" />
           <p className="font-serif text-sh1 font-normal">Catastro Municipal de Coatzacoalcos</p>
@@ -46,7 +46,7 @@ export function PiePagina() {
               </a>
             </div>
           </Dato>
-          <div className="my-1 overflow-hidden rounded-md border border-table-header-foreground/20 shadow-sm">
+          <li className="my-1 overflow-hidden rounded-md border border-table-header-foreground/20 shadow-sm">
             <iframe
               title="Ubicación de la Dirección de Catastro - Palacio Municipal de Coatzacoalcos"
               src="https://maps.google.com/maps?q=Palacio+Municipal+de+Coatzacoalcos,+Av.+Ignacio+Zaragoza+404,+Centro,+Coatzacoalcos,+Veracruz&t=&z=16&ie=UTF8&iwloc=&output=embed"
@@ -54,14 +54,14 @@ export function PiePagina() {
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
             />
-          </div>
+          </li>
           <Dato icono={<Clock />}>Lunes a viernes de 8:00 a 15:00 h</Dato>
           <Dato icono={<Phone />}>921 000 0000, ext. 1200</Dato>
           <Dato icono={<Mail />}>catastro@pakofx.online</Dato>
         </Columna>
       </div>
       <div className="border-t border-table-header-foreground/25">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-4 text-sd sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-2 px-5 py-4 text-sd sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12 2xl:px-16">
           <p className="opacity-90">© {new Date().getFullYear()} H. Ayuntamiento de Coatzacoalcos</p>
           <p className="font-semibold tracking-wide">PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
         </div>

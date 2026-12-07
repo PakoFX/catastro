@@ -243,7 +243,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
     /// <summary>RF-PAG-08: un predio exento (ejido) no genera orden de pago: pasa directo a «por autorizar».</summary>
     [Fact]
-    public async Task Rf_Pag_08_ExentoVaDirectoAFirma()
+    public async Task Rf_Pag_08_CedulaExentaVaAFirmaSinPagoTrasLaCaptura()
     {
         var (ca, a) = await Ciudadano();
         var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
@@ -262,7 +262,19 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
             Assert.Equal(HttpStatusCode.OK, e);
             t = r;
         }
-        Assert.Equal("por_autorizar", t.GetProperty("estado").GetString());
+        // BPMN G7: sin orden de pago, pero se queda con el Gestor hasta que captura y la envía a firma.
+        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        var enviar = $"/api/v1/tramites/{folio}/enviar-a-firma";
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ven, enviar)).Item1); // sin captura
+        var (_, captura) = await Get(ven, $"/api/v1/tramites/{folio}/captura");
+        Assert.True(captura.GetProperty("editable").GetBoolean());
+        Assert.False(captura.GetProperty("enviable").GetBoolean());
+        var guardada = await ven.PutAsync(new Uri($"/api/v1/tramites/{folio}/captura", UriKind.Relative), JsonContent.Create(captura.GetProperty("datos")));
+        Assert.Equal(HttpStatusCode.OK, guardada.StatusCode);
+        Assert.True(JsonElement.Parse(await guardada.Content.ReadAsStringAsync()).GetProperty("enviable").GetBoolean());
+        var (e2, enviada) = await Post(ven, enviar);
+        Assert.Equal((HttpStatusCode.OK, "por_autorizar"), (e2, enviada.GetProperty("estado").GetString()));
+        Assert.False((await Get(ven, $"/api/v1/tramites/{folio}/captura")).Item2.GetProperty("editable").GetBoolean()); // ya en firma
     }
 
     /// <summary>RF-TRA-07: solo el Director firma o regresa; sin llave vigente no firma; regresar exige motivo.</summary>
@@ -275,7 +287,13 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (_, predio) = await Escenario.Predio(a);
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
-        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });
+        // Pagada y enviada a firma (BPMN G7).
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio;
+            INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado) SELECT tramite_id, 'por_pagar', 'pagado' FROM tramites.tramite WHERE folio = @folio;
+            """,
+            new { folio });
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(ven, $"/api/v1/tramites/{folio}/firmar")).Item1);
         var (e, sinLlave) = await Post(dir, $"/api/v1/tramites/{folio}/firmar");
@@ -284,7 +302,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(dir, $"/api/v1/tramites/{folio}/regresar", new { motivo = " " })).Item1);
         var (e2, r) = await Post(dir, $"/api/v1/tramites/{folio}/regresar", new { motivo = "La superficie no coincide" });
-        Assert.Equal((HttpStatusCode.OK, "observaciones"), (e2, r.GetProperty("estado").GetString()));
+        Assert.Equal((HttpStatusCode.OK, "pagado"), (e2, r.GetProperty("estado").GetString())); // D2: la cédula vuelve al Gestor
         Assert.Equal("La superficie no coincide", r.GetProperty("eventos").EnumerateArray().Last().GetProperty("motivo").GetString());
 
         // Sin documento emitido todavía: 404 en el documento y su PDF.

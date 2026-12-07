@@ -33,6 +33,14 @@ public sealed record CasoTramite(
     IReadOnlyList<VisitaTramite> Visitas,
     IReadOnlyList<TipoDocumentoCaso> TiposDocumento);
 
+/// <param name="Id">Usuario del Gestor.</param>
+/// <param name="Abiertos">Casos que lleva y no han terminado.</param>
+public sealed record GestorCaso(long Id, string Nombre, int Abiertos);
+
+/// <param name="Gestor">Usuario del Gestor que recibe el caso.</param>
+/// <param name="Motivo">Por qué se reasigna; queda en el historial del caso.</param>
+public sealed record SolicitudReasignacion(long Gestor, string Motivo);
+
 /// <param name="Clave">Tipo de documento.</param>
 /// <param name="Motivo">Para qué se necesita; lo ve el solicitante.</param>
 public sealed record SolicitudDocumento(string Clave, string Motivo);
@@ -53,10 +61,15 @@ public sealed record EsperaControversia(string Tipo, string Motivo, DateOnly? Ha
 public sealed class CasosModulo : IModulo
 {
     private const string Revisar = "documento:revisar:todos";
+    private const string Reasignar = "caso:reasignar:todos";
     private static readonly string[] Ver =
         ["tramite:ver:todos", "tramite:solicitar:propios", "tramite:solicitar:instrumento", "tramite:solicitar:a_nombre"];
 
-    public static void Registrar(IServiceCollection servicios) => servicios.AddSingleton<ServicioCasos>();
+    public static void Registrar(IServiceCollection servicios)
+    {
+        servicios.AddSingleton<ServicioCasos>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorRepartirCasos>();
+    }
 
     public static void Mapear(RouteGroupBuilder api)
     {
@@ -68,6 +81,12 @@ public sealed class CasosModulo : IModulo
         g.MapPost("/caso/tomar", Tomar).WithName("tomar_caso")
             .WithSummary("RF-CAS-01: el Gestor toma un trámite libre. Permiso `documento:revisar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/caso/reasignar", ReasignarCaso).WithName("reasignar_caso")
+            .WithSummary("RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        api.MapGet("/casos/gestores", Gestores).WithName("gestores_activos").WithTags("tramites")
+            .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
             .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -105,6 +124,18 @@ public sealed class CasosModulo : IModulo
     {
         s.Exigir(Revisar);
         return TypedResults.Ok(await casos.Tomar(s.Ctx, folio, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> ReasignarCaso(string folio, SolicitudReasignacion c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Reasignar);
+        return TypedResults.Ok(await casos.Reasignar(s.Ctx, folio, c.Gestor, c.Motivo, ct));
+    }
+
+    private static async Task<Ok<IReadOnlyList<GestorCaso>>> Gestores(Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Reasignar);
+        return TypedResults.Ok(await casos.Gestores(s.Ctx, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Soltar(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -252,6 +283,44 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var v = await Vista(tx, folio, actor, ct);
         await tx.Confirmar(ct);
         return v;
+    }
+
+    /// <summary>RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo (ADR-0010).</summary>
+    public async Task<CasoTramite> Reasignar(Contexto ctx, string folio, long gestor, string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var m = Motivo(motivo);
+        var actor = ctx.ExigirRol(Rol.Director);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var t = await Tramite(tx, folio, ct);
+        switch (await tx.ReasignarCaso(t.Id, new UsuarioId(gestor), m, ct))
+        {
+            case "ok":
+                break;
+            case "cerrado":
+                throw new Conflicto("El trámite ya terminó");
+            case "gestor":
+                throw new Validacion("gestor", "Elige un Gestor activo");
+            case "propio":
+                throw new Validacion("gestor", "Ese Gestor pidió el trámite; no puede llevarlo");
+            case "mismo":
+                throw new Conflicto("El caso ya lo lleva ese Gestor");
+            default:
+                throw new Prohibido("solo el Director reasigna casos");
+        }
+        var v = await Vista(tx, folio, actor, ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
+    public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.ExigirRol(Rol.Director);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var g = await tx.GestoresActivos(ct);
+        await tx.Confirmar(ct);
+        return g;
     }
 
     public Task<CasoTramite> Tomar(Contexto ctx, string folio, CancellationToken ct) =>
@@ -468,6 +537,19 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 }
 
 /// <summary>Devuelve en Openpay el cobro de un trámite rechazado sin plano. Lo que no es tarjeta queda como discrepancia.</summary>
+/// <summary>Trabajo <c>repartir_casos</c> (RF-CAS-05): corre como sistema y agenda la siguiente corrida.</summary>
+public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Trabajos.IManejadorTrabajo
+{
+    public string Tipo => "repartir_casos";
+
+    public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
+    {
+        await using var tx = await sistema.Iniciar(Contexto.Sistema(), ct);
+        await tx.RepartirCasos(ct);
+        await tx.Confirmar(ct);
+    }
+}
+
 public sealed class ManejadorDevolverCargo(PgSistema sistema, IPasarelaPago pasarela) : Catastro.Api.Trabajos.IManejadorTrabajo
 {
     public string Tipo => "devolver_cargo";

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.9.0
+ * OpenAPI spec version: 0.10.0
  */
 import {
   useMutation,
@@ -30,6 +30,7 @@ import {
   DetalleTramite,
   DocumentoEmitido,
   DocumentoRevision,
+  GestorCaso,
   PaginaTramites
 } from '../../modelos';
 import type {
@@ -41,6 +42,7 @@ import type {
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
   DocumentoRevisionOutput,
+  GestorCasoOutput,
   MisTramitesParams,
   OposicionVentanilla,
   PaginaTramitesOutput,
@@ -49,6 +51,7 @@ import type {
   ResultadoVisita,
   RevisionDocumento,
   SolicitudDocumento,
+  SolicitudReasignacion,
   SolicitudTramite,
   SolicitudVisita,
   SubidaDocumento
@@ -1654,7 +1657,131 @@ export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisi
 
 
 
-export type firmarResponse200 = {
+export type enviarAFirmaResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type enviarAFirmaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarAFirmaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarAFirmaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarAFirmaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarAFirmaResponseSuccess = (enviarAFirmaResponse200) & {
+  headers: Headers;
+};
+export type enviarAFirmaResponseError = (enviarAFirmaResponse401 | enviarAFirmaResponse403 | enviarAFirmaResponse404 | enviarAFirmaResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarAFirmaUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/enviar-a-firma`
+}
+
+/**
+ * @summary El Gestor que lleva la cédula revisa su captura y la envía a la firma del Director
+(BPMN G7): pasa a «por autorizar». Solo con la captura guardada, y la cédula pagada
+o exenta con el expediente aprobado. Permiso `cedula:editar:todos`.
+ */
+export const enviarAFirma = async (folio: string, options?: RequestInit): Promise<enviarAFirmaResponseSuccess> => {
+
+  const res = await fetch(getEnviarAFirmaUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarAFirmaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarAFirmaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as enviarAFirmaResponseSuccess
+}
+
+
+
+
+
+export const getEnviarAFirmaMutationKey = () => ['enviarAFirma'] as const;
+
+export const getEnviarAFirmaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarAFirma>>, TError,EnviarAFirmaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarAFirma>>, TError,EnviarAFirmaMutationVariables, TContext> => {
+
+const mutationKey = getEnviarAFirmaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarAFirma>>, EnviarAFirmaMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarAFirma(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarAFirmaMutationResult = NonNullable<Awaited<ReturnType<typeof enviarAFirma>>>
+
+    export type EnviarAFirmaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarAFirmaMutationVariables = {folio: string}
+
+    /**
+ * @summary El Gestor que lleva la cédula revisa su captura y la envía a la firma del Director
+(BPMN G7): pasa a «por autorizar». Solo con la captura guardada, y la cédula pagada
+o exenta con el expediente aprobado. Permiso `cedula:editar:todos`.
+ */
+export const useEnviarAFirma = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarAFirma>>, TError,EnviarAFirmaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarAFirma>>,
+        TError,
+        EnviarAFirmaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarAFirmaMutationOptions(options), queryClient);
+    }
+    export type firmarResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }
@@ -1696,8 +1823,8 @@ export const getFirmarUrl = (folio: string,) => {
 
 /**
  * @summary El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
-constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
-constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+constancia) se genera y firma en segundo plano. Exige llave de firma vigente; la cédula, su
+captura, y la constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const firmar = async (folio: string, options?: RequestInit): Promise<firmarResponseSuccess> => {
 
@@ -1765,8 +1892,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
-constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
-constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+constancia) se genera y firma en segundo plano. Exige llave de firma vigente; la cédula, su
+captura, y la constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const useFirmar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof firmar>>, TError,FirmarMutationVariables, TContext>, fetch?: RequestInit}
@@ -1824,8 +1951,9 @@ export const getRegresarUrl = (folio: string,) => {
 }
 
 /**
- * @summary El Director regresa un trámite «por autorizar» a observaciones, con motivo.
-Permiso `cedula:firmar:todos` (con segundo factor).
+ * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
+al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
+a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const regresar = async (folio: string,
     regreso: Regreso, options?: RequestInit): Promise<regresarResponseSuccess> => {
@@ -1907,8 +2035,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RegresarMutationVariables = {folio: string;data: Regreso}
 
     /**
- * @summary El Director regresa un trámite «por autorizar» a observaciones, con motivo.
-Permiso `cedula:firmar:todos` (con segundo factor).
+ * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
+al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
+a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const useRegresar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext>, fetch?: RequestInit}
@@ -2298,7 +2427,282 @@ export const useSoltarCaso = <TError = globalThis.Error & { info?: Problema; sta
       > => {
       return useMutation(getSoltarCasoMutationOptions(options), queryClient);
     }
-    export type pedirDocumentoResponse200 = {
+    export type reasignarCasoResponse200 = {
+  data: CasoTramiteOutput
+  status: 200
+}
+
+export type reasignarCasoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reasignarCasoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reasignarCasoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reasignarCasoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reasignarCasoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type reasignarCasoResponseSuccess = (reasignarCasoResponse200) & {
+  headers: Headers;
+};
+export type reasignarCasoResponseError = (reasignarCasoResponse401 | reasignarCasoResponse403 | reasignarCasoResponse404 | reasignarCasoResponse409 | reasignarCasoResponse422) & {
+  headers: Headers;
+};
+
+export const getReasignarCasoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/caso/reasignar`
+}
+
+/**
+ * @summary RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.
+ */
+export const reasignarCaso = async (folio: string,
+    solicitudReasignacion: SolicitudReasignacion, options?: RequestInit): Promise<reasignarCasoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getReasignarCasoUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudReasignacion)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reasignarCasoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reasignarCasoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CasoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reasignarCasoResponseSuccess
+}
+
+
+
+
+
+export const getReasignarCasoMutationKey = () => ['reasignarCaso'] as const;
+
+export const getReasignarCasoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext> => {
+
+const mutationKey = getReasignarCasoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reasignarCaso>>, ReasignarCasoMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  reasignarCaso(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReasignarCasoMutationResult = NonNullable<Awaited<ReturnType<typeof reasignarCaso>>>
+    export type ReasignarCasoMutationBody = SolicitudReasignacion
+    export type ReasignarCasoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReasignarCasoMutationVariables = {folio: string;data: SolicitudReasignacion}
+
+    /** @summary RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`. */
+export const useReasignarCaso = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reasignarCaso>>,
+        TError,
+        ReasignarCasoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReasignarCasoMutationOptions(options), queryClient);
+    }
+    export type gestoresActivosResponse200 = {
+  data: GestorCasoOutput[]
+  status: 200
+}
+
+export type gestoresActivosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type gestoresActivosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type gestoresActivosResponseSuccess = (gestoresActivosResponse200) & {
+  headers: Headers;
+};
+export type gestoresActivosResponseError = (gestoresActivosResponse401 | gestoresActivosResponse403) & {
+  headers: Headers;
+};
+
+export const getGestoresActivosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+}
+
+/**
+ * @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.
+ */
+export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
+
+  const res = await fetch(getGestoresActivosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: gestoresActivosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : gestoresActivosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(GestorCaso).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as gestoresActivosResponseSuccess
+}
+
+
+
+
+
+export const getGestoresActivosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+    ] as const;
+    }
+
+
+export const getGestoresActivosQueryOptions = <TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGestoresActivosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gestoresActivos>>> = ({ signal }) => gestoresActivos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GestoresActivosQueryResult = NonNullable<Awaited<ReturnType<typeof gestoresActivos>>>
+export type GestoresActivosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gestoresActivos>>,
+          TError,
+          Awaited<ReturnType<typeof gestoresActivos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gestoresActivos>>,
+          TError,
+          Awaited<ReturnType<typeof gestoresActivos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGestoresActivosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pedirDocumentoResponse200 = {
   data: CasoTramiteOutput
   status: 200
 }

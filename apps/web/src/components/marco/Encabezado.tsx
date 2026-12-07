@@ -1,19 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 
-import logo from '@/assets/logo-coatzacoalcos.webp'
+import logo from '@/assets/logo-institucional-coatzacoalcos.png'
+import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { BarraAccesibilidad } from './BarraAccesibilidad'
 
-// ponytail: <a> en rutas que aún no existen (/verificar, /ayuda); pasan a <Link> al crearlas.
-const enlace = 'rounded-sm px-3 py-2 text-sd font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-table-header-foreground'
-const destacado = 'ml-2 rounded-lg bg-table-header-foreground px-4 py-2 text-cta text-table-header hover:opacity-90'
+const enlace = 'rounded-md px-2.5 py-1.5 text-sd font-semibold text-ink transition-colors hover:bg-app-surface hover:text-brand-wine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine [&.active]:bg-app-surface [&.active]:text-brand-wine dark:text-card-foreground dark:hover:bg-secondary dark:hover:text-foreground dark:focus-visible:outline-ring dark:[&.active]:bg-secondary dark:[&.active]:text-foreground'
+const destacado = 'rounded-lg bg-brand-wine px-4 py-2 text-cta text-white transition-colors hover:bg-brand-wine/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary-hover dark:focus-visible:outline-ring'
 
 export function Encabezado() {
   const { data } = useQuery(consultaSesion())
   const sesion = data?.data
+  const personal = sesion ? esPersonal(sesion.rol) : false
   const queryClient = useQueryClient()
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
@@ -26,54 +27,36 @@ export function Encabezado() {
   })
 
   return (
-    <header>
+    <header className="relative z-10 bg-white text-ink dark:bg-card dark:text-card-foreground">
       <BarraAccesibilidad />
-      <div className="border-b-4 border-progress bg-table-header text-table-header-foreground">
-        <div className="mx-auto flex min-h-18 max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
-          <Link to="/" className="flex items-center gap-4" aria-label="Catastro Municipal, inicio">
-            <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-auto" />
-            <span className="hidden flex-col border-l border-table-header-foreground/40 pl-4 md:flex">
-              <span className="font-serif text-sh1 font-normal">Catastro Municipal</span>
-              <span className="text-sd opacity-90">Coatzacoalcos, Veracruz</span>
-            </span>
+      <div className="bg-white dark:bg-card">
+        <div className="mx-auto flex min-h-16 w-full max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2 sm:px-8 lg:px-12 2xl:px-16">
+          <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
+            <span className="sr-only">Ir al inicio:</span>
+            <img src={logo} alt="Gobierno de Coatzacoalcos" width={360} height={79} className="h-auto w-[min(68vw,280px)] dark:hidden" />
+            <img src={logoOscuro} alt="Gobierno de Coatzacoalcos" width={1536} height={312} className="hidden h-auto w-[min(68vw,280px)] dark:block" />
           </Link>
           <nav aria-label="Principal" className="ml-auto flex flex-wrap items-center gap-1">
-            <Link to="/" className={enlace} activeOptions={{ exact: true }}>
-              Trámites
-            </Link>
-            <Link to="/verificar" className={enlace}>
-              Verificar documento
-            </Link>
-            <Link to="/ayuda" className={enlace}>
-              Ayuda
-            </Link>
-            {sesion && esPersonal(sesion.rol) ? (
-              <Link to="/personal" className={destacado}>
-                Ir al backoffice
-              </Link>
-            ) : sesion ? (
+            <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Trámites</Link>
+            <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
+            {sesion && !personal && (
               <>
-                <Link to="/mis-predios" search={{}} className={enlace}>
-                  Mis predios
-                </Link>
-                <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace}>
-                  Mis trámites
-                </Link>
-                <Link to="/recibos" search={{}} className={enlace}>
-                  Recibos
-                </Link>
-                <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
-                  Cerrar sesión
-                </button>
+                <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>
+                <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>
+                <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Recibos</Link>
               </>
-            ) : (
-              <Link to="/ingreso" className={destacado}>
-                Iniciar sesión
-              </Link>
             )}
+            <Link to="/ayuda" className={enlace} activeProps={{ className: 'active' }}>Ayuda</Link>
+            {personal ? (
+              <Link to="/personal" className={destacado}>Ir al backoffice</Link>
+            ) : sesion ? (
+              <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>Cerrar sesión</button>
+            ) : <Link to="/ingreso" className={destacado}>Iniciar sesión</Link>}
           </nav>
         </div>
       </div>
+      <div aria-hidden className="h-0.5 bg-brand-wine dark:bg-table-header" />
+      <div aria-hidden className="h-0.5 bg-progress" />
     </header>
   )
 }

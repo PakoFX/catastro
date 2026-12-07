@@ -12,25 +12,182 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Versión 0.10.0 a producción
+
+- **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.9.0 (`b9e1b95`) y borrar de `auditoria.cola_trabajo` los trabajos `refrescar_adeudos` y `repartir_casos` pendientes; las migraciones 0048 a 0053 no se deshacen (ver las notas).
+
+## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
+
+- **Qué cambió:**
+  - **Migración 0053** (`0053_modelos_3d.sql`): cada predio construye dentro de su lote según su categoría (casa, edificio, comercio, industria, bien público, obra; baldío plano). Escuelas y campus (incluye lotes `indefinido` de más de 50 000 m²) con barda, pabellones, rectoría, biblioteca, patios, canchas, pasillos y estacionamiento; plazas comerciales con hileras de locales. `mvt_predios(z, x, y, fondo)`: Plano manda cuerpos y Satelital piezas, ambos desde z13; en z16 y z17 el detalle en vivo tiene un cupo de 96 y 128 lotes por tesela.
+  - **Caché parcial** `cartografia.pieza_3d` (escuelas, campus, plazas, fraccionamientos y lotes de más de 5 000 m²; ~200 predios), al día por disparadores. Se lee con `leer_piezas_3d`, que revalida con la RLS del predio; `catastro_app` no puede leer la tabla directo. Se arma en segundos.
+  - **API:** parámetro `fondo` (`plano` | `satelital`) en `GET /tiles/predios/{z}/{x}/{y}`. Contrato y cliente regenerado.
+  - **Web:** ambos visores piden la tesela según el fondo y pintan cuerpos o piezas con los colores del tema.
+  - **Pruebas:** integración de RF-MAP-07 (detalle por zoom, caché, aislamiento por ciudadano en ambos fondos) y e2e de la vista 3D.
+  - **ERS** RF-MAP-07 con los límites de tamaño y tiempo; ADR-0009 con el diseño y cómo medir (`tests/medir-pantalla.sql`).
+- **Por qué:** los lotes grandes se veían vacíos o como un solo cubo y el mapa del Director tardaba más de 10 s por tesela. Medido con el Director en una pantalla de 15 teselas: máximo 0.71 s por tesela de z13 a z18 en Satelital y 0.37 s en Plano.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0053 no se revierte sola: una migración nueva debe restaurar `volumen_3d`, `partes_3d` y `mvt_predios` de la 0047 y borrar `pieza_3d`, sus disparadores y las funciones nuevas. No escribe en tablas del padrón.
+
+## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
+
+- **Qué cambió:**
+  - **Migración 0052:**
+    - `tramites.caso_movimiento`: historial de tomar, soltar, reparto, reasignar y liberar, con quién y por qué.
+    - `tramites.repartir_casos()`: lo que está en `en_revision` o `pagado` sin Gestor desde hace un día hábil va al Gestor activo con menos casos abiertos; en empate, al que lleva más sin recibir. Nunca al solicitante. Solo el sistema la corre, y cada corrida agenda la siguiente en una hora (trabajo `repartir_casos`).
+    - `tramites.reasignar_caso()` y `tramites.gestores_activos()` para el Director, y el permiso `caso:reasignar:todos` (DIR).
+    - Disparador `liberar_casos`: si un Gestor queda bloqueado, de baja o con otro rol, sus casos abiertos vuelven al reparto; la liberación no reinicia el día hábil de espera.
+    - `fn_permiso_prohibido`: ADM no recibe nada de `caso:`; GES no recibe `caso:reasignar`. Igual en `ReglasAdministracion`.
+  - **API:** `POST /tramites/{folio}/caso/reasignar` y `GET /casos/gestores`. Contrato y cliente regenerado.
+  - **Web**, mínimo, en la pantalla del trámite del personal (de Kat): panel «Reasignar caso» con el Gestor y sus casos abiertos, y el motivo. Sin tocar `CasoTramite` (tarea 13 de `docs/pendientes.md`).
+  - **Pruebas:** `RepartoCasosPruebas` (carga, empate, día hábil, solo el sistema; solo el Director reasigna; el bloqueo suelta los casos), permisos prohibidos y una e2e.
+  - **ERS:** RF-CAS-05, RF-CAS-06 y la matriz de 14.1. ADR-0010.
+- **Por qué:** la ERS y el BPMN G1 decían que el Gestor toma casos, pero no qué pasa con lo que nadie toma ni con los casos de un Gestor que se va. Miguel decidió el reparto por carga y la reasignación del Director, sin darle permisos de trámites al ADM (M2).
+- **Commit:** `pendiente` (8 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0052 no se revierte sola: hay que escribir una migración nueva que borre el trabajo `repartir_casos` de la cola, el disparador `liberar_casos` y el permiso. Los casos que ya se repartieron se quedan con su Gestor.
+- **Al desplegar (Pako):** la primera corrida reparte de una vez todo lo que esté en `en_revision` o `pagado` sin Gestor desde hace más de un día hábil.
+
+---
+
+## 2026-12-06 · La cédula pasa por la captura del Gestor antes de la firma (BPMN G7 y D2)
+
+- **Qué cambió:**
+  - **Pago** (`Dominio/Pagos/Servicio.cs`, área de Jessica): al confirmarse el pago, la cédula se queda en `pagado` con el Gestor. Los demás trámites siguen pasando solos a firma.
+  - **Envío a firma:** `POST /tramites/{folio}/enviar-a-firma` (Gestor, `cedula:editar:todos`). Pide captura, y la cédula pagada, o exenta con el expediente aprobado; la exenta ya no pasa sola a firma. `CapturaCedula` suma `enviable`.
+  - **Firma:** firmar una cédula exige su captura.
+  - **Regresar** una cédula la devuelve al Gestor: a `pagado`, o a `en_revision` si es exenta, con la captura editable de nuevo. La constancia sigue yendo a `observaciones`.
+  - **Captura:** ya no se edita en `por_autorizar`.
+  - **Corregido tras pagar:** lo que se corrige después de pagarse vuelve a firma sin otro cobro (antes regresaba a `por_pagar`).
+  - **Core:** eventos `EnviarAFirma`, `DevolverAlGestor`, `DevolverAlGestorExento` y `AprobarPagado`.
+  - **Web**, mínimo, en pantallas de Kat: «Enviar a firma» en la captura y «Devolver al Gestor» en la firma (tarea 12 de `docs/pendientes.md`).
+  - **ERS:** §8.1, RF-TRA-11 y §14.3.
+- **Por qué:** los BPMN definitivos (G7: «Revisa y envía a firma»; D2: «la cédula al Gestor») lo piden, y Miguel decidió seguirlos. Antes una cédula se podía firmar sin que nadie la hubiera capturado, y una constancia regresada y corregida se volvía a cobrar.
+- **Commit:** `2ac7264` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
+
+## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
+
+- **Qué cambió:**
+  - Migración 0051: `tramites.actores_eventos` y `tramites.responsables_tramite`, SECURITY DEFINER como las de 0050. La API las llama después de resolver el trámite con su RLS, y solo dan nombres si quien consulta es GES o DIR.
+  - `Catastro.Core`: `ReglasActores.Quien` decide la etiqueta: el nombre para el personal; para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema».
+  - Contrato: `EventoTramite.quien` y `DetalleTramite.gestor` y `director`, opcionales y anulables (los fixtures de las e2e siguen pasando). Cliente regenerado.
+  - Pruebas: unitarias de la regla y `ActoresTramitePruebas` (Director y Gestor ven nombres; el ciudadano, solo roles; otro ciudadano, nada).
+  - `docs/pendientes.md`: la tarea 6 queda solo con la parte web, para Diony. `docs/guia-equipo.md`: la siguiente migración libre es la 0052.
+- **Por qué:** la base ya guardaba quién hacía cada cosa, pero no se podía ver. Que el ciudadano solo vea roles lo decidió Miguel (área 6).
+- **Commit:** `8ac9e97` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. En una base ya migrada, la 0051 se quita con una migración nueva (`DROP FUNCTION tramites.actores_eventos(bigint), tramites.responsables_tramite(bigint)`); no escribe datos.
+
+## 2026-12-06 · BPMN por rol y modelo de datos definitivos en el repo; pendientes de otras áreas
+
+- **Qué cambió:** entran `docs/diagramas/bpmn-roles.drawio` (51 BPMN con los cinco roles) y `docs/diagramas/modelo-bd-definitivo.drawio` (ER y modelo relacional), versión definitiva de Evelyn, enlazados desde `docs/README.md`. En `docs/pendientes.md`, Miguel toma la API de la tarea 6 y se agregan la 10 (en local no se puede terminar un pago sin llaves) y la 11 (documentación vieja).
+- **Por qué:** los BPMN solo estaban en la PC de cada quien y la ERS §14 los cita. Las tareas nuevas salieron al probar de punta a punta el área 6 (Atención del personal).
+- **Commit:** `946ecd3` (3 commits, solo documentación)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
+
+## 2026-12-06 · Estabilidad y contraste del rediseño web
+
+- **Qué cambió:** se retiraron las animaciones y desplazamientos en botones y vistas que movían el diseño al navegar o validar, se fijaron las dimensiones intrínsecas del logotipo en el encabezado, se corrigió el contraste en modo oscuro en encabezado, barra de accesibilidad, portada y panel de ingreso, se restauró el enlace «Ir a mis predios» en la portada y se convirtió `fondo-guinda-acceso` a `.webp` (55 KB).
+- **Por qué:** las pruebas de estabilidad, accesibilidad y navegación del PR detectaron movimientos y colores que impedían pasar el CI.
+- **Commit:** `455bf7a`
+- **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
+## 2026-12-06 · Fondo ilustrado en el panel de ingreso
+
+- **Qué cambió:** `/ingreso` muestra la imagen guinda con el patrón municipal en el panel lateral, conservando el texto y el formulario. Las demás páginas de acceso mantienen el fondo anterior.
+- **Por qué:** se solicitó utilizar la imagen proporcionada en el panel guinda de ingreso.
+- **Commit:** `311e989`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-06 · Portada renovada e integrada con la selección de trámites
+
+- **Qué cambió:** la portada usa la fotografía aérea de Coatzacoalcos y el título «El Catastro de Coatzacoalcos a tu alcance». El encabezado blanco muestra el logotipo institucional, «Ayuda» queda antes de «Cerrar sesión», el pie usa gris oscuro y los botones no llevan flechas. El selector de cédula o constancia conserva el trámite al pasar por el ingreso y al llegar a «Mis predios», con un nombre accesible para el enlace.
+- **Por qué:** presentar los trámites con el diseño solicitado sin perder el flujo de selección incorporado en `develop`.
+- **Commit:** `4c9ba2c`
+- **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
+## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
+
+- **Qué cambió:** `TarjetaTramite` recibe `tipo` y lo manda a Mis predios. Con sesión va directo (`/mis-predios?tipo=…`); sin ella, pasa por el ingreso (`volver=/mis-predios?tipo=…`). El enlace se oye «Iniciar trámite de cédula catastral» en un lector de pantalla. Se termina la tarea 7 de `docs/pendientes.md`, y en la 9 se avisa a Kat del choque con su rama `front`.
+- **Por qué:** los dos botones llevaban al mismo lugar sin decir cuál se eligió. Lo hizo Eve, con permiso, para ayudar con la parte de Kat.
+- **Commit:** `218f4f9`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-06 · Mis predios recibe el trámite elegido en la portada (punto 3 del profe)
+
+- **Qué cambió:** `/mis-predios` acepta `?tipo=cedula` o `?tipo=no_adeudo`. Muestra un aviso con el trámite elegido, deja su botón de la ficha como principal y conserva el tipo al cambiar de predio. Un tipo desconocido se ignora y el trámite no se inicia solo. La tarea 7 de `docs/pendientes.md` queda solo con la parte de la portada (Kat).
+- **Por qué:** los dos «Iniciar trámite» de la portada llevaban al mismo lugar sin decir cuál se eligió.
+- **Commit:** `3ed1ee7`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-06 · Historial de cada predio: dueños y movimientos (RF-MOV-12)
+
+- **Qué cambió:**
+  - Endpoint `GET /api/v1/predios/{uuid}/historial` (`historial_predio`) con los dueños, vigentes y anteriores (porcentaje, desde, hasta y folio), y los movimientos catastrales del predio (tipo, estado, rol, fechas y folio).
+  - La migración 0050 agrega `padron.duenos_predio` y `padron.movimientos_predio` (SECURITY DEFINER; la API las llama solo después de resolver el predio con el RLS de `cartografia.predio`).
+  - Qué ve el ciudadano es regla de `Catastro.Core` (`ReglasHistorial`): nombre abreviado de los demás dueños, folio solo en sus trámites y, de lo ajeno, solo lo emitido.
+  - En la web, «Historial del predio» se despliega bajo la ficha en Mis predios y en el visor del personal, y solo consulta al abrirlo.
+  - RF-MOV-12 queda en la ERS. Se quita la tarea 5 de `docs/pendientes.md`.
+- **Por qué:** era el punto «Historial de cada predio: dueños anteriores y movimientos» del área 4, sin endpoint ni pantalla.
+- **Commit:** `293a4ae`
+- **Cómo revertirlo:** `git revert <hash>`. La 0050 solo agrega dos funciones; en una base ya migrada se quitan con una migración nueva (`DROP FUNCTION padron.duenos_predio(bigint), padron.movimientos_predio(bigint)`).
+
+## 2026-12-06 · Quién lleva cada área y los puntos del profe en los pendientes
+
+- **Qué cambió:** `docs/guia-equipo.md` agrega la tabla de las 7 áreas, con su persona y lo que abarca. `docs/pendientes.md` agrega los 6 puntos del profe revisados contra el código (1 hecho; 2 y 4 juntos en la tarea 6, para Miguel y Diony; 3 en la 7, para Kat y Eve; 5 en la 8, para Jessica; 6 en la 9, para Kat, con los choques de la rama `front`) y la tarea 5, el historial de dueños y movimientos de cada predio (Eve).
+- **Por qué:** para que la IA de cada quien sepa qué es de su área y qué le toca del profe, sin preguntar.
+- **Commit:** `39d5a9f`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-06 · Pendientes del equipo en `docs/pendientes.md`
+
+- **Qué cambió:** archivo nuevo `docs/pendientes.md` con las fallas abiertas que le tocan a otra persona o área, cada una con síntoma, causa comprobada, arreglo y cómo comprobarlo. `AGENTS.md` lo agrega a lo que toda IA lee al empezar. Arranca con cuatro: e2e de pago sin llaves de Openpay en local, `bunx` en Windows con winget, accesibilidad de las demás pantallas y el release de la prescripción.
+- **Por qué:** lo que una persona encuentra en el área de otra se quedaba en su conversación; así lo ve la IA de quien lo tiene que arreglar.
+- **Commit:** `a9679c0`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-06 · Accesibilidad de Mis predios y Recibos del predial (axe, ambos temas)
+
+- **Qué cambió:** prueba e2e nueva (`e2e/accesibilidad-predios.spec.ts`, con `@axe-core/playwright`) que revisa WCAG 2.1 A y AA en Mis predios con la ficha abierta y en Recibos del predial con un bimestre de cada estado, en tema claro y oscuro, en escritorio y teléfono. Corrige lo que encontró: el enlace del logotipo del encabezado ya nombra lo que se ve («Ir al inicio:» solo para lectores de pantalla, en lugar de un `aria-label` distinto al texto), el mapa del pie de página va dentro de un `<li>` de su lista, y la tabla de recibos, que en el teléfono se desplaza de lado, se alcanza con el teclado (`Table` acepta `contenedor` para eso; las demás tablas no cambian).
+- **Por qué:** casilla de accesibilidad de la Fase 10 del `PLAN.md`, para las pantallas de predios. El contraste ya pasaba en los dos temas. Las demás áreas pueden copiar la prueba para sus pantallas; la casilla sigue abierta hasta que las cubran.
+- **Commit:** `a35b7a7`
+- **Cómo revertirlo:** `git revert <hash>` y `bun install` en `apps/web`.
+
+## 2026-12-06 · El adeudo de la ficha se refresca al empezar cada bimestre (RF-PAG-09)
+
+- **Qué cambió:** el trabajo `refrescar_adeudos` ya no corre solo después de un pago: la migración 0049 agrega `padron.siguiente_bimestre` y `padron.agendar_refresco_adeudos`, y cada refresco deja agendado uno para el inicio del siguiente bimestre (00:05 en Coatzacoalcos), como la conciliación diaria. La migración agenda el primero.
+- **Por qué:** con la prescripción, un bimestre deja de cobrarse al cambiar de bimestre aunque nadie pague; sin refresco, la ficha y «mis predios» seguían mostrando ese saldo y «no al corriente».
+- **Commit:** `6faed3c`
+- **Cómo revertirlo:** `git revert <hash>`. En una base ya migrada queda el trabajo agendado en `auditoria.cola_trabajo`: se descarta desde `/api/v1/trabajos` o con una migración que lo marque terminado y borre las dos funciones.
+
+## 2026-12-06 · El predial prescribe a los 5 años (RF-PAG-09, RF-40)
+
+- **Qué cambió:** del predial sin pagar solo se cobran los últimos 30 bimestres contando el actual, de hoy hacia atrás; lo anterior prescribe. La migración 0048 agrega `padron.predial_prescrito` (la misma regla que `ReglasRecibos.Prescrito` en Core) y con ella rehace `padron.mv_adeudo_predio` (con `v_predio_ficha` y `v_mis_predios`, iguales) y las funciones `motivo_no_movimiento` y `motivo_no_cambio`: lo prescrito ya no suma al saldo, no se cobra en línea y no detiene fusión, subdivisión, baja ni cambio de propietario. El historial lo muestra como «Prescrito» (estado `prescrito`; en el contrato solo cambia la descripción de `estado`). La constancia de no adeudo no cambia: ya solo revisa los últimos 3 años. La regla queda en la ERS.
+- **Por qué:** así se cobra en el municipio; Pako aprobó agregarlo.
+- **Commit:** `d56cb3c` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0048 no escribe datos, pero una base ya migrada necesita una migración nueva que regrese la vista y las dos funciones a las de la 0036 y borre `padron.predial_prescrito`.
+
 ## 2026-12-06 · Versión 0.9.0 a producción
 
 - **Qué cambió:** se libera la 0.9.0 (`release/0.9.0` → `main`): vista 3D del mapa, historial de revisión de documentos e historial del predial por año. Notas en [versiones/v0.9.0.md](versiones/v0.9.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `b9e1b95`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.8.2 (`42dbf90`); las migraciones 0045 a 0047 solo agregan una tabla y funciones, no hace falta deshacerlas.
 
 ## 2026-12-06 · Cada quien fusiona su PR a develop y reglas obligatorias para las IAs
 
 - **Qué cambió:** a `develop` se sigue entrando solo por PR con los dos checks del CI en verde, pero ya no espera a Pako: cada quien fusiona el suyo; `main` sigue igual. AGENTS.md, la skill `catastro-flujo`, el README y la guía del equipo lo dicen, y la guía pasa la siguiente migración libre a la 0048. AGENTS.md agrega reglas obligatorias para toda IA: nunca firmar como coautora (`Co-Authored-By`) y actualizarse desde `develop` antes de trabajar. También les da autonomía: lo que puedan resolver y comprobar con lo que ya hicieron los demás lo hacen sin preguntarle a Pako. Y una sección «Si algo falla» con los errores de git, GitHub, migraciones y local que ya le han salido al equipo y qué hacer con cada uno.
 - **Por qué:** Pako lo pidió para que el equipo no dependa de él para subir a `develop` sin dejar que entre código que no pasa las pruebas, que ninguna IA aparezca como colaboradora y que nadie trabaje sobre una copia vieja.
-- **Commit:** `pendiente`
+- **Commit:** `50ac22b` (5 commits)
 - **Cómo revertirlo:** `git revert` de estos commits; solo documentación. La protección de `develop` en GitHub no cambió (PR, dos checks, 0 aprobaciones).
 
 ## 2026-12-05 · Historial del predial por año, con descarga en CSV (RF-40)
 
 - **Qué cambió:** en «Recibos del predial», el historial se elige por año (selector «Año», del más reciente al más viejo, en la URL como `?anio=`) en vez de páginas de 6, y el botón «Descargar CSV» baja los bimestres de ese año (periodo, importe tal como lo manda la API, fecha límite, estado y fecha de pago; sin folios). La web pide todo el historial de 100 en 100 con el endpoint que ya existía. En el backend, el historial empieza donde empieza el adeudo: si los dueños de hoy llegaron por un trámite, solo desde el bimestre en que adquirieron. Sin cambios en el contrato ni en la base.
 - **Por qué:** el profe pidió que el ciudadano pueda descargar el historial del predial de su predio, también de años anteriores.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `d603d17` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`; no toca datos.
 
 ## 2026-12-04 · Vista 3D ilustrativa del mapa (RF-MAP-07)
@@ -58,7 +215,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** cada aprobación o rechazo manual de un documento queda en `tramites.documento_revision` con el Gestor, la fecha y el motivo (migración 0045). Varios Gestores pueden revisar documentos de un caso que lleva otro sin reasignarlo; el trigger de casos ajenos solo permite el cambio de estado si en la misma transacción se registró esa revisión. Se agrega `GET /api/v1/tramites/{folio}/documentos/revisiones` y el panel «Revisión de documentos» en la ficha, visible solo para GES y DIR.
 - **Por qué:** un caso tomado por un Gestor no podía ser revisado por otro, aunque el expediente estuviera listo; además no quedaba registro de quién había aprobado o rechazado cada documento (RF-DOC-07, ajuste a RF-CAS-01, ADR-0008).
-- **Commit:** `pendiente`
+- **Commit:** `c5a9244`
 - **Cómo revertirlo:** `git revert`; la migración 0045 y las revisiones ya guardadas quedan. Para retirar la tabla y volver al trigger de 0040 hace falta una migración nueva. El resto de pasos del caso sigue igual.
 
 ## 2026-12-01 · Versión 0.8.1 a producción

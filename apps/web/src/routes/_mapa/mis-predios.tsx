@@ -7,8 +7,10 @@ import { MapaPredios } from '@/components/mapa/MapaPredios'
 import { AccionesMisPredios } from '@/components/predios/AccionesMisPredios'
 import { AvisoIdentidad } from '@/components/predios/AvisoIdentidad'
 import { AvisoOposiciones } from '@/components/predios/AvisoOposiciones'
+import { AvisoTramiteElegido } from '@/components/predios/AvisoTramiteElegido'
 import { PermisosDeMisPredios, SeguirPredio } from '@/components/predios/PrediosAjenos'
 import { FichaPredio } from '@/components/predios/FichaPredio'
+import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
@@ -22,14 +24,18 @@ const MARGEN_ANCHO = { top: 0, right: 0, bottom: 0, left: 432 }
 const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 280, left: 0 }
 
 export const Route = createFileRoute('/_mapa/mis-predios')({
-  validateSearch: z.object({ predio: z.uuid().optional().catch(undefined) }),
+  // `tipo`: el trámite que se eligió en «Iniciar trámite» de la portada (punto 3 del profe).
+  validateSearch: z.object({
+    predio: z.uuid().optional().catch(undefined),
+    tipo: z.enum(['cedula', 'no_adeudo']).optional().catch(undefined),
+  }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
   component: MisPredios,
 })
 
 function MisPredios() {
-  const { predio } = Route.useSearch()
+  const { predio, tipo } = Route.useSearch()
   const navegar = Route.useNavigate()
   const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
@@ -40,7 +46,7 @@ function MisPredios() {
   // Sin selección en la URL, se muestra el primero.
   const seleccionado = predio ?? predios?.[0]?.uuid
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
-  const seleccionar = (uuid: string) => navegar({ search: { predio: uuid }, replace: true })
+  const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
 
   function iniciado(t: DetalleTramiteOutput) {
     toast.success(`Trámite ${t.folio} recibido; ahora sube tus documentos`)
@@ -78,6 +84,7 @@ function MisPredios() {
             <AccionesMisPredios rol={sesion.rol} permisos={sesion.permisos} onSolicitado={iniciado} onVinculado={vinculado} />
           </header>
 
+          {tipo && <AvisoTramiteElegido tipo={tipo} />}
           <AvisoIdentidad />
           <AvisoOposiciones />
           <PermisosDeMisPredios />
@@ -89,9 +96,16 @@ function MisPredios() {
           {sesion.rol === 'MOR' && <SeguirPredio />}
           {seleccionado && (
             <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)}>
-              <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
+              <TramitesDelPredio
+                predio={seleccionado}
+                predios={predios ?? []}
+                permisos={sesion.permisos}
+                onSolicitado={iniciado}
+                elegido={tipo}
+              />
             </FichaPredio>
           )}
+          {seleccionado && <HistorialDelPredio predio={seleccionado} />}
         </section>
       </div>
     </div>

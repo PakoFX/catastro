@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.9.0
+ * OpenAPI spec version: 0.10.0
  */
 import {
   useMutation,
@@ -27,6 +27,7 @@ import type {
 import {
   DetalleTramite,
   FichaPredio,
+  HistorialPredio,
   MiPredio,
   PaginaPredios,
   Seguimiento
@@ -36,6 +37,7 @@ import type {
   DecisionSeguimiento,
   DetalleTramiteOutput,
   FichaPredioOutput,
+  HistorialPredioOutput,
   MiPredioOutput,
   PaginaPrediosOutput,
   Problema,
@@ -664,6 +666,161 @@ export function useFicha<TData = Awaited<ReturnType<typeof ficha>>, TError = glo
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getFichaQueryOptions(uuid,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type historialPredioResponse200 = {
+  data: HistorialPredioOutput
+  status: 200
+}
+
+export type historialPredioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type historialPredioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type historialPredioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type historialPredioResponseSuccess = (historialPredioResponse200) & {
+  headers: Headers;
+};
+export type historialPredioResponseError = (historialPredioResponse401 | historialPredioResponse403 | historialPredioResponse404) & {
+  headers: Headers;
+};
+
+export const getHistorialPredioUrl = (uuid: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/historial`
+}
+
+/**
+ * El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.
+ * @summary RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.
+ */
+export const historialPredio = async (uuid: string, options?: RequestInit): Promise<historialPredioResponseSuccess> => {
+
+  const res = await fetch(getHistorialPredioUrl(uuid),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: historialPredioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : historialPredioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? HistorialPredio.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as historialPredioResponseSuccess
+}
+
+
+
+
+
+export const getHistorialPredioQueryKey = (uuid: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/historial`
+    ] as const;
+    }
+
+
+export const getHistorialPredioQueryOptions = <TData = Awaited<ReturnType<typeof historialPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historialPredio>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getHistorialPredioQueryKey(uuid);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof historialPredio>>> = ({ signal }) => historialPredio(uuid, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: uuid !== null && uuid !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof historialPredio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type HistorialPredioQueryResult = NonNullable<Awaited<ReturnType<typeof historialPredio>>>
+export type HistorialPredioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.
+ * @summary RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.
+ */
+export function useHistorialPredio<TData = Awaited<ReturnType<typeof historialPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof historialPredio>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof historialPredio>>,
+          TError,
+          Awaited<ReturnType<typeof historialPredio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.
+ * @summary RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.
+ */
+export function useHistorialPredio<TData = Awaited<ReturnType<typeof historialPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historialPredio>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof historialPredio>>,
+          TError,
+          Awaited<ReturnType<typeof historialPredio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.
+ * @summary RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.
+ */
+export function useHistorialPredio<TData = Awaited<ReturnType<typeof historialPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historialPredio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * El personal (`predio:ver:todos`) lo ve completo. El ciudadano ve abreviado el nombre de los demás dueños, el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos.
+ * @summary RF-MOV-12: dueños anteriores y movimientos del predio. Lo ve quien ve el predio.
+ */
+export function useHistorialPredio<TData = Awaited<ReturnType<typeof historialPredio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ uuid: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof historialPredio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getHistorialPredioQueryOptions(uuid,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
