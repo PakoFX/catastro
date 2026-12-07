@@ -2249,7 +2249,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y\nnotaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.",
+        "summary": "Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.\nPermiso: `predio:ver:propios` o `predio:ver:instrumento`.",
         "operationId": "mis_geometrias",
         "responses": {
           "200": {
@@ -3647,7 +3647,7 @@
         "tags": [
           "mapa"
         ],
-        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa\n`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos\npersonales. Desde z16, capa `partes` con la barda y los salones de las\nescuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
+        "summary": "Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.\nPlano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.\nDesde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.\nEn z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.\nSatelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.\nPermiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.",
         "operationId": "tesela",
         "parameters": [
           {
@@ -3679,6 +3679,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "fondo",
+            "in": "query",
+            "description": "Plano devuelve cuerpos desde z13. Satelital devuelve cuerpos de z13 a z15 y piezas desde z16. Sin el parámetro se incluyen ambas conforme al zoom.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["plano", "satelital"]
             }
           },
           {
@@ -11477,7 +11487,7 @@
           },
           "categoria": {
             "type": "string",
-            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico u obra.",
+            "description": "Vista 3D (RF-MAP-07): baldio, casa, edificio, comercio, industria, publico, escuela u obra.",
             "example": "casa"
           },
           "niveles": {
