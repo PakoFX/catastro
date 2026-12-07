@@ -12,6 +12,26 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
+
+- **Qué cambió:**
+  - **Migración 0052:**
+    - `tramites.caso_movimiento`: historial de tomar, soltar, reparto, reasignar y liberar, con quién y por qué.
+    - `tramites.repartir_casos()`: lo que está en `en_revision` o `pagado` sin Gestor desde hace un día hábil va al Gestor activo con menos casos abiertos; en empate, al que lleva más sin recibir. Nunca al solicitante. Solo el sistema la corre, y cada corrida agenda la siguiente en una hora (trabajo `repartir_casos`).
+    - `tramites.reasignar_caso()` y `tramites.gestores_activos()` para el Director, y el permiso `caso:reasignar:todos` (DIR).
+    - Disparador `liberar_casos`: si un Gestor queda bloqueado, de baja o con otro rol, sus casos abiertos vuelven al reparto; la liberación no reinicia el día hábil de espera.
+    - `fn_permiso_prohibido`: ADM no recibe nada de `caso:`; GES no recibe `caso:reasignar`. Igual en `ReglasAdministracion`.
+  - **API:** `POST /tramites/{folio}/caso/reasignar` y `GET /casos/gestores`. Contrato y cliente regenerado.
+  - **Web**, mínimo, en la pantalla del trámite del personal (de Kat): panel «Reasignar caso» con el Gestor y sus casos abiertos, y el motivo. Sin tocar `CasoTramite` (tarea 13 de `docs/pendientes.md`).
+  - **Pruebas:** `RepartoCasosPruebas` (carga, empate, día hábil, solo el sistema; solo el Director reasigna; el bloqueo suelta los casos), permisos prohibidos y una e2e.
+  - **ERS:** RF-CAS-05, RF-CAS-06 y la matriz de 14.1. ADR-0010.
+- **Por qué:** la ERS y el BPMN G1 decían que el Gestor toma casos, pero no qué pasa con lo que nadie toma ni con los casos de un Gestor que se va. Miguel decidió el reparto por carga y la reasignación del Director, sin darle permisos de trámites al ADM (M2).
+- **Commit:** `pendiente` (8 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0052 no se revierte sola: hay que escribir una migración nueva que borre el trabajo `repartir_casos` de la cola, el disparador `liberar_casos` y el permiso. Los casos que ya se repartieron se quedan con su Gestor.
+- **Al desplegar (Pako):** la primera corrida reparte de una vez todo lo que esté en `en_revision` o `pagado` sin Gestor desde hace más de un día hábil.
+
+---
+
 ## 2026-12-06 · La cédula pasa por la captura del Gestor antes de la firma (BPMN G7 y D2)
 
 - **Qué cambió:**
@@ -25,7 +45,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Web**, mínimo, en pantallas de Kat: «Enviar a firma» en la captura y «Devolver al Gestor» en la firma (tarea 12 de `docs/pendientes.md`).
   - **ERS:** §8.1, RF-TRA-11 y §14.3.
 - **Por qué:** los BPMN definitivos (G7: «Revisa y envía a firma»; D2: «la cédula al Gestor») lo piden, y Miguel decidió seguirlos. Antes una cédula se podía firmar sin que nadie la hubiera capturado, y una constancia regresada y corregida se volvía a cobrar.
-- **Commit:** `pendiente` (7 commits)
+- **Commit:** `2ac7264` (7 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
 
 ## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
