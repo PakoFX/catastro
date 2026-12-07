@@ -24,11 +24,14 @@ public sealed class TramitesModulo : IModulo
 
     public static void Registrar(IServiceCollection servicios)
     {
-        // Archivos: R2 si hay credenciales (y no se pidió memoria); si no, en memoria.
-        servicios.AddSingleton<IArchivos>(_ =>
-            Environment.GetEnvironmentVariable("ARCHIVOS") != "memoria" && R2.DesdeEntorno() is { } r2
-                ? r2
-                : new ArchivosEnMemoria());
+        // Archivos: R2 si hay credenciales (y no se pidió memoria ni disco); si no, en memoria. `ARCHIVOS=disco`
+        // (solo local, sin R2) los guarda en .archivos-local/ para que una demo sobreviva a reiniciar la API.
+        servicios.AddSingleton<IArchivos>(_ => Environment.GetEnvironmentVariable("ARCHIVOS") switch
+        {
+            "disco" => new ArchivosEnDisco(ArchivosEnDisco.CarpetaLocal),
+            not "memoria" when R2.DesdeEntorno() is { } r2 => r2,
+            _ => new ArchivosEnMemoria(),
+        });
         servicios.AddSingleton<Typst>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
         // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
