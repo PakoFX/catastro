@@ -8,11 +8,12 @@ import { useFirmar, useRegresar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
-/** Paso «Firma del Director» (prototipo Revisión): firmar y emitir, o regresar con observaciones. */
+/** Paso «Firma del Director» (prototipo Revisión): firmar y emitir, o regresar con motivo (BPMN D2: la cédula, al Gestor). */
 export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramiteOutput; onCambio: (d: DetalleTramiteOutput) => Promise<void> }) {
   const firmar = useFirmar()
   const regresar = useRegresar()
   const documento = (TIPOS_TRAMITE[t.tipo] ?? 'el documento').toLowerCase()
+  const cedula = t.tipo === 'cedula'
 
   return (
     <Panel titulo="Firma del Director">
@@ -36,17 +37,17 @@ export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramit
       <DialogoMotivo
         disparador={
           <Button variant="outline">
-            <Undo2 aria-hidden /> Regresar con observaciones
+            <Undo2 aria-hidden /> {cedula ? 'Devolver al Gestor' : 'Regresar con observaciones'}
           </Button>
         }
         titulo={`Regresar ${t.folio}`}
-        descripcion="El trámite vuelve a observaciones; el ciudadano verá el motivo."
+        descripcion={cedula ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.' : 'El trámite vuelve a observaciones; el ciudadano verá el motivo.'}
         confirmar="Regresar"
         minimo={10}
         accion={async (motivo) => {
           const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo } })
           await onCambio(r.data)
-          toast.success(`${t.folio} regresado a observaciones`)
+          toast.success(cedula ? `${t.folio} devuelto al Gestor` : `${t.folio} regresado a observaciones`)
         }}
       />
     </Panel>
