@@ -11,7 +11,8 @@ export const EventoTramite = zod.object({
   "a": zod.string(),
   "creado_en": zod.iso.datetime({"offset":true}),
   "de": zod.string().nullish(),
-  "motivo": zod.string().nullish()
+  "motivo": zod.string().nullish(),
+  "quien": zod.string().nullish().describe('Quién hizo el paso: el nombre para el personal (GES, DIR); para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema».')
 })
 
 export type EventoTramite = zod.input<typeof EventoTramite>;

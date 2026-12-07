@@ -22,7 +22,8 @@ export const DetalleTramite = zod.object({
   "a": zod.string(),
   "creado_en": zod.iso.datetime({"offset":true}),
   "de": zod.string().nullish(),
-  "motivo": zod.string().nullish()
+  "motivo": zod.string().nullish(),
+  "quien": zod.string().nullish().describe('Quién hizo el paso: el nombre para el personal (GES, DIR); para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema».')
 })).describe('Historial de estados, del más viejo al más nuevo.'),
   "observaciones": zod.string().nullish(),
   "requisitos": zod.array(zod.object({
@@ -38,7 +39,9 @@ export const DetalleTramite = zod.object({
 }).describe('El último que se subió de este tipo; `null` si falta.')]).optional(),
   "nombre": zod.string(),
   "obligatorio": zod.boolean()
-})).describe('Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01).')
+})).describe('Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01).'),
+  "gestor": zod.string().nullish().describe('Nombre del Gestor del caso (quien lo lleva o el último que lo atendió). Solo para el personal; `null` para los demás.'),
+  "director": zod.string().nullish().describe('Nombre del Director que firmó. Solo para el personal; `null` para los demás.')
 }))
 
 export type DetalleTramite = zod.input<typeof DetalleTramite>;
