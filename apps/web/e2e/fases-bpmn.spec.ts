@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { sinBrincos } from './sinBrincos'
+
 // Pantallas de los flujos corregidos (ADR-0007/0008): casos, identidad, predial, valores y cédula. API simulada.
 const sesion = (page: Page, rol: string, permisos: string[], revisiones: object[] = []) => {
   void page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, permisos } }))
@@ -183,6 +185,84 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
   await page.getByRole('button', { name: 'Guardar captura' }).click()
   await expect(page.getByText('$1,150.00')).toBeVisible()
   expect(guardado).toMatchObject({ uso: 'comercial', coeficientes: [1] })
+})
+
+const capturaConConstruccion = (editable: boolean) => ({
+  capturada: true,
+  editable,
+  enviable: false,
+  tipo_predio: 'urbano',
+  datos: {
+    uso: 'habitacional',
+    estado_fisico: 'construido',
+    tipo_suelo: null,
+    coeficientes: [5],
+    construcciones: [{ id: 1, tipologia_id: 3, estado: 'bueno', terminacion: 'obra_negra', anio: 1992, area_m2: 307.57, niveles: 2 }],
+  },
+  avaluo: { terreno: '271950.00', construcciones: '1291794.00', total: '1563744.00', provisional: false },
+  coeficientes: [{ id: 5, nombre: 'Topografía: pendiente fuerte', factor: 0.85 }],
+  tipologias: [{ id: 3, nombre: 'Habitacional popular', valor_m2: '4200.00' }],
+  conservaciones: [
+    { clave: 'bueno', nombre: 'Bueno' },
+    { clave: 'regular', nombre: 'Regular' },
+    { clave: 'malo', nombre: 'Malo' },
+  ],
+  terminaciones: [
+    { clave: 'terminada', nombre: 'Terminada' },
+    { clave: 'obra_negra', nombre: 'Obra negra' },
+  ],
+})
+
+// Corre en los proyectos escritorio y teléfono de playwright.config.ts.
+test('RF-TRA-11 · la captura se lee con nombres y sin encimarse', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(true) }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.locator('#tip-0')).toHaveText('Habitacional popular')
+  await expect(page.locator('#est-0')).toHaveText('Bueno')
+  await expect(page.locator('#ter-0')).toHaveText('Obra negra')
+  await expect(page.getByLabel(/Topografía: pendiente fuerte/)).toBeVisible()
+  await expect(page.getByText(/obra_negra|topografia/)).toHaveCount(0)
+  await expect(page.getByText(/solo lectura/i)).toHaveCount(0)
+
+  // Cada campo con su ancho: ninguno se encima con otro y ningún texto se corta.
+  const campos = ['tip-0', 'est-0', 'ter-0', 'anio-0', 'area-0', 'niv-0']
+  const cajas = await Promise.all(campos.map(async (id) => ({ id, c: (await page.locator(`#${id}`).boundingBox())! })))
+  const encimados = cajas.flatMap((a, i) =>
+    cajas.slice(i + 1).filter((b) => a.c.x < b.c.x + b.c.width && b.c.x < a.c.x + a.c.width && a.c.y < b.c.y + b.c.height && b.c.y < a.c.y + a.c.height).map((b) => `${a.id}/${b.id}`),
+  )
+  expect(encimados).toEqual([])
+  const cortados = await page.evaluate(
+    (ids) =>
+      ids.filter((id) => {
+        const v = document.querySelector(`#${id} [data-slot=select-value]`)
+        return v !== null && v.scrollWidth > v.clientWidth
+      }),
+    campos,
+  )
+  expect(cortados).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  await page.locator('#ter-0').click()
+  await page.getByRole('option', { name: 'Terminada' }).click()
+  await sinBrincos(page, { tipologia: page.locator('#tip-0'), terminacion: page.locator('#ter-0'), guardar: page.getByRole('button', { name: 'Guardar captura' }) }, async () => {
+    await page.getByRole('button', { name: 'Guardar captura' }).click()
+    await expect(page.getByText('Captura guardada')).toBeVisible()
+  })
+})
+
+test('RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('emitido') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(false) }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('status').filter({ hasText: 'Cédula emitida: solo lectura' })).toBeVisible()
+  await expect(page.locator('#ter-0')).toBeDisabled()
+  await expect(page.locator('#ter-0')).toHaveText('Obra negra')
+  await expect(page.getByRole('button', { name: 'Guardar captura' })).toHaveCount(0)
 })
 
 test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
