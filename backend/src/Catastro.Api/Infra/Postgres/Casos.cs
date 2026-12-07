@@ -14,10 +14,23 @@ public sealed partial class PgTx
         await Conexion.ExecuteScalarAsync<long?>(Cmd(
             "SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct)) is { } u ? new UsuarioId(u) : null;
 
-    public Task AsignarCaso(TramiteId tramite, UsuarioId? a, CancellationToken ct = default) =>
+    public Task AsignarCaso(TramiteId tramite, UsuarioId a, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE tramites.tramite SET asignado_a = @a, asignado_en = CASE WHEN @a::bigint IS NULL THEN NULL ELSE now() END WHERE tramite_id = @id",
-            new { id = tramite.Valor, a = a?.Valor },
+            """
+            UPDATE tramites.tramite SET asignado_a = @a, asignado_en = now() WHERE tramite_id = @id;
+            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, a, por) VALUES (@id, 'tomar', @a, @a);
+            """,
+            new { id = tramite.Valor, a = a.Valor },
+            ct));
+
+    /// <summary>RF-CAS-01: el Gestor deja libre su caso, con motivo (0054).</summary>
+    public Task SoltarCaso(TramiteId tramite, UsuarioId de, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE tramites.tramite SET asignado_a = NULL, asignado_en = NULL WHERE tramite_id = @id;
+            INSERT INTO tramites.caso_movimiento (tramite_id, tipo, de, por, motivo) VALUES (@id, 'soltar', @de, @de, @motivo);
+            """,
+            new { id = tramite.Valor, de = de.Valor, motivo },
             ct));
 
     /// <summary>RF-CAS-05: reparte lo que nadie tomó en un día hábil (solo el sistema). Devuelve cuántos.</summary>
@@ -36,6 +49,8 @@ public sealed partial class PgTx
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
         bool DatosDePersonal, bool FaltaAceptar);
+
+    private sealed record FilaMovimientoCaso(string Tipo, string? De, string? A, string? Por, string? Motivo, DateTime CreadoEn);
 
     private sealed record FilaVisita(long VisitaId, DateTime Programada, string? Nota, bool? Procede, string? Resultado, DateTime? RealizadaEn);
 
@@ -67,6 +82,25 @@ public sealed partial class PgTx
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
             ? [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd("SELECT clave, nombre FROM catalogo.tipo_documento ORDER BY nombre", null, ct))]
             : [];
+        // RLS (0052): solo el personal ve el historial del caso.
+        var movimientos = f.DatosDePersonal
+            ? (await Conexion.QueryAsync<FilaMovimientoCaso>(Cmd(
+                $"""
+                SELECT m.tipo, nullif({NombreDe("pd")}, '') AS de, nullif({NombreDe("pa")}, '') AS a, nullif({NombreDe("pp")}, '') AS por,
+                       m.motivo, m.creado_en
+                  FROM tramites.caso_movimiento m
+                  LEFT JOIN seguridad.usuario ud ON ud.usuario_id = m.de
+                  LEFT JOIN padron.persona pd ON pd.persona_id = ud.persona_id
+                  LEFT JOIN seguridad.usuario ua ON ua.usuario_id = m.a
+                  LEFT JOIN padron.persona pa ON pa.persona_id = ua.persona_id
+                  LEFT JOIN seguridad.usuario up ON up.usuario_id = m.por
+                  LEFT JOIN padron.persona pp ON pp.persona_id = up.persona_id
+                 WHERE m.tramite_id = @id
+                 ORDER BY m.creado_en, m.movimiento_id
+                """,
+                new { id = f.TramiteId },
+                ct))).Select(m => new MovimientoCaso(m.Tipo, m.De, m.A, m.Por, m.Motivo, Utc(m.CreadoEn))).ToList()
+            : null;
         return new CasoTramite(
             f.DatosDePersonal && f.AsignadoA is not null ? f.AsignadoNombre : null,
             f.AsignadoA == quien.Valor,
@@ -77,7 +111,8 @@ public sealed partial class PgTx
             f.CausaBaja,
             f.FaltaAceptar,
             visitas,
-            tipos);
+            tipos,
+            movimientos);
     }
 
     /// <summary><c>false</c> si el tipo no existe o ya se había pedido.</summary>

@@ -20,7 +20,9 @@ public sealed partial class PgTx : IRepoTramites
         string Titular,
         Guid? PredioUuid,
         string? Clave,
-        string? Direccion);
+        string? Direccion,
+        string? Asignado,
+        int? DiasHabiles);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
         f.Folio,
@@ -31,14 +33,27 @@ public sealed partial class PgTx : IRepoTramites
         f.Titular,
         f.PredioUuid,
         f.Clave,
-        string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion);
+        string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion,
+        f.Asignado,
+        f.DiasHabiles);
 
     private const string ColumnasResumen =
         """
         t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud, t.fecha_limite,
         coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-        concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion
+        concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+        """ + AsignadoYPlazo;
+
+    /// <summary>Quién lleva el caso (solo para GES y DIR) y los días hábiles que le quedan si sigue abierto.</summary>
+    private const string AsignadoYPlazo =
+        """
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN (
+            SELECT nullif(coalesce(pa.razon_social, concat_ws(' ', pa.nombres, pa.apellido_paterno, pa.apellido_materno)), '')
+              FROM seguridad.usuario ua JOIN padron.persona pa ON pa.persona_id = ua.persona_id
+             WHERE ua.usuario_id = t.asignado_a) END AS asignado,
+        CASE WHEN t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado')
+             THEN tramites.dias_habiles_hasta(t.fecha_limite) END AS dias_habiles
         """;
 
     private const string JoinsResumen =
@@ -248,7 +263,9 @@ public sealed partial class PgTx : IRepoTramites
         string Titular,
         Guid? PredioUuid,
         string? Clave,
-        string? Direccion);
+        string? Direccion,
+        string? Asignado,
+        int? DiasHabiles);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -262,7 +279,8 @@ public sealed partial class PgTx : IRepoTramites
                    t.fecha_limite, t.observaciones,
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-                   concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion
+                   concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+                   {AsignadoYPlazo}
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -292,7 +310,7 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles));
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director);
     }
 }

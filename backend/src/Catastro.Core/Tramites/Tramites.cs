@@ -270,7 +270,9 @@ public sealed record ResumenTramite(
     string Titular,
     Guid? PredioUuid,
     string? Clave,
-    string? Direccion);
+    string? Direccion,
+    string? Asignado = null,
+    int? DiasHabiles = null);
 
 /// <summary>Un cambio de estado tal como lo ve el historial.</summary>
 /// <param name="Actor">Quién lo hizo (<see cref="ReglasActores.Quien"/>); <c>null</c> si no se consultó.</param>
@@ -310,7 +312,8 @@ public interface IRepoTramites
     /// <summary>RF-CAS-01: Gestor que lo lleva.</summary>
     Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default);
 
-    Task AsignarCaso(TramiteId tramite, UsuarioId? a, CancellationToken ct = default);
+    /// <summary>RF-CAS-01: el Gestor toma un caso libre; queda como <c>tomar</c> en el historial del caso.</summary>
+    Task AsignarCaso(TramiteId tramite, UsuarioId a, CancellationToken ct = default);
 
     /// <summary>El solicitante que lo pidió a su nombre queda con la identidad probada; el motivo si no se puede.</summary>
     Task<string?> ConfirmarIdentidad(TramiteId tramite, CancellationToken ct = default);
