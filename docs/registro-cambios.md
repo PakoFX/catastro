@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
+
+- **Qué cambió:**
+  - **Migración 0054:** el Gestor escribe en `caso_movimiento` solo sus propios `tomar` y `soltar`; `soltar` exige motivo. `tramites.dias_habiles_hasta(fecha)` cuenta los días hábiles que faltan (0 si vence hoy, negativo si ya pasó).
+  - **API:** `POST /caso/soltar` pide motivo y solo lo hace quien lleva el caso. Tomar, o empezar a trabajar un caso libre, queda como `tomar`. `CasoTramite.movimientos` (solo personal). `ResumenTramite` y `DetalleTramite` suman `asignado` (solo GES y DIR) y `dias_habiles`. Contrato y cliente regenerado.
+  - **Web**, en pantallas de Kat (tarea 13 de `docs/pendientes.md`): «Soltar caso» abre el diálogo de motivo; panel nuevo «Historial del caso»; la bandeja suma «Lo lleva» y los días hábiles bajo «Vence» (en rojo con 3 o menos); «Firma de cédulas» del menú abre la bandeja con las cédulas por autorizar.
+  - **Pruebas:** `BandejaCasoPruebas` y dos e2e en `fases-bpmn.spec.ts`.
+  - **ERS** RF-CAS-01 y ADR-0010.
+- **Por qué:** el punto 4 del plan del área 6. La alerta de la bandeja contaba días naturales en el navegador; nadie sabía quién llevaba cada caso sin abrirlo, ni por qué se soltó; y «Firma de cédulas» no llevaba a ningún lado.
+- **Commit:** `pendiente` (8 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0054 no se revierte sola: una migración nueva borra la regla `caso_movimiento_gestor`, la restricción `soltar_con_motivo`, el `GRANT INSERT` y la función. Los movimientos ya escritos se quedan.
+
 ## 2026-12-07 · Versión 0.10.0 a producción
 
 - **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
@@ -29,7 +41,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** integración de RF-MAP-07 (detalle por zoom, caché, aislamiento por ciudadano en ambos fondos) y e2e de la vista 3D.
   - **ERS** RF-MAP-07 con los límites de tamaño y tiempo; ADR-0009 con el diseño y cómo medir (`tests/medir-pantalla.sql`).
 - **Por qué:** los lotes grandes se veían vacíos o como un solo cubo y el mapa del Director tardaba más de 10 s por tesela. Medido con el Director en una pantalla de 15 teselas: máximo 0.71 s por tesela de z13 a z18 en Satelital y 0.37 s en Plano.
-- **Commit:** `pendiente` (3 commits)
+- **Commit:** `5085bf2` (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0053 no se revierte sola: una migración nueva debe restaurar `volumen_3d`, `partes_3d` y `mvt_predios` de la 0047 y borrar `pieza_3d`, sus disparadores y las funciones nuevas. No escribe en tablas del padrón.
 
 ## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
@@ -46,7 +58,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** `RepartoCasosPruebas` (carga, empate, día hábil, solo el sistema; solo el Director reasigna; el bloqueo suelta los casos), permisos prohibidos y una e2e.
   - **ERS:** RF-CAS-05, RF-CAS-06 y la matriz de 14.1. ADR-0010.
 - **Por qué:** la ERS y el BPMN G1 decían que el Gestor toma casos, pero no qué pasa con lo que nadie toma ni con los casos de un Gestor que se va. Miguel decidió el reparto por carga y la reasignación del Director, sin darle permisos de trámites al ADM (M2).
-- **Commit:** `pendiente` (8 commits)
+- **Commit:** `7c7b0a1` (8 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0052 no se revierte sola: hay que escribir una migración nueva que borre el trabajo `repartir_casos` de la cola, el disparador `liberar_casos` y el permiso. Los casos que ya se repartieron se quedan con su Gestor.
 - **Al desplegar (Pako):** la primera corrida reparte de una vez todo lo que esté en `en_revision` o `pagado` sin Gestor desde hace más de un día hábil.
 

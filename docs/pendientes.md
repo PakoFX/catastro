@@ -26,7 +26,7 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
-## 13. El rediseño del trámite del personal debe conservar «Reasignar caso» (Kat)
+## 13. El rediseño del trámite del personal y de la bandeja debe conservar reasignar, soltar con motivo, historial del caso y plazo (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) con el reparto y la reasignación (RF-CAS-05, RF-CAS-06, ADR-0010).
 - **Encontrado:** 2026-12-06.
@@ -34,12 +34,14 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 **Qué cambió (mínimo, para no estorbar el rediseño):**
 - Componente nuevo `components/tramites/ReasignarCaso.tsx`: elige un Gestor activo (`GET /casos/gestores`, con sus casos abiertos) y pide el motivo (`POST /tramites/{folio}/caso/reasignar`).
-- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto. `CasoTramite.tsx` no se tocó.
+- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto.
+- Después (punto 4, 0054): componente nuevo `components/tramites/HistorialCaso.tsx` debajo de los anteriores; en `CasoTramite.tsx` solo el botón «Soltar caso», que ahora abre el diálogo de motivo (la API lo exige); en `routes/personal/bandeja/index.tsx` la columna «Lo lleva» y los días hábiles bajo «Vence» (`dias_habiles` de la API, en rojo con 3 o menos); en `MenuPersonal.tsx`, «Firma de cédulas» lleva a la bandeja con `estado=por_autorizar&tipo=cedula`.
 
 **Qué conservar en el rediseño:**
 1. Que solo lo vea quien tiene `caso:reasignar:todos` (no basta el rol: la API decide).
 2. La carga de cada Gestor al elegir y el motivo obligatorio (5 caracteres o más).
-3. La e2e «RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo» en `fases-bpmn.spec.ts`.
+3. El motivo al soltar, el historial del caso (solo personal) y que el plazo de la bandeja venga de `dias_habiles` (la API cuenta los inhábiles; no se calcula en el navegador).
+4. Las e2e «RF-CAS-06 · el Director reasigna…», «RF-CAS-01 · el Gestor suelta su caso…» y «RF-CAS-01 · la bandeja dice quién lleva…» en `fases-bpmn.spec.ts`.
 
 **Cómo comprobarlo.** Con `dir@`, un trámite en revisión que lleve `ges@`: «Reasignar caso», elegir a otro Gestor, escribir el motivo y confirmar. El caso dice «Lo lleva <otro Gestor>».
 
