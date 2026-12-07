@@ -37,6 +37,18 @@ public enum EventoTramite
 
     /// <summary>RF-MOV-10: con su documento, el bien exento pasa directo a trazo y autorización.</summary>
     AbrirExento,
+
+    /// <summary>BPMN G7: el Gestor revisa su captura de la cédula y la envía a firma (pagada, o exenta con el expediente aprobado).</summary>
+    EnviarAFirma,
+
+    /// <summary>BPMN D2: el Director devuelve la cédula pagada al Gestor, con motivo, para corregir la captura.</summary>
+    DevolverAlGestor,
+
+    /// <summary>BPMN D2: lo mismo con la cédula exenta, que no pasó por el pago: vuelve a revisión.</summary>
+    DevolverAlGestorExento,
+
+    /// <summary>D2: el trámite ya pagado que regresó a corregir vuelve a firma sin cobrarse otra vez.</summary>
+    AprobarPagado,
 }
 
 /// <summary>Quién puede disparar un evento: el sistema, el solicitante o un rol.</summary>
@@ -73,6 +85,9 @@ public static class Eventos
         EventoTramite.AbrirPago => "abrir pago",
         EventoTramite.AplicarPredial => "aplicar predial",
         EventoTramite.AbrirExento => "abrir exento",
+        EventoTramite.EnviarAFirma => "enviar a firma",
+        EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento => "devolver al gestor",
+        EventoTramite.AprobarPagado => "aprobar ya pagado",
         _ => "de oficio",
     };
 
@@ -84,12 +99,14 @@ public static class Eventos
             or EventoTramite.AplicarPredial or EventoTramite.AbrirExento => new Quien.Sistema(),
         EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
-            or EventoTramite.Rechazar or EventoTramite.DeOficio => new Quien.DelRol(Rol.Gestor),
+            or EventoTramite.Rechazar or EventoTramite.DeOficio or EventoTramite.EnviarAFirma
+            or EventoTramite.AprobarPagado => new Quien.DelRol(Rol.Gestor),
         _ => new Quien.DelRol(Rol.Director),
     };
 
     public static bool ExigeMotivo(this EventoTramite e) =>
-        e is EventoTramite.Observar or EventoTramite.Regresar or EventoTramite.Rechazar or EventoTramite.Denegar;
+        e is EventoTramite.Observar or EventoTramite.Regresar or EventoTramite.Rechazar or EventoTramite.Denegar
+            or EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento;
 }
 
 public static class MaquinaTramite
@@ -117,6 +134,11 @@ public static class MaquinaTramite
         (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
         (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,
         (EstadoTramite.EnRevision, EventoTramite.AbrirExento) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.Pagado, EventoTramite.EnviarAFirma) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.EnRevision, EventoTramite.EnviarAFirma) => EstadoTramite.PorAutorizar,
+        (EstadoTramite.PorAutorizar, EventoTramite.DevolverAlGestor) => EstadoTramite.Pagado,
+        (EstadoTramite.PorAutorizar, EventoTramite.DevolverAlGestorExento) => EstadoTramite.EnRevision,
+        (EstadoTramite.EnRevision, EventoTramite.AprobarPagado) => EstadoTramite.PorAutorizar,
         _ => throw new TransicionInvalida("trámite", estado.Texto(), evento.Nombre()),
     };
 }
@@ -161,6 +183,11 @@ public sealed class Tramite
         {
             throw new Conflicto("Solo el cambio de zona se abre de oficio");
         }
+        if (evento is EventoTramite.EnviarAFirma or EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento
+            && Tipo != TipoTramite.Cedula)
+        {
+            throw new Conflicto("Solo la cédula pasa por la captura del Gestor antes de la firma");
+        }
         motivo = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
         if (evento.ExigeMotivo() && motivo is null)
         {
@@ -183,7 +210,8 @@ public sealed class Tramite
             case EventoTramite.DeOficio:
                 AtendidoPor = usuario;
                 break;
-            case EventoTramite.AprobarExpediente or EventoTramite.AprobarExento or EventoTramite.Observar:
+            case EventoTramite.AprobarExpediente or EventoTramite.AprobarExento or EventoTramite.Observar
+                or EventoTramite.EnviarAFirma or EventoTramite.AprobarPagado:
                 if (usuario == SolicitanteId)
                 {
                     throw new SeparacionFunciones("nadie revisa su propio trámite");
