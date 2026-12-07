@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · BPMN por rol y modelo de datos definitivos en el repo; pendientes de otras áreas
+
+- **Qué cambió:** entran `docs/diagramas/bpmn-roles.drawio` (51 BPMN con los cinco roles) y `docs/diagramas/modelo-bd-definitivo.drawio` (ER y modelo relacional), versión definitiva de Evelyn, enlazados desde `docs/README.md`. En `docs/pendientes.md`, Miguel toma la API de la tarea 6 y se agregan la 10 (en local no se puede terminar un pago sin llaves) y la 11 (documentación vieja).
+- **Por qué:** los BPMN solo estaban en la PC de cada quien y la ERS §14 los cita. Las tareas nuevas salieron al probar de punta a punta el área 6 (Atención del personal).
+- **Commit:** `pendiente` (3 commits, solo documentación)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
+
 ## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
 
 - **Qué cambió:** `TarjetaTramite` recibe `tipo` y lo manda a Mis predios. Con sesión va directo (`/mis-predios?tipo=…`); sin ella, pasa por el ingreso (`volver=/mis-predios?tipo=…`). El enlace se oye «Iniciar trámite de cédula catastral» en un lector de pantalla. Se termina la tarea 7 de `docs/pendientes.md`, y en la 9 se avisa a Kat del choque con su rama `front`.
 - **Por qué:** los dos botones llevaban al mismo lugar sin decir cuál se eligió. Lo hizo Eve, con permiso, para ayudar con la parte de Kat.
-- **Commit:** `pendiente`
+- **Commit:** `218f4f9`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-06 · Mis predios recibe el trámite elegido en la portada (punto 3 del profe)
