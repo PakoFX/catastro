@@ -116,6 +116,9 @@ public interface IRepoEmision
     /// <summary>RF-TRA-11: lo que capturó el Gestor pasa al predio.</summary>
     Task AplicarCaptura(TramiteId tramite, CancellationToken ct = default);
 
+    /// <summary>BPMN G7: el Gestor ya guardó la captura de la cédula.</summary>
+    Task<bool> TieneCaptura(TramiteId tramite, CancellationToken ct = default);
+
     /// <summary>¿Tiene el usuario una llave de firma vigente?</summary>
     Task<bool> TieneLlave(UsuarioId usuario, CancellationToken ct = default);
 }

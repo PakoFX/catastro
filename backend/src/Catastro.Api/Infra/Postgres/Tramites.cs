@@ -118,6 +118,12 @@ public sealed partial class PgTx : IRepoTramites
         };
     }
 
+    public Task<bool> YaPagado(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM tramites.tramite_evento WHERE tramite_id = @id AND a_estado = 'pagado')",
+            new { id = tramite.Valor },
+            ct));
+
     public Task<bool> TramiteExento(TramiteId tramite, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             """
