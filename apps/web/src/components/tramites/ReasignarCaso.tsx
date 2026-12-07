@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getCasoTramiteQueryKey, useGestoresActivos, useReasignarCaso } from '@/lib/api/endpoints/tramites/tramites'
 
-/** RF-CAS-05 (ADR-0010): el Director pasa el caso a otro Gestor activo, con motivo; ve cuántos casos lleva cada uno. */
+/** RF-CAS-06 (ADR-0010): el Director pasa el caso a otro Gestor activo, con motivo; ve cuántos casos lleva cada uno. */
 export function ReasignarCaso({ folio, onCambio }: { folio: string; onCambio: () => Promise<unknown> }) {
   const queryClient = useQueryClient()
   const gestores = useGestoresActivos()

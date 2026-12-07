@@ -2473,7 +2473,7 @@ export const getReasignarCasoUrl = (folio: string,) => {
 }
 
 /**
- * @summary RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.
+ * @summary RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.
  */
 export const reasignarCaso = async (folio: string,
     solicitudReasignacion: SolicitudReasignacion, options?: RequestInit): Promise<reasignarCasoResponseSuccess> => {
@@ -2554,7 +2554,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ReasignarCasoMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type ReasignarCasoMutationVariables = {folio: string;data: SolicitudReasignacion}
 
-    /** @summary RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`. */
+    /** @summary RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`. */
 export const useReasignarCaso = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
@@ -2596,7 +2596,7 @@ export const getGestoresActivosUrl = () => {
 }
 
 /**
- * @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.
+ * @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.
  */
 export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
 
@@ -2657,7 +2657,7 @@ export type GestoresActivosQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GestoresActivosQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2668,7 +2668,7 @@ export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresAct
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2679,12 +2679,12 @@ export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresAct
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
