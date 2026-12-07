@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// RF-MAP-07 · Vista 3D ilustrativa: el botón «3D» inclina la cámara y la regresa; la capa de volúmenes solo se
-// prende con la cámara inclinada. API simulada (page.route) con una cuadrícula de lotes de varias categorías.
+// RF-MAP-07 · El botón 3D inclina y regresa la cámara. El volumen se pide como tesela MVT al inclinar.
 
 const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios'] }
 const CATEGORIAS = ['casa', 'edificio', 'comercio', 'industria', 'publico', 'obra', 'baldio'] as const
@@ -43,16 +42,23 @@ async function simularApi(page: Page) {
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('https://server.arcgisonline.com/**', (r) => r.fulfill({ status: 204 }))
 }
 
-test('RF-MAP-07 · el botón 3D inclina la cámara y la regresa a vista desde arriba', async ({ page }) => {
+test('RF-MAP-07 · el botón 3D pide las teselas y permite volver a vista desde arriba', async ({ page }) => {
   await simularApi(page)
   await page.goto('/mis-predios')
   const boton = page.getByRole('button', { name: 'Vista 3D' })
   await expect(boton).toBeEnabled()
   await expect(boton).toHaveAttribute('aria-pressed', 'false')
 
+  const tesela = page.waitForRequest(/\/api\/v1\/tiles\/predios\/(?:1[6-9]|20)\/\d+\/\d+\.mvt\?fondo=(?:plano|satelital)$/)
   await boton.click()
+  await expect(boton).toHaveAttribute('aria-pressed', 'true')
+  await tesela
+  const satelital = page.getByRole('button', { name: 'Satelital' })
+  await satelital.click()
+  await expect(satelital).toHaveAttribute('aria-pressed', 'true')
   await expect(boton).toHaveAttribute('aria-pressed', 'true')
   await boton.click()
   await expect(boton).toHaveAttribute('aria-pressed', 'false')

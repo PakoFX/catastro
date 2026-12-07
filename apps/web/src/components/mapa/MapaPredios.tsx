@@ -8,8 +8,8 @@ import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
-import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, TESELAS_PREDIOS, verFondo } from './estilo'
-import { activarVolumen, capasEscuela, capasVolumen, pintarVolumen } from './vista3d'
+import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo } from './estilo'
+import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
 const CAPAS = {
@@ -58,18 +58,13 @@ export function MapaPredios({
     })
     m.on('mouseenter', 'predios', () => (m.getCanvas().style.cursor = 'pointer'))
     m.on('mouseleave', 'predios', () => (m.getCanvas().style.cursor = ''))
-    let soltar3d = () => {}
     m.on('style.load', () => {
-      // RF-MAP-07: volúmenes debajo de los números de lote; solo se ven al inclinar.
-      for (const capa of capasVolumen('predios-3d', 'predios')) m.addLayer(capa, 'predios-lote')
-      // Barda y salones de las escuelas: vienen en la tesela (por RLS, solo las de mis predios).
-      m.addSource('partes3d', { type: 'vector', tiles: [TESELAS_PREDIOS], minzoom: 16, maxzoom: 20 })
-      for (const capa of capasEscuela('predios-3d', 'partes3d')) m.addLayer(capa, 'predios-lote')
-      soltar3d = activarVolumen(m, 'predios-3d')
+      // Los lotes GeoJSON siguen dando la selección. El modelo viene de la tesela con RLS.
+      m.addSource(FUENTE_PREDIOS, fuentePredios)
+      for (const capa of capasVolumen) m.addLayer(capa, 'predios-lote')
       setMapa(m)
     })
     return () => {
-      soltar3d()
       m.remove()
     }
   }, [])
@@ -86,12 +81,15 @@ export function MapaPredios({
       for (const id of ids) mapa.setLayoutProperty(id, 'visibility', capas[c as Capa] ? 'visible' : 'none')
     }
     pintarCartografia(mapa, base)
-    const primario = colorDeToken('--primary')
-    mapa.setPaintProperty('predios', 'fill-color', primario)
-    mapa.setPaintProperty('predios-borde', 'line-color', primario)
+    mapa.setPaintProperty('predios', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
+    mapa.setPaintProperty('predios-borde', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--background'))
     mapa.setPaintProperty('seleccion', 'line-color', colorDeToken('--progress'))
-    pintarVolumen(mapa, 'predios-3d', base)
+    pintarVolumen(mapa)
   }, [mapa, base, capas, oscuro])
+
+  useEffect(() => {
+    if (mapa) return activarVolumen(mapa, base)
+  }, [mapa, base])
 
   useEffect(() => {
     if (!mapa || !predios) return

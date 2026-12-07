@@ -4,8 +4,8 @@ import maplibregl, { type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
-import { CENTRO, ESTILO, LIMITES, pintarCartografia, TESELAS_PREDIOS, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
-import { activarVolumen, capasEscuela, capasVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
+import { CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
@@ -14,19 +14,14 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
   ...ESTILO,
   sources: {
     ...ESTILO.sources,
-    mvtPredios: {
-      type: 'vector',
-      tiles: [TESELAS_PREDIOS],
-      minzoom: 15,
-      maxzoom: 20,
-    },
+    [FUENTE_PREDIOS]: fuentePredios,
   },
   layers: [
     ...ESTILO.layers.filter((l) => !l.id.startsWith('predios') && l.id !== 'seleccion'),
     {
       id: 'lotes-relleno',
       type: 'fill',
-      source: 'mvtPredios',
+      source: FUENTE_PREDIOS,
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
       // Color por categoría (RF-MAP-07): lo pone `pintar` con los tokens de theme.css.
@@ -35,17 +30,16 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
     {
       id: 'lotes-linea',
       type: 'line',
-      source: 'mvtPredios',
+      source: FUENTE_PREDIOS,
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
       paint: { 'line-width': 1.2 },
     },
-    ...capasVolumen('lotes-3d', 'mvtPredios', 'predios', ZOOM.lotesDesde),
-    ...capasEscuela('lotes-3d', 'mvtPredios', 16),
+    ...capasVolumen,
     {
       id: 'lote-seleccionado',
       type: 'line',
-      source: 'mvtPredios',
+      source: FUENTE_PREDIOS,
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
       filter: ['==', ['get', 'id'], ''],
@@ -59,7 +53,7 @@ const CAPAS = {
   colonias: { texto: 'Colonias', capas: ['colonias', 'colonias-nombre'] },
   manzanas: { texto: 'Manzanas', capas: ['manzanas', 'manzanas-numero'] },
   calles: { texto: 'Calles', capas: ['calles'] },
-  lotes: { texto: 'Lotes / Casas (z≥16.5)', capas: ['lotes-relleno', 'lotes-linea'] },
+  lotes: { texto: 'Lotes / Casas', capas: ['lotes-relleno', 'lotes-linea'] },
 } as const
 type Capa = keyof typeof CAPAS
 
@@ -111,13 +105,10 @@ export function MapaMunicipalDirector({
       m.getCanvas().style.cursor = ''
     })
 
-    let soltar3d = () => {}
     m.on('style.load', () => {
-      soltar3d = activarVolumen(m, 'lotes-3d')
       setMapa(m)
     })
     return () => {
-      soltar3d()
       m.remove()
     }
   }, [])
@@ -136,8 +127,12 @@ export function MapaMunicipalDirector({
     mapa.setPaintProperty('lotes-relleno', 'fill-color', colorPorCategoria(colorDeToken('--mapa-baldio')))
     mapa.setPaintProperty('lotes-linea', 'line-color', colorDeToken(base === 'plano' ? '--primary' : '--background'))
     mapa.setPaintProperty('lote-seleccionado', 'line-color', colorDeToken('--progress'))
-    pintarVolumen(mapa, 'lotes-3d', base)
+    pintarVolumen(mapa)
   }, [mapa, base, capas, oscuro])
+
+  useEffect(() => {
+    if (mapa) return activarVolumen(mapa, base, capas.lotes)
+  }, [mapa, base, capas.lotes])
 
   useEffect(() => {
     if (!mapa || !mapa.getLayer('lote-seleccionado')) return
@@ -183,7 +178,7 @@ export function MapaMunicipalDirector({
       </div>
 
       <div className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-xs border border-border rounded-sm px-3 py-1.5 text-xs text-muted-foreground shadow-sm pointer-events-none">
-        💡 Acerca el mapa con la rueda del ratón (z≥16.5) para ver las casas/lotes y haz clic sobre cualquiera para ver su información y dueño.
+        Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
       </div>
     </div>
   )
