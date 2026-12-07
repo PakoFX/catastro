@@ -30,6 +30,7 @@ import {
   DetalleTramite,
   DocumentoEmitido,
   DocumentoRevision,
+  GestorCaso,
   PaginaTramites
 } from '../../modelos';
 import type {
@@ -41,6 +42,7 @@ import type {
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
   DocumentoRevisionOutput,
+  GestorCasoOutput,
   MisTramitesParams,
   OposicionVentanilla,
   PaginaTramitesOutput,
@@ -49,6 +51,7 @@ import type {
   ResultadoVisita,
   RevisionDocumento,
   SolicitudDocumento,
+  SolicitudReasignacion,
   SolicitudTramite,
   SolicitudVisita,
   SubidaDocumento
@@ -2424,7 +2427,282 @@ export const useSoltarCaso = <TError = globalThis.Error & { info?: Problema; sta
       > => {
       return useMutation(getSoltarCasoMutationOptions(options), queryClient);
     }
-    export type pedirDocumentoResponse200 = {
+    export type reasignarCasoResponse200 = {
+  data: CasoTramiteOutput
+  status: 200
+}
+
+export type reasignarCasoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reasignarCasoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reasignarCasoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reasignarCasoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reasignarCasoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type reasignarCasoResponseSuccess = (reasignarCasoResponse200) & {
+  headers: Headers;
+};
+export type reasignarCasoResponseError = (reasignarCasoResponse401 | reasignarCasoResponse403 | reasignarCasoResponse404 | reasignarCasoResponse409 | reasignarCasoResponse422) & {
+  headers: Headers;
+};
+
+export const getReasignarCasoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/caso/reasignar`
+}
+
+/**
+ * @summary RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.
+ */
+export const reasignarCaso = async (folio: string,
+    solicitudReasignacion: SolicitudReasignacion, options?: RequestInit): Promise<reasignarCasoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getReasignarCasoUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudReasignacion)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reasignarCasoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reasignarCasoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CasoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reasignarCasoResponseSuccess
+}
+
+
+
+
+
+export const getReasignarCasoMutationKey = () => ['reasignarCaso'] as const;
+
+export const getReasignarCasoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext> => {
+
+const mutationKey = getReasignarCasoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reasignarCaso>>, ReasignarCasoMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  reasignarCaso(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReasignarCasoMutationResult = NonNullable<Awaited<ReturnType<typeof reasignarCaso>>>
+    export type ReasignarCasoMutationBody = SolicitudReasignacion
+    export type ReasignarCasoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReasignarCasoMutationVariables = {folio: string;data: SolicitudReasignacion}
+
+    /** @summary RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`. */
+export const useReasignarCaso = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reasignarCaso>>, TError,ReasignarCasoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reasignarCaso>>,
+        TError,
+        ReasignarCasoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReasignarCasoMutationOptions(options), queryClient);
+    }
+    export type gestoresActivosResponse200 = {
+  data: GestorCasoOutput[]
+  status: 200
+}
+
+export type gestoresActivosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type gestoresActivosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type gestoresActivosResponseSuccess = (gestoresActivosResponse200) & {
+  headers: Headers;
+};
+export type gestoresActivosResponseError = (gestoresActivosResponse401 | gestoresActivosResponse403) & {
+  headers: Headers;
+};
+
+export const getGestoresActivosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+}
+
+/**
+ * @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.
+ */
+export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
+
+  const res = await fetch(getGestoresActivosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: gestoresActivosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : gestoresActivosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(GestorCaso).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as gestoresActivosResponseSuccess
+}
+
+
+
+
+
+export const getGestoresActivosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+    ] as const;
+    }
+
+
+export const getGestoresActivosQueryOptions = <TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGestoresActivosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gestoresActivos>>> = ({ signal }) => gestoresActivos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GestoresActivosQueryResult = NonNullable<Awaited<ReturnType<typeof gestoresActivos>>>
+export type GestoresActivosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gestoresActivos>>,
+          TError,
+          Awaited<ReturnType<typeof gestoresActivos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof gestoresActivos>>,
+          TError,
+          Awaited<ReturnType<typeof gestoresActivos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGestoresActivosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pedirDocumentoResponse200 = {
   data: CasoTramiteOutput
   status: 200
 }
