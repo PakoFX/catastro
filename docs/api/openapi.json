@@ -14186,7 +14186,9 @@
           "datos",
           "avaluo",
           "coeficientes",
-          "tipologias"
+          "tipologias",
+          "conservaciones",
+          "terminaciones"
         ],
         "type": "object",
         "properties": {
@@ -14222,6 +14224,20 @@
             "items": {
               "$ref": "#/components/schemas/TipologiaCaptura"
             }
+          },
+          "conservaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionCaptura"
+            },
+            "description": "Estados de conservación con su nombre; al final, los valores capturados que no están en la lista."
+          },
+          "terminaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionCaptura"
+            },
+            "description": "Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista."
           }
         }
       },
@@ -14313,6 +14329,22 @@
             "format": "int16"
           }
         }
+      },
+      "OpcionCaptura": {
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "description": "Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»)."
       },
       "CoeficienteCaptura": {
         "required": [
