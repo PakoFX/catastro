@@ -327,3 +327,61 @@ test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async
   expect(enviada).toBe(true)
   await expect(page.getByRole('button', { name: 'Enviar a firma' })).toHaveCount(0)
 })
+
+test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial del caso', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
+  const tomo = { tipo: 'tomar', de: null, a: 'Gema Gestora', por: 'Gema Gestora', motivo: null, creado_en: '2026-12-07T15:00:00Z' }
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso**`, (r) => {
+    if (!r.request().url().endsWith('/soltar')) return r.fulfill({ json: { ...caso, asignado: 'Gema Gestora', mio: true, movimientos: [tomo] } })
+    cuerpo = r.request().postDataJSON()
+    const solto = { tipo: 'soltar', de: 'Gema Gestora', a: null, por: 'Gema Gestora', motivo: 'Me toca ventanilla', creado_en: '2026-12-07T16:00:00Z' }
+    return r.fulfill({ json: { ...caso, movimientos: [tomo, solto] } })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Gema Gestora tomó el caso.')).toBeVisible()
+  await page.getByRole('button', { name: 'Soltar caso' }).click()
+  await page.getByLabel('Motivo').fill('Me toca ventanilla')
+  await page.getByRole('dialog').getByRole('button', { name: 'Soltar caso' }).click()
+  await expect(page.getByText('Está libre.')).toBeVisible()
+  await expect(page.getByText('Gema Gestora soltó el caso.')).toBeVisible()
+  await expect(page.getByText('Motivo: Me toca ventanilla')).toBeVisible()
+  expect(cuerpo).toEqual({ motivo: 'Me toca ventanilla' })
+})
+
+test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles que le quedan', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  const fila = (folio: string, asignado: string | null, dias_habiles: number | null, estado = 'en_revision') => ({
+    ...tramite(estado),
+    folio,
+    asignado,
+    dias_habiles,
+  })
+  let consulta = ''
+  await page.route((u) => u.pathname === '/api/v1/tramites', (r) => {
+    consulta = new URL(r.request().url()).search
+    return r.fulfill({
+      json: {
+        elementos: [
+          fila('CAT-2026-000901', 'Gema Gestora', 8),
+          fila('CAT-2026-000902', null, 0),
+          fila('CAT-2026-000903', 'Iván Gestor', -2),
+          fila('CAT-2026-000904', 'Iván Gestor', null, 'emitido'),
+        ],
+        total: 4,
+      },
+    })
+  })
+  await page.goto('/personal')
+  await page.getByRole('link', { name: 'Firma de cédulas' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Lo lleva' })).toBeVisible()
+  expect(consulta).toContain('estado=por_autorizar')
+  expect(consulta).toContain('tipo=cedula')
+  await expect(page.getByRole('row', { name: /000901/ })).toContainText('Gema Gestora')
+  await expect(page.getByRole('row', { name: /000901/ })).toContainText('Quedan 8 días hábiles')
+  await expect(page.getByRole('row', { name: /000902/ })).toContainText('Sin asignar')
+  await expect(page.getByRole('row', { name: /000902/ })).toContainText('Vence hoy')
+  await expect(page.getByRole('row', { name: /000903/ })).toContainText('Venció hace 2 días hábiles')
+  await expect(page.getByRole('row', { name: /000904/ })).not.toContainText('hábil')
+})
