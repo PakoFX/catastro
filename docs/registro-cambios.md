@@ -12,11 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
+
+- **Qué cambió:**
+  - Migración 0051: `tramites.actores_eventos` y `tramites.responsables_tramite`, SECURITY DEFINER como las de 0050. La API las llama después de resolver el trámite con su RLS, y solo dan nombres si quien consulta es GES o DIR.
+  - `Catastro.Core`: `ReglasActores.Quien` decide la etiqueta: el nombre para el personal; para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema».
+  - Contrato: `EventoTramite.quien` y `DetalleTramite.gestor` y `director`, opcionales y anulables (los fixtures de las e2e siguen pasando). Cliente regenerado.
+  - Pruebas: unitarias de la regla y `ActoresTramitePruebas` (Director y Gestor ven nombres; el ciudadano, solo roles; otro ciudadano, nada).
+  - `docs/pendientes.md`: la tarea 6 queda solo con la parte web, para Diony. `docs/guia-equipo.md`: la siguiente migración libre es la 0052.
+- **Por qué:** la base ya guardaba quién hacía cada cosa, pero no se podía ver. Que el ciudadano solo vea roles lo decidió Miguel (área 6).
+- **Commit:** `pendiente` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. En una base ya migrada, la 0051 se quita con una migración nueva (`DROP FUNCTION tramites.actores_eventos(bigint), tramites.responsables_tramite(bigint)`); no escribe datos.
+
 ## 2026-12-06 · BPMN por rol y modelo de datos definitivos en el repo; pendientes de otras áreas
 
 - **Qué cambió:** entran `docs/diagramas/bpmn-roles.drawio` (51 BPMN con los cinco roles) y `docs/diagramas/modelo-bd-definitivo.drawio` (ER y modelo relacional), versión definitiva de Evelyn, enlazados desde `docs/README.md`. En `docs/pendientes.md`, Miguel toma la API de la tarea 6 y se agregan la 10 (en local no se puede terminar un pago sin llaves) y la 11 (documentación vieja).
 - **Por qué:** los BPMN solo estaban en la PC de cada quien y la ERS §14 los cita. Las tareas nuevas salieron al probar de punta a punta el área 6 (Atención del personal).
-- **Commit:** `pendiente` (3 commits, solo documentación)
+- **Commit:** `946ecd3` (3 commits, solo documentación)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-06 · Estabilidad y contraste del rediseño web
