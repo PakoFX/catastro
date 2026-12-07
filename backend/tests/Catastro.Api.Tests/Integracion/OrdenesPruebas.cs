@@ -1125,6 +1125,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, v) = await Pedir(ges, "PUT", ruta, Datos("comercial"));
         Assert.True(e == HttpStatusCode.OK, v.ToString());
         Assert.True(v.GetProperty("capturada").GetBoolean());
+        // Nombres legibles: los códigos de la base no llegan crudos a la pantalla.
+        string[] Claves(string lista) => [.. v.GetProperty(lista).EnumerateArray().Select(o => o.GetProperty("clave").GetString()!)];
+        Assert.Equal(["bueno", "regular", "malo"], Claves("conservaciones")); // «Bueno» ya está en la lista
+        Assert.Equal(["terminada", "obra_negra", "Completa"], Claves("terminaciones")); // «Completa» es un valor viejo
+        Assert.Contains(v.GetProperty("terminaciones").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Obra negra");
+        Assert.Contains(v.GetProperty("coeficientes").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Topografía: pendiente fuerte");
         Assert.Equal("indefinido", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
 
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });
