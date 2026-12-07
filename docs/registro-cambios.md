@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · La captura de la cédula se lee bien: nombres, ancho y solo lectura (RF-TRA-11)
+
+- **Qué cambió:**
+  - **Core:** `EtiquetasCaptura` da el nombre legible de la conservación (`bueno` → «Bueno»), la terminación (`obra_negra` → «Obra negra») y las causas de méritos y deméritos (`topografia` → «Topografía»). No hay catálogo de esos códigos en la base (0001 lo deja pendiente); un código desconocido sale sin guiones bajos y con mayúscula.
+  - **API:** `GET /tramites/{folio}/captura` manda `conservaciones` y `terminaciones` (clave y nombre; al final, los valores capturados que no están en la lista) y los coeficientes con nombre legible. El PDF de la cédula usa los mismos nombres. Contrato y cliente regenerado.
+  - **Web:** Conservación y Terminación son listas; Tipología ocupa todo el ancho y nada se encima ni se corta en escritorio ni en teléfono; aviso «Cédula emitida: solo lectura» (o «En firma») cuando no se puede editar. Cambio mínimo en la pantalla de Kat (pendientes, tarea 14).
+  - **Pruebas:** unitarias de `EtiquetasCaptura`, integración de la captura con los nombres, y dos e2e (nombres y ancho con `sinBrincos` al guardar; aviso de solo lectura).
+- **Por qué:** en la demo de la cédula, «Habitacional popular» se encimaba con Conservación, se veían códigos crudos y la captura emitida se veía gris sin explicación.
+- **Commit:** `pendiente` (5 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
 ## 2026-12-07 · Versión 0.10.0 a producción
 
 - **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
