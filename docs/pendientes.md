@@ -125,6 +125,8 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 **Cómo arreglarlo (propuesta):** una variable solo para local y test, por ejemplo `PASARELA_COMPLETAR=1`, que haga que `PasarelaFalsa` devuelva `completed` al crear cualquier cargo (lo que hoy hace `CompletarTarjetasAlCrear` solo con tarjeta). Así `verificar_pago` confirma por el camino normal: orden pagada, recibo y avance del trámite. Que solo cuente cuando ya se usa `PasarelaFalsa` (sin llaves), para que nunca toque Openpay de verdad, igual que `PERMITIR_DEMO` solo existe en local y test. Documentarla en `.env.example` y en AGENTS.md («Levantar en local»).
 
+**Mientras tanto (2026-12-07, Miguel):** `make pagar FOLIO=CAT-…` (solo local y test) confirma el SPEI o la tienda que el ciudadano ya pidió, por la conciliación normal. Sirve para demos y para probar lo que va después del pago, pero no cierra esta tarea: la web y las e2e siguen sin poder pagar solas.
+
 **Cómo comprobarlo.** Con `PASARELA_COMPLETAR=1` y sin llaves, el ciudadano paga una cédula con SPEI y el trámite pasa solo de «Por pagar» a «Por autorizar», con su recibo. Sin la variable, todo sigue igual que hoy.
 
 ---
@@ -168,8 +170,10 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
   - Ciudadano o persona moral: «Solicitante», «Gestor de casos», «Director» o «Sistema». Nunca nombres del personal (decisión de Miguel, 6 dic 2026).
   - Puede venir `null` o faltar en respuestas viejas: el esquema Zod lo tiene como `nullish`.
 - `gestor` y `director`: nombres del Gestor del caso y del Director que firmó. Solo para el personal; para los demás, `null`.
-- Quién tomó y soltó el caso todavía no es un paso de la línea del tiempo: lo agrega el punto 4 del plan del área 6. Mientras, el Gestor sale en el paso en que aprobó el expediente.
+- Quién tomó, soltó o recibió el caso por reparto no va en `eventos`: el personal lo ve en el panel «Historial del caso» (`HistorialCaso.tsx`, #142). La línea del tiempo solo necesita `eventos[].quien`.
 - Prueba: `backend/tests/Catastro.Api.Tests/Integracion/ActoresTramitePruebas.cs`.
+
+**Revisado el 2026-12-07 (Miguel):** sigue igual. `Historial.tsx` pinta estado, fecha y motivo, pero no `quien`, y `FichaTramite.tsx` no pinta `gestor` ni `director`. La API ya los manda.
 
 **Lo que falta (web, Diony):**
 1. En `apps/web/src/components/tramites/Historial.tsx`, un renglón «por <quien>» debajo de la fecha, siempre presente («—» si viene vacío), para que no brinque.
