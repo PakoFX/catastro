@@ -26,6 +26,27 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
+
+- **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.
+- **Encontrado:** 2026-12-07.
+- **Quién la toma:** Kat, cuando rediseñe `CapturaCedula.tsx`.
+
+**Qué cambió (mínimo, para no estorbar el rediseño):**
+- Conservación y Terminación son listas con los nombres que manda la API (`conservaciones` y `terminaciones` en `GET /tramites/{folio}/captura`); los méritos y deméritos ya llegan como «Topografía: pendiente fuerte». La web no tiene textos propios para esos códigos: los nombres viven en `Catastro.Core/Tramites/EtiquetasCaptura.cs` (no hay catálogo en la base) y el PDF usa los mismos.
+- Cada construcción es un contenedor (`@container`): Tipología ocupa todo el ancho y los demás campos van en dos columnas solo si caben. Las listas llevan `min-w-0` para que el texto no se salga.
+- Con la captura en solo lectura sale un aviso con candado: «Cédula emitida: solo lectura», «En firma: solo lectura» o «Solo lectura» con el motivo. Los campos deshabilitados ya no se ven apagados (`disabled:opacity-100`).
+
+**Qué conservar en el rediseño:**
+1. Usar las listas de la API, no textos escritos en la web.
+2. Que ningún campo se encime ni se corte en escritorio ni en teléfono.
+3. El aviso de solo lectura.
+4. Las e2e «RF-TRA-11 · la captura se lee con nombres y sin encimarse» y «RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura» en `fases-bpmn.spec.ts` (corren en escritorio y teléfono).
+
+**Cómo comprobarlo.** Con `dir@`, una cédula emitida en la bandeja: la captura dice «Cédula emitida: solo lectura», «Habitacional popular» se lee completo, y Conservación y Terminación dicen «Bueno» y «Obra negra».
+
+---
+
 ## 13. El rediseño del trámite del personal debe conservar «Reasignar caso» (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) con el reparto y la reasignación (RF-CAS-05, RF-CAS-06, ADR-0010).
