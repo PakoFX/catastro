@@ -82,10 +82,10 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-01: el Gestor toma un trámite libre. Permiso `documento:revisar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/caso/reasignar", ReasignarCaso).WithName("reasignar_caso")
-            .WithSummary("RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.")
+            .WithSummary("RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         api.MapGet("/casos/gestores", Gestores).WithName("gestores_activos").WithTags("tramites")
-            .WithSummary("RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.")
+            .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
             .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo.")
@@ -285,7 +285,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         return v;
     }
 
-    /// <summary>RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo (ADR-0010).</summary>
+    /// <summary>RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo (ADR-0010).</summary>
     public async Task<CasoTramite> Reasignar(Contexto ctx, string folio, long gestor, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -537,7 +537,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
 }
 
 /// <summary>Devuelve en Openpay el cobro de un trámite rechazado sin plano. Lo que no es tarjeta queda como discrepancia.</summary>
-/// <summary>Trabajo <c>repartir_casos</c> (RF-CAS-04): corre como sistema y agenda la siguiente corrida.</summary>
+/// <summary>Trabajo <c>repartir_casos</c> (RF-CAS-05): corre como sistema y agenda la siguiente corrida.</summary>
 public sealed class ManejadorRepartirCasos(PgSistema sistema) : Catastro.Api.Trabajos.IManejadorTrabajo
 {
     public string Tipo => "repartir_casos";

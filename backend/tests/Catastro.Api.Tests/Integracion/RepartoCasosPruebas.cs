@@ -9,7 +9,7 @@ using Npgsql;
 namespace Catastro.Api.Tests.Integracion;
 
 /// <summary>
-/// RF-CAS-04 a RF-CAS-06 (ADR-0010): el reparto de lo que nadie toma, la reasignación del Director y los casos
+/// RF-CAS-05 y RF-CAS-06 (ADR-0010): el reparto de lo que nadie toma, la reasignación del Director y los casos
 /// que vuelven al reparto cuando un Gestor deja de estar activo. El ADM nunca toca casos (BPMN M2).
 /// </summary>
 [Trait("Category", "Integracion")]

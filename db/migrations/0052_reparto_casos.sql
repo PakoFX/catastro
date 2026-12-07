@@ -1,4 +1,4 @@
--- RF-CAS-04 a RF-CAS-06 (ADR-0010): reparto automático y reasignación de casos.
+-- RF-CAS-05 y RF-CAS-06 (ADR-0010): reparto automático y reasignación de casos.
 --
 -- 1. `tramites.caso_movimiento`: quién tomó, soltó, recibió o reasignó cada caso, y por qué.
 -- 2. `tramites.repartir_casos()` (la corre el worker como sistema cada hora): lo que nadie toma en un

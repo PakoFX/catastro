@@ -7431,7 +7431,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-05: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.",
+        "summary": "RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.",
         "operationId": "reasignar_caso",
         "parameters": [
           {
@@ -7522,7 +7522,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-05: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.",
+        "summary": "RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.",
         "operationId": "gestores_activos",
         "responses": {
           "200": {

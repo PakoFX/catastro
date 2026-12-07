@@ -183,7 +183,7 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
   expect(guardado).toMatchObject({ uso: 'comercial', coeficientes: [1] })
 })
 
-test('RF-CAS-05 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
+test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
   await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision', 'no_adeudo') }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))

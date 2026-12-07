@@ -80,7 +80,7 @@ public sealed record Vencimientos : Trabajo;
 /// <summary>Conciliación diaria contra Openpay (RF-PAG-07); se agenda sola cada día.</summary>
 public sealed record Conciliar : Trabajo;
 
-/// <summary>RF-CAS-04: reparte lo que nadie tomó en un día hábil; cada corrida agenda la siguiente.</summary>
+/// <summary>RF-CAS-05: reparte lo que nadie tomó en un día hábil; cada corrida agenda la siguiente.</summary>
 public sealed record RepartirCasos : Trabajo;
 
 /// <summary>Recibo oficial firmado de un cargo completado (RF-PAG-06).</summary>
