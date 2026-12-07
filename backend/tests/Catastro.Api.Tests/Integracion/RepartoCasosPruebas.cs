@@ -1,0 +1,151 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Catastro.Api.Infra;
+using Catastro.Core;
+using Dapper;
+using Npgsql;
+
+namespace Catastro.Api.Tests.Integracion;
+
+/// <summary>
+/// RF-CAS-04 a RF-CAS-06 (ADR-0010): el reparto de lo que nadie toma, la reasignación del Director y los casos
+/// que vuelven al reparto cuando un Gestor deja de estar activo. El ADM nunca toca casos (BPMN M2).
+/// </summary>
+[Trait("Category", "Integracion")]
+public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
+{
+    private static Uri U(string r) => new(r, UriKind.Relative);
+
+    private static string Dueno => Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
+
+    private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Leer(HttpResponseMessage r)
+    {
+        var t = await r.Content.ReadAsStringAsync();
+        return (r.StatusCode, t.Length > 0 && t[0] is '{' or '[' ? JsonElement.Parse(t) : default);
+    }
+
+    private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Post(HttpClient h, string ruta, object? c = null) =>
+        await Leer(await h.PostAsync(U(ruta), c is null ? null : JsonContent.Create(c)));
+
+    /// <summary>El personal nace «pendiente» y queda activo («verificada») al confirmar su correo.</summary>
+    private static Task Activos(params UsuarioId[] gestores) =>
+        Escenario.Sql("UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = ANY(@ids)", new { ids = gestores.Select(g => g.Valor).ToArray() });
+
+    private static async Task<(string Folio, long Id)> Cedula(HttpClient ciudadano, UsuarioId dueno)
+    {
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(dueno));
+        var (e, t) = await Post(ciudadano, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        return (folio, await Escenario.Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
+    }
+
+    [Fact]
+    public async Task LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos()
+    {
+        var g1 = await Escenario.Usuario(Rol.Gestor);
+        var g2 = await Escenario.Usuario(Rol.Gestor);
+        await Activos(g1, g2);
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (viejo1, id1) = await Cedula(cCiu, ciu);
+        var (viejo2, id2) = await Cedula(cCiu, ciu);
+        var (_, delGestor2) = await Cedula(cCiu, ciu);
+        var (_, reciente) = await Cedula(cCiu, ciu);
+
+        // Todo en una transacción que se deshace: los demás Gestores de la base de pruebas quedan fuera.
+        await using var c = new NpgsqlConnection(Dueno);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync(
+            """
+            UPDATE seguridad.usuario u SET estado = 'baja' FROM seguridad.rol r
+             WHERE r.rol_id = u.rol_id AND r.base = 'GES' AND u.estado = 'verificada' AND u.usuario_id NOT IN (@g1, @g2);
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = CASE WHEN tramite_id = @delGestor2 THEN @g2 END, asignado_en = now()
+             WHERE tramite_id IN (@id1, @id2, @delGestor2, @reciente);
+            UPDATE tramites.tramite_evento SET creado_en = now() - interval '8 days' WHERE tramite_id IN (@id1, @id2);
+            SELECT set_config('app.rol', '', true);
+            """,
+            new { g1 = g1.Valor, g2 = g2.Valor, id1, id2, delGestor2, reciente },
+            tx);
+        Assert.True(await c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx) >= 2);
+
+        var asignados = (await c.QueryAsync<(string Folio, long? A)>(
+            "SELECT folio, asignado_a FROM tramites.tramite WHERE tramite_id IN (@id1, @id2, @reciente) ORDER BY tramite_id",
+            new { id1, id2, reciente }, tx)).ToList();
+        // El primero va a g1 (0 casos contra 1). Luego empatan a uno: gana g2, que nunca había recibido por reparto.
+        Assert.Equal((viejo1, (long?)g1.Valor), asignados[0]);
+        Assert.Equal((viejo2, (long?)g2.Valor), asignados[1]);
+        Assert.Null(asignados[2].A); // lleva menos de un día hábil esperando
+        Assert.Equal(2, await c.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM tramites.caso_movimiento WHERE tramite_id IN (@id1, @id2) AND tipo = 'reparto' AND por IS NULL",
+            new { id1, id2 }, tx));
+        Assert.True(await c.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'repartir_casos' AND terminado_en IS NULL AND ejecutar_en > now())",
+            transaction: tx), "cada corrida agenda la siguiente");
+
+        // Solo el sistema reparte.
+        await c.ExecuteAsync("SELECT set_config('app.rol', 'GES', true)", transaction: tx);
+        await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteScalarAsync<int>("SELECT tramites.repartir_casos()", transaction: tx));
+        await tx.RollbackAsync();
+    }
+
+    [Fact]
+    public async Task ElDirectorReasignaConMotivoYNadieMas()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var otro = await Escenario.Usuario(Rol.Gestor);
+        await Activos(ges, otro);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @ges, asignado_en = now() WHERE tramite_id = @id", new { ges = ges.Valor, id });
+
+        var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
+        var cuerpo = new { gestor = otro.Valor, motivo = "Se va de vacaciones" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cGes, ruta, cuerpo)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, ruta, cuerpo)).Estado); // M2
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cCiu, ruta, cuerpo)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cGes.GetAsync(U("/api/v1/casos/gestores"))).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "no" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = ciu.Valor, motivo = "Es ciudadano" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, ruta, new { gestor = ges.Valor, motivo = "Ya lo lleva él" })).Estado);
+
+        var (e, caso) = await Post(cDir, ruta, cuerpo);
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal("Prueba Integración", caso.GetProperty("asignado").GetString());
+        Assert.Equal(otro.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+        Assert.Equal("reasignar: Se va de vacaciones", await Escenario.Escalar<string>(
+            "SELECT tipo || ': ' || motivo FROM tramites.caso_movimiento WHERE tramite_id = @id AND de = @ges AND a = @otro",
+            new { id, ges = ges.Valor, otro = otro.Valor }));
+
+        var (eg, gestores) = await Leer(await cDir.GetAsync(U("/api/v1/casos/gestores")));
+        Assert.Equal(HttpStatusCode.OK, eg);
+        Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor && g.GetProperty("abiertos").GetInt32() >= 1);
+        Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ciu.Valor);
+    }
+
+    [Fact]
+    public async Task SiElGestorDejaDeEstarActivoSusCasosVuelvenAlReparto()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var ges = await Escenario.Usuario(Rol.Gestor);
+        await Activos(ges);
+        var (_, abierto) = await Cedula(cCiu, ciu);
+        var (_, cerrado) = await Cedula(cCiu, ciu);
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @ges, asignado_en = now() WHERE tramite_id = @abierto;
+            UPDATE tramites.tramite SET estado = 'emitido', asignado_a = @ges, asignado_en = now() WHERE tramite_id = @cerrado;
+            """,
+            new { ges = ges.Valor, abierto, cerrado });
+
+        // Lo que hace el ADM al bloquearlo (RF-ADM-01): no toca trámites; el disparador suelta los casos.
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'bloqueada' WHERE usuario_id = @ges", new { ges = ges.Valor });
+        Assert.Null(await Escenario.Escalar<long?>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @abierto", new { abierto }));
+        Assert.Equal(ges.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @cerrado", new { cerrado }));
+        Assert.Equal("liberar", await Escenario.Escalar<string>(
+            "SELECT tipo FROM tramites.caso_movimiento WHERE tramite_id = @abierto AND de = @ges", new { abierto, ges = ges.Valor }));
+    }
+}
