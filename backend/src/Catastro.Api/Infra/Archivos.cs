@@ -30,6 +30,38 @@ public sealed class ArchivosEnMemoria : IArchivos
 }
 
 /// <summary>
+/// En una carpeta local (<c>ARCHIVOS=disco</c>, solo local): como la memoria, pero sobrevive a reiniciar la API, para
+/// que una demo sin R2 conserve los documentos subidos y los PDF emitidos.
+/// </summary>
+public sealed class ArchivosEnDisco(string carpeta) : IArchivos
+{
+    /// <summary>Carpeta por omisión, relativa a donde corre la API (la raíz del repo con <c>make dev</c>); en .gitignore.</summary>
+    public const string CarpetaLocal = ".archivos-local";
+
+    private string Ruta(string llave)
+    {
+        var raiz = Path.GetFullPath(carpeta);
+        var ruta = Path.GetFullPath(Path.Combine(raiz, llave));
+        return ruta.StartsWith(raiz + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? ruta
+            : throw new ArgumentException("llave fuera de la carpeta de archivos", nameof(llave));
+    }
+
+    public async Task Guardar(string llave, string mime, byte[] datos, CancellationToken ct = default)
+    {
+        var ruta = Ruta(llave);
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        await File.WriteAllBytesAsync(ruta, datos, ct);
+    }
+
+    public async Task<byte[]> Leer(string llave, CancellationToken ct = default)
+    {
+        var ruta = Ruta(llave);
+        return File.Exists(ruta) ? await File.ReadAllBytesAsync(ruta, ct) : throw new FileNotFoundException("no existe", llave);
+    }
+}
+
+/// <summary>
 /// Cloudflare R2 por la API S3 (ADR-0001). El bucket es privado; los documentos se sirven a través
 /// de la API (con RLS), nunca con URL pública.
 /// </summary>

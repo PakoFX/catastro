@@ -10,6 +10,8 @@ dist/
 !.env.example
 !.env.test
 secrets/
+# Archivos de la API en local con ARCHIVOS=disco
+.archivos-local/
 *.key
 *.pem
 *.cer
