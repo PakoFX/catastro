@@ -126,7 +126,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, verificar)).Item1); // pago ajeno
         var (e4, p2) = await Post(ca, verificar);
         Assert.Equal((HttpStatusCode.OK, "pagada"), (e4, p2.GetProperty("orden").GetProperty("estado").GetString()));
-        Assert.Equal("por_autorizar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+        Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString()); // la cédula pagada sigue con el Gestor (G7)
         Assert.Equal(HttpStatusCode.Conflict, (await Pagar(ca, pagos, Nueva(), new { metodo = "store" })).Item1); // ya no hay nada por pagar
         Assert.Equal(HttpStatusCode.NotFound, (await ca.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"))).StatusCode); // pagada
         Assert.Equal(1, await RecibosEncolados(folio));
@@ -147,7 +147,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(JsonValueKind.Null, cargo.GetProperty("url_3ds").ValueKind);
             var id = cargo.GetProperty("openpay_id").GetString()!;
             Assert.Equal("pagada", (await Get(ca, $"/api/v1/tramites/{folio}/pago")).Item2.GetProperty("orden").GetProperty("estado").GetString());
-            Assert.Equal("por_autorizar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+            Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString()); // la cédula pagada sigue con el Gestor (G7)
             Assert.Equal(1, await RecibosEncolados(folio));
             Assert.Equal(id, (await Pagar(ca, pagos, clave, tarjeta)).Item2.GetProperty("openpay_id").GetString());
 
@@ -272,7 +272,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             await Pagos.ConciliarCargo(Contexto.Sistema(), cargo, CancellationToken.None);
         }
         Assert.Equal(1, await RecibosEncolados(folio));
-        Assert.Equal("por_autorizar", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+        Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString()); // la cédula pagada sigue con el Gestor (G7)
         (_, r) = await Get(caja, "/api/v1/pagos/conciliacion");
         var d = r.GetProperty("discrepancias").EnumerateArray().Single(x => x.GetProperty("openpay_id").GetString() == duplicado);
         Assert.StartsWith("Cobro duplicado", d.GetProperty("motivo").GetString(), StringComparison.Ordinal);

@@ -29,9 +29,11 @@ public sealed record AvaluoCaptura(Dinero Terreno, Dinero Construcciones, Dinero
 
 /// <param name="Capturada">Ya se guardó una captura; si no, son los datos que hoy tiene el predio.</param>
 /// <param name="Editable">El trámite todavía admite captura.</param>
+/// <param name="Enviable">El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado.</param>
 public sealed record CapturaCedula(
     bool Capturada,
     bool Editable,
+    bool Enviable,
     string TipoPredio,
     DatosCaptura Datos,
     AvaluoCaptura Avaluo,
@@ -77,7 +79,8 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     private static async Task<Tramite> Cedula(PgTx tx, string folio, CancellationToken ct) =>
         await tx.TramiteParaActualizar(folio, ct) is { Tipo: TipoTramite.Cedula } t ? t : throw new NoEncontrado("cédula");
 
-    private static bool Editable(EstadoTramite e) => e is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.PorAutorizar;
+    /// <summary>Con el Gestor (BPMN G7): ya enviada a firma no se toca; si el Director la devuelve, se vuelve a editar.</summary>
+    private static bool Editable(EstadoTramite e) => e is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado;
 
     private static async Task<CapturaCedula> Vista(PgTx tx, Tramite t, CancellationToken ct)
     {
@@ -93,7 +96,7 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
             datos.Coeficientes.Select(id => coeficientes.FirstOrDefault(c => c.Id == id)?.Factor ?? 1m),
             [.. datos.Construcciones.Select(c => new Construccion("", c.Estado, c.Terminacion, c.Anio, c.AreaM2, tipologias.FirstOrDefault(x => x.Id == c.TipologiaId)?.ValorM2))]);
         return new CapturaCedula(
-            guardada is not null, Editable(t.Estado), tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias);
+            guardada is not null, Editable(t.Estado), await ServicioTramites.PorQueNoSeEnvia(tx, t, ct) is null, tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias);
     }
 
     public async Task<CapturaCedula> Consultar(Contexto ctx, string folio, CancellationToken ct)

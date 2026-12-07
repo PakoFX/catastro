@@ -204,12 +204,16 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx.Encolar(new RefrescarAdeudos(), null, ct);
             return null;
         }
-        // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1).
-        var siguiente = Siguiente(t);
-        var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
-        if (!await tx.GuardarEstadoTramite(siguiente, c2, ct))
+        // Pagado y con expediente aprobado: pasa solo a la firma del Director (§8.1). La cédula no: se queda
+        // pagada con el Gestor, que la captura y la envía a firma (BPMN G7).
+        if (t.Tipo != TipoTramite.Cedula)
         {
-            throw new Conflicto("el trámite cambió mientras tanto");
+            var siguiente = Siguiente(t);
+            var c2 = siguiente.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
+            if (!await tx.GuardarEstadoTramite(siguiente, c2, ct))
+            {
+                throw new Conflicto("el trámite cambió mientras tanto");
+            }
         }
         // RF-COB-01: ya pagado, se abre la orden de trabajo (y corre el plazo de oposición en el cambio de propietario).
         if (Cobro.AntesDeLaOrden(t.Tipo) && (await tx.PropuestaCobro(t.Id, ct))?.Autor is var autor && (autor ?? t.AtendidoPor) is { } abre)

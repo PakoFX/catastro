@@ -5071,12 +5071,84 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/enviar-a-firma": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Gestor que lleva la cédula revisa su captura y la envía a la firma del Director\n(BPMN G7): pasa a «por autorizar». Solo con la captura guardada, y la cédula pagada\no exenta con el expediente aprobado. Permiso `cedula:editar:todos`.",
+        "operationId": "enviar_a_firma",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso, o el caso lo lleva otro Gestor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es cédula, falta la captura, o no está pagada ni es exenta con el expediente aprobado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/firmar": {
       "post": {
         "tags": [
           "tramites"
         ],
-        "summary": "El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o\nconstancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la\nconstancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).",
+        "summary": "El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o\nconstancia) se genera y firma en segundo plano. Exige llave de firma vigente; la cédula, su\ncaptura, y la constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).",
         "operationId": "firmar",
         "parameters": [
           {
@@ -5131,7 +5203,7 @@
             }
           },
           "409": {
-            "description": "No está «por autorizar», sin llave vigente o predio con adeudo",
+            "description": "No está «por autorizar», sin llave vigente, cédula sin captura o predio con adeudo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5580,7 +5652,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El Director regresa un trámite «por autorizar» a observaciones, con motivo.\nPermiso `cedula:firmar:todos` (con segundo factor).",
+        "summary": "El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve\nal Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,\na observaciones. Permiso `cedula:firmar:todos` (con segundo factor).",
         "operationId": "regresar",
         "parameters": [
           {
@@ -13921,6 +13993,7 @@
         "required": [
           "capturada",
           "editable",
+          "enviable",
           "tipo_predio",
           "datos",
           "avaluo",
@@ -13936,6 +14009,10 @@
           "editable": {
             "type": "boolean",
             "description": "El trámite todavía admite captura."
+          },
+          "enviable": {
+            "type": "boolean",
+            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado."
           },
           "tipo_predio": {
             "type": "string"
