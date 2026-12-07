@@ -1654,7 +1654,131 @@ export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisi
 
 
 
-export type firmarResponse200 = {
+export type enviarAFirmaResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type enviarAFirmaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarAFirmaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarAFirmaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarAFirmaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarAFirmaResponseSuccess = (enviarAFirmaResponse200) & {
+  headers: Headers;
+};
+export type enviarAFirmaResponseError = (enviarAFirmaResponse401 | enviarAFirmaResponse403 | enviarAFirmaResponse404 | enviarAFirmaResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarAFirmaUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/enviar-a-firma`
+}
+
+/**
+ * @summary El Gestor que lleva la cédula revisa su captura y la envía a la firma del Director
+(BPMN G7): pasa a «por autorizar». Solo con la captura guardada, y la cédula pagada
+o exenta con el expediente aprobado. Permiso `cedula:editar:todos`.
+ */
+export const enviarAFirma = async (folio: string, options?: RequestInit): Promise<enviarAFirmaResponseSuccess> => {
+
+  const res = await fetch(getEnviarAFirmaUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarAFirmaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarAFirmaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as enviarAFirmaResponseSuccess
+}
+
+
+
+
+
+export const getEnviarAFirmaMutationKey = () => ['enviarAFirma'] as const;
+
+export const getEnviarAFirmaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarAFirma>>, TError,EnviarAFirmaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarAFirma>>, TError,EnviarAFirmaMutationVariables, TContext> => {
+
+const mutationKey = getEnviarAFirmaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarAFirma>>, EnviarAFirmaMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarAFirma(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarAFirmaMutationResult = NonNullable<Awaited<ReturnType<typeof enviarAFirma>>>
+
+    export type EnviarAFirmaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarAFirmaMutationVariables = {folio: string}
+
+    /**
+ * @summary El Gestor que lleva la cédula revisa su captura y la envía a la firma del Director
+(BPMN G7): pasa a «por autorizar». Solo con la captura guardada, y la cédula pagada
+o exenta con el expediente aprobado. Permiso `cedula:editar:todos`.
+ */
+export const useEnviarAFirma = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarAFirma>>, TError,EnviarAFirmaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarAFirma>>,
+        TError,
+        EnviarAFirmaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarAFirmaMutationOptions(options), queryClient);
+    }
+    export type firmarResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }
@@ -1696,8 +1820,8 @@ export const getFirmarUrl = (folio: string,) => {
 
 /**
  * @summary El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
-constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
-constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+constancia) se genera y firma en segundo plano. Exige llave de firma vigente; la cédula, su
+captura, y la constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const firmar = async (folio: string, options?: RequestInit): Promise<firmarResponseSuccess> => {
 
@@ -1765,8 +1889,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento (cédula o
-constancia) se genera y firma en segundo plano. Exige llave de firma vigente y, para la
-constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
+constancia) se genera y firma en segundo plano. Exige llave de firma vigente; la cédula, su
+captura, y la constancia, predio sin adeudo. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const useFirmar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof firmar>>, TError,FirmarMutationVariables, TContext>, fetch?: RequestInit}
@@ -1824,8 +1948,9 @@ export const getRegresarUrl = (folio: string,) => {
 }
 
 /**
- * @summary El Director regresa un trámite «por autorizar» a observaciones, con motivo.
-Permiso `cedula:firmar:todos` (con segundo factor).
+ * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
+al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
+a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const regresar = async (folio: string,
     regreso: Regreso, options?: RequestInit): Promise<regresarResponseSuccess> => {
@@ -1907,8 +2032,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RegresarMutationVariables = {folio: string;data: Regreso}
 
     /**
- * @summary El Director regresa un trámite «por autorizar» a observaciones, con motivo.
-Permiso `cedula:firmar:todos` (con segundo factor).
+ * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
+al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
+a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const useRegresar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext>, fetch?: RequestInit}
