@@ -27,8 +27,14 @@ export const Route = createFileRoute('/personal/bandeja/')({
   component: Bandeja,
 })
 
-// Días hábiles los cuenta la API; aquí basta avisar lo que vence esta semana.
-const diasPara = (fecha: string) => Math.ceil((Date.parse(fecha) - Date.now()) / 86_400_000)
+// RF-CAS-01: alerta del plazo de 15 días hábiles. La API cuenta los días hábiles (sin fines de semana ni inhábiles).
+const AVISO_DIAS_HABILES = 3
+
+function plazo(dias: number) {
+  if (dias < 0) return `Venció hace ${-dias} ${dias === -1 ? 'día hábil' : 'días hábiles'}`
+  if (dias === 0) return 'Vence hoy'
+  return dias === 1 ? 'Queda 1 día hábil' : `Quedan ${dias} días hábiles`
+}
 
 function Bandeja() {
   const { pagina = 1, estado, tipo, caso } = Route.useSearch()
@@ -75,21 +81,23 @@ function Bandeja() {
               <TableHead>Titular</TableHead>
               <TableHead>Predio</TableHead>
               <TableHead>Estado</TableHead>
+              <TableHead>Lo lleva</TableHead>
               <TableHead>Recibido</TableHead>
               <TableHead>Vence</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {lista.isPending ? (
-              <FilasCargando columnas={6} />
+              <FilasCargando columnas={7} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={7}>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
-              <FilaMensaje columnas={6}>No hay trámites con estos filtros.</FilaMensaje>
+              <FilaMensaje columnas={7}>No hay trámites con estos filtros.</FilaMensaje>
             ) : (
               datos?.elementos.map((t) => {
                 const e = estadoTramite(t.estado)
-                const urge = !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && diasPara(t.fecha_limite) <= 5
+                const dias = t.dias_habiles ?? null
+                const urge = dias !== null && dias <= AVISO_DIAS_HABILES
                 return (
                   <TableRow key={t.folio}>
                     <TableCell>
@@ -106,10 +114,13 @@ function Bandeja() {
                     <TableCell>
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                     </TableCell>
+                    <TableCell className={t.asignado ? undefined : 'text-muted-foreground'}>{t.asignado ?? 'Sin asignar'}</TableCell>
                     <TableCell>{formatoFecha(t.fecha_solicitud)}</TableCell>
-                    <TableCell className={urge ? 'font-semibold text-destructive' : undefined}>
-                      {formatoDia(t.fecha_limite)}
-                      {urge && <span className="sr-only"> (vence pronto)</span>}
+                    <TableCell>
+                      <span className={urge ? 'font-semibold text-destructive' : undefined}>{formatoDia(t.fecha_limite)}</span>
+                      {dias !== null && (
+                        <span className={`block text-sd ${urge ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>{plazo(dias)}</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 )
