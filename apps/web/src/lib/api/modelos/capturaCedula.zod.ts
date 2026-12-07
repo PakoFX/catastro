@@ -10,6 +10,7 @@ import * as zod from 'zod';
 export const CapturaCedula = zod.object({
   "capturada": zod.boolean().describe('Ya se guardó una captura; si no, son los datos que hoy tiene el predio.'),
   "editable": zod.boolean().describe('El trámite todavía admite captura.'),
+  "enviable": zod.boolean().describe('El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado.'),
   "tipo_predio": zod.string(),
   "datos": zod.object({
   "uso": zod.string().describe('Destino: `habitacional`, `comercial`, `industrial` o `indefinido`.'),

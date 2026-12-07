@@ -163,6 +163,7 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
     const base = {
       capturada: false,
       editable: true,
+      enviable: false,
       tipo_predio: 'urbano',
       datos,
       avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
