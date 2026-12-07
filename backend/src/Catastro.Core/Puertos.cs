@@ -118,6 +118,9 @@ public interface IAleatorio
 
     /// <summary>Código numérico de 6 dígitos para el celular (RF-CTA-04).</summary>
     string Codigo6();
+
+    /// <summary>Bytes aleatorios (retos/llaves efimeras).</summary>
+    byte[] Bytes(int n) => System.Security.Cryptography.RandomNumberGenerator.GetBytes(n);
 }
 
 // ---------------------------------------------------------------------

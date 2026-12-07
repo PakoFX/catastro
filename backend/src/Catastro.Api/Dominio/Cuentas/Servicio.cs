@@ -268,6 +268,20 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
+    /// <summary>Datos minimos para que la web arme menu y permisos.</summary>
+    public static async Task<(string Rol, DateTimeOffset? MfaEn, DateTimeOffset? SegundoFactorEn, IReadOnlyList<Permiso> Permisos, bool TieneEfirma)> SesionActual<TTx>(
+        IAlmacen<TTx> almacen, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var permisos = await tx.Permisos(usuarioId, ct);
+        var cert = await tx.CertificadoEfirma(usuarioId, ct);
+        await tx.Confirmar(ct);
+        return (ctx.ExigirActor().Rol.Clave(), null, null, permisos, cert is not null);
+    }
+
     /// <summary>
     /// Código de la app autenticadora: eleva la sesión. Los fallos cuentan para el bloqueo de 5.
     /// No impide reusar el mismo código dentro de su ventana de 30 s (igual que en Rust).
@@ -303,6 +317,77 @@ public static class ServicioCuentas
         }
         u.RegistrarExito();
         await tx.GuardarAcceso(u, ct);
+        await tx.ElevarSesion(sesionId, ahora, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>RF-46: reto de un solo uso para probar posesion de la e.firma (sin subir la llave privada).</summary>
+    public static async Task<RetoEfirma> CrearRetoEfirma<TTx>(IAlmacen<TTx> almacen, IAleatorio azar, IReloj reloj, Contexto ctx, Guid sesionId, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(azar);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        var ahora = reloj.Ahora();
+        var reto = azar.Bytes(32);
+        var expira = ahora + ReglasEfirma.VigenciaReto;
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var id = await tx.CrearRetoEfirma(actor.UsuarioId, sesionId, reto, expira, ct);
+        await tx.Confirmar(ct);
+        return new RetoEfirma(id, reto, expira);
+    }
+
+    /// <summary>RF-46: verifica la firma del reto con el certificado y eleva la sesion (medio de autenticacion del personal).</summary>
+    public static async Task ConfirmarEfirma<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, Guid sesionId, Guid retoId, byte[] certificadoDer, byte[] firma, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        var ahora = reloj.Ahora();
+        var cert = Efirma.LeerCertificado(certificadoDer ?? throw new Validacion("certificado_der", "El certificado (.cer) es obligatorio."));
+        if (cert.VigenteHasta <= ahora || cert.VigenteDesde > ahora)
+        {
+            throw new Validacion("certificado_der", "El certificado no esta vigente.");
+        }
+        if (firma is null || firma.Length == 0)
+        {
+            throw new Validacion("firma", "La firma del reto es obligatoria.");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var reto = await tx.RetoEfirma(retoId, ct) ?? throw new Validacion("reto_id", "El reto no es valido o ya vencio.");
+        if (reto.Consumido || reto.ExpiraEn <= ahora || reto.UsuarioId != actor.UsuarioId || reto.SesionId != sesionId)
+        {
+            throw new Validacion("reto_id", "El reto no es valido o ya vencio.");
+        }
+        if (!Efirma.VerificarFirma(cert.Der, reto.Reto, firma))
+        {
+            throw new Validacion("firma", "La firma no corresponde al certificado o al reto.");
+        }
+
+        var usuarioId = actor.UsuarioId;
+        var actual = await tx.CertificadoEfirma(usuarioId, ct);
+        if (actual is not null && !actual.HuellaSha256.AsSpan().SequenceEqual(cert.HuellaSha256))
+        {
+            throw new Conflicto("Ya hay una e.firma registrada; pide al administrador que la reinicie para cambiarla.");
+        }
+        if (actual is null && await tx.ExisteHuellaEfirmaDeOtroUsuario(cert.HuellaSha256, usuarioId, ct))
+        {
+            throw new Conflicto("Esta e.firma ya está vinculada a otra cuenta.");
+        }
+
+        var rfcCuenta = await tx.RfcDeUsuario(usuarioId, ct);
+        if (!string.IsNullOrWhiteSpace(rfcCuenta) && !string.IsNullOrWhiteSpace(cert.Rfc)
+            && !string.Equals(rfcCuenta.Trim(), cert.Rfc, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Validacion("certificado_der", "El certificado no corresponde al RFC de la cuenta.");
+        }
+
+        await tx.GuardarCertificadoEfirma(usuarioId, cert, ct);
+        await tx.ConsumirRetoEfirma(retoId, ahora, ct);
         await tx.ElevarSesion(sesionId, ahora, ct);
         await tx.Confirmar(ct);
     }

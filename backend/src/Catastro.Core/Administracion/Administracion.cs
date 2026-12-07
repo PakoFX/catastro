@@ -45,6 +45,7 @@ public sealed record UsuarioResumen(
     string RolNombre,
     EstadoCuenta Estado,
     bool TieneTotp,
+    bool TieneEfirma,
     DateTimeOffset? UltimoAcceso,
     DateTimeOffset CreadoEn);
 
@@ -59,7 +60,7 @@ public sealed record UsuarioDetalle(
 
 /// <summary>Lo que las reglas necesitan saber del usuario sobre el que se actúa.</summary>
 /// <param name="Rol">Clave de su rol actual.</param>
-public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneNotaria, bool EsMoral = false);
+public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
 public sealed record Motivo
@@ -393,6 +394,15 @@ public static class ReglasAdministracion
         }
     }
 
+    public static void ValidarReinicioEfirma(Objetivo objetivo)
+    {
+        ArgumentNullException.ThrowIfNull(objetivo);
+        if (!objetivo.TieneEfirma)
+        {
+            throw new Conflicto("La cuenta no tiene e.firma registrada");
+        }
+    }
+
     /// <summary>Solo se borra un rol creado y sin cuentas.</summary>
     public static void ValidarBajaRol(RolConPermisos r)
     {
@@ -517,6 +527,8 @@ public interface IRepoAdministracion
     Task FijarBloqueoUsuario(UsuarioId id, bool bloquear, CancellationToken ct = default);
 
     Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default);
+
+    Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default);
 
     Task<IReadOnlyList<RolConPermisos>> RolesConPermisos(CancellationToken ct = default);
 

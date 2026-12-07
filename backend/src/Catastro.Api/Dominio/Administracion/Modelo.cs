@@ -250,12 +250,12 @@ public sealed record RolRef(string Clave, string Nombre);
 /// <summary>Renglón de la tabla de usuarios. Sin contraseñas, secretos ni CURP.</summary>
 /// <param name="Estado">activo | bloqueado | sin_verificar | baja</param>
 /// <param name="UltimoAcceso">Último uso de alguna de sus sesiones.</param>
-public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef Rol, string Estado, bool TieneTotp, DateTimeOffset? UltimoAcceso, DateTimeOffset CreadoEn)
+public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef Rol, string Estado, bool TieneTotp, bool TieneEfirma, DateTimeOffset? UltimoAcceso, DateTimeOffset CreadoEn)
 {
     public static UsuarioFila De(UsuarioResumen u)
     {
-        ArgumentNullException.ThrowIfNull(u);
-        return new(u.Id.Valor, u.Nombre, u.Correo, new RolRef(u.Rol, u.RolNombre), EnumBd.Texto(u.Estado), u.TieneTotp, u.UltimoAcceso, u.CreadoEn);
+        return new(u.Id.Valor, u.Nombre, u.Correo, new RolRef(u.Rol, u.RolNombre), EnumBd.Texto(u.Estado), u.TieneTotp, u.TieneEfirma,
+            u.UltimoAcceso, u.CreadoEn);
     }
 }
 

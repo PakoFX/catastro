@@ -11,7 +11,8 @@ export const SesionActual = zod.object({
   "elevada": zod.boolean().describe('Segundo factor reciente (acciones sensibles del ciudadano).'),
   "permisos": zod.array(zod.string()),
   "rol": zod.string(),
-  "segundo_factor": zod.boolean().describe('TOTP confirmado en esta sesión; sin él el personal no puede operar.')
+  "segundo_factor": zod.boolean().describe('TOTP confirmado en esta sesión; sin él el personal no puede operar.'),
+  "tiene_efirma": zod.boolean().describe('La cuenta tiene una e.firma (certificado de prueba) registrada.')
 })
 
 export type SesionActual = zod.input<typeof SesionActual>;

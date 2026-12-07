@@ -4500,3 +4500,124 @@ export const useDecidirValor = <TError = globalThis.Error & { info?: Problema; s
       > => {
       return useMutation(getDecidirValorMutationOptions(options), queryClient);
     }
+    export type reiniciarEfirmaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reiniciarEfirmaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reiniciarEfirmaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reiniciarEfirmaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reiniciarEfirmaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reiniciarEfirmaResponseSuccess = (reiniciarEfirmaResponse204) & {
+  headers: Headers;
+};
+export type reiniciarEfirmaResponseError = (reiniciarEfirmaResponse401 | reiniciarEfirmaResponse403 | reiniciarEfirmaResponse404 | reiniciarEfirmaResponse409) & {
+  headers: Headers;
+};
+
+export const getReiniciarEfirmaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/efirma`
+}
+
+/**
+ * @summary Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.
+Permiso `usuario:administrar:todos`.
+ */
+export const reiniciarEfirma = async (id: number, options?: RequestInit): Promise<reiniciarEfirmaResponseSuccess> => {
+
+  const res = await fetch(getReiniciarEfirmaUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reiniciarEfirmaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reiniciarEfirmaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: reiniciarEfirmaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reiniciarEfirmaResponseSuccess
+}
+
+
+
+
+
+export const getReiniciarEfirmaMutationKey = () => ['reiniciarEfirma'] as const;
+
+export const getReiniciarEfirmaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reiniciarEfirma>>, TError,ReiniciarEfirmaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reiniciarEfirma>>, TError,ReiniciarEfirmaMutationVariables, TContext> => {
+
+const mutationKey = getReiniciarEfirmaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reiniciarEfirma>>, ReiniciarEfirmaMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  reiniciarEfirma(id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReiniciarEfirmaMutationResult = NonNullable<Awaited<ReturnType<typeof reiniciarEfirma>>>
+
+    export type ReiniciarEfirmaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReiniciarEfirmaMutationVariables = {id: number}
+
+    /**
+ * @summary Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.
+Permiso `usuario:administrar:todos`.
+ */
+export const useReiniciarEfirma = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reiniciarEfirma>>, TError,ReiniciarEfirmaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reiniciarEfirma>>,
+        TError,
+        ReiniciarEfirmaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReiniciarEfirmaMutationOptions(options), queryClient);
+    }

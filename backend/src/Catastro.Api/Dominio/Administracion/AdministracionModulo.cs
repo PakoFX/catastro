@@ -50,6 +50,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapDelete("/usuarios/{id:long}/totp", ReiniciarTotp).WithName("reiniciar_totp")
             .WithSummary("Quita el segundo factor (TOTP) para que la persona lo vuelva a enrolar; cierra sus sesiones.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapDelete("/usuarios/{id:long}/efirma", ReiniciarEfirma).WithName("reiniciar_efirma")
+            .WithSummary("Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapGet("/roles", ListarRoles).WithName("listar_roles")
             .WithSummary("Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno.")
             .ProducesProblem(401).ProducesProblem(403);
@@ -175,6 +178,13 @@ public sealed class AdministracionModulo : IModulo
     {
         s.Exigir(Usuarios);
         await ServicioAdministracion.ReiniciarTotp(pg, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> ReiniciarEfirma(long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        await ServicioAdministracion.ReiniciarEfirma(pg, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 
