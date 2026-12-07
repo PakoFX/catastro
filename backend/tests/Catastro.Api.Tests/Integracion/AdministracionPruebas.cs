@@ -589,6 +589,8 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [InlineData("GES", "recibo:cancelar:todos")]
     [InlineData("GES", "movimiento:autorizar:alta")]
     [InlineData("GES", "cedula:firmar:todos")]
+    [InlineData("GES", "caso:reasignar:todos")]
+    [InlineData("ADM", "caso:reasignar:todos")]
     [InlineData("GES", "controversia:resolver:todos")]
     [InlineData("ADM", "controversia:resolver:todos")]
     [InlineData("DIR", "predio:trazar:ot")]
