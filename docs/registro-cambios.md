@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Versión 0.10.0 a producción
+
+- **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.9.0 (`b9e1b95`) y borrar de `auditoria.cola_trabajo` los trabajos `refrescar_adeudos` y `repartir_casos` pendientes; las migraciones 0048 a 0053 no se deshacen (ver las notas).
+
 ## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
 
 - **Qué cambió:**
