@@ -512,9 +512,11 @@ stateDiagram-v2
     en_revision --> por_autorizar : exento
     por_pagar --> pagado : webhook confirmado
     por_pagar --> vencido : orden expirada
-    pagado --> por_autorizar
+    pagado --> por_autorizar : solo; la cédula, cuando el Gestor la envía
     por_autorizar --> emitido : Director firma
     por_autorizar --> observaciones : Director regresa
+    por_autorizar --> pagado : Director devuelve la cédula al Gestor
+    por_autorizar --> en_revision : Director devuelve la cédula exenta
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
     observaciones --> vencido : 15 días hábiles sin respuesta
@@ -525,6 +527,14 @@ stateDiagram-v2
 ```
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
+
+**Cédula (BPMN G7 y D2; cambio del 6 dic 2026, ver §14.3).**
+- Al pagarse no pasa sola a firma: se queda en `pagado` con el Gestor, que guarda la captura (RF-TRA-11) y la envía a firma.
+- La cédula exenta espera en `en_revision`, con el expediente aprobado, hasta que el Gestor la envía.
+- Sin captura no se envía ni se firma.
+- El Director no la regresa a observaciones: se la devuelve al Gestor con motivo (a `pagado`, o a `en_revision` si es exenta), y la captura se vuelve a editar.
+- Ya enviada a firma, la captura no se toca.
+- Lo que se corrige después de pagarse vuelve a `por_autorizar` sin cobrarse otra vez.
 
 ### 8.2 Documento
 
@@ -893,7 +903,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-PAG-10 | Todo pago (tarjeta, SPEI o tienda) lo confirma Openpay y el recibo sale solo. Sin cuenta, GES imprime la orden con su referencia | S5 | 14 |
 | RF-PAG-11 | GES pide cancelar un recibo y DIR decide; cancelarlo cancela el documento ligado y el QR lo muestra | G13 | 14 |
 | RF-EDI-06 | Importar KML o CSV de vértices con vista previa de errores y traslapes; nada se guarda hasta confirmar | G3 | 15 |
-| RF-TRA-11 | Captura de cédula: destino, avalúo, suelo, mérito, demérito y construcciones | G7 | 15 |
+| RF-TRA-11 | Captura de cédula: destino, avalúo, suelo, mérito, demérito y construcciones. El Gestor la envía a firma y el Director se la devuelve con motivo (§8.1) | G7, D2 | 15 |
 | RF-VAL-01 | Zonas, manzanas, servicios y valores: GES propone y DIR aprueba; solo entonces se aplican, con vigencia e impacto mostrado | G9, D3 | 15 |
 | RF-RET-01 | Retirar recibos de luz y agua (RF-40 a RF-42, §13.3) y cambio de zona por predio (RF-MOV-07); los datos históricos se conservan | — | 16 |
 
@@ -903,7 +913,9 @@ Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-AD
 
 - **Predial:** `recibido` → `por_pagar` → `pagado` → `emitido`, sin expediente. Se abona todo o nada; si algún bimestre cambió, el cargo queda como discrepancia por devolver.
 - **Trámite de alta:** `en_revision` → `por_autorizar` (precios) → `por_pagar` → `pagado` (visita y trazo) → `por_autorizar` (plano) → `emitido`. Si es exento, `en_revision` → `pagado`. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
-- **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo.
+- **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo. La cédula, en vez de `observaciones`, vuelve al Gestor.
+- **Cédula (G7, D2):** `pagado` (o `en_revision` si es exenta) es la captura del Gestor. Pasa a `por_autorizar` cuando el Gestor la envía a firma, y vuelve con el Gestor si el Director se la devuelve. Antes pasaba sola a firma al pagarse y se firmaba aunque nadie la hubiera capturado.
+- **Ya pagado y corregido:** al aprobarse otra vez el expediente, `en_revision` → `por_autorizar`, sin otra orden de pago.
 - **Orden de pago:** se agrega `por_autorizar` → `pendiente` cuando DIR aprueba.
 - **Predio:** `en_tramite` → `activo` al autorizar el plano; si el alta no procede, `en_tramite` → `baja`. En la subdivisión, los lotes se activan al autorizarla el Director.
 

@@ -26,6 +26,27 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 12. El rediseño de la captura y la firma debe conservar «Enviar a firma» y «Devolver al Gestor» (Kat)
+
+- **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) al llevar la cédula a G7 y D2.
+- **Encontrado:** 2026-12-06.
+- **Quién la toma:** Kat, cuando rediseñe `CapturaCedula.tsx` y `FirmaDirector.tsx`.
+
+**Qué cambió (mínimo, para no estorbar el rediseño):**
+- `CapturaCedula.tsx`: botón «Enviar a firma» (`POST /tramites/{folio}/enviar-a-firma`). Solo sale si la API manda `enviable: true`, y se deshabilita mientras haya cambios sin guardar.
+- `FirmaDirector.tsx`: en la cédula, «Devolver al Gestor» en vez de «Regresar con observaciones». Es el mismo `POST /regresar`, pero la API la devuelve al Gestor.
+- `lib/tramites.ts`: la ayuda de «Pagado» ya no dice que pasa sola a firma.
+
+**Qué conservar en el rediseño:**
+1. El paso «Enviar a firma» en la captura, guiado por `enviable` (no por el estado: la API decide).
+2. El aviso de guardar antes de enviar.
+3. El texto de la devolución en la cédula.
+4. La e2e «BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada» en `fases-bpmn.spec.ts`.
+
+**Cómo comprobarlo.** Con `ges@`, una cédula pagada: se guarda la captura, aparece «Enviar a firma» y pasa a «Por autorizar». Con `dir@`, «Devolver al Gestor» la regresa a «Pagado» con la captura editable.
+
+---
+
 ## 11. Documentación que quedó vieja con los cinco roles y los BPMN definitivos
 
 - **Área:** de todos (documentación). La línea de `Catastro.Datagen` es de quien lleve los datos sintéticos.
