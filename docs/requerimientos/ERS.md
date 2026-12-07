@@ -848,6 +848,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
 | Pagar en línea | ✔ | ✔ | — | — | — |
 | Revisar documentos y tomar casos | — | — | ✔ | — | — |
+| Reasignar casos a otro Gestor | — | — | — | ✔ | — |
 | Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — |
 | Trazar | — | — | Con OT abierta | — | — |
 | Proponer cobros | — | — | ✔ | — | — |
@@ -869,7 +870,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 - Nadie autoriza lo que capturó, propuso o trazó.
 - Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
-- ADM no recibe permisos de trámites, cédulas, movimientos, pagos ni recibos.
+- ADM no recibe permisos de trámites, casos, cédulas, movimientos, pagos ni recibos. GES no reasigna casos.
 
 ### 14.2 Requerimientos
 
@@ -891,6 +892,8 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
+| RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
+| RF-CAS-06 | El Director reasigna un caso abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera); el Administrador no recibe permisos de casos (ADR-0010) | G1, M2 | 13 |
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | A2 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |

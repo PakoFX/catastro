@@ -26,6 +26,25 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 13. El rediseño del trámite del personal debe conservar «Reasignar caso» (Kat)
+
+- **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) con el reparto y la reasignación (RF-CAS-05, RF-CAS-06, ADR-0010).
+- **Encontrado:** 2026-12-06.
+- **Quién la toma:** Kat, cuando rediseñe `routes/personal/bandeja/$folio.tsx` o `CasoTramite.tsx`.
+
+**Qué cambió (mínimo, para no estorbar el rediseño):**
+- Componente nuevo `components/tramites/ReasignarCaso.tsx`: elige un Gestor activo (`GET /casos/gestores`, con sus casos abiertos) y pide el motivo (`POST /tramites/{folio}/caso/reasignar`).
+- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto. `CasoTramite.tsx` no se tocó.
+
+**Qué conservar en el rediseño:**
+1. Que solo lo vea quien tiene `caso:reasignar:todos` (no basta el rol: la API decide).
+2. La carga de cada Gestor al elegir y el motivo obligatorio (5 caracteres o más).
+3. La e2e «RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo» en `fases-bpmn.spec.ts`.
+
+**Cómo comprobarlo.** Con `dir@`, un trámite en revisión que lleve `ges@`: «Reasignar caso», elegir a otro Gestor, escribir el motivo y confirmar. El caso dice «Lo lleva <otro Gestor>».
+
+---
+
 ## 12. El rediseño de la captura y la firma debe conservar «Enviar a firma» y «Devolver al Gestor» (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) al llevar la cédula a G7 y D2.
