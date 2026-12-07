@@ -182,3 +182,41 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
   await expect(page.getByText('$1,150.00')).toBeVisible()
   expect(guardado).toMatchObject({ uso: 'comercial', coeficientes: [1] })
 })
+
+test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
+  let estado = 'pagado'
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(estado) }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) =>
+    r.fulfill({
+      json: {
+        capturada: true,
+        editable: estado === 'pagado',
+        enviable: estado === 'pagado',
+        tipo_predio: 'urbano',
+        datos: { uso: 'habitacional', estado_fisico: null, tipo_suelo: null, coeficientes: [], construcciones: [] },
+        avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
+        coeficientes: [],
+        tipologias: [],
+      },
+    }),
+  )
+  let enviada = false
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-a-firma`, (r) => {
+    enviada = true
+    estado = 'por_autorizar'
+    return r.fulfill({ json: tramite(estado) })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByLabel('Destino').click()
+  await page.getByRole('option', { name: 'Comercial' }).click()
+  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toBeDisabled() // cambios sin guardar
+  await page.getByLabel('Destino').click()
+  await page.getByRole('option', { name: 'Habitacional' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Enviar a firma' }).click()
+  await expect(page.getByText('Cédula enviada a firma')).toBeVisible()
+  expect(enviada).toBe(true)
+  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toHaveCount(0)
+})

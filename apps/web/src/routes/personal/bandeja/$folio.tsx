@@ -67,7 +67,7 @@ function TramiteBandeja() {
           <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
           <DatosCaso folio={folio} />
           {(edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
-            <CapturaCedula key={t.estado} folio={folio} edita={edita} />
+            <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />
           )}
           {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
             <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
