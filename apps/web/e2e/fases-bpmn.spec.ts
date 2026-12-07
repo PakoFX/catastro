@@ -183,6 +183,29 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
   expect(guardado).toMatchObject({ uso: 'comercial', coeficientes: [1] })
 })
 
+test('RF-CAS-05 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision', 'no_adeudo') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route('**/api/v1/casos/gestores', (r) =>
+    r.fulfill({ json: [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }] }),
+  )
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso/reasignar`, (r) => {
+    cuerpo = r.request().postDataJSON()
+    return r.fulfill({ json: caso })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Reasignar' })).toBeDisabled()
+  await page.getByLabel('Gestor que lo recibe').click()
+  await page.getByRole('option', { name: /Gema Gestora · 1 caso abierto/ }).click()
+  await page.getByRole('button', { name: 'Reasignar' }).click()
+  await page.getByLabel('Motivo').fill('Iván está de vacaciones')
+  await page.getByRole('dialog').getByRole('button', { name: 'Reasignar' }).click()
+  await expect(page.getByText(/reasignado a Gema Gestora/)).toBeVisible()
+  expect(cuerpo).toEqual({ gestor: 7, motivo: 'Iván está de vacaciones' })
+})
+
 test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async ({ page }) => {
   await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
   let estado = 'pagado'
