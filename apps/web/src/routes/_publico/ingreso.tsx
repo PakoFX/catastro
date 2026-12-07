@@ -4,7 +4,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
-import fondoGuindaAcceso from '@/assets/fondo-guinda-acceso.png'
+import fondoGuindaAcceso from '@/assets/fondo-guinda-acceso.webp'
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'

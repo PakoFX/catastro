@@ -99,4 +99,38 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await expect(page.getByText('Prescrito')).toBeVisible({ timeout: 15_000 })
     await revisar(page)
   })
+
+  test(`Accesibilidad · Portada (encabezado y hero), tema ${tema}`, async ({ page }) => {
+    await conTema(page, tema)
+    await simularApi(page)
+    await page.route('**/api/v1/tarifas/vigentes', (r) =>
+      r.fulfill({
+        json: {
+          elementos: [
+            { tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' },
+            { tipo_tramite: 'no_adeudo', concepto: 'Constancia de no adeudo', monto: '200.00', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' },
+          ],
+          total: 2,
+        },
+      }),
+    )
+    await page.goto('/')
+    const hero = page.locator('section[aria-labelledby="portada-titulo"]')
+    await expect(hero).toBeVisible({ timeout: 15_000 })
+    const colores = await page.evaluate(() => {
+      const header = document.querySelector('header')!
+      const h = document.querySelector('section[aria-labelledby="portada-titulo"]')!
+      return {
+        esOscuro: document.documentElement.classList.contains('dark'),
+        headerBg: getComputedStyle(header).backgroundColor,
+        heroBg: getComputedStyle(h).backgroundColor,
+      }
+    })
+    if (tema === 'oscuro') {
+      expect(colores.esOscuro).toBe(true)
+      expect(colores.headerBg).not.toBe('rgb(255, 255, 255)')
+      expect(colores.heroBg).not.toBe('rgb(97, 18, 50)')
+    }
+    await revisar(page)
+  })
 }

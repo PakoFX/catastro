@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Estabilidad y contraste del rediseño web
+
+- **Qué cambió:** se retiraron las animaciones y desplazamientos en botones y vistas que movían el diseño al navegar o validar, se fijaron las dimensiones intrínsecas del logotipo en el encabezado, se corrigió el contraste en modo oscuro en encabezado, barra de accesibilidad, portada y panel de ingreso, se restauró el enlace «Ir a mis predios» en la portada y se convirtió `fondo-guinda-acceso` a `.webp` (55 KB).
+- **Por qué:** las pruebas de estabilidad, accesibilidad y navegación del PR detectaron movimientos y colores que impedían pasar el CI.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
 ## 2026-12-06 · Fondo ilustrado en el panel de ingreso
 
 - **Qué cambió:** `/ingreso` muestra la imagen guinda con el patrón municipal en el panel lateral, conservando el texto y el formulario. Las demás páginas de acceso mantienen el fondo anterior.
