@@ -245,14 +245,19 @@ public sealed record ResumenTramite(
     string? Direccion);
 
 /// <summary>Un cambio de estado tal como lo ve el historial.</summary>
-public sealed record EventoHistorial(EstadoTramite? De, EstadoTramite A, string? Motivo, DateTimeOffset CreadoEn);
+/// <param name="Actor">Quién lo hizo (<see cref="ReglasActores.Quien"/>); <c>null</c> si no se consultó.</param>
+public sealed record EventoHistorial(EstadoTramite? De, EstadoTramite A, string? Motivo, DateTimeOffset CreadoEn, ActorEvento? Actor = null);
 
+/// <param name="Gestor">Nombre del Gestor del caso; solo para el personal.</param>
+/// <param name="Director">Nombre del Director que firmó; solo para el personal.</param>
 public sealed record DetalleTramite(
     ResumenTramite Resumen,
     string? Observaciones,
     IReadOnlyList<EventoHistorial> Eventos,
     IReadOnlyList<Requisito> Requisitos,
-    IReadOnlyList<DocumentoExpediente> Documentos);
+    IReadOnlyList<DocumentoExpediente> Documentos,
+    string? Gestor = null,
+    string? Director = null);
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
 /// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; <c>null</c> = todos.</param>
