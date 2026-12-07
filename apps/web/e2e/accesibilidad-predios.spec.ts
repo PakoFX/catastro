@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 // Accesibilidad de las pantallas de predios (WCAG 2.1 AA con axe) en los dos temas: Mis predios con su ficha y
 // Recibos del predial con un bimestre de cada estado. API simulada (page.route).
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
 const A = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
 const B = '01a1d405-582f-7a5c-aa4b-0cc1dec0070b'
 const mio = (uuid: string, clave: string, calle: string, alCorriente: boolean) => ({

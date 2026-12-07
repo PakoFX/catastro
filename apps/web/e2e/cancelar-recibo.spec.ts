@@ -5,8 +5,8 @@ import { sinBrincos } from './sinBrincos'
 // RF-PAG-07 · el Gestor pide y el Director autoriza cancelar un recibo. API simulada (page.route), sin base ni Openpay.
 
 const FOLIO = 'REC-2026-0000451'
-const gestor = { rol: 'GES', elevada: true, segundo_factor: true, permisos: ['pago:conciliar:todos', 'recibo:pedir_cancelacion:todos'] }
-const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['pago:conciliar:todos', 'pago:resolver:todos', 'recibo:cancelar:todos'] }
+const gestor = { rol: 'GES', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['pago:conciliar:todos', 'recibo:pedir_cancelacion:todos'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['pago:conciliar:todos', 'pago:resolver:todos', 'recibo:cancelar:todos'] }
 const reporte = { discrepancias: [], cancelaciones: [], cargos_abiertos: 0, siguiente: null }
 const vigente = {
   folio: FOLIO,

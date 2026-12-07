@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
 
-const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['estadistica:ver:todos'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['estadistica:ver:todos'] }
 const nombres = ['Agua potable', 'Drenaje', 'Alumbrado', 'Pavimento', 'Energía eléctrica', 'Banquetas', 'Recolección de basura', 'Transporte público', 'Internet y telefonía']
 const tablero = (predios: number, factor: number) => ({
   predios,

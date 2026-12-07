@@ -6,7 +6,7 @@ import { sinBrincos } from './sinBrincos'
 // cada 3 s solo durante ~2 minutos, luego deja de preguntar y ofrece «Volver a consultar». Reloj simulado.
 
 const FOLIO = 'CAT-2026-000006'
-const sesion = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['pago:pagar:propios', 'tramite:solicitar:propios'] }
+const sesion = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['pago:pagar:propios', 'tramite:solicitar:propios'] }
 const detalle = {
   folio: FOLIO,
   tipo: 'cedula',

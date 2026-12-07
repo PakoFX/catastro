@@ -9,6 +9,7 @@ const sesion = {
   rol: 'CIU',
   elevada: false,
   segundo_factor: false,
+  tiene_efirma: false,
   permisos: ['pago:pagar:propios', 'tramite:solicitar:propios'],
 }
 const detalle = {
