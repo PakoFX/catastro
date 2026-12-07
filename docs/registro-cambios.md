@@ -12,6 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · La cédula pasa por la captura del Gestor antes de la firma (BPMN G7 y D2)
+
+- **Qué cambió:**
+  - **Pago** (`Dominio/Pagos/Servicio.cs`, área de Jessica): al confirmarse el pago, la cédula se queda en `pagado` con el Gestor. Los demás trámites siguen pasando solos a firma.
+  - **Envío a firma:** `POST /tramites/{folio}/enviar-a-firma` (Gestor, `cedula:editar:todos`). Pide captura, y la cédula pagada, o exenta con el expediente aprobado; la exenta ya no pasa sola a firma. `CapturaCedula` suma `enviable`.
+  - **Firma:** firmar una cédula exige su captura.
+  - **Regresar** una cédula la devuelve al Gestor: a `pagado`, o a `en_revision` si es exenta, con la captura editable de nuevo. La constancia sigue yendo a `observaciones`.
+  - **Captura:** ya no se edita en `por_autorizar`.
+  - **Corregido tras pagar:** lo que se corrige después de pagarse vuelve a firma sin otro cobro (antes regresaba a `por_pagar`).
+  - **Core:** eventos `EnviarAFirma`, `DevolverAlGestor`, `DevolverAlGestorExento` y `AprobarPagado`.
+  - **Web**, mínimo, en pantallas de Kat: «Enviar a firma» en la captura y «Devolver al Gestor» en la firma (tarea 12 de `docs/pendientes.md`).
+  - **ERS:** §8.1, RF-TRA-11 y §14.3.
+- **Por qué:** los BPMN definitivos (G7: «Revisa y envía a firma»; D2: «la cédula al Gestor») lo piden, y Miguel decidió seguirlos. Antes una cédula se podía firmar sin que nadie la hubiera capturado, y una constancia regresada y corregida se volvía a cobrar.
+- **Commit:** `pendiente` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
+
 ## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
 
 - **Qué cambió:**
@@ -21,7 +37,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Pruebas: unitarias de la regla y `ActoresTramitePruebas` (Director y Gestor ven nombres; el ciudadano, solo roles; otro ciudadano, nada).
   - `docs/pendientes.md`: la tarea 6 queda solo con la parte web, para Diony. `docs/guia-equipo.md`: la siguiente migración libre es la 0052.
 - **Por qué:** la base ya guardaba quién hacía cada cosa, pero no se podía ver. Que el ciudadano solo vea roles lo decidió Miguel (área 6).
-- **Commit:** `pendiente` (7 commits)
+- **Commit:** `8ac9e97` (7 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. En una base ya migrada, la 0051 se quita con una migración nueva (`DROP FUNCTION tramites.actores_eventos(bigint), tramites.responsables_tramite(bigint)`); no escribe datos.
 
 ## 2026-12-06 · BPMN por rol y modelo de datos definitivos en el repo; pendientes de otras áreas
