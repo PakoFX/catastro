@@ -18,39 +18,51 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | # | Lo que dijo el profe | Estado | Tarea |
 | --- | --- | --- | --- |
 | 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
-| 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: no dice quién hizo cada paso | 6 |
+| 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: la API ya dice quién hizo cada paso (Miguel); falta mostrarlo (Diony) | 6 |
 | 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | **Hecho** (#127 y #128, Eve): cada «Iniciar trámite» lleva a Mis predios con su trámite ya elegido; respuesta al profe: «sí, a propósito: primero eliges el predio» | — |
-| 4 | «Registrar qué gestor valida cada uno de los trámites» | Ya se guarda; no se muestra | 6 |
+| 4 | «Registrar qué gestor valida cada uno de los trámites» | Se guarda y la API ya lo da: Gestor y Director en el detalle (Miguel); falta mostrarlo (Diony) | 6 |
 | 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
-| 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | En curso en la rama `front` (Kat), sin PR | 9 |
+| 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | **Hecho** (Kat): fotografía aérea y encabezado blanco en `feature/portada-sin-vino` | — |
 
 ---
 
-## 9. Quitar el vino de la portada y subir la rama `front` (punto 6 del profe)
+## 11. Documentación que quedó vieja con los cinco roles y los BPMN definitivos
 
-- **Área:** 1, portal y pantallas (Kat).
-- **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** Kat.
+- **Área:** de todos (documentación). La línea de `Catastro.Datagen` es de quien lleve los datos sintéticos.
+- **Encontrado:** 2026-12-06, por Miguel, al revisar el área 6 contra `docs/diagramas/bpmn-roles.drawio`.
+- **Quién la toma:** —
 
-**Qué pasa.** En `develop`, la portada (`apps/web/src/components/inicio/Portada.tsx`) sigue siendo una franja `bg-table-header` (vino, en tema claro) con «Ir a mis predios» o «Crear cuenta». El encabezado (`marco/Encabezado.tsx`) usa el mismo fondo. La rama `origin/front` ya rediseña la portada con foto (`coatzacoalcos-aereo.jpg`) y nuevos tokens en `theme.css`. Va adelantada, pero **no tiene PR** y no se puede fusionar como está.
+**Qué está mal (comprobado):**
 
-**`front` choca con `develop`** (comprobado con `git merge-tree`):
+| Dónde | Dice | Lo correcto |
+| --- | --- | --- |
+| `docs/guia-equipo.md`, sección 7, último renglón | «El Director no puede autorizar un alta: es correcto, entra con `aut@`» | `aut@` está bloqueada desde la 0034 (ADR-0007) y el Director sí autoriza altas (RF-MOV-08, D5). Quitar el renglón. |
+| `docs/guia-equipo.md`, sección 4 | «Migraciones hasta la `0045`» | Hasta la `0050` (la sección 6 ya lo dice bien). |
+| `backend/src/Catastro.Datagen/Program.cs:43` | Imprime `not@demo → notaría 7` | La cuenta es `mor@demo.catastro.example` (`Carga.cs:38`) y sí queda ligada; solo el mensaje está viejo. |
+| `docs/requerimientos/ERS.md` §14.2, columna «BPMN» | Usa la numeración vieja: S7 para pedir documentos, S8 para la separación de funciones, A2 para los cobros | En `bpmn-roles.drawio`, S7 es «Autorizar una propuesta», S8 es «Predial de un predio» y no hay páginas A; los cobros son D6. Revisar la columna completa contra el archivo. |
 
-| Archivo | Por qué |
-| --- | --- |
-| `apps/web/src/components/marco/Encabezado.tsx` | #123 corrigió su accesibilidad: el enlace del logotipo ya no lleva `aria-label`, sino `<span className="sr-only">Ir al inicio:</span>`. Conserva ese arreglo en tu diseño. |
-| `apps/web/src/components/marco/Marco.tsx` | Cambió en `develop` después de que saliste. |
-| `apps/web/src/routes/_publico/mis-predios.tsx` | **Ya no existe**: Mis predios se movió a `apps/web/src/routes/_mapa/mis-predios.tsx` (mapa a pantalla completa). Pasa tus cambios a ese archivo; es de Eve en la lógica, así que avísale. |
-| `apps/web/src/components/inicio/TarjetaTramite.tsx` y `apps/web/src/routes/_publico/index.tsx` | #128 (Eve, con tu tarea 7) hizo que cada «Iniciar trámite» lleve su `tipo`: `search={{ tipo }}` con sesión y `volver: '/mis-predios?tipo=…'` sin ella, más el texto oculto « de cédula catastral» para lectores de pantalla. Tu rediseño con selección por radio ya manda `tipo`; conserva las dos rutas (con y sin sesión) y deja pasando las pruebas de `e2e/iniciar-tramite.spec.ts` que buscan `Iniciar trámite de constancia de no adeudo` (si cambias el texto, cambia la prueba). |
-| `docs/registro-cambios.md` | Se quedan las dos entradas, la tuya arriba. |
+**Cómo comprobarlo.** `git grep -n "aut@\|hasta la .0045\|not@demo"` ya no encuentra esas líneas, y cada código de la columna «BPMN» de la §14.2 existe en `bpmn-roles.drawio` con el mismo tema.
 
-**Cómo arreglarlo:**
-1. `git switch -c feature/portada-sin-vino origin/develop` y pasar los commits de `front` con `git cherry-pick 5705cfc 4053e4c`. Resuelve los choques de arriba. La rama `front` tiene un merge commit, y «Rebase and merge» no lo acepta.
-2. Revisa que la portada ya no tenga el bloque vino donde dice «mis predios», en los dos temas.
-3. Corre `bun x playwright test e2e/accesibilidad-predios.spec.ts e2e/iniciar-tramite.spec.ts`. El encabezado y el pie deben seguir sin fallas de axe.
-4. Abre el PR a `develop` y cierra la rama `front` cuando entre.
+---
 
-**Cómo comprobarlo.** En http://localhost:5173, sin sesión y con sesión de ciudadano, la portada no tiene la franja vino. El CI sale en verde.
+## 10. En local, sin las llaves de sandbox, ningún pago se puede terminar
+
+- **Área:** 7, pagos y recibos (Jessica).
+- **Encontrado:** 2026-12-06, por Miguel, al probar de punta a punta la cédula con las cuentas demo.
+- **Quién la toma:** —
+
+**Síntoma.** Con un `.env` salido de `.env.example` (sin `OPENPAY_*`), el ciudadano paga una cédula con SPEI, el cargo queda `in_progress` y el trámite se queda para siempre en «Por pagar». Nadie del equipo sin las llaves de Pako puede probar en local lo que va después del pago (captura, firma, emisión, recibo).
+
+**Causa (comprobada):**
+- Sin `OPENPAY_BASE_URL`, `OPENPAY_MERCHANT_ID` u `OPENPAY_PRIVATE_KEY`, la API usa `PasarelaFalsa` (`backend/src/Catastro.Api/Infra/Pasarela.cs:31`).
+- `PasarelaFalsa.CrearCargo` deja SPEI y tienda en `in_progress` y la tarjeta en `charge_pending` (`Infra/Openpay.cs:300-307`). Solo se completan llamando `FijarEstado` o con `CompletarTarjetasAlCrear`, y eso solo lo hacen las pruebas (`PagosPruebas.cs:141`): no hay forma de activarlo desde el `.env`.
+- `POST /tramites/{folio}/pagos/{id}/verificar` vuelve a consultar la misma pasarela, así que sigue `in_progress`.
+- El webhook exige `OPENPAY_WEBHOOK_USER` y `OPENPAY_WEBHOOK_PASSWORD`, vacíos en `.env.example` (responde 401), y además también vuelve a consultar la pasarela.
+- En la web, sin llaves públicas ni siquiera sale la opción de tarjeta (tarea 1).
+
+**Cómo arreglarlo (propuesta):** una variable solo para local y test, por ejemplo `PASARELA_COMPLETAR=1`, que haga que `PasarelaFalsa` devuelva `completed` al crear cualquier cargo (lo que hoy hace `CompletarTarjetasAlCrear` solo con tarjeta). Así `verificar_pago` confirma por el camino normal: orden pagada, recibo y avance del trámite. Que solo cuente cuando ya se usa `PasarelaFalsa` (sin llaves), para que nunca toque Openpay de verdad, igual que `PERMITIR_DEMO` solo existe en local y test. Documentarla en `.env.example` y en AGENTS.md («Levantar en local»).
+
+**Cómo comprobarlo.** Con `PASARELA_COMPLETAR=1` y sin llaves, el ciudadano paga una cédula con SPEI y el trámite pasa solo de «Por pagar» a «Por autorizar», con su recibo. Sin la variable, todo sigue igual que hoy.
 
 ---
 
@@ -83,33 +95,25 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ## 6. La línea del tiempo del trámite no dice quién validó cada paso (puntos 2 y 4 del profe)
 
-- **Área:** 6, atención del personal (Miguel): registrar y mostrar al gestor. 5, trámites del ciudadano (Diony): la línea del tiempo.
+- **Área:** 5, trámites del ciudadano (Diony): la línea del tiempo y la ficha. La API y el contrato (área 6, Miguel) ya están.
 - **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** —
+- **Quién la toma:** Diony, la web. Miguel ya hizo la API y el contrato (registro de cambios: «Quién hizo cada paso del trámite»).
 
-**Qué hay (comprobado):**
-- **La base ya guarda quién hizo cada cosa:**
-  - `tramites.tramite_evento.usuario_id`: quién movió cada estado (`NULL` = el sistema).
-  - `tramites.tramite.atendido_por`: el gestor del caso.
-  - `tramites.tramite.autorizado_por`: el director.
-  - `tramites.documento_revision.revisado_por`: quién aprobó o rechazó cada documento (RF-DOC-07).
-  - La bitácora (`auditoria.bitacora`) también lo registra.
-- **Lo único que se ve hoy** es el revisor de cada documento: `DocumentoRevision.revisor`, en `RevisionesDocumento.tsx`.
-- **La línea del tiempo** (`apps/web/src/components/tramites/Historial.tsx`) solo muestra estado, fecha y motivo, porque el contrato `EventoTramite` (`de`, `a`, `creado_en`, `motivo`) no trae quién.
-- **El detalle del trámite** tampoco trae el gestor ni el director.
+**Qué ya da la API (`GET /api/v1/tramites/{folio}` y todo lo que devuelve `DetalleTramite`):**
+- `eventos[].quien`: quién hizo cada paso.
+  - Personal (GES, DIR): el nombre de la persona.
+  - Ciudadano o persona moral: «Solicitante», «Gestor de casos», «Director» o «Sistema». Nunca nombres del personal (decisión de Miguel, 6 dic 2026).
+  - Puede venir `null` o faltar en respuestas viejas: el esquema Zod lo tiene como `nullish`.
+- `gestor` y `director`: nombres del Gestor del caso y del Director que firmó. Solo para el personal; para los demás, `null`.
+- Quién tomó y soltó el caso todavía no es un paso de la línea del tiempo: lo agrega el punto 4 del plan del área 6. Mientras, el Gestor sale en el paso en que aprobó el expediente.
+- Prueba: `backend/tests/Catastro.Api.Tests/Integracion/ActoresTramitePruebas.cs`.
 
-**Cómo arreglarlo:**
-1. **Contrato:** agrega a `EventoTramite` un campo `quien` (texto o `null`) y, en el detalle del trámite para el personal, `gestor` y `director` (nombre o `null`). Después, `make openapi`.
-2. **API** (Miguel):
-   - En la consulta de los eventos, haz `LEFT JOIN seguridad.usuario` por `usuario_id`.
-   - Para el **personal**, el nombre de la persona. Para el **ciudadano**, decide con tu persona. Lo más simple y privado es mostrarle solo el rol («Gestor», «Director», «Sistema»).
-   - Prueba de autorización por rol: el ciudadano no ve nombres del personal, si así se decide.
-3. **Web** (Diony):
-   - En `Historial.tsx`, un renglón «por <quien>» debajo de la fecha, siempre presente («—» si no hay), para que no brinque.
-   - En la ficha del trámite del personal, «Gestor: …» y «Autorizó: …».
-4. **e2e:** fixture con `quien` y `sinBrincos` al cargar.
+**Lo que falta (web, Diony):**
+1. En `apps/web/src/components/tramites/Historial.tsx`, un renglón «por <quien>» debajo de la fecha, siempre presente («—» si viene vacío), para que no brinque.
+2. En la ficha del trámite del personal (`FichaTramite.tsx`), «Gestor: …» y «Autorizó: …», solo si vienen.
+3. e2e: un fixture con `quien`, `gestor` y `director`, y `sinBrincos` al cargar.
 
-**Cómo comprobarlo.** En un trámite emitido, la línea del tiempo dice quién tomó el caso, quién aprobó los documentos y qué director autorizó. Eso responde los puntos 2 y 4 del profe.
+**Cómo comprobarlo.** Con las cuentas demo, en un trámite emitido: `ges@` y `dir@` ven el nombre de quien hizo cada paso y los dos responsables; `ciu@` ve «Solicitante», «Gestor de casos», «Director» y «Sistema». Eso responde los puntos 2 y 4 del profe.
 
 ---
 

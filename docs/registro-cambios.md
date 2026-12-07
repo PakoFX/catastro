@@ -15,19 +15,60 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 ## 2026-12-06 — e.firma simulada del personal como segundo factor (RF-46)
 
 - **Qué cambió:**
-  - Migración `0051_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
+  - Migración `0052_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
   - API: `POST /api/v1/sesiones/actual/efirma/reto` y `POST /api/v1/sesiones/actual/efirma` (firma en el navegador, el servidor verifica y eleva la sesión de segundo factor; TOTP sigue disponible). `SesionActual` reporta `tiene_efirma`. Admin: `DELETE /api/v1/usuarios/{id}/efirma` (`reiniciar_efirma`, revoca sesiones, bitácora `REINICIAR_EFIRMA`).
   - Contrato `docs/api/openapi.json` y cliente web regenerado. Web: `/segundo-factor` ofrece TOTP o e.firma (`apps/web/src/lib/efirma.ts` lee `.cer/.key` y firma el reto sin subir la llave); ficha de usuario muestra y puede reiniciar e.firma.
   - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
 - **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
 - **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. La migración 0051 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+- **Cómo revertirlo:** `git revert <hash>`. La migración 0052 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+
+## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
+
+- **Qué cambió:**
+  - Migración 0051: `tramites.actores_eventos` y `tramites.responsables_tramite`, SECURITY DEFINER como las de 0050. La API las llama después de resolver el trámite con su RLS, y solo dan nombres si quien consulta es GES o DIR.
+  - `Catastro.Core`: `ReglasActores.Quien` decide la etiqueta: el nombre para el personal; para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema».
+  - Contrato: `EventoTramite.quien` y `DetalleTramite.gestor` y `director`, opcionales y anulables (los fixtures de las e2e siguen pasando). Cliente regenerado.
+  - Pruebas: unitarias de la regla y `ActoresTramitePruebas` (Director y Gestor ven nombres; el ciudadano, solo roles; otro ciudadano, nada).
+  - `docs/pendientes.md`: la tarea 6 queda solo con la parte web, para Diony. `docs/guia-equipo.md`: la siguiente migración libre es la 0052.
+- **Por qué:** la base ya guardaba quién hacía cada cosa, pero no se podía ver. Que el ciudadano solo vea roles lo decidió Miguel (área 6).
+- **Commit:** `pendiente` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. En una base ya migrada, la 0051 se quita con una migración nueva (`DROP FUNCTION tramites.actores_eventos(bigint), tramites.responsables_tramite(bigint)`); no escribe datos.
+
+## 2026-12-06 · BPMN por rol y modelo de datos definitivos en el repo; pendientes de otras áreas
+
+- **Qué cambió:** entran `docs/diagramas/bpmn-roles.drawio` (51 BPMN con los cinco roles) y `docs/diagramas/modelo-bd-definitivo.drawio` (ER y modelo relacional), versión definitiva de Evelyn, enlazados desde `docs/README.md`. En `docs/pendientes.md`, Miguel toma la API de la tarea 6 y se agregan la 10 (en local no se puede terminar un pago sin llaves) y la 11 (documentación vieja).
+- **Por qué:** los BPMN solo estaban en la PC de cada quien y la ERS §14 los cita. Las tareas nuevas salieron al probar de punta a punta el área 6 (Atención del personal).
+- **Commit:** `946ecd3` (3 commits, solo documentación)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
+
+## 2026-12-06 · Estabilidad y contraste del rediseño web
+
+- **Qué cambió:** se retiraron las animaciones y desplazamientos en botones y vistas que movían el diseño al navegar o validar, se fijaron las dimensiones intrínsecas del logotipo en el encabezado, se corrigió el contraste en modo oscuro en encabezado, barra de accesibilidad, portada y panel de ingreso, se restauró el enlace «Ir a mis predios» en la portada y se convirtió `fondo-guinda-acceso` a `.webp` (55 KB).
+- **Por qué:** las pruebas de estabilidad, accesibilidad y navegación del PR detectaron movimientos y colores que impedían pasar el CI.
+- **Commit:** `455bf7a`
+- **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
+## 2026-12-06 · Fondo ilustrado en el panel de ingreso
+
+- **Qué cambió:** `/ingreso` muestra la imagen guinda con el patrón municipal en el panel lateral, conservando el texto y el formulario. Las demás páginas de acceso mantienen el fondo anterior.
+- **Por qué:** se solicitó utilizar la imagen proporcionada en el panel guinda de ingreso.
+- **Commit:** `311e989`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-06 · Portada renovada e integrada con la selección de trámites
+
+- **Qué cambió:** la portada usa la fotografía aérea de Coatzacoalcos y el título «El Catastro de Coatzacoalcos a tu alcance». El encabezado blanco muestra el logotipo institucional, «Ayuda» queda antes de «Cerrar sesión», el pie usa gris oscuro y los botones no llevan flechas. El selector de cédula o constancia conserva el trámite al pasar por el ingreso y al llegar a «Mis predios», con un nombre accesible para el enlace.
+- **Por qué:** presentar los trámites con el diseño solicitado sin perder el flujo de selección incorporado en `develop`.
+- **Commit:** `4c9ba2c`
+- **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
 
 ## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
 
 - **Qué cambió:** `TarjetaTramite` recibe `tipo` y lo manda a Mis predios. Con sesión va directo (`/mis-predios?tipo=…`); sin ella, pasa por el ingreso (`volver=/mis-predios?tipo=…`). El enlace se oye «Iniciar trámite de cédula catastral» en un lector de pantalla. Se termina la tarea 7 de `docs/pendientes.md`, y en la 9 se avisa a Kat del choque con su rama `front`.
 - **Por qué:** los dos botones llevaban al mismo lugar sin decir cuál se eligió. Lo hizo Eve, con permiso, para ayudar con la parte de Kat.
-- **Commit:** `pendiente`
+- **Commit:** `218f4f9`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-06 · Mis predios recibe el trámite elegido en la portada (punto 3 del profe)
