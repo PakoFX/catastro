@@ -326,6 +326,9 @@ public interface IRepoTramites
     /// <summary>Todos sus predios son exentos (municipal, ejido, institución): no se cobra (RF-PAG-08).</summary>
     Task<bool> TramiteExento(TramiteId tramite, CancellationToken ct = default);
 
+    /// <summary>El trámite ya llegó a «pagado» alguna vez: lo que regresa a corregir no se cobra otra vez.</summary>
+    Task<bool> YaPagado(TramiteId tramite, CancellationToken ct = default);
+
     /// <summary><c>null</c> si el predio no existe o el actor no lo ve (RLS).</summary>
     Task<PredioParaTramite?> PredioParaTramite(Guid uuid, CancellationToken ct = default);
 
