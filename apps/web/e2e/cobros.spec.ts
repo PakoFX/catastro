@@ -25,7 +25,7 @@ const propuesta = { estado: 'por_autorizar', monto: '650.00', conceptos: [{ desc
 async function simular(page: Page, rol: string, permisos: string[], inicial: object) {
   const envios: unknown[] = []
   let cobros = inicial
-  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', ...permisos] } }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', ...permisos] } }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/cobros**`, (r) => {

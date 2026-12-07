@@ -4,7 +4,7 @@ import { sinBrincos } from './sinBrincos'
 
 // Pantallas de los flujos corregidos (ADR-0007/0008): casos, identidad, predial, valores y cédula. API simulada.
 const sesion = (page: Page, rol: string, permisos: string[], revisiones: object[] = []) => {
-  void page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, permisos } }))
+  void page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false, permisos } }))
   return page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: revisiones }))
 }
 

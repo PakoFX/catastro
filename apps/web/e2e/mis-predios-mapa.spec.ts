@@ -5,7 +5,7 @@ import { sinBrincos } from './sinBrincos'
 // Mis predios con el mapa a pantalla completa: el mapa llena todo bajo el encabezado y el panel (lista, ficha y
 // acciones) flota encima; a la izquierda en escritorio, abajo en el teléfono. API simulada (page.route).
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
 const mio = (uuid: string, clave: string, calle: string) => ({
   uuid,
   clave,

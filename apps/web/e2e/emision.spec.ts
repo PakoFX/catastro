@@ -53,8 +53,8 @@ async function simularApi(page: Page, sesion: object, { estado, listo }: { estad
 
 const accion = (page: Page, nombre: RegExp) => page.getByRole('button', { name: nombre }).or(page.getByRole('link', { name: nombre }))
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
-const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'cedula:firmar:todos'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'cedula:firmar:todos'] }
 
 test('RF-TRA-08 · la cédula aparece en su lugar cuando el worker termina', async ({ page }) => {
   let soltar = () => {}
