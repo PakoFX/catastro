@@ -236,10 +236,10 @@ public sealed partial class PgTx : IRepoPredios
             new Volumen3D(f.Categoria, f.Niveles, f.Variante)))];
     }
 
-    public async Task<byte[]> TeselaPredios(Tesela t, CancellationToken ct = default) =>
+    public async Task<byte[]> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
-            "SELECT cartografia.mvt_predios(@z, @x, @y) AS mvt",
-            new { z = (int)t.Z, x = (int)t.X, y = (int)t.Y },
+            "SELECT cartografia.mvt_predios(@z, @x, @y, @fondo::text) AS mvt",
+            new { z = (int)t.Z, x = (int)t.X, y = (int)t.Y, fondo },
             ct)) ?? [];
 
     public async Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default)

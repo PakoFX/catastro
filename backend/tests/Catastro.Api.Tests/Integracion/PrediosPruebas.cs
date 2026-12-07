@@ -126,10 +126,10 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(JsonValueKind.Null, vacia.Json.GetProperty("bbox").ValueKind);
     }
 
-    /// <summary>
-    /// RF-MAP-07: el volumen 3D sale del tipo de predio y es fijo por predio. El baldío queda plano, el lote
-    /// enorme se queda bajo y la altura de cada categoría cae en su rango.
-    /// </summary>
+    private sealed record Pieza3D(string Caso, int Zoom, string Parte, double Base, double Alto, string Material,
+        short Variante, bool Contenida, int Huecos, bool SinCruces, string Huella);
+
+    /// <summary>RF-MAP-07: piezas ilustrativas dentro del lote, con detalle por zoom y fijas por predio.</summary>
     [Fact]
     public async Task Rf_Map_07_VolumenIlustrativoPorCategoria()
     {
@@ -139,6 +139,8 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (obra, _) = await Escenario.Predio(null);
         var (enorme, _) = await Escenario.Predio(null);
         var (escuela, _) = await Escenario.Predio(null);
+        var (industria, _) = await Escenario.Predio(null);
+        var (edificio, _) = await Escenario.Predio(null);
         await Escenario.Sql(
             """
             UPDATE cartografia.predio SET estado_fisico = 'baldio' WHERE predio_id = @baldio;
@@ -147,10 +149,17 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE cartografia.predio SET estado_fisico = 'en_construccion' WHERE predio_id = @obra;
             UPDATE cartografia.predio SET estado_fisico = 'construido', superficie_m2 = 50000 WHERE predio_id = @enorme;
             UPDATE cartografia.predio SET estado_fisico = 'construido', tipo_registro = 'dominio_publico_municipal', superficie_m2 = 3000 WHERE predio_id = @escuela;
+            UPDATE cartografia.predio SET estado_fisico = 'construido', uso = 'industrial' WHERE predio_id = @industria;
+            UPDATE cartografia.predio
+               SET estado_fisico = 'construido', superficie_m2 = 300, uuid_publico = (
+                   SELECT u FROM (SELECT ('01932457-7800-7000-8000-' || lpad(i::text, 12, '0'))::uuid AS u
+                                    FROM generate_series(1, 256) i) candidatos
+                    WHERE abs(hashtext(u::text)::bigint) % 12 = 0 ORDER BY u LIMIT 1)
+             WHERE predio_id = @edificio;
             """,
-            new { baldio, comercio, publico, obra, enorme, escuela });
+            new { baldio, comercio, publico, obra, enorme, escuela, industria, edificio });
 
-        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        await using var c = new NpgsqlConnection(UrlDueno);
         async Task<Dictionary<long, (string Categoria, short Niveles, short Variante)>> Leer() =>
             (await c.QueryAsync<(long, string, short, short)>(
                 """
@@ -158,46 +167,380 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                   FROM cartografia.predio p CROSS JOIN LATERAL cartografia.volumen_3d(p) v
                  WHERE p.predio_id = ANY(@ids)
                 """,
-                new { ids = new[] { baldio, comercio, publico, obra, enorme, escuela } }))
+                new { ids = new[] { baldio, comercio, publico, obra, enorme, escuela, industria, edificio } }))
             .ToDictionary(f => f.Item1, f => (f.Item2, f.Item3, f.Item4));
 
         var v = await Leer();
         Assert.Equal(("baldio", (short)0), (v[baldio].Categoria, v[baldio].Niveles));
-        Assert.Equal("comercio", v[comercio].Categoria);
-        Assert.InRange(v[comercio].Niveles, (short)1, (short)4);
+        Assert.Equal(("comercio", (short)1), (v[comercio].Categoria, v[comercio].Niveles));
         Assert.Equal("publico", v[publico].Categoria);
         Assert.InRange(v[publico].Niveles, (short)1, (short)3);
         Assert.Equal(("obra", (short)1), (v[obra].Categoria, v[obra].Niveles));
         Assert.Equal(("casa", (short)1), (v[enorme].Categoria, v[enorme].Niveles));
         Assert.Equal("escuela", v[escuela].Categoria);
         Assert.InRange(v[escuela].Niveles, (short)1, (short)2);
-        // La escuela lleva barda y salones. El predio de prueba no tiene geometría y la manzana no dejaría ponerle
-        // una grande: se calcula sobre una copia con un lote de 60 × 50 m dentro del municipio de pruebas.
-        var partes = (await c.QueryAsync<(long, string)>(
-            """
-            SELECT p.predio_id, t.parte
-              FROM cartografia.predio p
-             CROSS JOIN LATERAL cartografia.partes_3d(jsonb_populate_record(p, jsonb_build_object('geom',
-                   ST_AsEWKT(ST_Multi(ST_Transform(ST_MakeEnvelope(331000, 2001000, 331060, 2001050, 32615), 4326)))))) t
-             WHERE p.predio_id = @escuela
-            """,
-            new { escuela })).ToList();
-        Assert.Single(partes, x => x.Item2 == "barda");
-        Assert.Contains(partes, x => x.Item2 == "salon");
+        Assert.Equal(("industria", (short)1), (v[industria].Categoria, v[industria].Niveles));
+        Assert.Equal("edificio", v[edificio].Categoria);
+        Assert.InRange(v[edificio].Niveles, (short)4, (short)12);
         Assert.All(v.Values, x => Assert.InRange(x.Variante, (short)0, (short)3));
-        Assert.Equal(v, await Leer()); // fijo: la segunda lectura da lo mismo
+        Assert.Equal(v, await Leer());
+
+        // Se modelan copias con geometrías UTM controladas sin modificar la cartografía de pruebas.
+        async Task<Pieza3D[]> LeerPiezas() => (await c.QueryAsync<Pieza3D>(
+            """
+            WITH lotes(caso, id, z, geom) AS (
+                SELECT d.caso, d.id, d.z, ST_MakeEnvelope(0, 0, d.ancho, d.largo, 32615)
+                  FROM (VALUES ('escuela', @escuela, 18, 50, 60), ('escuela', @escuela, 16, 50, 60),
+                               ('longitudinal', @escuela, 18, 13, 60),
+                               ('baldio', @baldio, 18, 10, 24), ('angosto', @enorme, 18, 0.7, 40),
+                               ('minimo', @enorme, 18, 0.2, 40), ('casa', @enorme, 18, 12, 24),
+                               ('industria', @industria, 18, 32, 50), ('obra', @obra, 18, 12, 24),
+                               ('comercio', @comercio, 18, 12, 24), ('comercio', @comercio, 16, 12, 24),
+                               ('publico', @publico, 18, 18, 30), ('edificio', @edificio, 18, 18, 30),
+                               ('edificio', @edificio, 17, 18, 30), ('casa', @enorme, 17, 12, 24)) d(caso, id, z, ancho, largo)
+                UNION ALL
+                SELECT 'escuela_concava', @escuela, 18,
+                       ST_GeomFromText('POLYGON((0 0,120 0,120 18,62 22,56 48,120 56,120 80,0 80,0 0))', 32615)
+                UNION ALL
+                SELECT 'irregular', @enorme, 18, ST_GeomFromText('POLYGON((0 0,16 0,16 5,5 5,5 27,0 27,0 0))', 32615)
+                UNION ALL
+                SELECT 'multiple', @enorme, 18, ST_GeomFromText('MULTIPOLYGON(((0 0,10 0,10 20,0 20,0 0)),((12 0,20 0,20 8,12 8,12 0)))', 32615)
+                UNION ALL SELECT 'sin_geometria', @enorme, 18, NULL
+            ), entradas AS (
+                SELECT l.caso, l.z, p AS predio, ST_Multi(ST_Transform(ST_Translate(l.geom, 331000, 2001000), 4326)) AS lote
+                  FROM lotes l JOIN cartografia.predio p ON p.predio_id = l.id
+            ), piezas AS MATERIALIZED (
+                SELECT e.caso, e.z, e.lote, t.*, row_number() OVER () AS n
+                  FROM entradas e CROSS JOIN LATERAL cartografia.partes_3d(
+                      jsonb_populate_record(e.predio, jsonb_build_object('geom', ST_AsEWKT(e.lote))), e.z) t
+            )
+            SELECT a.caso, a.z AS Zoom, a.parte, a.base, a.alto, a.material, a.variante,
+                   ST_CoveredBy(a.geom, ST_Buffer(a.lote, 1e-9)) AND
+                       (a.parte <> 'pabellon' OR ST_CoveredBy(ST_Transform(a.geom, 32615),
+                           ST_Buffer(ST_Transform(a.lote, 32615), -3.999))) AND
+                       (a.caso <> 'multiple' OR ST_CoveredBy(a.geom, ST_Buffer(ST_GeometryN(a.lote, 1), 1e-9))) AS Contenida,
+                   ST_NumInteriorRings(ST_GeometryN(a.geom, 1)) AS Huecos,
+                   NOT EXISTS (SELECT 1 FROM piezas b WHERE b.caso = a.caso AND b.z = a.z AND b.n <> a.n
+                       AND greatest(a.base, b.base) + 1e-7 < least(a.alto, b.alto)
+                       AND ST_Area(ST_Transform(ST_Intersection(a.geom, b.geom), 32615)) > 0.001) AS SinCruces,
+                   ST_AsEWKT(a.geom) AS Huella
+              FROM piezas a ORDER BY a.caso, a.z, a.parte, a.base, Huella
+            """,
+            new { baldio, comercio, publico, obra, enorme, escuela, industria, edificio })).ToArray();
+        var piezas = await LeerPiezas();
+        Assert.All(piezas, p =>
+        {
+            Assert.True(p.Contenida, $"{p.Caso}: {p.Parte} dentro del lote");
+            Assert.True(p.SinCruces, $"{p.Caso}: {p.Parte} sin volumen superpuesto");
+            Assert.True(p.Base >= 0 && p.Alto > p.Base);
+            Assert.InRange(p.Variante, (short)0, (short)3);
+        });
+        Assert.Equal(piezas, await LeerPiezas());
+        Assert.DoesNotContain(piezas, p => p.Caso is "baldio" or "minimo" or "sin_geometria");
+        foreach (var caso in new[] { "casa", "angosto", "irregular", "multiple", "industria", "obra", "comercio", "publico", "edificio" })
+        {
+            Assert.Contains(piezas, p => p.Caso == caso);
+        }
+        foreach (var caso in new[] { "escuela", "escuela_concava" })
+        {
+            var campus = piezas.Where(p => p.Caso == caso && p.Zoom == 18).ToArray();
+            var barda = Assert.Single(campus, p => p.Parte == "barda");
+            Assert.Equal(2.4, barda.Alto);
+            Assert.Equal(0, barda.Huecos); // el hueco de acceso abre el anillo de la barda
+            Assert.True(campus.Count(p => p.Parte == "pabellon" && p.Base == 0) >= 3, caso);
+            foreach (var parte in new[] { "marquesina", "patio", "pasillo", "cancha" })
+            {
+                Assert.Contains(campus, p => p.Parte == parte);
+            }
+        }
+        Assert.Single(piezas, p => p.Caso == "longitudinal" && p.Parte == "pabellon" && p.Base == 0);
+        Assert.Contains(piezas, p => p.Caso == "escuela" && p.Zoom == 16 && p.Parte == "pabellon");
+        Assert.Contains(piezas, p => p.Caso == "escuela" && p.Zoom == 16 && p.Parte == "barda");
+        Assert.Single(piezas, p => p.Caso == "edificio" && p.Zoom == 17 && p.Parte == "podio");
+        Assert.Contains(piezas, p => p.Caso == "edificio" && p.Zoom == 17 && p.Parte == "torre" && p.Material == "vidrio");
+        Assert.All(piezas.Where(p => p.Zoom < 18), p =>
+            Assert.Contains(p.Parte, new[] { "cuerpo", "cubierta", "barda", "pabellon", "toldo", "techo_alto", "podio",
+                "torre", "pretil", "tinaco", "puerta", "ventana", "aparador", "letrero" }));
+        Assert.Contains(piezas, p => p.Caso == "casa" && p.Parte == "barda" && p.Alto == 1.8);
+        Assert.Contains(piezas, p => p.Caso == "casa" && p.Parte == "ventana" && p.Material == "vidrio");
+        Assert.Contains(piezas, p => p.Caso == "casa" && p.Parte == "puerta");
+        Assert.Contains(piezas, p => p.Caso == "comercio" && p.Parte == "aparador" && p.Alto - p.Base > 2.8);
+        Assert.Contains(piezas, p => p.Caso == "comercio" && p.Parte == "toldo" && p.Zoom == 16);
+    }
+
+    [Theory]
+    [InlineData("indefinido", "institucion", "escuela", 158543, "POLYGON((0 0,430 0,430 430,270 430,270 166.43,170 166.43,170 430,0 430,0 0))")]
+    [InlineData("comercial", "privado", "comercio", 26400, "POLYGON((0 0,180 0,180 130,150 130,150 150,0 150,0 0))")]
+    [InlineData("comercial", "privado", "comercio", 497882, "POLYGON((0 0,700 0,700 658.82,600 658.82,600 720,0 720,0 0))")]
+    [InlineData("indefinido", "privado", "escuela", 70000, "POLYGON((0 0,700 0,700 100,0 100,0 0))")]
+    [InlineData("habitacional", "privado", "casa", 70000, "POLYGON((0 0,350 0,350 200,0 200,0 0))")]
+    public async Task Rf_Map_07_ConjuntoDeLoteGrandeRecortado(string uso, string registro, string categoria,
+        int superficie, string wkt)
+    {
+        var (id, _) = await PredioActivo(null);
+        await using var c = new NpgsqlConnection(UrlDueno);
+        await c.OpenAsync();
+        await using var tx = await c.BeginTransactionAsync();
+        await c.ExecuteAsync(
+            """
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_Translate(ST_GeomFromText(@wkt, 32615), 331000, 2001000), 4326)),
+                   uso = @uso::catalogo.uso_predio, superficie_m2 = @superficie,
+                   tipo_registro = @registro::catalogo.tipo_registro, estado_fisico = 'construido',
+                   tramo_frente_id = NULL, nivel = '01'
+             WHERE predio_id = @id
+            """, new { id, uso, registro, superficie, wkt }, tx);
+        var piezas = (await c.QueryAsync<(int Zoom, string Categoria, string Parte, int Huellas, bool Valida, bool SinCruces)>(
+            """
+            WITH entrada AS (
+                SELECT p.geom, p AS predio FROM cartografia.predio p WHERE p.predio_id = @id
+            ), piezas AS MATERIALIZED (
+                SELECT z, v.categoria, t.*, e.geom AS lote, row_number() OVER () AS n
+                  FROM entrada e CROSS JOIN (VALUES (15), (16), (17), (18)) AS zoom(z)
+                 CROSS JOIN LATERAL cartografia.volumen_3d(e.predio) v
+                 CROSS JOIN LATERAL cartografia.partes_3d(e.predio, z) t
+            )
+            SELECT a.z, a.categoria, a.parte, ST_NumGeometries(a.geom),
+                   a.base >= 0 AND a.alto > a.base AND ST_CoveredBy(a.geom, ST_Buffer(a.lote, 1e-9))
+                       AND (a.parte NOT IN ('pabellon', 'rectoria', 'biblioteca') OR
+                           ST_CoveredBy(ST_Transform(a.geom, 32615), ST_Buffer(ST_Transform(a.lote, 32615), -5.999, 'join=mitre')))
+                       AND NOT EXISTS (SELECT 1 FROM ST_Dump(a.geom) d
+                           WHERE ST_Area(ST_Transform(d.geom, 32615)) + 1e-6 < CASE WHEN a.z < 18 THEN 8 ELSE 2 END),
+                   NOT EXISTS (SELECT 1 FROM piezas b WHERE b.z = a.z AND b.n <> a.n
+                       AND greatest(a.base, b.base) + 1e-7 < least(a.alto, b.alto)
+                       AND ST_Area(ST_Transform(ST_Intersection(a.geom, b.geom), 32615)) > 0.001)
+              FROM piezas a
+            """, new { id }, tx)).ToArray();
+        Assert.DoesNotContain(piezas, p => p.Zoom == 15);
+        foreach (var z in new[] { 16, 17, 18 })
+        {
+            var delZoom = piezas.Where(p => p.Zoom == z).ToArray();
+            Assert.InRange(delZoom.Length, 2, z < 18 ? 16 : 40);
+            Assert.True(delZoom.Where(p => p.Parte is "pabellon" or "rectoria" or "biblioteca" or "cuerpo").Sum(p => p.Huellas) > 1);
+            if (superficie == 158543)
+            {
+                Assert.InRange(delZoom.Where(p => p.Parte == "pabellon").Sum(p => p.Huellas), 6, 11);
+            }
+            if (z < 18)
+            {
+                Assert.All(delZoom, p => Assert.Contains(p.Parte,
+                    new[] { "rectoria", "biblioteca", "pabellon", "cuerpo", "cubierta", "barda", "toldo" }));
+            }
+            else if (superficie == 158543)
+            {
+                Assert.InRange(delZoom.Length, 24, 40);
+            }
+            else if (superficie == 497882)
+            {
+                Assert.InRange(delZoom.Length, 32, 40);
+            }
+        }
+        Assert.All(piezas, p =>
+        {
+            Assert.Equal(categoria, p.Categoria);
+            Assert.True(p.Valida && p.SinCruces, p.Parte);
+        });
+        foreach (var parte in categoria switch
+        {
+            "escuela" => new[] { "rectoria", "biblioteca", "pabellon", "barda", "patio", "cancha", "estacionamiento", "ventana" },
+            "comercio" => new[] { "cuerpo", "toldo", "plaza", "estacionamiento", "pasillo", "aparador" },
+            _ => new[] { "cuerpo", "calle", "patio", "ventana" },
+        })
+        {
+            Assert.Contains(piezas, p => p.Zoom == 18 && p.Parte == parte);
+        }
+
+        var cache = await c.QueryAsync<(int Zoom, int Filas, int Aulas, bool Validas)>(
+            """
+            SELECT CASE t.nivel WHEN 'medio' THEN 17 ELSE 18 END, count(*)::int,
+                   coalesce(sum(ST_NumGeometries(t.geom)) FILTER (WHERE t.parte = 'pabellon'), 0)::int,
+                   bool_and(t.base >= 0 AND t.alto > t.base AND NOT ST_IsEmpty(t.geom) AND ST_IsValid(t.geom)
+                            AND ST_CoveredBy(t.geom, ST_Buffer(ST_Transform(p.geom, 3857), 0.01)))
+              FROM cartografia.pieza_3d t JOIN cartografia.predio p USING (predio_id)
+             WHERE t.predio_id = @id AND t.parte <> 'plano'
+             GROUP BY t.nivel ORDER BY 1
+            """, new { id }, tx);
+        Assert.Equal([17, 18], cache.Select(p => p.Zoom));
+        foreach (var (zoom, filas, aulas, validas) in cache)
+        {
+            Assert.True(validas);
+            Assert.Equal(piezas.Count(p => p.Zoom == zoom), filas);
+            Assert.Equal(piezas.Where(p => p.Zoom == zoom && p.Parte == "pabellon").Sum(p => p.Huellas), aulas);
+        }
+    }
+
+    [Theory]
+    [InlineData("edificio", false)]
+    [InlineData("edificio", true)]
+    [InlineData("casa", false)]
+    [InlineData("casa", true)]
+    public async Task Rf_Map_07_DetalleMedioEnSatelitalDesdeZ16(string categoria, bool cacheado)
+    {
+        var (http, dueno) = await Con(Rol.Ciudadano);
+        using var cliente = http;
+        var (id, _) = await PredioActivo(dueno);
+        var torre = categoria == "edificio";
+        var lado = cacheado ? 80 : 24;
+        await Escenario.Sql(
+            """
+            WITH centro AS (
+                SELECT ST_Transform(ST_SetSRID(ST_MakePoint(331150, 2001150), 32615), 3857) AS p,
+                       ST_TileEnvelope(0, 0, 0) AS mundo
+            ), tesela AS (
+                SELECT ST_TileEnvelope(16,
+                    floor((ST_X(p) - ST_XMin(mundo)) * 65536 / (ST_XMax(mundo) - ST_XMin(mundo)))::int,
+                    floor((ST_YMax(mundo) - ST_Y(p)) * 65536 / (ST_YMax(mundo) - ST_YMin(mundo)))::int) AS geom
+                  FROM centro
+            )
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_Expand(ST_Transform(ST_Centroid(t.geom), 32615), @lado / 2.0), 4326)),
+                   superficie_m2 = 300, uso = 'habitacional', tipo_registro = 'privado', estado_fisico = 'construido',
+                   tramo_frente_id = NULL, nivel = '01', uuid_publico = (
+                       SELECT d.u FROM generate_series(1, 256) i
+                        CROSS JOIN LATERAL (SELECT ('01932457-7900-7000-8000-' || lpad((@id * 1000 + i)::text, 12, '0'))::uuid AS u) d
+                        CROSS JOIN LATERAL (SELECT abs(hashtext(d.u::text)::bigint) AS n) h
+                        WHERE (h.n % 12 = 0) = @torre AND (h.n / 10000) % 4 = 0
+                        ORDER BY d.u LIMIT 1)
+              FROM tesela t WHERE predio_id = @id
+            """, new { id, lado, torre });
+
+        Assert.Equal(cacheado, await Uno<bool>(
+            "SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id AND nivel = 'medio' AND material = 'vidrio')",
+            new { id }));
+        var ruta = await TeselaDe(id, 16);
+        var satelital = await Get(cliente, ruta + "?fondo=satelital");
+        Assert.Equal(HttpStatusCode.OK, satelital.Estado);
+        var partes = Encoding.ASCII.GetString(satelital.Cuerpo);
+        Assert.Contains("partes", partes, StringComparison.Ordinal);
+        Assert.DoesNotContain("cuerpos", partes, StringComparison.Ordinal);
+        Assert.Contains("vidrio", partes, StringComparison.Ordinal);
+        Assert.Contains("pretil", partes, StringComparison.Ordinal);
+        if (torre)
+        {
+            Assert.Contains("torre", partes, StringComparison.Ordinal);
+            // Lo precalculado va completo en todo zoom; lo armado en vivo, en nivel medio.
+            Assert.Equal(cacheado, partes.Contains("maquinas", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Contains("ventana", partes, StringComparison.Ordinal);
+            Assert.Contains("puerta", partes, StringComparison.Ordinal);
+            Assert.Contains("tinaco", partes, StringComparison.Ordinal);
+            Assert.Equal(cacheado, partes.Contains("barda", StringComparison.Ordinal));
+        }
+
+        var plano = await Get(cliente, ruta + "?fondo=plano");
+        Assert.Equal(HttpStatusCode.OK, plano.Estado);
+        var cuerpos = Encoding.ASCII.GetString(plano.Cuerpo);
+        Assert.Contains("cuerpos", cuerpos, StringComparison.Ordinal);
+        Assert.DoesNotContain("partes", cuerpos, StringComparison.Ordinal);
+        Assert.DoesNotContain("vidrio", cuerpos, StringComparison.Ordinal);
+        Assert.DoesNotContain("tinaco", cuerpos, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Rf_Map_07_CacheParcialSeActualizaAlCambiarTrazoOSuperficie()
+    {
+        var (referencia, _) = await PredioActivo(null);
+        var id = await Uno<long>(
+            """
+            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, estado_fisico, geom, nivel)
+            SELECT 'urbano', 64, 'construido', geom, '01' FROM cartografia.predio WHERE predio_id = @referencia
+            RETURNING predio_id
+            """, new { referencia });
+        await using var c = new NpgsqlConnection(UrlDueno);
+        async Task<(bool Medio, bool Alto, double X, double Altura)> Leer() =>
+            await c.QuerySingleAsync<(bool, bool, double, double)>(
+                """
+                SELECT bool_or(nivel = 'medio' AND parte <> 'plano'), bool_or(nivel = 'alto'),
+                       max(ST_XMin(geom)) FILTER (WHERE parte = 'plano'), max(alto) FILTER (WHERE parte = 'plano')
+                  FROM cartografia.pieza_3d WHERE predio_id = @id
+                """, new { id });
+
+        Task<long> Piezas() => c.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM cartografia.pieza_3d WHERE predio_id = @id", new { id });
+
+        Assert.Equal(0L, await Piezas());
+        await c.ExecuteAsync("UPDATE cartografia.predio SET superficie_m2 = 5000 WHERE predio_id = @id", new { id });
+        Assert.Equal(0L, await Piezas());
+        await c.ExecuteAsync("UPDATE cartografia.predio SET superficie_m2 = 5001 WHERE predio_id = @id", new { id });
+        var inicial = await Leer();
+        Assert.True(inicial.Medio && inicial.Alto);
+        await c.ExecuteAsync(
+            """
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_Translate(ST_Transform(geom, 32615), 1, 0), 4326))
+             WHERE predio_id = @id
+            """, new { id });
+        var movida = await Leer();
+        Assert.True(movida.Medio && movida.Alto);
+        Assert.InRange(movida.X - inicial.X, 0.9, 1.2);
+        Assert.Equal(inicial.Altura, movida.Altura);
+        Assert.Equal(1L, await Uno<long>(
+            "SELECT count(*) FROM cartografia.pieza_3d WHERE predio_id = @id AND parte = 'plano'", new { id }));
+
+        // La superficie registrada cambia la categoría a escuela aunque el trazo siga igual.
+        await c.ExecuteAsync("UPDATE cartografia.predio SET superficie_m2 = 60000 WHERE predio_id = @id", new { id });
+        var escuela = await Leer();
+        Assert.True(escuela.Medio && escuela.Alto);
+        Assert.Equal(14.0, escuela.Altura);
+
+        // Una escuela pequeña entra por su categoría y sale al volver a ser un lote común.
+        await c.ExecuteAsync(
+            "UPDATE cartografia.predio SET superficie_m2 = 2500, tipo_registro = 'institucion' WHERE predio_id = @id",
+            new { id });
+        Assert.True((await Leer()).Alto);
+        await c.ExecuteAsync(
+            "UPDATE cartografia.predio SET superficie_m2 = 64, tipo_registro = 'privado' WHERE predio_id = @id",
+            new { id });
+        Assert.Equal(0L, await Piezas());
     }
 
     /// <summary>RF-MAP-03: la tesela del ciudadano no trae predios ajenos; la del personal sí.</summary>
     [Fact]
     public async Task Rf_Map_03_TeselaFiltradaPorRolConCache()
     {
-        var (sa, a) = await Con(Rol.Ciudadano);
+        var (sa, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var a = await Escenario.PersonaDe(usuario);
         var (sb, b) = await Con(Rol.Ciudadano);
         var (sv, _) = await Con(Rol.Gestor);
         var (ia, pa) = await PredioActivo(a);
         var (ib, pb) = await PredioActivo(b);
-        // Predios contiguos: casi siempre en la misma tesela, a veces en la vecina.
+        // El mínimo geométrico es de 400 m² en z13 y 175 en z14. El segundo
+        // lote entra desde z14 con sus 180 m² geométricos, aunque se cachee por su área registrada.
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329100, 1999100, 329120, 1999124, 32615), 4326)),
+                   superficie_m2 = 25000, estado_fisico = 'construido'
+             WHERE predio_id = @ia;
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329131, 1999100, 329143, 1999115, 32615), 4326)),
+                   superficie_m2 = 25000, uso = 'comercial', estado_fisico = 'construido'
+             WHERE predio_id = @ib;
+            """, new { ia, ib });
+        var ctx = new Contexto(new Actor(usuario, a, Rol.Ciudadano), Guid.CreateVersion7());
+        await using (var tx = await api.Pg.Iniciar(ctx))
+        {
+            const string Consulta = """
+                SELECT DISTINCT predio_id
+                  FROM cartografia.leer_piezas_3d(ST_TileEnvelope(0, 0, 0), @ids)
+                 WHERE nivel = 'alto'
+                """;
+            var visibles = await tx.Conexion.QueryAsync<long>(tx.Cmd(Consulta, new { ids = new[] { ia, ib } }));
+            Assert.Equal([ia], visibles);
+            Assert.Empty(await tx.Conexion.QueryAsync<long>(tx.Cmd(Consulta, new { ids = new[] { ib } })));
+            Assert.Equal([ia], await tx.Conexion.QueryAsync<long>(tx.Cmd(
+                "SELECT DISTINCT predio_id FROM cartografia.v_piezas_visibles_3d WHERE predio_id IN (@ia, @ib)",
+                new { ia, ib })));
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                tx.Conexion.ExecuteScalarAsync<long>(tx.Cmd("SELECT count(*) FROM cartografia.pieza_3d")));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+        }
+        Assert.True(await Uno<bool>(
+            "SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @ib AND nivel = 'alto')", new { ib }));
+        // El comercio individual vuelve a calcularse en la tesela al salir de la caché.
+        await Escenario.Sql("UPDATE cartografia.predio SET superficie_m2 = 600 WHERE predio_id = @ib", new { ib });
         var (ruta, rutaB) = (await TeselaDe(ia, 17), await TeselaDe(ib, 17));
 
         var ta = await Get(sa, ruta);
@@ -206,11 +549,19 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("private, max-age=60", ta.Cabeceras.NonValidated["Cache-Control"].ToString());
         Assert.Contains("Cookie", ta.Cabeceras.Vary);
         Assert.True(Contiene(ta.Cuerpo, pa));
+        Assert.Contains("cubierta", Encoding.ASCII.GetString(ta.Cuerpo), StringComparison.Ordinal);
+        var satelital16 = Encoding.ASCII.GetString((await Get(sa, await TeselaDe(ia, 16))).Cuerpo);
+        Assert.Contains("partes", satelital16, StringComparison.Ordinal);
+        Assert.Contains("cuerpo", satelital16, StringComparison.Ordinal);
+        Assert.Contains("cubierta", satelital16, StringComparison.Ordinal);
+        Assert.DoesNotContain("partes", Encoding.ASCII.GetString((await Get(sa, await TeselaDe(ia, 15))).Cuerpo), StringComparison.Ordinal);
         foreach (var (sesion, ajeno, tesela) in new[] { (sa, pb, rutaB), (sb, pa, ruta) })
         {
             Assert.False(Contiene((await Get(sesion, tesela)).Cuerpo, ajeno), "un ciudadano no recibe predios ajenos en la tesela");
         }
-        Assert.True(Contiene((await Get(sb, rutaB)).Cuerpo, pb));
+        var tb = (await Get(sb, rutaB)).Cuerpo;
+        Assert.True(Contiene(tb, pb));
+        Assert.Contains("cubierta", Encoding.ASCII.GetString(tb), StringComparison.Ordinal);
         Assert.True(Contiene((await Get(sv, ruta)).Cuerpo, pa) && Contiene((await Get(sv, rutaB)).Cuerpo, pb), "ventanilla ve todo");
 
         var etag = ta.Cabeceras.ETag!.ToString();
@@ -219,9 +570,32 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Empty(otraVez.Cuerpo);
         Assert.Equal(HttpStatusCode.OK, (await Get(sa, ruta, "\"otro\"")).Estado);
 
-        var lejos = await Get(sv, await TeselaDe(ia, 14));
+        var lejos = await Get(sv, await TeselaDe(ia, 12));
         Assert.Equal(HttpStatusCode.OK, lejos.Estado);
-        Assert.Empty(lejos.Cuerpo); // debajo de z15 no se dibujan predios
+        Assert.Empty(lejos.Cuerpo);
+        var (sc, _) = await Con(Rol.Ciudadano);
+        foreach (var z in new[] { 13, 14, 15 })
+        {
+            var rutaLejana = await TeselaDe(ia, z) + "?fondo=satelital";
+            var teselaLejana = await Get(sa, rutaLejana);
+            Assert.Equal(HttpStatusCode.OK, teselaLejana.Estado);
+            var capas = Encoding.ASCII.GetString(teselaLejana.Cuerpo);
+            // Satelital de lejos usa las mismas piezas que de cerca; Plano sigue con cuerpos.
+            Assert.Contains("partes", capas, StringComparison.Ordinal);
+            Assert.DoesNotContain("cuerpos", capas, StringComparison.Ordinal);
+            Assert.True(Contiene(teselaLejana.Cuerpo, pa));
+            Assert.False(Contiene(teselaLejana.Cuerpo, pb));
+            Assert.Equal(z == 15, capas.Contains("predios", StringComparison.Ordinal));
+            Assert.Empty((await Get(sc, rutaLejana)).Cuerpo);
+            var plano = await Get(sa, await TeselaDe(ia, z) + "?fondo=plano");
+            var capasPlano = Encoding.ASCII.GetString(plano.Cuerpo);
+            Assert.Contains("cuerpos", capasPlano, StringComparison.Ordinal);
+            Assert.DoesNotContain("partes", capasPlano, StringComparison.Ordinal);
+            Assert.True(Contiene(plano.Cuerpo, pa));
+            Assert.False(Contiene(plano.Cuerpo, pb));
+        }
+        Assert.Empty((await Get(sb, await TeselaDe(ib, 13))).Cuerpo);
+        Assert.True(Contiene((await Get(sb, await TeselaDe(ib, 14))).Cuerpo, pb));
         var mala = await Get(sv, "/api/v1/tiles/predios/2/9/0.mvt");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mala.Estado);
         Assert.True(mala.Json.GetProperty("campos").TryGetProperty("x", out _));

@@ -227,6 +227,7 @@ export * from './tarifaFila.zod';
 export * from './tarifaVigente.zod';
 export * from './teselaHeaders.zod';
 export * from './teselaMvt.zod';
+export * from './teselaParams.zod';
 export * from './tipoDocumentoCaso.zod';
 export * from './tipologiaCaptura.zod';
 export * from './titularAlta.zod';

@@ -30,7 +30,8 @@ import type {
   ColeccionPrediosOutput,
   ColoniaMapaOutput,
   GeoPredioOutput,
-  Problema
+  Problema,
+  TeselaParams
 } from '../../modelos';
 
 import {
@@ -214,8 +215,8 @@ export const getMisGeometriasUrl = () => {
 }
 
 /**
- * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y
-notaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
+ * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.
+Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
  */
 export const misGeometrias = async ( options?: RequestInit): Promise<misGeometriasResponseSuccess> => {
 
@@ -277,8 +278,8 @@ export type MisGeometriasQueryError = globalThis.Error & { info?: Problema; stat
 
 
 /**
- * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y
-notaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
+ * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.
+Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
  */
 export function useMisGeometrias<TData = Awaited<ReturnType<typeof misGeometrias>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof misGeometrias>>, TError, TData>> & Pick<
@@ -291,8 +292,8 @@ export function useMisGeometrias<TData = Awaited<ReturnType<typeof misGeometrias
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y
-notaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
+ * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.
+Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
  */
 export function useMisGeometrias<TData = Awaited<ReturnType<typeof misGeometrias>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misGeometrias>>, TError, TData>> & Pick<
@@ -305,16 +306,16 @@ export function useMisGeometrias<TData = Awaited<ReturnType<typeof misGeometrias
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y
-notaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
+ * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.
+Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
  */
 export function useMisGeometrias<TData = Awaited<ReturnType<typeof misGeometrias>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misGeometrias>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1: ciudadano y
-notaría no necesitan teselas). Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
+ * @summary Geometrías de mis predios en una sola respuesta (ERS §10.1). Los modelos 3D se sirven en teselas MVT.
+Permiso: `predio:ver:propios` o `predio:ver:instrumento`.
  */
 export function useMisGeometrias<TData = Awaited<ReturnType<typeof misGeometrias>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misGeometrias>>, TError, TData>>, fetch?: RequestInit}
@@ -522,26 +523,36 @@ export type teselaResponseError = (teselaResponse304 | teselaResponse401 | tesel
 
 export const getTeselaUrl = (z: number,
     x: number,
-    y: string,) => {
+    y: string,
+    params?: TeselaParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `${entorno.VITE_API_URL}/api/v1/tiles/predios/${z}/${x}/${y}`
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/tiles/predios/${z}/${x}/${y}?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/tiles/predios/${z}/${x}/${y}`
 }
 
 /**
- * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
-`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Desde z16, capa `partes` con la barda y los salones de las
-escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+ * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.
+Plano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.
+Desde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.
+En z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.
+Satelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export const tesela = async (z: number,
     x: number,
-    y: string, options?: RequestInit): Promise<teselaResponseSuccess> => {
+    y: string,
+    params?: TeselaParams, options?: RequestInit): Promise<teselaResponseSuccess> => {
 
-  const res = await fetch(getTeselaUrl(z,x,y),
+  const res = await fetch(getTeselaUrl(z,x,y,params),
   {
     ...options,
     method: 'GET'
@@ -570,25 +581,27 @@ export const tesela = async (z: number,
 
 export const getTeselaQueryKey = (z: number,
     x: number,
-    y: string,) => {
+    y: string,
+    params?: TeselaParams,) => {
     return [
-    `${entorno.VITE_API_URL}/api/v1/tiles/predios/${z}/${x}/${y}`
+    `${entorno.VITE_API_URL}/api/v1/tiles/predios/${z}/${x}/${y}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
 export const getTeselaQueryOptions = <TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(z: number,
     x: number,
-    y: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>>, fetch?: RequestInit}
+    y: string,
+    params?: TeselaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getTeselaQueryKey(z,x,y);
+  const queryKey =  queryOptions?.queryKey ?? getTeselaQueryKey(z,x,y,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof tesela>>> = ({ signal }) => tesela(z,x,y, { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof tesela>>> = ({ signal }) => tesela(z,x,y,params, { signal, ...fetchOptions });
 
 
 
@@ -602,16 +615,18 @@ export type TeselaQueryError = globalThis.Error & { info?: void | Problema; stat
 
 
 /**
- * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
-`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Desde z16, capa `partes` con la barda y los salones de las
-escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+ * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.
+Plano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.
+Desde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.
+En z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.
+Satelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
  z: number,
     x: number,
-    y: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>> & Pick<
+    y: string,
+    params: undefined |  TeselaParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof tesela>>,
           TError,
@@ -621,16 +636,18 @@ export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = g
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
-`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Desde z16, capa `partes` con la barda y los salones de las
-escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+ * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.
+Plano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.
+Desde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.
+En z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.
+Satelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
  z: number,
     x: number,
-    y: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>> & Pick<
+    y: string,
+    params?: TeselaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof tesela>>,
           TError,
@@ -640,33 +657,37 @@ export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = g
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
-`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Desde z16, capa `partes` con la barda y los salones de las
-escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+ * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.
+Plano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.
+Desde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.
+En z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.
+Satelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
  z: number,
     x: number,
-    y: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>>, fetch?: RequestInit}
+    y: string,
+    params?: TeselaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol. Capa
-`predios` con `id` (uuid), `clave_catastral`, `uso` y `estado`; sin datos
-personales. Desde z16, capa `partes` con la barda y los salones de las
-escuelas (RF-MAP-07). Vacía debajo de z15 (ERS §10.1). La ruta acepta `{y}.mvt`.
+ * @summary Tesela vectorial (MVT) de predios, filtrada por RLS según el rol.
+Plano incluye la capa `cuerpos` desde z13. Incluye `id` (uuid), `categoria`, `base` y `alto` en metros. Área geométrica mínima de 400 m² en z13 y 175 m² en z14.
+Desde z15, capa `predios` con `id` (uuid), `clave_catastral`, `uso`, `estado`, `categoria`, `niveles` y `variante`, sin datos personales.
+En z13, z14 y z15 se priorizan por área hasta 3000, 2000 y 750 lotes, respectivamente. El extent MVT es 512 en z13 y z14, 1024 en z15 y 4096 desde z16.
+Satelital incluye desde z13 la capa `partes` con `id`, `categoria`, `parte`, `base` y `alto` en metros, `material` y `variante` (RF-MAP-07, migración 0053). De z13 a z15 lleva las piezas precalculadas de los conjuntos y un cuerpo por lote dentro de su retiro. El nivel medio incluye franjas de ventanas en torres y el frente principal, pretil y tinaco de casas cuando caben. En z16 y z17, los lotes fuera del cupo de detalle en vivo reciben un cuerpo dentro de `partes`. Desde z18 se añaden detalles secundarios. Si se omite `fondo` se incluyen ambas capas conforme al zoom. Los baldíos carecen de piezas. Vacía debajo de z13 (ERS §10.1). La ruta acepta `{y}.mvt`.
 Permiso: `predio:ver:todos`, `predio:ver:instrumento` o `predio:ver:propios`.
  */
 export function useTesela<TData = Awaited<ReturnType<typeof tesela>>, TError = globalThis.Error & { info?: void | Problema; status?: number }>(
  z: number,
     x: number,
-    y: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>>, fetch?: RequestInit}
+    y: string,
+    params?: TeselaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof tesela>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getTeselaQueryOptions(z,x,y,options)
+  const queryOptions = getTeselaQueryOptions(z,x,y,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
