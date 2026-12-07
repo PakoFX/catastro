@@ -162,6 +162,23 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
+    /// <summary>`make pagar FOLIO=…` (solo local): confirma el SPEI pedido por el camino normal, sin Openpay.</summary>
+    [Fact]
+    public async Task PagoSimulado_ConfirmaElSpeiPedido()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        var config = api.Services.GetRequiredService<Configuracion>();
+        using var salida = new StringWriter();
+
+        Assert.Null(await PagoSimulado.Confirmar(api.Fuente, config, folio, salida)); // el ciudadano aún no elige cómo pagar
+        Assert.Equal(HttpStatusCode.Created, (await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" })).Item1);
+
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await PagoSimulado.Confirmar(api.Fuente, config, folio, salida));
+        Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString());
+        Assert.Equal(1, await RecibosEncolados(folio));
+        Assert.Null(await PagoSimulado.Confirmar(api.Fuente, config, folio, salida)); // ya no hay nada por pagar
+    }
+
     private static async Task<long> RecibosEncolados(string folio)
     {
         await using var c = Dueno();

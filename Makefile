@@ -40,7 +40,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo datos llave inegi
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo pagar datos llave inegi
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -128,6 +128,13 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error demo no corre en $(AMBIENTE))
 endif
 	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- demo
+
+pagar: ## Sin llaves de Openpay: confirma el SPEI o la tienda que ya pidió el ciudadano (solo local/test): make pagar FOLIO=CAT-2026-000001
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(error pagar no corre en $(AMBIENTE): ahí paga Openpay)
+endif
+	@[ -n "$(FOLIO)" ] || { echo "  Falta el folio: make pagar FOLIO=CAT-2026-000001"; exit 1; }
+	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
 
 llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) registrada a nombre del Director demo
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
