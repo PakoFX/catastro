@@ -86,6 +86,14 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 **Acceso.** Se entra y se recupera la contraseña con correo, CURP o RFC. El enlace de recuperación pide además un código de 6 dígitos del correo (3 envíos, 5 intentos). Las personas físicas y morales usan cuentas separadas, cada una con su correo.
 
+**e.firma (segundo factor del personal, simulada).** Es alternativa a TOTP en `/segundo-factor` (no es SAT/FIEL real). El certificado y la llave se generan en tu maquina y la firma ocurre en el navegador: la `.key` **nunca** se sube al servidor ni a git. Genera **un par por cuenta** (la huella queda ligada a esa cuenta en el primer uso y es unica; si la cuenta tiene RFC, debe coincidir con el del certificado):
+
+```bash
+bash scripts/efirma-demo.sh <cuenta>   # ej: bash scripts/efirma-demo.sh adm
+```
+
+Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL real cifrada no es compatible). No subas `.cer/.key/.pem` a git (`.gitignore` ya los ignora). Para cambiar la e.firma de una cuenta, un admin usa "Reiniciar e.firma".
+
 **Registro.** Registrar una persona moral ya no cambia el nombre de alguien del padrón.
 
 **Desde la 0.8.0.**
@@ -98,7 +106,7 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 - Zonas, manzanas, servicios y valores: los propone el Gestor y los aprueba el Director.
 - El cambio de zona por predio ya no se abre; las órdenes que existían se pueden terminar.
 
-**Base de datos.** Migraciones hasta la `0045`.
+**Base de datos.** Migraciones hasta la `0051` (la 0045 lleg\xc3\xb3 despu\xc3\xa9s de la 0046 y la 0047 y se aplica igual; 0048-0049 prescripci\xc3\xb3n predial y refresco por bimestre; 0050 historial del predio; 0051 e.firma del personal).
 
 ## 5. Qué falta
 

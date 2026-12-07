@@ -536,6 +536,51 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT r.clave::text FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id) WHERE p.rfc_declarado = @rfc", new { rfc }));
     }
 
+    /// <summary>RF-46: la misma e.firma no puede vincularse a otra cuenta.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_RechazaCertificadoVinculadoAOtraCuenta()
+    {
+        var (a, _) = await Usuario(Rol.Administrador);
+        var (b, _) = await Usuario(Rol.Administrador);
+        var (_, cookieA) = await Login((await EscalarCorreo(a)), Clave);
+        var (_, cookieB) = await Login((await EscalarCorreo(b)), Clave);
+
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var req = new System.Security.Cryptography.X509Certificates.CertificateRequest(
+            "CN=CATASTRO DEMO", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        var certDer = cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert);
+
+        static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Confirmar(
+            Func<string, string, string?, object?, Task<(HttpStatusCode, JsonElement)>> pedir,
+            string cookie, byte[] certDer, System.Security.Cryptography.RSA rsa)
+        {
+            var (er, reto) = await pedir("POST", "/api/v1/sesiones/actual/efirma/reto", cookie, null);
+            Assert.Equal(HttpStatusCode.OK, er);
+            var retoBytes = Convert.FromBase64String(reto.GetProperty("reto").GetString()!);
+            var firma = rsa.SignData(retoBytes, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            return await pedir("POST", "/api/v1/sesiones/actual/efirma", cookie, new
+            {
+                reto_id = reto.GetProperty("reto_id").GetString(),
+                certificado_der = Convert.ToBase64String(certDer),
+                firma = Convert.ToBase64String(firma),
+            });
+        }
+
+        var (ea, _) = await Confirmar(Pedir, cookieA!, certDer, rsa);
+        Assert.Equal(HttpStatusCode.NoContent, ea);
+
+        var (eb, cuerpo) = await Confirmar(Pedir, cookieB!, certDer, rsa);
+        Assert.Equal(HttpStatusCode.Conflict, eb);
+        Assert.Equal("Esta e.firma ya est\xc3\xa1 vinculada a otra cuenta.", cuerpo.GetProperty("detail").GetString());
+    }
+
+    private static async Task<string> EscalarCorreo(UsuarioId id)
+    {
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        return (await c.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }))!;
+    }
+
     /// <summary>Un representante que no está en el padrón se da de alta con los datos del registro.</summary>
     [Fact]
     public async Task Rf_Cta_02_RegistroMoralDaDeAltaAlRepresentanteNuevo()

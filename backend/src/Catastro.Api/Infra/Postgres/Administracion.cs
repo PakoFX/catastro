@@ -24,11 +24,12 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public string RolNombre { get; init; } = "";
         public string Estado { get; init; } = "";
         public bool TieneTotp { get; init; }
+        public bool TieneEfirma { get; init; }
         public DateTime? UltimoAcceso { get; init; }
         public DateTime CreadoEn { get; init; }
 
         public UsuarioResumen Resumen() => new(
-            new UsuarioId(UsuarioId), Nombre, Correo, Rol, RolNombre, EnumBd.Parse<EstadoCuenta>(Estado), TieneTotp,
+            new UsuarioId(UsuarioId), Nombre, Correo, Rol, RolNombre, EnumBd.Parse<EstadoCuenta>(Estado), TieneTotp, TieneEfirma,
             UltimoAcceso is { } u ? Utc(u) : null, Utc(CreadoEn));
     }
 
@@ -49,6 +50,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         public string Estado { get; init; } = "";
         public DateTime? BloqueadoHasta { get; init; }
         public bool TieneTotp { get; init; }
+        public bool TieneEfirma { get; init; }
         public bool TieneNotaria { get; init; }
         public bool EsMoral { get; init; }
     }
@@ -92,7 +94,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             "SELECT count(*) FROM seguridad.v_usuario_admin v" + FiltroAdmUsuarios, args, ct));
         var filas = await Conexion.QueryAsync<FilaAdmUsuario>(Cmd(
             """
-            SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp,
+            SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp, v.tiene_efirma,
                    v.ultimo_acceso, v.creado_en
               FROM seguridad.v_usuario_admin v
             """ + FiltroAdmUsuarios +
@@ -110,7 +112,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmDetalle>(Cmd(
             """
-            SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp,
+            SELECT v.usuario_id, v.nombre, v.correo, v.rol, v.rol_nombre, v.estado, v.tiene_totp, v.tiene_efirma,
                    v.ultimo_acceso, v.creado_en, v.correo_verificado,
                    v.celular_verificado, v.intentos_fallidos,
                    v.bloqueado_hasta,
@@ -133,7 +135,9 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmObjetivo>(Cmd(
             """
             SELECT u.usuario_id, r.clave::text AS rol, u.estado::text AS estado, u.bloqueado_hasta,
-                   u.totp_secreto_cifrado IS NOT NULL AS tiene_totp, u.notaria_id IS NOT NULL AS tiene_notaria,
+                   u.totp_secreto_cifrado IS NOT NULL AS tiene_totp,
+                   EXISTS (SELECT 1 FROM seguridad.efirma_personal e WHERE e.usuario_id = u.usuario_id) AS tiene_efirma,
+                   u.notaria_id IS NOT NULL AS tiene_notaria,
                    p.tipo_persona = 'moral' AS es_moral
               FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id)
              WHERE u.usuario_id = @id
@@ -143,7 +147,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             ct));
         return f is null ? null : new Objetivo(
             new UsuarioId(f.UsuarioId), f.Rol, EnumBd.Parse<EstadoUsuario>(f.Estado),
-            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneNotaria, f.EsMoral);
+            f.BloqueadoHasta is { } b ? Utc(b) : null, f.TieneTotp, f.TieneEfirma, f.TieneNotaria, f.EsMoral);
     }
 
     public Task AsignarRolUsuario(UsuarioId id, string clave, CancellationToken ct = default) =>
@@ -172,6 +176,10 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
     public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
+
+    public Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "DELETE FROM seguridad.efirma_personal WHERE usuario_id = @id", new { id = id.Valor }, ct));
 
     public async Task<IReadOnlyList<RolConPermisos>> RolesConPermisos(CancellationToken ct = default)
     {
