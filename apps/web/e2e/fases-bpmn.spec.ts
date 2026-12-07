@@ -169,6 +169,8 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
       avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
       coeficientes: [{ id: 1, nombre: 'esquina: comercial', factor: 1.15 }],
       tipologias: [],
+      conservaciones: [{ clave: 'bueno', nombre: 'Bueno' }],
+      terminaciones: [{ clave: 'terminada', nombre: 'Terminada' }],
     }
     if (r.request().method() !== 'PUT') return r.fulfill({ json: base })
     guardado = r.request().postDataJSON()
@@ -222,6 +224,8 @@ test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async
         avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
         coeficientes: [],
         tipologias: [],
+        conservaciones: [{ clave: 'bueno', nombre: 'Bueno' }],
+        terminaciones: [{ clave: 'terminada', nombre: 'Terminada' }],
       },
     }),
   )

@@ -42,7 +42,15 @@ export const CapturaCedula = zod.object({
   "id": zod.int(),
   "nombre": zod.string(),
   "valor_m2": zod.string().nullish().describe('`null` = sin valor vigente; el avalúo sale provisional.')
-}))
+})),
+  "conservaciones": zod.array(zod.object({
+  "clave": zod.string(),
+  "nombre": zod.string()
+}).describe('Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»).')).describe('Estados de conservación con su nombre; al final, los valores capturados que no están en la lista.'),
+  "terminaciones": zod.array(zod.object({
+  "clave": zod.string(),
+  "nombre": zod.string()
+}).describe('Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»).')).describe('Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista.')
 })
 
 export type CapturaCedula = zod.input<typeof CapturaCedula>;

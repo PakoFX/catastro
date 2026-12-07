@@ -118,6 +118,7 @@ export * from './miPredio.zod';
 export * from './misTramitesParams.zod';
 export * from './movimientoPredio.zod';
 export * from './nuevoTotp.zod';
+export * from './opcionCaptura.zod';
 export * from './opcionValor.zod';
 export * from './oponerseBody.zod';
 export * from './oponerseEnVentanillaBody.zod';
