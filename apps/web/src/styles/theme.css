@@ -211,6 +211,11 @@
 }
 
 @theme inline {
+  --color-ink: var(--snd-neutro-800);
+  --color-brand-wine: var(--snd-pguinda-900);
+  --color-app-surface: var(--snd-neutro-300);
+  --color-footer-surface: #303030;
+  --color-gold: var(--snd-dorado-700);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -283,5 +288,37 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  body { @apply bg-background font-sans text-foreground antialiased; }
+  body { @apply bg-muted font-sans text-foreground antialiased; }
+}
+
+@theme {
+  --animate-view-enter: view-enter 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes view-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes section-reveal {
+  from { opacity: 0.35; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@supports (animation-timeline: view()) {
+  [aria-labelledby="tramites"], #asi-funciona {
+    animation: section-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 55%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+  [aria-labelledby="tramites"], #asi-funciona { animation: none; }
 }

@@ -22,35 +22,7 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | **Hecho** (#127 y #128, Eve): cada «Iniciar trámite» lleva a Mis predios con su trámite ya elegido; respuesta al profe: «sí, a propósito: primero eliges el predio» | — |
 | 4 | «Registrar qué gestor valida cada uno de los trámites» | Ya se guarda; no se muestra | 6 |
 | 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
-| 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | En curso en la rama `front` (Kat), sin PR | 9 |
-
----
-
-## 9. Quitar el vino de la portada y subir la rama `front` (punto 6 del profe)
-
-- **Área:** 1, portal y pantallas (Kat).
-- **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** Kat.
-
-**Qué pasa.** En `develop`, la portada (`apps/web/src/components/inicio/Portada.tsx`) sigue siendo una franja `bg-table-header` (vino, en tema claro) con «Ir a mis predios» o «Crear cuenta». El encabezado (`marco/Encabezado.tsx`) usa el mismo fondo. La rama `origin/front` ya rediseña la portada con foto (`coatzacoalcos-aereo.jpg`) y nuevos tokens en `theme.css`. Va adelantada, pero **no tiene PR** y no se puede fusionar como está.
-
-**`front` choca con `develop`** (comprobado con `git merge-tree`):
-
-| Archivo | Por qué |
-| --- | --- |
-| `apps/web/src/components/marco/Encabezado.tsx` | #123 corrigió su accesibilidad: el enlace del logotipo ya no lleva `aria-label`, sino `<span className="sr-only">Ir al inicio:</span>`. Conserva ese arreglo en tu diseño. |
-| `apps/web/src/components/marco/Marco.tsx` | Cambió en `develop` después de que saliste. |
-| `apps/web/src/routes/_publico/mis-predios.tsx` | **Ya no existe**: Mis predios se movió a `apps/web/src/routes/_mapa/mis-predios.tsx` (mapa a pantalla completa). Pasa tus cambios a ese archivo; es de Eve en la lógica, así que avísale. |
-| `apps/web/src/components/inicio/TarjetaTramite.tsx` y `apps/web/src/routes/_publico/index.tsx` | #128 (Eve, con tu tarea 7) hizo que cada «Iniciar trámite» lleve su `tipo`: `search={{ tipo }}` con sesión y `volver: '/mis-predios?tipo=…'` sin ella, más el texto oculto « de cédula catastral» para lectores de pantalla. Tu rediseño con selección por radio ya manda `tipo`; conserva las dos rutas (con y sin sesión) y deja pasando las pruebas de `e2e/iniciar-tramite.spec.ts` que buscan `Iniciar trámite de constancia de no adeudo` (si cambias el texto, cambia la prueba). |
-| `docs/registro-cambios.md` | Se quedan las dos entradas, la tuya arriba. |
-
-**Cómo arreglarlo:**
-1. `git switch -c feature/portada-sin-vino origin/develop` y pasar los commits de `front` con `git cherry-pick 5705cfc 4053e4c`. Resuelve los choques de arriba. La rama `front` tiene un merge commit, y «Rebase and merge» no lo acepta.
-2. Revisa que la portada ya no tenga el bloque vino donde dice «mis predios», en los dos temas.
-3. Corre `bun x playwright test e2e/accesibilidad-predios.spec.ts e2e/iniciar-tramite.spec.ts`. El encabezado y el pie deben seguir sin fallas de axe.
-4. Abre el PR a `develop` y cierra la rama `front` cuando entre.
-
-**Cómo comprobarlo.** En http://localhost:5173, sin sesión y con sesión de ciudadano, la portada no tiene la franja vino. El CI sale en verde.
+| 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | **Hecho** (Kat): fotografía aérea y encabezado blanco en `feature/portada-sin-vino` | — |
 
 ---
 
