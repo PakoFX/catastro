@@ -9,6 +9,7 @@ import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
+import { HistorialCaso } from '@/components/tramites/HistorialCaso'
 import { ReasignarCaso } from '@/components/tramites/ReasignarCaso'
 import { RevisionesDocumento } from '@/components/tramites/RevisionesDocumento'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -68,6 +69,7 @@ function TramiteBandeja() {
         >
           <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
           {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <ReasignarCaso folio={folio} onCambio={() => detalle.refetch()} />}
+          <HistorialCaso folio={folio} />
           <DatosCaso folio={folio} />
           {(edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
             <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />
