@@ -28,7 +28,8 @@ public sealed record ResumenTramiteDto(
     }
 }
 
-public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn);
+/// <param name="Quien">Quién lo hizo: el nombre para el personal; para el ciudadano, el rol, «Solicitante» o «Sistema».</param>
+public sealed record EventoTramiteDto(string? De, string A, string? Motivo, DateTimeOffset CreadoEn, string? Quien);
 
 public sealed record DocumentoTramiteDto(long Id, string Estado, string Mime, int Bytes, string? MotivoRechazo, DateTimeOffset SubidoEn);
 
@@ -57,6 +58,8 @@ public sealed record DocumentoRevisionDto(
 public sealed record RequisitoTramite(string Clave, string Nombre, bool Obligatorio, string? Condicion, DocumentoTramiteDto? Documento);
 
 /// <summary>Detalle con historial y requisitos (en Rust: el resumen aplanado con <c>serde(flatten)</c>).</summary>
+/// <param name="Gestor">Nombre del Gestor del caso; <c>null</c> para quien no es del personal.</param>
+/// <param name="Director">Nombre del Director que firmó; <c>null</c> para quien no es del personal.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -69,7 +72,9 @@ public sealed record DetalleTramiteDto(
     string? Direccion,
     string? Observaciones,
     IReadOnlyList<EventoTramiteDto> Eventos,
-    IReadOnlyList<RequisitoTramite> Requisitos)
+    IReadOnlyList<RequisitoTramite> Requisitos,
+    string? Gestor,
+    string? Director)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -78,11 +83,13 @@ public sealed record DetalleTramiteDto(
         return new(
             r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion,
             d.Observaciones,
-            [.. d.Eventos.Select(e => new EventoTramiteDto(e.De?.Texto(), e.A.Texto(), e.Motivo, e.CreadoEn))],
+            [.. d.Eventos.Select(e => new EventoTramiteDto(e.De?.Texto(), e.A.Texto(), e.Motivo, e.CreadoEn, e.Actor is null ? null : ReglasActores.Quien(e.Actor)))],
             [.. d.Requisitos.Select(q => new RequisitoTramite(q.Clave, q.Nombre, q.Obligatorio, q.Condicion,
                 d.Documentos.FirstOrDefault(x => x.Clave == q.Clave) is { } x
                     ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn)
-                    : null))]);
+                    : null))],
+            d.Gestor,
+            d.Director);
     }
 }
 
