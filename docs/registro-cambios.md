@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Fondo ilustrado en el panel de ingreso
+
+- **Qué cambió:** `/ingreso` muestra la imagen guinda con el patrón municipal en el panel lateral, conservando el texto y el formulario. Las demás páginas de acceso mantienen el fondo anterior.
+- **Por qué:** se solicitó utilizar la imagen proporcionada en el panel guinda de ingreso.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-06 · Portada renovada e integrada con la selección de trámites
 
 - **Qué cambió:** la portada usa la fotografía aérea de Coatzacoalcos y el título «El Catastro de Coatzacoalcos a tu alcance». El encabezado blanco muestra el logotipo institucional, «Ayuda» queda antes de «Cerrar sesión», el pie usa gris oscuro y los botones no llevan flechas. El selector de cédula o constancia conserva el trámite al pasar por el ingreso y al llegar a «Mis predios», con un nombre accesible para el enlace.
