@@ -8,9 +8,9 @@ import { consultaSesion } from '@/lib/sesion'
 export function Portada() {
   const destino = inicioTramite(useQuery(consultaSesion()).data?.data)
   return (
-    <section className="relative isolate flex min-h-[calc(100svh-120px)] items-center overflow-hidden bg-brand-wine text-white" aria-labelledby="portada-titulo">
+    <section className="relative isolate flex min-h-[calc(100svh-120px)] items-center overflow-hidden bg-brand-wine text-white dark:bg-background" aria-labelledby="portada-titulo">
       <img src={foto} alt="" aria-hidden className="absolute inset-0 -z-20 size-full object-cover object-[center_55%]" fetchPriority="high" />
-      <div className="absolute inset-0 -z-10 bg-linear-to-r from-brand-wine/85 via-brand-wine/35 to-transparent" />
+      <div className="absolute inset-0 -z-10 bg-linear-to-r from-brand-wine/85 via-brand-wine/35 to-transparent dark:from-background/90 dark:via-background/50 dark:to-transparent" />
       <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-7 px-5 py-24 sm:px-8 lg:px-12 2xl:px-16">
         <span className="w-fit border-b-2 border-progress pb-3 text-sd font-bold uppercase tracking-[0.2em] text-white">Catastro municipal · Coatzacoalcos</span>
         <h1 id="portada-titulo" className="max-w-4xl font-serif text-[clamp(3rem,6vw,6.25rem)] leading-[1.05] font-normal tracking-tight">El Catastro de Coatzacoalcos a tu alcance</h1>
@@ -18,7 +18,7 @@ export function Portada() {
           Consulta tu predio en el mapa, solicita tu cédula catastral o tu constancia de no adeudo y págalas en línea.
         </p>
         <div className="flex flex-wrap gap-3 pt-3">
-          <a href="#tramites" className="inline-flex h-12 items-center gap-2 rounded-lg bg-white px-6 text-cta font-semibold text-brand-wine transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+          <a href="#tramites" className="inline-flex h-12 items-center gap-2 rounded-lg bg-white px-6 text-cta font-semibold text-brand-wine transition-colors hover:bg-app-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary-hover">
             Explorar trámites
           </a>
           {destino === 'ingreso' ? (
@@ -26,7 +26,7 @@ export function Portada() {
           ) : destino === 'personal' ? (
             <Link to="/personal" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir al backoffice</Link>
           ) : (
-            <Link to="/mis-predios" search={{}} className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Mis predios</Link>
+            <Link to="/mis-predios" search={{}} className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir a mis predios</Link>
           )}
         </div>
       </div>

@@ -5,7 +5,7 @@ import { useEffect, useState, type ComponentProps } from 'react'
 import { aplicarPreferencias, leerPreferencias, type Preferencias } from '@/lib/preferencias'
 
 const NIVELES = ['normal', 'grande', 'muy-grande'] as const
-const boton = 'flex size-8 items-center justify-center rounded-md text-brand-wine transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-brand-wine disabled:opacity-40'
+const boton = 'flex size-8 items-center justify-center rounded-md text-brand-wine transition-colors hover:bg-app-surface focus-visible:outline-2 focus-visible:outline-brand-wine disabled:opacity-40 dark:text-foreground dark:hover:bg-secondary dark:focus-visible:outline-ring'
 
 export function BarraAccesibilidad() {
   const [p, setP] = useState(leerPreferencias)
@@ -14,7 +14,7 @@ export function BarraAccesibilidad() {
   const nivel = NIVELES.indexOf(p.texto)
 
   return (
-    <div className="border-b border-border bg-white dark:bg-white">
+    <div className="border-b border-border bg-white dark:bg-background">
       <div className="mx-auto flex w-full max-w-[1800px] items-center justify-end gap-1 px-5 py-1 sm:px-8 lg:px-12 2xl:px-16">
         <div role="group" aria-label="Tamaño del texto" className="flex items-center gap-1">
           <Icono icono={AArrowDown} etiqueta="Reducir texto" disabled={nivel === 0} onClick={() => cambiar({ texto: NIVELES[nivel - 1] })} />
