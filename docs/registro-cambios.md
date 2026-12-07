@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
+
+- **Qué cambió:**
+  - **Migración 0053** (`0053_modelos_3d.sql`): cada predio construye dentro de su lote según su categoría (casa, edificio, comercio, industria, bien público, obra; baldío plano). Escuelas y campus (incluye lotes `indefinido` de más de 50 000 m²) con barda, pabellones, rectoría, biblioteca, patios, canchas, pasillos y estacionamiento; plazas comerciales con hileras de locales. `mvt_predios(z, x, y, fondo)`: Plano manda cuerpos y Satelital piezas, ambos desde z13; en z16 y z17 el detalle en vivo tiene un cupo de 96 y 128 lotes por tesela.
+  - **Caché parcial** `cartografia.pieza_3d` (escuelas, campus, plazas, fraccionamientos y lotes de más de 5 000 m²; ~200 predios), al día por disparadores. Se lee con `leer_piezas_3d`, que revalida con la RLS del predio; `catastro_app` no puede leer la tabla directo. Se arma en segundos.
+  - **API:** parámetro `fondo` (`plano` | `satelital`) en `GET /tiles/predios/{z}/{x}/{y}`. Contrato y cliente regenerado.
+  - **Web:** ambos visores piden la tesela según el fondo y pintan cuerpos o piezas con los colores del tema.
+  - **Pruebas:** integración de RF-MAP-07 (detalle por zoom, caché, aislamiento por ciudadano en ambos fondos) y e2e de la vista 3D.
+  - **ERS** RF-MAP-07 con los límites de tamaño y tiempo; ADR-0009 con el diseño y cómo medir (`tests/medir-pantalla.sql`).
+- **Por qué:** los lotes grandes se veían vacíos o como un solo cubo y el mapa del Director tardaba más de 10 s por tesela. Medido con el Director en una pantalla de 15 teselas: máximo 0.71 s por tesela de z13 a z18 en Satelital y 0.37 s en Plano.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0053 no se revierte sola: una migración nueva debe restaurar `volumen_3d`, `partes_3d` y `mvt_predios` de la 0047 y borrar `pieza_3d`, sus disparadores y las funciones nuevas. No escribe en tablas del padrón.
+
 ## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
 
 - **Qué cambió:**
