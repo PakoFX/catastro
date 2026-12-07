@@ -196,6 +196,9 @@ internal static class Entorno
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0] ?? "0.0.0";
 
+    /// <summary>Carpeta del <c>.env</c> que se cargó (la raíz del repo en local); <c>null</c> si no hubo.</summary>
+    public static string? Raiz { get; private set; }
+
     /// <summary>Carga el primer <c>.env</c> que encuentre subiendo desde el directorio actual. No pisa lo ya definido.</summary>
     public static void CargarDotEnv()
     {
@@ -206,6 +209,7 @@ internal static class Entorno
             {
                 continue;
             }
+            Raiz = dir.FullName;
             foreach (var linea in File.ReadAllLines(ruta))
             {
                 var l = linea.Trim();
