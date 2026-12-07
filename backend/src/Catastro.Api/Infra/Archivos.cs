@@ -35,7 +35,7 @@ public sealed class ArchivosEnMemoria : IArchivos
 /// </summary>
 public sealed class ArchivosEnDisco(string carpeta) : IArchivos
 {
-    /// <summary>Carpeta por omisión, relativa a donde corre la API (la raíz del repo con <c>make dev</c>); en .gitignore.</summary>
+    /// <summary>Nombre de la carpeta, junto al <c>.env</c> (la raíz del repo); en .gitignore.</summary>
     public const string CarpetaLocal = ".archivos-local";
 
     private string Ruta(string llave)

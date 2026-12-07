@@ -25,10 +25,10 @@ public sealed class TramitesModulo : IModulo
     public static void Registrar(IServiceCollection servicios)
     {
         // Archivos: R2 si hay credenciales (y no se pidió memoria ni disco); si no, en memoria. `ARCHIVOS=disco`
-        // (solo local, sin R2) los guarda en .archivos-local/ para que una demo sobreviva a reiniciar la API.
+        // (solo local, sin R2) los guarda en .archivos-local/ de la raíz del repo para que una demo sobreviva a reiniciar la API.
         servicios.AddSingleton<IArchivos>(_ => Environment.GetEnvironmentVariable("ARCHIVOS") switch
         {
-            "disco" => new ArchivosEnDisco(ArchivosEnDisco.CarpetaLocal),
+            "disco" => new ArchivosEnDisco(Path.Combine(Entorno.Raiz ?? ".", ArchivosEnDisco.CarpetaLocal)),
             not "memoria" when R2.DesdeEntorno() is { } r2 => r2,
             _ => new ArchivosEnMemoria(),
         });
