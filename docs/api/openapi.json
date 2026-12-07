@@ -9871,6 +9871,20 @@
                   "$ref": "#/components/schemas/RequisitoTramite"
                 },
                 "description": "Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01)."
+              },
+              "gestor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nombre del Gestor del caso (quien lo lleva o el último que lo atendió). Solo para el personal; `null` para los demás."
+              },
+              "director": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nombre del Director que firmó. Solo para el personal; `null` para los demás."
               }
             }
           }
@@ -10277,6 +10291,13 @@
               "string",
               "null"
             ]
+          },
+          "quien": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién hizo el paso: el nombre para el personal (GES, DIR); para los demás, el rol («Gestor de casos», «Director»), «Solicitante» o «Sistema»."
           }
         }
       },
