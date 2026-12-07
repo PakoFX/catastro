@@ -21,6 +21,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="CausaBaja"><c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
 /// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
 /// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
+/// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
 public sealed record CasoTramite(
     string? Asignado,
     bool Mio,
@@ -31,7 +32,18 @@ public sealed record CasoTramite(
     string? CausaBaja,
     bool FaltaAceptar,
     IReadOnlyList<VisitaTramite> Visitas,
-    IReadOnlyList<TipoDocumentoCaso> TiposDocumento);
+    IReadOnlyList<TipoDocumentoCaso> TiposDocumento,
+    IReadOnlyList<MovimientoCaso>? Movimientos);
+
+/// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
+/// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c> o <c>liberar</c>.</param>
+/// <param name="De">Gestor que lo llevaba.</param>
+/// <param name="A">Gestor que lo recibe.</param>
+/// <param name="Por">Quién lo hizo; <c>null</c> si fue el sistema.</param>
+public sealed record MovimientoCaso(string Tipo, string? De, string? A, string? Por, string? Motivo, DateTimeOffset CreadoEn);
+
+/// <param name="Motivo">Por qué lo suelta; queda en el historial del caso.</param>
+public sealed record SolicitudSoltar(string Motivo);
 
 /// <param name="Id">Usuario del Gestor.</param>
 /// <param name="Abiertos">Casos que lleva y no han terminado.</param>
@@ -88,8 +100,8 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
-            .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo.")
-            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+            .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/documentos-solicitados", Pedir).WithName("pedir_documento")
             .WithSummary("RF-CAS-02: el Gestor pide un documento más; el trámite pasa a observaciones y se avisa.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -138,10 +150,10 @@ public sealed class CasosModulo : IModulo
         return TypedResults.Ok(await casos.Gestores(s.Ctx, ct));
     }
 
-    private static async Task<Ok<CasoTramite>> Soltar(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    private static async Task<Ok<CasoTramite>> Soltar(string folio, SolicitudSoltar c, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir(Revisar);
-        return TypedResults.Ok(await casos.Soltar(s.Ctx, folio, ct));
+        return TypedResults.Ok(await casos.Soltar(s.Ctx, folio, c.Motivo, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Pedir(string folio, SolicitudDocumento c, Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -326,8 +338,27 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public Task<CasoTramite> Tomar(Contexto ctx, string folio, CancellationToken ct) =>
         EnCaso(ctx, folio, (_, _, _) => Task.CompletedTask, ct);
 
-    public Task<CasoTramite> Soltar(Contexto ctx, string folio, CancellationToken ct) =>
-        EnCaso(ctx, folio, (tx, t, _) => tx.AsignarCaso(t.Id, null, ct), ct);
+    /// <summary>RF-CAS-01: solo quien lleva el caso lo suelta, y con motivo.</summary>
+    public async Task<CasoTramite> Soltar(Contexto ctx, string folio, string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var m = Motivo(motivo);
+        var actor = ctx.ExigirRol(Rol.Gestor);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var t = await Tramite(tx, folio, ct);
+        if (Cerrado(t.Estado))
+        {
+            throw new Conflicto("El trámite ya terminó");
+        }
+        if (await tx.CasoAsignado(t.Id, ct) != actor.UsuarioId)
+        {
+            throw new Conflicto("Solo suelta el caso quien lo lleva");
+        }
+        await tx.SoltarCaso(t.Id, actor.UsuarioId, m, ct);
+        var v = await Vista(tx, folio, actor, ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
 
     public Task<CasoTramite> PedirDocumento(Contexto ctx, string folio, string clave, string motivo, CancellationToken ct)
     {

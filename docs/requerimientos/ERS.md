@@ -888,7 +888,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
 | RF-MOR-04 | Registrar el predio de otra persona con instrumento público (notaría) o carta poder notariada | P3 | 13 |
 | RF-MOR-05 | Cédula o constancia de un predio ajeno autorizado, con instrumento o carta poder | P4 | 13 |
-| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta; otro Gestor no los toca, salvo la revisión de documentos del expediente (RF-DOC-07), que no cambia al responsable. Alerta del plazo de 15 días hábiles | G1 | 13 |
+| RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta con motivo; otro Gestor no los toca, salvo la revisión de documentos del expediente (RF-DOC-07), que no cambia al responsable. La bandeja dice quién lleva cada caso y cuántos días hábiles le quedan del plazo de 15, en alerta con 3 o menos. Tomar y soltar quedan en el historial del caso, que solo ve el personal (ADR-0010) | G1 | 13 |
 | RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |

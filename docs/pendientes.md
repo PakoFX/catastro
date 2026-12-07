@@ -26,7 +26,28 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
-## 13. El rediseño del trámite del personal debe conservar «Reasignar caso» (Kat)
+## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
+
+- **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.
+- **Encontrado:** 2026-12-07.
+- **Quién la toma:** Kat, cuando rediseñe `CapturaCedula.tsx`.
+
+**Qué cambió (mínimo, para no estorbar el rediseño):**
+- Conservación y Terminación son listas con los nombres que manda la API (`conservaciones` y `terminaciones` en `GET /tramites/{folio}/captura`); los méritos y deméritos ya llegan como «Topografía: pendiente fuerte». La web no tiene textos propios para esos códigos: los nombres viven en `Catastro.Core/Tramites/EtiquetasCaptura.cs` (no hay catálogo en la base) y el PDF usa los mismos.
+- Cada construcción es un contenedor (`@container`): Tipología ocupa todo el ancho y los demás campos van en dos columnas solo si caben. Las listas llevan `min-w-0` para que el texto no se salga.
+- Con la captura en solo lectura sale un aviso con candado: «Cédula emitida: solo lectura», «En firma: solo lectura» o «Solo lectura» con el motivo. Los campos deshabilitados ya no se ven apagados (`disabled:opacity-100`).
+
+**Qué conservar en el rediseño:**
+1. Usar las listas de la API, no textos escritos en la web.
+2. Que ningún campo se encime ni se corte en escritorio ni en teléfono.
+3. El aviso de solo lectura.
+4. Las e2e «RF-TRA-11 · la captura se lee con nombres y sin encimarse» y «RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura» en `fases-bpmn.spec.ts` (corren en escritorio y teléfono).
+
+**Cómo comprobarlo.** Con `dir@`, una cédula emitida en la bandeja: la captura dice «Cédula emitida: solo lectura», «Habitacional popular» se lee completo, y Conservación y Terminación dicen «Bueno» y «Obra negra».
+
+---
+
+## 13. El rediseño del trámite del personal y de la bandeja debe conservar reasignar, soltar con motivo, historial del caso y plazo (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) con el reparto y la reasignación (RF-CAS-05, RF-CAS-06, ADR-0010).
 - **Encontrado:** 2026-12-06.
@@ -34,12 +55,14 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 **Qué cambió (mínimo, para no estorbar el rediseño):**
 - Componente nuevo `components/tramites/ReasignarCaso.tsx`: elige un Gestor activo (`GET /casos/gestores`, con sus casos abiertos) y pide el motivo (`POST /tramites/{folio}/caso/reasignar`).
-- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto. `CasoTramite.tsx` no se tocó.
+- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto.
+- Después (punto 4, 0054): componente nuevo `components/tramites/HistorialCaso.tsx` debajo de los anteriores; en `CasoTramite.tsx` solo el botón «Soltar caso», que ahora abre el diálogo de motivo (la API lo exige); en `routes/personal/bandeja/index.tsx` la columna «Lo lleva» y los días hábiles bajo «Vence» (`dias_habiles` de la API, en rojo con 3 o menos); en `MenuPersonal.tsx`, «Firma de cédulas» lleva a la bandeja con `estado=por_autorizar&tipo=cedula`.
 
 **Qué conservar en el rediseño:**
 1. Que solo lo vea quien tiene `caso:reasignar:todos` (no basta el rol: la API decide).
 2. La carga de cada Gestor al elegir y el motivo obligatorio (5 caracteres o más).
-3. La e2e «RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo» en `fases-bpmn.spec.ts`.
+3. El motivo al soltar, el historial del caso (solo personal) y que el plazo de la bandeja venga de `dias_habiles` (la API cuenta los inhábiles; no se calcula en el navegador).
+4. Las e2e «RF-CAS-06 · el Director reasigna…», «RF-CAS-01 · el Gestor suelta su caso…» y «RF-CAS-01 · la bandeja dice quién lleva…» en `fases-bpmn.spec.ts`.
 
 **Cómo comprobarlo.** Con `dir@`, un trámite en revisión que lleve `ges@`: «Reasignar caso», elegir a otro Gestor, escribir el motivo y confirmar. El caso dice «Lo lleva <otro Gestor>».
 

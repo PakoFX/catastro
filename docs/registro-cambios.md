@@ -15,13 +15,36 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 ## 2026-12-07 — e.firma simulada del personal como segundo factor (RF-46)
 
 - **Qué cambió:**
-  - Migración `0054_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
+  - Migración `0055_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
   - API: `POST /api/v1/sesiones/actual/efirma/reto` y `POST /api/v1/sesiones/actual/efirma` (firma en el navegador, el servidor verifica y eleva la sesión de segundo factor; TOTP sigue disponible). `SesionActual` reporta `tiene_efirma`. Admin: `DELETE /api/v1/usuarios/{id}/efirma` (`reiniciar_efirma`, revoca sesiones, bitácora `REINICIAR_EFIRMA`).
   - Contrato `docs/api/openapi.json` y cliente web regenerado. Web: `/segundo-factor` ofrece TOTP o e.firma (`apps/web/src/lib/efirma.ts` lee `.cer/.key` y firma el reto sin subir la llave); ficha de usuario muestra y puede reiniciar e.firma.
   - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
 - **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. La migración 0054 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+
+## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
+
+- **Qué cambió:**
+  - **Migración 0054:** el Gestor escribe en `caso_movimiento` solo sus propios `tomar` y `soltar`; `soltar` exige motivo. `tramites.dias_habiles_hasta(fecha)` cuenta los días hábiles que faltan (0 si vence hoy, negativo si ya pasó).
+  - **API:** `POST /caso/soltar` pide motivo y solo lo hace quien lleva el caso. Tomar, o empezar a trabajar un caso libre, queda como `tomar`. `CasoTramite.movimientos` (solo personal). `ResumenTramite` y `DetalleTramite` suman `asignado` (solo GES y DIR) y `dias_habiles`. Contrato y cliente regenerado.
+  - **Web**, en pantallas de Kat (tarea 13 de `docs/pendientes.md`): «Soltar caso» abre el diálogo de motivo; panel nuevo «Historial del caso»; la bandeja suma «Lo lleva» y los días hábiles bajo «Vence» (en rojo con 3 o menos); «Firma de cédulas» del menú abre la bandeja con las cédulas por autorizar.
+  - **Pruebas:** `BandejaCasoPruebas` y dos e2e en `fases-bpmn.spec.ts`.
+  - **ERS** RF-CAS-01 y ADR-0010.
+- **Por qué:** el punto 4 del plan del área 6. La alerta de la bandeja contaba días naturales en el navegador; nadie sabía quién llevaba cada caso sin abrirlo, ni por qué se soltó; y «Firma de cédulas» no llevaba a ningún lado.
+- **Commit:** `pendiente` (8 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0054 no se revierte sola: una migración nueva borra la regla `caso_movimiento_gestor`, la restricción `soltar_con_motivo`, el `GRANT INSERT` y la función. Los movimientos ya escritos se quedan.
+
+## 2026-12-07 · La captura de la cédula se lee bien: nombres, ancho y solo lectura (RF-TRA-11)
+
+- **Qué cambió:**
+  - **Core:** `EtiquetasCaptura` da el nombre legible de la conservación (`bueno` → «Bueno»), la terminación (`obra_negra` → «Obra negra») y las causas de méritos y deméritos (`topografia` → «Topografía»). No hay catálogo de esos códigos en la base (0001 lo deja pendiente); un código desconocido sale sin guiones bajos y con mayúscula.
+  - **API:** `GET /tramites/{folio}/captura` manda `conservaciones` y `terminaciones` (clave y nombre; al final, los valores capturados que no están en la lista) y los coeficientes con nombre legible. El PDF de la cédula usa los mismos nombres. Contrato y cliente regenerado.
+  - **Web:** Conservación y Terminación son listas; Tipología ocupa todo el ancho y nada se encima ni se corta en escritorio ni en teléfono; aviso «Cédula emitida: solo lectura» (o «En firma») cuando no se puede editar. Cambio mínimo en la pantalla de Kat (pendientes, tarea 14).
+  - **Pruebas:** unitarias de `EtiquetasCaptura`, integración de la captura con los nombres, y dos e2e (nombres y ancho con `sinBrincos` al guardar; aviso de solo lectura).
+- **Por qué:** en la demo de la cédula, «Habitacional popular» se encimaba con Conservación, se veían códigos crudos y la captura emitida se veía gris sin explicación.
+- **Commit:** `6ab96ae` (5 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
 
 ## 2026-12-07 · Versión 0.10.0 a producción
 
@@ -40,7 +63,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** integración de RF-MAP-07 (detalle por zoom, caché, aislamiento por ciudadano en ambos fondos) y e2e de la vista 3D.
   - **ERS** RF-MAP-07 con los límites de tamaño y tiempo; ADR-0009 con el diseño y cómo medir (`tests/medir-pantalla.sql`).
 - **Por qué:** los lotes grandes se veían vacíos o como un solo cubo y el mapa del Director tardaba más de 10 s por tesela. Medido con el Director en una pantalla de 15 teselas: máximo 0.71 s por tesela de z13 a z18 en Satelital y 0.37 s en Plano.
-- **Commit:** `pendiente` (3 commits)
+- **Commit:** `5085bf2` (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0053 no se revierte sola: una migración nueva debe restaurar `volumen_3d`, `partes_3d` y `mvt_predios` de la 0047 y borrar `pieza_3d`, sus disparadores y las funciones nuevas. No escribe en tablas del padrón.
 
 ## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
@@ -57,7 +80,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** `RepartoCasosPruebas` (carga, empate, día hábil, solo el sistema; solo el Director reasigna; el bloqueo suelta los casos), permisos prohibidos y una e2e.
   - **ERS:** RF-CAS-05, RF-CAS-06 y la matriz de 14.1. ADR-0010.
 - **Por qué:** la ERS y el BPMN G1 decían que el Gestor toma casos, pero no qué pasa con lo que nadie toma ni con los casos de un Gestor que se va. Miguel decidió el reparto por carga y la reasignación del Director, sin darle permisos de trámites al ADM (M2).
-- **Commit:** `pendiente` (8 commits)
+- **Commit:** `7c7b0a1` (8 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0052 no se revierte sola: hay que escribir una migración nueva que borre el trabajo `repartir_casos` de la cola, el disparador `liberar_casos` y el permiso. Los casos que ya se repartieron se quedan con su Gestor.
 - **Al desplegar (Pako):** la primera corrida reparte de una vez todo lo que esté en `en_revision` o `pagado` sin Gestor desde hace más de un día hábil.
 

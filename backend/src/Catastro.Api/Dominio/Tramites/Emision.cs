@@ -176,12 +176,12 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
         f["tipo_avaluo"] = v.Provisional ? "Provisional" : "Catastral";
         f["coeficientes"] = d.Coeficientes.Count == 0
             ? "Sin méritos ni deméritos registrados"
-            : string.Join(" · ", d.Coeficientes.Select(c => $"{PrimeraMayuscula(c.Causa)} {Dos(c.Factor)}"));
+            : string.Join(" · ", d.Coeficientes.Select(c => $"{EtiquetasCaptura.Causa(c.Causa)} {Dos(c.Factor)}"));
         f["construcciones"] = new JsonArray([.. d.Construcciones.Select(c => (JsonNode)new JsonObject
         {
             ["tipo"] = c.Tipologia,
-            ["estado"] = c.Estado,
-            ["terminacion"] = c.Terminacion,
+            ["estado"] = EtiquetasCaptura.Conservacion(c.Estado),
+            ["terminacion"] = EtiquetasCaptura.Terminacion(c.Terminacion),
             ["anio"] = c.Anio.ToString(CultureInfo.InvariantCulture),
             ["area"] = $"{Dos(c.AreaM2)} m²",
         })]);

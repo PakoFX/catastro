@@ -7370,7 +7370,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo.",
+        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.",
         "operationId": "soltar_caso",
         "parameters": [
           {
@@ -7382,6 +7382,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudSoltar"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -7425,6 +7435,16 @@
           },
           "409": {
             "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11981,6 +12001,13 @@
           "titular"
         ],
         "properties": {
+          "asignado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gestor que lleva el caso (solo para el personal; `null` si está libre)."
+          },
           "clave": {
             "type": [
               "string",
@@ -11994,6 +12021,14 @@
               "null"
             ],
             "example": "Benito Juárez 100"
+          },
+          "dias_habiles": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó."
           },
           "estado": {
             "type": "string",
@@ -13681,6 +13716,16 @@
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
             "description": "Lo que el Gestor puede pedir."
+          },
+          "movimientos": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MovimientoCaso"
+            },
+            "description": "Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás."
           }
         }
       },
@@ -13794,6 +13839,64 @@
             "type": "integer",
             "format": "int32",
             "description": "Casos que lleva y no han terminado."
+          }
+        }
+      },
+      "MovimientoCaso": {
+        "required": [
+          "tipo",
+          "creado_en"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`."
+          },
+          "de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gestor que lo llevaba."
+          },
+          "a": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gestor que lo recibe."
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo hizo; `null` si fue el sistema."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudSoltar": {
+        "required": [
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "Por qué lo suelta; queda en el historial del caso."
           }
         }
       },
@@ -14336,7 +14439,9 @@
           "datos",
           "avaluo",
           "coeficientes",
-          "tipologias"
+          "tipologias",
+          "conservaciones",
+          "terminaciones"
         ],
         "type": "object",
         "properties": {
@@ -14372,6 +14477,20 @@
             "items": {
               "$ref": "#/components/schemas/TipologiaCaptura"
             }
+          },
+          "conservaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionCaptura"
+            },
+            "description": "Estados de conservación con su nombre; al final, los valores capturados que no están en la lista."
+          },
+          "terminaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionCaptura"
+            },
+            "description": "Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista."
           }
         }
       },
@@ -14463,6 +14582,22 @@
             "format": "int16"
           }
         }
+      },
+      "OpcionCaptura": {
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "description": "Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»)."
       },
       "CoeficienteCaptura": {
         "required": [

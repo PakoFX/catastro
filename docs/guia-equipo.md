@@ -126,19 +126,20 @@ Las fallas y tareas abiertas, con su detalle, estÃ¡n en [pendientes.md](pendient
 
 Las pantallas son de Kat en lo visual y del Ã¡rea dueÃ±a en lo que hacen: si Kat rediseÃ±a Mis predios, la lÃ³gica sigue siendo de Eve. Se ponen de acuerdo antes de tocar el mismo archivo.
 
-Las fases 11 a 16 de [PLAN.md](../PLAN.md) estÃ¡n cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrÃ©s). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tÃ³mala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesorÃ­a.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrés). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tómala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesoría.
 
 ## 6. Para las IAs
 
-- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus Â«Reglas obligatorias para toda IAÂ»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo Ãºltimo de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI estÃ¡ en verde; la IA solo lo hace si su persona se lo pide.
-- Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en cÃ³digo, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migraciÃ³n libre es la **0055** (revisa `db/migrations`; la 0045 llegÃ³ despuÃ©s de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripciÃ³n del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, quiÃ©n hizo cada paso del trÃ¡mite; la 0052, el reparto y la reasignaciÃ³n de casos; la 0053, los modelos 3D; la 0054, la e.firma del personal). Las anteriores no se editan.
-- Los pasos del Gestor sobre un trÃ¡mite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisiÃ³n de documentos usa `LlevarDocumento`, que no reasigna el caso.
-- Si la ERS Â§14 contradice otra secciÃ³n, manda la 14 en las fases ya cerradas.
-- Nunca escribas en git contraseÃ±as de producciÃ³n, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
-- No entres a producciÃ³n ni publiques a `main`.
+- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide.
+- Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
+- La siguiente migración libre es la **0056** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripción del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, quién hizo cada paso del trámite; la 0052, el reparto y la reasignación de casos; la 0053, los modelos 3D; la 0054, el historial del caso y los días hábiles de la bandeja; la 0055, la e.firma del personal). Las anteriores no se editan.
+- Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
+- Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
+- Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
+- No entres a producción ni publiques a `main`.
 
 ## 7. Si algo falla
+
 
 | SÃ­ntoma | SoluciÃ³n |
 | --- | --- |
