@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Send, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -10,8 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
-import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
-import type { DatosCapturaOutput } from '@/lib/api/modelos'
+import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
+import type { DatosCapturaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
 
 const USOS = { habitacional: 'Habitacional', comercial: 'Comercial', industrial: 'Industrial', indefinido: 'Sin definir' }
@@ -40,11 +40,15 @@ function Lista({ id, etiqueta, valor, opciones, vacio, onCambiar, disabled }: { 
   )
 }
 
-/** RF-TRA-11: el Gestor captura la cédula y ve el avalúo; se aplica al predio cuando el Director firma. */
-export function CapturaCedula({ folio, edita }: { folio: string; edita: boolean }) {
+/**
+ * RF-TRA-11: el Gestor captura la cédula y ve el avalúo; se aplica al predio cuando el Director firma.
+ * BPMN G7: con la captura guardada, el Gestor la envía a firma (la API dice cuándo con `enviable`).
+ */
+export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edita: boolean; onEnviada?: (d: DetalleTramiteOutput) => Promise<void> }) {
   const queryClient = useQueryClient()
   const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
   const guardar = useGuardarCaptura()
+  const enviarAFirma = useEnviarAFirma()
   const c = consulta.data?.data
   const [d, setD] = useState<DatosCapturaOutput>()
   const [error, setError] = useState('')
@@ -75,6 +79,19 @@ export function CapturaCedula({ folio, edita }: { folio: string; edita: boolean 
       setError(Object.values(p.campos)[0] ?? p.message)
     }
   }
+
+  async function aFirma() {
+    try {
+      setError('')
+      const r = await enviarAFirma.mutateAsync({ folio })
+      await queryClient.invalidateQueries({ queryKey: getCapturaCedulaQueryKey(folio) })
+      await onEnviada?.(r.data)
+      toast.success('Cédula enviada a firma')
+    } catch (e) {
+      setError(interpretarError(e).message)
+    }
+  }
+  const sinGuardar = d !== c.datos
 
   return (
     <Panel titulo="Cédula">
@@ -167,6 +184,14 @@ export function CapturaCedula({ folio, edita }: { folio: string; edita: boolean 
             <Button type="submit" disabled={guardar.isPending}>
               {guardar.isPending ? 'Guardando…' : 'Guardar captura'}
             </Button>
+            {c.enviable && (
+              <>
+                <Button type="button" variant="outline" disabled={sinGuardar || enviarAFirma.isPending} onClick={() => void aFirma()}>
+                  <Send aria-hidden /> {enviarAFirma.isPending ? 'Enviando…' : 'Enviar a firma'}
+                </Button>
+                <p className="min-h-5 text-sd text-muted-foreground">{sinGuardar ? 'Guarda la captura antes de enviarla a firma.' : ''}</p>
+              </>
+            )}
           </>
         )}
       </form>

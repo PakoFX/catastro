@@ -67,6 +67,7 @@ public sealed class ActoresTramitePruebas(ApiDePrueba api) : IClassFixture<ApiDe
             SELECT tramite_id, 'en_revision', 'por_autorizar', @ges FROM tramites.tramite WHERE folio = @folio;
             """,
             new { folio, ges = ges.Valor });
+        await Escenario.Capturar(folio, ges);
         var firma = await cDir.PostAsync(U($"/api/v1/tramites/{folio}/firmar"), null);
         Assert.Equal(HttpStatusCode.OK, firma.StatusCode);
 

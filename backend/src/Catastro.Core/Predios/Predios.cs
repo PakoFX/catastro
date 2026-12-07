@@ -268,7 +268,7 @@ public interface IRepoPredios
     Task<IReadOnlyList<GeometriaPredio>> GeometriasPredios(Guid? uuid, CancellationToken ct = default);
 
     /// <summary>MVT de <c>cartografia.mvt_predios</c> (RLS aplica dentro).</summary>
-    Task<byte[]> TeselaPredios(Tesela t, CancellationToken ct = default);
+    Task<byte[]> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default);
 
     Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default);
 

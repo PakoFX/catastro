@@ -11,8 +11,17 @@ export const CENTRO: [number, number] = [-94.4706, 18.1447]
  * el mapa se pierde en un fondo vacío.
  */
 export const LIMITES = { maxBounds: [[-94.63, 18.05], [-94.23, 18.22]] as [[number, number], [number, number]], minZoom: 11 }
-/** Teselas de predios del API (filtradas por RLS): capas `predios` y, desde z16, `partes` (escuelas en 3D). */
-export const TESELAS_PREDIOS = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
+/** Teselas filtradas por RLS. Plano pinta cuerpos y Satelital piezas, ambos desde z13. */
+const teselasPredios = (base: Base) => {
+  const fondo = base === 'satelite' ? 'satelital' : 'plano'
+  return new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt?fondo=${fondo}`, location.origin)
+    .href.replace(/%7B/g, '{').replace(/%7D/g, '}')
+}
+export const FUENTE_PREDIOS = 'mvtPredios'
+export const ZOOM_3D = { cuerpos: 13, partes: 13 } as const
+export const fuentePredios: maplibregl.VectorSourceSpecification = {
+  type: 'vector', tiles: [teselasPredios('plano')], minzoom: ZOOM_3D.cuerpos, maxzoom: 20,
+}
 export const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${capa}/{z}/{x}/{y}`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
 
 // Fondos: el plano es propio (manzanas y calles de INEGI servidas por Martin); el plano de Esri se quitó
@@ -38,6 +47,7 @@ export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15
 
 export const ESTILO: StyleSpecification = {
   version: 8,
+  light: { anchor: 'map', position: [1.5, 215, 40], intensity: 0.48 },
   glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
   sources: {
     satelite: esri('World_Imagery'),
@@ -156,6 +166,9 @@ export function verFondo(m: maplibregl.Map, base: Base) {
   ver('plano-manzanas', base === 'plano')
   ver('plano-calles', base === 'plano')
   ver('satelite', base === 'satelite')
+  const fuente = m.getSource<maplibregl.VectorTileSource>(FUENTE_PREDIOS)
+  const teselas = teselasPredios(base)
+  if (fuente && fuente.serialize().tiles?.[0] !== teselas) fuente.setTiles([teselas])
   m.setPaintProperty('fondo', 'background-color', colorDeToken('--border'))
   if (m.getLayer('plano-manzanas')) m.setPaintProperty('plano-manzanas', 'fill-color', colorDeToken('--muted'))
   if (m.getLayer('plano-calles')) m.setPaintProperty('plano-calles', 'line-color', colorDeToken('--background'))

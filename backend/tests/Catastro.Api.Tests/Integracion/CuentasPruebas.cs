@@ -572,7 +572,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         var (eb, cuerpo) = await Confirmar(Pedir, cookieB!, certDer, rsa);
         Assert.Equal(HttpStatusCode.Conflict, eb);
-        Assert.Equal("Esta e.firma ya est\xc3\xa1 vinculada a otra cuenta.", cuerpo.GetProperty("detail").GetString());
+        Assert.Equal("Esta e.firma ya está vinculada a otra cuenta.", cuerpo.GetProperty("detail").GetString());
     }
 
     private static async Task<string> EscalarCorreo(UsuarioId id)

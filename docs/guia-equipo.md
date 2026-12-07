@@ -106,7 +106,7 @@ Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL
 - Zonas, manzanas, servicios y valores: los propone el Gestor y los aprueba el Director.
 - El cambio de zona por predio ya no se abre; las órdenes que existían se pueden terminar.
 
-**Base de datos.** Migraciones hasta la `0052` (la 0045 lleg\xc3\xb3 despu\xc3\xa9s de la 0046 y la 0047 y se aplica igual; 0048-0049 prescripci\xc3\xb3n predial y refresco por bimestre; 0050 historial del predio; 0051 actores del tr�mite; 0052 e.firma del personal).
+**Base de datos.** Migraciones hasta la `0054` (la 0045 llegó después de la 0046 y la 0047 y se aplica igual; 0048-0049 prescripción predial y refresco por bimestre; 0050 historial del predio; 0051 actores del trámite; 0052 reparto y reasignación de casos; 0053 modelos 3D; 0054 e.firma del personal).
 
 ## 5. Qué falta
 
@@ -132,7 +132,7 @@ Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las 
 
 - Lee [AGENTS.md](../AGENTS.md) primero y cumple sus «Reglas obligatorias para toda IA»: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo último de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI está en verde; la IA solo lo hace si su persona se lo pide.
 - Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en código, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migración libre es la **0052** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripción del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, quién hizo cada paso del trámite). Las anteriores no se editan.
+- La siguiente migración libre es la **0055** (revisa `db/migrations`; la 0045 llegó después de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripción del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, quién hizo cada paso del trámite; la 0052, el reparto y la reasignación de casos; la 0053, los modelos 3D; la 0054, la e.firma del personal). Las anteriores no se editan.
 - Los pasos del Gestor sobre un trámite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisión de documentos usa `LlevarDocumento`, que no reasigna el caso.
 - Si la ERS §14 contradice otra sección, manda la 14 en las fases ya cerradas.
 - Nunca escribas en git contraseñas de producción, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.

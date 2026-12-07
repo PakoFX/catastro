@@ -213,7 +213,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-MAP-04 | Búsqueda por clave catastral de 22 dígitos, propietario/titular, calle y colonia; filtros por zona, uso y tipo de registro | M | Implementado |
 | RF-MAP-05 | Botón Agregar predio que abre el trámite de alta | M | Implementado |
 | RF-MAP-06 | Visor cartográfico municipal integral para Director y personal (`/personal/visor-catastral`), con navegación fluida sobre los 184k predios, selección de lote con resaltado en mapa, panel desplegable de `FichaPredio` (datos técnicos, clave, titular, superficie, valor) y buscador unificado | M | Implementado |
-| RF-MAP-07 | Vista 3D al inclinar la cámara (más de 20°) en «Mis predios» y en el visor municipal: cada predio se levanta sobre su polígono con una altura ilustrativa según su categoría (baldío plano, casa, edificio, comercio, industria, bien público, escuela con barda y salones, obra). En plano, bloques de color por categoría; en satelital, la fachada piso por piso (muro, vidrio y losa) con el color de la variante. La altura es ilustrativa, no un dato catastral (ADR-0009) | S | Implementado |
+| RF-MAP-07 | Vista 3D al inclinar la cámara más de 20° en «Mis predios» y en el visor municipal. Plano muestra cuerpos de color sólido por categoría desde z13, con huellas simplificadas de z13 a z15. Satelital usa desde z13 los mismos colores y piezas que de cerca: los conjuntos precalculados con sus piezas y cada lote con un cuerpo dentro de su retiro. En z13 y z14 el área geométrica mínima es de 400 m² y 175 m². De z13 a z15 se priorizan hasta 3 000, 2 000 y 750 lotes por área. Plano conserva los cuerpos al acercarse. Desde z16 Satelital añade el detalle de cada lote, con franjas de ventanas en torres, elementos de la fachada y cubierta de casas, y modelos de escuelas, comercios y conjuntos. Las casas menores de 90 m² geométricos admiten el modelo medio en z17. Desde z18 se añaden fachadas de plantas superiores y detalles secundarios. Se precalculan las piezas de escuelas, campus, plazas, fraccionamientos y lotes modelables de más de 5 000 m² registrados o geométricos. En z16 y z17, el detalle en vivo tiene un cupo por tesela y los lotes restantes reciben un cuerpo. Ambos caminos respetan la RLS. Los campus admiten hasta 11 edificios de aulas. Los conjuntos se agrupan en hasta 16 filas en z16 y z17 y hasta 40 desde z18. Los baldíos quedan planos. De z13 a z15 el límite es de 500 000 bytes y 1 s por tesela. En una pantalla de 5×3 teselas del centro, z14 y z15 tienen un objetivo de hasta 150 KB por tesela en promedio. De z16 a z18 el objetivo con alcance DIR es de hasta 400 000 bytes por tesela y 6 s acumulados por zoom, con un máximo de 0.8 s por tesela en z16 y z17. La caché busca menos de 0.3 s por lote y una carga inicial de menos de 1 min para el padrón de 190 000 predios (ADR-0009, migración 0053) | S | Implementado |
 
 ### 5.7 Editor cartográfico (EDI)
 
@@ -512,9 +512,11 @@ stateDiagram-v2
     en_revision --> por_autorizar : exento
     por_pagar --> pagado : webhook confirmado
     por_pagar --> vencido : orden expirada
-    pagado --> por_autorizar
+    pagado --> por_autorizar : solo; la cédula, cuando el Gestor la envía
     por_autorizar --> emitido : Director firma
     por_autorizar --> observaciones : Director regresa
+    por_autorizar --> pagado : Director devuelve la cédula al Gestor
+    por_autorizar --> en_revision : Director devuelve la cédula exenta
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
     observaciones --> vencido : 15 días hábiles sin respuesta
@@ -525,6 +527,14 @@ stateDiagram-v2
 ```
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
+
+**Cédula (BPMN G7 y D2; cambio del 6 dic 2026, ver §14.3).**
+- Al pagarse no pasa sola a firma: se queda en `pagado` con el Gestor, que guarda la captura (RF-TRA-11) y la envía a firma.
+- La cédula exenta espera en `en_revision`, con el expediente aprobado, hasta que el Gestor la envía.
+- Sin captura no se envía ni se firma.
+- El Director no la regresa a observaciones: se la devuelve al Gestor con motivo (a `pagado`, o a `en_revision` si es exenta), y la captura se vuelve a editar.
+- Ya enviada a firma, la captura no se toca.
+- Lo que se corrige después de pagarse vuelve a `por_autorizar` sin cobrarse otra vez.
 
 ### 8.2 Documento
 
@@ -622,8 +632,8 @@ El sistema pasa si aguanta 200 usuarios simultáneos con teselas en p95 < 150 ms
 
 ### 10.1 Estrategia de rendimiento del mapa
 
-- **Ciudadano y notaría:** reciben sus pocos predios como GeoJSON en una sola respuesta; no necesitan teselas.
-- **Roles que ven todo:** teselas MVT por zoom desde `cartografia.mvt_predios`, solo desde z15 y con geometría simplificada debajo de z17.
+- **Ciudadano y notaría:** reciben sus pocos lotes como GeoJSON en una sola respuesta. Al inclinar la cámara, «Mis predios» muestra los cuerpos de las teselas desde z13 en Plano y las piezas desde z16 en Satelital.
+- **Roles que ven todo:** teselas MVT por zoom desde `cartografia.mvt_predios`, con cuerpos (Plano) y piezas (Satelital) desde z13, polígonos de predios desde z15 y detalle por lote desde z16. La geometría se simplifica en los niveles de menor detalle.
 - **Capas públicas** (regiones, colonias, calles): Martin directo a PostGIS, con caché HTTP de larga duración.
 - **Caché de teselas** por (capa, z, x, y, alcance del rol) en memoria de la API; cuando cambia un predio se invalidan solo las teselas que toca su caja envolvente.
 - **Panel de capas tipo Figma:** lista virtualizada y paginada; nunca se pintan miles de filas en el DOM.
@@ -838,6 +848,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
 | Pagar en línea | ✔ | ✔ | — | — | — |
 | Revisar documentos y tomar casos | — | — | ✔ | — | — |
+| Reasignar casos a otro Gestor | — | — | — | ✔ | — |
 | Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — |
 | Trazar | — | — | Con OT abierta | — | — |
 | Proponer cobros | — | — | ✔ | — | — |
@@ -859,7 +870,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 - Nadie autoriza lo que capturó, propuso o trazó.
 - Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
-- ADM no recibe permisos de trámites, cédulas, movimientos, pagos ni recibos.
+- ADM no recibe permisos de trámites, casos, cédulas, movimientos, pagos ni recibos. GES no reasigna casos.
 
 ### 14.2 Requerimientos
 
@@ -881,6 +892,8 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
+| RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
+| RF-CAS-06 | El Director reasigna un caso abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera); el Administrador no recibe permisos de casos (ADR-0010) | G1, M2 | 13 |
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | A2 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
@@ -893,7 +906,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-PAG-10 | Todo pago (tarjeta, SPEI o tienda) lo confirma Openpay y el recibo sale solo. Sin cuenta, GES imprime la orden con su referencia | S5 | 14 |
 | RF-PAG-11 | GES pide cancelar un recibo y DIR decide; cancelarlo cancela el documento ligado y el QR lo muestra | G13 | 14 |
 | RF-EDI-06 | Importar KML o CSV de vértices con vista previa de errores y traslapes; nada se guarda hasta confirmar | G3 | 15 |
-| RF-TRA-11 | Captura de cédula: destino, avalúo, suelo, mérito, demérito y construcciones | G7 | 15 |
+| RF-TRA-11 | Captura de cédula: destino, avalúo, suelo, mérito, demérito y construcciones. El Gestor la envía a firma y el Director se la devuelve con motivo (§8.1) | G7, D2 | 15 |
 | RF-VAL-01 | Zonas, manzanas, servicios y valores: GES propone y DIR aprueba; solo entonces se aplican, con vigencia e impacto mostrado | G9, D3 | 15 |
 | RF-RET-01 | Retirar recibos de luz y agua (RF-40 a RF-42, §13.3) y cambio de zona por predio (RF-MOV-07); los datos históricos se conservan | — | 16 |
 
@@ -903,7 +916,9 @@ Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-AD
 
 - **Predial:** `recibido` → `por_pagar` → `pagado` → `emitido`, sin expediente. Se abona todo o nada; si algún bimestre cambió, el cargo queda como discrepancia por devolver.
 - **Trámite de alta:** `en_revision` → `por_autorizar` (precios) → `por_pagar` → `pagado` (visita y trazo) → `por_autorizar` (plano) → `emitido`. Si es exento, `en_revision` → `pagado`. Si la orden expira, el predio sigue `en_tramite` e invisible para otros.
-- **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo.
+- **Cualquier trámite:** `por_autorizar` → `observaciones` (devuelto) o `rechazado` (definitivo); los dos exigen motivo. La cédula, en vez de `observaciones`, vuelve al Gestor.
+- **Cédula (G7, D2):** `pagado` (o `en_revision` si es exenta) es la captura del Gestor. Pasa a `por_autorizar` cuando el Gestor la envía a firma, y vuelve con el Gestor si el Director se la devuelve. Antes pasaba sola a firma al pagarse y se firmaba aunque nadie la hubiera capturado.
+- **Ya pagado y corregido:** al aprobarse otra vez el expediente, `en_revision` → `por_autorizar`, sin otra orden de pago.
 - **Orden de pago:** se agrega `por_autorizar` → `pendiente` cuando DIR aprueba.
 - **Predio:** `en_tramite` → `activo` al autorizar el plano; si el alta no procede, `en_tramite` → `baja`. En la subdivisión, los lotes se activan al autorizarla el Director.
 

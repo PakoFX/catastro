@@ -19,7 +19,7 @@ export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayu
   en_revision: { etiqueta: 'En revisión', tono: 'info', ayuda: 'El Gestor revisa tu expediente y, si aplica, propone los cobros.' },
   observaciones: { etiqueta: 'Con observaciones', tono: 'aviso', ayuda: 'Corrige lo que se indica y vuelve a enviar.' },
   por_pagar: { etiqueta: 'Por pagar', tono: 'aviso', ayuda: 'Falta el pago; nadie trabaja el trámite hasta que se confirme.' },
-  pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'Pago confirmado; pasa a firma.' },
+  pagado: { etiqueta: 'Pagado', tono: 'exito', ayuda: 'Pago confirmado; sigue la revisión final y la firma.' },
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info', ayuda: 'Dirección revisa y firma el documento.' },
   emitido: { etiqueta: 'Emitido', tono: 'exito', ayuda: 'Tu documento está listo para descargar.' },
   rechazado: { etiqueta: 'Rechazado', tono: 'error', ayuda: 'El trámite no procede; revisa el motivo.' },

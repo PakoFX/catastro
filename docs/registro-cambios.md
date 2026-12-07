@@ -12,16 +12,73 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-12-06 — e.firma simulada del personal como segundo factor (RF-46)
+## 2026-12-07 — e.firma simulada del personal como segundo factor (RF-46)
 
 - **Qué cambió:**
-  - Migración `0052_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
+  - Migración `0054_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
   - API: `POST /api/v1/sesiones/actual/efirma/reto` y `POST /api/v1/sesiones/actual/efirma` (firma en el navegador, el servidor verifica y eleva la sesión de segundo factor; TOTP sigue disponible). `SesionActual` reporta `tiene_efirma`. Admin: `DELETE /api/v1/usuarios/{id}/efirma` (`reiniciar_efirma`, revoca sesiones, bitácora `REINICIAR_EFIRMA`).
   - Contrato `docs/api/openapi.json` y cliente web regenerado. Web: `/segundo-factor` ofrece TOTP o e.firma (`apps/web/src/lib/efirma.ts` lee `.cer/.key` y firma el reto sin subir la llave); ficha de usuario muestra y puede reiniciar e.firma.
   - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
 - **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
 - **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. La migración 0052 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+- **Cómo revertirlo:** `git revert <hash>`. La migración 0054 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+
+## 2026-12-07 · Versión 0.10.0 a producción
+
+- **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
+- **Por qué:** Pako lo pidió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.9.0 (`b9e1b95`) y borrar de `auditoria.cola_trabajo` los trabajos `refrescar_adeudos` y `repartir_casos` pendientes; las migraciones 0048 a 0053 no se deshacen (ver las notas).
+
+## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
+
+- **Qué cambió:**
+  - **Migración 0053** (`0053_modelos_3d.sql`): cada predio construye dentro de su lote según su categoría (casa, edificio, comercio, industria, bien público, obra; baldío plano). Escuelas y campus (incluye lotes `indefinido` de más de 50 000 m²) con barda, pabellones, rectoría, biblioteca, patios, canchas, pasillos y estacionamiento; plazas comerciales con hileras de locales. `mvt_predios(z, x, y, fondo)`: Plano manda cuerpos y Satelital piezas, ambos desde z13; en z16 y z17 el detalle en vivo tiene un cupo de 96 y 128 lotes por tesela.
+  - **Caché parcial** `cartografia.pieza_3d` (escuelas, campus, plazas, fraccionamientos y lotes de más de 5 000 m²; ~200 predios), al día por disparadores. Se lee con `leer_piezas_3d`, que revalida con la RLS del predio; `catastro_app` no puede leer la tabla directo. Se arma en segundos.
+  - **API:** parámetro `fondo` (`plano` | `satelital`) en `GET /tiles/predios/{z}/{x}/{y}`. Contrato y cliente regenerado.
+  - **Web:** ambos visores piden la tesela según el fondo y pintan cuerpos o piezas con los colores del tema.
+  - **Pruebas:** integración de RF-MAP-07 (detalle por zoom, caché, aislamiento por ciudadano en ambos fondos) y e2e de la vista 3D.
+  - **ERS** RF-MAP-07 con los límites de tamaño y tiempo; ADR-0009 con el diseño y cómo medir (`tests/medir-pantalla.sql`).
+- **Por qué:** los lotes grandes se veían vacíos o como un solo cubo y el mapa del Director tardaba más de 10 s por tesela. Medido con el Director en una pantalla de 15 teselas: máximo 0.71 s por tesela de z13 a z18 en Satelital y 0.37 s en Plano.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0053 no se revierte sola: una migración nueva debe restaurar `volumen_3d`, `partes_3d` y `mvt_predios` de la 0047 y borrar `pieza_3d`, sus disparadores y las funciones nuevas. No escribe en tablas del padrón.
+
+## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
+
+- **Qué cambió:**
+  - **Migración 0052:**
+    - `tramites.caso_movimiento`: historial de tomar, soltar, reparto, reasignar y liberar, con quién y por qué.
+    - `tramites.repartir_casos()`: lo que está en `en_revision` o `pagado` sin Gestor desde hace un día hábil va al Gestor activo con menos casos abiertos; en empate, al que lleva más sin recibir. Nunca al solicitante. Solo el sistema la corre, y cada corrida agenda la siguiente en una hora (trabajo `repartir_casos`).
+    - `tramites.reasignar_caso()` y `tramites.gestores_activos()` para el Director, y el permiso `caso:reasignar:todos` (DIR).
+    - Disparador `liberar_casos`: si un Gestor queda bloqueado, de baja o con otro rol, sus casos abiertos vuelven al reparto; la liberación no reinicia el día hábil de espera.
+    - `fn_permiso_prohibido`: ADM no recibe nada de `caso:`; GES no recibe `caso:reasignar`. Igual en `ReglasAdministracion`.
+  - **API:** `POST /tramites/{folio}/caso/reasignar` y `GET /casos/gestores`. Contrato y cliente regenerado.
+  - **Web**, mínimo, en la pantalla del trámite del personal (de Kat): panel «Reasignar caso» con el Gestor y sus casos abiertos, y el motivo. Sin tocar `CasoTramite` (tarea 13 de `docs/pendientes.md`).
+  - **Pruebas:** `RepartoCasosPruebas` (carga, empate, día hábil, solo el sistema; solo el Director reasigna; el bloqueo suelta los casos), permisos prohibidos y una e2e.
+  - **ERS:** RF-CAS-05, RF-CAS-06 y la matriz de 14.1. ADR-0010.
+- **Por qué:** la ERS y el BPMN G1 decían que el Gestor toma casos, pero no qué pasa con lo que nadie toma ni con los casos de un Gestor que se va. Miguel decidió el reparto por carga y la reasignación del Director, sin darle permisos de trámites al ADM (M2).
+- **Commit:** `pendiente` (8 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0052 no se revierte sola: hay que escribir una migración nueva que borre el trabajo `repartir_casos` de la cola, el disparador `liberar_casos` y el permiso. Los casos que ya se repartieron se quedan con su Gestor.
+- **Al desplegar (Pako):** la primera corrida reparte de una vez todo lo que esté en `en_revision` o `pagado` sin Gestor desde hace más de un día hábil.
+
+---
+
+## 2026-12-06 · La cédula pasa por la captura del Gestor antes de la firma (BPMN G7 y D2)
+
+- **Qué cambió:**
+  - **Pago** (`Dominio/Pagos/Servicio.cs`, área de Jessica): al confirmarse el pago, la cédula se queda en `pagado` con el Gestor. Los demás trámites siguen pasando solos a firma.
+  - **Envío a firma:** `POST /tramites/{folio}/enviar-a-firma` (Gestor, `cedula:editar:todos`). Pide captura, y la cédula pagada, o exenta con el expediente aprobado; la exenta ya no pasa sola a firma. `CapturaCedula` suma `enviable`.
+  - **Firma:** firmar una cédula exige su captura.
+  - **Regresar** una cédula la devuelve al Gestor: a `pagado`, o a `en_revision` si es exenta, con la captura editable de nuevo. La constancia sigue yendo a `observaciones`.
+  - **Captura:** ya no se edita en `por_autorizar`.
+  - **Corregido tras pagar:** lo que se corrige después de pagarse vuelve a firma sin otro cobro (antes regresaba a `por_pagar`).
+  - **Core:** eventos `EnviarAFirma`, `DevolverAlGestor`, `DevolverAlGestorExento` y `AprobarPagado`.
+  - **Web**, mínimo, en pantallas de Kat: «Enviar a firma» en la captura y «Devolver al Gestor» en la firma (tarea 12 de `docs/pendientes.md`).
+  - **ERS:** §8.1, RF-TRA-11 y §14.3.
+- **Por qué:** los BPMN definitivos (G7: «Revisa y envía a firma»; D2: «la cédula al Gestor») lo piden, y Miguel decidió seguirlos. Antes una cédula se podía firmar sin que nadie la hubiera capturado, y una constancia regresada y corregida se volvía a cobrar.
+- **Commit:** `2ac7264` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
+
 
 ## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
 
@@ -32,7 +89,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Pruebas: unitarias de la regla y `ActoresTramitePruebas` (Director y Gestor ven nombres; el ciudadano, solo roles; otro ciudadano, nada).
   - `docs/pendientes.md`: la tarea 6 queda solo con la parte web, para Diony. `docs/guia-equipo.md`: la siguiente migración libre es la 0052.
 - **Por qué:** la base ya guardaba quién hacía cada cosa, pero no se podía ver. Que el ciudadano solo vea roles lo decidió Miguel (área 6).
-- **Commit:** `pendiente` (7 commits)
+- **Commit:** `8ac9e97` (7 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. En una base ya migrada, la 0051 se quita con una migración nueva (`DROP FUNCTION tramites.actores_eventos(bigint), tramites.responsables_tramite(bigint)`); no escribe datos.
 
 ## 2026-12-06 · BPMN por rol y modelo de datos definitivos en el repo; pendientes de otras áreas

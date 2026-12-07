@@ -73,11 +73,14 @@ public sealed class TramitesModulo : IModulo
         g.MapGet("/{folio}/documentos/{id:long}/archivo", ArchivoDocumento).WithName("archivo_documento")
             .WithSummary("El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.")
             .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(404);
+        g.MapPost("/{folio}/enviar-a-firma", EnviarAFirma).WithName("enviar_a_firma")
+            .WithSummary("El Gestor que lleva la cédula la envía a la firma del Director, ya capturada (BPMN G7). Permiso `cedula:editar:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/firmar", Firmar).WithName("firmar")
             .WithSummary("El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento se genera y firma en segundo plano.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/regresar", Regresar).WithName("regresar")
-            .WithSummary("El Director regresa un trámite «por autorizar» a observaciones, con motivo.")
+            .WithSummary("El Director regresa un trámite «por autorizar», con motivo: la cédula, al Gestor para corregir la captura; la constancia, a observaciones.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/{folio}/documento-emitido", DocumentoEmitidoDe).WithName("documento_emitido")
             .WithSummary("La cédula o constancia emitida del trámite (404 mientras no se emite).")
@@ -170,6 +173,12 @@ public sealed class TramitesModulo : IModulo
         res.Headers.CacheControl = "private, no-store";
         res.Headers.XContentTypeOptions = "nosniff";
         return Results.Bytes(datos, mime);
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> EnviarAFirma(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir("cedula:editar:todos");
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarAFirma(pg, s.Ctx, folio, ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, CancellationToken ct)

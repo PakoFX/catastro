@@ -20,6 +20,19 @@ public sealed partial class PgTx
             new { id = tramite.Valor, a = a?.Valor },
             ct));
 
+    /// <summary>RF-CAS-05: reparte lo que nadie tomó en un día hábil (solo el sistema). Devuelve cuántos.</summary>
+    public Task<int> RepartirCasos(CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<int>(Cmd("SELECT tramites.repartir_casos()", null, ct));
+
+    /// <summary>RF-CAS-06: <c>ok</c>, o por qué no: <c>prohibido</c>, <c>cerrado</c>, <c>gestor</c>, <c>propio</c> o <c>mismo</c>.</summary>
+    public async Task<string> ReasignarCaso(TramiteId tramite, UsuarioId gestor, string motivo, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<string>(Cmd(
+            "SELECT tramites.reasignar_caso(@id, @gestor, @motivo)", new { id = tramite.Valor, gestor = gestor.Valor, motivo }, ct)) ?? "prohibido";
+
+    /// <summary>Gestores activos y cuántos casos abiertos lleva cada uno (solo para el Director).</summary>
+    public async Task<IReadOnlyList<GestorCaso>> GestoresActivos(CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<GestorCaso>(Cmd("SELECT usuario_id AS id, nombre, abiertos FROM tramites.gestores_activos()", null, ct))];
+
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
         bool DatosDePersonal, bool FaltaAceptar);

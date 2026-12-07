@@ -163,6 +163,7 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
     const base = {
       capturada: false,
       editable: true,
+      enviable: false,
       tipo_predio: 'urbano',
       datos,
       avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
@@ -180,4 +181,65 @@ test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page 
   await page.getByRole('button', { name: 'Guardar captura' }).click()
   await expect(page.getByText('$1,150.00')).toBeVisible()
   expect(guardado).toMatchObject({ uso: 'comercial', coeficientes: [1] })
+})
+
+test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision', 'no_adeudo') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route('**/api/v1/casos/gestores', (r) =>
+    r.fulfill({ json: [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }] }),
+  )
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso/reasignar`, (r) => {
+    cuerpo = r.request().postDataJSON()
+    return r.fulfill({ json: caso })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Reasignar' })).toBeDisabled()
+  await page.getByLabel('Gestor que lo recibe').click()
+  await page.getByRole('option', { name: /Gema Gestora · 1 caso abierto/ }).click()
+  await page.getByRole('button', { name: 'Reasignar' }).click()
+  await page.getByLabel('Motivo').fill('Iván está de vacaciones')
+  await page.getByRole('dialog').getByRole('button', { name: 'Reasignar' }).click()
+  await expect(page.getByText(/reasignado a Gema Gestora/)).toBeVisible()
+  expect(cuerpo).toEqual({ gestor: 7, motivo: 'Iván está de vacaciones' })
+})
+
+test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async ({ page }) => {
+  await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
+  let estado = 'pagado'
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(estado) }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) =>
+    r.fulfill({
+      json: {
+        capturada: true,
+        editable: estado === 'pagado',
+        enviable: estado === 'pagado',
+        tipo_predio: 'urbano',
+        datos: { uso: 'habitacional', estado_fisico: null, tipo_suelo: null, coeficientes: [], construcciones: [] },
+        avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
+        coeficientes: [],
+        tipologias: [],
+      },
+    }),
+  )
+  let enviada = false
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-a-firma`, (r) => {
+    enviada = true
+    estado = 'por_autorizar'
+    return r.fulfill({ json: tramite(estado) })
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByLabel('Destino').click()
+  await page.getByRole('option', { name: 'Comercial' }).click()
+  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toBeDisabled() // cambios sin guardar
+  await page.getByLabel('Destino').click()
+  await page.getByRole('option', { name: 'Habitacional' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Enviar a firma' }).click()
+  await expect(page.getByText('Cédula enviada a firma')).toBeVisible()
+  expect(enviada).toBe(true)
+  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toHaveCount(0)
 })
