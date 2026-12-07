@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-06 · Portada renovada e integrada con la selección de trámites
+
+- **Qué cambió:** la portada usa la fotografía aérea de Coatzacoalcos y el título «El Catastro de Coatzacoalcos a tu alcance». El encabezado blanco muestra el logotipo institucional, «Ayuda» queda antes de «Cerrar sesión», el pie usa gris oscuro y los botones no llevan flechas. El selector de cédula o constancia conserva el trámite al pasar por el ingreso y al llegar a «Mis predios», con un nombre accesible para el enlace.
+- **Por qué:** presentar los trámites con el diseño solicitado sin perder el flujo de selección incorporado en `develop`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
 ## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
 
 - **Qué cambió:** `TarjetaTramite` recibe `tipo` y lo manda a Mis predios. Con sesión va directo (`/mis-predios?tipo=…`); sin ella, pasa por el ingreso (`volver=/mis-predios?tipo=…`). El enlace se oye «Iniciar trámite de cédula catastral» en un lector de pantalla. Se termina la tarea 7 de `docs/pendientes.md`, y en la 9 se avisa a Kat del choque con su rama `front`.

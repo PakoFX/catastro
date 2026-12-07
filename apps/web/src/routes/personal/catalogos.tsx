@@ -45,7 +45,7 @@ function Catalogos() {
   const nCols = columnas.length + (editable ? 1 : 0)
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6">
+    <div className="mx-auto flex max-w-[1800px] flex-col gap-6">
       <EncabezadoPagina titulo="Catálogos" descripcion="Valores de referencia del sistema: documentos, requisitos, tipologías, valores unitarios y días inhábiles." />
       <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
         <nav aria-label="Catálogos" className="flex flex-col gap-1 rounded-xl border bg-card p-2">
