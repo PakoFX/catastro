@@ -244,7 +244,9 @@ public sealed partial class PgTx : IRepoTramites
         string? Clave,
         string? Direccion);
 
-    private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn);
+    private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
+
+    private sealed record FilaResponsables(string? Gestor, string? Director);
 
     public async Task<DetalleTramite?> DetalleTramite(string folio, CancellationToken ct = default)
     {
@@ -264,17 +266,28 @@ public sealed partial class PgTx : IRepoTramites
         {
             return null;
         }
+        // El trámite ya pasó por el RLS arriba; las funciones de 0051 solo dan nombres al personal (GES, DIR).
         var eventos = (await Conexion.QueryAsync<FilaEvento>(Cmd(
-                "SELECT de_estado::text AS de, a_estado::text AS a, motivo, creado_en FROM tramites.tramite_evento WHERE tramite_id = @id ORDER BY evento_id",
+                """
+                SELECT e.de_estado::text AS de, e.a_estado::text AS a, e.motivo, e.creado_en,
+                       x.rol AS actor_rol, x.nombre AS actor_nombre, coalesce(x.es_solicitante, false) AS es_solicitante
+                  FROM tramites.tramite_evento e
+                  LEFT JOIN tramites.actores_eventos(@id) x ON x.evento_id = e.evento_id
+                 WHERE e.tramite_id = @id
+                 ORDER BY e.evento_id
+                """,
                 new { id = f.TramiteId },
                 ct)))
             .Select(e => new EventoHistorial(
-                e.De is null ? null : EnumBd.Parse<EstadoTramite>(e.De), EnumBd.Parse<EstadoTramite>(e.A), e.Motivo, Utc(e.CreadoEn)))
+                e.De is null ? null : EnumBd.Parse<EstadoTramite>(e.De), EnumBd.Parse<EstadoTramite>(e.A), e.Motivo, Utc(e.CreadoEn),
+                new ActorEvento(e.ActorRol is null ? null : EnumBd.Parse<Rol>(e.ActorRol), e.ActorNombre, e.EsSolicitante)))
             .ToList();
+        var responsables = await Conexion.QuerySingleOrDefaultAsync<FilaResponsables>(Cmd(
+            "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
             f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion));
-        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos);
+        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director);
     }
 }
 
