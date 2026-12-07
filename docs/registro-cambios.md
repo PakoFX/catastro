@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Demo local sin llaves: `make pagar FOLIO=…` y `ARCHIVOS=disco`
+
+- **Qué cambió:**
+  - **`make pagar FOLIO=CAT-…`** (`catastro-api pagar`, solo local y test con `PERMITIR_DEMO=1`; en staging y producción el Makefile se niega): confirma el SPEI o la tienda que el ciudadano ya pidió. Usa la conciliación de siempre con una pasarela falsa propia, así que el pago, la orden, el trámite y el recibo avanzan igual que cuando Openpay confirma el cargo. Nunca llama a Openpay.
+  - **`ARCHIVOS=disco`** (solo local, sin R2): los documentos subidos y los PDF emitidos se guardan en `.archivos-local/`, junto al `.env` (ignorada por git). Sin la variable todo sigue en memoria, como antes.
+  - **Pruebas:** integración de `PagoSimulado` y unitarias de `ArchivosEnDisco`.
+- **Por qué:** plan B para la revisión del profe si la demo es en local. Sin llaves de Openpay ninguna cédula pasaba de «Por pagar» (pendientes, tarea 10), y sin R2 los PDF y documentos se perdían al reiniciar la API (la descarga daba 500).
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos; lo que ya se guardó en `.archivos-local/` se queda en disco.
+
 ## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
 
 - **Qué cambió:**
@@ -21,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** `BandejaCasoPruebas` y dos e2e en `fases-bpmn.spec.ts`.
   - **ERS** RF-CAS-01 y ADR-0010.
 - **Por qué:** el punto 4 del plan del área 6. La alerta de la bandeja contaba días naturales en el navegador; nadie sabía quién llevaba cada caso sin abrirlo, ni por qué se soltó; y «Firma de cédulas» no llevaba a ningún lado.
-- **Commit:** `pendiente` (8 commits)
+- **Commit:** `9be1cb4` (8 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0054 no se revierte sola: una migración nueva borra la regla `caso_movimiento_gestor`, la restricción `soltar_con_motivo`, el `GRANT INSERT` y la función. Los movimientos ya escritos se quedan.
 
 ## 2026-12-07 · La captura de la cédula se lee bien: nombres, ancho y solo lectura (RF-TRA-11)
