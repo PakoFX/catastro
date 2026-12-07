@@ -219,6 +219,13 @@ public static class ServicioTramites
                 }
                 cambio = t.Transicionar(EventoTramite.AprobarExpediente, actor, null);
                 break;
+            // BPMN G7: la cédula exenta se queda en revisión hasta que el Gestor captura y la envía a firma.
+            case true when t.Tipo == TipoTramite.Cedula && await tx.TramiteExento(t.Id, ct):
+                break;
+            // D2: lo ya pagado que el Director regresó a corregir vuelve a firma sin otro cobro.
+            case true when await tx.YaPagado(t.Id, ct):
+                cambio = t.Transicionar(EventoTramite.AprobarPagado, actor, null);
+                break;
             // RF-PAG-08: exento (municipal, ejido, institución) → directo a firma, sin orden de pago.
             case true:
                 var aprobar = await tx.TramiteExento(t.Id, ct) ? EventoTramite.AprobarExento : EventoTramite.AprobarExpediente;
@@ -300,6 +307,10 @@ public static class ServicioTramites
         {
             throw new Conflicto("El predio tiene adeudo de predial; no procede la constancia");
         }
+        if (t.Tipo == TipoTramite.Cedula && !await tx.TieneCaptura(t.Id, ct))
+        {
+            throw new Conflicto("La cédula no tiene captura; devuélvela al Gestor");
+        }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
@@ -314,7 +325,10 @@ public static class ServicioTramites
         return d;
     }
 
-    /// <summary>El Director regresa el trámite a observaciones con motivo (ERS §8.1).</summary>
+    /// <summary>
+    /// El Director regresa el trámite con motivo (BPMN D2): la cédula vuelve al Gestor para corregir la captura
+    /// (a «pagado», o a «en revisión» si es exenta); la constancia, a observaciones para que la corrija el solicitante.
+    /// </summary>
     public static async Task<DetalleTramite> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites
     {
@@ -327,7 +341,61 @@ public static class ServicioTramites
         {
             throw new Conflicto("Este trámite se regresa desde su orden de trabajo");
         }
-        var cambio = t.Transicionar(EventoTramite.Regresar, actor, motivo);
+        var evento = t.Tipo != TipoTramite.Cedula ? EventoTramite.Regresar
+            : await tx.YaPagado(t.Id, ct) ? EventoTramite.DevolverAlGestor
+            : EventoTramite.DevolverAlGestorExento;
+        var cambio = t.Transicionar(evento, actor, motivo);
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    /// <summary>
+    /// Por qué la cédula aún no se puede enviar a firma; <c>null</c> si ya se puede (BPMN G7): con captura y pagada,
+    /// o exenta con el expediente aprobado.
+    /// </summary>
+    public static async Task<string?> PorQueNoSeEnvia<TTx>(TTx tx, Tramite t, CancellationToken ct = default)
+        where TTx : IRepoTramites, IRepoEmision, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        if (t.Tipo != TipoTramite.Cedula)
+        {
+            return "Solo la cédula se envía a firma desde la captura";
+        }
+        if (t.Estado == EstadoTramite.EnRevision)
+        {
+            var (requisitos, vigentes) = await tx.Expediente(t.Folio, ct);
+            if (Documentos.Situacion(requisitos, vigentes).Dictamen != true || !await tx.TramiteExento(t.Id, ct))
+            {
+                return "La cédula se envía a firma cuando está pagada, o exenta con el expediente aprobado";
+            }
+        }
+        else if (t.Estado != EstadoTramite.Pagado)
+        {
+            return $"El trámite está en «{t.Estado.Texto()}»; no se envía a firma";
+        }
+        return await tx.TieneCaptura(t.Id, ct) ? null : "Primero guarda la captura de la cédula";
+    }
+
+    /// <summary>BPMN G7: el Gestor que lleva la cédula revisa su captura y la envía a la firma del Director.</summary>
+    public static async Task<DetalleTramite> EnviarAFirma<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoEmision, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (await PorQueNoSeEnvia(tx, t, ct) is { } no)
+        {
+            throw new Conflicto(no);
+        }
+        await ServicioCasos.Llevar(tx, t, actor, ct);
+        var cambio = t.Transicionar(EventoTramite.EnviarAFirma, actor, null);
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
