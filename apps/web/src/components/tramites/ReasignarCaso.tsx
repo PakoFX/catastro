@@ -1,0 +1,61 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { UserRoundCog } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+
+import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { Panel } from '@/components/datos/Panel'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { getCasoTramiteQueryKey, useGestoresActivos, useReasignarCaso } from '@/lib/api/endpoints/tramites/tramites'
+
+/** RF-CAS-05 (ADR-0010): el Director pasa el caso a otro Gestor activo, con motivo; ve cuántos casos lleva cada uno. */
+export function ReasignarCaso({ folio, onCambio }: { folio: string; onCambio: () => Promise<unknown> }) {
+  const queryClient = useQueryClient()
+  const gestores = useGestoresActivos()
+  const reasignar = useReasignarCaso()
+  const [gestor, setGestor] = useState('')
+  const lista = gestores.data?.data ?? []
+  const elegido = lista.find((g) => String(g.id) === gestor)
+
+  return (
+    <Panel titulo="Reasignar caso">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="grid flex-1 gap-1.5">
+          <Label htmlFor="reasignar-gestor">Gestor que lo recibe</Label>
+          <Select value={gestor} onValueChange={setGestor} disabled={gestores.isPending}>
+            <SelectTrigger id="reasignar-gestor" className="w-full">
+              <SelectValue placeholder={gestores.isPending ? 'Cargando…' : 'Elige un Gestor'} />
+            </SelectTrigger>
+            <SelectContent>
+              {lista.map((g) => (
+                <SelectItem key={g.id} value={String(g.id)}>
+                  {g.nombre} · {g.abiertos} {g.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <DialogoMotivo
+          disparador={
+            <Button variant="outline" disabled={!elegido}>
+              <UserRoundCog aria-hidden /> Reasignar
+            </Button>
+          }
+          titulo={`Reasignar ${folio}`}
+          descripcion={elegido ? `El caso pasa a ${elegido.nombre}. El motivo queda en el historial del caso.` : ''}
+          confirmar="Reasignar"
+          variante="default"
+          minimo={5}
+          accion={async (motivo) => {
+            await reasignar.mutateAsync({ folio, data: { gestor: Number(gestor), motivo } })
+            await Promise.all([queryClient.invalidateQueries({ queryKey: getCasoTramiteQueryKey(folio) }), gestores.refetch(), onCambio()])
+            setGestor('')
+            toast.success(`${folio} reasignado a ${elegido?.nombre ?? 'otro Gestor'}`)
+          }}
+        />
+      </div>
+    </Panel>
+  )
+}
