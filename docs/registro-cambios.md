@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Tarjetas de trámites en el inicio
+
+- **Qué cambió:** las tarjetas de Cédula catastral y Constancia de no adeudo incorporan el motivo de Coatzacoalcos como marca de agua.
+- **Por qué:** integrar el motivo municipal en la sección de trámites de la página principal.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-07 · Banner de Mis trámites
+
+- **Qué cambió:** al inicio de Mis trámites aparece una fotografía del faro de Coatzacoalcos con el logotipo municipal superpuesto.
+- **Por qué:** dar identidad a la pantalla de seguimiento.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · El buscador del visor responde con el padrón completo y el mapa va al predio elegido (RF-MAP)
 
 - **Qué cambió:**
