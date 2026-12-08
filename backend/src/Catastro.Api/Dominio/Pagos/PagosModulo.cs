@@ -28,6 +28,8 @@ public sealed record CargoTramite(string OpenpayId, string Metodo, string Estado
 
 public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
 
+public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
+
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
 public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo)
 {
@@ -146,6 +148,12 @@ public sealed class PagosModulo : IModulo
         g.MapGet("/tramites/{folio}/recibo", ReciboPdf).WithName("recibo_tramite")
             .WithSummary("PDF del recibo oficial firmado del trámite.")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/tramites/{folio}/recibos", RecibosDelTramite).WithName("recibos_tramite")
+            .WithSummary("Lista los recibos oficiales del trámite, incluidos los cancelados.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapGet("/tramites/{folio}/recibos/{folioRecibo}/pdf", ReciboIndividualPdf).WithName("recibo_tramite_por_folio")
+            .WithSummary("Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite.")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapGet("/tramites/{folio}/orden-pago", OrdenPdf).WithName("orden_pago_tramite")
             .WithSummary("PDF de la orden de pago vigente (RF-PAG-01).")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404).ProducesProblem(409);
@@ -261,6 +269,26 @@ public sealed class PagosModulo : IModulo
     {
         ExigirAlguno(s, VerPago);
         var (recibo, pdf) = await pagos.PdfRecibo(s.Ctx, folio, ct);
+        return ResponderReciboPdf(recibo, pdf, res);
+    }
+
+    private static async Task<Ok<IReadOnlyList<ReciboDelTramiteDto>>> RecibosDelTramite(string folio, Sesion s, ServicioPagos pagos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        var recibos = await pagos.RecibosDelTramite(s.Ctx, folio, ct);
+        res.Headers.CacheControl = "private, no-store";
+        return TypedResults.Ok(recibos);
+    }
+
+    private static async Task<IResult> ReciboIndividualPdf(string folio, string folioRecibo, Sesion s, ServicioPagos pagos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        var (recibo, pdf) = await pagos.PdfRecibo(s.Ctx, folio, folioRecibo, ct);
+        return ResponderReciboPdf(recibo, pdf, res);
+    }
+
+    private static IResult ResponderReciboPdf(string recibo, byte[] pdf, HttpResponse res)
+    {
         res.Headers.ContentDisposition = $"inline; filename=\"{recibo}.pdf\"";
         res.Headers.CacheControl = "private, no-store";
         return Results.Bytes(pdf, "application/pdf");

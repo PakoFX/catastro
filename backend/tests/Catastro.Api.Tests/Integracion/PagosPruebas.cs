@@ -38,7 +38,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static async Task<(HttpStatusCode, JsonElement)> Leer(HttpResponseMessage r)
     {
         var t = await r.Content.ReadAsStringAsync();
-        return (r.StatusCode, t.Length > 0 && t[0] == '{' ? JsonElement.Parse(t) : default);
+        return (r.StatusCode, t.Length > 0 && t[0] is '{' or '[' ? JsonElement.Parse(t) : default);
     }
 
     private static async Task<(HttpStatusCode, JsonElement)> Get(HttpClient h, string ruta) => await Leer(await h.GetAsync(U(ruta)));
@@ -540,6 +540,88 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var c = Dueno();
         var pagoId = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id }));
         return (ca, folio, await emisor.Emitir(pagoId));
+    }
+
+    [Fact]
+    public async Task Rf_Pag_06_ListaYDescargaCadaReciboDelTramite()
+    {
+        var (ciudadano, folio, primero) = await TramiteConRecibo();
+        using var ca = ciudadano;
+        var ruta = $"/api/v1/tramites/{folio}/recibos";
+        var archivos = api.Services.GetRequiredService<IArchivos>();
+        var original = await archivos.Leer(primero.PdfLlave);
+        var (estado, lista) = await Get(ca, ruta);
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var unico = Assert.Single(lista.EnumerateArray());
+        Assert.Equal(primero.Folio, unico.GetProperty("folio").GetString());
+        Assert.Equal("vigente", unico.GetProperty("estado").GetString());
+        Assert.Equal("Derechos catastrales", unico.GetProperty("tipo_recibo").GetString());
+        Assert.True(unico.GetProperty("pdf_disponible").GetBoolean());
+        Assert.NotEqual(default, unico.GetProperty("emitido_en").GetDateTimeOffset());
+
+        // El ajuste puede tener su propia orden y recibo. Se simula el historial ya emitido.
+        var cargo = Nueva();
+        var llave = $"pruebas/{cargo}.pdf";
+        var segundoPdf = Encoding.ASCII.GetBytes("%PDF-1.7\n% segundo recibo de prueba\n");
+        await archivos.Guardar(llave, "application/pdf", segundoPdf);
+        await using var c = Dueno();
+        var segundo = await c.QuerySingleAsync<string>(
+            """
+            WITH tramite AS (SELECT tramite_id, solicitante_id FROM tramites.tramite WHERE folio = @folio),
+            orden AS (
+                INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+                SELECT tramite_id, @cargo, 25, now() + interval '1 day', 'pagada' FROM tramite RETURNING orden_pago_id
+            ), cargo AS (
+                INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+                SELECT orden_pago_id, @cargo, 'store', 'completed', 25, now() FROM orden RETURNING pago_id
+            )
+            INSERT INTO pagos.recibo_oficial (pago_id, tipo_recibo, firma_autoridad, pdf_storage_key,
+                                             cancelado_en, cancelado_por, motivo_cancelacion)
+            SELECT pago_id, 'Derechos catastrales', 'Prueba', @llave, now(), solicitante_id, 'Cancelación de prueba'
+              FROM cargo CROSS JOIN tramite RETURNING folio
+            """,
+            new { folio, cargo, llave });
+
+        (estado, lista) = await Get(ca, ruta);
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(new[] { segundo, primero.Folio }, lista.EnumerateArray().Select(r => r.GetProperty("folio").GetString()));
+        Assert.Equal(new[] { "cancelado", "vigente" }, lista.EnumerateArray().Select(r => r.GetProperty("estado").GetString()));
+        using var anterior = await ca.GetAsync(U($"{ruta}/{primero.Folio}/pdf"));
+        using var cancelado = await ca.GetAsync(U($"{ruta}/{segundo}/pdf"));
+        using var ultimo = await ca.GetAsync(U($"/api/v1/tramites/{folio}/recibo"));
+        Assert.Equal(HttpStatusCode.OK, anterior.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, cancelado.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ultimo.StatusCode);
+        Assert.Equal(original, await anterior.Content.ReadAsByteArrayAsync());
+        Assert.Equal(segundoPdf, await cancelado.Content.ReadAsByteArrayAsync());
+        Assert.Equal(segundoPdf, await ultimo.Content.ReadAsByteArrayAsync());
+        Assert.Equal($"{segundo}.pdf", cancelado.Content.Headers.ContentDisposition?.FileName);
+
+        var (ajeno, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var otroCiudadano = ajeno;
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(otroCiudadano, ruta)).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(otroCiudadano, $"{ruta}/{segundo}/pdf")).Item1);
+        var (personal, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var director = personal;
+        var (cuentaSinRecibo, otroFolio, _) = await TramitePorPagar();
+        using var otroTitular = cuentaSinRecibo;
+        var otraRuta = $"/api/v1/tramites/{otroFolio}/recibos";
+        var (vacio, recibosVacios) = await Get(otroTitular, otraRuta);
+        Assert.Equal(HttpStatusCode.OK, vacio);
+        Assert.Empty(recibosVacios.EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, (await Get(director, otraRuta)).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Get(director, ruta)).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(director, $"{otraRuta}/{segundo}/pdf")).Item1);
+
+        using var anonimo = api.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get(anonimo, ruta)).Item1);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get(anonimo, $"{ruta}/{segundo}/pdf")).Item1);
+
+        await c.ExecuteAsync("UPDATE pagos.recibo_oficial SET pdf_storage_key = @llave WHERE folio = @segundo",
+            new { llave = $"{llave}.faltante", segundo });
+        (_, lista) = await Get(ca, ruta);
+        Assert.False(lista[0].GetProperty("pdf_disponible").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"{ruta}/{segundo}/pdf")).Item1);
     }
 
     [Fact]
