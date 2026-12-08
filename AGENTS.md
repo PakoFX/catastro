@@ -57,6 +57,15 @@ Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin g
 - Hace `git push --force` (ni `--force-with-lease`), reescribe historia ya subida, ni borra ramas que no creó en esa sesión.
 - Sube secretos: `.env*`, `*.key`, `*.pem`, llaves de Openpay, R2 o Resend. Si un secreto aparece en un diff, se detiene y avisa.
 
+**Excepción: la IA de Pako.** Estas reglas son para las IAs del resto del equipo. Cuando Pako, dueño del repo, se lo pide de forma explícita a su IA en esa misma conversación, esa IA sí puede:
+- desplegar y correr `make … AMBIENTE=produccion|staging`;
+- entrar a la VPS y consultar o escribir la base de producción;
+- borrar ramas ya fusionadas o revisadas.
+
+Antes de escribir en la base de producción, saca un respaldo.
+
+Aun así, nadie hace force push ni sube secretos.
+
 Si una tarea parece necesitar algo de esta lista, la IA se detiene y se lo dice a la persona, con el comando exacto para que Pako lo corra o lo autorice.
 
 ## Cómo se trabaja: local → rama → PR → CI en verde → lo fusiona quien lo hizo
