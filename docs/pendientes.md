@@ -99,13 +99,13 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 **Lo que hay hoy (comprobado).**
 - **Formato, sí.** `Curp.Nueva` (`Catastro.Core/Valores/Identidad.cs`) revisa la estructura de 18 caracteres, que la fecha exista, el sexo, la entidad de nacimiento y el dígito verificador. El registro la llama en `Dominio/Cuentas/Modelo.cs` (líneas 82 y 105).
-- **RENAPO, solo preparado.** La interfaz `IRenapo` (`Catastro.Core/Puertos.cs`, línea 150) ya existe, con las respuestas `Valida(NombreCompleto)`, `NoEncontrada` y dada de baja; un timeout es excepción, nunca «no existe». **No hay ninguna implementación ni se registra en `Program.cs`**, así que nadie la llama.
+- **RENAPO, solo preparado.** La interfaz `IValidadorCurp` (`Catastro.Core/Puertos.cs`, línea 151) ya existe, con las respuestas `Valida(NombreCompleto)`, `NoEncontrada` y dada de baja; un timeout es excepción, nunca «no existe». **No hay ninguna implementación ni se registra en `Program.cs`**, así que nadie la llama.
 - **QR de la INE.** No hay lectura del QR ni consulta a la Lista Nominal en el código (RF-DOC-03).
 - **Por qué no se llama directo a RENAPO.** RENAPO e INE no tienen API pública: la página de gob.mx es para personas, con captcha, y el servicio web oficial es solo para dependencias con convenio. La ERS (§9.1) dice que se usa un **proveedor de verificación con sandbox**: para CURP, Didit (500 consultas gratis al mes) o Argos; para la INE, Verifik o Incode.
 
 **Cómo arreglarlo.**
 1. **Elegir proveedor y su sandbox.** Las llaves las da Pako y van solo en `.env`, con su entrada vacía en `.env.example`. Nunca se suben.
-2. **Adaptador `IRenapo`** en `Infra/` (por ejemplo, `RenapoDidit.cs`), con el mismo patrón que el correo en `Program.cs` (líneas 106 a 115): si hay llave, el proveedor real; si no, un doble (`RenapoFalso`) que responde con fixtures. Así local, CI y las pruebas funcionan sin llaves.
+2. **Adaptador `IValidadorCurp`** en `Infra/` (por ejemplo, `RenapoDidit.cs`), con el mismo patrón que el correo en `Program.cs` (líneas 106 a 115): si hay llave, el proveedor real; si no, un doble (`RenapoFalso`) que responde con fixtures. Así local, CI y las pruebas funcionan sin llaves.
 3. **Dónde llamarlo.** No dentro de una transacción (regla de AGENTS.md):
    - **al registrarse**, después de validar el formato: `NoEncontrada` o dada de baja se rechaza con 422 en el campo `curp`;
    - si existe, comparar el nombre que regresa con el declarado; si no coincide, la cuenta va a revisión manual del Gestor, no se rechaza sola.
