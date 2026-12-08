@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Desglose persistido del saldo predial (RF-PAG-01, RF-PAG-06, RF-PAG-09)
+
+- **Qué cambió:** las órdenes prediales nuevas conservan la base, los recargos, los descuentos y los abonos anteriores de cada bimestre. El resumen de pago, la orden y el recibo muestran esos importes junto al saldo cobrado.
+- **Por qué:** el padrón cambia al abonar el pago. El desglose consultado después debe seguir correspondiendo a los importes de la orden original.
+- **Alcance:** la migración 0057 añade campos opcionales. Las órdenes anteriores conservan sus importes guardados y los recibos emitidos conservan su PDF. La clasificación fiscal de las tarifas de trámites sigue pendiente.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** revertir el código de presentación y persistencia. Las columnas nuevas pueden conservarse junto con los desgloses ya registrados.
+
 ## 2026-12-08 · e.firma: TOTP en el primer registro, bloqueo, ECDSA y RFC
 
 - **Qué cambió:**

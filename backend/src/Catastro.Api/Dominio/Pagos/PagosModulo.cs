@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
@@ -19,7 +21,18 @@ public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateT
 
 public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
 
-public sealed record ConceptoPago(string Descripcion, Dinero Monto);
+public sealed record ConceptoPago(string Descripcion, Dinero Monto,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesglosePredialPago? DesglosePredial = null);
+
+/// <summary>Detalle del saldo predial guardado en la orden, en pesos con dos decimales.</summary>
+public sealed record DesglosePredialPago(string ImporteBase, string Recargos, string Descuentos, string AbonosAnteriores)
+{
+    internal static DesglosePredialPago De(DesglosePredial d)
+    {
+        static string Pesos(decimal importe) => importe.ToString("F2", CultureInfo.InvariantCulture);
+        return new(Pesos(d.ImporteBase), Pesos(d.Recargos), Pesos(d.Descuentos), Pesos(d.AbonosAnteriores));
+    }
+}
 
 /// <param name="Estado"><c>pendiente</c>, <c>pagada</c>, <c>expirada</c> o <c>cancelada</c>.</param>
 public sealed record OrdenTramite(string Estado, DateTimeOffset FechaLimite);
@@ -39,7 +52,8 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
         return new(
             e.Exento,
             e.Monto,
-            [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))],
+            [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto,
+                c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null))],
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
             [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
             e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null);

@@ -20,6 +20,23 @@
 
 #let mono(t) = text(font: "Noto Sans Mono", t)
 
+#let concepto-desglosado(c) = {
+  let d = c.at("desglose_predial", default: none)
+  if d == none {
+    c.descripcion
+  } else {
+    let filas = (("Importe base", d.importe_base),)
+    filas += (
+      ("Recargos", d.recargos),
+      ("Descuentos", d.descuentos),
+      ("Abonos anteriores", d.abonos_anteriores),
+    ).filter(f => f.at(1) != "0.00")
+    stack(dir: ttb, spacing: 2pt, c.descripcion, ..filas.map(f =>
+      text(size: 7pt, fill: gris)[#f.at(0): #mono(f.at(1))]
+    ))
+  }
+}
+
 // Logotipo (versión para fondo oscuro) sobre su placa, dependencia, ejercicio y `derecha`
 // (folio o formato); título centrado.
 #let encabezado(titulo, derecha, ejercicio) = {

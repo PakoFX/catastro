@@ -66,6 +66,7 @@ export * from './decisionIdentidad.zod';
 export * from './decisionSeguimiento.zod';
 export * from './decisionValor.zod';
 export * from './descartarTrabajoBody.zod';
+export * from './desglosePredialPago.zod';
 export * from './detalleOrden.zod';
 export * from './detalleTramite.zod';
 export * from './discrepanciaPago.zod';
