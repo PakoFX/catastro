@@ -106,7 +106,7 @@ Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL
 - Zonas, manzanas, servicios y valores: los propone el Gestor y los aprueba el Director.
 - El cambio de zona por predio ya no se abre; las órdenes que existían se pueden terminar.
 
-**Base de datos.** Migraciones hasta la `0054` (la 0045 llegó después de la 0046 y la 0047 y se aplica igual; 0048-0049 prescripción predial y refresco por bimestre; 0050 historial del predio; 0051 actores del trámite; 0052 reparto y reasignación de casos; 0053 modelos 3D; 0054 e.firma del personal).
+**Base de datos.** Migraciones hasta la `0055` (la 0045 llegó después de la 0046 y la 0047 y se aplica igual; 0048-0049 prescripción predial y refresco por bimestre; 0050 historial del predio; 0051 actores del trámite; 0052 reparto y reasignación de casos; 0053 modelos 3D; 0054 historial del caso y días hábiles de la bandeja; 0055 e.firma del personal).
 
 ## 5. Qué falta
 

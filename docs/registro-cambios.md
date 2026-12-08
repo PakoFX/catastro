@@ -21,7 +21,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
 - **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
 - **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. La migración 0054 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+- **Cómo revertirlo:** `git revert <hash>`. La migración 0055 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
 
 ## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
 
