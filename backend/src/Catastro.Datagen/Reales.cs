@@ -11,7 +11,8 @@ namespace Catastro.Datagen;
 ///   <c>make inegi</c>). Las manzanas se arman uniendo los frentes de manzana; cada AGEB es una región
 ///   catastral. La ciudad (localidad 0001) es la zona 01 y el resto de las localidades la zona 02.
 /// - El CAD trae duplicados y astillas de traslape: cada polígono se recorta contra los ya aceptados
-///   y se descarta si pierde más de la mitad. Cada predio va a la manzana con la que más se encima.
+///   y se descarta si pierde más de la mitad. Cada predio va completo a la manzana con la que más se
+///   encima, y esa manzana crece hasta cubrirlo (el levantamiento manda sobre el trazo de INEGI).
 /// - Numeración catastral: regiones y manzanas con predios primero, de norte a sur. Así la región 01,
 ///   manzana 001 tiene los lotes de las cuentas demo.
 /// - Los terrenos INDEFINIDO quedan sin registrar: son los huecos donde el editor da altas nuevas.
@@ -94,19 +95,33 @@ internal static class Reales
             Planes.Municipio,
             Planes.Localidad);
 
-        // Cada predio a la manzana con la que más se encima, recortado a ella (pieza mayor).
+        // Cada predio a la manzana con la que más se encima. El levantamiento manda sobre INEGI: el predio se
+        // queda completo y su manzana crece hasta cubrirlo (INEGI dibuja algunas manzanas más chicas, por
+        // ejemplo la entrada de la UV); las manzanas vecinas ceden lo que cubren de él.
         await c.Ejecutar(
             """
             WITH a AS (
-              SELECT DISTINCT ON (r.ord) r.ord, z.k,
-                     (SELECT p.geom FROM ST_Dump(ST_CollectionExtract(ST_MakeValid(ST_Intersection(r.g, z.geom)), 3)) p
-                       ORDER BY ST_Area(p.geom) DESC LIMIT 1) AS g
-                FROM real_lote r JOIN real_mz z ON z.geom && r.g AND ST_Intersects(z.geom, r.g)
-               ORDER BY r.ord, ST_Area(ST_Intersection(r.g, z.geom)) DESC)
-            UPDATE real_lote r SET k = a.k, g = ST_Multi(a.g)
-              FROM a WHERE a.ord = r.ord AND ST_Area(a.g) >= 0.5 * ST_Area(r.g)
+              SELECT DISTINCT ON (r.ord) r.ord, z.k
+                FROM real_lote r JOIN real_mz z ON z.geom && r.g AND ST_Relate(z.geom, r.g, '2********')
+               ORDER BY r.ord, ST_Area(ST_Intersection(r.g, z.geom)) DESC, z.k)
+            UPDATE real_lote r SET k = a.k FROM a WHERE a.ord = r.ord
             """);
         await c.Ejecutar("DELETE FROM real_lote WHERE k = ''");
+        await c.Ejecutar(
+            """
+            UPDATE real_mz z SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Union(z.geom, l.g)), 3))
+              FROM (SELECT k, ST_Union(g) AS g FROM real_lote GROUP BY k) l
+             WHERE l.k = z.k AND NOT ST_CoveredBy(l.g, z.geom)
+            """);
+        await c.Ejecutar(
+            """
+            WITH cede AS (SELECT z.k, ST_Union(r.g) AS g FROM real_mz z
+                            JOIN real_lote r ON r.k <> z.k AND r.g && z.geom AND ST_Relate(r.g, z.geom, '2********')
+                           GROUP BY z.k)
+            UPDATE real_mz z SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Difference(z.geom, cede.g)), 3))
+              FROM cede WHERE cede.k = z.k
+            """);
+        await c.Ejecutar("DELETE FROM real_mz z WHERE ST_IsEmpty(z.geom) AND NOT EXISTS (SELECT 1 FROM real_lote r WHERE r.k = z.k)");
         await c.Ejecutar(
             """
             UPDATE real_lote r SET lote = x.lote
