@@ -7,7 +7,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `0.10.0` ([notas](docs/versiones/v0.10.0.md)) |
+| **Versión** | `0.11.0` ([notas](docs/versiones/v0.11.0.md)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
