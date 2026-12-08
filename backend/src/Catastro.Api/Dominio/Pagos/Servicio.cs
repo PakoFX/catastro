@@ -378,6 +378,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 ["descripcion"] = c.Descripcion,
                 ["importe"] = c.Monto.ToString(),
+                ["desglose_predial"] = c.DesglosePredial is { } d ? DatosPdf.Objeto(DesglosePredialPago.De(d)) : null,
             })]),
             ["contribuyente"] = persona.Contribuyente,
             ["curp"] = persona.Curp ?? "—",

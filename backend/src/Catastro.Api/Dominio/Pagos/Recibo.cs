@@ -36,34 +36,8 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
         }
 
         var uuid = Guid.CreateVersion7();
-        var pagado = datos.PagadoEn.ToOffset(Tramites.EmisorDocumentos.HoraLocal);
         var url = $"{config.UrlPublica.TrimEnd('/')}/v/{uuid}";
-        var impreso = new JsonObject
-        {
-            ["folio"] = folio,
-            ["ejercicio"] = pagado.ToString("yyyy", CultureInfo.InvariantCulture),
-            ["fecha"] = pagado.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
-            ["tramite"] = datos.TramiteFolio,
-            ["total"] = datos.Total.ToString(),
-            ["estado"] = "Pagado",
-            ["clave"] = datos.Clave ?? "—",
-            ["contribuyente"] = datos.Contribuyente,
-            ["curp"] = datos.Curp ?? "—",
-            ["domicilio"] = datos.Direccion is { } d ? $"{d}, Coatzacoalcos, Ver." : "—",
-            ["conceptos"] = new JsonArray([.. datos.Conceptos.Select(c => (JsonNode)new JsonObject
-            {
-                ["descripcion"] = c.Descripcion,
-                ["clave"] = c.Clave,
-                ["importe"] = c.Importe.ToString(),
-            })]),
-            ["con_letra"] = datos.Total.ConLetra(),
-            ["forma_pago"] = datos.Metodo.FormaPagoSat(),
-            ["operacion"] = datos.OpenpayId,
-            ["autorizacion"] = datos.Autorizacion ?? "—",
-            ["observaciones"] = $"Ampara el trámite {datos.TramiteFolio}.",
-            ["url_verificacion"] = url,
-            ["kid"] = firmador.Kid,
-        };
+        var impreso = DatosParaPdf(datos, folio, url, firmador.Kid);
         var bytes = await typst.Recibo(impreso, ct);
         var sha = SHA256.HashData(bytes);
         var carga = new CargaFirmada(uuid, "recibo_oficial", folio, datos.Clave, Convert.ToHexStringLower(sha), null, firmador.Kid);
@@ -80,6 +54,38 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
         await tx2.Confirmar(ct);
         Emitido(log, folio, pago.Valor);
         return new ReciboEmitido(folio, uuid, pdfLlave, false);
+    }
+
+    internal static JsonObject DatosParaPdf(DatosRecibo datos, string folio, string url, string kid)
+    {
+        var pagado = datos.PagadoEn.ToOffset(Tramites.EmisorDocumentos.HoraLocal);
+        return new JsonObject
+        {
+            ["folio"] = folio,
+            ["ejercicio"] = pagado.ToString("yyyy", CultureInfo.InvariantCulture),
+            ["fecha"] = pagado.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
+            ["tramite"] = datos.TramiteFolio,
+            ["total"] = datos.Total.ToString(),
+            ["estado"] = "Pagado",
+            ["clave"] = datos.Clave ?? "—",
+            ["contribuyente"] = datos.Contribuyente,
+            ["curp"] = datos.Curp ?? "—",
+            ["domicilio"] = datos.Direccion is { } d ? $"{d}, Coatzacoalcos, Ver." : "—",
+            ["conceptos"] = new JsonArray([.. datos.Conceptos.Select(c => (JsonNode)new JsonObject
+            {
+                ["descripcion"] = c.Descripcion,
+                ["clave"] = c.Clave,
+                ["importe"] = c.Importe.ToString(),
+                ["desglose_predial"] = c.DesglosePredial is { } d ? DatosPdf.Objeto(DesglosePredialPago.De(d)) : null,
+            })]),
+            ["con_letra"] = datos.Total.ConLetra(),
+            ["forma_pago"] = datos.Metodo.FormaPagoSat(),
+            ["operacion"] = datos.OpenpayId,
+            ["autorizacion"] = datos.Autorizacion ?? "—",
+            ["observaciones"] = $"Ampara el trámite {datos.TramiteFolio}.",
+            ["url_verificacion"] = url,
+            ["kid"] = kid,
+        };
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "recibo oficial emitido {Folio} (pago {Pago})")]

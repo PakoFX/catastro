@@ -1,7 +1,7 @@
 // Orden de pago (RF-PAG-01), formato de docs/prototipo/DocOrdenPago.dc.html.
 // No es comprobante: no se firma ni se guarda; se genera al pedirla.
 #import sys: inputs as d
-#import "comun.typ": documento, encabezado, dato, seccion, pie, mono, guinda, linea, gris
+#import "comun.typ": documento, encabezado, dato, seccion, pie, mono, guinda, linea, gris, concepto-desglosado
 
 #show: documento.with(titulo: "Orden de pago " + d.folio)
 
@@ -33,7 +33,7 @@
   inset: (x: 6pt, y: 4pt),
   stroke: (bottom: 0.5pt + linea),
   table.header([*Concepto*], [*Importe (MXN)*]),
-  ..d.conceptos.map(c => (c.descripcion, mono(c.importe))).flatten(),
+  ..d.conceptos.map(c => (concepto-desglosado(c), mono(c.importe))).flatten(),
 ))
 
 #seccion("Información de pago", grid(

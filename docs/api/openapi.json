@@ -9972,7 +9972,26 @@
           "monto": {
             "type": "string",
             "example": "969.98"
+          },
+          "desglose_predial": {
+            "$ref": "#/components/schemas/DesglosePredialPago"
           }
+        }
+      },
+      "DesglosePredialPago": {
+        "type": "object",
+        "description": "Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.",
+        "required": [
+          "importe_base",
+          "recargos",
+          "descuentos",
+          "abonos_anteriores"
+        ],
+        "properties": {
+          "importe_base": { "type": "string", "example": "100.00" },
+          "recargos": { "type": "string", "example": "5.50" },
+          "descuentos": { "type": "string", "example": "3.00" },
+          "abonos_anteriores": { "type": "string", "example": "20.00" }
         }
       },
       "ConfirmarTotp": {

@@ -12,7 +12,10 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace Catastro.Api.Dominio.Predios;
 
 /// <param name="Periodo">Bimestre, de 1 a 6.</param>
-public sealed record BimestreAdeudado(long Id, short Ejercicio, short Periodo, Dinero Saldo);
+public sealed record BimestreAdeudado(long Id, short Ejercicio, short Periodo, Dinero Saldo)
+{
+    internal DesglosePredial? Desglose { get; init; }
+}
 
 /// <param name="Bimestres">Los que faltan por pagar desde la adquisición y dentro de los últimos 30 bimestres (lo más viejo prescribe), del más viejo al más nuevo.</param>
 /// <param name="FolioEnCurso">Pago que ya empezaste; se termina desde ahí.</param>
