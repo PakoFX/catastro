@@ -39,3 +39,30 @@ test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota e
   await page.getByRole('button', { name: 'Mostrar panel del visor' }).click()
   await expect(page.getByRole('searchbox')).toBeVisible()
 })
+
+test('RF-MAP · el visor va hasta el predio que llega en la URL', async ({ page }) => {
+  const uuid = '01a25477-ea37-74a1-aab2-6ff5d23c89ec'
+  const zooms: number[] = []
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => {
+    const z = Number(/tiles\/(?:[a-z]+\/)?(\d+)\//.exec(r.request().url())?.[1])
+    if (!Number.isNaN(z)) zooms.push(z)
+    return r.fulfill({ status: 204 })
+  })
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.route(`**/api/v1/predios/${uuid}`, (r) => r.fulfill({ status: 404, json: { status: 404, title: 'No existe' } }))
+  await page.route(`**/api/v1/predios/${uuid}/geometria`, (r) =>
+    r.fulfill({
+      json: {
+        type: 'Feature',
+        id: uuid,
+        bbox: [-94.4321, 18.1371, -94.4316, 18.1375],
+        geometry: { type: 'MultiPolygon', coordinates: [] },
+        properties: { clave: null, uso: 'habitacional', categoria: 'casa', niveles: 1, variante: 0 },
+      },
+    }),
+  )
+  await page.goto(`/personal/visor-catastral?predio=${uuid}`)
+  // Las teselas de lotes solo se piden a nivel de calle: si llegan, el mapa se acercó al predio.
+  await expect.poll(() => Math.max(0, ...zooms), { timeout: 15_000 }).toBeGreaterThanOrEqual(17)
+})

@@ -1,11 +1,12 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type StyleSpecification } from 'maplibre-gl'
+import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
 import { CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
+import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
@@ -133,6 +134,18 @@ export function MapaMunicipalDirector({
     if (!mapa || !mapa.getLayer('lote-seleccionado')) return
     mapa.setFilter('lote-seleccionado', ['==', ['get', 'id'], predioSeleccionado ?? ''])
   }, [mapa, predioSeleccionado])
+
+  // Al elegir un predio desde la búsqueda o con ?predio= en la URL, el mapa va hasta él. Si ya se ve entero a
+  // nivel de lotes (se eligió con un clic en el mapa), no se mueve.
+  const geometria = useGeometria(predioSeleccionado ?? '', { query: { enabled: !!predioSeleccionado } })
+  const caja = geometria.data?.status === 200 ? geometria.data.data.bbox : undefined
+  useEffect(() => {
+    if (!mapa || !caja || caja.length !== 4) return
+    const [oeste, sur, este, norte] = caja as [number, number, number, number]
+    const visible = mapa.getBounds()
+    if (mapa.getZoom() >= ZOOM.lotesDesde && visible.contains([oeste, sur]) && visible.contains([este, norte])) return
+    mapa.fitBounds(caja as LngLatBoundsLike, { padding: 80, maxZoom: 19 })
+  }, [mapa, caja])
 
   return (
     <div className={cn('relative overflow-hidden rounded-md border border-border bg-card', className)}>
