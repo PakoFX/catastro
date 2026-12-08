@@ -37,6 +37,17 @@ Nadie autoriza lo que propuso, capturó o trazó, y todo pago lo confirma Openpa
 
 El Director y el personal con permiso tienen además un **visor municipal** (`/personal/visor-catastral`) con todos los predios, búsqueda y ficha completa.
 
+### Capturas
+
+| | |
+| --- | --- |
+| ![Portada pública](docs/capturas/01-portada.jpg) | ![Mis predios del ciudadano](docs/capturas/02-mis-predios.jpg) |
+| Portada pública | Mis predios: lista, ficha y mapa |
+| ![Mis predios en 3D sobre el satelital](docs/capturas/03-mis-predios-3d.jpg) | ![Visor municipal del personal](docs/capturas/04-visor-municipal.jpg) |
+| El mismo predio en 3D sobre el satelital | Visor municipal del personal, por regiones |
+
+Salen de la app local con datos ficticios. Para volver a tomarlas después de un cambio de diseño: `make all` y luego `make capturas`.
+
 ---
 
 ## Stack
@@ -121,8 +132,9 @@ La base guarda los componentes y genera la clave como columna `UNIQUE`: no se pu
 ### Cartografía
 
 - Manzanas, regiones (AGEB) y calles del Marco Geoestadístico 2025 de INEGI.
-- 1,264 polígonos del levantamiento catastral del Fraccionamiento Paraíso, con número exterior, calle y estado físico.
-- En local, `Catastro.Datagen` lotifica el resto del municipio: **184,028 predios**, 5,463 manzanas, 14,532 tramos de calle y 152 regiones, con un padrón ficticio de 141,701 personas. Producción tiene el mismo padrón ficticio, cargado el 2026-11-23.
+- Ajustados a OpenStreetMap (`make osm` y `make ajustar`) para que cuadren con el satelital; el original de INEGI queda en `db/inegi/crudo/`. Los datos ajustados no son oficiales de INEGI ([`db/inegi/LEEME.md`](db/inegi/LEEME.md)).
+- 1,254 polígonos del levantamiento catastral del Fraccionamiento Paraíso, con número exterior, calle y estado físico. Entran completos, sin recortarse a la manzana de INEGI, y los terrenos sin uso quedan como baldíos.
+- En local, `Catastro.Datagen` lotifica el resto del municipio: **184,235 predios**, 5,463 manzanas y 152 regiones, con un padrón ficticio de unas 141,800 personas. Producción tiene el padrón ficticio cargado el 2026-11-23, con la cartografía anterior al ajuste.
 - El mapa cambia de capa con el zoom: municipio, regiones, colonias, manzanas y, desde z 16.5, los lotes con su clave.
 
 ---
@@ -138,6 +150,8 @@ cp .env.example .env     # llaves de sandbox: Openpay, Resend, R2
 
 make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 ```
+
+`make` necesita bash: en Windows, usa Git Bash. Sin `make` (en `cmd`), los mismos pasos están en [`AGENTS.md`](AGENTS.md#levantar-en-local). La primera vez, `make all` genera el municipio completo y tarda varios minutos.
 
 | URL | Qué es |
 | --- | --- |
@@ -174,6 +188,7 @@ El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `ma
 | `make respaldar` | Copia de la base del ambiente (quedan las 5 últimas) |
 | `make openapi` | Regenera el cliente de la web desde `docs/api/openapi.json` |
 | `make psql` | Consola SQL como la API (`DUENO=1` para entrar como dueño) |
+| `make capturas` | Vuelve a tomar las capturas del README desde la app local |
 | `make estres PERFIL=humo` | Prueba de carga con k6 (`carga`, `estres`, `pico`, `resistencia`) |
 | `make up`, `down`, `logs`, `ps`, `borrar` | Ciclo de vida del ambiente (`AMBIENTE=local\|test\|staging\|produccion`) |
 
@@ -229,7 +244,7 @@ Git Flow (ADR-0003):
 | 0 a 2 | Entorno, datos de prueba y núcleo de la API (errores, RLS y permisos) | Hechas |
 | 3 | Registro, sesión, recuperación y TOTP | Hecha; faltan el código por celular y RENAPO |
 | 4 a 8 | Mapa, recibos, trámites, pagos, documentos firmados y verificador | Hechas |
-| 9 | Editor, movimientos, estadísticas y administración | Hecha; falta e.firma del personal |
+| 9 | Editor, movimientos, estadísticas, administración y e.firma del personal | Hecha |
 | 10 | Pruebas de estrés y cierre | En curso |
 | 11 a 16 | Roles y flujos del BPMN: cuentas, casos, cobros, predial, cartografía, valores y retiros | Hechas (0.8.0) |
 

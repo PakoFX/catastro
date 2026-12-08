@@ -40,7 +40,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo pagar datos llave inegi osm ajustar
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo pagar datos llave inegi osm ajustar capturas
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -182,6 +182,9 @@ openapi: ## Regenera el cliente de la web (orval) desde el contrato docs/api/ope
 
 # ---------------------------------------------------------------------
 #  Carga (k6 en Docker, sin instalar nada)
+capturas: ## Capturas del README desde la app local (antes: make all); escriben en docs/capturas/
+	cd apps/web && bun x playwright test -c playwright.capturas.config.ts
+
 # ---------------------------------------------------------------------
 PERFIL ?= humo
 estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §10.4)

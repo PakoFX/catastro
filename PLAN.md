@@ -119,7 +119,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 ## Fase 10 · Pruebas de estrés y cierre
 - [x] k6 (`tests/k6/`): tiles del mapa, ficha de predio, verificador público, webhook en ráfaga
 - [ ] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
-- [ ] README con capturas y cómo correr todo
+- [x] README con capturas y cómo correr todo
 
 ## Fase 11 · Roles de los BPMN (ERS §14.1, ADR-0006)
 - [x] Migración: GES, AUT y MOR; conversión de cuentas y roles personalizados; permisos, RLS, `CHECK` y triggers (RF-ROL-01)
