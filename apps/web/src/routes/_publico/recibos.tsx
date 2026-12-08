@@ -3,6 +3,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { Map as Mapa } from 'lucide-react'
 import { z } from 'zod'
 
+import faro from '@/assets/banner-recibos-faro.jpg'
+import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { HistorialPorAnio } from '@/components/recibos/HistorialPorAnio'
 import { PagarPredial } from '@/components/recibos/PagarPredial'
 import { Button } from '@/components/ui/button'
@@ -38,6 +40,7 @@ function Recibos() {
   if (lista.isSuccess && predios?.length === 0) {
     return (
       <div className="mx-auto flex max-w-[1800px] flex-col gap-4 px-4 py-8 sm:px-6">
+        <BannerMunicipal foto={faro} />
         <h1 className="font-serif text-h1">Recibos del predial</h1>
         <p className="text-b1">
           Aún no tienes predios vinculados.{' '}
@@ -52,6 +55,7 @@ function Recibos() {
 
   return (
     <div className="mx-auto flex max-w-[1800px] flex-col gap-8 px-4 py-8 sm:px-6">
+      <BannerMunicipal foto={faro} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="font-serif text-h1">Recibos del predial</h1>

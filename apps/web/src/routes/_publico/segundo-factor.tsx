@@ -94,7 +94,7 @@ function SegundoFactor() {
   }
 
   return (
-    <LayoutAcceso>
+    <LayoutAcceso panelAmplio>
       <div className="flex items-start gap-4">
         <ShieldCheck className="size-10 shrink-0 text-primary" aria-hidden />
         <div className="flex flex-col gap-1">
@@ -183,15 +183,22 @@ function SegundoFactor() {
       {modo === 'efirma' && !alta && (
         <div className="flex flex-col gap-3">
           <ErrorFormulario mensaje={errorEfirma ?? form.formState.errors.root?.message} />
-          <div className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="efirma-cer">Certificado (.cer)</label>
-            <Input id="efirma-cer" type="file" accept=".cer" onChange={(e) => setCer(e.target.files?.[0])} />
-          </div>
-          <div className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="efirma-key">Llave privada (.key)</label>
-            <Input id="efirma-key" type="file" accept=".key" onChange={(e) => setKey(e.target.files?.[0])} />
-            <p className="text-sd text-muted-foreground">La llave se usa solo en tu navegador para firmar un reto; no se envia al servidor. Compatible con llave PKCS8 sin cifrar (demo).</p>
-          </div>
+          {[
+            { id: 'efirma-cer', extension: '.cer', etiqueta: 'Seleccionar certificado (.cer)', archivo: cer, seleccionar: setCer },
+            { id: 'efirma-key', extension: '.key', etiqueta: 'Seleccionar llave privada (.key)', archivo: key, seleccionar: setKey },
+          ].map(({ id, extension, etiqueta, archivo, seleccionar }) => (
+            <div key={id} className="grid gap-1.5">
+              <input id={id} type="file" accept={extension} className="peer sr-only"
+                aria-describedby={`${id}-estado`} onChange={(e) => seleccionar(e.target.files?.[0])} />
+              <label htmlFor={id} className="flex h-12 w-full cursor-pointer items-center rounded-sm border border-input bg-card px-3 text-sm font-medium text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                {etiqueta}
+              </label>
+              <p id={`${id}-estado`} className="min-w-0 break-all text-sm text-muted-foreground" aria-live="polite">
+                {archivo?.name ?? 'Sin archivo seleccionado'}
+              </p>
+            </div>
+          ))}
+          <p className="text-sd text-muted-foreground">La llave se usa solo en tu navegador para firmar un reto; no se envia al servidor. Compatible con llave PKCS8 sin cifrar (demo).</p>
           <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={retoEfirma.isPending || confirmarEfirma.isPending}>
             {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
           </Button>

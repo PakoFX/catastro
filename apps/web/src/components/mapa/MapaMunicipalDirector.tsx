@@ -161,8 +161,8 @@ export function MapaMunicipalDirector({
           </div>
         </div>
 
-        <fieldset className="rounded-sm border border-border bg-background/95 backdrop-blur-xs px-3 py-2 text-sd shadow-sm">
-          <legend className="font-semibold text-xs text-muted-foreground uppercase tracking-wide mb-1">Capas visuales</legend>
+        <fieldset aria-labelledby="titulo-capas-visuales" className="rounded-sm border border-border bg-background/95 backdrop-blur-xs px-3 py-2 text-sd shadow-sm">
+          <p id="titulo-capas-visuales" className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Capas visuales</p>
           {(Object.keys(CAPAS) as Capa[]).map((c) => (
             <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
               <input

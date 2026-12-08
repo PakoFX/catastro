@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Diseño del acceso, la portada y el área de Personal
+
+- **Qué cambió:** el panel institucional se comparte entre las pantallas de acceso, incluido el segundo factor. Los archivos de e.firma muestran su estado debajo del selector. La portada y el inicio de Personal muestran la fecha y el clima de Coatzacoalcos. Ayuda y Recibos tienen banners con sus propias fotos. Personal actualiza su encabezado, menú y pie, y el título de capas queda dentro de su recuadro en el visor.
+- **Por qué:** mantener una presentación coherente en el portal y facilitar la lectura de los controles.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-07 · Tarjetas de trámites en el inicio
 
 - **Qué cambió:** las tarjetas de Cédula catastral y Constancia de no adeudo incorporan el motivo de Coatzacoalcos como marca de agua.

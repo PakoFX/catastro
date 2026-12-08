@@ -6,6 +6,7 @@ import { Barras, Columnas } from '@/components/datos/Barras'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { Indicador } from '@/components/datos/Indicador'
 import { Panel } from '@/components/datos/Panel'
+import { FechaPortada } from '@/components/inicio/Portada'
 import { getResumenPanelQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getResumenTrabajosQueryOptions } from '@/lib/api/endpoints/trabajos/trabajos'
 import { NOMBRE_ROL } from '@/lib/sesion'
@@ -33,6 +34,9 @@ function Inicio() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
+      <div className="overflow-hidden rounded-lg">
+        <FechaPortada />
+      </div>
       <EncabezadoPagina titulo="Inicio" descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
 
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

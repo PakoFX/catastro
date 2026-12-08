@@ -3,11 +3,11 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import faro from '@/assets/banner-tramites-faro.jpg'
-import logotipo from '@/assets/banner-tramites-logotipo.png'
 import { Chip } from '@/components/datos/Chip'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
+import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
@@ -33,17 +33,7 @@ function MisTramites() {
 
   return (
     <div className="mx-auto flex max-w-[1800px] flex-col gap-6 px-4 py-8 sm:px-6">
-+      <div className="relative isolate grid min-h-40 place-items-center overflow-hidden rounded-2xl bg-brand-wine p-5 sm:min-h-52 sm:p-8 lg:min-h-64 dark:bg-card">
-        <img src={faro} alt="" className="absolute inset-0 -z-20 size-full object-cover object-[center_57%]" />
-        <div className="absolute inset-0 -z-10 bg-black/35" aria-hidden />
-        <img
-          src={logotipo}
-          alt="Gobierno de la Ciudad de Coatzacoalcos 2026–2029"
-          className="h-auto w-full max-w-4xl"
-          width={4082}
-          height={896}
-        />
-      </div>
+      <BannerMunicipal foto={faro} />
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
         <p className="text-b1 text-muted-foreground">
