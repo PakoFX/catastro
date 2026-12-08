@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Los paquetes de ASP.NET Core se fijan en 10.0.15
+
+- **Qué cambió:** `Microsoft.AspNetCore.OpenApi` (API) y `Microsoft.AspNetCore.Mvc.Testing` (pruebas) pasan de `10.0.*` a `10.0.15`.
+- **Por qué:** al publicarse la 10.0.16 en NuGet, sus dependencias aún no estaban todas disponibles. La restauración avisaba (NU1603 y NU1605) y, como los avisos cuentan como error, el CI del backend falló en `develop` y en el release. Con versión fija, una publicación nueva ya no rompe la compilación; se sube a mano cuando convenga.
+- **Commit:** `3af104b`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-09 · Versión 0.11.0 a producción
 
 - **Qué cambió:** se libera la 0.11.0 (`release/0.11.0` → `main`):
