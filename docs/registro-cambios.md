@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Pendiente para César: fallas de la e.firma (tarea 15)
+
+- **Qué cambió:** `docs/pendientes.md` suma la tarea 15 con cuatro fallas comprobadas de la e.firma (RF-46, `216915a`): con la contraseña basta para registrar una e.firma y pasar el segundo factor; no respeta el bloqueo por intentos; ECDSA nunca verifica; un certificado sin RFC pasa. Más cinco menores sin comprobar a fondo.
+- **Por qué:** salió en una revisión del código; el módulo es de César (área 2) y debe quedar antes de la siguiente versión.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
+
 ## 2026-12-07 · Hashes pendientes del registro
 
 - **Qué cambió:** se completan los `pendiente` de seis entradas: demo local sin llaves (`5efecd0`), e.firma (`216915a`), versiones 0.10.0, 0.8.0 y 0.7.0, y el cierre de los flujos del BPMN (`c062cbe`, 10 commits).
 - **Por qué:** la convención pide completarlos con el cambio siguiente y se habían quedado sin hash.
-- **Commit:** `pendiente`
+- **Commit:** `1d3902e`
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca este archivo.
 
 ## 2026-12-07 · Demo local sin llaves: `make pagar FOLIO=…` y `ARCHIVOS=disco`

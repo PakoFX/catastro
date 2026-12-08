@@ -26,6 +26,35 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 15. La e.firma deja saltarse el segundo factor y no respeta el bloqueo (César)
+
+- **Área:** 2, seguridad y control (César). Commit `216915a` (RF-46), en `develop`, todavía no en producción.
+- **Encontrado:** 2026-12-07, por Pako, en una revisión del código.
+- **Quién la toma:** César. Debe quedar antes de la siguiente versión a `main`.
+
+**1. Grave: con la contraseña basta para pasar el segundo factor.**
+- **Síntoma.** Alguien con la contraseña de un Gestor (que tiene TOTP y aún no tiene e.firma) genera un certificado con `scripts/efirma-demo.sh`, lo presenta en `/segundo-factor` y entra sin el código TOTP.
+- **Causa (comprobada).** `ConfirmarEfirma` (`backend/src/Catastro.Api/Dominio/Cuentas/Servicio.cs:343`): si `CertificadoEfirma` es `null`, guarda el certificado que llegue y en la misma operación llama a `ElevarSesion`. Registrar el factor y usarlo son el mismo paso.
+- **Arreglo.** Separar el alta del uso: el primer registro de la e.firma exige una sesión que ya pasó el segundo factor (TOTP), o una autorización de un solo uso del administrador (por ejemplo, después de `reiniciar_efirma`). `ConfirmarEfirma` solo eleva si el certificado ya estaba registrado.
+
+**2. No respeta el bloqueo por intentos.**
+- **Causa (comprobada).** `VerificarSegundoFactor` (línea 289) llama a `u.PuedeIntentar(ahora)` y, si falla, a `u.RegistrarFallo` + `GuardarAcceso` + `Confirmar` antes de lanzar el error. `ConfirmarEfirma` no hace ninguna de las dos cosas: con la cuenta bloqueada se puede seguir intentando, y las firmas malas no cuentan.
+- **Arreglo.** Igual que el TOTP: `PuedeIntentar` al inicio y registrar el fallo (confirmando la transacción) cuando la firma o el reto no sirven.
+
+**3. Las llaves de curva elíptica (ECDSA) nunca pasan.**
+- **Causa (comprobada).** `apps/web/src/lib/efirma.ts` firma con Web Crypto, que entrega ECDSA como `r||s` y con SHA-384/512 en P-384/P-521. `Infra/Efirma.cs:74` verifica con `SHA-256withECDSA` de BouncyCastle, que espera DER y siempre SHA-256. Con RSA (lo que genera el script) sí funciona, por eso no se ve.
+- **Arreglo.** Convertir `r||s` a DER (en la web o en la API) y verificar con el hash que corresponde a la curva; o aceptar solo RSA y decirlo en el mensaje de error.
+
+**4. Se puede omitir el RFC.**
+- **Causa (comprobada).** Línea 383: si `cert.Rfc` viene vacío, la comparación con el RFC de la cuenta se salta.
+- **Arreglo.** Si la cuenta tiene RFC, exigir que el certificado lo traiga y coincida.
+
+**Menores (de la misma revisión, no comprobados a fondo):** un `.cer` vacío o inválido da 500 en vez de 422 (`Infra/Efirma.cs:22`, el parser puede devolver `null`); dos altas simultáneas de la misma cuenta pueden pisarse (`Infra/Postgres/Cuentas.cs:292`); `segundo-factor.tsx` no valida con los esquemas Zod generados y el 422 de firma inválida no se ve en la pantalla de e.firma; el contrato no declara el 401 de `POST /sesiones/actual/efirma`; el campo `.cer` manda cualquier archivo, así que una llave privada elegida por error llegaría a la API.
+
+**Cómo comprobarlo.** Pruebas de integración: (1) una cuenta con TOTP y sin e.firma, con sesión sin segundo factor, presenta un certificado nuevo y recibe error, y la sesión no se eleva; (2) con la cuenta bloqueada, `ConfirmarEfirma` responde como el TOTP, y cinco firmas malas bloquean la cuenta; (3) un par P-256 generado con `openssl ecparam` firma desde la web y pasa; (4) un certificado sin RFC en una cuenta con RFC es rechazado.
+
+---
+
 ## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.
