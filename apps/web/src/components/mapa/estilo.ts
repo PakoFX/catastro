@@ -61,7 +61,7 @@ export const ESTILO: StyleSpecification = {
       minzoom: 12,
       maxzoom: 20,
       attribution:
-        'Fuente: INEGI, Marco Geoestadístico 2025, ajustado a <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>',
+        'Fuente: INEGI, Marco Geoestadístico 2025, ajustado a © colaboradores de OpenStreetMap (openstreetmap.org/copyright)',
     },
     calles: { type: 'vector', tiles: [martin('calles')], minzoom: 12, maxzoom: 20 },
     predios: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
