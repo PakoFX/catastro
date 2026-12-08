@@ -156,17 +156,17 @@ export function MapaMunicipalDirector({
             ))}
           </div>
         </div>
-        <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
+        <details className="rounded-sm border border-border bg-background/95 text-sd shadow-sm backdrop-blur-xs">
           <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
-          <fieldset className="px-3 pb-2">
-            <legend className="sr-only">Capas visuales</legend>
+          <fieldset aria-labelledby="titulo-capas-visuales" className="px-3 pb-2">
+            <p id="titulo-capas-visuales" className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Capas visuales</p>
             {(Object.keys(CAPAS) as Capa[]).map((c) => (
-              <label key={c} className="flex items-center gap-2 py-0.5">
+              <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
                 <input
                   type="checkbox"
                   checked={capas[c]}
                   onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
-                  className="accent-primary"
+                  className="accent-primary rounded-xs"
                 />
                 {CAPAS[c].texto}
               </label>

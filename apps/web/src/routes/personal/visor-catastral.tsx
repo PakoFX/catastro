@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { ChevronDown, MapPin, Search } from 'lucide-react'
+import { MapPin, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 
@@ -63,26 +63,28 @@ function VisorCatastral() {
           aria-labelledby="titulo-visor"
           className={cn(
             'pointer-events-auto flex max-h-1/2 flex-col gap-4 overflow-y-auto rounded-md border border-border bg-background/95 shadow-lg backdrop-blur-sm lg:max-h-full',
-            abierto ? 'w-full p-4 lg:w-100 lg:p-5' : 'w-fit max-w-full py-2 pl-4 pr-2',
+            abierto ? 'w-full p-4 lg:w-100 lg:p-5' : 'w-fit self-start',
           )}
         >
-          <header className={cn('flex gap-2', abierto ? 'items-start' : 'items-center')}>
-            <div className="flex-1">
-              <h1 id="titulo-visor" className={abierto ? 'font-serif text-h2' : 'font-serif text-sh1 font-semibold'}>
+          <header className="flex items-start justify-between gap-2">
+            <div className={abierto ? 'min-w-0' : 'sr-only'}>
+              <h1 id="titulo-visor" className="font-serif text-h2">
                 Visor Cartográfico Municipal
               </h1>
-              {abierto && <p className="text-sd text-muted-foreground">Explora el municipio por zonas, colonias, manzanas y predios.</p>}
+              <p className="text-sd text-muted-foreground">Explora el municipio por zonas, colonias, manzanas y predios.</p>
             </div>
             <Button
+              type="button"
+              size="sm"
               variant="ghost"
-              size="icon"
+              className={abierto ? undefined : 'bg-gold text-white hover:bg-gold/90 hover:text-white'}
+              aria-label={abierto ? 'Ocultar panel del visor' : 'Mostrar panel del visor'}
               aria-expanded={abierto}
               aria-controls="cuerpo-visor"
               onClick={() => setAbierto((a) => !a)}
-              className="shrink-0"
             >
-              <ChevronDown className={abierto ? 'size-5 rotate-180 transition-transform' : 'size-5 transition-transform'} aria-hidden />
-              <span className="sr-only">{abierto ? 'Plegar panel' : 'Desplegar panel'}</span>
+              {abierto ? <PanelLeftClose aria-hidden /> : <PanelLeftOpen aria-hidden />}
+              {abierto ? 'Ocultar' : 'Mostrar visor'}
             </Button>
           </header>
 

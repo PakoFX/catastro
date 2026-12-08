@@ -29,13 +29,13 @@ test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota e
   await page.screenshot({ path: `test-results/visor-${test.info().project.name}.png` })
 
   // Plegado: queda solo el título y el mapa se ve completo; desplegar regresa la búsqueda.
-  const plegar = page.getByRole('button', { name: 'Plegar panel' })
+  const plegar = page.getByRole('button', { name: 'Ocultar panel del visor' })
   await expect(plegar).toHaveAttribute('aria-expanded', 'true')
   await plegar.click()
   await expect(page.getByRole('searchbox')).toBeHidden()
   const plegado = await page.locator('section[aria-labelledby="titulo-visor"]').boundingBox()
   expect(plegado!.height).toBeLessThan(panel!.height / 2)
   await page.screenshot({ path: `test-results/visor-plegado-${test.info().project.name}.png` })
-  await page.getByRole('button', { name: 'Desplegar panel' }).click()
+  await page.getByRole('button', { name: 'Mostrar panel del visor' }).click()
   await expect(page.getByRole('searchbox')).toBeVisible()
 })
