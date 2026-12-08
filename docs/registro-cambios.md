@@ -12,16 +12,28 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-12-07 · Los predios del levantamiento ya no se recortan a la manzana de INEGI
+## 2026-12-08 · La cartografía cuadra con el satelital: INEGI ajustado a OpenStreetMap y el levantamiento sin recortes
 
-- **Qué cambió:** `backend/src/Catastro.Datagen/Reales.cs`. Cada predio del levantamiento de Paraíso (`db/predios_coatza_poligonos.geojson`) va completo a la manzana con la que más se encima, y esa manzana crece hasta cubrirlo. Las manzanas vecinas ceden lo que cubrían de él. Antes, el predio se recortaba a la manzana de INEGI.
-- **Por qué:** INEGI dibuja algunas manzanas más chicas que el levantamiento. Por ejemplo, la UV perdía 3,461 m² en su entrada.
+- **Qué cambió:**
+  - `db/inegi/ajustar.sql` y `make ajustar`: mueven la cartografía de INEGI hasta que cuadre con la imagen satelital. Usan como referencia las calles de OpenStreetMap (`db/osm/`, de `make osm`).
+    - Cada zona se mueve distinto: es un campo de desplazamientos armado con 116 mil puntos de control, cada 10 m de calle, en una malla de 100 m.
+    - El original de INEGI queda en `db/inegi/crudo/` y `make inegi` ahora escribe ahí.
+    - `db/inegi/LEEME.md` y `db/osm/LEEME.md` explican la fuente y la licencia: lo ajustado no es dato oficial de INEGI y va bajo ODbL.
+    - La atribución del mapa enlaza a OpenStreetMap.
+  - `backend/src/Catastro.Datagen/Reales.cs`:
+    - Cada predio del levantamiento de Paraíso va completo a la manzana con la que más se encima (con encimado real, no solo un borde), y esa manzana crece hasta cubrirlo. Las vecinas ceden lo que cubrían de él. Antes el predio se recortaba a la manzana de INEGI.
+    - Los lotes sintéticos se recortan contra lo que le quedó a su manzana tras ceder, no contra la manzana entera, y guardan 2 cm con los predios del levantamiento. Antes, en algunos bordes, el redondeo los hacía chocar y la validación de traslape abortaba la generación.
+- **Por qué:** las manzanas de INEGI quedaban corridas de 5 a 20 m respecto al satelital, y la UV perdía 3,461 m² en su entrada al recortarla a la manzana de INEGI.
 - **Pruebas:**
-  - Generado en una base local aparte: la UV queda idéntica al levantamiento (162,035 m², 0 m de diferencia, antes 75 m).
-  - Los polígonos recortados más de 1 % bajan de 554 a 133, que son los traslapes del CAD que el generador limpia a propósito. El área perdida baja de 41,049 a 717 m².
-  - Ningún predio queda fuera de su manzana, no hay traslapes en Paraíso ni manzanas inválidas, y pasan las 5 pruebas del generador.
+  - Distancia típica de las calles de INEGI a las de OSM: de 3.9 m a 1.8 m (p90 de 11.9 a 8.8 m). Comparado visualmente sobre el satelital en el centro y en Paraíso.
+  - La UV queda idéntica al levantamiento: 162,035 m², 0 m de diferencia, antes 75 m.
+  - Los polígonos recortados más de 1 % bajan de 554 a 133, que son traslapes del propio CAD, y el área perdida de 41,049 a 717 m².
+  - El ajuste no crea manzanas encimadas: hay los mismos 125 pares que en el original.
+  - Sin geometrías inválidas, nulas ni Multi*. Pasan las 5 pruebas del generador.
+  - Revisado por Codex y Gemini.
+- **Lo que no se integró:** 10 polígonos del CAD (claves 30-039-001-0272 a 0281) son copias exactas de los lotes 0262 a 0271, en el mismo lugar y con otro número. No hay dónde ponerlos sin encimarlos: hay que dibujarlos en su lugar en QGIS.
 - **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`. Las bases ya generadas no cambian solas: se ve hasta regenerar la cartografía (`make borrar` y `make all` en local, que borra los datos locales).
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las bases ya generadas no cambian solas: el cambio se ve hasta regenerar la cartografía (`make borrar` y `make all` en local, que borra los datos locales).
 
 ## 2026-12-08 · El visor del Director a pantalla completa, con panel plegable y clic que respeta los edificios 3D
 

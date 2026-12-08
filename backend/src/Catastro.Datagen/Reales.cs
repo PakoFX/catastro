@@ -270,7 +270,7 @@ internal static class Reales
             """
             CREATE TEMP TABLE real_parte ON COMMIT DROP AS
             SELECT z.k, coalesce(d.path[1], 1) AS parte, d.geom AS g, ST_ExteriorRing(d.geom) AS anillo,
-                   ST_Perimeter(d.geom) AS largo, 15 + abs(hashtext('fondo:' || z.k)) % 16 AS fondo
+                   ST_Perimeter(d.geom) AS largo, 15 + abs(hashtext('fondo:' || z.k)) % 16 AS fondo, l.g AS cedida
               FROM real_mz z
              -- Algunas manzanas de INEGI se enciman: cede la de clave mayor (y siempre ante una del CAD).
              CROSS JOIN LATERAL (SELECT ST_CollectionExtract(ST_MakeValid(coalesce(ST_Difference(z.geom, ST_Union(o.geom)), z.geom)), 3) AS g
@@ -305,8 +305,10 @@ internal static class Reales
                 SELECT m.k, m.g FROM real_parte m WHERE NOT EXISTS (SELECT 1 FROM pts WHERE (pts.k, pts.parte) = (m.k, m.parte))),
                  lote AS (
                 SELECT p.k, ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Intersection(
-                         ST_Buffer(ST_Transform(p.g, 4326), -0.0000002), z.geom)), 3)) AS g
-                  FROM pieza p JOIN real_mz z USING (k)
+                         ST_Buffer(ST_Transform(p.g, 4326), -0.0000002), z.cedida)), 3)) AS g
+                  -- Contra lo que le quedó a la manzana tras ceder (sin simplificar): la pieza sale de una
+                  -- versión simplificada a 0.5 m y, contra la manzana entera, invadiría a la vecina encimada.
+                  FROM pieza p JOIN (SELECT DISTINCT ON (k) k, cedida FROM real_parte) z USING (k)
                  WHERE ST_Area(p.g) >= 40),
                  num AS (
                 SELECT k, g, row_number() OVER (ORDER BY k, ST_Y(ST_Centroid(g)) DESC, ST_X(ST_Centroid(g))) AS n,
@@ -316,6 +318,21 @@ internal static class Reales
             SELECT 1000000 + n, CASE WHEN abs(hashtext('uso:' || n)) % 100 < 8 THEN 'COMERCIAL' ELSE 'HABITACIONAL' END,
                    g, k, lote, 0
               FROM num WHERE lote <= 999
+            """);
+        // Un margen de ~2 cm con los predios del levantamiento: tocarlos por un borde cuenta, con el redondeo,
+        // como traslape en el trigger. Solo a los pocos lotes sintéticos que los tocan.
+        await c.Ejecutar(
+            """
+            CREATE TEMP TABLE real_cad ON COMMIT DROP AS SELECT g FROM real_lote WHERE ord < 1000000;
+            CREATE INDEX ON real_cad USING gist (g);
+            ANALYZE real_cad;
+            UPDATE real_lote s
+               SET g = ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Difference(s.g, x.g)), 3))
+              FROM (SELECT s2.ord, ST_Buffer(ST_Union(r.g), 0.0000002) AS g
+                      FROM real_lote s2 JOIN real_cad r ON r.g && s2.g AND ST_Intersects(r.g, s2.g)
+                     WHERE s2.ord >= 1000000 GROUP BY s2.ord) x
+             WHERE s.ord = x.ord;
+            DELETE FROM real_lote WHERE ord >= 1000000 AND ST_IsEmpty(g)
             """);
     }
 }

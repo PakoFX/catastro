@@ -26,7 +26,7 @@ export const martin = (capa: string) => new URL(`${entorno.VITE_MARTIN_URL}/${ca
 
 // Fondos: el plano es propio (manzanas y calles de INEGI servidas por Martin); el plano de Esri se quitó
 // porque sus calles van corridas 4-7 m respecto a INEGI y al levantamiento. Satelital de Esri como
-// alternativa: ese sí cuadra con los datos.
+// alternativa: INEGI se ajusta a las calles de OpenStreetMap (`make ajustar`) para que cuadre con él.
 const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
   type: 'raster',
   tileSize: 256,
@@ -55,7 +55,14 @@ export const ESTILO: StyleSpecification = {
     regiones: { type: 'vector', tiles: [martin('regiones')], minzoom: 12, maxzoom: 20 },
     colonias: { type: 'vector', tiles: [martin('colonias')], minzoom: 10, maxzoom: 20 },
     etiquetas: { type: 'vector', tiles: [martin('etiquetas')], minzoom: 10, maxzoom: 20 },
-    manzanas: { type: 'vector', tiles: [martin('manzanas')], minzoom: 12, maxzoom: 20, attribution: 'INEGI, Marco Geoestadístico 2025' },
+    manzanas: {
+      type: 'vector',
+      tiles: [martin('manzanas')],
+      minzoom: 12,
+      maxzoom: 20,
+      attribution:
+        'Fuente: INEGI, Marco Geoestadístico 2025, ajustado a <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>',
+    },
     calles: { type: 'vector', tiles: [martin('calles')], minzoom: 12, maxzoom: 20 },
     predios: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
   },
