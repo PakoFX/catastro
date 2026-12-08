@@ -659,7 +659,7 @@ El generador masivo en Rust (`crates/datagen`) puebla la base de datos con el pa
 - **5,463 manzanas** y **152 regiones catastrales** derivadas del Marco Geoestadístico 2025 del INEGI.
 - **14,532 tramos de calle** con nombres oficiales y valores unitarios de suelo vigentes.
 - **Estrategia de carga híbrida (`reales.rs`):**
-  1. *Levantamiento CAD oficial:* Se importaron los polígonos del Fraccionamiento Paraíso (`db/predios_coatza_poligonos.geojson`), descartando intencionalmente los lotes marcados como `INDEFINIDO` para dejar huecos libres donde los editores pueden trazar altas nuevas.
+  1. *Levantamiento CAD oficial:* Se importaron los polígonos del Fraccionamiento Paraíso (`db/predios_coatza_poligonos.geojson`), registrando los lotes marcados como `INDEFINIDO` como baldíos de uso indefinido. Donde el levantamiento cubre la mayor parte de una manzana, la manzana se arma con sus lotes; la cartografía de INEGI se ajusta antes a OpenStreetMap para que cuadre con el satelital (`db/inegi/ajustar.sql`).
   2. *Lotificación Voronoi masiva:* En el resto de las manzanas urbanas y rurales del municipio, un algoritmo de teselación Voronoi restringido al perímetro de la manzana (`LOTIFICAR=1`) genera lotes congruentes con frente a calle, respetando las restricciones de integridad espacial y tipo de suelo.
 - **Padrón de contribuyentes:** Genera personas físicas y morales con CURP y RFC válidos, copropiedades, cuentas de servicios y adeudos fiscales con distribución realista.
 
