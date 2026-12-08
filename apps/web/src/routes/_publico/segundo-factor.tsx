@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
@@ -11,7 +11,9 @@ import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { interpretarError } from '@/lib/api/cliente'
 import { useConfirmarEfirma, useConfirmarTotp, useIniciarTotp, useRetoEfirma, useSegundoFactor } from '@/lib/api/endpoints/cuentas/cuentas'
+import { ConfirmarEfirmaSolicitud } from '@/lib/api/modelos'
 import { firmarRetoEfirma } from '@/lib/efirma'
 import { codigoTotp } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
@@ -40,6 +42,8 @@ function SegundoFactor() {
   const [cer, setCer] = useState<File>()
   const [key, setKey] = useState<File>()
   const [errorEfirma, setErrorEfirma] = useState<string>()
+  const sesion = useQuery(consultaSesion()).data?.data
+  const puedePrimerRegistro = !sesion || sesion.tiene_efirma || sesion.segundo_factor
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '' } })
 
   async function configurar() {
@@ -58,6 +62,10 @@ function SegundoFactor() {
   async function entrarConEfirma() {
     setErrorEfirma(undefined)
     form.clearErrors()
+    if (!puedePrimerRegistro) {
+      setErrorEfirma('Primero activa tu app autenticadora (TOTP) para registrar tu e.firma.')
+      return
+    }
     if (!cer || !key) {
       setErrorEfirma('Selecciona tu certificado (.cer) y tu llave (.key).')
       return
@@ -65,11 +73,23 @@ function SegundoFactor() {
     try {
       const { data: reto } = await retoEfirma.mutateAsync()
       const firmado = await firmarRetoEfirma({ cer, key }, reto.reto)
-      await confirmarEfirma.mutateAsync({ data: { reto_id: reto.reto_id, ...firmado } })
+      const cuerpo = ConfirmarEfirmaSolicitud.safeParse({ reto_id: reto.reto_id, ...firmado })
+      if (!cuerpo.success) {
+        setErrorEfirma('La respuesta del servidor no tiene el formato esperado.')
+        return
+      }
+      await confirmarEfirma.mutateAsync({ data: cuerpo.data })
     } catch (e) {
-      const error = aplicarErrorApi(form, e)
-      if (!error.status) setErrorEfirma(e instanceof Error ? e.message : 'No se pudo verificar la e.firma.')
-      if (error.status === 401) navegar({ to: '/ingreso', search: { volver } })
+      const error = interpretarError(e)
+      if (error.status === 401) {
+        navegar({ to: '/ingreso', search: { volver } })
+        return
+      }
+      setErrorEfirma(
+        error.status === 0 && e instanceof Error
+          ? e.message
+          : (error.detalle ?? Object.values(error.campos)[0] ?? error.message),
+      )
       return
     }
     await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
@@ -110,14 +130,26 @@ function SegundoFactor() {
       </div>
 
       {!alta && (
-        <div className="flex gap-2">
-          <Button type="button" variant={modo === 'totp' ? 'default' : 'outline'} onClick={() => setModo('totp')}>
-            Codigo TOTP
-          </Button>
-          <Button type="button" variant={modo === 'efirma' ? 'default' : 'outline'} onClick={() => setModo('efirma')}>
-            e.firma
-          </Button>
-        </div>
+        <>
+          <div className="flex gap-2">
+            <Button type="button" variant={modo === 'totp' ? 'default' : 'outline'} onClick={() => setModo('totp')}>
+              Codigo TOTP
+            </Button>
+            <Button
+              type="button"
+              variant={modo === 'efirma' ? 'default' : 'outline'}
+              onClick={() => setModo('efirma')}
+              disabled={!puedePrimerRegistro}
+            >
+              e.firma
+            </Button>
+          </div>
+          {sesion && !puedePrimerRegistro && (
+            <p className="text-sd text-muted-foreground">
+              Para registrar tu e.firma por primera vez, primero activa tu app autenticadora (TOTP). Despues podras entrar con e.firma sin el codigo.
+            </p>
+          )}
+        </>
       )}
 
       {modo === 'totp' && (
@@ -192,7 +224,12 @@ function SegundoFactor() {
             <Input id="efirma-key" type="file" accept=".key" onChange={(e) => setKey(e.target.files?.[0])} />
             <p className="text-sd text-muted-foreground">La llave se usa solo en tu navegador para firmar un reto; no se envia al servidor. Compatible con llave PKCS8 sin cifrar (demo).</p>
           </div>
-          <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={retoEfirma.isPending || confirmarEfirma.isPending}>
+          <Button
+            type="button"
+            className="w-full"
+            onClick={entrarConEfirma}
+            disabled={!puedePrimerRegistro || retoEfirma.isPending || confirmarEfirma.isPending}
+          >
             {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
           </Button>
         </div>

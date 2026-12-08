@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · e.firma: TOTP en el primer registro, bloqueo, ECDSA y RFC
+
+- **Qué cambió:**
+  - `ConfirmarEfirma` exige una sesión con TOTP ya confirmado para registrar una e.firma nueva; si la cuenta ya tiene una, la e.firma eleva la sesión sin pedir TOTP. Así la contraseña sola ya no salta el segundo factor.
+  - Respeta el bloqueo por intentos: `PuedeIntentar` al inicio y cada certificado, firma o RFC inválido cuenta como fallo y consume el reto; el quinto fallo bloquea 15 minutos como el TOTP.
+  - Las firmas ECDSA se verifican con el hash de su curva (SHA-256/384/512) y la web convierte `r||s` de Web Crypto a DER antes de enviarlas.
+  - Si la cuenta tiene RFC, el certificado debe traerlo y coincidir; un `.cer` ilegible ya responde 422.
+  - El alta es insert-only (`ON CONFLICT (usuario_id) DO NOTHING`): dos altas simultáneas dejan una sola e.firma.
+  - `segundo-factor.tsx` valida el cuerpo con el esquema Zod generado, muestra el 422/403 y no ofrece el primer registro si la sesión aún no tiene TOTP; el campo `.cer` rechaza llaves privadas. El contrato declara 401/403 y la descripción de la firma.
+  - Pruebas de integración de e.firma y pruebas web de la conversión DER y del rechazo de llaves privadas.
+- **Por qué:** cierra la tarea 15 de `docs/pendientes.md` antes de la siguiente versión a `main`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración nueva ni se tocan datos; las e.firmas ya registradas siguen funcionando.
+
 ## 2026-12-08 · La cartografía cuadra con el satelital: INEGI ajustado a OpenStreetMap y el levantamiento sin recortes
 
 - **Qué cambió:**
@@ -56,6 +70,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** un trámite puede tener más de un recibo, por ejemplo cuando existe una orden adicional.
 - **Commit:** `7c0cc53`
 - **Cómo revertirlo:** revertir los cambios de API y cliente generado. No requiere revertir datos ni migraciones.
+
 
 ## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
 

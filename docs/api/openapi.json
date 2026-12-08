@@ -9490,6 +9490,26 @@
           "204": {
             "description": "Sesion con segundo factor"
           },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "409": {
             "description": "",
             "content": {
@@ -14989,7 +15009,7 @@
           },
           "firma": {
             "type": "string",
-            "description": "Firma del reto en base64."
+            "description": "Firma del reto en base64: RSA PKCS#1 v1.5 o ECDSA en DER (SEQUENCE de r y s)."
           }
         }
       }

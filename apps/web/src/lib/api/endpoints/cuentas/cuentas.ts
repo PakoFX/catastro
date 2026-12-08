@@ -2401,6 +2401,16 @@ export const useRetoEfirma = <TError = globalThis.Error & { info?: Problema; sta
   status: 204
 }
 
+export type confirmarEfirmaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type confirmarEfirmaResponse403 = {
+  data: Problema
+  status: 403
+}
+
 export type confirmarEfirmaResponse409 = {
   data: Problema
   status: 409
@@ -2414,7 +2424,7 @@ export type confirmarEfirmaResponse422 = {
 export type confirmarEfirmaResponseSuccess = (confirmarEfirmaResponse204) & {
   headers: Headers;
 };
-export type confirmarEfirmaResponseError = (confirmarEfirmaResponse409 | confirmarEfirmaResponse422) & {
+export type confirmarEfirmaResponseError = (confirmarEfirmaResponse401 | confirmarEfirmaResponse403 | confirmarEfirmaResponse409 | confirmarEfirmaResponse422) & {
   headers: Headers;
 };
 

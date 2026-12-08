@@ -66,7 +66,7 @@ public sealed class CuentasModulo : IModulo
             .ProducesProblem(401);
         g.MapPost("/sesiones/actual/efirma", ConfirmarEfirma).WithName("confirmar_efirma")
             .WithSummary("Confirma la e.firma (certificado + firma del reto) y eleva la sesion.")
-            .ProducesProblem(409).ProducesProblem(422);
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
     }
 
     private static async Task<Created<CuentaCreada>> RegistrarCuenta(
@@ -224,7 +224,7 @@ public sealed class CuentasModulo : IModulo
         {
             throw new Validacion("certificado_der", "El certificado o la firma no tienen un formato valido.");
         }
-        await ServicioCuentas.ConfirmarEfirma(pg, reloj, s.Ctx, s.Id, retoId, cert, firma, ct);
+        await ServicioCuentas.ConfirmarEfirma(pg, reloj, s.Ctx, s.Id, retoId, cert, firma, s.SegundoFactor, ct);
         return TypedResults.NoContent();
     }
 }
