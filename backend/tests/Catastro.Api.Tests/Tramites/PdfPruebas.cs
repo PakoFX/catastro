@@ -109,6 +109,34 @@ public class PdfPruebas
     }
 
     [Fact]
+    public async Task Rf_Pag_01_OrdenPdfAdmiteImportesPorConcepto()
+    {
+        var datos = new JsonObject
+        {
+            ["folio"] = "OP-2026-000131",
+            ["ejercicio"] = "2026",
+            ["linea"] = "0401 2026 0000 0131",
+            ["emision"] = "12/11/2026",
+            ["limite"] = "15/11/2026 12:00",
+            ["tramite"] = "CAT-2026-000131",
+            ["contribuyente"] = "Ana Pérez García",
+            ["curp"] = "—",
+            ["clave"] = "0104000101001001000007",
+            ["total"] = "151.75",
+            ["paynet"] = "—",
+            ["clabe"] = "—",
+            ["url_pago"] = "http://localhost:5173/mis-tramites/CAT-2026-000131/pago",
+            ["conceptos"] = new JsonArray(
+                new JsonObject { ["descripcion"] = "Derechos de la orden anterior", ["importe"] = "101.25" },
+                new JsonObject { ["descripcion"] = "Segundo concepto de la orden", ["importe"] = "50.50" }),
+        };
+
+        var pdf = await Motor.OrdenPago(datos);
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5), StringComparison.Ordinal);
+        Guardar("orden_pago.pdf", pdf);
+    }
+
+    [Fact]
     public void QrEsSvg()
     {
         var svg = Typst.QrSvg("http://localhost:5173/v/01a1d405-582f-7a5c-aa4b-0cc1dec0070d");
