@@ -12,18 +12,31 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · El visor del Director a pantalla completa, con panel plegable y clic que respeta los edificios 3D
+
+- **Qué cambió:**
+  - `personal/visor-catastral.tsx`: el mapa llena todo el espacio del personal, como en Mis predios. El título, la búsqueda y la ficha van en un panel flotante que se pliega con el mismo botón «Ocultar / Mostrar» que Katia puso en Mis predios. Al elegir un predio con el panel plegado, se abre solo.
+  - `personal/route.tsx`: el `main` es `relative` para que el visor lo llene. Lleva ya el fondo y el pie del diseño nuevo de Katia (#154), igual que en su rama, para que no choquen.
+  - `MapaMunicipalDirector.tsx`: 3D, Plano/Satelital y las capas pasan arriba a la derecha, junto al zoom, para que no los tape el panel. Las capas llevan el estilo de Katia.
+  - `vista3d.ts` (`predioEnPunto`): con el mapa inclinado, el clic y el cursor preguntan primero a los volúmenes 3D. Antes atravesaban el edificio y seleccionaban el lote del suelo que queda detrás. Aplica al visor y a Mis predios.
+  - `e2e/visor-mapa.spec.ts`: el mapa llena el `main`, el panel queda dentro y se pliega y despliega.
+- **Por qué:** lo pidió Pako para el Director: más espacio de mapa y que el clic en un edificio no seleccione otro predio.
+- **Pruebas:** las 152 e2e pasan y el typecheck también.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
 ## 2026-12-07 · Consulta de recibos oficiales por trámite (RF-PAG-06)
 
 - **Qué cambió:** la API lista todos los recibos oficiales visibles de un trámite y permite descargar el PDF original por folio. Conserva la descarga del último recibo y muestra si cada documento está cancelado y si su PDF está disponible.
 - **Por qué:** un trámite puede tener más de un recibo, por ejemplo cuando existe una orden adicional.
-- **Commit:** pendiente.
+- **Commit:** `7c0cc53`
 - **Cómo revertirlo:** revertir los cambios de API y cliente generado. No requiere revertir datos ni migraciones.
 
 ## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
 
 - **Qué cambió:** el resumen y el PDF leen los conceptos guardados en la orden. El PDF muestra el importe de cada renglón y el total.
 - **Por qué:** un cambio de tarifa podía dejar conceptos vigentes junto a un total anterior. La creación y renovación siguen las reglas vigentes del trámite.
-- **Commit:** pendiente.
+- **Commit:** `7bfb9de`
 - **Cómo revertirlo:** revertir el cambio de código. No requiere revertir datos ni migraciones.
 
 ## 2026-12-07 · La línea del tiempo dice quién hizo cada paso, y la ficha del personal su Gestor y quién autorizó (tarea 6, puntos 2 y 4 del profe)
@@ -35,7 +48,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `docs/pendientes.md`: se borra la tarea 6 y los puntos 2 y 4 del profe quedan hechos.
 - **Por qué:** el profe pidió ver quién hizo y quién validó cada paso. La API ya lo daba (Miguel, 0051); faltaba mostrarlo.
 - **Pruebas:** typecheck y las 8 e2e nuevas (escritorio y teléfono). Del e2e completo, en local solo fallan las 4 de pago sin llaves de Openpay (tarea 1).
-- **Commit:** `pendiente`
+- **Commit:** `1f1f7bd`
 - **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits). No toca datos ni migraciones.
 
 ## 2026-12-07 · Accesibilidad con axe en las pantallas del área 3 (Fase 10)
@@ -49,7 +62,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `docs/pendientes.md`: la tarea 3 marca el área 3 como hecha y suma esos dos hallazgos a su tabla. Se borra la tarea 4, que ya salió en la 0.10.0.
 - **Por qué:** tarea 3 de pendientes y casilla de accesibilidad de la Fase 10.
 - **Pruebas:** las 142 e2e pasan, incluidas las 16 nuevas, y el typecheck también.
-- **Commit:** `pendiente`
+- **Commit:** `f1e68dc`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-07 · Las teselas y el editor vuelven a usar el índice espacial con RLS (migración 0056)
