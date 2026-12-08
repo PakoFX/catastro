@@ -38,10 +38,16 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
   let soltar = () => {}
   const respuesta = new Promise<void>((r) => (soltar = r))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+  )
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [mio(A, '0104000010100100700001'), mio(B, '0104000010100100700002')] }))
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
   await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/tramites/movimiento', async (r) => {
     await respuesta
     await r.fulfill({
@@ -51,6 +57,7 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
     })
   })
   await page.goto('/mis-predios')
+  await page.getByRole('tab', { name: 'Trámites' }).click()
   await page.getByRole('button', { name: 'Fusionar con otro predio' }).click()
   const dialogo = page.getByRole('dialog')
   await dialogo.getByRole('checkbox').check()
