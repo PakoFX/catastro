@@ -282,16 +282,45 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).</summary>
-    public async Task<(string Folio, byte[] Pdf)> PdfRecibo(Contexto ctx, string folio, CancellationToken ct)
+    public Task<(string Folio, byte[] Pdf)> PdfRecibo(Contexto ctx, string folio, CancellationToken ct) =>
+        PdfRecibo(ctx, folio, null, ct);
+
+    public async Task<(string Folio, byte[] Pdf)> PdfRecibo(Contexto ctx, string folio, string? folioRecibo, CancellationToken ct)
     {
         ReciboEmitido recibo;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             var t = await TramiteVisible(tx, folio, ct);
-            recibo = await tx.ReciboDelTramite(t.Id, ct) ?? throw new NoEncontrado("recibo");
+            recibo = await tx.ReciboDelTramite(t.Id, folioRecibo, ct) ?? throw new NoEncontrado("recibo");
             await tx.Confirmar(ct);
         }
-        return (recibo.Folio, await archivos.Leer(recibo.PdfLlave, ct));
+        try
+        {
+            return (recibo.Folio, await archivos.Leer(recibo.PdfLlave, ct));
+        }
+        catch (FileNotFoundException)
+        {
+            throw new NoEncontrado("PDF del recibo");
+        }
+    }
+
+    public async Task<IReadOnlyList<ReciboDelTramiteDto>> RecibosDelTramite(Contexto ctx, string folio, CancellationToken ct)
+    {
+        IEnumerable<PgTx.FilaReciboDelTramite> recibos;
+        await using (var tx = await pg.Iniciar(ctx, ct))
+        {
+            var t = await TramiteVisible(tx, folio, ct);
+            recibos = await tx.RecibosDelTramite(t.Id, ct);
+            await tx.Confirmar(ct);
+        }
+
+        var lista = new List<ReciboDelTramiteDto>();
+        foreach (var recibo in recibos)
+        {
+            lista.Add(new ReciboDelTramiteDto(recibo.Folio, new DateTimeOffset(recibo.EmitidoEn, TimeSpan.Zero),
+                recibo.Cancelado ? "cancelado" : "vigente", recibo.TipoRecibo, await archivos.Existe(recibo.PdfStorageKey, ct)));
+        }
+        return lista;
     }
 
     /// <summary>
