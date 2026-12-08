@@ -4,7 +4,7 @@ import { sinBrincos } from './sinBrincos'
 
 // RF-MOV-12 · Historial del predio en Mis predios: dueños y movimientos al abrirlo, sin mover la ficha. API simulada.
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const A = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
 const mio = {
   uuid: A,

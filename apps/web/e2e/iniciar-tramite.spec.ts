@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 // entrar desde ahí (sin «volver») regresaba a la portada. Ahora va a «Mis predios», e /ingreso y /registro no
 // muestran el formulario si ya hay sesión. API simulada (page.route).
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const tarifas = {
   elementos: [
     { tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' },

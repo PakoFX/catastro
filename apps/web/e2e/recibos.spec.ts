@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios'] }
 const A = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
 const predio = {
   uuid: A,
