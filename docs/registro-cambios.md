@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La IA de Pako puede operar producción cuando él se lo pide
+
+- **Qué cambió:** `AGENTS.md`, sección «Producción», agrega una excepción. La IA de Pako, cuando él se lo pide de forma explícita en la conversación, puede:
+  - desplegar y correr `make … AMBIENTE=produccion|staging`;
+  - entrar a la VPS y consultar o escribir la base de producción, con un respaldo antes;
+  - borrar ramas ya fusionadas.
+
+  Para las IAs del resto del equipo todo sigue igual. Force push y subir secretos siguen prohibidos para todos.
+- **Por qué:** Pako es el dueño del repo y de la VPS; la regla era para los demás colaboradores.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Los paquetes de ASP.NET Core se fijan en 10.0.15
 
 - **Qué cambió:** `Microsoft.AspNetCore.OpenApi` (API) y `Microsoft.AspNetCore.Mvc.Testing` (pruebas) pasan de `10.0.*` a `10.0.15`.
