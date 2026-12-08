@@ -19,6 +19,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Una diferencia: el nombre ahora encuentra también a los copropietarios vigentes, no solo al titular principal.
   - `MapaMunicipalDirector.tsx`: al elegir un predio en la búsqueda o con `?predio=` en la URL, el mapa va hasta él. Si ya se ve entero a nivel de lotes, porque se eligió con un clic en el mapa, no se mueve. Con el mapa inclinado se proyectan las esquinas del predio a la pantalla, porque el rectángulo de `getBounds()` abarca más de lo que se ve.
   - `e2e/visor-mapa.spec.ts`: prueba que el visor pide la tesela que contiene el predio de la URL; falla sin el arreglo.
+  - `personal/visor-catastral.tsx`: el título del panel pasa a «Visor cartográfico», igual que en el menú; el largo ocupaba tres líneas. Decisión de Pako.
   - Revisión de Codex: lo de la vista inclinada y la prueba más estricta se aplicaron. Se descartó volver a buscar solo por el titular principal, porque encontrar el predio de un copropietario es útil.
 - **Por qué:** al tomar las capturas del README, el buscador del visor no respondía y elegir un resultado no movía el mapa.
 - **Pruebas:** las 23 de integración de predios, las e2e del visor y el typecheck pasan; se probó en local contra los 184,235 predios.

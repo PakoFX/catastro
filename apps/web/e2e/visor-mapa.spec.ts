@@ -10,7 +10,7 @@ test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota e
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   await page.goto('/personal/visor-catastral')
-  await expect(page.getByRole('heading', { name: 'Visor Cartográfico Municipal' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
 
   const main = await page.locator('main#contenido').boundingBox()
   const mapa = await page.getByRole('region', { name: 'Mapa Catastral Municipal' }).boundingBox()

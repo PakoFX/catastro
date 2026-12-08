@@ -147,7 +147,7 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await conTema(page, tema)
     await simularApi(page, director)
     await page.goto(`/personal/visor-catastral?predio=${A}`)
-    await expect(page.getByRole('heading', { name: 'Visor Cartográfico Municipal' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
     await page.getByRole('searchbox').fill('Hidalgo')
     await page.getByRole('button', { name: 'Buscar' }).click()
     await expect(page.getByText('Juárez', { exact: false }).first()).toBeVisible()

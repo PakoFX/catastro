@@ -69,7 +69,7 @@ function VisorCatastral() {
           <header className="flex items-start justify-between gap-2">
             <div className={abierto ? 'min-w-0' : 'sr-only'}>
               <h1 id="titulo-visor" className="font-serif text-h2">
-                Visor Cartográfico Municipal
+                Visor cartográfico
               </h1>
               <p className="text-sd text-muted-foreground">Explora el municipio por zonas, colonias, manzanas y predios.</p>
             </div>
