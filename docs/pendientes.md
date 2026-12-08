@@ -18,9 +18,9 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | # | Lo que dijo el profe | Estado | Tarea |
 | --- | --- | --- | --- |
 | 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
-| 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: la API ya dice quién hizo cada paso (Miguel); falta mostrarlo (Diony) | 6 |
+| 2 | «¿Línea del tiempo necesitará modificación?» | **Hecho** (Miguel la API, Diony la web): cada paso dice quién lo hizo; el personal ve el nombre y el ciudadano el rol | — |
 | 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | **Hecho** (#127 y #128, Eve): cada «Iniciar trámite» lleva a Mis predios con su trámite ya elegido; respuesta al profe: «sí, a propósito: primero eliges el predio» | — |
-| 4 | «Registrar qué gestor valida cada uno de los trámites» | Se guarda y la API ya lo da: Gestor y Director en el detalle (Miguel); falta mostrarlo (Diony) | 6 |
+| 4 | «Registrar qué gestor valida cada uno de los trámites» | **Hecho** (Miguel la API, Diony la web): la ficha del personal dice el Gestor y quién autorizó | — |
 | 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
 | 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | **Hecho** (Kat): fotografía aérea y encabezado blanco en `feature/portada-sin-vino` | — |
 
@@ -184,32 +184,6 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 5. e2e: `pago.spec.ts` con un fixture que traiga impuesto. Arregla antes la tarea 1, o no te correrá en local.
 
 **Cómo comprobarlo.** Al pagar una cédula se ve qué se cobra, el subtotal, el impuesto (o «no aplica») y el total, igual que en el recibo.
-
----
-
-## 6. La línea del tiempo del trámite no dice quién validó cada paso (puntos 2 y 4 del profe)
-
-- **Área:** 5, trámites del ciudadano (Diony): la línea del tiempo y la ficha. La API y el contrato (área 6, Miguel) ya están.
-- **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** Diony, la web. Miguel ya hizo la API y el contrato (registro de cambios: «Quién hizo cada paso del trámite»).
-
-**Qué ya da la API (`GET /api/v1/tramites/{folio}` y todo lo que devuelve `DetalleTramite`):**
-- `eventos[].quien`: quién hizo cada paso.
-  - Personal (GES, DIR): el nombre de la persona.
-  - Ciudadano o persona moral: «Solicitante», «Gestor de casos», «Director» o «Sistema». Nunca nombres del personal (decisión de Miguel, 6 dic 2026).
-  - Puede venir `null` o faltar en respuestas viejas: el esquema Zod lo tiene como `nullish`.
-- `gestor` y `director`: nombres del Gestor del caso y del Director que firmó. Solo para el personal; para los demás, `null`.
-- Quién tomó, soltó o recibió el caso por reparto no va en `eventos`: el personal lo ve en el panel «Historial del caso» (`HistorialCaso.tsx`, #142). La línea del tiempo solo necesita `eventos[].quien`.
-- Prueba: `backend/tests/Catastro.Api.Tests/Integracion/ActoresTramitePruebas.cs`.
-
-**Revisado el 2026-12-07 (Miguel):** sigue igual. `Historial.tsx` pinta estado, fecha y motivo, pero no `quien`, y `FichaTramite.tsx` no pinta `gestor` ni `director`. La API ya los manda.
-
-**Lo que falta (web, Diony):**
-1. En `apps/web/src/components/tramites/Historial.tsx`, un renglón «por <quien>» debajo de la fecha, siempre presente («—» si viene vacío), para que no brinque.
-2. En la ficha del trámite del personal (`FichaTramite.tsx`), «Gestor: …» y «Autorizó: …», solo si vienen.
-3. e2e: un fixture con `quien`, `gestor` y `director`, y `sinBrincos` al cargar.
-
-**Cómo comprobarlo.** Con las cuentas demo, en un trámite emitido: `ges@` y `dir@` ven el nombre de quien hizo cada paso y los dos responsables; `ciu@` ve «Solicitante», «Gestor de casos», «Director» y «Sistema». Eso responde los puntos 2 y 4 del profe.
 
 ---
 
