@@ -112,7 +112,7 @@ export function Registro() {
 
   if (registrar.isSuccess) {
     return (
-      <LayoutAcceso>
+      <LayoutAcceso panelAmplio>
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
           <MailCheck className="size-14 text-primary" aria-hidden />
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
@@ -131,7 +131,7 @@ export function Registro() {
 
   const c = form.control
   return (
-    <LayoutAcceso>
+    <LayoutAcceso panelAmplio>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Registro de Contribuyente</h1>
         <p className="text-muted-foreground text-sd">Padrón Catastral Oficial · Coatzacoalcos, Ver.</p>

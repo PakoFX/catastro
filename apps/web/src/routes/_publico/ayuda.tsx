@@ -17,6 +17,9 @@ import {
 } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 
+import escollera from '@/assets/banner-ayuda-escollera.jpg'
+import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
+
 export const Route = createFileRoute('/_publico/ayuda')({
   head: () => ({ meta: [{ title: 'Preguntas Frecuentes · Catastro Coatzacoalcos' }] }),
   component: PaginaAyuda,
@@ -337,6 +340,7 @@ function PaginaAyuda() {
 
   return (
     <article className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
+      <BannerMunicipal foto={escollera} />
       {/* Encabezado */}
       <header className="flex flex-col gap-4 border-b border-border pb-8 text-center sm:text-left">
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-sd font-medium text-muted-foreground">
