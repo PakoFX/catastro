@@ -12,13 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Pendientes nuevos: CURP contra RENAPO (César y Diony) y trámites por persona en la bandeja (Miguel)
+
+- **Qué cambió:** `docs/pendientes.md` suma dos tareas:
+  - **18 (César, con Diony para la INE):** la CURP solo se revisa por su formato. Hay que conectar la interfaz `IRenapo`, que ya existe pero nadie la usa, con un proveedor con sandbox, y leer el QR de la INE.
+  - **19 (Miguel):** la bandeja no filtra por Gestor ni por CURP o RFC de una persona.
+- **Por qué:** lo pidió Eve al revisar cómo se valida la identidad y quién puede ver los trámites de cada persona.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
+
 ## 2026-12-08 · Pendientes nuevos: actividad por usuario en la bitácora (César) y recibo predial en el expediente (Diony)
 
 - **Qué cambió:** `docs/pendientes.md` suma dos tareas:
   - **16 (César):** el Administrador debe poder ver todo lo que hizo un usuario. La API y el contrato ya filtran por usuario; falta la pantalla.
   - **17 (Diony):** el expediente de la cédula y de la constancia sigue pidiendo el «Último recibo de predial pagado», aunque el sistema ya consulta el predial.
 - **Por qué:** lo pidió Eve al revisar los permisos del Administrador y los requisitos del trámite.
-- **Commit:** `pendiente`
+- **Commit:** `a1ea71e`
 - **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
 
 ## 2026-12-09 · La IA de Pako puede operar producción cuando él se lo pide
