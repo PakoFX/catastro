@@ -156,23 +156,25 @@ export function MapaMunicipalDirector({
             ))}
           </div>
         </div>
-        <details className="rounded-sm border border-border bg-background/95 text-sd shadow-sm backdrop-blur-xs">
-          <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
-          <fieldset aria-labelledby="titulo-capas-visuales" className="px-3 pb-2">
-            <p id="titulo-capas-visuales" className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Capas visuales</p>
-            {(Object.keys(CAPAS) as Capa[]).map((c) => (
-              <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={capas[c]}
-                  onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
-                  className="accent-primary rounded-xs"
-                />
-                {CAPAS[c].texto}
-              </label>
-            ))}
-          </fieldset>
-        </details>
+
+        <fieldset aria-labelledby="titulo-capas-visuales" className="rounded-sm border border-border bg-background/95 backdrop-blur-xs px-3 py-2 text-sd shadow-sm">
+          <p id="titulo-capas-visuales" className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Capas visuales</p>
+          {(Object.keys(CAPAS) as Capa[]).map((c) => (
+            <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={capas[c]}
+                onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
+                className="accent-primary rounded-xs"
+              />
+              {CAPAS[c].texto}
+            </label>
+          ))}
+        </fieldset>
+      </div>
+
+      <div className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-xs border border-border rounded-sm px-3 py-1.5 text-xs text-muted-foreground shadow-sm pointer-events-none">
+        Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
       </div>
     </div>
   )

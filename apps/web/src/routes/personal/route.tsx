@@ -12,7 +12,7 @@ export const Route = createFileRoute('/personal')({
 function Personal() {
   const { sesion } = Route.useRouteContext()
   return (
-    <div className="flex min-h-dvh flex-col bg-muted/40 font-sans text-foreground">
+    <div className="flex min-h-dvh flex-col bg-app-surface font-sans text-foreground dark:bg-muted/40">
       <a
         href="#contenido"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-sm focus:bg-background focus:px-4 focus:py-2 focus:text-primary"
@@ -27,7 +27,7 @@ function Personal() {
           <Outlet />
         </main>
       </div>
-      <p className="bg-table-header px-4 py-2 text-center text-sd font-semibold text-table-header-foreground">
+      <p className="border-t bg-footer-surface px-4 py-2 text-center text-sd font-semibold text-white">
         PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL
       </p>
     </div>
