@@ -1,5 +1,5 @@
 import type maplibregl from 'maplibre-gl'
-import type { ExpressionSpecification, FillExtrusionLayerSpecification } from 'maplibre-gl'
+import type { ExpressionSpecification, FillExtrusionLayerSpecification, PointLike } from 'maplibre-gl'
 
 import { colorDeToken } from '@/lib/tema'
 
@@ -39,6 +39,21 @@ export const capasVolumen = [capaVolumen('cuerpos'), capaVolumen('partes')]
 export function colorPorCategoria(respaldo: string): ExpressionSpecification {
   const pares = CATEGORIAS.flatMap((c) => VARIANTES.map((v) => [`${c}-${v}`, colorDeToken(`--mapa-${c}-${v}`)]))
   return ['match', claveVariante, ...pares.flat(), respaldo] as ExpressionSpecification
+}
+
+/**
+ * Predio bajo el puntero. Con el mapa inclinado, detrás de un edificio queda el lote plano de otro predio y también
+ * cae bajo el puntero: primero se preguntan los volúmenes 3D visibles (MapLibre los detecta con su altura, el más
+ * cercano primero) y solo si no hay ninguno, la capa plana `plana`, cuyo uuid viene en `propiedad`.
+ */
+export function predioEnPunto(m: maplibregl.Map, punto: PointLike, plana: string, propiedad: string): string | undefined {
+  const volumenes = capasVolumen.map(({ id }) => id).filter((id) => m.getLayer(id) && m.getLayoutProperty(id, 'visibility') === 'visible')
+  for (const f of volumenes.length > 0 ? m.queryRenderedFeatures(punto, { layers: volumenes }) : []) {
+    if (typeof f.properties?.id === 'string') return f.properties.id
+  }
+  if (!m.getLayer(plana)) return undefined
+  const valor = m.queryRenderedFeatures(punto, { layers: [plana] })[0]?.properties?.[propiedad]
+  return typeof valor === 'string' ? valor : undefined
 }
 
 export function activarVolumen(m: maplibregl.Map, fondo: Base, habilitado = true) {

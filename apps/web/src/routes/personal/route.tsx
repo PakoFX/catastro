@@ -22,7 +22,8 @@ function Personal() {
       <BarraPersonal rol={sesion.rol} />
       <div className="flex flex-1 flex-col md:flex-row">
         <MenuPersonal permisos={sesion.permisos} />
-        <main id="contenido" className="min-w-0 flex-1 px-4 py-8 sm:px-8">
+        {/* relative: las pantallas de mapa (visor) lo llenan con absolute inset-0. */}
+        <main id="contenido" className="relative min-w-0 flex-1 px-4 py-8 sm:px-8">
           <Outlet />
         </main>
       </div>
