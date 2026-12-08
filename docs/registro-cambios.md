@@ -12,12 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Se quitan del levantamiento los 10 lotes duplicados y se completan hashes
+
+- **Qué cambió:**
+  - `db/predios_coatza_poligonos.geojson`: se quitan las claves 30-039-001-0272 a 0281. Su polígono era idéntico al de los lotes 0262 a 0271, en el mismo lugar; solo cambiaban el número exterior y el lote. Se conservan los originales. Quedan 1,254 polígonos.
+  - `Reales.cs`: el comentario dice 1,254 polígonos.
+  - `PLAN.md`: se marca hecha la casilla de k6 (`6e34d2d`).
+  - Hashes pendientes del registro: desglose predial, e.firma y cartografía.
+- **Por qué:** el generador ya los descartaba por encimarse; así el archivo dice lo mismo que el mapa. Decisión de Pako: quedarse con los originales.
+- **Pruebas:** el generador ya no los cargaba, así que la cartografía generada no cambia; se comprobó que el archivo sigue siendo GeoJSON válido y que los 0262 a 0271 siguen ahí.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-08 · Desglose persistido del saldo predial (RF-PAG-01, RF-PAG-06, RF-PAG-09)
 
 - **Qué cambió:** las órdenes prediales nuevas conservan la base, los recargos, los descuentos y los abonos anteriores de cada bimestre. El resumen de pago, la orden y el recibo muestran esos importes junto al saldo cobrado.
 - **Por qué:** el padrón cambia al abonar el pago. El desglose consultado después debe seguir correspondiendo a los importes de la orden original.
 - **Alcance:** la migración 0057 añade campos opcionales. Las órdenes anteriores conservan sus importes guardados y los recibos emitidos conservan su PDF. La clasificación fiscal de las tarifas de trámites sigue pendiente.
-- **Commit:** `pendiente`.
+- **Commit:** `c331671`.
 - **Cómo revertirlo:** revertir el código de presentación y persistencia. Las columnas nuevas pueden conservarse junto con los desgloses ya registrados.
 
 ## 2026-12-08 · e.firma: TOTP en el primer registro, bloqueo, ECDSA y RFC
@@ -31,7 +43,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `segundo-factor.tsx` valida el cuerpo con el esquema Zod generado, muestra el 422/403 y no ofrece el primer registro si la sesión aún no tiene TOTP; el campo `.cer` rechaza llaves privadas. El contrato declara 401/403 y la descripción de la firma.
   - Pruebas de integración de e.firma y pruebas web de la conversión DER y del rechazo de llaves privadas.
 - **Por qué:** cierra la tarea 15 de `docs/pendientes.md` antes de la siguiente versión a `main`.
-- **Commit:** `pendiente`
+- **Commit:** `873f5a4`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración nueva ni se tocan datos; las e.firmas ya registradas siguen funcionando.
 
 ## 2026-12-08 · La cartografía cuadra con el satelital: INEGI ajustado a OpenStreetMap y el levantamiento sin recortes
@@ -55,8 +67,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - El ajuste no crea manzanas encimadas: hay los mismos 125 pares que en el original.
   - Sin geometrías inválidas, nulas ni Multi*. Pasan las 5 pruebas del generador.
   - Revisado por Codex y Gemini.
-- **Lo que no se integró:** 10 polígonos del CAD (claves 30-039-001-0272 a 0281) son copias exactas de los lotes 0262 a 0271, en el mismo lugar y con otro número. No hay dónde ponerlos sin encimarlos: hay que dibujarlos en su lugar en QGIS.
-- **Commit:** `pendiente`
+- **Lo que no se integró:** 10 polígonos del CAD (claves 30-039-001-0272 a 0281) son copias exactas de los lotes 0262 a 0271, en el mismo lugar y con otro número. Se quitaron del archivo en la entrada siguiente.
+- **Commit:** `c73d3f5` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las bases ya generadas no cambian solas: el cambio se ve hasta regenerar la cartografía (`make borrar` y `make all` en local, que borra los datos locales).
 
 ## 2026-12-08 · El visor del Director a pantalla completa, con panel plegable y clic que respeta los edificios 3D
