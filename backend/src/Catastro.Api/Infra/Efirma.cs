@@ -16,12 +16,16 @@ public static class Efirma
     public static CertificadoEfirma LeerCertificado(byte[] der)
     {
         ArgumentNullException.ThrowIfNull(der);
-        X509Certificate cert;
+        X509Certificate? cert;
         try
         {
             cert = new X509CertificateParser().ReadCertificate(der);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            throw new Catastro.Core.Validacion("certificado_der", "El certificado (.cer) no es valido.");
+        }
+        if (cert is null)
         {
             throw new Catastro.Core.Validacion("certificado_der", "El certificado (.cer) no es valido.");
         }
@@ -67,12 +71,21 @@ public static class Efirma
         {
             return false;
         }
+        if (cert is null)
+        {
+            return false;
+        }
 
         var pub = cert.GetPublicKey();
         var nombre = pub switch
         {
             Org.BouncyCastle.Crypto.Parameters.RsaKeyParameters => "SHA-256withRSA",
-            Org.BouncyCastle.Crypto.Parameters.ECPublicKeyParameters => "SHA-256withECDSA",
+            Org.BouncyCastle.Crypto.Parameters.ECPublicKeyParameters ec => ec.Parameters.Curve.FieldSize switch
+            {
+                >= 512 => "SHA-512withECDSA",
+                >= 384 => "SHA-384withECDSA",
+                _ => "SHA-256withECDSA",
+            },
             Org.BouncyCastle.Crypto.Parameters.DsaPublicKeyParameters => "SHA-256withDSA",
             _ => null,
         };

@@ -86,7 +86,7 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 **Acceso.** Se entra y se recupera la contraseña con correo, CURP o RFC. El enlace de recuperación pide además un código de 6 dígitos del correo (3 envíos, 5 intentos). Las personas físicas y morales usan cuentas separadas, cada una con su correo.
 
-**e.firma (segundo factor del personal, simulada).** Es alternativa a TOTP en `/segundo-factor` (no es SAT/FIEL real). El certificado y la llave se generan en tu maquina y la firma ocurre en el navegador: la `.key` **nunca** se sube al servidor ni a git. Genera **un par por cuenta** (la huella queda ligada a esa cuenta en el primer uso y es unica; si la cuenta tiene RFC, debe coincidir con el del certificado):
+**e.firma (segundo factor del personal, simulada).** Es alternativa a TOTP en `/segundo-factor` (no es SAT/FIEL real). El certificado y la llave se generan en tu maquina y la firma ocurre en el navegador: la `.key` **nunca** se sube al servidor ni a git. El **primer registro** exige una sesion con TOTP ya confirmado; despues la e.firma sustituye al codigo. Genera **un par por cuenta** (la huella queda ligada a esa cuenta en el primer uso y es unica; si la cuenta tiene RFC, debe coincidir con el del certificado):
 
 ```bash
 bash scripts/efirma-demo.sh <cuenta>   # ej: bash scripts/efirma-demo.sh adm

@@ -10,7 +10,7 @@ import * as zod from 'zod';
 export const ConfirmarEfirmaBody = zod.object({
   "reto_id": zod.uuid(),
   "certificado_der": zod.string().describe('Certificado (.cer) en DER codificado en base64. La llave privada nunca se envia.'),
-  "firma": zod.string().describe('Firma del reto en base64.')
+  "firma": zod.string().describe('Firma del reto en base64: RSA PKCS#1 v1.5 o ECDSA en DER (SEQUENCE de r y s).')
 })
 
 export type ConfirmarEfirmaBody = zod.input<typeof ConfirmarEfirmaBody>;

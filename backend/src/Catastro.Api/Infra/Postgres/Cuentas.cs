@@ -279,26 +279,17 @@ public sealed partial class PgTx : IRepoCuentas
         return f is null ? null : new CertificadoEfirma(f.CertificadoDer, f.HuellaSha256, f.NumeroSerie, f.Rfc, f.Curp, f.Sujeto, Utc(f.VigenteDesde), Utc(f.VigenteHasta));
     }
 
-    public async Task GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default)
+    public async Task<bool> GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cert);
         try
         {
-            await Conexion.ExecuteAsync(Cmd(
+            var filas = await Conexion.ExecuteAsync(Cmd(
                 """
                 INSERT INTO seguridad.efirma_personal
                     (usuario_id, certificado_der, huella_sha256, numero_serie, rfc, curp, sujeto, vigente_desde, vigente_hasta)
                 VALUES (@id, @der, @huella, @serie, @rfc, @curp, @sujeto, @desde, @hasta)
-                ON CONFLICT (usuario_id) DO UPDATE SET
-                    certificado_der = EXCLUDED.certificado_der,
-                    huella_sha256 = EXCLUDED.huella_sha256,
-                    numero_serie = EXCLUDED.numero_serie,
-                    rfc = EXCLUDED.rfc,
-                    curp = EXCLUDED.curp,
-                    sujeto = EXCLUDED.sujeto,
-                    vigente_desde = EXCLUDED.vigente_desde,
-                    vigente_hasta = EXCLUDED.vigente_hasta,
-                    registrado_en = now()
+                ON CONFLICT (usuario_id) DO NOTHING
                 """,
                 new
                 {
@@ -313,6 +304,7 @@ public sealed partial class PgTx : IRepoCuentas
                     hasta = cert.VigenteHasta,
                 },
                 ct));
+            return filas == 1;
         }
         catch (PostgresException e) when (e.SqlState == "23505" && e.ConstraintName == "efirma_personal_huella_sha256_key")
         {

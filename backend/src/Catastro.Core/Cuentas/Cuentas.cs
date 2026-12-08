@@ -282,6 +282,6 @@ public interface IRepoCuentas
     Task ConsumirRetoEfirma(Guid retoId, DateTimeOffset cuando, CancellationToken ct = default);
     Task<CertificadoEfirma?> CertificadoEfirma(UsuarioId usuarioId, CancellationToken ct = default);
     Task<bool> ExisteHuellaEfirmaDeOtroUsuario(byte[] huellaSha256, UsuarioId usuarioId, CancellationToken ct = default);
-    Task GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default);
+    Task<bool> GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default);
     Task<string?> RfcDeUsuario(UsuarioId id, CancellationToken ct = default);
 }
