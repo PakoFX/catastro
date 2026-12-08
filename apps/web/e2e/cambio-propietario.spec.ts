@@ -5,9 +5,14 @@ import { sinBrincos } from './sinBrincos'
 const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const sinPredios = async (page: import('@playwright/test').Page) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+  )
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
 }
 
 test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece sin mover el diálogo', async ({ page }) => {
@@ -26,6 +31,7 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
     })
   })
   await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
   await page.getByRole('button', { name: 'Cambio de propietario' }).click()
   const dialogo = page.getByRole('dialog')
   const clave = dialogo.getByLabel('Clave catastral')
