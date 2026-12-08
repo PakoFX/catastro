@@ -178,7 +178,7 @@ La cartografía se sirve por dos caminos separados a propósito: lo público (mu
 | Satélite | Esri World Imagery (raster externo) | Público | `components/mapa/estilo.ts` |
 | Glifos de texto | `demotiles.maplibre.org` (externo) | Público | `estilo.ts` |
 
-**Datos de origen** (`db/`): `predios_coatza_poligonos.geojson` (levantamiento CAD), `db/inegi/*.geojson` (Marco Geoestadístico 2025, generados con `make inegi`) y `MapQGIS.qgz` (proyecto QGIS de trabajo). `catastro-datagen` los incrusta con `include_str!`, recorta traslapes, asigna cada predio a su manzana y numera regiones y manzanas en orden catastral (`crates/datagen/src/reales.rs`). Las colonias son ficticias (k-means de manzanas).
+**Datos de origen** (`db/`): `predios_coatza_poligonos.geojson` (levantamiento CAD), `db/inegi/*.geojson` (Marco Geoestadístico 2025: `make inegi` deja el original en `db/inegi/crudo/` y `make ajustar` lo ajusta a las calles de OpenStreetMap de `db/osm/`, de `make osm`, para que cuadre con el satelital; ver `db/inegi/ajustar.sql`) y `MapQGIS.qgz` (proyecto QGIS de trabajo). `catastro-datagen` los incrusta con `include_str!`, recorta traslapes, asigna cada predio a su manzana y numera regiones y manzanas en orden catastral (`crates/datagen/src/reales.rs`). Las colonias son ficticias (k-means de manzanas).
 
 **Proyecciones**: geometrías en SRID 4326; áreas en 32615 (UTM 15N). El editor valida trazos en la base (`validar_trazo`) y guarda el historial de geometría.
 

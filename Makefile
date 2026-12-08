@@ -40,7 +40,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo pagar datos llave inegi
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo pagar datos llave inegi osm ajustar
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -148,11 +148,19 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 endif
 	@$(CARGA_ENV) PERMITIR_DATOS=1 dotnet run --project backend/src/Catastro.Datagen
 
-inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a los GeoJSON que usa datagen
-	@for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
+inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a db/inegi/crudo/*.geojson; luego `make ajustar`
+	@set -e; for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
 	  docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR)/db/inegi:/d $(GDAL) ogr2ogr -f GeoJSON \
 	    --config SHAPE_ENCODING CP1252 -select $$2 -lco COORDINATE_PRECISION=7 -lco RFC7946=YES \
-	    /d/$$1.geojson /vsizip//d/$$1.zip && echo "  db/inegi/$$1.geojson"; done
+	    /d/crudo/$$1.geojson /vsizip//d/$$1.zip && echo "  db/inegi/crudo/$$1.geojson"; done
+
+OVERPASS := [out:xml][timeout:240];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$$"](18.07,-94.61,18.20,-94.25);>;);out;
+osm: ## Baja las calles de OpenStreetMap del municipio (db/osm/vialidades.geojson), la referencia de `make ajustar`
+	@curl -sf --retry 4 --retry-delay 30 -A "catastro-academico/1.0" --max-time 300 --data-urlencode 'data=$(OVERPASS)' 	  https://overpass-api.de/api/interpreter | MSYS_NO_PATHCONV=1 docker run --rm -i -v "$$(pwd -W 2>/dev/null || pwd)/db/osm:/d" $(GDAL) 	  sh -c 'cat > /tmp/o.osm && ogr2ogr -f GeoJSON -select osm_id,highway -lco COORDINATE_PRECISION=7 -lco RFC7946=YES /tmp/v.geojson /tmp/o.osm lines && cp /tmp/v.geojson /d/vialidades.geojson' 	  && echo "  db/osm/vialidades.geojson"
+
+ajustar: ## Ajusta db/inegi/crudo a OpenStreetMap (db/inegi/ajustar.sql) y escribe db/inegi/*.geojson, los que usa datagen
+	@docker rm -f catastro-ajuste >/dev/null 2>&1; MSYS_NO_PATHCONV=1 docker run -d --name catastro-ajuste -e POSTGRES_HOST_AUTH_METHOD=trust 	  -v "$$(pwd -W 2>/dev/null || pwd)/db:/db:ro" postgis/postgis:17-3.5 >/dev/null
+	@trap 'docker rm -f catastro-ajuste >/dev/null' EXIT; 	  until docker exec catastro-ajuste psql -h 127.0.0.1 -U postgres -qtAc 'SELECT 1' >/dev/null 2>&1; do sleep 1; done; 	  MSYS_NO_PATHCONV=1 docker exec catastro-ajuste sh -c 'mkdir -p /tmp/ajuste && cp -r /db/inegi/crudo /tmp/ajuste/ && cp /db/osm/vialidades.geojson /tmp/ajuste/osm.geojson' && 	  docker exec catastro-ajuste psql -U postgres -qc 'CREATE EXTENSION IF NOT EXISTS postgis' && 	  MSYS_NO_PATHCONV=1 docker exec catastro-ajuste psql -U postgres -q -f /db/inegi/ajustar.sql && 	  for c in vialidades frentes ageb; do MSYS_NO_PATHCONV=1 docker exec catastro-ajuste cat /tmp/ajuste/$$c.geojson > db/inegi/$$c.geojson.nuevo 	    && test -s db/inegi/$$c.geojson.nuevo || exit 1; done && 	  for c in vialidades frentes ageb; do mv db/inegi/$$c.geojson.nuevo db/inegi/$$c.geojson; echo "  db/inegi/$$c.geojson"; done
 
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@$(MAKE) --no-print-directory AMBIENTE=test up
