@@ -113,7 +113,7 @@ internal static class Planes
             _ => "indefinido",
         };
         var x = azar.Entre(0.0, 1.0);
-        var estadoFisico = institucional ? "construido" : x switch
+        var estadoFisico = institucional ? "construido" : t.Uso == "INDEFINIDO" ? "baldio" : x switch
         {
             < 0.85 => "construido",
             < 0.92 => "baldio",

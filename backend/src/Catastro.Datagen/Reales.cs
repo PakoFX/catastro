@@ -15,7 +15,9 @@ namespace Catastro.Datagen;
 ///   encima, y esa manzana crece hasta cubrirlo (el levantamiento manda sobre el trazo de INEGI).
 /// - Numeración catastral: regiones y manzanas con predios primero, de norte a sur. Así la región 01,
 ///   manzana 001 tiene los lotes de las cuentas demo.
-/// - Los terrenos INDEFINIDO quedan sin registrar: son los huecos donde el editor da altas nuevas.
+/// - Los terrenos INDEFINIDO se registran como baldíos de uso indefinido.
+/// - Donde el levantamiento cubre la mayor parte de una manzana, la manzana se arma con sus lotes (INEGI la dibuja
+///   más grande, hasta media calle); en las demás, la de INEGI crece lo justo para cubrir los lotes.
 /// - INEGI no publica colonias: son k-means de las manzanas, con nombres ficticios.
 /// </summary>
 internal static class Reales
@@ -107,11 +109,15 @@ internal static class Reales
             UPDATE real_lote r SET k = a.k FROM a WHERE a.ord = r.ord
             """);
         await c.Ejecutar("DELETE FROM real_lote WHERE k = ''");
+        // Cubre ≥ 60 %: la manzana son sus lotes con las rendijas de menos de 6 m cerradas.
         await c.Ejecutar(
             """
-            UPDATE real_mz z SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Union(z.geom, l.g)), 3))
+            UPDATE real_mz z SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(CASE
+                     WHEN ST_Area(ST_Intersection(l.g, z.geom)) >= 0.6 * ST_Area(z.geom)
+                     THEN ST_Union(l.g, ST_Transform(ST_Buffer(ST_Buffer(ST_Transform(l.g, 32615), 3, 'join=mitre'), -3, 'join=mitre'), 4326))
+                     ELSE ST_Union(z.geom, l.g) END), 3))
               FROM (SELECT k, ST_Union(g) AS g FROM real_lote GROUP BY k) l
-             WHERE l.k = z.k AND NOT ST_CoveredBy(l.g, z.geom)
+             WHERE l.k = z.k
             """);
         await c.Ejecutar(
             """
@@ -126,7 +132,7 @@ internal static class Reales
             """
             UPDATE real_lote r SET lote = x.lote
               FROM (SELECT ord, row_number() OVER (PARTITION BY k ORDER BY ord) AS lote
-                      FROM real_lote WHERE uso <> 'INDEFINIDO') x
+                      FROM real_lote) x
              WHERE x.ord = r.ord
             """);
         // Numeración catastral: lo que tiene predios primero, luego de norte a sur y de oeste a este.

@@ -22,6 +22,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
     - La atribución del mapa enlaza a OpenStreetMap.
   - `backend/src/Catastro.Datagen/Reales.cs`:
     - Cada predio del levantamiento de Paraíso va completo a la manzana con la que más se encima (con encimado real, no solo un borde), y esa manzana crece hasta cubrirlo. Las vecinas ceden lo que cubrían de él. Antes el predio se recortaba a la manzana de INEGI.
+    - Los 131 terrenos `INDEFINIDO` del levantamiento se registran como baldíos de uso indefinido. Antes quedaban como huecos para las altas del editor; la ERS (§10.3) se actualiza.
+    - Donde el levantamiento cubre al menos el 60 % de una manzana de INEGI, la manzana se arma con sus lotes (cerrando rendijas de menos de 6 m), porque INEGI la dibuja hasta media calle. En las 32 manzanas de Paraíso solo el 0.9 % de su área queda fuera de algún lote.
     - Los lotes sintéticos se recortan contra lo que le quedó a su manzana tras ceder, no contra la manzana entera, y guardan 2 cm con los predios del levantamiento. Antes, en algunos bordes, el redondeo los hacía chocar y la validación de traslape abortaba la generación.
 - **Por qué:** las manzanas de INEGI quedaban corridas de 5 a 20 m respecto al satelital, y la UV perdía 3,461 m² en su entrada al recortarla a la manzana de INEGI.
 - **Pruebas:**
@@ -45,7 +47,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `e2e/visor-mapa.spec.ts`: el mapa llena el `main`, el panel queda dentro y se pliega y despliega.
 - **Por qué:** lo pidió Pako para el Director: más espacio de mapa y que el clic en un edificio no seleccione otro predio.
 - **Pruebas:** las 152 e2e pasan y el typecheck también.
-- **Commit:** `pendiente`
+- **Commit:** `a64cbcd` (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
 
 ## 2026-12-07 · Consulta de recibos oficiales por trámite (RF-PAG-06)
