@@ -3,7 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { PasosTramite } from '@/components/inicio/PasosTramite'
-import { Portada } from '@/components/inicio/Portada'
+import { FechaPortada, Portada } from '@/components/inicio/Portada'
 import { TarjetaTramite } from '@/components/inicio/TarjetaTramite'
 import { VerificarFolio } from '@/components/inicio/VerificarFolio'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,7 @@ function Inicio() {
   return (
     <>
       <Portada />
+      <FechaPortada />
       <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-16 px-5 py-16 sm:px-8 lg:gap-24 lg:px-12 lg:py-24 2xl:px-16">
         <section className="flex flex-col gap-8" aria-labelledby="tramites">
           <div className="flex flex-col gap-3">
