@@ -183,31 +183,65 @@ public sealed partial class PgTx : IRepoPredios
             limite = (long)filtro.PorPagina,
             desplazamiento = filtro.Desplazamiento,
         };
-        // ponytail: ILIKE sobre la vista (titular por LATERAL) recorre todo el padrón;
-        // con 5,000 predios responde en milisegundos. Con 150,000, índice trigram.
-        const string donde =
+        // Primero los ids de la página sobre las tablas base (calles y colonias son pocas; personas, un barrido
+        // de ~140,000 nombres) y después la ficha solo de esos. Filtrar sobre la vista calculaba titular, adeudo y
+        // valor de suelo de los 184,000 predios antes de descartar: más de 5 min en el visor (RF-MAP).
+        const string coincide =
             """
-             WHERE (@patron::text IS NULL OR f.clave_catastral LIKE @prefijo OR f.nombre_titular ILIKE @patron
-                    OR f.calle_frente ILIKE @patron OR f.colonia ILIKE @patron)
-               AND (@colonia::bigint IS NULL OR p.colonia_id = @colonia)
+            WITH coincide AS (
+                SELECT p.predio_id FROM cartografia.predio p
+                 WHERE @patron::text IS NULL OR p.clave_catastral LIKE @prefijo
+                UNION
+                SELECT p.predio_id
+                  FROM cartografia.calle ca
+                  JOIN cartografia.tramo_calle tc ON tc.calle_id = ca.calle_id
+                  JOIN cartografia.predio p ON p.tramo_frente_id = tc.tramo_id
+                 WHERE ca.nombre ILIKE @patron
+                UNION
+                SELECT p.predio_id
+                  FROM cartografia.colonia c JOIN cartografia.predio p ON p.colonia_id = c.colonia_id
+                 WHERE c.nombre ILIKE @patron
+                UNION
+                SELECT pp.predio_id
+                  FROM padron.persona pe JOIN padron.propietario_predio pp ON pp.persona_id = pe.persona_id
+                 WHERE upper_inf(pp.vigencia)
+                   AND coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno))
+                       ILIKE @patron
+            )
             """;
-        var total = await Conexion.ExecuteScalarAsync<long>(Cmd(
-            "SELECT count(*) FROM cartografia.v_predio_ficha f JOIN cartografia.predio p USING (predio_id)" + donde,
+        const string filtrados =
+            """
+              FROM coincide k JOIN cartografia.predio p USING (predio_id)
+             WHERE @colonia::bigint IS NULL OR p.colonia_id = @colonia
+            """;
+        var ids = (await Conexion.QueryAsync<(long Id, long Total)>(Cmd(
+            coincide + "SELECT p.predio_id AS id, count(*) OVER () AS total" + filtrados +
+            """
+
+             ORDER BY p.clave_catastral NULLS LAST, p.predio_id
+             LIMIT @limite OFFSET @desplazamiento
+            """,
             args,
-            ct));
+            ct))).ToList();
+        if (ids.Count == 0)
+        {
+            // Sin resultados, o una página más allá del final: ahí el total se cuenta aparte.
+            var cuenta = filtro.Desplazamiento == 0
+                ? 0
+                : await Conexion.ExecuteScalarAsync<long>(Cmd(coincide + "SELECT count(*)" + filtrados, args, ct));
+            return new Pagina<PredioEncontrado>([], cuenta);
+        }
+        var total = ids[0].Total;
         var filas = await Conexion.QueryAsync<FilaPredioEncontrado>(Cmd(
             """
             SELECT f.uuid_publico AS uuid, f.clave_catastral::text AS clave, f.colonia, f.calle_frente,
                    f.numero_postal, f.uso::text AS uso, f.estado::text AS estado, f.nombre_titular,
                    f.copropietarios
-              FROM cartografia.v_predio_ficha f JOIN cartografia.predio p USING (predio_id)
-            """ + donde +
-            """
-
+              FROM cartografia.v_predio_ficha f
+             WHERE f.predio_id = ANY(@ids)
              ORDER BY f.clave_catastral NULLS LAST, f.predio_id
-             LIMIT @limite OFFSET @desplazamiento
             """,
-            args,
+            new { ids = ids.Select(i => i.Id).ToArray() },
             ct));
         return new Pagina<PredioEncontrado>(
             [.. filas.Select(f => new PredioEncontrado(

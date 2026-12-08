@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El buscador del visor responde con el padrón completo y el mapa va al predio elegido (RF-MAP)
+
+- **Qué cambió:**
+  - `Infra/Postgres/Predios.cs` (`BuscarPredios`, `GET /api/v1/predios?q=`): primero busca los ids de la página en las tablas base (clave, calles, colonias y nombres de propietarios vigentes) y después lee la ficha solo de esos. Antes filtraba sobre `v_predio_ficha`, que calcula titular, adeudo y valor de suelo de los 184,000 predios antes de descartar. Con el padrón completo tardaba más de 5 minutos y la API la cancelaba; ahora responde en 0.2 a 0.7 s, con RLS. El contrato no cambia.
+  - Una diferencia: el nombre ahora encuentra también a los copropietarios vigentes, no solo al titular principal.
+  - `MapaMunicipalDirector.tsx`: al elegir un predio en la búsqueda o con `?predio=` en la URL, el mapa va hasta él. Si ya se ve entero a nivel de lotes, porque se eligió con un clic en el mapa, no se mueve.
+  - `e2e/visor-mapa.spec.ts`: prueba que el visor se acerca al predio de la URL; falla sin el arreglo.
+- **Por qué:** al tomar las capturas del README, el buscador del visor no respondía y elegir un resultado no movía el mapa.
+- **Pruebas:** las 23 de integración de predios, las e2e del visor y el typecheck pasan; se probó en local contra los 184,235 predios.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
 ## 2026-12-09 · README con capturas y `make capturas` (Fase 10)
 
 - **Qué cambió:**
