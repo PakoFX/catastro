@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Mis predios, verificación y franja de la portada
+
+- **Qué cambió:** Mis predios usa un selector compacto y vistas independientes para ficha, trámites e historial. El panel se puede ocultar para ampliar la vista del mapa. Las acciones para agregar predios se abren desde otra esquina.
+- **Portada y verificación:** la fecha y el clima aparecen encima de la imagen del inicio. Verificar documento incorpora un banner compacto con una fotografía aérea.
+- **Por qué:** facilitar la búsqueda de acciones en el panel lateral.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-07 · Diseño del acceso, la portada y el área de Personal
 
 - **Qué cambió:** el panel institucional se comparte entre las pantallas de acceso, incluido el segundo factor. Los archivos de e.firma muestran su estado debajo del selector. La portada y el inicio de Personal muestran la fecha y el clima de Coatzacoalcos. Ayuda y Recibos tienen banners con sus propias fotos. Personal actualiza su encabezado, menú y pie, y el título de capas queda dentro de su recuadro en el visor.

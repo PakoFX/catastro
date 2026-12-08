@@ -52,7 +52,7 @@ const historial = {
   ],
 }
 
-test('RF-MOV-12 · el historial del predio se abre bajo la ficha sin mover nada', async ({ page }) => {
+test('RF-MOV-12 · el historial del predio se consulta al abrir su vista', async ({ page }) => {
   let soltar = () => {}
   const respuesta = new Promise<void>((r) => (soltar = r))
   let pedidos = 0
@@ -72,21 +72,19 @@ test('RF-MOV-12 · el historial del predio se abre bajo la ficha sin mover nada'
   await page.goto('/mis-predios')
   const titulo = page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })
   await expect(titulo).toBeVisible({ timeout: 15_000 })
-  const resumen = page.getByText('Historial del predio', { exact: true })
-  await resumen.scrollIntoViewIfNeeded()
-  expect(pedidos).toBe(0) // cerrado no consulta
+  const pestaña = page.getByRole('tab', { name: 'Historial', exact: true })
+  await pestaña.scrollIntoViewIfNeeded()
+  expect(pedidos).toBe(0)
 
-  // Abrir: carga en su lugar; la ficha de arriba no se mueve.
-  await sinBrincos(page, { titulo, resumen }, async () => {
-    await resumen.click()
-    await expect(page.getByLabel('Cargando dueños')).toBeVisible()
-  })
-  await sinBrincos(page, { titulo, resumen }, async () => {
+  await pestaña.click()
+  await expect(titulo).toBeHidden()
+  await expect(page.getByLabel('Cargando dueños')).toBeVisible()
+  const caja = page.getByRole('region', { name: 'Historial del predio' })
+  await sinBrincos(page, { pestaña }, async () => {
     soltar()
-    await expect(page.getByRole('group').getByText('Juan P. L.')).toBeVisible()
+    await expect(caja.getByText('Juan P. L.')).toBeVisible()
   })
 
-  const caja = page.getByRole('group').filter({ has: resumen })
   await expect(caja.getByText('Eva Soto')).toBeVisible()
   await expect(caja.getByText(/1 de enero de 2015 – 1 de mayo de 2024/)).toBeVisible()
   await expect(caja.getByText(/1 de mayo de 2024 – a la fecha · CAT-2024-000123/)).toBeVisible()

@@ -36,21 +36,29 @@ export function TramitesDelPredio({
   }
 
   return (
-    <>
-      {(['cedula', 'no_adeudo'] as const).map((tipo) => (
-        <Button key={tipo} variant={tipo === elegido ? 'default' : 'outline'} onClick={() => pedir(tipo)} disabled={solicitar.isPending}>
-          {TRAMITES_ELEGIBLES[tipo].boton}
-        </Button>
-      ))}
-      <Button asChild variant="outline">
-        <Link to="/recibos" search={{ predio }}>
-          Recibos del predial
-        </Link>
-      </Button>
-      {puedeAlta &&
-        (['fusion', 'subdivision', 'baja'] as const).map((tipo) => (
-          <DialogoMovimiento key={tipo} tipo={tipo} predio={predio} predios={predios} onSolicitado={onSolicitado} />
+    <section aria-label="Acciones del predio seleccionado" className="grid gap-4">
+      <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
+        <h3 className="text-sm font-semibold">Documentos catastrales</h3>
+        {(['cedula', 'no_adeudo'] as const).map((tipo) => (
+          <Button key={tipo} variant={tipo === elegido ? 'default' : 'outline'} onClick={() => pedir(tipo)} disabled={solicitar.isPending}>
+            {TRAMITES_ELEGIBLES[tipo].boton}
+          </Button>
         ))}
-    </>
+      </div>
+      <div className="grid gap-2 border-t pt-3">
+        <h3 className="text-sm font-semibold">Impuesto predial</h3>
+        <Button asChild variant="outline" className="justify-start">
+          <Link to="/recibos" search={{ predio }}>Recibos del predial</Link>
+        </Button>
+      </div>
+      {puedeAlta && (
+        <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
+          <h3 className="text-sm font-semibold">Movimientos del predio</h3>
+          {(['fusion', 'subdivision', 'baja'] as const).map((tipo) => (
+            <DialogoMovimiento key={tipo} tipo={tipo} predio={predio} predios={predios} onSolicitado={onSolicitado} />
+          ))}
+        </div>
+      )}
+    </section>
   )
 }

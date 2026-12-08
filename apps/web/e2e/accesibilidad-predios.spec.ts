@@ -82,13 +82,13 @@ async function revisar(page: Page) {
 }
 
 for (const tema of ['claro', 'oscuro'] as const) {
-  test(`Accesibilidad · Mis predios con la ficha y el historial abiertos, tema ${tema}`, async ({ page }) => {
+  test(`Accesibilidad · Mis predios con la vista de historial abierta, tema ${tema}`, async ({ page }) => {
     await conTema(page, tema)
     await simularApi(page)
     await page.goto('/mis-predios')
     await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-    await page.getByText('Historial del predio', { exact: true }).click()
-    await expect(page.getByRole('group').getByText('Cambio de propietario')).toBeVisible()
+    await page.getByRole('tab', { name: 'Historial', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Historial del predio' }).getByText('Cambio de propietario')).toBeVisible()
     await revisar(page)
   })
 
