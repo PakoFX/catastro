@@ -65,7 +65,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 ## Fase 3 · Autenticación
 - [x] Registro (CURP, correo, celular, contraseña ≥12 con Argon2id), verificación de correo con token de un uso
 - [x] Login correo + contraseña, bloqueo tras intentos fallidos, sesión opaca en cookie HttpOnly + SameSite
-- [x] Recuperar contraseña (enlace de 30 min, revoca sesiones); e.firma para personal queda como fase 9
+- [x] Recuperar contraseña (enlace de 30 min, revoca sesiones); e.firma para personal (simulada) disponible como alternativa a TOTP (ver RF-46)
 - [x] TOTP obligatorio para el personal (RF-CTA-08): enrolamiento, segundo factor por sesión, secreto cifrado AES-256-GCM
 - [ ] Celular con código de 6 dígitos (Twilio con credenciales de prueba) y código en la recuperación (RF-CTA-04/07)
 - [x] Persona moral con representante (RF-CTA-02)
@@ -113,7 +113,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] Estadísticas del Director (vista materializada por predio, filtros de zona y uso, CSV, PDF y mapa temático de cobertura por colonia RF-EST-02)
 - [x] Roles personalizados (RF-ADM-01): creación y administración de roles con clave, herencia de base y asignación flexible de permisos (`0027_roles_personalizados.sql`).
 - [x] Notificaciones por correo: aviso automático al solicitante cuando su trámite cambia de estado.
-- [ ] e.firma para personal (validar .cer/.key en el cliente; nunca subir la .key)
+- [x] e.firma para personal (reto de un solo uso, firma en el navegador; la .key nunca se sube)
 - [x] Administración de la cola de trabajos (ADM, `trabajo:administrar:todos`): `GET /api/v1/trabajos`, `GET /api/v1/trabajos/resumen`, reintentar y descartar fallidos (API y pantalla `/personal/trabajos`)
 
 ## Fase 10 · Pruebas de estrés y cierre

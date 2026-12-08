@@ -9297,6 +9297,147 @@
           }
         }
       }
+    },
+    "/api/v1/sesiones/actual/efirma/reto": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Genera un reto de un solo uso para probar la e.firma (la llave privada no se envia).",
+        "operationId": "reto_efirma",
+        "responses": {
+          "200": {
+            "description": "Reto generado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetoEfirmaRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sesiones/actual/efirma": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Confirma la e.firma (certificado + firma del reto) y eleva la sesion.",
+        "operationId": "confirmar_efirma",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarEfirmaSolicitud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sesion con segundo factor"
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/efirma": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "reiniciar_efirma",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "e.firma eliminada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12011,6 +12152,7 @@
           "rol",
           "elevada",
           "segundo_factor",
+          "tiene_efirma",
           "permisos"
         ],
         "properties": {
@@ -12035,6 +12177,10 @@
           "segundo_factor": {
             "type": "boolean",
             "description": "TOTP confirmado en esta sesión; sin él el personal no puede operar."
+          },
+          "tiene_efirma": {
+            "type": "boolean",
+            "description": "La cuenta tiene una e.firma (certificado de prueba) registrada."
           }
         }
       },
@@ -12816,6 +12962,7 @@
           "rol",
           "estado",
           "tiene_totp",
+          "tiene_efirma",
           "creado_en"
         ],
         "properties": {
@@ -12854,6 +13001,9 @@
             ],
             "format": "date-time",
             "description": "Último uso de alguna de sus sesiones."
+          },
+          "tiene_efirma": {
+            "type": "boolean"
           }
         }
       },
@@ -14626,6 +14776,50 @@
               "null"
             ],
             "description": "Solo para el personal y en los trámites que pidió el ciudadano."
+          }
+        }
+      },
+      "RetoEfirmaRespuesta": {
+        "type": "object",
+        "required": [
+          "reto_id",
+          "reto",
+          "expira_en"
+        ],
+        "properties": {
+          "reto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reto": {
+            "type": "string",
+            "description": "Reto aleatorio en base64 (firmarlo con la llave privada de la e.firma)."
+          },
+          "expira_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConfirmarEfirmaSolicitud": {
+        "type": "object",
+        "required": [
+          "reto_id",
+          "certificado_der",
+          "firma"
+        ],
+        "properties": {
+          "reto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "certificado_der": {
+            "type": "string",
+            "description": "Certificado (.cer) en DER codificado en base64. La llave privada nunca se envia."
+          },
+          "firma": {
+            "type": "string",
+            "description": "Firma del reto en base64."
           }
         }
       }
