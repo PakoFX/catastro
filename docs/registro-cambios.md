@@ -12,6 +12,60 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Accesibilidad con axe en las pantallas del área 3 (Fase 10)
+
+- **Qué cambió:**
+  - `apps/web/e2e/accesibilidad-mapa.spec.ts` revisa con axe (WCAG 2.1 AA), en los dos temas y en escritorio y teléfono, el visor municipal con búsqueda y ficha, el editor de trazos validando, zonas y valores con una propuesta de cada estado, y estadísticas con el mapa de cobertura.
+  - Lo que marcó axe y se corrigió:
+    - El logotipo de la barra del personal tenía un `aria-label` distinto a su texto visible. Ahora lleva un `sr-only`.
+    - En tema oscuro, la sección activa del menú del personal no tenía contraste suficiente. Ahora usa `text-secondary-foreground`, que en tema claro es el mismo guinda.
+    - En teléfono, la tabla de cobertura por colonia se desplazaba de lado sin poder alcanzarse con el teclado. Ahora es una región con `tabIndex`.
+  - `docs/pendientes.md`: la tarea 3 marca el área 3 como hecha y suma esos dos hallazgos a su tabla. Se borra la tarea 4, que ya salió en la 0.10.0.
+- **Por qué:** tarea 3 de pendientes y casilla de accesibilidad de la Fase 10.
+- **Pruebas:** las 142 e2e pasan, incluidas las 16 nuevas, y el typecheck también.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-07 · Las teselas y el editor vuelven a usar el índice espacial con RLS (migración 0056)
+
+- **Qué cambió:** la migración `0056_predios_en_caja.sql` agrega `cartografia.predios_en_caja(caja)`, que es `SECURITY DEFINER` y devuelve los `predio_id` de una caja usando el índice GiST. `mvt_predios`, `validar_trazo` y el trigger de traslape `fn_predio_geom` buscan cada uno de esos ids por `predio_pkey` (`CROSS JOIN LATERAL … OFFSET 0`), y RLS se sigue aplicando a cada fila.
+- **Por qué:** con RLS, PostgreSQL aplica las políticas antes que los filtros que no son `LEAKPROOF`, y el `&&` de PostGIS no lo es. Cada tesela recorría los 184 mil predios: un ciudadano tardaba unos 270 ms aunque su tesela saliera vacía. Lo encontró la primera corrida de k6.
+- **Resultado (local):**
+  - Ciudadano: z16 de 270 a 14 ms y z17 de 250 a 11 ms.
+  - Personal: z15 de 300 a 100 ms y z17 de 330 a 156 ms.
+  - z13 casi no cambia: ahí el tiempo se va en armar la tesela.
+  - k6 `humo`: el p95 de las teselas bajó de 1.3 s a 187 ms, con 0 errores en 4102 peticiones.
+  - Contenido de las teselas: se decodificaron tres teselas con la función vieja y la nueva y traen los mismos elementos. Solo cambia el orden, así que pueden variar unos bytes y el ETag.
+- **Riesgo aceptado:** `predios_en_caja` no aplica RLS. Quien ejecute SQL como `catastro_app` puede ver qué `predio_id` caen en una caja (solo los ids, sin datos). La API no la expone. Está documentado en la migración.
+- **Commit:** `e90d2d8`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que vuelva a crear las tres funciones como estaban (0053 y 0020/0021) y borre `predios_en_caja`. No toca datos.
+
+## 2026-12-07 · Escenarios de k6: mapa, ficha, verificador, trámites y ráfaga de webhooks (Fase 10)
+
+- **Qué cambió:**
+  - `tests/k6/catastro.js` ya no solo pide `salud`: hace la mezcla de la ERS §10.4 con 70 % teselas (recorridos de 4 teselas vecinas de z15 a z17 en colonias al azar, plano o satelital), 15 % ficha de predio, 5 % verificador público y 10 % trámites (los propios o la bandeja). Todo es lectura. Los umbrales de §10.2 van por tipo (`tesela`, `lectura`, `webhook`).
+  - La sesión se abre una vez en `setup()` con `K6_CORREO` y `K6_CONTRASENA` (por omisión, el ciudadano demo). `K6_TOTP` saca el código del segundo factor para medir con una cuenta del personal. `K6_DOCUMENTO` es el uuid real para el verificador.
+  - Ráfaga de webhooks (§10.4), solo con `K6_WEBHOOKS=1`: 500 por minuto (20 en `humo`) y 20 % repetidos, sin iteraciones perdidas. Escribe en `pagos.webhook_evento` y en la cola; como los cargos no son nuestros, el worker los cierra como «pago desconocido» sin llamar a Openpay. Mide la respuesta y los repetidos, no «cero recibos duplicados», que pide cargos reales.
+  - `make estres` pasa esas variables al contenedor y funciona en Git Bash (Windows), que antes convertía `/k6/catastro.js` en `C:/Program Files/Git/k6/...`. En Windows, la API local se alcanza con `K6_BASE_URL=http://host.docker.internal:8080`.
+- **Por qué:** casilla de k6 de la Fase 10 del `PLAN.md`. La casilla sigue abierta hasta que se corra en staging con la ráfaga de webhooks.
+- **Primera corrida (local, Windows, `humo`, 5 usuarios, ciudadano demo, con webhooks):** 0 errores en 695 peticiones, sin iteraciones perdidas y ninguna tesela > 500 KB. No cumplen §10.2: teselas p95 1.1 s (pide 150 ms; una sola tesela vacía tarda unos 300 ms sin carga), webhook p95 210 ms (pide 100 ms) y lecturas p99 576 ms (pide 500 ms). En local, API, base, Docker y k6 comparten la misma PC: es solo referencia.
+- **Commit:** `6e34d2d`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos. Lo que escribió una ráfaga de webhooks se queda en `pagos.webhook_evento` y en `auditoria.cola_trabajo`.
+
+## 2026-12-07 · Pendiente para César: fallas de la e.firma (tarea 15)
+
+- **Qué cambió:** `docs/pendientes.md` suma la tarea 15 con cuatro fallas comprobadas de la e.firma (RF-46, `216915a`): con la contraseña basta para registrar una e.firma y pasar el segundo factor; no respeta el bloqueo por intentos; ECDSA nunca verifica; un certificado sin RFC pasa. Más cinco menores sin comprobar a fondo.
+- **Por qué:** salió en una revisión del código; el módulo es de César (área 2) y debe quedar antes de la siguiente versión.
+- **Commit:** `cc6f9fc`
+- **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
+
+## 2026-12-07 · Hashes pendientes del registro
+
+- **Qué cambió:** se completan los `pendiente` de seis entradas: demo local sin llaves (`5efecd0`), e.firma (`216915a`), versiones 0.10.0, 0.8.0 y 0.7.0, y el cierre de los flujos del BPMN (`c062cbe`, 10 commits).
+- **Por qué:** la convención pide completarlos con el cambio siguiente y se habían quedado sin hash.
+- **Commit:** `1d3902e`
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca este archivo.
+
 ## 2026-12-07 · Demo local sin llaves: `make pagar FOLIO=…` y `ARCHIVOS=disco`
 
 - **Qué cambió:**
@@ -19,7 +73,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **`ARCHIVOS=disco`** (solo local, sin R2): los documentos subidos y los PDF emitidos se guardan en `.archivos-local/`, junto al `.env` (ignorada por git). Sin la variable todo sigue en memoria, como antes.
   - **Pruebas:** integración de `PagoSimulado` y unitarias de `ArchivosEnDisco`.
 - **Por qué:** plan B para la revisión del profe si la demo es en local. Sin llaves de Openpay ninguna cédula pasaba de «Por pagar» (pendientes, tarea 10), y sin R2 los PDF y documentos se perdían al reiniciar la API (la descarga daba 500).
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `5efecd0` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos; lo que ya se guardó en `.archivos-local/` se queda en disco.
 
 ## 2026-12-07 — e.firma simulada del personal como segundo factor (RF-46)
@@ -30,7 +84,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Contrato `docs/api/openapi.json` y cliente web regenerado. Web: `/segundo-factor` ofrece TOTP o e.firma (`apps/web/src/lib/efirma.ts` lee `.cer/.key` y firma el reto sin subir la llave); ficha de usuario muestra y puede reiniciar e.firma.
   - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
 - **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
-- **Commit:** `pendiente`
+- **Commit:** `216915a`
 - **Cómo revertirlo:** `git revert <hash>`. La migración 0055 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
 
 ## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
@@ -60,7 +114,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `1227765`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.9.0 (`b9e1b95`) y borrar de `auditoria.cola_trabajo` los trabajos `refrescar_adeudos` y `repartir_casos` pendientes; las migraciones 0048 a 0053 no se deshacen (ver las notas).
 
 ## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
@@ -282,21 +336,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.8.0 (`release/0.8.0` → `main`). Notas en [versiones/v0.8.0.md](versiones/v0.8.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `d9cfc74`
 - **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
 
 ## 2026-12-01 · Se cierran los flujos del BPMN
 
 - **Qué cambió:** registro que no aparta identidades y validación de personas morales; casos, documentos pedidos, visitas y rechazos; cobro de la diferencia y devolución por Openpay; predial en línea; bienes exentos; predios de otra persona; zonas y valores con propuesta y aprobación; captura de la cédula; importación KML y CSV; aceptación de la constancia con código; un solo cobro por orden. El despliegue respalda la base antes de migrar. Migraciones 0038 a 0044. Se retira abrir cambios de zona por predio.
 - **Por qué:** Pako pidió resolver lo que faltaba del BPMN corregido (ADR-0007) y los riesgos que encontró la revisión.
-- **Commit:** `pendiente`
+- **Commit:** `c062cbe` (10 commits)
 - **Cómo revertirlo:** hacia adelante con un hotfix. Las migraciones agregan columnas, tablas y funciones y no borran datos, pero el código anterior no conoce el trámite `predial` ni las personas provisionales.
 
 ## 2026-12-01 · Versión 0.7.0 a producción
 
 - **Qué cambió:** se libera la 0.7.0 (`release/0.7.0` → `main`). Notas en [versiones/v0.7.0.md](versiones/v0.7.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `36417ed`
 - **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
 
 ## 2026-12-01 · Registro de quien ya está en el padrón

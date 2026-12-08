@@ -26,6 +26,35 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 15. La e.firma deja saltarse el segundo factor y no respeta el bloqueo (César)
+
+- **Área:** 2, seguridad y control (César). Commit `216915a` (RF-46), en `develop`, todavía no en producción.
+- **Encontrado:** 2026-12-07, por Pako, en una revisión del código.
+- **Quién la toma:** César. Debe quedar antes de la siguiente versión a `main`.
+
+**1. Grave: con la contraseña basta para pasar el segundo factor.**
+- **Síntoma.** Alguien con la contraseña de un Gestor (que tiene TOTP y aún no tiene e.firma) genera un certificado con `scripts/efirma-demo.sh`, lo presenta en `/segundo-factor` y entra sin el código TOTP.
+- **Causa (comprobada).** `ConfirmarEfirma` (`backend/src/Catastro.Api/Dominio/Cuentas/Servicio.cs:343`): si `CertificadoEfirma` es `null`, guarda el certificado que llegue y en la misma operación llama a `ElevarSesion`. Registrar el factor y usarlo son el mismo paso.
+- **Arreglo.** Separar el alta del uso: el primer registro de la e.firma exige una sesión que ya pasó el segundo factor (TOTP), o una autorización de un solo uso del administrador (por ejemplo, después de `reiniciar_efirma`). `ConfirmarEfirma` solo eleva si el certificado ya estaba registrado.
+
+**2. No respeta el bloqueo por intentos.**
+- **Causa (comprobada).** `VerificarSegundoFactor` (línea 289) llama a `u.PuedeIntentar(ahora)` y, si falla, a `u.RegistrarFallo` + `GuardarAcceso` + `Confirmar` antes de lanzar el error. `ConfirmarEfirma` no hace ninguna de las dos cosas: con la cuenta bloqueada se puede seguir intentando, y las firmas malas no cuentan.
+- **Arreglo.** Igual que el TOTP: `PuedeIntentar` al inicio y registrar el fallo (confirmando la transacción) cuando la firma o el reto no sirven.
+
+**3. Las llaves de curva elíptica (ECDSA) nunca pasan.**
+- **Causa (comprobada).** `apps/web/src/lib/efirma.ts` firma con Web Crypto, que entrega ECDSA como `r||s` y con SHA-384/512 en P-384/P-521. `Infra/Efirma.cs:74` verifica con `SHA-256withECDSA` de BouncyCastle, que espera DER y siempre SHA-256. Con RSA (lo que genera el script) sí funciona, por eso no se ve.
+- **Arreglo.** Convertir `r||s` a DER (en la web o en la API) y verificar con el hash que corresponde a la curva; o aceptar solo RSA y decirlo en el mensaje de error.
+
+**4. Se puede omitir el RFC.**
+- **Causa (comprobada).** Línea 383: si `cert.Rfc` viene vacío, la comparación con el RFC de la cuenta se salta.
+- **Arreglo.** Si la cuenta tiene RFC, exigir que el certificado lo traiga y coincida.
+
+**Menores (de la misma revisión, no comprobados a fondo):** un `.cer` vacío o inválido da 500 en vez de 422 (`Infra/Efirma.cs:22`, el parser puede devolver `null`); dos altas simultáneas de la misma cuenta pueden pisarse (`Infra/Postgres/Cuentas.cs:292`); `segundo-factor.tsx` no valida con los esquemas Zod generados y el 422 de firma inválida no se ve en la pantalla de e.firma; el contrato no declara el 401 de `POST /sesiones/actual/efirma`; el campo `.cer` manda cualquier archivo, así que una llave privada elegida por error llegaría a la API.
+
+**Cómo comprobarlo.** Pruebas de integración: (1) una cuenta con TOTP y sin e.firma, con sesión sin segundo factor, presenta un certificado nuevo y recibe error, y la sesión no se eleva; (2) con la cuenta bloqueada, `ConfirmarEfirma` responde como el TOTP, y cinco firmas malas bloquean la cuenta; (3) un par P-256 generado con `openssl ecparam` firma desde la web y pasa; (4) un certificado sin RFC en una cuenta con RFC es rechazado.
+
+---
+
 ## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.
@@ -266,11 +295,12 @@ cd apps/web && bun x vite --port 5174 --strictPort
 - **Área:** cada quien, sus pantallas.
 - **Encontrado:** 2026-12-06. Las de predios ya están cubiertas (#123).
 - **Quién la toma:** una persona por área. Pon aquí tu nombre y tus pantallas.
+  - **Pako (área 3), hecho:** visor municipal, editor de trazos, zonas y valores, y estadísticas, en `apps/web/e2e/accesibilidad-mapa.spec.ts`.
 
 **Qué falta.** La casilla del `PLAN.md` «Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas» sigue abierta. Solo están cubiertas Mis predios y Recibos del predial (`apps/web/e2e/accesibilidad-predios.spec.ts`). Faltan, por lo menos:
 - **Público:** portada (`/`), ingreso, registro, recuperar contraseña, verificar documento (`/verificar` y `/v/$uuid`), ayuda, privacidad, términos y accesibilidad.
 - **Ciudadano:** Mis trámites, iniciar trámite y pago (la pantalla de pago necesita antes la tarea 1).
-- **Personal:** bandejas del Gestor y del Director, cobros, emisión, estadísticas, visor municipal y editor de trazos.
+- **Personal:** bandejas del Gestor y del Director, cobros y emisión. (Estadísticas, visor municipal, editor de trazos y zonas y valores ya están.)
 
 **Cómo se hace (5 a 15 minutos por pantalla):**
 1. Copia `apps/web/e2e/accesibilidad-predios.spec.ts` a `accesibilidad-<área>.spec.ts`. Ya trae:
@@ -286,6 +316,8 @@ cd apps/web && bun x vite --port 5174 --strictPort
 | --- | --- | --- |
 | `label-content-name-mismatch` | Un `aria-label` distinto al texto visible (el logotipo del encabezado) | Quitar el `aria-label` y agregar el texto extra con `<span className="sr-only">` |
 | `list` | Un `<div>` directo dentro de `<ul>` (el mapa del pie de página) | Que sea `<li>` |
+| `label-content-name-mismatch` | Lo mismo en el logotipo de la barra del personal (`BarraPersonal.tsx`) | Igual: sin `aria-label` y con `<span className="sr-only">, ir a la bandeja</span>` |
+| `color-contrast` | En tema oscuro, la sección activa del menú del personal (`MenuPersonal.tsx`) usaba `text-primary` sobre `bg-secondary` | `aria-[current=page]:text-secondary-foreground`: en claro es el mismo guinda; en oscuro, casi blanco |
 | `scrollable-region-focusable` | Tabla que en el teléfono se desplaza de lado y no se alcanza con el teclado | `<Table contenedor={{ tabIndex: 0, role: 'region', 'aria-label': '…', className: 'rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50' }}>` (ejemplo en `TablaRecibos.tsx`) |
 
 - **Encabezado y pie de página** ya pasan: si axe marca algo ahí, es nuevo.
@@ -293,22 +325,3 @@ cd apps/web && bun x vite --port 5174 --strictPort
 - **El lienzo del mapa** se excluye con `.exclude('.maplibregl-canvas')`: es una imagen y lo nombra su región.
 
 **Cómo comprobarlo.** Tu prueba pasa en local y en el CI. Cuando todas las áreas tengan la suya, quien cierre la última marca la casilla del `PLAN.md`.
-
----
-
-## 4. Pasar a producción la prescripción del predial y su refresco (Pako)
-
-- **Área:** releases (solo Pako, ver `AGENTS.md` → «Producción»).
-- **Encontrado:** 2026-12-06.
-- **Quién la toma:** Pako.
-
-**Qué hay en `develop` y no en `main`:**
-- #121: la prescripción del predial a 5 años (RF-PAG-09, RF-40), con la migración **0048**.
-- #122: el refresco del adeudo al empezar cada bimestre, con la migración **0049**.
-- #123: la accesibilidad de predios.
-
-**Al liberar:**
-- La 0048 rehace `padron.mv_adeudo_predio` y las vistas `v_predio_ficha` y `v_mis_predios`. En la base local, con 184 mil predios, corrió sin errores.
-- La 0049 agenda el primer `refrescar_adeudos` para el 1 de enero a las 00:05 (hora de Coatzacoalcos).
-
-**Para el equipo:** quien baje `develop` corre `make migrar` (0048 y 0049) y `bun install` en `apps/web` (llegó `@axe-core/playwright`).
