@@ -26,6 +26,69 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 17. El expediente pide subir el «Último recibo de predial pagado», aunque el sistema ya lo consulta (Diony)
+
+- **Área:** 5, trámites del ciudadano: expediente y documentos (Diony). Lo encontró Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Síntoma.** Al pedir una cédula o una constancia de no adeudo, el expediente exige subir el documento `PREDIAL` («Último recibo de predial pagado») como obligatorio. La tarjeta de la constancia en la portada dice «Tu recibo predial lo consultamos nosotros», así que la pantalla y el expediente se contradicen.
+
+**Causa (comprobada).** `db/migrations/0010_tramites.sql` (líneas 63 a 73) lo puso como obligatorio en `catalogo.requisito_tramite` para `cedula` y `no_adeudo`, y ninguna migración posterior lo quitó. En una base local con todo migrado hasta la 0057 sigue ahí:
+
+```sql
+SELECT r.tipo_tramite, d.clave, r.obligatorio
+  FROM catalogo.requisito_tramite r JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+ WHERE d.clave = 'PREDIAL';
+-- cedula    | PREDIAL | t
+-- no_adeudo | PREDIAL | t
+```
+
+El documento ya no hace falta: el sistema guarda todo el predial de cada predio (`padron.historial_predial`), con lo pagado, lo que se debe y lo prescrito (RF-PAG-09), y la constancia ya revisa el adeudo por su cuenta. **No confundir** con el folio del último recibo que se pide al **vincular** un predio (RF-VIN-02): ese sí se queda, porque la ERS §14 lo conserva como prueba de que el predio es suyo.
+
+**Cómo arreglarlo.**
+1. Decidir con tu persona si se quita de los dos trámites (lo recomendado) o solo de la constancia.
+2. Migración nueva con el siguiente número libre (hoy la 0058). No se edita la 0010:
+   ```sql
+   DELETE FROM catalogo.requisito_tramite
+    WHERE tipo_documento_id = (SELECT tipo_documento_id FROM catalogo.tipo_documento WHERE clave = 'PREDIAL')
+      AND tipo_tramite IN ('cedula', 'no_adeudo');
+   ```
+   No se borra el tipo de documento: los expedientes viejos que lo tengan subido lo siguen mostrando.
+3. Revisar la lista de «Necesitas» de la cédula en la portada (`apps/web/src/routes/_publico/index.tsx`, de Kat) para que diga lo mismo que el catálogo.
+4. Actualizar la tabla de requisitos de la ERS si la menciona, y agregar la entrada en `docs/registro-cambios.md`.
+
+**Cómo comprobarlo.** Con `ciu@`, pedir una constancia de no adeudo: el expediente ya no muestra «Último recibo de predial pagado» y el trámite se puede enviar sin él. En la base, la consulta de arriba no regresa filas. Una prueba de integración del expediente (`Documentos.cs`, requisitos por tipo) que lo compruebe.
+
+---
+
+## 16. El Administrador no puede ver la actividad de un usuario en particular (César)
+
+- **Área:** 2, seguridad y bitácora (César). Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Qué se pide.** Que el Administrador pueda elegir un usuario y ver **todo lo que hizo**: sus cambios (trámites, casos, documentos, pagos, roles…) y sus solicitudes a la API, en orden de fecha.
+
+**Lo que hay hoy (comprobado).**
+- **La API ya lo permite y el contrato ya lo describe.** `GET /api/v1/bitacora` y `GET /api/v1/solicitudes` aceptan `?usuario=<id>` (`ConsultaBitacora` y `ConsultaSolicitudes` en `Dominio/Administracion/Modelo.cs`; el filtro está en `Infra/Postgres/Administracion.cs`, línea 298). El cliente generado ya trae el parámetro. **No hace falta tocar la base, la API ni `openapi.json`.**
+- **La pantalla no lo usa.** `apps/web/src/routes/personal/bitacora.tsx` solo filtra por entidad, fechas, método y estado HTTP: su `validateSearch` no tiene `usuario`, y `TablaCambios` (`components/bitacora/TablaCambios.tsx`) no lo manda. La columna «Usuario» de la tabla muestra el correo, pero no se puede filtrar por él.
+- **La ficha del usuario no lleva a su actividad.** `routes/personal/usuarios/$id.tsx` muestra rol, estado y bloqueo, pero no tiene un enlace a la bitácora de esa persona.
+- Los permisos están bien: el ADM tiene `bitacora:leer:todos`, y el DIR también.
+
+**Cómo arreglarlo (solo web).**
+1. En `bitacora.tsx`, agregar `usuario: z.coerce.number().int().positive().optional().catch(undefined)` al `validateSearch` y pasarlo a `TablaCambios` y a la tabla de solicitudes, que lo mandan como `usuario` a la API. Al cambiar de pestaña (cambios ↔ solicitudes), el filtro de usuario se conserva.
+2. Mostrar el filtro activo arriba de la tabla («Actividad de ana@…», con un botón para quitarlo). Para elegir al usuario sirve un buscador con `GET /usuarios?q=`, que ya existe.
+3. En la columna «Usuario» de la bitácora, que el correo sea un enlace a `/personal/bitacora?usuario=<id>`.
+4. En la ficha `usuarios/$id.tsx`, un botón «Ver su actividad» que lleve a `/personal/bitacora?usuario=<id>`.
+5. Cero brincos: el aviso del filtro reserva su renglón aunque no haya filtro.
+
+**Cómo comprobarlo.**
+- Con `adm@`, en Usuarios abrir a `ges@` y presionar «Ver su actividad». La bitácora solo muestra renglones de `ges@`, la URL dice `?usuario=<id>`, y en la pestaña Solicitudes HTTP sigue filtrado.
+- Una e2e con la API simulada que revise que la petición a `/api/v1/bitacora` lleva `usuario=` y que nada brinca al poner o quitar el filtro (escritorio y teléfono).
+
+---
+
 ## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.

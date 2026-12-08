@@ -12,6 +12,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Pendientes nuevos: actividad por usuario en la bitácora (César) y recibo predial en el expediente (Diony)
+
+- **Qué cambió:** `docs/pendientes.md` suma dos tareas:
+  - **16 (César):** el Administrador debe poder ver todo lo que hizo un usuario. La API y el contrato ya filtran por usuario; falta la pantalla.
+  - **17 (Diony):** el expediente de la cédula y de la constancia sigue pidiendo el «Último recibo de predial pagado», aunque el sistema ya consulta el predial.
+- **Por qué:** lo pidió Eve al revisar los permisos del Administrador y los requisitos del trámite.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
+
 ## 2026-12-09 · La IA de Pako puede operar producción cuando él se lo pide
 
 - **Qué cambió:** `AGENTS.md`, sección «Producción», agrega una excepción. La IA de Pako, cuando él se lo pide de forma explícita en la conversación, puede:
