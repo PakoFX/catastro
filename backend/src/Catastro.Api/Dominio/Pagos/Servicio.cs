@@ -253,10 +253,13 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             return await tx.ConceptosVigentes(t.Tipo, ct);
         }
         var p = await tx.PropuestaCobro(t.Id, ct);
-        return p is null || p.Orden.Estado is EstadoOrdenPago.PorAutorizar or EstadoOrdenPago.Cancelada
+        return p is null || !CobrosAutorizados(p.Orden)
             ? throw new Conflicto("Este trámite no tiene cobros autorizados")
             : p.Conceptos;
     }
+
+    private static bool CobrosAutorizados(OrdenPago orden) =>
+        orden.Estado is not (EstadoOrdenPago.PorAutorizar or EstadoOrdenPago.Cancelada);
 
     private static async Task<Tramite> TramiteVisible(PgTx tx, string folio, CancellationToken ct) =>
         await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
@@ -267,8 +270,12 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         var t = await TramiteVisible(tx, folio, ct);
         var exento = await tx.TramiteExento(t.Id, ct);
         var recibo = await tx.ReciboDelTramite(t.Id, ct);
-        var conceptos = await ConceptosDe(tx, t, ct);
         var orden = await tx.OrdenDelTramite(t.Id, ct);
+        if (orden is not null && (Cobro.SeProponen(t.Tipo) || t.Tipo == TipoTramite.Predial) && !CobrosAutorizados(orden))
+        {
+            throw new Conflicto("Este trámite no tiene cobros autorizados");
+        }
+        var conceptos = orden is null ? await ConceptosDe(tx, t, ct) : await tx.ConceptosDeOrden(orden.Id, ct);
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
         await tx.Confirmar(ct);
         return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo);
@@ -293,6 +300,12 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// </summary>
     public async Task<(string Folio, byte[] Pdf)> PdfOrden(Contexto ctx, string folio, CancellationToken ct)
     {
+        var (folioOp, datos) = await DatosOrdenPdf(ctx, folio, ct);
+        return (folioOp, await typst.OrdenPago(datos, ct));
+    }
+
+    internal async Task<(string Folio, JsonObject Datos)> DatosOrdenPdf(Contexto ctx, string folio, CancellationToken ct)
+    {
         var ahora = reloj.Ahora();
         Tramite t;
         OrdenPago orden;
@@ -310,7 +323,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 throw new Conflicto("La orden venció; genera una nueva desde la página de pago");
             }
             cargos = await tx.Cargos(orden.Id, ct);
-            conceptos = await ConceptosDe(tx, t, ct);
+            conceptos = await tx.ConceptosDeOrden(orden.Id, ct);
             persona = await tx.ContribuyenteDelTramite(t.Id, ct);
             await tx.Confirmar(ct);
         }
@@ -332,7 +345,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             ["emision"] = Local(ahora).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
             ["limite"] = Local(orden.FechaLimite).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
             ["tramite"] = t.Folio,
-            ["concepto"] = string.Join(", ", conceptos.Select(c => c.Descripcion)),
+            ["conceptos"] = new JsonArray([.. conceptos.Select(c => (JsonNode)new JsonObject
+            {
+                ["descripcion"] = c.Descripcion,
+                ["importe"] = c.Monto.ToString(),
+            })]),
             ["contribuyente"] = persona.Contribuyente,
             ["curp"] = persona.Curp ?? "—",
             ["clave"] = persona.Clave ?? "—",
@@ -341,7 +358,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             ["clabe"] = Referencia(MetodoPago.Spei),
             ["url_pago"] = $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{t.Folio}/pago",
         };
-        return (folioOp, await typst.OrdenPago(datos, ct));
+        return (folioOp, datos);
     }
 
     /// <summary>

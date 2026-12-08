@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
+
+- **Qué cambió:** el resumen y el PDF leen los conceptos guardados en la orden. El PDF muestra el importe de cada renglón y el total.
+- **Por qué:** un cambio de tarifa podía dejar conceptos vigentes junto a un total anterior. La creación y renovación siguen las reglas vigentes del trámite.
+- **Commit:** pendiente.
+- **Cómo revertirlo:** revertir el cambio de código. No requiere revertir datos ni migraciones.
+
 ## 2026-12-07 · La línea del tiempo dice quién hizo cada paso, y la ficha del personal su Gestor y quién autorizó (tarea 6, puntos 2 y 4 del profe)
 
 - **Qué cambió:**

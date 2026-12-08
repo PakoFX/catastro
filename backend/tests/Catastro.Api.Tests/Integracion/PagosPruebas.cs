@@ -66,6 +66,77 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     [Fact]
+    public async Task Rf_Pag_01_OrdenConservaRenglonesYRenuevaConTarifaVigente()
+    {
+        var (ciudadano, folio, _) = await TramitePorPagar();
+        using var http = ciudadano;
+        var ruta = $"/api/v1/tramites/{folio}";
+        var contexto = Contexto.Sistema();
+        var sistema = api.Services.GetRequiredService<PgSistema>();
+        var (estadoActual, cotizacionActual) = await Get(http, $"{ruta}/pago");
+        Assert.Equal(HttpStatusCode.OK, estadoActual);
+        var montoVigente = cotizacionActual.GetProperty("monto").GetString();
+        const string descripcion = "Derechos de la orden anterior";
+        var montoAnterior = montoVigente == "101.25" ? Dinero.Parse("105.75") : Dinero.Parse("101.25");
+
+        // Se siembra una versión histórica para simular el cambio de tarifa sin mover el catálogo vigente
+        // que consultan las demás pruebas. La orden usa el mismo método que guarda una orden real.
+        await using var dueno = Dueno();
+        var tarifaAnterior = await dueno.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia)
+            VALUES ('cedula', @concepto, @monto, daterange(current_date - 2, current_date - 1))
+            RETURNING tarifa_id
+            """,
+            new { concepto = $"{descripcion} {Nueva()}", monto = montoAnterior.ComoDecimal });
+        OrdenPago anterior;
+        await using (var tx = await sistema.Iniciar(contexto))
+        {
+            var tramite = await tx.TramiteParaActualizar(folio) ?? throw new InvalidOperationException("Falta el trámite de prueba");
+            anterior = await tx.CrearOrden(tramite.Id, [new Concepto(tarifaAnterior, descripcion, montoAnterior, "MXN")],
+                montoAnterior, DateTimeOffset.UtcNow.AddHours(1));
+            await tx.Confirmar();
+        }
+
+        var (estadoResumen, resumen) = await Get(http, $"{ruta}/pago");
+        Assert.Equal(HttpStatusCode.OK, estadoResumen);
+        var renglon = Assert.Single(resumen.GetProperty("conceptos").EnumerateArray());
+        Assert.Equal(descripcion, renglon.GetProperty("descripcion").GetString());
+        Assert.Equal(montoAnterior.ComoTexto(), renglon.GetProperty("monto").GetString());
+        Assert.Equal(montoAnterior.ComoTexto(), resumen.GetProperty("monto").GetString());
+
+        var (_, datosPdf) = await Pagos.DatosOrdenPdf(contexto, folio, CancellationToken.None);
+        Assert.Equal(Dinero.Parse(resumen.GetProperty("monto").GetString()!).ToString(), datosPdf["total"]!.GetValue<string>());
+        var conceptoPdf = Assert.Single(datosPdf["conceptos"]!.AsArray())!;
+        Assert.Equal(renglon.GetProperty("descripcion").GetString(), conceptoPdf["descripcion"]!.GetValue<string>());
+        Assert.Equal(Dinero.Parse(renglon.GetProperty("monto").GetString()!).ToString(), conceptoPdf["importe"]!.GetValue<string>());
+
+        var (estadoCargo, cargo) = await Pagar(http, $"{ruta}/pagos", Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, estadoCargo);
+        Assert.Equal(montoAnterior.ComoTexto(), cargo.GetProperty("monto").GetString());
+
+        await Escenario.Sql("UPDATE pagos.orden_pago SET fecha_limite = now() - interval '1 hour' WHERE orden_pago_id = @id",
+            new { id = anterior.Id.Valor });
+        Assert.Equal(HttpStatusCode.Conflict, (await Get(http, $"{ruta}/orden-pago")).Item1);
+        var (estadoRenovado, cargoRenovado) = await Pagar(http, $"{ruta}/pagos", Nueva(), new { metodo = "bank_account" });
+        Assert.Equal(HttpStatusCode.Created, estadoRenovado);
+        Assert.Equal(montoVigente, cargoRenovado.GetProperty("monto").GetString());
+
+        var (estadoNuevo, resumenNuevo) = await Get(http, $"{ruta}/pago");
+        Assert.Equal(HttpStatusCode.OK, estadoNuevo);
+        Assert.Equal(montoVigente, resumenNuevo.GetProperty("monto").GetString());
+        Assert.Equal(cotizacionActual.GetProperty("conceptos").GetRawText(), resumenNuevo.GetProperty("conceptos").GetRawText());
+        await using var lectura = await sistema.Iniciar(contexto);
+        var ordenExpirada = await lectura.OrdenParaActualizar(anterior.Id);
+        Assert.NotNull(ordenExpirada);
+        Assert.Equal(EstadoOrdenPago.Expirada, ordenExpirada.Estado);
+        Assert.Equal(montoAnterior, ordenExpirada.Monto);
+        var guardado = Assert.Single(await lectura.ConceptosDeOrden(anterior.Id));
+        Assert.Equal((descripcion, montoAnterior), (guardado.Descripcion, guardado.Monto));
+        await lectura.Confirmar();
+    }
+
+    [Fact]
     public async Task Rf_Pag_02_PagarYConfirmar()
     {
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
