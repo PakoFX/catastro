@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Las capturas del README muestran el rediseño de Katia
+
+- **Qué cambió:** `docs/capturas/` se vuelve a tomar con `make capturas` después de que entró el #166: portada con fecha y clima, Mis predios con sus pestañas y el menú del Personal con el motivo.
+- **Por qué:** las capturas anteriores eran del diseño de antes.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Entra el rediseño de Katia (#154) con sus imágenes comprimidas
 
 - **Qué cambió:** llegan a `develop` los cuatro commits de Katia del #154 (portada, acceso, Personal, Mis predios y banners), con su autoría, sobre un `develop` nuevo. El #154 traía un commit de merge y no se podía fusionar con «Rebase and merge», así que se cierra y lo reemplaza este PR.
@@ -21,7 +28,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Hashes pendientes del README y del buscador del visor.
 - **Por qué:** Pako pidió dejar todo junto en `develop`; Katia es la encargada del front y su diseño entra como lo hizo.
 - **Pruebas:** typecheck, pruebas de la web y todas las e2e.
-- **Commit:** `pendiente`
+- **Commit:** `9edddb5` (5 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
 
 ## 2026-12-08 · Mis predios, verificación y franja de la portada
