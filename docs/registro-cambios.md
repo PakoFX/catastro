@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Los predios del levantamiento ya no se recortan a la manzana de INEGI
+
+- **Qué cambió:** `backend/src/Catastro.Datagen/Reales.cs`. Cada predio del levantamiento de Paraíso (`db/predios_coatza_poligonos.geojson`) va completo a la manzana con la que más se encima, y esa manzana crece hasta cubrirlo. Las manzanas vecinas ceden lo que cubrían de él. Antes, el predio se recortaba a la manzana de INEGI.
+- **Por qué:** INEGI dibuja algunas manzanas más chicas que el levantamiento. Por ejemplo, la UV perdía 3,461 m² en su entrada.
+- **Pruebas:**
+  - Generado en una base local aparte: la UV queda idéntica al levantamiento (162,035 m², 0 m de diferencia, antes 75 m).
+  - Los polígonos recortados más de 1 % bajan de 554 a 133, que son los traslapes del CAD que el generador limpia a propósito. El área perdida baja de 41,049 a 717 m².
+  - Ningún predio queda fuera de su manzana, no hay traslapes en Paraíso ni manzanas inválidas, y pasan las 5 pruebas del generador.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Las bases ya generadas no cambian solas: se ve hasta regenerar la cartografía (`make borrar` y `make all` en local, que borra los datos locales).
+
 ## 2026-12-08 · El visor del Director a pantalla completa, con panel plegable y clic que respeta los edificios 3D
 
 - **Qué cambió:**
