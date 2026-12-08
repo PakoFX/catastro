@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · README con capturas y `make capturas` (Fase 10)
+
+- **Qué cambió:**
+  - `README.md`: sección de capturas (portada, Mis predios, el predio en 3D sobre el satelital y el visor municipal), cartografía al día (INEGI ajustado a OpenStreetMap, 1,254 polígonos del levantamiento, 184,235 predios), la Fase 9 ya sin pendiente de e.firma y cómo levantar en Windows sin `make`.
+  - `docs/capturas/`: las cuatro capturas en JPEG, de 100 a 210 KB cada una.
+  - `make capturas` (`apps/web/playwright.capturas.config.ts` y `apps/web/capturas/`): las vuelve a tomar desde la app local real. No es parte de las e2e ni del CI. El Gestor demo enrola su TOTP la primera vez y el secreto queda en `apps/web/capturas/.totp-ges`, que git ignora.
+  - `PLAN.md`: se marca hecha la casilla del README.
+- **Por qué:** era lo que faltaba del área 3 para cerrar la Fase 10. Con el script, las capturas se rehacen cuando entre el rediseño de Katia (#154).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos. En local, el Gestor demo queda con TOTP; `make demo` no lo quita, un Administrador sí.
+
 ## 2026-12-09 · Se quitan del levantamiento los 10 lotes duplicados y se completan hashes
 
 - **Qué cambió:**
@@ -21,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Hashes pendientes del registro: desglose predial, e.firma y cartografía.
 - **Por qué:** el generador ya los descartaba por encimarse; así el archivo dice lo mismo que el mapa. Decisión de Pako: quedarse con los originales.
 - **Pruebas:** el generador ya no los cargaba, así que la cartografía generada no cambia; se comprobó que el archivo sigue siendo GeoJSON válido y que los 0262 a 0271 siguen ahí.
-- **Commit:** `pendiente`
+- **Commit:** `7541107`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-08 · Desglose persistido del saldo predial (RF-PAG-01, RF-PAG-06, RF-PAG-09)
