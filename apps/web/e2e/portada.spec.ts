@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('la fecha de Coatzacoalcos aparece debajo de la portada sin desplazarse', async ({ page }) => {
+test('la fecha y el clima de Coatzacoalcos aparecen encima de la portada', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'))
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.route('**/api/v1/tarifas/vigentes', (ruta) => ruta.fulfill({ json: { elementos: [], total: 0 } }))
@@ -12,5 +12,9 @@ test('la fecha de Coatzacoalcos aparece debajo de la portada sin desplazarse', a
   await expect(fecha).toHaveText('lunes 7 de diciembre de 2026')
   await expect(fecha).toBeInViewport({ ratio: 1 })
   await expect(page.getByText('27 °C · Tormenta')).toBeInViewport({ ratio: 1 })
+  expect(await fecha.evaluate((elemento) => {
+    const portada = document.querySelector('[aria-labelledby="portada-titulo"]')
+    return portada !== null && elemento.getBoundingClientRect().bottom <= portada.getBoundingClientRect().top
+  })).toBe(true)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
 })

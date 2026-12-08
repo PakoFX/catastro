@@ -69,6 +69,13 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   const p = (await panel(page).boundingBox())!
   expect(p.y).toBeGreaterThanOrEqual(m.y)
   expect(p.y + p.height).toBeLessThanOrEqual(m.y + m.height + 0.5)
+  await page.getByRole('button', { name: 'Ocultar panel de Mis predios' }).click()
+  await expect(page.getByRole('combobox', { name: 'Predio', exact: true })).toBeHidden()
+  await expect(mapa(page)).toBeVisible()
+  await page.getByRole('button', { name: 'Mostrar panel de Mis predios' }).click()
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Vincular predio' })).toBeHidden()
+  await page.getByText('Agregar predios', { exact: true }).click()
   await expect(page.getByRole('button', { name: 'Vincular predio' })).toBeVisible()
 })
 
@@ -78,7 +85,9 @@ test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el pa
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
 
   await sinBrincos(page, { mapa: mapa(page), panel: panel(page) }, async () => {
-    await page.getByRole('button', { name: /Juárez 12/ }).click()
+    const selector = page.getByRole('combobox', { name: 'Predio', exact: true })
+    await selector.click()
+    await page.getByRole('option', { name: /Juárez 12/ }).click()
     await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
   })
 })
@@ -92,13 +101,15 @@ test('RF-TRA · con el trámite elegido en la portada, Mis predios lo avisa, lo 
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText(/Vas a solicitar/)).toHaveCount(0)
+  await expect(cedula).toBeHidden()
+  await page.getByRole('tab', { name: 'Trámites' }).click()
   await expect(cedula).toHaveAttribute('data-variant', 'default')
   await expect(constancia).toHaveAttribute('data-variant', 'outline')
   const cajas = { cedula: await cedula.boundingBox(), constancia: await constancia.boundingBox() }
 
   // Con la constancia elegida: aviso, la constancia es la principal y los botones no cambian de tamaño.
   await page.goto('/mis-predios?tipo=no_adeudo')
-  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('tab', { name: 'Trámites' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('status').filter({ hasText: 'Vas a solicitar la constancia de no adeudo' })).toBeVisible()
   await expect(constancia).toHaveAttribute('data-variant', 'default')
   await expect(cedula).toHaveAttribute('data-variant', 'outline')
@@ -106,8 +117,10 @@ test('RF-TRA · con el trámite elegido en la portada, Mis predios lo avisa, lo 
   expect((await constancia.boundingBox())?.width).toBe(cajas.constancia?.width)
 
   // Elegir otro predio conserva el trámite elegido.
-  await page.getByRole('button', { name: /Juárez 12/ }).click()
-  await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
+  const selector = page.getByRole('combobox', { name: 'Predio', exact: true })
+  await selector.click()
+  await page.getByRole('option', { name: /Juárez 12/ }).click()
+  await expect(selector).toContainText('Juárez 12')
   await expect(page).toHaveURL(/tipo=no_adeudo/)
   await expect(constancia).toHaveAttribute('data-variant', 'default')
 

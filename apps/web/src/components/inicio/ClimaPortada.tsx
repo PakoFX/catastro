@@ -37,11 +37,11 @@ export function ClimaPortada() {
     : { Icono: Thermometer, texto: isError ? 'Clima no disponible' : 'Consultando clima' }
 
   return (
-    <div className="flex min-h-8 shrink-0 items-center justify-end gap-1.5 text-right">
-      <Icono aria-hidden className="size-5 shrink-0" />
-      <div className="text-xs leading-4">
-        <p>{data && `${Math.round(data.temperature_2m)} °C · `}{texto}</p>
-        <a href="https://open-meteo.com/" className="text-white/80 underline underline-offset-2">Open-Meteo</a>
+    <div className="flex min-h-8 shrink-0 items-center justify-end gap-2 border-l border-white/25 pl-3 text-right sm:gap-3 sm:pl-5">
+      <Icono aria-hidden className="size-5 shrink-0 text-progress sm:size-6" />
+      <div className="text-xs leading-snug sm:text-sm">
+        <p>{data && <><strong className="text-sm tabular-nums sm:text-base">{Math.round(data.temperature_2m)} °C</strong>{' · '}</>}{texto}</p>
+        <a href="https://open-meteo.com/" className="text-xs text-white/80 underline underline-offset-2">Open-Meteo</a>
       </div>
     </div>
   )
