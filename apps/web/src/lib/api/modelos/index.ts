@@ -160,6 +160,7 @@ export * from './publicarTarifaBody.zod';
 export * from './reasignarCasoBody.zod';
 export * from './rechazarOrdenBody.zod';
 export * from './rechazarTramiteBody.zod';
+export * from './reciboDelTramiteDto.zod';
 export * from './reciboOficial.zod';
 export * from './reciboPredial.zod';
 export * from './reciboTramite.zod';

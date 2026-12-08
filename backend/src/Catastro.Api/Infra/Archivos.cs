@@ -10,6 +10,8 @@ public interface IArchivos
 {
     Task Guardar(string llave, string mime, byte[] datos, CancellationToken ct = default);
 
+    Task<bool> Existe(string llave, CancellationToken ct = default);
+
     /// <exception cref="FileNotFoundException">No existe.</exception>
     Task<byte[]> Leer(string llave, CancellationToken ct = default);
 }
@@ -27,6 +29,8 @@ public sealed class ArchivosEnMemoria : IArchivos
 
     public Task<byte[]> Leer(string llave, CancellationToken ct = default) =>
         _datos.TryGetValue(llave, out var d) ? Task.FromResult(d) : throw new FileNotFoundException("no existe", llave);
+
+    public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(_datos.ContainsKey(llave));
 }
 
 /// <summary>
@@ -59,6 +63,8 @@ public sealed class ArchivosEnDisco(string carpeta) : IArchivos
         var ruta = Ruta(llave);
         return File.Exists(ruta) ? await File.ReadAllBytesAsync(ruta, ct) : throw new FileNotFoundException("no existe", llave);
     }
+
+    public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(File.Exists(Ruta(llave)));
 }
 
 /// <summary>
@@ -114,6 +120,19 @@ public sealed class R2(IAmazonS3 s3, string bucket) : IArchivos, IDisposable
         catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             throw new FileNotFoundException("no existe", llave, e);
+        }
+    }
+
+    public async Task<bool> Existe(string llave, CancellationToken ct = default)
+    {
+        try
+        {
+            await s3.GetObjectMetadataAsync(bucket, llave, ct);
+            return true;
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
         }
     }
 

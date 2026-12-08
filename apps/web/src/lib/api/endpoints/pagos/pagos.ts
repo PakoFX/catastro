@@ -30,6 +30,7 @@ import {
   CorridaConciliacion,
   PaginaWebhooks,
   PagoTramite,
+  ReciboDelTramiteDto,
   ReciboOficial,
   ReporteConciliacion
 } from '../../modelos';
@@ -44,6 +45,7 @@ import type {
   PagoTramiteOutput,
   Problema,
   PropuestaDiscrepancia,
+  ReciboDelTramiteDtoOutput,
   ReciboOficialOutput,
   ReporteConciliacionOutput,
   ResolucionDiscrepancia,
@@ -56,6 +58,8 @@ import type {
 import {
   entorno
 } from '@/lib/entorno';
+
+import * as zod from 'zod';
 
 
 
@@ -1578,6 +1582,297 @@ export function useReciboTramite<TData = Awaited<ReturnType<typeof reciboTramite
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getReciboTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type recibosTramiteResponse200 = {
+  data: ReciboDelTramiteDtoOutput[]
+  status: 200
+}
+
+export type recibosTramiteResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type recibosTramiteResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type recibosTramiteResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type recibosTramiteResponseSuccess = (recibosTramiteResponse200) & {
+  headers: Headers;
+};
+export type recibosTramiteResponseError = (recibosTramiteResponse401 | recibosTramiteResponse403 | recibosTramiteResponse404) & {
+  headers: Headers;
+};
+
+export const getRecibosTramiteUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/recibos`
+}
+
+/**
+ * @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados.
+ */
+export const recibosTramite = async (folio: string, options?: RequestInit): Promise<recibosTramiteResponseSuccess> => {
+
+  const res = await fetch(getRecibosTramiteUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: recibosTramiteResponseError['data'], status?: number} = new globalThis.Error();
+    const data : recibosTramiteResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(ReciboDelTramiteDto).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as recibosTramiteResponseSuccess
+}
+
+
+
+
+
+export const getRecibosTramiteQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/recibos`
+    ] as const;
+    }
+
+
+export const getRecibosTramiteQueryOptions = <TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRecibosTramiteQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof recibosTramite>>> = ({ signal }) => recibosTramite(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RecibosTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof recibosTramite>>>
+export type RecibosTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof recibosTramite>>,
+          TError,
+          Awaited<ReturnType<typeof recibosTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof recibosTramite>>,
+          TError,
+          Awaited<ReturnType<typeof recibosTramite>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Lista los recibos oficiales del tr?mite, incluidos los cancelados. */
+export function useRecibosTramite<TData = Awaited<ReturnType<typeof recibosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof recibosTramite>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRecibosTramiteQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type reciboTramitePorFolioResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type reciboTramitePorFolioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reciboTramitePorFolioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reciboTramitePorFolioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reciboTramitePorFolioResponseSuccess = (reciboTramitePorFolioResponse200) & {
+  headers: Headers;
+};
+export type reciboTramitePorFolioResponseError = (reciboTramitePorFolioResponse401 | reciboTramitePorFolioResponse403 | reciboTramitePorFolioResponse404) & {
+  headers: Headers;
+};
+
+export const getReciboTramitePorFolioUrl = (folio: string,
+    folioRecibo: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/recibos/${folioRecibo}/pdf`
+}
+
+/**
+ * @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite.
+ */
+export const reciboTramitePorFolio = async (folio: string,
+    folioRecibo: string, options?: RequestInit): Promise<reciboTramitePorFolioResponseSuccess> => {
+
+  const res = await fetch(getReciboTramitePorFolioUrl(folio,folioRecibo),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: reciboTramitePorFolioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reciboTramitePorFolioResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: reciboTramitePorFolioResponseSuccess['data'] = body as reciboTramitePorFolioResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as reciboTramitePorFolioResponseSuccess
+}
+
+
+
+
+
+export const getReciboTramitePorFolioQueryKey = (folio: string,
+    folioRecibo: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/recibos/${folioRecibo}/pdf`
+    ] as const;
+    }
+
+
+export const getReciboTramitePorFolioQueryOptions = <TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string,
+    folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReciboTramitePorFolioQueryKey(folio,folioRecibo);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof reciboTramitePorFolio>>> = ({ signal }) => reciboTramitePorFolio(folio,folioRecibo, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined && folioRecibo !== null && folioRecibo !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReciboTramitePorFolioQueryResult = NonNullable<Awaited<ReturnType<typeof reciboTramitePorFolio>>>
+export type ReciboTramitePorFolioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    folioRecibo: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboTramitePorFolio>>,
+          TError,
+          Awaited<ReturnType<typeof reciboTramitePorFolio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reciboTramitePorFolio>>,
+          TError,
+          Awaited<ReturnType<typeof reciboTramitePorFolio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite. */
+export function useReciboTramitePorFolio<TData = Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string,
+    folioRecibo: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof reciboTramitePorFolio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReciboTramitePorFolioQueryOptions(folio,folioRecibo,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

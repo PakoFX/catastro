@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Consulta de recibos oficiales por trámite (RF-PAG-06)
+
+- **Qué cambió:** la API lista todos los recibos oficiales visibles de un trámite y permite descargar el PDF original por folio. Conserva la descarga del último recibo y muestra si cada documento está cancelado y si su PDF está disponible.
+- **Por qué:** un trámite puede tener más de un recibo, por ejemplo cuando existe una orden adicional.
+- **Commit:** pendiente.
+- **Cómo revertirlo:** revertir los cambios de API y cliente generado. No requiere revertir datos ni migraciones.
+
 ## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
 
 - **Qué cambió:** el resumen y el PDF leen los conceptos guardados en la orden. El PDF muestra el importe de cada renglón y el total.

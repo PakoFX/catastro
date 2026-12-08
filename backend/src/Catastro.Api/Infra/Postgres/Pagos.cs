@@ -477,15 +477,30 @@ public sealed partial class PgTx
             ct)));
 
     /// <summary>El recibo vigente (o cancelado) más reciente del trámite.</summary>
-    public async Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+    public Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+        ReciboDelTramite(tramite, null, ct);
+
+    public async Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, string? folioRecibo, CancellationToken ct = default) =>
         ARecibo(await Conexion.QuerySingleOrDefaultAsync<FilaRecibo>(Cmd(
             """
             SELECT r.folio, r.codigo_verificacion, r.pdf_storage_key, r.cancelado_en IS NOT NULL AS cancelado
               FROM pagos.recibo_oficial r JOIN pagos.pago p USING (pago_id) JOIN pagos.orden_pago o USING (orden_pago_id)
-             WHERE o.tramite_id = @id ORDER BY r.emitido_en DESC LIMIT 1
+             WHERE o.tramite_id = @id AND (@folioRecibo IS NULL OR r.folio = @folioRecibo)
+             ORDER BY r.emitido_en DESC, r.recibo_id DESC LIMIT 1
             """,
-            new { id = tramite.Valor },
+            new { id = tramite.Valor, folioRecibo },
             ct)));
+
+    internal sealed record FilaReciboDelTramite(string Folio, DateTime EmitidoEn, bool Cancelado, string TipoRecibo, string PdfStorageKey);
+
+    internal Task<IEnumerable<FilaReciboDelTramite>> RecibosDelTramite(TramiteId tramite, CancellationToken ct) =>
+        Conexion.QueryAsync<FilaReciboDelTramite>(Cmd(
+            """
+            SELECT r.folio, r.emitido_en, r.cancelado_en IS NOT NULL AS cancelado, r.tipo_recibo, r.pdf_storage_key
+              FROM pagos.recibo_oficial r JOIN pagos.pago p USING (pago_id) JOIN pagos.orden_pago o USING (orden_pago_id)
+             WHERE o.tramite_id = @id ORDER BY r.emitido_en DESC, r.recibo_id DESC
+            """,
+            new { id = tramite.Valor }, ct));
 
     private sealed record FilaDatosRecibo(
         long TramiteId, string Folio, string Tipo, long? PredioId, string? Clave, string? Direccion, string Contribuyente,
