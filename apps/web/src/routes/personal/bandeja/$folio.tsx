@@ -6,6 +6,7 @@ import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
+import { Responsables } from '@/components/tramites/Responsables'
 import { FirmaDirector } from '@/components/tramites/FirmaDirector'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { RevisarDocumento } from '@/components/tramites/RevisarDocumento'
@@ -59,6 +60,7 @@ function TramiteBandeja() {
         <FichaTramite
           tramite={t}
           revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
+          responsables={<Responsables gestor={t.gestor} director={t.director} />}
           accionesDocumento={(r) =>
             exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
               <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />

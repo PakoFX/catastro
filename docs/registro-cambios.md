@@ -41,6 +41,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-07 · La línea del tiempo dice quién hizo cada paso, y la ficha del personal su Gestor y quién autorizó (tarea 6, puntos 2 y 4 del profe)
+
+- **Qué cambió:**
+  - `Historial.tsx`: debajo de la fecha de cada paso, «por <quien>» (el nombre para el personal; «Solicitante», «Gestor de casos», «Director» o «Sistema» para los demás), o «—» si no viene. El renglón está siempre para que la línea del tiempo no brinque.
+  - `FichaTramite.tsx`: hueco nuevo `responsables`, como el de `revisionesDocumento`. Solo lo llena la pantalla del personal (`routes/personal/bandeja/$folio.tsx`) con `Responsables.tsx`: «Gestor» y «Autorizó», siempre presentes y con «—» sin nombre, para que tomar o soltar el caso no mueva el panel Caso. El ciudadano no los ve.
+  - e2e `seguimiento-tramite.spec.ts`: el ciudadano ve roles y no ve Gestor ni Autorizó; el personal ve nombres y los dos responsables; ni el renglón de quién ni los responsables mueven nada al llegar (`sinBrincos`).
+  - `docs/pendientes.md`: se borra la tarea 6 y los puntos 2 y 4 del profe quedan hechos.
+- **Por qué:** el profe pidió ver quién hizo y quién validó cada paso. La API ya lo daba (Miguel, 0051); faltaba mostrarlo.
+- **Pruebas:** typecheck y las 8 e2e nuevas (escritorio y teléfono). Del e2e completo, en local solo fallan las 4 de pago sin llaves de Openpay (tarea 1).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits). No toca datos ni migraciones.
+
 ## 2026-12-07 · Accesibilidad con axe en las pantallas del área 3 (Fase 10)
 
 - **Qué cambió:**
