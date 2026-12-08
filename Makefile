@@ -179,9 +179,12 @@ PERFIL ?= humo
 estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §10.4)
 	@if [ "$(AMBIENTE)" = produccion ]; then echo "  No se estresa producción. Usa AMBIENTE=staging."; exit 1; fi
 	@mkdir -p tests/k6/resultados
-	@$(CARGA_ENV) docker run --rm -i --network host -u "$$(id -u):$$(id -g)" \
+	@# MSYS_NO_PATHCONV y `pwd -W`: en Git Bash (Windows) las rutas del contenedor no se convierten a C:/Program Files/Git/...
+	@$(CARGA_ENV) MSYS_NO_PATHCONV=1 docker run --rm -i --network host -u "$$(id -u):$$(id -g)" \
 	  -e BASE_URL="$${K6_BASE_URL:-http://localhost:$$API_PUERTO}" -e PERFIL=$(PERFIL) \
-	  -v "$$PWD/tests/k6:/k6" grafana/k6:1.3.0 run \
+	  -e K6_CORREO -e K6_CONTRASENA -e K6_TOTP -e K6_DOCUMENTO -e K6_WEBHOOKS -e DEMO_CONTRASENA \
+	  -e OPENPAY_WEBHOOK_USER -e OPENPAY_WEBHOOK_PASSWORD \
+	  -v "$$(pwd -W 2>/dev/null || pwd)/tests/k6:/k6" grafana/k6:1.3.0 run \
 	  --summary-export /k6/resultados/$(AMBIENTE)-$(PERFIL)-$$(date +%Y%m%d-%H%M%S).json /k6/catastro.js
 
 # ---------------------------------------------------------------------
