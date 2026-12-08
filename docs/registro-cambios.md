@@ -12,11 +12,28 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Versión 0.11.0 a producción
+
+- **Qué cambió:** se libera la 0.11.0 (`release/0.11.0` → `main`):
+  - el rediseño del portal y del Personal;
+  - e.firma del personal;
+  - desglose del cobro predial y recibos por trámite;
+  - bandeja con plazos en días hábiles;
+  - visor del Director a pantalla completa con buscador rápido;
+  - cartografía ajustada al satelital;
+  - pruebas de carga y de accesibilidad.
+
+  Notas en [versiones/v0.11.0.md](versiones/v0.11.0.md). También se completan los hashes del rediseño de Katia y de las capturas.
+- **Por qué:** Pako lo pidió.
+- **Ojo:** el despliegue no cambia los predios ni las manzanas que ya están en producción. La cartografía ajustada solo se ve al regenerar el padrón, y eso borra los trámites de prueba. Lo decide Pako aparte.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.10.0 (`9a33ccd`). Las migraciones 0054 a 0057 no se deshacen (ver las notas).
+
 ## 2026-12-09 · Las capturas del README muestran el rediseño de Katia
 
 - **Qué cambió:** `docs/capturas/` se vuelve a tomar con `make capturas` después de que entró el #166: portada con fecha y clima, Mis predios con sus pestañas y el menú del Personal con el motivo.
 - **Por qué:** las capturas anteriores eran del diseño de antes.
-- **Commit:** `pendiente`
+- **Commit:** `b247de4`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Entra el rediseño de Katia (#154) con sus imágenes comprimidas
@@ -36,28 +53,28 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** Mis predios usa un selector compacto y vistas independientes para ficha, trámites e historial. El panel se puede ocultar para ampliar la vista del mapa. Las acciones para agregar predios se abren desde otra esquina.
 - **Portada y verificación:** la fecha y el clima aparecen encima de la imagen del inicio. Verificar documento incorpora un banner compacto con una fotografía aérea.
 - **Por qué:** facilitar la búsqueda de acciones en el panel lateral.
-- **Commit:** `pendiente`
+- **Commit:** `099d3b9` (2 commits)
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-07 · Diseño del acceso, la portada y el área de Personal
 
 - **Qué cambió:** el panel institucional se comparte entre las pantallas de acceso, incluido el segundo factor. Los archivos de e.firma muestran su estado debajo del selector. La portada y el inicio de Personal muestran la fecha y el clima de Coatzacoalcos. Ayuda y Recibos tienen banners con sus propias fotos. Personal actualiza su encabezado, menú y pie, y el título de capas queda dentro de su recuadro en el visor.
 - **Por qué:** mantener una presentación coherente en el portal y facilitar la lectura de los controles.
-- **Commit:** `pendiente`
+- **Commit:** `714ad0a`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-07 · Tarjetas de trámites en el inicio
 
 - **Qué cambió:** las tarjetas de Cédula catastral y Constancia de no adeudo incorporan el motivo de Coatzacoalcos como marca de agua.
 - **Por qué:** integrar el motivo municipal en la sección de trámites de la página principal.
-- **Commit:** `pendiente`
+- **Commit:** `b8d9b7a`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-07 · Banner de Mis trámites
 
 - **Qué cambió:** al inicio de Mis trámites aparece una fotografía del faro de Coatzacoalcos con el logotipo municipal superpuesto.
 - **Por qué:** dar identidad a la pantalla de seguimiento.
-- **Commit:** `pendiente`
+- **Commit:** `b8d9b7a`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · El buscador del visor responde con el padrón completo y el mapa va al predio elegido (RF-MAP)
