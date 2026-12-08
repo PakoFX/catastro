@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Escenarios de k6: mapa, ficha, verificador, trámites y ráfaga de webhooks (Fase 10)
+
+- **Qué cambió:**
+  - `tests/k6/catastro.js` ya no solo pide `salud`: hace la mezcla de la ERS §10.4 con 70 % teselas (recorridos de 4 teselas vecinas de z15 a z17 en colonias al azar, plano o satelital), 15 % ficha de predio, 5 % verificador público y 10 % trámites (los propios o la bandeja). Todo es lectura. Los umbrales de §10.2 van por tipo (`tesela`, `lectura`, `webhook`).
+  - La sesión se abre una vez en `setup()` con `K6_CORREO` y `K6_CONTRASENA` (por omisión, el ciudadano demo). `K6_TOTP` saca el código del segundo factor para medir con una cuenta del personal. `K6_DOCUMENTO` es el uuid real para el verificador.
+  - Ráfaga de webhooks (§10.4), solo con `K6_WEBHOOKS=1`: 500 por minuto (20 en `humo`) y 20 % repetidos, sin iteraciones perdidas. Escribe en `pagos.webhook_evento` y en la cola; como los cargos no son nuestros, el worker los cierra como «pago desconocido» sin llamar a Openpay. Mide la respuesta y los repetidos, no «cero recibos duplicados», que pide cargos reales.
+  - `make estres` pasa esas variables al contenedor y funciona en Git Bash (Windows), que antes convertía `/k6/catastro.js` en `C:/Program Files/Git/k6/...`. En Windows, la API local se alcanza con `K6_BASE_URL=http://host.docker.internal:8080`.
+- **Por qué:** casilla de k6 de la Fase 10 del `PLAN.md`. La casilla sigue abierta hasta que se corra en staging con la ráfaga de webhooks.
+- **Primera corrida (local, Windows, `humo`, 5 usuarios, ciudadano demo):** 0 errores en 597 peticiones. Las teselas no cumplen §10.2: p95 de 1.3 s contra 150 ms, y una sola tesela vacía tarda unos 300 ms. Las lecturas tienen un p95 de 210 a 330 ms contra 200 ms. En local, API, base, Docker y k6 comparten la misma PC, así que solo sirve como referencia.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos. Lo que escribió una ráfaga de webhooks se queda en `pagos.webhook_evento` y en `auditoria.cola_trabajo`.
+
 ## 2026-12-07 · Hashes pendientes del registro
 
 - **Qué cambió:** se completan los `pendiente` de seis entradas: demo local sin llaves (`5efecd0`), e.firma (`216915a`), versiones 0.10.0, 0.8.0 y 0.7.0, y el cierre de los flujos del BPMN (`c062cbe`, 10 commits).
