@@ -39,8 +39,8 @@ const orden = (estado: string, extra: object = {}) => ({
 const lote = { valida: true, area_m2: '198.40', dentro_municipio: true, manzana: '001', traslape: null }
 const valida = { ...lote, referencia_m2: '200.00', problema: null, dentro_origen: null, cuadra: null, lotes: [lote] }
 
-const editor = { rol: 'GES', elevada: true, segundo_factor: true, permisos: ['predio:trazar:ot'] }
-const director = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:todos'] }
+const editor = { rol: 'GES', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['predio:trazar:ot'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'movimiento:autorizar:todos'] }
 
 async function simularApi(page: Page, sesion: object, detalle: object, validacion: Promise<void> = Promise.resolve()) {
   let actual = detalle
@@ -113,7 +113,7 @@ test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ 
   await expect(page.getByText('Predio dado de baja')).toBeVisible()
 })
 
-const autorizador = { rol: 'DIR', elevada: true, segundo_factor: true, permisos: ['tramite:ver:todos', 'movimiento:autorizar:alta', 'movimiento:autorizar:todos'] }
+const autorizador = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'movimiento:autorizar:alta', 'movimiento:autorizar:todos'] }
 
 test('Cambio de zona · el Director ve de qué zona a cuál y lo autoriza', async ({ page }) => {
   const madre = predio({ rol: 'origen', estado: 'activo', clave: '0104000010100100700001', contorno: [anillo] })

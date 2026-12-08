@@ -2,6 +2,7 @@ using Catastro.Core;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Valores;
 using Dapper;
+using Npgsql;
 
 namespace Catastro.Api.Infra.Postgres;
 
@@ -231,6 +232,107 @@ public sealed partial class PgTx : IRepoCuentas
     public Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
             "SELECT totp_secreto_cifrado FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor }, ct));
+
+    public async Task<Guid> CrearRetoEfirma(UsuarioId usuarioId, Guid sesionId, byte[] reto, DateTimeOffset expira, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<Guid>(Cmd(
+            """
+            INSERT INTO seguridad.efirma_reto (usuario_id, sesion_id, reto, expira_en)
+            VALUES (@usuario, @sesion, @reto, @expira)
+            RETURNING reto_id
+            """,
+            new { usuario = usuarioId.Valor, sesion = sesionId, reto, expira },
+            ct));
+
+    private sealed record FilaRetoEfirma(Guid RetoId, long UsuarioId, Guid SesionId, byte[] Reto, DateTime ExpiraEn, DateTime? ConsumidoEn);
+
+    public async Task<DatosRetoEfirma?> RetoEfirma(Guid retoId, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaRetoEfirma>(Cmd(
+            """
+            SELECT reto_id, usuario_id, sesion_id, reto, expira_en, consumido_en
+              FROM seguridad.efirma_reto
+             WHERE reto_id = @id
+             FOR UPDATE
+            """,
+            new { id = retoId },
+            ct));
+        return f is null ? null : new DatosRetoEfirma(f.RetoId, new UsuarioId(f.UsuarioId), f.SesionId, f.Reto, Utc(f.ExpiraEn), f.ConsumidoEn is not null);
+    }
+
+    public Task ConsumirRetoEfirma(Guid retoId, DateTimeOffset cuando, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.efirma_reto SET consumido_en = @ahora WHERE reto_id = @id AND consumido_en IS NULL",
+            new { id = retoId, ahora = cuando },
+            ct));
+
+    private sealed record FilaCertEfirma(byte[] CertificadoDer, byte[] HuellaSha256, string? NumeroSerie, string? Rfc, string? Curp, string? Sujeto, DateTime VigenteDesde, DateTime VigenteHasta);
+
+    public async Task<CertificadoEfirma?> CertificadoEfirma(UsuarioId usuarioId, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaCertEfirma>(Cmd(
+            """
+            SELECT certificado_der, huella_sha256, numero_serie, rfc, curp, sujeto, vigente_desde, vigente_hasta
+              FROM seguridad.efirma_personal WHERE usuario_id = @id
+            """,
+            new { id = usuarioId.Valor },
+            ct));
+        return f is null ? null : new CertificadoEfirma(f.CertificadoDer, f.HuellaSha256, f.NumeroSerie, f.Rfc, f.Curp, f.Sujeto, Utc(f.VigenteDesde), Utc(f.VigenteHasta));
+    }
+
+    public async Task GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(cert);
+        try
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                INSERT INTO seguridad.efirma_personal
+                    (usuario_id, certificado_der, huella_sha256, numero_serie, rfc, curp, sujeto, vigente_desde, vigente_hasta)
+                VALUES (@id, @der, @huella, @serie, @rfc, @curp, @sujeto, @desde, @hasta)
+                ON CONFLICT (usuario_id) DO UPDATE SET
+                    certificado_der = EXCLUDED.certificado_der,
+                    huella_sha256 = EXCLUDED.huella_sha256,
+                    numero_serie = EXCLUDED.numero_serie,
+                    rfc = EXCLUDED.rfc,
+                    curp = EXCLUDED.curp,
+                    sujeto = EXCLUDED.sujeto,
+                    vigente_desde = EXCLUDED.vigente_desde,
+                    vigente_hasta = EXCLUDED.vigente_hasta,
+                    registrado_en = now()
+                """,
+                new
+                {
+                    id = usuarioId.Valor,
+                    der = cert.Der,
+                    huella = cert.HuellaSha256,
+                    serie = cert.NumeroSerie,
+                    rfc = cert.Rfc,
+                    curp = cert.Curp,
+                    sujeto = cert.Sujeto,
+                    desde = cert.VigenteDesde,
+                    hasta = cert.VigenteHasta,
+                },
+                ct));
+        }
+        catch (PostgresException e) when (e.SqlState == "23505" && e.ConstraintName == "efirma_personal_huella_sha256_key")
+        {
+            throw new Conflicto("Esta e.firma ya está vinculada a otra cuenta.");
+        }
+    }
+
+    public async Task<bool> ExisteHuellaEfirmaDeOtroUsuario(byte[] huellaSha256, UsuarioId usuarioId, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.efirma_personal WHERE huella_sha256 = @huella AND usuario_id <> @id)",
+            new { huella = huellaSha256, id = usuarioId.Valor },
+            ct));
+
+    public Task BorrarCertificadoEfirma(UsuarioId usuarioId, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "DELETE FROM seguridad.efirma_personal WHERE usuario_id = @id", new { id = usuarioId.Valor }, ct));
+
+    public Task<string?> RfcDeUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """SELECT p.rfc FROM seguridad.usuario u JOIN padron.persona p ON p.persona_id = u.persona_id WHERE u.usuario_id = @id""", new { id = id.Valor }, ct));
 
     public Task GuardarAcceso(Usuario usuario, CancellationToken ct = default)
     {

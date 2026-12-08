@@ -12,7 +12,7 @@ public class AdministracionPruebas
 {
     private static Actor A(long id) => new(new UsuarioId(id), new PersonaId(id), Rol.Administrador);
 
-    private static Objetivo O(long id) => new(new UsuarioId(id), "GES", EstadoUsuario.Verificada, null, true, false);
+    private static Objetivo O(long id) => new(new UsuarioId(id), "GES", EstadoUsuario.Verificada, null, true, false, false);
 
     private static JsonElement J(string json) => JsonElement.Parse(json);
 

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 // RF-MAP-07 · El botón 3D inclina y regresa la cámara. El volumen se pide como tesela MVT al inclinar.
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios'] }
 const CATEGORIAS = ['casa', 'edificio', 'comercio', 'industria', 'publico', 'obra', 'baldio'] as const
 const [LON, LAT] = [-94.4706, 18.1447]
 const M_LAT = 9.04e-6 // grados por metro

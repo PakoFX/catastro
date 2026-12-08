@@ -131,6 +131,20 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
+    /// <summary>RF-46: quita la e.firma registrada para que el personal la vuelva a enrolar.</summary>
+    public static async Task ReiniciarEfirma<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarReinicioEfirma(o);
+        await tx.QuitarEfirmaUsuario(id, ct);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("REINICIAR_EFIRMA", Usuario, Id(id), "{}", ct);
+        await tx.Confirmar(ct);
+    }
+
     /// <summary>RF-ADM-01: reemplaza los permisos de un rol. Aplica desde el siguiente request (los permisos se leen en cada uno).</summary>
     public static async Task FijarPermisos<TTx>(IAlmacen<TTx> a, Contexto ctx, string clave, IReadOnlyList<string> permisos, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoAdministracion

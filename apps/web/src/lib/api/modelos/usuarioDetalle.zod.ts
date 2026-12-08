@@ -25,7 +25,8 @@ export const UsuarioDetalle = zod.object({
   "nombre": zod.string()
 }),
   "tiene_totp": zod.boolean(),
-  "ultimo_acceso": zod.iso.datetime({"offset":true}).nullish().describe('Último uso de alguna de sus sesiones.')
+  "ultimo_acceso": zod.iso.datetime({"offset":true}).nullish().describe('Último uso de alguna de sus sesiones.'),
+  "tiene_efirma": zod.boolean()
 }).describe('Renglón de la tabla de usuarios. Sin contraseñas, secretos ni CURP.')
 })
 
