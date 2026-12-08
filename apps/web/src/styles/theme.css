@@ -218,6 +218,7 @@
 @theme inline {
   --color-ink: var(--snd-neutro-800);
   --color-brand-wine: var(--snd-pguinda-900);
+  --color-brand-wine-accent: var(--snd-pguinda-700);
   --color-app-surface: var(--snd-neutro-300);
   --color-footer-surface: #303030;
   --color-gold: var(--snd-dorado-700);

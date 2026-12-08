@@ -1,8 +1,9 @@
-import { Chip } from '@/components/datos/Chip'
+import { useId } from 'react'
+
 import { Skeleton } from '@/components/ui/skeleton'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MiPredioOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
-import { cn } from '@/lib/utils'
 
 /** Lista seleccionable de predios; es la vía de teclado y lector de pantalla equivalente al mapa. */
 export function ListaMisPredios({
@@ -14,7 +15,8 @@ export function ListaMisPredios({
   seleccionado?: string
   onSeleccionar: (uuid: string) => void
 }) {
-  if (!predios) return <Skeleton className="h-40 w-full" />
+  const id = useId()
+  if (!predios) return <Skeleton className="h-12 w-full" />
   if (predios.length === 0)
     return (
       <p className="rounded-md border border-dashed border-border p-6 text-center text-b1 text-muted-foreground">
@@ -22,32 +24,33 @@ export function ListaMisPredios({
       </p>
     )
 
+  const actual = predios.find((p) => p.uuid === seleccionado)
   return (
-    <ul className="flex flex-col gap-2">
-      {predios.map((p) => (
-        <li key={p.uuid}>
-          <button
-            type="button"
-            aria-pressed={p.uuid === seleccionado}
-            onClick={() => onSeleccionar(p.uuid)}
-            className={cn(
-              'flex w-full flex-col gap-1 rounded-md border border-border bg-background p-4 text-left hover:bg-muted',
-              'focus-visible:outline-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:shadow-[inset_4px_0_0_var(--primary)]',
-            )}
-          >
-            <span className="flex items-start justify-between gap-2">
-              <span className="text-b1 font-semibold">
-                {p.calle_frente ?? 'Sin calle'} {p.numero_postal}
+    <div className="grid min-w-0 gap-1.5">
+      <label htmlFor={id} className="text-sm font-semibold">Predio</label>
+      <Select value={actual?.uuid ?? ''} onValueChange={onSeleccionar}>
+        <SelectTrigger id={id} className="w-full min-w-0 text-sm">
+          <SelectValue placeholder="Selecciona un predio">
+            {actual && <span className="truncate">{direccion(actual)}</span>}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent position="popper" align="start" className="w-(--radix-select-trigger-width) min-w-0">
+          {predios.map((p) => (
+            <SelectItem key={p.uuid} value={p.uuid} textValue={direccion(p)} className="py-2">
+              <span className="grid min-w-0 gap-0.5">
+                <span className="truncate font-semibold">{direccion(p)}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {[p.colonia, formatoClave(p.clave)].filter(Boolean).join(' · ')}
+                </span>
               </span>
-              <Chip tono={p.al_corriente ? 'exito' : 'aviso'} tamano="chico">
-                {p.al_corriente ? 'Al corriente' : 'Con adeudo'}
-              </Chip>
-            </span>
-            <span className="text-sd text-muted-foreground">{p.colonia}</span>
-            <span className="font-mono text-sd">{formatoClave(p.clave)}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
+}
+
+function direccion(predio: MiPredioOutput) {
+  return [predio.calle_frente ?? 'Sin calle', predio.numero_postal].filter(Boolean).join(' ')
 }
