@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Hashes pendientes del registro
+
+- **Qué cambió:** se completan los `pendiente` de seis entradas: demo local sin llaves (`5efecd0`), e.firma (`216915a`), versiones 0.10.0, 0.8.0 y 0.7.0, y el cierre de los flujos del BPMN (`c062cbe`, 10 commits).
+- **Por qué:** la convención pide completarlos con el cambio siguiente y se habían quedado sin hash.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca este archivo.
+
 ## 2026-12-07 · Demo local sin llaves: `make pagar FOLIO=…` y `ARCHIVOS=disco`
 
 - **Qué cambió:**
@@ -19,7 +26,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **`ARCHIVOS=disco`** (solo local, sin R2): los documentos subidos y los PDF emitidos se guardan en `.archivos-local/`, junto al `.env` (ignorada por git). Sin la variable todo sigue en memoria, como antes.
   - **Pruebas:** integración de `PagoSimulado` y unitarias de `ArchivosEnDisco`.
 - **Por qué:** plan B para la revisión del profe si la demo es en local. Sin llaves de Openpay ninguna cédula pasaba de «Por pagar» (pendientes, tarea 10), y sin R2 los PDF y documentos se perdían al reiniciar la API (la descarga daba 500).
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `5efecd0` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos; lo que ya se guardó en `.archivos-local/` se queda en disco.
 
 ## 2026-12-07 — e.firma simulada del personal como segundo factor (RF-46)
@@ -30,7 +37,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Contrato `docs/api/openapi.json` y cliente web regenerado. Web: `/segundo-factor` ofrece TOTP o e.firma (`apps/web/src/lib/efirma.ts` lee `.cer/.key` y firma el reto sin subir la llave); ficha de usuario muestra y puede reiniciar e.firma.
   - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
 - **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
-- **Commit:** `pendiente`
+- **Commit:** `216915a`
 - **Cómo revertirlo:** `git revert <hash>`. La migración 0055 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
 
 ## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
@@ -60,7 +67,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `1227765`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.9.0 (`b9e1b95`) y borrar de `auditoria.cola_trabajo` los trabajos `refrescar_adeudos` y `repartir_casos` pendientes; las migraciones 0048 a 0053 no se deshacen (ver las notas).
 
 ## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
@@ -282,21 +289,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.8.0 (`release/0.8.0` → `main`). Notas en [versiones/v0.8.0.md](versiones/v0.8.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `d9cfc74`
 - **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
 
 ## 2026-12-01 · Se cierran los flujos del BPMN
 
 - **Qué cambió:** registro que no aparta identidades y validación de personas morales; casos, documentos pedidos, visitas y rechazos; cobro de la diferencia y devolución por Openpay; predial en línea; bienes exentos; predios de otra persona; zonas y valores con propuesta y aprobación; captura de la cédula; importación KML y CSV; aceptación de la constancia con código; un solo cobro por orden. El despliegue respalda la base antes de migrar. Migraciones 0038 a 0044. Se retira abrir cambios de zona por predio.
 - **Por qué:** Pako pidió resolver lo que faltaba del BPMN corregido (ADR-0007) y los riesgos que encontró la revisión.
-- **Commit:** `pendiente`
+- **Commit:** `c062cbe` (10 commits)
 - **Cómo revertirlo:** hacia adelante con un hotfix. Las migraciones agregan columnas, tablas y funciones y no borran datos, pero el código anterior no conoce el trámite `predial` ni las personas provisionales.
 
 ## 2026-12-01 · Versión 0.7.0 a producción
 
 - **Qué cambió:** se libera la 0.7.0 (`release/0.7.0` → `main`). Notas en [versiones/v0.7.0.md](versiones/v0.7.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `36417ed`
 - **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
 
 ## 2026-12-01 · Registro de quien ya está en el padrón
