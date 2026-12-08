@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-07 · Accesibilidad con axe en las pantallas del área 3 (Fase 10)
+
+- **Qué cambió:**
+  - `apps/web/e2e/accesibilidad-mapa.spec.ts` revisa con axe (WCAG 2.1 AA), en los dos temas y en escritorio y teléfono, el visor municipal con búsqueda y ficha, el editor de trazos validando, zonas y valores con una propuesta de cada estado, y estadísticas con el mapa de cobertura.
+  - Lo que marcó axe y se corrigió:
+    - El logotipo de la barra del personal tenía un `aria-label` distinto a su texto visible. Ahora lleva un `sr-only`.
+    - En tema oscuro, la sección activa del menú del personal no tenía contraste suficiente. Ahora usa `text-secondary-foreground`, que en tema claro es el mismo guinda.
+    - En teléfono, la tabla de cobertura por colonia se desplazaba de lado sin poder alcanzarse con el teclado. Ahora es una región con `tabIndex`.
+  - `docs/pendientes.md`: la tarea 3 marca el área 3 como hecha y suma esos dos hallazgos a su tabla. Se borra la tarea 4, que ya salió en la 0.10.0.
+- **Por qué:** tarea 3 de pendientes y casilla de accesibilidad de la Fase 10.
+- **Pruebas:** las 142 e2e pasan, incluidas las 16 nuevas, y el typecheck también.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-07 · Las teselas y el editor vuelven a usar el índice espacial con RLS (migración 0056)
 
 - **Qué cambió:** la migración `0056_predios_en_caja.sql` agrega `cartografia.predios_en_caja(caja)`, que es `SECURITY DEFINER` y devuelve los `predio_id` de una caja usando el índice GiST. `mvt_predios`, `validar_trazo` y el trigger de traslape `fn_predio_geom` buscan cada uno de esos ids por `predio_pkey` (`CROSS JOIN LATERAL … OFFSET 0`), y RLS se sigue aplicando a cada fila.
@@ -23,7 +37,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - k6 `humo`: el p95 de las teselas bajó de 1.3 s a 187 ms, con 0 errores en 4102 peticiones.
   - Contenido de las teselas: se decodificaron tres teselas con la función vieja y la nueva y traen los mismos elementos. Solo cambia el orden, así que pueden variar unos bytes y el ETag.
 - **Riesgo aceptado:** `predios_en_caja` no aplica RLS. Quien ejecute SQL como `catastro_app` puede ver qué `predio_id` caen en una caja (solo los ids, sin datos). La API no la expone. Está documentado en la migración.
-- **Commit:** `pendiente`
+- **Commit:** `e90d2d8`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que vuelva a crear las tres funciones como estaban (0053 y 0020/0021) y borre `predios_en_caja`. No toca datos.
 
 ## 2026-12-07 · Escenarios de k6: mapa, ficha, verificador, trámites y ráfaga de webhooks (Fase 10)
