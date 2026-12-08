@@ -26,6 +26,74 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 19. En la bandeja no se pueden ver los trámites de una persona en particular (Miguel)
+
+- **Área:** 6, atención del personal: bandeja (Miguel). Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Qué se pide.** Que el Gestor y el Director puedan ver **todos los trámites de un ciudadano** (los que pidió o de los que es titular) y **todos los que atendió un Gestor**.
+
+**Lo que hay hoy (comprobado).**
+- `GET /api/v1/tramites` (bandeja, permiso `tramite:ver:todos`, GES y DIR) solo filtra por `estado`, `tipo`, `abiertos` y `caso` (`libres` o `mios`). `caso=mios` solo da los del Gestor que consulta, no los de otro.
+  - Filtro: `FiltroTramites` en `Catastro.Core/Tramites/Tramites.cs`, línea 294.
+  - Consulta: `Infra/Postgres/Tramites.cs`, cerca de la línea 229.
+- Cada renglón ya trae `titular` y `asignado` (`ResumenTramite`), pero no se puede filtrar por ellos.
+- Dentro de cada trámite ya se ve quién hizo cada paso (tarea 6, hecha).
+- El Administrador **no** ve trámites, por separación de funciones. Para él, ver lo que hizo cada usuario es la tarea 16 (bitácora).
+
+**Cómo arreglarlo.**
+1. **Core:** agregar a `FiltroTramites` `long? Gestor` (usuario asignado) y `string? Persona` (CURP o RFC exactos del titular o del solicitante).
+2. **API:** parámetros `gestor` y `persona` en `GET /tramites`, validados (CURP o RFC con las reglas de Core; si no, 422 con `campos`). En el SQL, `t.asignado_a = @gestor` y un `EXISTS` sobre `padron.persona` por `curp` o `rfc` del titular o del solicitante. Revisar con `EXPLAIN` sobre el padrón completo que use índices.
+3. **Contrato:** describir los dos parámetros en `docs/api/openapi.json` y correr `make openapi`.
+4. **Web** (`routes/personal/bandeja/index.tsx`):
+   - un filtro «Gestor» con `GET /casos/gestores`, que ya existe;
+   - un campo «CURP o RFC» con validación Zod;
+   - los dos en `validateSearch`, para que se puedan compartir por URL.
+   - Cero brincos al aplicar el filtro.
+5. **Pruebas:**
+   - integración: GES y DIR filtran bien, CIU y ADM reciben 403, y una CURP inválida da 422;
+   - e2e del filtro en escritorio y teléfono.
+
+**Cómo comprobarlo.** Con `dir@`, en la bandeja elegir un Gestor: solo salen los casos asignados a él. Escribir la CURP de `ciu@`: solo salen sus trámites. Con `adm@`, `GET /tramites?persona=…` da 403.
+
+---
+
+## 18. La CURP solo se revisa por su formato: falta confirmar con RENAPO que es de una persona real (César, con Diony para la INE)
+
+- **Área:** 2, cuentas (César, RF-CTA-05). La parte de la INE es del área 5 (Diony, RF-DOC-03). Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Síntoma.** Al registrarse se puede dar una CURP inventada: si tiene el formato correcto y el dígito verificador cuadra, el sistema la acepta. Nada confirma que exista ni que sea de quien se registra.
+
+**Lo que hay hoy (comprobado).**
+- **Formato, sí.** `Curp.Nueva` (`Catastro.Core/Valores/Identidad.cs`) revisa la estructura de 18 caracteres, que la fecha exista, el sexo, la entidad de nacimiento y el dígito verificador. El registro la llama en `Dominio/Cuentas/Modelo.cs` (líneas 82 y 105).
+- **RENAPO, solo preparado.** La interfaz `IRenapo` (`Catastro.Core/Puertos.cs`, línea 150) ya existe, con las respuestas `Valida(NombreCompleto)`, `NoEncontrada` y dada de baja; un timeout es excepción, nunca «no existe». **No hay ninguna implementación ni se registra en `Program.cs`**, así que nadie la llama.
+- **QR de la INE.** No hay lectura del QR ni consulta a la Lista Nominal en el código (RF-DOC-03).
+- **Por qué no se llama directo a RENAPO.** RENAPO e INE no tienen API pública: la página de gob.mx es para personas, con captcha, y el servicio web oficial es solo para dependencias con convenio. La ERS (§9.1) dice que se usa un **proveedor de verificación con sandbox**: para CURP, Didit (500 consultas gratis al mes) o Argos; para la INE, Verifik o Incode.
+
+**Cómo arreglarlo.**
+1. **Elegir proveedor y su sandbox.** Las llaves las da Pako y van solo en `.env`, con su entrada vacía en `.env.example`. Nunca se suben.
+2. **Adaptador `IRenapo`** en `Infra/` (por ejemplo, `RenapoDidit.cs`), con el mismo patrón que el correo en `Program.cs` (líneas 106 a 115): si hay llave, el proveedor real; si no, un doble (`RenapoFalso`) que responde con fixtures. Así local, CI y las pruebas funcionan sin llaves.
+3. **Dónde llamarlo.** No dentro de una transacción (regla de AGENTS.md):
+   - **al registrarse**, después de validar el formato: `NoEncontrada` o dada de baja se rechaza con 422 en el campo `curp`;
+   - si existe, comparar el nombre que regresa con el declarado; si no coincide, la cuenta va a revisión manual del Gestor, no se rechaza sola.
+   - **Si el proveedor no responde,** no se bloquea el registro: se marca para reintentar con la cola `auditoria.cola_trabajo` o se manda a revisión manual.
+4. **INE (Diony):** leer el QR de la credencial que se sube en el expediente o en la identidad, consultar la Lista Nominal con el proveedor y comparar la CURP y el nombre con los de la cuenta. Lo que no cuadre va a revisión manual, como hoy.
+5. **Datos ficticios.** Las CURP del padrón las genera `Catastro.Datagen`: tienen formato válido, pero no son de nadie. Solo se usa el sandbox con sus CURP de prueba, **nunca CURP reales de personas**.
+6. **Pruebas:**
+   - unitarias del adaptador con respuestas grabadas en `tests/fixtures/` (coincide, no existe, dada de baja, timeout);
+   - integración del registro con el doble.
+7. Actualizar RF-CTA-05 y RF-DOC-03 en la ERS, y agregar la entrada en `docs/registro-cambios.md`.
+
+**Cómo comprobarlo.**
+- Registrarse con una CURP de formato válido que el sandbox marca como inexistente: 422 en el campo CURP.
+- Con una CURP de prueba válida pero otro nombre: la cuenta queda «por revisar».
+- Con el proveedor caído: el registro no se rompe.
+
+---
+
 ## 17. El expediente pide subir el «Último recibo de predial pagado», aunque el sistema ya lo consulta (Diony)
 
 - **Área:** 5, trámites del ciudadano: expediente y documentos (Diony). Lo encontró Eve (área 4).
