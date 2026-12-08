@@ -21,12 +21,13 @@ export function BarraPersonal({ rol }: { rol: string }) {
   return (
     <header className="border-b-4 border-progress bg-table-header text-table-header-foreground">
       <div className="flex min-h-16 items-center gap-4 px-4 sm:px-6">
-        <Link to="/personal" className="flex items-center gap-4" aria-label="Backoffice, bandeja">
+        <Link to="/personal" className="flex items-center gap-4">
           <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-9 w-auto" />
           <span className="hidden flex-col border-l border-table-header-foreground/40 pl-4 sm:flex">
             <span className="font-serif text-sh1 font-normal">Catastro Municipal</span>
             <span className="text-sd opacity-90">Backoffice</span>
           </span>
+          <span className="sr-only">, ir a la bandeja</span>
         </Link>
         <div className="ml-auto flex items-center gap-3">
           <span className="flex size-9 items-center justify-center rounded-full bg-table-header-foreground/15" aria-hidden>

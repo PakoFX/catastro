@@ -35,8 +35,13 @@ export function CoberturaColonias({
           ))}
         </ul>
       </div>
-      {/* En teléfono se desplaza a lo ancho en vez de partir los nombres de los servicios. */}
-      <div className="-mx-6 overflow-x-auto px-6">
+      {/* En teléfono se desplaza a lo ancho en vez de partir los nombres de los servicios; con tabIndex se alcanza con el teclado. */}
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Cobertura de servicios por colonia"
+        className="-mx-6 overflow-x-auto rounded-md px-6 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
       <table className="w-full min-w-[30rem] text-sd">
         <thead>
           <tr className={cn(COLUMNAS, 'text-xs font-bold text-muted-foreground')}>

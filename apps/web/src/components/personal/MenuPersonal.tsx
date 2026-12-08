@@ -80,7 +80,7 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
                 to={ruta}
                 search={s.search}
                 activeOptions={{ exact: ruta === '/personal' }}
-                className={`${item} font-semibold hover:bg-secondary aria-[current=page]:bg-secondary aria-[current=page]:text-primary`}
+                className={`${item} font-semibold hover:bg-secondary aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground`}
               >
                 <Icono className="size-5" aria-hidden />
                 {titulo}
