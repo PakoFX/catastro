@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
 import { CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
-import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen } from '@/components/mapa/vista3d'
+import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
@@ -91,18 +91,13 @@ export function MapaMunicipalDirector({
     })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
-    m.on('click', 'lotes-relleno', (e) => {
-      const id = e.features?.[0]?.properties?.id
-      if (typeof id === 'string') {
-        alSeleccionar.current(id)
-      }
+    // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
+    m.on('click', (e) => {
+      const id = predioEnPunto(m, e.point, 'lotes-relleno', 'id')
+      if (id) alSeleccionar.current(id)
     })
-
-    m.on('mouseenter', 'lotes-relleno', () => {
-      m.getCanvas().style.cursor = 'pointer'
-    })
-    m.on('mouseleave', 'lotes-relleno', () => {
-      m.getCanvas().style.cursor = ''
+    m.on('mousemove', (e) => {
+      m.getCanvas().style.cursor = predioEnPunto(m, e.point, 'lotes-relleno', 'id') ? 'pointer' : ''
     })
 
     m.on('style.load', () => {
@@ -143,7 +138,8 @@ export function MapaMunicipalDirector({
     <div className={cn('relative overflow-hidden rounded-md border border-border bg-card', className)}>
       <div ref={nodo} className="size-full" role="region" aria-label="Mapa Catastral Municipal" />
       
-      <div className="absolute left-3 top-3 flex flex-col gap-2 z-10 max-w-xs">
+      {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flota el panel del visor. */}
+      <div className="absolute right-12 top-2.5 z-10 flex flex-col items-end gap-2">
         <div className="flex gap-2">
           <Boton3D mapa={mapa} />
           <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
@@ -160,25 +156,23 @@ export function MapaMunicipalDirector({
             ))}
           </div>
         </div>
-
-        <fieldset className="rounded-sm border border-border bg-background/95 backdrop-blur-xs px-3 py-2 text-sd shadow-sm">
-          <legend className="font-semibold text-xs text-muted-foreground uppercase tracking-wide mb-1">Capas visuales</legend>
-          {(Object.keys(CAPAS) as Capa[]).map((c) => (
-            <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                checked={capas[c]}
-                onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
-                className="accent-primary rounded-xs"
-              />
-              {CAPAS[c].texto}
-            </label>
-          ))}
-        </fieldset>
-      </div>
-
-      <div className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-xs border border-border rounded-sm px-3 py-1.5 text-xs text-muted-foreground shadow-sm pointer-events-none">
-        Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
+        <details className="rounded-sm border border-border bg-background text-sd shadow-sm">
+          <summary className="cursor-pointer px-3 py-1.5 font-semibold">Capas</summary>
+          <fieldset className="px-3 pb-2">
+            <legend className="sr-only">Capas visuales</legend>
+            {(Object.keys(CAPAS) as Capa[]).map((c) => (
+              <label key={c} className="flex items-center gap-2 py-0.5">
+                <input
+                  type="checkbox"
+                  checked={capas[c]}
+                  onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
+                  className="accent-primary"
+                />
+                {CAPAS[c].texto}
+              </label>
+            ))}
+          </fieldset>
+        </details>
       </div>
     </div>
   )
