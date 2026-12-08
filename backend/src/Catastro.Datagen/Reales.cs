@@ -45,7 +45,7 @@ internal static class Reales
             """,
             Recurso("predios.geojson"));
 
-        // Recorte secuencial en el orden del CAD (gana el primero); 1,264 polígonos, < 1 s.
+        // Recorte secuencial en el orden del CAD (gana el primero); 1,254 polígonos, < 1 s.
         await c.Ejecutar(
             """
             DO $$

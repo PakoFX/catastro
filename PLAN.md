@@ -117,7 +117,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] Administración de la cola de trabajos (ADM, `trabajo:administrar:todos`): `GET /api/v1/trabajos`, `GET /api/v1/trabajos/resumen`, reintentar y descartar fallidos (API y pantalla `/personal/trabajos`)
 
 ## Fase 10 · Pruebas de estrés y cierre
-- [ ] k6 (`tests/k6/`): tiles del mapa, ficha de predio, verificador público, webhook en ráfaga
+- [x] k6 (`tests/k6/`): tiles del mapa, ficha de predio, verificador público, webhook en ráfaga
 - [ ] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
 - [ ] README con capturas y cómo correr todo
 
