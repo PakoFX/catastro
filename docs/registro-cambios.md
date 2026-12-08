@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Entra el rediseño de Katia (#154) con sus imágenes comprimidas
+
+- **Qué cambió:** llegan a `develop` los cuatro commits de Katia del #154 (portada, acceso, Personal, Mis predios y banners), con su autoría, sobre un `develop` nuevo. El #154 traía un commit de merge y no se podía fusionar con «Rebase and merge», así que se cierra y lo reemplaza este PR.
+  - Conflicto en `segundo-factor.tsx`: queda el diseño de Katia para el certificado y la llave, con la condición de César (#158) que no deja entrar con e.firma sin el TOTP en el primer registro.
+  - `banner-tramites-logotipo` y `motivo-coatzacoalcos` pasan de PNG (4 MB cada uno) a WebP de unos 100 KB, al doble del tamaño en que se muestran y con su transparencia. El cambio va dentro del commit que los agrega, para que los PNG no queden en la historia. Su prueba `banner-mis-tramites.spec.ts` ahora espera el ancho nuevo del logotipo (1,800 px).
+  - `feature/fecha-portada` (fecha y clima en la portada) no entra: no tiene PR.
+  - Hashes pendientes del README y del buscador del visor.
+- **Por qué:** Pako pidió dejar todo junto en `develop`; Katia es la encargada del front y su diseño entra como lo hizo.
+- **Pruebas:** typecheck, pruebas de la web y todas las e2e.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
 ## 2026-12-08 · Mis predios, verificación y franja de la portada
 
 - **Qué cambió:** Mis predios usa un selector compacto y vistas independientes para ficha, trámites e historial. El panel se puede ocultar para ampliar la vista del mapa. Las acciones para agregar predios se abren desde otra esquina.
@@ -52,7 +64,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Revisión de Codex: lo de la vista inclinada y la prueba más estricta se aplicaron. Se descartó volver a buscar solo por el titular principal, porque encontrar el predio de un copropietario es útil.
 - **Por qué:** al tomar las capturas del README, el buscador del visor no respondía y elegir un resultado no movía el mapa.
 - **Pruebas:** las 23 de integración de predios, las e2e del visor y el typecheck pasan; se probó en local contra los 184,235 predios.
-- **Commit:** `pendiente`
+- **Commit:** `750a96c` (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
 
 ## 2026-12-09 · README con capturas y `make capturas` (Fase 10)
@@ -63,7 +75,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `make capturas` (`apps/web/playwright.capturas.config.ts` y `apps/web/capturas/`): las vuelve a tomar desde la app local real. No es parte de las e2e ni del CI. El Gestor demo enrola su TOTP la primera vez y el secreto queda en `apps/web/capturas/.totp-ges`, que git ignora.
   - `PLAN.md`: se marca hecha la casilla del README.
 - **Por qué:** era lo que faltaba del área 3 para cerrar la Fase 10. Con el script, las capturas se rehacen cuando entre el rediseño de Katia (#154).
-- **Commit:** `pendiente`
+- **Commit:** `f4c03f5`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos. En local, el Gestor demo queda con TOTP; `make demo` no lo quita, un Administrador sí.
 
 ## 2026-12-09 · Se quitan del levantamiento los 10 lotes duplicados y se completan hashes
