@@ -3,14 +3,16 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.10.0
+ * OpenAPI spec version: 0.11.0
  */
 import * as zod from 'zod';
 
 export const PaginaTramites = zod.object({
   "elementos": zod.array(zod.object({
+  "asignado": zod.string().nullish().describe('Gestor que lleva el caso (solo para el personal; `null` si está libre).'),
   "clave": zod.string().nullish(),
   "direccion": zod.string().nullish(),
+  "dias_habiles": zod.int().nullish().describe('Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó.'),
   "estado": zod.string(),
   "fecha_limite": zod.iso.date().describe('15 días hábiles desde la solicitud (RF-TRA-04).'),
   "fecha_solicitud": zod.iso.datetime({"offset":true}),

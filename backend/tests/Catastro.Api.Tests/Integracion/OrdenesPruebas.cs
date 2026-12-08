@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Catastro.Api.Dominio.Pagos;
 using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
@@ -872,9 +874,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "GET", "/api/v1/tramites?caso=otros")).Estado);
         Assert.Equal(JsonValueKind.Null, (await Pedir(cc, "GET", R("/caso"))).Cuerpo.GetProperty("asignado").ValueKind); // el ciudadano no ve quién
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(otro, "POST", R("/documentos-solicitados"), new { clave = "CROQUIS", motivo = "Falta el croquis" })).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/caso/soltar"))).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/caso/soltar"), new { motivo = "Me voy de vacaciones" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(otro, "POST", R("/caso/tomar"))).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(otro, "POST", R("/caso/soltar"))).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(otro, "POST", R("/caso/soltar"), new { motivo = "Lo atiende ventanilla" })).Estado);
 
         // RF-CAS-02
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "NO_EXISTE", motivo = "Falta algo" })).Estado);
@@ -913,12 +915,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (predio, uuid) = await Escenario.Predio(persona);
         await Escenario.AsignarClave(predio);
         await Escenario.Sql(
-            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, recargos, pagado) SELECT @predio, 2026, p, 100, 5.50, CASE WHEN p = 1 THEN 105.50 ELSE 0 END FROM generate_series(1, 4) p",
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, recargos, descuentos, pagado)
+            SELECT @predio, 2026, p, 100, 5.50, CASE WHEN p = 2 THEN 3 ELSE 0 END,
+                   CASE p WHEN 1 THEN 105.50 WHEN 2 THEN 20 ELSE 0 END
+              FROM generate_series(1, 4) p
+            """,
             new { predio });
         var ruta = $"/api/v1/predios/{uuid}/predial";
         var (e, a) = await Pedir(cc, "GET", ruta);
         Assert.True(e == HttpStatusCode.OK, a.ToString());
-        Assert.Equal((3, "316.50"), (a.GetProperty("bimestres").GetArrayLength(), Texto(a, "total")));
+        Assert.Equal((3, "293.50"), (a.GetProperty("bimestres").GetArrayLength(), Texto(a, "total")));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "GET", ruta)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{ruta}/pago", new { cuantos = 1 })).Estado); // el personal solo consulta
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ajeno, "GET", ruta)).Estado);
@@ -928,16 +935,74 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var folio = Texto(t, "folio");
         Assert.Equal(("predial", "por_pagar"), (Texto(t, "tipo"), Texto(t, "estado")));
         Assert.Equal(folio, Texto((await Pedir(cc, "POST", $"{ruta}/pago", new { cuantos = 1 })).Cuerpo, "folio")); // no se abre otro
-        Assert.Equal("211.00", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/pago")).Cuerpo, "monto"));
+        var rutaPago = $"/api/v1/tramites/{folio}/pago";
+        var (estadoPago, pago) = await Pedir(cc, "GET", rutaPago);
+        Assert.Equal(HttpStatusCode.OK, estadoPago);
+        Assert.Equal("188.00", Texto(pago, "monto"));
+        var conceptos = pago.GetProperty("conceptos");
+        Assert.Equal(new[] { "82.50", "105.50" }, conceptos.EnumerateArray().Select(c => Texto(c, "monto")));
+        Assert.Equal(Dinero.Parse(Texto(pago, "monto")), Dinero.Sumar(conceptos.EnumerateArray().Select(c => Dinero.Parse(Texto(c, "monto")))));
+        var desglose = conceptos[0].GetProperty("desglose_predial");
+        Assert.Equal(("100.00", "5.50", "3.00", "20.00"), (Texto(desglose, "importe_base"), Texto(desglose, "recargos"),
+            Texto(desglose, "descuentos"), Texto(desglose, "abonos_anteriores")));
+
+        var servicio = api.Services.GetRequiredService<ServicioPagos>();
+        var (_, ordenPdf) = await servicio.DatosOrdenPdf(Contexto.Sistema(), folio, CancellationToken.None);
+        using var respuestaPdf = await cc.GetAsync(U($"/api/v1/tramites/{folio}/orden-pago"));
+        Assert.Equal(HttpStatusCode.OK, respuestaPdf.StatusCode);
+        Assert.True((await respuestaPdf.Content.ReadAsByteArrayAsync()).AsSpan().StartsWith("%PDF-"u8));
+
         await Pagar(cc, folio);
         Assert.Equal("emitido", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal("105.50", Texto((await Pedir(cc, "GET", ruta)).Cuerpo, "total"));
         Assert.Equal(2L, await Escalar<long>("SELECT count(*) FROM padron.historial_predial WHERE predio_id = @predio AND saldo = 0 AND fecha_pago IS NOT NULL", new { predio }));
+        Assert.Equal(102.50m, await Escalar<decimal>("SELECT pagado FROM padron.historial_predial WHERE predio_id = @predio AND periodo = 2", new { predio }));
+        var (_, pagado) = await Pedir(cc, "GET", rutaPago);
+        Assert.Equal(conceptos.GetRawText(), pagado.GetProperty("conceptos").GetRawText());
+
+        var pagoId = new PagoId(await Escalar<long>(
+            """
+            SELECT p.pago_id FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio
+            """, new { folio }));
+        var sistema = api.Services.GetRequiredService<PgSistema>();
+        await using (var tx = await sistema.Iniciar(Contexto.Sistema()))
+        {
+            var datos = await tx.DatosRecibo(pagoId);
+            Assert.NotNull(datos);
+            await tx.Confirmar();
+            var reciboPdf = EmisorRecibos.DatosParaPdf(datos, "REC-2026-0000001", $"http://localhost:5173/v/{Guid.CreateVersion7()}", "prueba");
+            var totalImpreso = Dinero.Parse(Texto(pago, "monto")).ToString();
+            Assert.Equal(totalImpreso, ordenPdf["total"]!.GetValue<string>());
+            Assert.Equal(totalImpreso, reciboPdf["total"]!.GetValue<string>());
+            for (var i = 0; i < conceptos.GetArrayLength(); i++)
+            {
+                var detalle = JsonNode.Parse(conceptos[i].GetProperty("desglose_predial").GetRawText());
+                var importe = Dinero.Parse(Texto(conceptos[i], "monto")).ToString();
+                Assert.True(JsonNode.DeepEquals(detalle, ordenPdf["conceptos"]![i]!["desglose_predial"]));
+                Assert.True(JsonNode.DeepEquals(detalle, reciboPdf["conceptos"]![i]!["desglose_predial"]));
+                Assert.Equal(importe, ordenPdf["conceptos"]![i]!["importe"]!.GetValue<string>());
+                Assert.Equal(importe, reciboPdf["conceptos"]![i]!["importe"]!.GetValue<string>());
+            }
+            var pdf = await api.Services.GetRequiredService<Typst>().Recibo(reciboPdf);
+            Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
+        }
 
         // Si la deuda cambió mientras llegaba el pago, no se abona dos veces: queda por devolver.
         (_, t) = await Pedir(cc, "POST", $"{ruta}/pago", new { cuantos = 1 });
         folio = Texto(t, "folio");
+        // Simula una orden creada antes de incorporar el desglose.
+        await Escenario.Sql(
+            """
+            UPDATE pagos.orden_pago_concepto c
+               SET predial_importe_base = NULL, predial_recargos = NULL, predial_descuentos = NULL, predial_abonos_anteriores = NULL
+              FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
+             WHERE c.orden_pago_id = o.orden_pago_id AND t.folio = @folio
+            """, new { folio });
         await Escenario.Sql("UPDATE padron.historial_predial SET pagado = 105.50 WHERE predio_id = @predio AND periodo = 4", new { predio });
+        var anterior = (await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/pago")).Cuerpo.GetProperty("conceptos")[0];
+        Assert.Equal("105.50", Texto(anterior, "monto"));
+        Assert.False(anterior.TryGetProperty("desglose_predial", out _));
         await Pagar(cc, folio);
         Assert.Equal("por_pagar", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(1L, await Escalar<long>("SELECT count(*) FROM pagos.v_discrepancia WHERE folio = @folio", new { folio }));
@@ -1125,6 +1190,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, v) = await Pedir(ges, "PUT", ruta, Datos("comercial"));
         Assert.True(e == HttpStatusCode.OK, v.ToString());
         Assert.True(v.GetProperty("capturada").GetBoolean());
+        // Nombres legibles: los códigos de la base no llegan crudos a la pantalla.
+        string[] Claves(string lista) => [.. v.GetProperty(lista).EnumerateArray().Select(o => o.GetProperty("clave").GetString()!)];
+        Assert.Equal(["bueno", "regular", "malo"], Claves("conservaciones")); // «Bueno» ya está en la lista
+        Assert.Equal(["terminada", "obra_negra", "Completa"], Claves("terminaciones")); // «Completa» es un valor viejo
+        Assert.Contains(v.GetProperty("terminaciones").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Obra negra");
+        Assert.Contains(v.GetProperty("coeficientes").EnumerateArray(), o => o.GetProperty("nombre").GetString() == "Topografía: pendiente fuerte");
         Assert.Equal("indefinido", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
 
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });

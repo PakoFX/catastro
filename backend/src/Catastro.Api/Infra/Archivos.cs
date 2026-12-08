@@ -10,6 +10,8 @@ public interface IArchivos
 {
     Task Guardar(string llave, string mime, byte[] datos, CancellationToken ct = default);
 
+    Task<bool> Existe(string llave, CancellationToken ct = default);
+
     /// <exception cref="FileNotFoundException">No existe.</exception>
     Task<byte[]> Leer(string llave, CancellationToken ct = default);
 }
@@ -27,6 +29,42 @@ public sealed class ArchivosEnMemoria : IArchivos
 
     public Task<byte[]> Leer(string llave, CancellationToken ct = default) =>
         _datos.TryGetValue(llave, out var d) ? Task.FromResult(d) : throw new FileNotFoundException("no existe", llave);
+
+    public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(_datos.ContainsKey(llave));
+}
+
+/// <summary>
+/// En una carpeta local (<c>ARCHIVOS=disco</c>, solo local): como la memoria, pero sobrevive a reiniciar la API, para
+/// que una demo sin R2 conserve los documentos subidos y los PDF emitidos.
+/// </summary>
+public sealed class ArchivosEnDisco(string carpeta) : IArchivos
+{
+    /// <summary>Nombre de la carpeta, junto al <c>.env</c> (la raíz del repo); en .gitignore.</summary>
+    public const string CarpetaLocal = ".archivos-local";
+
+    private string Ruta(string llave)
+    {
+        var raiz = Path.GetFullPath(carpeta);
+        var ruta = Path.GetFullPath(Path.Combine(raiz, llave));
+        return ruta.StartsWith(raiz + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? ruta
+            : throw new ArgumentException("llave fuera de la carpeta de archivos", nameof(llave));
+    }
+
+    public async Task Guardar(string llave, string mime, byte[] datos, CancellationToken ct = default)
+    {
+        var ruta = Ruta(llave);
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        await File.WriteAllBytesAsync(ruta, datos, ct);
+    }
+
+    public async Task<byte[]> Leer(string llave, CancellationToken ct = default)
+    {
+        var ruta = Ruta(llave);
+        return File.Exists(ruta) ? await File.ReadAllBytesAsync(ruta, ct) : throw new FileNotFoundException("no existe", llave);
+    }
+
+    public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(File.Exists(Ruta(llave)));
 }
 
 /// <summary>
@@ -82,6 +120,19 @@ public sealed class R2(IAmazonS3 s3, string bucket) : IArchivos, IDisposable
         catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             throw new FileNotFoundException("no existe", llave, e);
+        }
+    }
+
+    public async Task<bool> Existe(string llave, CancellationToken ct = default)
+    {
+        try
+        {
+            await s3.GetObjectMetadataAsync(bucket, llave, ct);
+            return true;
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
         }
     }
 

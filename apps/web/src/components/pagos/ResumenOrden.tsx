@@ -1,8 +1,28 @@
 import { Info } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import type { PagoTramiteOutput } from '@/lib/api/modelos'
+import type { DesglosePredialPagoOutput, PagoTramiteOutput } from '@/lib/api/modelos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
+
+function DetallePredial({ desglose }: { desglose: DesglosePredialPagoOutput }) {
+  const ajustes: [string, string][] = [
+    ['Recargos', desglose.recargos],
+    ['Descuentos', desglose.descuentos],
+    ['Abonos anteriores', desglose.abonos_anteriores],
+  ]
+  const filas: [string, string][] = [['Importe base', desglose.importe_base], ...ajustes.filter(([, importe]) => importe !== '0.00')]
+
+  return (
+    <dl className="mt-1 space-y-1 text-sd text-muted-foreground">
+      {filas.map(([etiqueta, importe]) => (
+        <div key={etiqueta} className="flex justify-between gap-3">
+          <dt>{etiqueta}</dt>
+          <dd className="whitespace-nowrap tabular-nums">{formatoPesos(importe)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
 
 /** Columna «Orden de pago» (prototipo Pago): datos, conceptos, total y la acción que se le pase. */
 export function ResumenOrden({ folio, pago: p, children }: { folio: string; pago: PagoTramiteOutput; children?: ReactNode }) {
@@ -17,10 +37,15 @@ export function ResumenOrden({ folio, pago: p, children }: { folio: string; pago
         <dd className="font-semibold">{p.orden ? formatoFecha(p.orden.fecha_limite) : '72 h al generar'}</dd>
       </dl>
       <dl className="flex flex-col gap-1 border-t pt-3">
-        {p.conceptos.map((c) => (
-          <div key={c.descripcion} className="flex justify-between gap-4">
+        {p.conceptos.map((c, renglon) => (
+          <div key={`${c.descripcion}-${renglon}`} className="grid grid-cols-[1fr_auto] gap-x-4">
             <dt>{c.descripcion}</dt>
-            <dd>{formatoPesos(c.monto)}</dd>
+            <dd className="whitespace-nowrap tabular-nums">{formatoPesos(c.monto)}</dd>
+            {c.desglose_predial && (
+              <dd className="col-span-2">
+                <DetallePredial desglose={c.desglose_predial} />
+              </dd>
+            )}
           </div>
         ))}
         <div className="flex justify-between gap-4 border-t pt-2 text-h3 font-semibold">

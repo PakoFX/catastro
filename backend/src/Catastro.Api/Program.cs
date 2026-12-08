@@ -50,6 +50,19 @@ if (args is ["demo", ..])
     return;
 }
 
+// `catastro-api pagar FOLIO`: confirma el SPEI o la tienda que pidió el ciudadano, sin Openpay. Solo local/test.
+if (args is ["pagar", var folioPagar, ..])
+{
+    if (Environment.GetEnvironmentVariable("PERMITIR_DEMO") != "1")
+    {
+        throw new InvalidOperationException("usa `make pagar FOLIO=…` (solo local/test) o define PERMITIR_DEMO=1");
+    }
+    var configPagar = Configuracion.DesdeEntorno();
+    await using var fuente = NpgsqlDataSource.Create(Entorno.CadenaNpgsql(configPagar.DatabaseUrl));
+    await Catastro.Api.Dominio.Pagos.PagoSimulado.Confirmar(fuente, configPagar, folioPagar, Console.Out);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var config = Configuracion.DesdeEntorno();
 builder.WebHost.UseUrls("http://" + config.Direccion.Replace("0.0.0.0", "+", StringComparison.Ordinal));
@@ -183,6 +196,9 @@ internal static class Entorno
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             .Split('+')[0] ?? "0.0.0";
 
+    /// <summary>Carpeta del <c>.env</c> que se cargó (la raíz del repo en local); <c>null</c> si no hubo.</summary>
+    public static string? Raiz { get; private set; }
+
     /// <summary>Carga el primer <c>.env</c> que encuentre subiendo desde el directorio actual. No pisa lo ya definido.</summary>
     public static void CargarDotEnv()
     {
@@ -193,6 +209,7 @@ internal static class Entorno
             {
                 continue;
             }
+            Raiz = dir.FullName;
             foreach (var linea in File.ReadAllLines(ruta))
             {
                 var l = linea.Trim();

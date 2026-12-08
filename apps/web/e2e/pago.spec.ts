@@ -9,6 +9,7 @@ const sesion = {
   rol: 'CIU',
   elevada: false,
   segundo_factor: false,
+  tiene_efirma: false,
   permisos: ['pago:pagar:propios', 'tramite:solicitar:propios'],
 }
 const detalle = {
@@ -43,13 +44,16 @@ const cargo = {
 const conCargo = { ...sinCargo, orden: { estado: 'pendiente', fecha_limite: '2026-11-16T21:39:03Z' }, cargos: [cargo] }
 
 /** API simulado. `esperar` retiene las respuestas del trámite y del pago hasta que se suelte. */
-async function simularApi(page: Page, { esperar }: { esperar?: Promise<void> } = {}) {
-  let pago: object = sinCargo
+async function simularApi(
+  page: Page,
+  { esperar, pagoInicial = sinCargo, tipo = 'cedula' }: { esperar?: Promise<void>; pagoInicial?: object; tipo?: 'cedula' | 'predial' } = {},
+) {
+  let pago = pagoInicial
   await page.route('https://js.openpay.mx/**', (r) => r.abort())
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, async (r) => {
     await esperar
-    await r.fulfill({ json: detalle })
+    await r.fulfill({ json: { ...detalle, tipo } })
   })
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, async (r) => {
     await esperar
@@ -62,6 +66,34 @@ async function simularApi(page: Page, { esperar }: { esperar?: Promise<void> } =
 }
 
 const opcion = (page: Page, nombre: RegExp) => page.locator('div.rounded-md.border').filter({ has: page.getByRole('radio', { name: nombre }) })
+
+test('RF-PAG-09 · muestra el desglose guardado y el saldo de cada bimestre', async ({ page }) => {
+  await simularApi(page, {
+    tipo: 'predial',
+    pagoInicial: {
+      ...sinCargo,
+      orden: conCargo.orden,
+      monto: '188.00',
+      conceptos: [
+        {
+          descripcion: 'Predial 2026, bimestre 2',
+          monto: '82.50',
+          desglose_predial: { importe_base: '100.00', recargos: '5.50', descuentos: '3.00', abonos_anteriores: '20.00' },
+        },
+        { descripcion: 'Predial 2026, bimestre 3', monto: '105.50' },
+      ],
+    },
+  })
+  await page.goto(RUTA)
+  const orden = page.getByRole('complementary')
+  for (const texto of [
+    'Importe base', '$100.00', 'Recargos', '$5.50', 'Descuentos', '$3.00',
+    'Abonos anteriores', '$20.00', '$82.50', '$105.50', '$188.00',
+  ]) {
+    await expect(orden.getByText(texto, { exact: true })).toBeVisible()
+  }
+  await expect(orden.getByText('Importe base')).toHaveCount(1)
+})
 
 test('RF-PAG-01 · la página no brinca al cargar', async ({ page }) => {
   let soltar = () => {}

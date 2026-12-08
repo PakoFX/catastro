@@ -70,7 +70,7 @@ La idea principal: todo se desarrolla y se prueba **en local**; lo terminado se 
 
 ### Levantar en local
 
-Requisitos: Docker Desktop (abierto), .NET 10 SDK, `bun`, Git. El `.env` con las llaves de sandbox **lo pasa Pako por privado**: la IA nunca inventa llaves ni sube el `.env`. Sin él, solo copia `.env.example` a `.env` y llena `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand -hex 32` (pagos, correo y archivos quedan sin servicio real).
+Requisitos: Docker Desktop (abierto), .NET 10 SDK, `bun`, Git. El `.env` con las llaves de sandbox **lo pasa Pako por privado**: la IA nunca inventa llaves ni sube el `.env`. Sin él, solo copia `.env.example` a `.env` y llena `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand -hex 32` (pagos, correo y archivos quedan sin servicio real). Para probar o hacer una demo así: `ARCHIVOS=disco` en el `.env` conserva documentos y PDF al reiniciar la API, y `make pagar FOLIO=CAT-…` confirma el SPEI o la tienda que pidió el ciudadano.
 
 Con `make` (Linux, macOS o **Git Bash** en Windows; `make` usa bash y no funciona en `cmd`):
 

@@ -19,21 +19,17 @@ const porcentaje = (p: string) => `${p.replace(/\.0+$|(\.\d*[1-9])0+$/, '$1')} %
  * Historial del predio (RF-MOV-12): dueños, vigentes y anteriores, y movimientos catastrales. Se consulta al abrirlo.
  * Lo que ve cada quien (nombres abreviados, folios) ya lo decide la API.
  */
-export function HistorialDelPredio({ predio }: { predio: string }) {
+export function HistorialDelPredio({ predio, visible }: { predio: string; visible?: boolean }) {
   const [abierto, setAbierto] = useState(false)
-  const consulta = useHistorialPredio(predio, { query: { enabled: abierto } })
+  const consulta = useHistorialPredio(predio, { query: { enabled: visible ?? abierto } })
   const datos = consulta.data?.data
   const id = useId()
 
-  return (
-    <details className="rounded-md border border-border bg-background text-sd" onToggle={(e) => setAbierto(e.currentTarget.open)}>
-      <summary className="cursor-pointer rounded-md px-4 py-3 text-b1 font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-        Historial del predio
-      </summary>
-      <div className="flex flex-col gap-4 px-4 pb-4">
+  const contenido = (
+    <section aria-label="Historial del predio" className="flex flex-col gap-4 text-sd">
         {consulta.isError ? (
           <p role="alert" className="text-destructive">
-            No se pudo cargar el historial. Ciérralo y vuelve a abrirlo.
+            No se pudo cargar el historial.
           </p>
         ) : (
           <>
@@ -46,7 +42,17 @@ export function HistorialDelPredio({ predio }: { predio: string }) {
             />
           </>
         )}
-      </div>
+    </section>
+  )
+
+  if (visible !== undefined) return contenido
+
+  return (
+    <details className="rounded-md border border-border bg-background text-sd" onToggle={(e) => setAbierto(e.currentTarget.open)}>
+      <summary className="cursor-pointer rounded-md px-4 py-3 text-b1 font-semibold focus-visible:ring-2 focus-visible:ring-ring">
+        Historial del predio
+      </summary>
+      <div className="px-4 pb-4">{contenido}</div>
     </details>
   )
 }

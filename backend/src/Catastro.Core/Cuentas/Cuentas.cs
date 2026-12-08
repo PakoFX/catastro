@@ -275,4 +275,13 @@ public interface IRepoCuentas
 
     /// <summary>Rol por su clave (de sistema o creado), para el alta de personal.</summary>
     Task<RolCuenta?> RolPorClave(string clave, CancellationToken ct = default);
+
+    /// <summary>RF-46: reto de un solo uso para probar posesion de e.firma.</summary>
+    Task<Guid> CrearRetoEfirma(UsuarioId usuarioId, Guid sesionId, byte[] reto, DateTimeOffset expira, CancellationToken ct = default);
+    Task<DatosRetoEfirma?> RetoEfirma(Guid retoId, CancellationToken ct = default);
+    Task ConsumirRetoEfirma(Guid retoId, DateTimeOffset cuando, CancellationToken ct = default);
+    Task<CertificadoEfirma?> CertificadoEfirma(UsuarioId usuarioId, CancellationToken ct = default);
+    Task<bool> ExisteHuellaEfirmaDeOtroUsuario(byte[] huellaSha256, UsuarioId usuarioId, CancellationToken ct = default);
+    Task<bool> GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default);
+    Task<string?> RfcDeUsuario(UsuarioId id, CancellationToken ct = default);
 }

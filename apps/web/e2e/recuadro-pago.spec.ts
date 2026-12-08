@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 // El recuadro «Pago» del expediente solo aparece en los trámites que se cobran: los que tienen tarifa vigente
 // según GET /tarifas/vigentes (hoy cédula y no adeudo). El alta no tiene tarifa.
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
 const tarifas = {
   elementos: [
     { tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' },

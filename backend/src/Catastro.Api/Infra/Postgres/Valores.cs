@@ -1,6 +1,7 @@
 using Catastro.Api.Dominio.Catalogos;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Core;
+using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
 
@@ -130,14 +131,14 @@ public sealed partial class PgTx
             [.. construcciones.Select(c => new ConstruccionCaptura(c.Id, c.TipologiaId, c.Estado, c.Terminacion, c.Anio, c.AreaM2, c.Niveles))]));
     }
 
-    private sealed record FilaCoeficiente(short Id, string Nombre, decimal Factor);
+    private sealed record FilaCoeficiente(short Id, string Causa, string Clave, decimal Factor);
 
     private sealed record FilaTipologia(short Id, string Nombre, decimal? ValorM2);
 
     public async Task<(IReadOnlyList<CoeficienteCaptura> Coeficientes, IReadOnlyList<TipologiaCaptura> Tipologias)> CatalogoCaptura(CancellationToken ct = default) => (
         [.. (await Conexion.QueryAsync<FilaCoeficiente>(Cmd(
-            "SELECT coeficiente_id AS id, causa || ': ' || clave AS nombre, factor FROM catalogo.coeficiente WHERE aplica_a = 'terreno' ORDER BY causa, clave", null, ct)))
-            .Select(f => new CoeficienteCaptura(f.Id, f.Nombre, f.Factor))],
+            "SELECT coeficiente_id AS id, causa, clave, factor FROM catalogo.coeficiente WHERE aplica_a = 'terreno' ORDER BY causa, clave", null, ct)))
+            .Select(f => new CoeficienteCaptura(f.Id, EtiquetasCaptura.Coeficiente(f.Causa, f.Clave), f.Factor))],
         [.. (await Conexion.QueryAsync<FilaTipologia>(Cmd(
             """
             SELECT t.tipologia_id AS id, t.descripcion AS nombre, v.valor_m2

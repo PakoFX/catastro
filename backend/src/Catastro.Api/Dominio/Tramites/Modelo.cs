@@ -10,6 +10,8 @@ namespace Catastro.Api.Dominio.Tramites;
 /// <param name="Predio">Predio sobre el que se pide.</param>
 public sealed record SolicitudTramite(string Tipo, Guid Predio);
 
+/// <param name="Asignado">Gestor que lleva el caso (solo para el personal; <c>null</c> si está libre).</param>
+/// <param name="DiasHabiles">Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; <c>null</c> si el trámite terminó.</param>
 public sealed record ResumenTramiteDto(
     string Folio,
     string Tipo,
@@ -19,12 +21,14 @@ public sealed record ResumenTramiteDto(
     string Titular,
     Guid? PredioUuid,
     string? Clave,
-    string? Direccion)
+    string? Direccion,
+    string? Asignado,
+    int? DiasHabiles)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles);
     }
 }
 
@@ -74,7 +78,9 @@ public sealed record DetalleTramiteDto(
     IReadOnlyList<EventoTramiteDto> Eventos,
     IReadOnlyList<RequisitoTramite> Requisitos,
     string? Gestor,
-    string? Director)
+    string? Director,
+    string? Asignado,
+    int? DiasHabiles)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -89,7 +95,9 @@ public sealed record DetalleTramiteDto(
                     ? new DocumentoTramiteDto(x.Id.Valor, x.Estado.Texto(), x.Mime, x.Bytes, x.MotivoRechazo, x.SubidoEn)
                     : null))],
             d.Gestor,
-            d.Director);
+            d.Director,
+            r.Asignado,
+            r.DiasHabiles);
     }
 }
 

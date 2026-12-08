@@ -4,7 +4,6 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
-import fondoGuindaAcceso from '@/assets/fondo-guinda-acceso.webp'
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
@@ -62,7 +61,7 @@ function Ingreso() {
   }
 
   return (
-    <LayoutAcceso imagenFondo={fondoGuindaAcceso}>
+    <LayoutAcceso panelAmplio>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Te damos la bienvenida</h1>
         <p className="text-muted-foreground">Inicia sesión con tu correo, CURP o RFC.</p>

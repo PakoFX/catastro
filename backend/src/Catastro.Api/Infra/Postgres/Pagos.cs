@@ -137,7 +137,26 @@ public sealed partial class PgTx
 
     private sealed record FilaPropuesta(long OrdenPagoId, long? PropuestaPor, string? Observaciones);
 
-    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro, long? HistorialId);
+    private sealed record FilaConceptoOrden(long TarifaId, string Descripcion, decimal Monto, string UnidadCobro, long? HistorialId,
+        decimal? PredialImporteBase, decimal? PredialRecargos, decimal? PredialDescuentos, decimal? PredialAbonosAnteriores);
+
+    private static DesglosePredial? LeerDesglosePredial(decimal? importeBase, decimal? recargos, decimal? descuentos, decimal? abonos) =>
+        importeBase is { } monto ? new DesglosePredial(monto, recargos!.Value, descuentos!.Value, abonos!.Value) : null;
+
+    /// <summary>Renglones registrados al crear la orden, en su orden original.</summary>
+    public async Task<IReadOnlyList<Concepto>> ConceptosDeOrden(OrdenPagoId orden, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
+            """
+            SELECT coalesce(c.tarifa_id, 0) AS tarifa_id, c.descripcion, c.monto, coalesce(t.unidad_cobro, 'MXN') AS unidad_cobro, c.historial_id,
+                   c.predial_importe_base, c.predial_recargos, c.predial_descuentos, c.predial_abonos_anteriores
+              FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa t USING (tarifa_id)
+             WHERE c.orden_pago_id = @id ORDER BY c.renglon
+            """,
+            new { id = orden.Valor },
+            ct))).Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro, c.HistorialId)
+            {
+                DesglosePredial = LeerDesglosePredial(c.PredialImporteBase, c.PredialRecargos, c.PredialDescuentos, c.PredialAbonosAnteriores),
+            })];
 
     /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
     public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default)
@@ -155,16 +174,8 @@ public sealed partial class PgTx
         {
             return null;
         }
-        var conceptos = await Conexion.QueryAsync<FilaConceptoOrden>(Cmd(
-            """
-            SELECT coalesce(c.tarifa_id, 0) AS tarifa_id, c.descripcion, c.monto, coalesce(t.unidad_cobro, 'MXN') AS unidad_cobro, c.historial_id
-              FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa t USING (tarifa_id)
-             WHERE c.orden_pago_id = @id ORDER BY c.renglon
-            """,
-            new { id = f.OrdenPagoId },
-            ct));
-        return new PropuestaCobro(orden, f.PropuestaPor is { } p ? new UsuarioId(p) : null, f.Observaciones,
-            [.. conceptos.Select(c => new Concepto(c.TarifaId, c.Descripcion, Dinero.Nuevo(c.Monto), c.UnidadCobro, c.HistorialId))]);
+        var conceptos = await ConceptosDeOrden(orden.Id, ct);
+        return new PropuestaCobro(orden, f.PropuestaPor is { } p ? new UsuarioId(p) : null, f.Observaciones, conceptos);
     }
 
     /// <summary>Deja la orden «por autorizar» con su autor. La fecha límite real se fija al autorizar.</summary>
@@ -219,12 +230,28 @@ public sealed partial class PgTx
     {
         for (var i = 0; i < conceptos.Count; i++)
         {
+            var c = conceptos[i];
+            var d = c.DesglosePredial;
             await Conexion.ExecuteAsync(Cmd(
                 """
-                INSERT INTO pagos.orden_pago_concepto (orden_pago_id, renglon, tarifa_id, historial_id, descripcion, monto)
-                VALUES (@orden, @renglon, @tarifa, @historial, @descripcion, @monto)
+                INSERT INTO pagos.orden_pago_concepto
+                    (orden_pago_id, renglon, tarifa_id, historial_id, descripcion, monto,
+                     predial_importe_base, predial_recargos, predial_descuentos, predial_abonos_anteriores)
+                VALUES (@orden, @renglon, @tarifa, @historial, @descripcion, @monto, @basePredial, @recargos, @descuentos, @abonos)
                 """,
-                new { orden, renglon = (short)(i + 1), tarifa = conceptos[i].HistorialId is null ? conceptos[i].TarifaId : (long?)null, historial = conceptos[i].HistorialId, descripcion = conceptos[i].Descripcion, monto = conceptos[i].Monto.ComoDecimal },
+                new
+                {
+                    orden,
+                    renglon = (short)(i + 1),
+                    tarifa = c.HistorialId is null ? c.TarifaId : (long?)null,
+                    historial = c.HistorialId,
+                    descripcion = c.Descripcion,
+                    monto = c.Monto.ComoDecimal,
+                    basePredial = d?.ImporteBase,
+                    recargos = d?.Recargos,
+                    descuentos = d?.Descuentos,
+                    abonos = d?.AbonosAnteriores,
+                },
                 ct));
         }
     }
@@ -474,22 +501,38 @@ public sealed partial class PgTx
             ct)));
 
     /// <summary>El recibo vigente (o cancelado) más reciente del trámite.</summary>
-    public async Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+    public Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+        ReciboDelTramite(tramite, null, ct);
+
+    public async Task<ReciboEmitido?> ReciboDelTramite(TramiteId tramite, string? folioRecibo, CancellationToken ct = default) =>
         ARecibo(await Conexion.QuerySingleOrDefaultAsync<FilaRecibo>(Cmd(
             """
             SELECT r.folio, r.codigo_verificacion, r.pdf_storage_key, r.cancelado_en IS NOT NULL AS cancelado
               FROM pagos.recibo_oficial r JOIN pagos.pago p USING (pago_id) JOIN pagos.orden_pago o USING (orden_pago_id)
-             WHERE o.tramite_id = @id ORDER BY r.emitido_en DESC LIMIT 1
+             WHERE o.tramite_id = @id AND (@folioRecibo IS NULL OR r.folio = @folioRecibo)
+             ORDER BY r.emitido_en DESC, r.recibo_id DESC LIMIT 1
             """,
-            new { id = tramite.Valor },
+            new { id = tramite.Valor, folioRecibo },
             ct)));
+
+    internal sealed record FilaReciboDelTramite(string Folio, DateTime EmitidoEn, bool Cancelado, string TipoRecibo, string PdfStorageKey);
+
+    internal Task<IEnumerable<FilaReciboDelTramite>> RecibosDelTramite(TramiteId tramite, CancellationToken ct) =>
+        Conexion.QueryAsync<FilaReciboDelTramite>(Cmd(
+            """
+            SELECT r.folio, r.emitido_en, r.cancelado_en IS NOT NULL AS cancelado, r.tipo_recibo, r.pdf_storage_key
+              FROM pagos.recibo_oficial r JOIN pagos.pago p USING (pago_id) JOIN pagos.orden_pago o USING (orden_pago_id)
+             WHERE o.tramite_id = @id ORDER BY r.emitido_en DESC, r.recibo_id DESC
+            """,
+            new { id = tramite.Valor }, ct));
 
     private sealed record FilaDatosRecibo(
         long TramiteId, string Folio, string Tipo, long? PredioId, string? Clave, string? Direccion, string Contribuyente,
         string? Curp, decimal Monto, string Metodo, string OpenpayId, string? Autorizacion, string OrderId, long OrdenPagoId,
         DateTime CompletadoEn);
 
-    private sealed record FilaConceptoRecibo(string Descripcion, decimal Monto, string Clave);
+    private sealed record FilaConceptoRecibo(string Descripcion, decimal Monto, string Clave,
+        decimal? PredialImporteBase, decimal? PredialRecargos, decimal? PredialDescuentos, decimal? PredialAbonosAnteriores);
 
     /// <summary><c>null</c> si el pago no existe o no está completado.</summary>
     public async Task<DatosRecibo?> DatosRecibo(PagoId pago, CancellationToken ct = default)
@@ -519,12 +562,14 @@ public sealed partial class PgTx
         var conceptos = (await Conexion.QueryAsync<FilaConceptoRecibo>(Cmd(
             """
             SELECT c.descripcion, c.monto,
-                   coalesce('TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY'), 'PRE-' || h.ejercicio || '-' || h.periodo) AS clave
+                   coalesce('TAR-' || upper(left(ta.tipo_tramite::text, 3)) || '-' || to_char(lower(ta.vigencia), 'YYYY'), 'PRE-' || h.ejercicio || '-' || h.periodo) AS clave,
+                   c.predial_importe_base, c.predial_recargos, c.predial_descuentos, c.predial_abonos_anteriores
               FROM pagos.orden_pago_concepto c LEFT JOIN catalogo.tarifa ta USING (tarifa_id) LEFT JOIN padron.historial_predial h USING (historial_id)
              WHERE c.orden_pago_id = @orden ORDER BY c.renglon
             """,
             new { orden = f.OrdenPagoId },
-            ct))).Select(c => (c.Descripcion, c.Clave, Dinero.Nuevo(c.Monto))).ToList();
+            ct))).Select(c => new ConceptoRecibo(c.Descripcion, c.Clave, Dinero.Nuevo(c.Monto),
+                LeerDesglosePredial(c.PredialImporteBase, c.PredialRecargos, c.PredialDescuentos, c.PredialAbonosAnteriores))).ToList();
         return new DatosRecibo
         {
             TramiteId = new TramiteId(f.TramiteId),

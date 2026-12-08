@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import motivo from '@/assets/motivo-coatzacoalcos.webp'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatoPesos } from '@/lib/formato'
 import { cn } from '@/lib/utils'
@@ -15,9 +16,10 @@ export function TarjetaTramite({ titulo, monto, vigencia, respuesta, children, s
 }) {
   return (
     <label className={cn(
-      'group flex h-full cursor-pointer flex-col gap-5 rounded-2xl border bg-card p-6 shadow-sm transition-[box-shadow,transform,background-color] duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-8',
+      'group relative isolate flex h-full overflow-hidden cursor-pointer flex-col gap-5 rounded-2xl border bg-card p-6 shadow-sm transition-[box-shadow,transform,background-color] duration-300 hover:-translate-y-1 hover:shadow-lg sm:p-8',
       seleccionado ? 'border-primary bg-secondary/30 ring-2 ring-primary/30' : 'border-border hover:border-progress',
     )}>
+      <img src={motivo} alt="" className="pointer-events-none absolute -right-6 bottom-0 -z-10 w-80 max-w-full translate-y-1/2 opacity-5 invert sm:w-96 dark:invert-0" />
       <span className="flex items-start gap-4">
         <input type="radio" name="tipo-tramite" checked={seleccionado} onChange={onSeleccionar}
           className="mt-1 size-5 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"

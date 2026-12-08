@@ -12,17 +12,20 @@ import { Requisitos } from './Requisitos'
 
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
- * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar).
+ * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
+ * `responsables` = renglones extra de la ficha que solo ve el personal (Gestor y quién autorizó).
  */
 export function FichaTramite({
   tramite: t,
   accionesDocumento,
   revisionesDocumento,
+  responsables,
   children,
 }: {
   tramite: DetalleTramiteOutput
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
   revisionesDocumento?: ReactNode
+  responsables?: ReactNode
   children?: ReactNode
 }) {
   const estado = estadoTramite(t.estado)
@@ -69,6 +72,7 @@ export function FichaTramite({
               <dt className="text-muted-foreground">Solicitado</dt>
               <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
             </div>
+            {responsables}
           </dl>
           {children}
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} />}

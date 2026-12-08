@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Send, Trash2 } from 'lucide-react'
+import { Lock, Plus, Send, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
-import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
+import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
 import type { DatosCapturaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
 
@@ -19,12 +19,30 @@ const FISICOS = { baldio: 'Baldío', construido: 'Construido', en_construccion: 
 const SUELOS = { temporal: 'Temporal', riego: 'Riego', humedad: 'Humedad', arido: 'Árido', pantanoso: 'Pantanoso' }
 const NINGUNO = '__ninguno'
 
-function Lista({ id, etiqueta, valor, opciones, vacio, onCambiar, disabled }: { id: string; etiqueta: string; valor: string; opciones: Record<string, string>; vacio?: boolean; onCambiar: (v: string | null) => void; disabled: boolean }) {
+function Lista({
+  id,
+  etiqueta,
+  valor,
+  opciones,
+  vacio,
+  onCambiar,
+  disabled,
+  className = '',
+}: {
+  id: string
+  etiqueta: string
+  valor: string
+  opciones: Record<string, string>
+  vacio?: boolean
+  onCambiar: (v: string | null) => void
+  disabled: boolean
+  className?: string
+}) {
   return (
-    <div className="grid gap-1.5">
+    <div className={`grid min-w-0 gap-1.5 ${className}`}>
       <Label htmlFor={id}>{etiqueta}</Label>
       <Select value={valor || NINGUNO} onValueChange={(v) => onCambiar(v === NINGUNO ? null : v)} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger id={id} className="w-full min-w-0 disabled:cursor-default disabled:opacity-100">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -47,6 +65,7 @@ function Lista({ id, etiqueta, valor, opciones, vacio, onCambiar, disabled }: { 
 export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edita: boolean; onEnviada?: (d: DetalleTramiteOutput) => Promise<void> }) {
   const queryClient = useQueryClient()
   const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
+  const estado = useQuery(getDetalleQueryOptions(folio)).data?.data.estado
   const guardar = useGuardarCaptura()
   const enviarAFirma = useEnviarAFirma()
   const c = consulta.data?.data
@@ -64,6 +83,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
     )
   if (!c || !d) return <Skeleton className="h-64 w-full" />
   const fijo = !edita || !c.editable
+  const opciones = (o: { clave: string; nombre: string }[]) => Object.fromEntries(o.map((x) => [x.clave, x.nombre]))
   const construccion = (i: number, cambio: Partial<DatosCapturaOutput['construcciones'][number]>) =>
     setD({ ...d, construcciones: d.construcciones.map((x, j) => (j === i ? { ...x, ...cambio } : x)) })
 
@@ -102,6 +122,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
           void enviar()
         }}
       >
+        {fijo && <SoloLectura estado={estado} edita={edita} />}
         <Lista id="uso" etiqueta="Destino" valor={d.uso} opciones={USOS} disabled={fijo} onCambiar={(v) => setD({ ...d, uso: v ?? 'indefinido' })} />
         {c.tipo_predio === 'rural' ? (
           <Lista id="suelo" etiqueta="Tipo de suelo" valor={d.tipo_suelo ?? ''} opciones={SUELOS} vacio disabled={fijo} onCambiar={(v) => setD({ ...d, tipo_suelo: v })} />
@@ -114,7 +135,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
             <label key={x.id} className="flex items-center gap-3">
               <input
                 type="checkbox"
-                className="size-4 accent-primary"
+                className="size-4 shrink-0 accent-primary"
                 checked={d.coeficientes.includes(x.id)}
                 onChange={(e) => setD({ ...d, coeficientes: e.target.checked ? [...d.coeficientes, x.id] : d.coeficientes.filter((i) => i !== x.id) })}
               />
@@ -127,25 +148,28 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
         <fieldset className="flex flex-col gap-3" disabled={fijo}>
           <legend className="mb-1 font-semibold">Construcciones</legend>
           {d.construcciones.map((x, i) => (
-            <div key={i} className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
-              <Lista
-                id={`tip-${i}`}
-                etiqueta="Tipología"
-                valor={String(x.tipologia_id)}
-                opciones={Object.fromEntries(c.tipologias.map((t) => [String(t.id), t.nombre]))}
-                disabled={fijo}
-                onCambiar={(v) => construccion(i, { tipologia_id: Number(v) })}
-              />
-              <Texto id={`est-${i}`} etiqueta="Conservación" valor={x.estado} onCambiar={(v) => construccion(i, { estado: v })} />
-              <Texto id={`ter-${i}`} etiqueta="Terminación" valor={x.terminacion} onCambiar={(v) => construccion(i, { terminacion: v })} />
-              <Texto id={`anio-${i}`} etiqueta="Año" tipo="number" valor={String(x.anio)} onCambiar={(v) => construccion(i, { anio: Math.trunc(Number(v)) })} />
-              <Texto id={`area-${i}`} etiqueta="Área m²" tipo="number" valor={String(x.area_m2)} onCambiar={(v) => construccion(i, { area_m2: Number(v) })} />
-              <Texto id={`niv-${i}`} etiqueta="Niveles" tipo="number" valor={String(x.niveles)} onCambiar={(v) => construccion(i, { niveles: Math.trunc(Number(v)) })} />
-              {!fijo && (
-                <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setD({ ...d, construcciones: d.construcciones.filter((_, j) => j !== i) })}>
-                  <Trash2 aria-hidden /> Quitar
-                </Button>
-              )}
+            <div key={i} className="@container rounded-md border p-3">
+              <div className="grid gap-3 @xs:grid-cols-2">
+                <Lista
+                  id={`tip-${i}`}
+                  etiqueta="Tipología"
+                  className="@xs:col-span-2"
+                  valor={String(x.tipologia_id)}
+                  opciones={Object.fromEntries(c.tipologias.map((t) => [String(t.id), t.nombre]))}
+                  disabled={fijo}
+                  onCambiar={(v) => construccion(i, { tipologia_id: Number(v) })}
+                />
+                <Lista id={`est-${i}`} etiqueta="Conservación" valor={x.estado} opciones={opciones(c.conservaciones)} disabled={fijo} onCambiar={(v) => construccion(i, { estado: v ?? x.estado })} />
+                <Lista id={`ter-${i}`} etiqueta="Terminación" valor={x.terminacion} opciones={opciones(c.terminaciones)} disabled={fijo} onCambiar={(v) => construccion(i, { terminacion: v ?? x.terminacion })} />
+                <Texto id={`anio-${i}`} etiqueta="Año" tipo="number" valor={String(x.anio)} onCambiar={(v) => construccion(i, { anio: Math.trunc(Number(v)) })} />
+                <Texto id={`area-${i}`} etiqueta="Área m²" tipo="number" valor={String(x.area_m2)} onCambiar={(v) => construccion(i, { area_m2: Number(v) })} />
+                <Texto id={`niv-${i}`} etiqueta="Niveles" tipo="number" valor={String(x.niveles)} onCambiar={(v) => construccion(i, { niveles: Math.trunc(Number(v)) })} />
+                {!fijo && (
+                  <Button type="button" variant="ghost" className="justify-self-start" onClick={() => setD({ ...d, construcciones: d.construcciones.filter((_, j) => j !== i) })}>
+                    <Trash2 aria-hidden /> Quitar
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
           {d.construcciones.length === 0 && <p className="text-sd text-muted-foreground">Sin construcciones.</p>}
@@ -159,7 +183,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
                   ...d,
                   construcciones: [
                     ...d.construcciones,
-                    { id: null, tipologia_id: c.tipologias[0]!.id, estado: 'Bueno', terminacion: 'Completa', anio: new Date().getFullYear(), area_m2: 1, niveles: 1 },
+                    { id: null, tipologia_id: c.tipologias[0]!.id, estado: c.conservaciones[0]?.clave ?? 'bueno', terminacion: c.terminaciones[0]?.clave ?? 'terminada', anio: new Date().getFullYear(), area_m2: 1, niveles: 1 },
                   ],
                 })
               }
@@ -203,7 +227,25 @@ function Texto({ id, etiqueta, valor, tipo, onCambiar }: { id: string; etiqueta:
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{etiqueta}</Label>
-      <Input id={id} type={tipo} step={tipo ? 'any' : undefined} value={valor} onChange={(e) => onCambiar(e.target.value)} />
+      <Input id={id} className="disabled:cursor-default disabled:opacity-100" type={tipo} step={tipo ? 'any' : undefined} value={valor} onChange={(e) => onCambiar(e.target.value)} />
+    </div>
+  )
+}
+
+/** Por qué la captura no se puede editar; sin esto, los campos solo se ven apagados. */
+function SoloLectura({ estado, edita }: { estado?: string; edita: boolean }) {
+  const [titulo, detalle] =
+    estado === 'emitido'
+      ? ['Cédula emitida: solo lectura', 'Estos datos ya se aplicaron al predio.']
+      : estado === 'por_autorizar'
+        ? ['En firma: solo lectura', 'El Director revisa esta captura; si la devuelve, se puede corregir.']
+        : ['Solo lectura', edita ? 'El trámite ya no admite cambios en la captura.' : 'Solo el Gestor de casos edita la captura.']
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-md border bg-muted p-3">
+      <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <p className="text-sd">
+        <span className="font-semibold">{titulo}.</span> {detalle}
+      </p>
     </div>
   )
 }

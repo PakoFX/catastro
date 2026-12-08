@@ -148,7 +148,13 @@ public sealed record CargoPasarela(
 /// <summary>Renglón de la orden: una tarifa vigente del tipo de trámite (RF-PAG-01).</summary>
 /// <param name="Unidad"><c>MXN</c> o <c>UMA</c>.</param>
 /// <param name="HistorialId">Bimestre del predial; entonces no hay tarifa (RF-PAG-09).</param>
-public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null);
+public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null)
+{
+    public DesglosePredial? DesglosePredial { get; init; }
+}
+
+/// <summary>Componentes monetarios del padrón en el momento en que se seleccionó el bimestre.</summary>
+public sealed record DesglosePredial(decimal ImporteBase, decimal Recargos, decimal Descuentos, decimal AbonosAnteriores);
 
 /// <summary>Un renglón que propone el Gestor: tarifa vigente del tipo de trámite y cuántas veces se cobra.</summary>
 public sealed record RenglonCobro(long TarifaId, int Cantidad);
@@ -303,8 +309,7 @@ public sealed record DatosRecibo
     public required string Contribuyente { get; init; }
     public string? Curp { get; init; }
 
-    /// <summary>(descripción, clave de tarifa, importe).</summary>
-    public required IReadOnlyList<(string Descripcion, string Clave, Dinero Importe)> Conceptos { get; init; }
+    public required IReadOnlyList<ConceptoRecibo> Conceptos { get; init; }
 
     public required Dinero Total { get; init; }
     public required MetodoPago Metodo { get; init; }
@@ -313,6 +318,8 @@ public sealed record DatosRecibo
     public required string OrderId { get; init; }
     public required DateTimeOffset PagadoEn { get; init; }
 }
+
+public sealed record ConceptoRecibo(string Descripcion, string Clave, Dinero Importe, DesglosePredial? DesglosePredial);
 
 /// <summary>Recibo ya emitido, para mostrarlo y descargarlo.</summary>
 public sealed record ReciboEmitido(string Folio, Guid Uuid, string PdfLlave, bool Cancelado);

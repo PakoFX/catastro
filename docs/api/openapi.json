@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.10.0"
+    "version": "0.11.0"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -5657,6 +5657,146 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/recibos": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Lista los recibos oficiales del tr?mite, incluidos los cancelados.",
+        "operationId": "recibos_tramite",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recibos por fecha de emisi?n descendente. Lista vac?a si todav?a no hay recibos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReciboDelTramiteDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El usuario carece de permiso para consultar pagos.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El tr?mite no existe o no es visible.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/recibos/{folioRecibo}/pdf": {
+      "get": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite.",
+        "operationId": "recibo_tramite_por_folio",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "folioRecibo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El usuario carece de permiso para consultar pagos.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El tr?mite no es visible o el recibo o su PDF no est?n disponibles.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/regresar": {
       "post": {
         "tags": [
@@ -7370,7 +7510,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo.",
+        "summary": "RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.",
         "operationId": "soltar_caso",
         "parameters": [
           {
@@ -7382,6 +7522,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudSoltar"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -7425,6 +7575,16 @@
           },
           "409": {
             "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9277,6 +9437,167 @@
           }
         }
       }
+    },
+    "/api/v1/sesiones/actual/efirma/reto": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Genera un reto de un solo uso para probar la e.firma (la llave privada no se envia).",
+        "operationId": "reto_efirma",
+        "responses": {
+          "200": {
+            "description": "Reto generado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetoEfirmaRespuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sesiones/actual/efirma": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Confirma la e.firma (certificado + firma del reto) y eleva la sesion.",
+        "operationId": "confirmar_efirma",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarEfirmaSolicitud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Sesion con segundo factor"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/efirma": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "reiniciar_efirma",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "e.firma eliminada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9651,7 +9972,26 @@
           "monto": {
             "type": "string",
             "example": "969.98"
+          },
+          "desglose_predial": {
+            "$ref": "#/components/schemas/DesglosePredialPago"
           }
+        }
+      },
+      "DesglosePredialPago": {
+        "type": "object",
+        "description": "Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.",
+        "required": [
+          "importe_base",
+          "recargos",
+          "descuentos",
+          "abonos_anteriores"
+        ],
+        "properties": {
+          "importe_base": { "type": "string", "example": "100.00" },
+          "recargos": { "type": "string", "example": "5.50" },
+          "descuentos": { "type": "string", "example": "3.00" },
+          "abonos_anteriores": { "type": "string", "example": "20.00" }
         }
       },
       "ConfirmarTotp": {
@@ -11504,6 +11844,36 @@
           }
         }
       },
+      "ReciboDelTramiteDto": {
+        "required": [
+          "folio",
+          "emitido_en",
+          "estado",
+          "tipo_recibo",
+          "pdf_disponible"
+        ],
+        "type": "object",
+        "properties": {
+          "folio": {
+            "type": "string"
+          },
+          "emitido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "description": "vigente o cancelado"
+          },
+          "tipo_recibo": {
+            "type": "string"
+          },
+          "pdf_disponible": {
+            "type": "boolean",
+            "description": "El archivo original existe en el almacenamiento al momento de la consulta."
+          }
+        }
+      },
       "ReciboOficial": {
         "type": "object",
         "description": "Recibo oficial: qué ampara y si sigue vigente. Sin datos personales.",
@@ -11840,6 +12210,13 @@
           "titular"
         ],
         "properties": {
+          "asignado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gestor que lleva el caso (solo para el personal; `null` si está libre)."
+          },
           "clave": {
             "type": [
               "string",
@@ -11853,6 +12230,14 @@
               "null"
             ],
             "example": "Benito Juárez 100"
+          },
+          "dias_habiles": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó."
           },
           "estado": {
             "type": "string",
@@ -11976,6 +12361,7 @@
           "rol",
           "elevada",
           "segundo_factor",
+          "tiene_efirma",
           "permisos"
         ],
         "properties": {
@@ -12000,6 +12386,10 @@
           "segundo_factor": {
             "type": "boolean",
             "description": "TOTP confirmado en esta sesión; sin él el personal no puede operar."
+          },
+          "tiene_efirma": {
+            "type": "boolean",
+            "description": "La cuenta tiene una e.firma (certificado de prueba) registrada."
           }
         }
       },
@@ -12781,6 +13171,7 @@
           "rol",
           "estado",
           "tiene_totp",
+          "tiene_efirma",
           "creado_en"
         ],
         "properties": {
@@ -12819,6 +13210,9 @@
             ],
             "format": "date-time",
             "description": "Último uso de alguna de sus sesiones."
+          },
+          "tiene_efirma": {
+            "type": "boolean"
           }
         }
       },
@@ -13531,6 +13925,16 @@
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
             "description": "Lo que el Gestor puede pedir."
+          },
+          "movimientos": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MovimientoCaso"
+            },
+            "description": "Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás."
           }
         }
       },
@@ -13644,6 +14048,64 @@
             "type": "integer",
             "format": "int32",
             "description": "Casos que lleva y no han terminado."
+          }
+        }
+      },
+      "MovimientoCaso": {
+        "required": [
+          "tipo",
+          "creado_en"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "description": "`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`."
+          },
+          "de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gestor que lo llevaba."
+          },
+          "a": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Gestor que lo recibe."
+          },
+          "por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién lo hizo; `null` si fue el sistema."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudSoltar": {
+        "required": [
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "Por qué lo suelta; queda en el historial del caso."
           }
         }
       },
@@ -14186,7 +14648,9 @@
           "datos",
           "avaluo",
           "coeficientes",
-          "tipologias"
+          "tipologias",
+          "conservaciones",
+          "terminaciones"
         ],
         "type": "object",
         "properties": {
@@ -14222,6 +14686,20 @@
             "items": {
               "$ref": "#/components/schemas/TipologiaCaptura"
             }
+          },
+          "conservaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionCaptura"
+            },
+            "description": "Estados de conservación con su nombre; al final, los valores capturados que no están en la lista."
+          },
+          "terminaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpcionCaptura"
+            },
+            "description": "Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista."
           }
         }
       },
@@ -14313,6 +14791,22 @@
             "format": "int16"
           }
         }
+      },
+      "OpcionCaptura": {
+        "required": [
+          "clave",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "clave": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "description": "Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»)."
       },
       "CoeficienteCaptura": {
         "required": [
@@ -14491,6 +14985,50 @@
               "null"
             ],
             "description": "Solo para el personal y en los trámites que pidió el ciudadano."
+          }
+        }
+      },
+      "RetoEfirmaRespuesta": {
+        "type": "object",
+        "required": [
+          "reto_id",
+          "reto",
+          "expira_en"
+        ],
+        "properties": {
+          "reto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reto": {
+            "type": "string",
+            "description": "Reto aleatorio en base64 (firmarlo con la llave privada de la e.firma)."
+          },
+          "expira_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConfirmarEfirmaSolicitud": {
+        "type": "object",
+        "required": [
+          "reto_id",
+          "certificado_der",
+          "firma"
+        ],
+        "properties": {
+          "reto_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "certificado_der": {
+            "type": "string",
+            "description": "Certificado (.cer) en DER codificado en base64. La llave privada nunca se envia."
+          },
+          "firma": {
+            "type": "string",
+            "description": "Firma del reto en base64: RSA PKCS#1 v1.5 o ECDSA en DER (SEQUENCE de r y s)."
           }
         }
       }

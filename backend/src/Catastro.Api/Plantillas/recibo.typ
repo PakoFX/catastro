@@ -1,7 +1,7 @@
 // Recibo oficial de pago (RF-PAG-06), formato de docs/prototipo/DocRecibo.dc.html.
 // Datos en `sys.inputs` (ver infra/pdf.rs).
 #import sys: inputs as d
-#import "comun.typ": documento, encabezado, dato, seccion, qr, pie, mono, guinda, linea
+#import "comun.typ": documento, encabezado, dato, seccion, qr, pie, mono, guinda, linea, concepto-desglosado
 
 #show: documento.with(titulo: "Recibo oficial " + d.folio)
 
@@ -30,7 +30,7 @@
     stroke: none,
     inset: (x: 0pt, y: 4pt),
     table.header([*Concepto*], [*Clave de tarifa*], [*Importe*]),
-    ..d.conceptos.map(c => (c.descripcion, mono(c.clave), mono(c.importe))).flatten(),
+    ..d.conceptos.map(c => (concepto-desglosado(c), mono(c.clave), mono(c.importe))).flatten(),
     table.hline(stroke: 0.75pt + linea),
     [], [*Total*], text(size: 10pt, weight: "bold", fill: guinda, mono(d.total)),
   )

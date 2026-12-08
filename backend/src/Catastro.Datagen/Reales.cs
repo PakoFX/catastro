@@ -11,10 +11,13 @@ namespace Catastro.Datagen;
 ///   <c>make inegi</c>). Las manzanas se arman uniendo los frentes de manzana; cada AGEB es una región
 ///   catastral. La ciudad (localidad 0001) es la zona 01 y el resto de las localidades la zona 02.
 /// - El CAD trae duplicados y astillas de traslape: cada polígono se recorta contra los ya aceptados
-///   y se descarta si pierde más de la mitad. Cada predio va a la manzana con la que más se encima.
+///   y se descarta si pierde más de la mitad. Cada predio va completo a la manzana con la que más se
+///   encima, y esa manzana crece hasta cubrirlo (el levantamiento manda sobre el trazo de INEGI).
 /// - Numeración catastral: regiones y manzanas con predios primero, de norte a sur. Así la región 01,
 ///   manzana 001 tiene los lotes de las cuentas demo.
-/// - Los terrenos INDEFINIDO quedan sin registrar: son los huecos donde el editor da altas nuevas.
+/// - Los terrenos INDEFINIDO se registran como baldíos de uso indefinido.
+/// - Donde el levantamiento cubre la mayor parte de una manzana, la manzana se arma con sus lotes (INEGI la dibuja
+///   más grande, hasta media calle); en las demás, la de INEGI crece lo justo para cubrir los lotes.
 /// - INEGI no publica colonias: son k-means de las manzanas, con nombres ficticios.
 /// </summary>
 internal static class Reales
@@ -42,7 +45,7 @@ internal static class Reales
             """,
             Recurso("predios.geojson"));
 
-        // Recorte secuencial en el orden del CAD (gana el primero); 1,264 polígonos, < 1 s.
+        // Recorte secuencial en el orden del CAD (gana el primero); 1,254 polígonos, < 1 s.
         await c.Ejecutar(
             """
             DO $$
@@ -94,24 +97,42 @@ internal static class Reales
             Planes.Municipio,
             Planes.Localidad);
 
-        // Cada predio a la manzana con la que más se encima, recortado a ella (pieza mayor).
+        // Cada predio a la manzana con la que más se encima. El levantamiento manda sobre INEGI: el predio se
+        // queda completo y su manzana crece hasta cubrirlo (INEGI dibuja algunas manzanas más chicas, por
+        // ejemplo la entrada de la UV); las manzanas vecinas ceden lo que cubren de él.
         await c.Ejecutar(
             """
             WITH a AS (
-              SELECT DISTINCT ON (r.ord) r.ord, z.k,
-                     (SELECT p.geom FROM ST_Dump(ST_CollectionExtract(ST_MakeValid(ST_Intersection(r.g, z.geom)), 3)) p
-                       ORDER BY ST_Area(p.geom) DESC LIMIT 1) AS g
-                FROM real_lote r JOIN real_mz z ON z.geom && r.g AND ST_Intersects(z.geom, r.g)
-               ORDER BY r.ord, ST_Area(ST_Intersection(r.g, z.geom)) DESC)
-            UPDATE real_lote r SET k = a.k, g = ST_Multi(a.g)
-              FROM a WHERE a.ord = r.ord AND ST_Area(a.g) >= 0.5 * ST_Area(r.g)
+              SELECT DISTINCT ON (r.ord) r.ord, z.k
+                FROM real_lote r JOIN real_mz z ON z.geom && r.g AND ST_Relate(z.geom, r.g, '2********')
+               ORDER BY r.ord, ST_Area(ST_Intersection(r.g, z.geom)) DESC, z.k)
+            UPDATE real_lote r SET k = a.k FROM a WHERE a.ord = r.ord
             """);
         await c.Ejecutar("DELETE FROM real_lote WHERE k = ''");
+        // Cubre ≥ 60 %: la manzana son sus lotes con las rendijas de menos de 6 m cerradas.
+        await c.Ejecutar(
+            """
+            UPDATE real_mz z SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(CASE
+                     WHEN ST_Area(ST_Intersection(l.g, z.geom)) >= 0.6 * ST_Area(z.geom)
+                     THEN ST_Union(l.g, ST_Transform(ST_Buffer(ST_Buffer(ST_Transform(l.g, 32615), 3, 'join=mitre'), -3, 'join=mitre'), 4326))
+                     ELSE ST_Union(z.geom, l.g) END), 3))
+              FROM (SELECT k, ST_Union(g) AS g FROM real_lote GROUP BY k) l
+             WHERE l.k = z.k
+            """);
+        await c.Ejecutar(
+            """
+            WITH cede AS (SELECT z.k, ST_Union(r.g) AS g FROM real_mz z
+                            JOIN real_lote r ON r.k <> z.k AND r.g && z.geom AND ST_Relate(r.g, z.geom, '2********')
+                           GROUP BY z.k)
+            UPDATE real_mz z SET geom = ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Difference(z.geom, cede.g)), 3))
+              FROM cede WHERE cede.k = z.k
+            """);
+        await c.Ejecutar("DELETE FROM real_mz z WHERE ST_IsEmpty(z.geom) AND NOT EXISTS (SELECT 1 FROM real_lote r WHERE r.k = z.k)");
         await c.Ejecutar(
             """
             UPDATE real_lote r SET lote = x.lote
               FROM (SELECT ord, row_number() OVER (PARTITION BY k ORDER BY ord) AS lote
-                      FROM real_lote WHERE uso <> 'INDEFINIDO') x
+                      FROM real_lote) x
              WHERE x.ord = r.ord
             """);
         // Numeración catastral: lo que tiene predios primero, luego de norte a sur y de oeste a este.
@@ -255,7 +276,7 @@ internal static class Reales
             """
             CREATE TEMP TABLE real_parte ON COMMIT DROP AS
             SELECT z.k, coalesce(d.path[1], 1) AS parte, d.geom AS g, ST_ExteriorRing(d.geom) AS anillo,
-                   ST_Perimeter(d.geom) AS largo, 15 + abs(hashtext('fondo:' || z.k)) % 16 AS fondo
+                   ST_Perimeter(d.geom) AS largo, 15 + abs(hashtext('fondo:' || z.k)) % 16 AS fondo, l.g AS cedida
               FROM real_mz z
              -- Algunas manzanas de INEGI se enciman: cede la de clave mayor (y siempre ante una del CAD).
              CROSS JOIN LATERAL (SELECT ST_CollectionExtract(ST_MakeValid(coalesce(ST_Difference(z.geom, ST_Union(o.geom)), z.geom)), 3) AS g
@@ -290,8 +311,10 @@ internal static class Reales
                 SELECT m.k, m.g FROM real_parte m WHERE NOT EXISTS (SELECT 1 FROM pts WHERE (pts.k, pts.parte) = (m.k, m.parte))),
                  lote AS (
                 SELECT p.k, ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Intersection(
-                         ST_Buffer(ST_Transform(p.g, 4326), -0.0000002), z.geom)), 3)) AS g
-                  FROM pieza p JOIN real_mz z USING (k)
+                         ST_Buffer(ST_Transform(p.g, 4326), -0.0000002), z.cedida)), 3)) AS g
+                  -- Contra lo que le quedó a la manzana tras ceder (sin simplificar): la pieza sale de una
+                  -- versión simplificada a 0.5 m y, contra la manzana entera, invadiría a la vecina encimada.
+                  FROM pieza p JOIN (SELECT DISTINCT ON (k) k, cedida FROM real_parte) z USING (k)
                  WHERE ST_Area(p.g) >= 40),
                  num AS (
                 SELECT k, g, row_number() OVER (ORDER BY k, ST_Y(ST_Centroid(g)) DESC, ST_X(ST_Centroid(g))) AS n,
@@ -301,6 +324,21 @@ internal static class Reales
             SELECT 1000000 + n, CASE WHEN abs(hashtext('uso:' || n)) % 100 < 8 THEN 'COMERCIAL' ELSE 'HABITACIONAL' END,
                    g, k, lote, 0
               FROM num WHERE lote <= 999
+            """);
+        // Un margen de ~2 cm con los predios del levantamiento: tocarlos por un borde cuenta, con el redondeo,
+        // como traslape en el trigger. Solo a los pocos lotes sintéticos que los tocan.
+        await c.Ejecutar(
+            """
+            CREATE TEMP TABLE real_cad ON COMMIT DROP AS SELECT g FROM real_lote WHERE ord < 1000000;
+            CREATE INDEX ON real_cad USING gist (g);
+            ANALYZE real_cad;
+            UPDATE real_lote s
+               SET g = ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_Difference(s.g, x.g)), 3))
+              FROM (SELECT s2.ord, ST_Buffer(ST_Union(r.g), 0.0000002) AS g
+                      FROM real_lote s2 JOIN real_cad r ON r.g && s2.g AND ST_Intersects(r.g, s2.g)
+                     WHERE s2.ord >= 1000000 GROUP BY s2.ord) x
+             WHERE s.ord = x.ord;
+            DELETE FROM real_lote WHERE ord >= 1000000 AND ST_IsEmpty(g)
             """);
     }
 }

@@ -12,11 +12,305 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Los paquetes de ASP.NET Core se fijan en 10.0.15
+
+- **Qué cambió:** `Microsoft.AspNetCore.OpenApi` (API) y `Microsoft.AspNetCore.Mvc.Testing` (pruebas) pasan de `10.0.*` a `10.0.15`.
+- **Por qué:** al publicarse la 10.0.16 en NuGet, sus dependencias aún no estaban todas disponibles. La restauración avisaba (NU1603 y NU1605) y, como los avisos cuentan como error, el CI del backend falló en `develop` y en el release. Con versión fija, una publicación nueva ya no rompe la compilación; se sube a mano cuando convenga.
+- **Commit:** `3af104b`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-09 · Versión 0.11.0 a producción
+
+- **Qué cambió:** se libera la 0.11.0 (`release/0.11.0` → `main`):
+  - el rediseño del portal y del Personal;
+  - e.firma del personal;
+  - desglose del cobro predial y recibos por trámite;
+  - bandeja con plazos en días hábiles;
+  - visor del Director a pantalla completa con buscador rápido;
+  - cartografía ajustada al satelital;
+  - pruebas de carga y de accesibilidad.
+
+  Notas en [versiones/v0.11.0.md](versiones/v0.11.0.md). También se completan los hashes del rediseño de Katia y de las capturas.
+- **Por qué:** Pako lo pidió.
+- **Ojo:** el despliegue no cambia los predios ni las manzanas que ya están en producción. La cartografía ajustada solo se ve al regenerar el padrón, y eso borra los trámites de prueba. Lo decide Pako aparte.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.10.0 (`9a33ccd`). Las migraciones 0054 a 0057 no se deshacen (ver las notas).
+
+## 2026-12-09 · Las capturas del README muestran el rediseño de Katia
+
+- **Qué cambió:** `docs/capturas/` se vuelve a tomar con `make capturas` después de que entró el #166: portada con fecha y clima, Mis predios con sus pestañas y el menú del Personal con el motivo.
+- **Por qué:** las capturas anteriores eran del diseño de antes.
+- **Commit:** `b247de4`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-09 · Entra el rediseño de Katia (#154) con sus imágenes comprimidas
+
+- **Qué cambió:** llegan a `develop` los cuatro commits de Katia del #154 (portada, acceso, Personal, Mis predios y banners), con su autoría, sobre un `develop` nuevo. El #154 traía un commit de merge y no se podía fusionar con «Rebase and merge», así que se cierra y lo reemplaza este PR.
+  - Conflicto en `segundo-factor.tsx`: queda el diseño de Katia para el certificado y la llave, con la condición de César (#158) que no deja entrar con e.firma sin el TOTP en el primer registro.
+  - `banner-tramites-logotipo` y `motivo-coatzacoalcos` pasan de PNG (4 MB cada uno) a WebP de unos 100 KB, al doble del tamaño en que se muestran y con su transparencia. El cambio va dentro del commit que los agrega, para que los PNG no queden en la historia. Su prueba `banner-mis-tramites.spec.ts` ahora espera el ancho nuevo del logotipo (1,800 px).
+  - `feature/fecha-portada` (fecha y clima en la portada) no entra: no tiene PR.
+  - Hashes pendientes del README y del buscador del visor.
+- **Por qué:** Pako pidió dejar todo junto en `develop`; Katia es la encargada del front y su diseño entra como lo hizo.
+- **Pruebas:** typecheck, pruebas de la web y todas las e2e.
+- **Commit:** `9edddb5` (5 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
+## 2026-12-08 · Mis predios, verificación y franja de la portada
+
+- **Qué cambió:** Mis predios usa un selector compacto y vistas independientes para ficha, trámites e historial. El panel se puede ocultar para ampliar la vista del mapa. Las acciones para agregar predios se abren desde otra esquina.
+- **Portada y verificación:** la fecha y el clima aparecen encima de la imagen del inicio. Verificar documento incorpora un banner compacto con una fotografía aérea.
+- **Por qué:** facilitar la búsqueda de acciones en el panel lateral.
+- **Commit:** `099d3b9` (2 commits)
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-07 · Diseño del acceso, la portada y el área de Personal
+
+- **Qué cambió:** el panel institucional se comparte entre las pantallas de acceso, incluido el segundo factor. Los archivos de e.firma muestran su estado debajo del selector. La portada y el inicio de Personal muestran la fecha y el clima de Coatzacoalcos. Ayuda y Recibos tienen banners con sus propias fotos. Personal actualiza su encabezado, menú y pie, y el título de capas queda dentro de su recuadro en el visor.
+- **Por qué:** mantener una presentación coherente en el portal y facilitar la lectura de los controles.
+- **Commit:** `714ad0a`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-07 · Tarjetas de trámites en el inicio
+
+- **Qué cambió:** las tarjetas de Cédula catastral y Constancia de no adeudo incorporan el motivo de Coatzacoalcos como marca de agua.
+- **Por qué:** integrar el motivo municipal en la sección de trámites de la página principal.
+- **Commit:** `b8d9b7a`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-07 · Banner de Mis trámites
+
+- **Qué cambió:** al inicio de Mis trámites aparece una fotografía del faro de Coatzacoalcos con el logotipo municipal superpuesto.
+- **Por qué:** dar identidad a la pantalla de seguimiento.
+- **Commit:** `b8d9b7a`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-09 · El buscador del visor responde con el padrón completo y el mapa va al predio elegido (RF-MAP)
+
+- **Qué cambió:**
+  - `Infra/Postgres/Predios.cs` (`BuscarPredios`, `GET /api/v1/predios?q=`): primero busca los ids de la página en las tablas base (clave, calles, colonias y nombres de propietarios vigentes) y después lee la ficha solo de esos. Antes filtraba sobre `v_predio_ficha`, que calcula titular, adeudo y valor de suelo de los 184,000 predios antes de descartar. Con el padrón completo tardaba más de 5 minutos y la API la cancelaba; ahora responde en 0.2 a 0.7 s, con RLS. El contrato no cambia.
+  - Una diferencia: el nombre ahora encuentra también a los copropietarios vigentes, no solo al titular principal.
+  - `MapaMunicipalDirector.tsx`: al elegir un predio en la búsqueda o con `?predio=` en la URL, el mapa va hasta él. Si ya se ve entero a nivel de lotes, porque se eligió con un clic en el mapa, no se mueve. Con el mapa inclinado se proyectan las esquinas del predio a la pantalla, porque el rectángulo de `getBounds()` abarca más de lo que se ve.
+  - `e2e/visor-mapa.spec.ts`: prueba que el visor pide la tesela que contiene el predio de la URL; falla sin el arreglo.
+  - `personal/visor-catastral.tsx`: el título del panel pasa a «Visor cartográfico», igual que en el menú; el largo ocupaba tres líneas. Decisión de Pako.
+  - Revisión de Codex: lo de la vista inclinada y la prueba más estricta se aplicaron. Se descartó volver a buscar solo por el titular principal, porque encontrar el predio de un copropietario es útil.
+- **Por qué:** al tomar las capturas del README, el buscador del visor no respondía y elegir un resultado no movía el mapa.
+- **Pruebas:** las 23 de integración de predios, las e2e del visor y el typecheck pasan; se probó en local contra los 184,235 predios.
+- **Commit:** `750a96c` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
+## 2026-12-09 · README con capturas y `make capturas` (Fase 10)
+
+- **Qué cambió:**
+  - `README.md`: sección de capturas (portada, Mis predios, el predio en 3D sobre el satelital y el visor municipal), cartografía al día (INEGI ajustado a OpenStreetMap, 1,254 polígonos del levantamiento, 184,235 predios), la Fase 9 ya sin pendiente de e.firma y cómo levantar en Windows sin `make`.
+  - `docs/capturas/`: las cuatro capturas en JPEG, de 100 a 210 KB cada una.
+  - `make capturas` (`apps/web/playwright.capturas.config.ts` y `apps/web/capturas/`): las vuelve a tomar desde la app local real. No es parte de las e2e ni del CI. El Gestor demo enrola su TOTP la primera vez y el secreto queda en `apps/web/capturas/.totp-ges`, que git ignora.
+  - `PLAN.md`: se marca hecha la casilla del README.
+- **Por qué:** era lo que faltaba del área 3 para cerrar la Fase 10. Con el script, las capturas se rehacen cuando entre el rediseño de Katia (#154).
+- **Commit:** `f4c03f5`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos. En local, el Gestor demo queda con TOTP; `make demo` no lo quita, un Administrador sí.
+
+## 2026-12-09 · Se quitan del levantamiento los 10 lotes duplicados y se completan hashes
+
+- **Qué cambió:**
+  - `db/predios_coatza_poligonos.geojson`: se quitan las claves 30-039-001-0272 a 0281. Su polígono era idéntico al de los lotes 0262 a 0271, en el mismo lugar; solo cambiaban el número exterior y el lote. Se conservan los originales. Quedan 1,254 polígonos.
+  - `Reales.cs`: el comentario dice 1,254 polígonos.
+  - `PLAN.md`: se marca hecha la casilla de k6 (`6e34d2d`).
+  - Hashes pendientes del registro: desglose predial, e.firma y cartografía.
+- **Por qué:** el generador ya los descartaba por encimarse; así el archivo dice lo mismo que el mapa. Decisión de Pako: quedarse con los originales.
+- **Pruebas:** el generador ya no los cargaba, así que la cartografía generada no cambia; se comprobó que el archivo sigue siendo GeoJSON válido y que los 0262 a 0271 siguen ahí.
+- **Commit:** `7541107`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-08 · Desglose persistido del saldo predial (RF-PAG-01, RF-PAG-06, RF-PAG-09)
+
+- **Qué cambió:** las órdenes prediales nuevas conservan la base, los recargos, los descuentos y los abonos anteriores de cada bimestre. El resumen de pago, la orden y el recibo muestran esos importes junto al saldo cobrado.
+- **Por qué:** el padrón cambia al abonar el pago. El desglose consultado después debe seguir correspondiendo a los importes de la orden original.
+- **Alcance:** la migración 0057 añade campos opcionales. Las órdenes anteriores conservan sus importes guardados y los recibos emitidos conservan su PDF. La clasificación fiscal de las tarifas de trámites sigue pendiente.
+- **Commit:** `c331671`.
+- **Cómo revertirlo:** revertir el código de presentación y persistencia. Las columnas nuevas pueden conservarse junto con los desgloses ya registrados.
+
+## 2026-12-08 · e.firma: TOTP en el primer registro, bloqueo, ECDSA y RFC
+
+- **Qué cambió:**
+  - `ConfirmarEfirma` exige una sesión con TOTP ya confirmado para registrar una e.firma nueva; si la cuenta ya tiene una, la e.firma eleva la sesión sin pedir TOTP. Así la contraseña sola ya no salta el segundo factor.
+  - Respeta el bloqueo por intentos: `PuedeIntentar` al inicio y cada certificado, firma o RFC inválido cuenta como fallo y consume el reto; el quinto fallo bloquea 15 minutos como el TOTP.
+  - Las firmas ECDSA se verifican con el hash de su curva (SHA-256/384/512) y la web convierte `r||s` de Web Crypto a DER antes de enviarlas.
+  - Si la cuenta tiene RFC, el certificado debe traerlo y coincidir; un `.cer` ilegible ya responde 422.
+  - El alta es insert-only (`ON CONFLICT (usuario_id) DO NOTHING`): dos altas simultáneas dejan una sola e.firma.
+  - `segundo-factor.tsx` valida el cuerpo con el esquema Zod generado, muestra el 422/403 y no ofrece el primer registro si la sesión aún no tiene TOTP; el campo `.cer` rechaza llaves privadas. El contrato declara 401/403 y la descripción de la firma.
+  - Pruebas de integración de e.firma y pruebas web de la conversión DER y del rechazo de llaves privadas.
+- **Por qué:** cierra la tarea 15 de `docs/pendientes.md` antes de la siguiente versión a `main`.
+- **Commit:** `873f5a4`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración nueva ni se tocan datos; las e.firmas ya registradas siguen funcionando.
+
+## 2026-12-08 · La cartografía cuadra con el satelital: INEGI ajustado a OpenStreetMap y el levantamiento sin recortes
+
+- **Qué cambió:**
+  - `db/inegi/ajustar.sql` y `make ajustar`: mueven la cartografía de INEGI hasta que cuadre con la imagen satelital. Usan como referencia las calles de OpenStreetMap (`db/osm/`, de `make osm`).
+    - Cada zona se mueve distinto: es un campo de desplazamientos armado con 116 mil puntos de control, cada 10 m de calle, en una malla de 100 m.
+    - El original de INEGI queda en `db/inegi/crudo/` y `make inegi` ahora escribe ahí.
+    - `db/inegi/LEEME.md` y `db/osm/LEEME.md` explican la fuente y la licencia: lo ajustado no es dato oficial de INEGI y va bajo ODbL.
+    - La atribución del mapa enlaza a OpenStreetMap.
+  - `backend/src/Catastro.Datagen/Reales.cs`:
+    - Cada predio del levantamiento de Paraíso va completo a la manzana con la que más se encima (con encimado real, no solo un borde), y esa manzana crece hasta cubrirlo. Las vecinas ceden lo que cubrían de él. Antes el predio se recortaba a la manzana de INEGI.
+    - Los 131 terrenos `INDEFINIDO` del levantamiento se registran como baldíos de uso indefinido. Antes quedaban como huecos para las altas del editor; la ERS (§10.3) se actualiza.
+    - Donde el levantamiento cubre al menos el 60 % de una manzana de INEGI, la manzana se arma con sus lotes (cerrando rendijas de menos de 6 m), porque INEGI la dibuja hasta media calle. En las 32 manzanas de Paraíso solo el 0.9 % de su área queda fuera de algún lote.
+    - Los lotes sintéticos se recortan contra lo que le quedó a su manzana tras ceder, no contra la manzana entera, y guardan 2 cm con los predios del levantamiento. Antes, en algunos bordes, el redondeo los hacía chocar y la validación de traslape abortaba la generación.
+- **Por qué:** las manzanas de INEGI quedaban corridas de 5 a 20 m respecto al satelital, y la UV perdía 3,461 m² en su entrada al recortarla a la manzana de INEGI.
+- **Pruebas:**
+  - Distancia típica de las calles de INEGI a las de OSM: de 3.9 m a 1.8 m (p90 de 11.9 a 8.8 m). Comparado visualmente sobre el satelital en el centro y en Paraíso.
+  - La UV queda idéntica al levantamiento: 162,035 m², 0 m de diferencia, antes 75 m.
+  - Los polígonos recortados más de 1 % bajan de 554 a 133, que son traslapes del propio CAD, y el área perdida de 41,049 a 717 m².
+  - El ajuste no crea manzanas encimadas: hay los mismos 125 pares que en el original.
+  - Sin geometrías inválidas, nulas ni Multi*. Pasan las 5 pruebas del generador.
+  - Revisado por Codex y Gemini.
+- **Lo que no se integró:** 10 polígonos del CAD (claves 30-039-001-0272 a 0281) son copias exactas de los lotes 0262 a 0271, en el mismo lugar y con otro número. Se quitaron del archivo en la entrada siguiente.
+- **Commit:** `c73d3f5` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las bases ya generadas no cambian solas: el cambio se ve hasta regenerar la cartografía (`make borrar` y `make all` en local, que borra los datos locales).
+
+## 2026-12-08 · El visor del Director a pantalla completa, con panel plegable y clic que respeta los edificios 3D
+
+- **Qué cambió:**
+  - `personal/visor-catastral.tsx`: el mapa llena todo el espacio del personal, como en Mis predios. El título, la búsqueda y la ficha van en un panel flotante que se pliega con el mismo botón «Ocultar / Mostrar» que Katia puso en Mis predios. Al elegir un predio con el panel plegado, se abre solo.
+  - `personal/route.tsx`: el `main` es `relative` para que el visor lo llene. Lleva ya el fondo y el pie del diseño nuevo de Katia (#154), igual que en su rama, para que no choquen.
+  - `MapaMunicipalDirector.tsx`: 3D, Plano/Satelital y las capas pasan arriba a la derecha, junto al zoom, para que no los tape el panel. Las capas llevan el estilo de Katia.
+  - `vista3d.ts` (`predioEnPunto`): con el mapa inclinado, el clic y el cursor preguntan primero a los volúmenes 3D. Antes atravesaban el edificio y seleccionaban el lote del suelo que queda detrás. Aplica al visor y a Mis predios.
+  - `e2e/visor-mapa.spec.ts`: el mapa llena el `main`, el panel queda dentro y se pliega y despliega.
+- **Por qué:** lo pidió Pako para el Director: más espacio de mapa y que el clic en un edificio no seleccione otro predio.
+- **Pruebas:** las 152 e2e pasan y el typecheck también.
+- **Commit:** `a64cbcd` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
+## 2026-12-07 · Consulta de recibos oficiales por trámite (RF-PAG-06)
+
+- **Qué cambió:** la API lista todos los recibos oficiales visibles de un trámite y permite descargar el PDF original por folio. Conserva la descarga del último recibo y muestra si cada documento está cancelado y si su PDF está disponible.
+- **Por qué:** un trámite puede tener más de un recibo, por ejemplo cuando existe una orden adicional.
+- **Commit:** `7c0cc53`
+- **Cómo revertirlo:** revertir los cambios de API y cliente generado. No requiere revertir datos ni migraciones.
+
+
+## 2026-12-07 · La consulta conserva los importes de la orden (RF-PAG-01)
+
+- **Qué cambió:** el resumen y el PDF leen los conceptos guardados en la orden. El PDF muestra el importe de cada renglón y el total.
+- **Por qué:** un cambio de tarifa podía dejar conceptos vigentes junto a un total anterior. La creación y renovación siguen las reglas vigentes del trámite.
+- **Commit:** `7bfb9de`
+- **Cómo revertirlo:** revertir el cambio de código. No requiere revertir datos ni migraciones.
+
+## 2026-12-07 · La línea del tiempo dice quién hizo cada paso, y la ficha del personal su Gestor y quién autorizó (tarea 6, puntos 2 y 4 del profe)
+
+- **Qué cambió:**
+  - `Historial.tsx`: debajo de la fecha de cada paso, «por <quien>» (el nombre para el personal; «Solicitante», «Gestor de casos», «Director» o «Sistema» para los demás), o «—» si no viene. El renglón está siempre para que la línea del tiempo no brinque.
+  - `FichaTramite.tsx`: hueco nuevo `responsables`, como el de `revisionesDocumento`. Solo lo llena la pantalla del personal (`routes/personal/bandeja/$folio.tsx`) con `Responsables.tsx`: «Gestor» y «Autorizó», siempre presentes y con «—» sin nombre, para que tomar o soltar el caso no mueva el panel Caso. El ciudadano no los ve.
+  - e2e `seguimiento-tramite.spec.ts`: el ciudadano ve roles y no ve Gestor ni Autorizó; el personal ve nombres y los dos responsables; ni el renglón de quién ni los responsables mueven nada al llegar (`sinBrincos`).
+  - `docs/pendientes.md`: se borra la tarea 6 y los puntos 2 y 4 del profe quedan hechos.
+- **Por qué:** el profe pidió ver quién hizo y quién validó cada paso. La API ya lo daba (Miguel, 0051); faltaba mostrarlo.
+- **Pruebas:** typecheck y las 8 e2e nuevas (escritorio y teléfono). Del e2e completo, en local solo fallan las 4 de pago sin llaves de Openpay (tarea 1).
+- **Commit:** `1f1f7bd`
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits). No toca datos ni migraciones.
+
+## 2026-12-07 · Accesibilidad con axe en las pantallas del área 3 (Fase 10)
+
+- **Qué cambió:**
+  - `apps/web/e2e/accesibilidad-mapa.spec.ts` revisa con axe (WCAG 2.1 AA), en los dos temas y en escritorio y teléfono, el visor municipal con búsqueda y ficha, el editor de trazos validando, zonas y valores con una propuesta de cada estado, y estadísticas con el mapa de cobertura.
+  - Lo que marcó axe y se corrigió:
+    - El logotipo de la barra del personal tenía un `aria-label` distinto a su texto visible. Ahora lleva un `sr-only`.
+    - En tema oscuro, la sección activa del menú del personal no tenía contraste suficiente. Ahora usa `text-secondary-foreground`, que en tema claro es el mismo guinda.
+    - En teléfono, la tabla de cobertura por colonia se desplazaba de lado sin poder alcanzarse con el teclado. Ahora es una región con `tabIndex`.
+  - `docs/pendientes.md`: la tarea 3 marca el área 3 como hecha y suma esos dos hallazgos a su tabla. Se borra la tarea 4, que ya salió en la 0.10.0.
+- **Por qué:** tarea 3 de pendientes y casilla de accesibilidad de la Fase 10.
+- **Pruebas:** las 142 e2e pasan, incluidas las 16 nuevas, y el typecheck también.
+- **Commit:** `f1e68dc`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-07 · Las teselas y el editor vuelven a usar el índice espacial con RLS (migración 0056)
+
+- **Qué cambió:** la migración `0056_predios_en_caja.sql` agrega `cartografia.predios_en_caja(caja)`, que es `SECURITY DEFINER` y devuelve los `predio_id` de una caja usando el índice GiST. `mvt_predios`, `validar_trazo` y el trigger de traslape `fn_predio_geom` buscan cada uno de esos ids por `predio_pkey` (`CROSS JOIN LATERAL … OFFSET 0`), y RLS se sigue aplicando a cada fila.
+- **Por qué:** con RLS, PostgreSQL aplica las políticas antes que los filtros que no son `LEAKPROOF`, y el `&&` de PostGIS no lo es. Cada tesela recorría los 184 mil predios: un ciudadano tardaba unos 270 ms aunque su tesela saliera vacía. Lo encontró la primera corrida de k6.
+- **Resultado (local):**
+  - Ciudadano: z16 de 270 a 14 ms y z17 de 250 a 11 ms.
+  - Personal: z15 de 300 a 100 ms y z17 de 330 a 156 ms.
+  - z13 casi no cambia: ahí el tiempo se va en armar la tesela.
+  - k6 `humo`: el p95 de las teselas bajó de 1.3 s a 187 ms, con 0 errores en 4102 peticiones.
+  - Contenido de las teselas: se decodificaron tres teselas con la función vieja y la nueva y traen los mismos elementos. Solo cambia el orden, así que pueden variar unos bytes y el ETag.
+- **Riesgo aceptado:** `predios_en_caja` no aplica RLS. Quien ejecute SQL como `catastro_app` puede ver qué `predio_id` caen en una caja (solo los ids, sin datos). La API no la expone. Está documentado en la migración.
+- **Commit:** `e90d2d8`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que vuelva a crear las tres funciones como estaban (0053 y 0020/0021) y borre `predios_en_caja`. No toca datos.
+
+## 2026-12-07 · Escenarios de k6: mapa, ficha, verificador, trámites y ráfaga de webhooks (Fase 10)
+
+- **Qué cambió:**
+  - `tests/k6/catastro.js` ya no solo pide `salud`: hace la mezcla de la ERS §10.4 con 70 % teselas (recorridos de 4 teselas vecinas de z15 a z17 en colonias al azar, plano o satelital), 15 % ficha de predio, 5 % verificador público y 10 % trámites (los propios o la bandeja). Todo es lectura. Los umbrales de §10.2 van por tipo (`tesela`, `lectura`, `webhook`).
+  - La sesión se abre una vez en `setup()` con `K6_CORREO` y `K6_CONTRASENA` (por omisión, el ciudadano demo). `K6_TOTP` saca el código del segundo factor para medir con una cuenta del personal. `K6_DOCUMENTO` es el uuid real para el verificador.
+  - Ráfaga de webhooks (§10.4), solo con `K6_WEBHOOKS=1`: 500 por minuto (20 en `humo`) y 20 % repetidos, sin iteraciones perdidas. Escribe en `pagos.webhook_evento` y en la cola; como los cargos no son nuestros, el worker los cierra como «pago desconocido» sin llamar a Openpay. Mide la respuesta y los repetidos, no «cero recibos duplicados», que pide cargos reales.
+  - `make estres` pasa esas variables al contenedor y funciona en Git Bash (Windows), que antes convertía `/k6/catastro.js` en `C:/Program Files/Git/k6/...`. En Windows, la API local se alcanza con `K6_BASE_URL=http://host.docker.internal:8080`.
+- **Por qué:** casilla de k6 de la Fase 10 del `PLAN.md`. La casilla sigue abierta hasta que se corra en staging con la ráfaga de webhooks.
+- **Primera corrida (local, Windows, `humo`, 5 usuarios, ciudadano demo, con webhooks):** 0 errores en 695 peticiones, sin iteraciones perdidas y ninguna tesela > 500 KB. No cumplen §10.2: teselas p95 1.1 s (pide 150 ms; una sola tesela vacía tarda unos 300 ms sin carga), webhook p95 210 ms (pide 100 ms) y lecturas p99 576 ms (pide 500 ms). En local, API, base, Docker y k6 comparten la misma PC: es solo referencia.
+- **Commit:** `6e34d2d`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos. Lo que escribió una ráfaga de webhooks se queda en `pagos.webhook_evento` y en `auditoria.cola_trabajo`.
+
+## 2026-12-07 · Pendiente para César: fallas de la e.firma (tarea 15)
+
+- **Qué cambió:** `docs/pendientes.md` suma la tarea 15 con cuatro fallas comprobadas de la e.firma (RF-46, `216915a`): con la contraseña basta para registrar una e.firma y pasar el segundo factor; no respeta el bloqueo por intentos; ECDSA nunca verifica; un certificado sin RFC pasa. Más cinco menores sin comprobar a fondo.
+- **Por qué:** salió en una revisión del código; el módulo es de César (área 2) y debe quedar antes de la siguiente versión.
+- **Commit:** `cc6f9fc`
+- **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
+
+## 2026-12-07 · Hashes pendientes del registro
+
+- **Qué cambió:** se completan los `pendiente` de seis entradas: demo local sin llaves (`5efecd0`), e.firma (`216915a`), versiones 0.10.0, 0.8.0 y 0.7.0, y el cierre de los flujos del BPMN (`c062cbe`, 10 commits).
+- **Por qué:** la convención pide completarlos con el cambio siguiente y se habían quedado sin hash.
+- **Commit:** `1d3902e`
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca este archivo.
+
+## 2026-12-07 · Demo local sin llaves: `make pagar FOLIO=…` y `ARCHIVOS=disco`
+
+- **Qué cambió:**
+  - **`make pagar FOLIO=CAT-…`** (`catastro-api pagar`, solo local y test con `PERMITIR_DEMO=1`; en staging y producción el Makefile se niega): confirma el SPEI o la tienda que el ciudadano ya pidió. Usa la conciliación de siempre con una pasarela falsa propia, así que el pago, la orden, el trámite y el recibo avanzan igual que cuando Openpay confirma el cargo. Nunca llama a Openpay.
+  - **`ARCHIVOS=disco`** (solo local, sin R2): los documentos subidos y los PDF emitidos se guardan en `.archivos-local/`, junto al `.env` (ignorada por git). Sin la variable todo sigue en memoria, como antes.
+  - **Pruebas:** integración de `PagoSimulado` y unitarias de `ArchivosEnDisco`.
+- **Por qué:** plan B para la revisión del profe si la demo es en local. Sin llaves de Openpay ninguna cédula pasaba de «Por pagar» (pendientes, tarea 10), y sin R2 los PDF y documentos se perdían al reiniciar la API (la descarga daba 500).
+- **Commit:** `5efecd0` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos; lo que ya se guardó en `.archivos-local/` se queda en disco.
+
+## 2026-12-07 — e.firma simulada del personal como segundo factor (RF-46)
+
+- **Qué cambió:**
+  - Migración `0055_efirma_personal.sql`: guarda el certificado público (DER, huella SHA-256, RFC/CURP/serie/sujeto/vigencia) en `seguridad.efirma_personal` y retos de un solo uso en `seguridad.efirma_reto`; la vista `seguridad.v_usuario_admin` expone `tiene_efirma`. La `.key` nunca se guarda.
+  - API: `POST /api/v1/sesiones/actual/efirma/reto` y `POST /api/v1/sesiones/actual/efirma` (firma en el navegador, el servidor verifica y eleva la sesión de segundo factor; TOTP sigue disponible). `SesionActual` reporta `tiene_efirma`. Admin: `DELETE /api/v1/usuarios/{id}/efirma` (`reiniciar_efirma`, revoca sesiones, bitácora `REINICIAR_EFIRMA`).
+  - Contrato `docs/api/openapi.json` y cliente web regenerado. Web: `/segundo-factor` ofrece TOTP o e.firma (`apps/web/src/lib/efirma.ts` lee `.cer/.key` y firma el reto sin subir la llave); ficha de usuario muestra y puede reiniciar e.firma.
+  - Script de apoyo `scripts/efirma-demo.sh` para generar un par de prueba PKCS8 sin cifrar (un certificado por cuenta).
+- **Por qué:** RF-46 (e.firma del personal como alternativa a TOTP, simulada y sin validez SAT). Es la casilla abierta del área 2 en PLAN/pendientes.
+- **Commit:** `216915a`
+- **Cómo revertirlo:** `git revert <hash>`. La migración 0055 crea tablas/vista; en una base ya migrada se revierten con una migración nueva (`DROP TABLE seguridad.efirma_reto, seguridad.efirma_personal` y restaurar la vista). Los certificados/retos registrados quedan en la base.
+
+## 2026-12-07 · Soltar con motivo, historial del caso y plazo en días hábiles en la bandeja (RF-CAS-01, punto 4 del área 6)
+
+- **Qué cambió:**
+  - **Migración 0054:** el Gestor escribe en `caso_movimiento` solo sus propios `tomar` y `soltar`; `soltar` exige motivo. `tramites.dias_habiles_hasta(fecha)` cuenta los días hábiles que faltan (0 si vence hoy, negativo si ya pasó).
+  - **API:** `POST /caso/soltar` pide motivo y solo lo hace quien lleva el caso. Tomar, o empezar a trabajar un caso libre, queda como `tomar`. `CasoTramite.movimientos` (solo personal). `ResumenTramite` y `DetalleTramite` suman `asignado` (solo GES y DIR) y `dias_habiles`. Contrato y cliente regenerado.
+  - **Web**, en pantallas de Kat (tarea 13 de `docs/pendientes.md`): «Soltar caso» abre el diálogo de motivo; panel nuevo «Historial del caso»; la bandeja suma «Lo lleva» y los días hábiles bajo «Vence» (en rojo con 3 o menos); «Firma de cédulas» del menú abre la bandeja con las cédulas por autorizar.
+  - **Pruebas:** `BandejaCasoPruebas` y dos e2e en `fases-bpmn.spec.ts`.
+  - **ERS** RF-CAS-01 y ADR-0010.
+- **Por qué:** el punto 4 del plan del área 6. La alerta de la bandeja contaba días naturales en el navegador; nadie sabía quién llevaba cada caso sin abrirlo, ni por qué se soltó; y «Firma de cédulas» no llevaba a ningún lado.
+- **Commit:** `9be1cb4` (8 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0054 no se revierte sola: una migración nueva borra la regla `caso_movimiento_gestor`, la restricción `soltar_con_motivo`, el `GRANT INSERT` y la función. Los movimientos ya escritos se quedan.
+
+## 2026-12-07 · La captura de la cédula se lee bien: nombres, ancho y solo lectura (RF-TRA-11)
+
+- **Qué cambió:**
+  - **Core:** `EtiquetasCaptura` da el nombre legible de la conservación (`bueno` → «Bueno»), la terminación (`obra_negra` → «Obra negra») y las causas de méritos y deméritos (`topografia` → «Topografía»). No hay catálogo de esos códigos en la base (0001 lo deja pendiente); un código desconocido sale sin guiones bajos y con mayúscula.
+  - **API:** `GET /tramites/{folio}/captura` manda `conservaciones` y `terminaciones` (clave y nombre; al final, los valores capturados que no están en la lista) y los coeficientes con nombre legible. El PDF de la cédula usa los mismos nombres. Contrato y cliente regenerado.
+  - **Web:** Conservación y Terminación son listas; Tipología ocupa todo el ancho y nada se encima ni se corta en escritorio ni en teléfono; aviso «Cédula emitida: solo lectura» (o «En firma») cuando no se puede editar. Cambio mínimo en la pantalla de Kat (pendientes, tarea 14).
+  - **Pruebas:** unitarias de `EtiquetasCaptura`, integración de la captura con los nombres, y dos e2e (nombres y ancho con `sinBrincos` al guardar; aviso de solo lectura).
+- **Por qué:** en la demo de la cédula, «Habitacional popular» se encimaba con Conservación, se veían códigos crudos y la captura emitida se veía gris sin explicación.
+- **Commit:** `6ab96ae` (5 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No toca datos.
+
 ## 2026-12-07 · Versión 0.10.0 a producción
 
 - **Qué cambió:** se libera la 0.10.0 (`release/0.10.0` → `main`): portada y acceso renovados, historial de cada predio, quién hizo cada paso del trámite, reparto y reasignación de casos, captura de la cédula por el Gestor, prescripción del predial y modelos 3D por categoría. Notas en [versiones/v0.10.0.md](versiones/v0.10.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `1227765`
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.9.0 (`b9e1b95`) y borrar de `auditoria.cola_trabajo` los trabajos `refrescar_adeudos` y `repartir_casos` pendientes; las migraciones 0048 a 0053 no se deshacen (ver las notas).
 
 ## 2026-12-07 · Modelos 3D ilustrativos por categoría, con caché y fondo (RF-MAP-07, ADR-0009)
@@ -29,7 +323,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** integración de RF-MAP-07 (detalle por zoom, caché, aislamiento por ciudadano en ambos fondos) y e2e de la vista 3D.
   - **ERS** RF-MAP-07 con los límites de tamaño y tiempo; ADR-0009 con el diseño y cómo medir (`tests/medir-pantalla.sql`).
 - **Por qué:** los lotes grandes se veían vacíos o como un solo cubo y el mapa del Director tardaba más de 10 s por tesela. Medido con el Director en una pantalla de 15 teselas: máximo 0.71 s por tesela de z13 a z18 en Satelital y 0.37 s en Plano.
-- **Commit:** `pendiente` (3 commits)
+- **Commit:** `5085bf2` (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0053 no se revierte sola: una migración nueva debe restaurar `volumen_3d`, `partes_3d` y `mvt_predios` de la 0047 y borrar `pieza_3d`, sus disparadores y las funciones nuevas. No escribe en tablas del padrón.
 
 ## 2026-12-06 · Reparto de casos que nadie toma y reasignación del Director (RF-CAS-05, RF-CAS-06, ADR-0010)
@@ -46,7 +340,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas:** `RepartoCasosPruebas` (carga, empate, día hábil, solo el sistema; solo el Director reasigna; el bloqueo suelta los casos), permisos prohibidos y una e2e.
   - **ERS:** RF-CAS-05, RF-CAS-06 y la matriz de 14.1. ADR-0010.
 - **Por qué:** la ERS y el BPMN G1 decían que el Gestor toma casos, pero no qué pasa con lo que nadie toma ni con los casos de un Gestor que se va. Miguel decidió el reparto por carga y la reasignación del Director, sin darle permisos de trámites al ADM (M2).
-- **Commit:** `pendiente` (8 commits)
+- **Commit:** `7c7b0a1` (8 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0052 no se revierte sola: hay que escribir una migración nueva que borre el trabajo `repartir_casos` de la cola, el disparador `liberar_casos` y el permiso. Los casos que ya se repartieron se quedan con su Gestor.
 - **Al desplegar (Pako):** la primera corrida reparte de una vez todo lo que esté en `en_revision` o `pagado` sin Gestor desde hace más de un día hábil.
 
@@ -67,6 +361,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** los BPMN definitivos (G7: «Revisa y envía a firma»; D2: «la cédula al Gestor») lo piden, y Miguel decidió seguirlos. Antes una cédula se podía firmar sin que nadie la hubiera capturado, y una constancia regresada y corregida se volvía a cobrar.
 - **Commit:** `2ac7264` (7 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las cédulas que se queden en `pagado` o `en_revision` esperando al Gestor se pasan a firma con `UPDATE tramites.tramite SET estado = 'por_autorizar'` y su renglón en `tramite_evento`.
+
 
 ## 2026-12-06 · Quién hizo cada paso del trámite, y su Gestor y Director (puntos 2 y 4 del profe)
 
@@ -107,6 +402,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** presentar los trámites con el diseño solicitado sin perder el flujo de selección incorporado en `develop`.
 - **Commit:** `4c9ba2c`
 - **Cómo revertirlo:** `git revert <hash>`; no modifica datos.
+
 
 ## 2026-12-06 · Cada «Iniciar trámite» de la portada lleva su trámite (punto 3 del profe)
 
@@ -236,21 +532,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.8.0 (`release/0.8.0` → `main`). Notas en [versiones/v0.8.0.md](versiones/v0.8.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `d9cfc74`
 - **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
 
 ## 2026-12-01 · Se cierran los flujos del BPMN
 
 - **Qué cambió:** registro que no aparta identidades y validación de personas morales; casos, documentos pedidos, visitas y rechazos; cobro de la diferencia y devolución por Openpay; predial en línea; bienes exentos; predios de otra persona; zonas y valores con propuesta y aprobación; captura de la cédula; importación KML y CSV; aceptación de la constancia con código; un solo cobro por orden. El despliegue respalda la base antes de migrar. Migraciones 0038 a 0044. Se retira abrir cambios de zona por predio.
 - **Por qué:** Pako pidió resolver lo que faltaba del BPMN corregido (ADR-0007) y los riesgos que encontró la revisión.
-- **Commit:** `pendiente`
+- **Commit:** `c062cbe` (10 commits)
 - **Cómo revertirlo:** hacia adelante con un hotfix. Las migraciones agregan columnas, tablas y funciones y no borran datos, pero el código anterior no conoce el trámite `predial` ni las personas provisionales.
 
 ## 2026-12-01 · Versión 0.7.0 a producción
 
 - **Qué cambió:** se libera la 0.7.0 (`release/0.7.0` → `main`). Notas en [versiones/v0.7.0.md](versiones/v0.7.0.md).
 - **Por qué:** Pako lo pidió.
-- **Commit:** `pendiente`
+- **Commit:** `36417ed`
 - **Cómo revertirlo:** hotfix hacia adelante; ver las notas.
 
 ## 2026-12-01 · Registro de quien ya está en el padrón

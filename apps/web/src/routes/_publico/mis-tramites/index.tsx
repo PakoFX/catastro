@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
+import faro from '@/assets/banner-tramites-faro.jpg'
 import { Chip } from '@/components/datos/Chip'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
+import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
@@ -31,6 +33,7 @@ function MisTramites() {
 
   return (
     <div className="mx-auto flex max-w-[1800px] flex-col gap-6 px-4 py-8 sm:px-6">
+      <BannerMunicipal foto={faro} />
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
         <p className="text-b1 text-muted-foreground">

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
@@ -19,7 +21,18 @@ public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateT
 
 public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
 
-public sealed record ConceptoPago(string Descripcion, Dinero Monto);
+public sealed record ConceptoPago(string Descripcion, Dinero Monto,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesglosePredialPago? DesglosePredial = null);
+
+/// <summary>Detalle del saldo predial guardado en la orden, en pesos con dos decimales.</summary>
+public sealed record DesglosePredialPago(string ImporteBase, string Recargos, string Descuentos, string AbonosAnteriores)
+{
+    internal static DesglosePredialPago De(DesglosePredial d)
+    {
+        static string Pesos(decimal importe) => importe.ToString("F2", CultureInfo.InvariantCulture);
+        return new(Pesos(d.ImporteBase), Pesos(d.Recargos), Pesos(d.Descuentos), Pesos(d.AbonosAnteriores));
+    }
+}
 
 /// <param name="Estado"><c>pendiente</c>, <c>pagada</c>, <c>expirada</c> o <c>cancelada</c>.</param>
 public sealed record OrdenTramite(string Estado, DateTimeOffset FechaLimite);
@@ -27,6 +40,8 @@ public sealed record OrdenTramite(string Estado, DateTimeOffset FechaLimite);
 public sealed record CargoTramite(string OpenpayId, string Metodo, string Estado, Dinero Monto, string? Referencia, string? UrlComprobante, DateTimeOffset CreadoEn);
 
 public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
+
+public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
 
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
 public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo)
@@ -37,7 +52,8 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
         return new(
             e.Exento,
             e.Monto,
-            [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))],
+            [.. e.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto,
+                c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null))],
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
             [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
             e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null);
@@ -146,6 +162,12 @@ public sealed class PagosModulo : IModulo
         g.MapGet("/tramites/{folio}/recibo", ReciboPdf).WithName("recibo_tramite")
             .WithSummary("PDF del recibo oficial firmado del trámite.")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/tramites/{folio}/recibos", RecibosDelTramite).WithName("recibos_tramite")
+            .WithSummary("Lista los recibos oficiales del trámite, incluidos los cancelados.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapGet("/tramites/{folio}/recibos/{folioRecibo}/pdf", ReciboIndividualPdf).WithName("recibo_tramite_por_folio")
+            .WithSummary("Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite.")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapGet("/tramites/{folio}/orden-pago", OrdenPdf).WithName("orden_pago_tramite")
             .WithSummary("PDF de la orden de pago vigente (RF-PAG-01).")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404).ProducesProblem(409);
@@ -261,6 +283,26 @@ public sealed class PagosModulo : IModulo
     {
         ExigirAlguno(s, VerPago);
         var (recibo, pdf) = await pagos.PdfRecibo(s.Ctx, folio, ct);
+        return ResponderReciboPdf(recibo, pdf, res);
+    }
+
+    private static async Task<Ok<IReadOnlyList<ReciboDelTramiteDto>>> RecibosDelTramite(string folio, Sesion s, ServicioPagos pagos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        var recibos = await pagos.RecibosDelTramite(s.Ctx, folio, ct);
+        res.Headers.CacheControl = "private, no-store";
+        return TypedResults.Ok(recibos);
+    }
+
+    private static async Task<IResult> ReciboIndividualPdf(string folio, string folioRecibo, Sesion s, ServicioPagos pagos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, VerPago);
+        var (recibo, pdf) = await pagos.PdfRecibo(s.Ctx, folio, folioRecibo, ct);
+        return ResponderReciboPdf(recibo, pdf, res);
+    }
+
+    private static IResult ResponderReciboPdf(string recibo, byte[] pdf, HttpResponse res)
+    {
         res.Headers.ContentDisposition = $"inline; filename=\"{recibo}.pdf\"";
         res.Headers.CacheControl = "private, no-store";
         return Results.Bytes(pdf, "application/pdf");

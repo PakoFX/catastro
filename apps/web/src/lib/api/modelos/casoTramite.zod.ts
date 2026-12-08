@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.10.0
+ * OpenAPI spec version: 0.11.0
  */
 import * as zod from 'zod';
 
@@ -27,7 +27,15 @@ export const CasoTramite = zod.object({
   "tipos_documento": zod.array(zod.object({
   "clave": zod.string(),
   "nombre": zod.string()
-})).describe('Lo que el Gestor puede pedir.')
+})).describe('Lo que el Gestor puede pedir.'),
+  "movimientos": zod.array(zod.object({
+  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`.'),
+  "de": zod.string().nullish().describe('Gestor que lo llevaba.'),
+  "a": zod.string().nullish().describe('Gestor que lo recibe.'),
+  "por": zod.string().nullish().describe('Quién lo hizo; `null` si fue el sistema.'),
+  "motivo": zod.string().nullish(),
+  "creado_en": zod.iso.datetime({"offset":true})
+})).nullish().describe('Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás.')
 })
 
 export type CasoTramite = zod.input<typeof CasoTramite>;

@@ -40,7 +40,7 @@ define confirmar
 	fi
 endef
 
-.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo datos llave inegi
+.PHONY: ayuda env up down reiniciar logs ps borrar reconstruir migrar psql all dev test check fmt openapi estres desplegar respaldar sembrar mapa demo pagar datos llave inegi osm ajustar capturas
 
 ayuda: ## Muestra esta ayuda
 	@echo "  Uso: make <comando> [AMBIENTE=local|test|staging|produccion]"
@@ -129,6 +129,13 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 endif
 	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- demo
 
+pagar: ## Sin llaves de Openpay: confirma el SPEI o la tienda que ya pidió el ciudadano (solo local/test): make pagar FOLIO=CAT-2026-000001
+ifneq ($(filter staging produccion,$(AMBIENTE)),)
+	$(error pagar no corre en $(AMBIENTE): ahí paga Openpay)
+endif
+	@[ -n "$(FOLIO)" ] || { echo "  Falta el folio: make pagar FOLIO=CAT-2026-000001"; exit 1; }
+	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
+
 llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) registrada a nombre del Director demo
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error llave no corre en $(AMBIENTE): en producción la llave vive en un KMS)
@@ -141,11 +148,19 @@ ifneq ($(filter staging produccion,$(AMBIENTE)),)
 endif
 	@$(CARGA_ENV) PERMITIR_DATOS=1 dotnet run --project backend/src/Catastro.Datagen
 
-inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a los GeoJSON que usa datagen
-	@for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
+inegi: ## Convierte los zips del Marco Geoestadístico de INEGI (db/inegi/*.zip) a db/inegi/crudo/*.geojson; luego `make ajustar`
+	@set -e; for capa in "ageb CVEGEO" "frentes CVEGEO" "vialidades CVE_LOC,CVEVIAL,NOMVIAL,TIPOVIAL"; do set -- $$capa; \
 	  docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR)/db/inegi:/d $(GDAL) ogr2ogr -f GeoJSON \
 	    --config SHAPE_ENCODING CP1252 -select $$2 -lco COORDINATE_PRECISION=7 -lco RFC7946=YES \
-	    /d/$$1.geojson /vsizip//d/$$1.zip && echo "  db/inegi/$$1.geojson"; done
+	    /d/crudo/$$1.geojson /vsizip//d/$$1.zip && echo "  db/inegi/crudo/$$1.geojson"; done
+
+OVERPASS := [out:xml][timeout:240];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$$"](18.07,-94.61,18.20,-94.25);>;);out;
+osm: ## Baja las calles de OpenStreetMap del municipio (db/osm/vialidades.geojson), la referencia de `make ajustar`
+	@curl -sf --retry 4 --retry-delay 30 -A "catastro-academico/1.0" --max-time 300 --data-urlencode 'data=$(OVERPASS)' 	  https://overpass-api.de/api/interpreter | MSYS_NO_PATHCONV=1 docker run --rm -i -v "$$(pwd -W 2>/dev/null || pwd)/db/osm:/d" $(GDAL) 	  sh -c 'cat > /tmp/o.osm && ogr2ogr -f GeoJSON -select osm_id,highway -lco COORDINATE_PRECISION=7 -lco RFC7946=YES /tmp/v.geojson /tmp/o.osm lines && cp /tmp/v.geojson /d/vialidades.geojson' 	  && echo "  db/osm/vialidades.geojson"
+
+ajustar: ## Ajusta db/inegi/crudo a OpenStreetMap (db/inegi/ajustar.sql) y escribe db/inegi/*.geojson, los que usa datagen
+	@docker rm -f catastro-ajuste >/dev/null 2>&1; MSYS_NO_PATHCONV=1 docker run -d --name catastro-ajuste -e POSTGRES_HOST_AUTH_METHOD=trust 	  -v "$$(pwd -W 2>/dev/null || pwd)/db:/db:ro" postgis/postgis:17-3.5 >/dev/null
+	@trap 'docker rm -f catastro-ajuste >/dev/null' EXIT; 	  until docker exec catastro-ajuste psql -h 127.0.0.1 -U postgres -qtAc 'SELECT 1' >/dev/null 2>&1; do sleep 1; done; 	  MSYS_NO_PATHCONV=1 docker exec catastro-ajuste sh -c 'mkdir -p /tmp/ajuste && cp -r /db/inegi/crudo /tmp/ajuste/ && cp /db/osm/vialidades.geojson /tmp/ajuste/osm.geojson' && 	  docker exec catastro-ajuste psql -U postgres -qc 'CREATE EXTENSION IF NOT EXISTS postgis' && 	  MSYS_NO_PATHCONV=1 docker exec catastro-ajuste psql -U postgres -q -f /db/inegi/ajustar.sql && 	  for c in vialidades frentes ageb; do MSYS_NO_PATHCONV=1 docker exec catastro-ajuste cat /tmp/ajuste/$$c.geojson > db/inegi/$$c.geojson.nuevo 	    && test -s db/inegi/$$c.geojson.nuevo || exit 1; done && 	  for c in vialidades frentes ageb; do mv db/inegi/$$c.geojson.nuevo db/inegi/$$c.geojson; echo "  db/inegi/$$c.geojson"; done
 
 test: ## Pruebas completas sobre una base de test desechable (se borra al final)
 	@$(MAKE) --no-print-directory AMBIENTE=test up
@@ -167,14 +182,20 @@ openapi: ## Regenera el cliente de la web (orval) desde el contrato docs/api/ope
 
 # ---------------------------------------------------------------------
 #  Carga (k6 en Docker, sin instalar nada)
+capturas: ## Capturas del README desde la app local (antes: make all); escriben en docs/capturas/
+	cd apps/web && bun x playwright test -c playwright.capturas.config.ts
+
 # ---------------------------------------------------------------------
 PERFIL ?= humo
 estres: ## Prueba de carga k6: PERFIL=humo|carga|estres|pico|resistencia (ERS §10.4)
 	@if [ "$(AMBIENTE)" = produccion ]; then echo "  No se estresa producción. Usa AMBIENTE=staging."; exit 1; fi
 	@mkdir -p tests/k6/resultados
-	@$(CARGA_ENV) docker run --rm -i --network host -u "$$(id -u):$$(id -g)" \
+	@# MSYS_NO_PATHCONV y `pwd -W`: en Git Bash (Windows) las rutas del contenedor no se convierten a C:/Program Files/Git/...
+	@$(CARGA_ENV) MSYS_NO_PATHCONV=1 docker run --rm -i --network host -u "$$(id -u):$$(id -g)" \
 	  -e BASE_URL="$${K6_BASE_URL:-http://localhost:$$API_PUERTO}" -e PERFIL=$(PERFIL) \
-	  -v "$$PWD/tests/k6:/k6" grafana/k6:1.3.0 run \
+	  -e K6_CORREO -e K6_CONTRASENA -e K6_TOTP -e K6_DOCUMENTO -e K6_WEBHOOKS -e DEMO_CONTRASENA \
+	  -e OPENPAY_WEBHOOK_USER -e OPENPAY_WEBHOOK_PASSWORD \
+	  -v "$$(pwd -W 2>/dev/null || pwd)/tests/k6:/k6" grafana/k6:1.3.0 run \
 	  --summary-export /k6/resultados/$(AMBIENTE)-$(PERFIL)-$$(date +%Y%m%d-%H%M%S).json /k6/catastro.js
 
 # ---------------------------------------------------------------------

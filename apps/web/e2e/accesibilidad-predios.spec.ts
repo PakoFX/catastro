@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 // Accesibilidad de las pantallas de predios (WCAG 2.1 AA con axe) en los dos temas: Mis predios con su ficha y
 // Recibos del predial con un bimestre de cada estado. API simulada (page.route).
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'predio:vincular:propios'] }
 const A = '01a1d405-582f-7a5c-aa4b-0cc1dec0070a'
 const B = '01a1d405-582f-7a5c-aa4b-0cc1dec0070b'
 const mio = (uuid: string, clave: string, calle: string, alCorriente: boolean) => ({
@@ -82,13 +82,13 @@ async function revisar(page: Page) {
 }
 
 for (const tema of ['claro', 'oscuro'] as const) {
-  test(`Accesibilidad · Mis predios con la ficha y el historial abiertos, tema ${tema}`, async ({ page }) => {
+  test(`Accesibilidad · Mis predios con la vista de historial abierta, tema ${tema}`, async ({ page }) => {
     await conTema(page, tema)
     await simularApi(page)
     await page.goto('/mis-predios')
     await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-    await page.getByText('Historial del predio', { exact: true }).click()
-    await expect(page.getByRole('group').getByText('Cambio de propietario')).toBeVisible()
+    await page.getByRole('tab', { name: 'Historial', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Historial del predio' }).getByText('Cambio de propietario')).toBeVisible()
     await revisar(page)
   })
 

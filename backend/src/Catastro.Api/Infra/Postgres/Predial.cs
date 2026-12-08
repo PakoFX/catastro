@@ -11,7 +11,8 @@ namespace Catastro.Api.Infra.Postgres;
 /// <summary>Predial en línea, bienes exentos y predios de otra persona (0042).</summary>
 public sealed partial class PgTx
 {
-    private sealed record FilaBimestre(long HistorialId, short Ejercicio, short Periodo, decimal Saldo);
+    private sealed record FilaBimestre(long HistorialId, short Ejercicio, short Periodo, decimal Saldo,
+        decimal ImporteBase, decimal Recargos, decimal Descuentos, decimal Pagado);
 
     /// <summary>
     /// Bimestres con saldo, del más viejo al más nuevo. Si todos los dueños de hoy llegaron por un trámite, solo desde que
@@ -23,14 +24,17 @@ public sealed partial class PgTx
             WITH duenos AS (SELECT persona_id FROM padron.propietario_predio WHERE predio_id = @predio AND upper_inf(vigencia)),
                  filas AS (SELECT v.* FROM padron.propietario_predio v JOIN duenos USING (persona_id) WHERE v.predio_id = @predio),
                  desde AS (SELECT CASE WHEN bool_or(tramite_id IS NULL) THEN '-infinity'::date ELSE coalesce(min(lower(vigencia)), '-infinity') END AS f FROM filas)
-            SELECT h.historial_id, h.ejercicio, h.periodo, h.saldo
+            SELECT h.historial_id, h.ejercicio, h.periodo, h.saldo, h.importe_base, h.recargos, h.descuentos, h.pagado
               FROM padron.historial_predial h, desde
              WHERE h.predio_id = @predio AND h.saldo > 0 AND NOT padron.predial_prescrito(h.ejercicio, h.periodo)
                AND (make_date(h.ejercicio, h.periodo * 2 - 1, 1) + interval '2 months')::date > coalesce(desde.f, '-infinity'::date)
              ORDER BY h.ejercicio, h.periodo
             """,
             new { predio = predio.Valor },
-            ct))).Select(f => new BimestreAdeudado(f.HistorialId, f.Ejercicio, f.Periodo, Dinero.Nuevo(f.Saldo)))];
+            ct))).Select(f => new BimestreAdeudado(f.HistorialId, f.Ejercicio, f.Periodo, Dinero.Nuevo(f.Saldo))
+            {
+                Desglose = new DesglosePredial(f.ImporteBase, f.Recargos, f.Descuentos, f.Pagado),
+            })];
 
     public Task BloquearPredial(PredioId predio, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtextextended('predial:' || @predio, 0))", new { predio = predio.Valor }, ct));
@@ -42,7 +46,10 @@ public sealed partial class PgTx
     {
         ArgumentNullException.ThrowIfNull(bimestres);
         IReadOnlyList<Concepto> conceptos = [.. bimestres.Select(b => new Concepto(
-            0, string.Create(CultureInfo.InvariantCulture, $"Predial {b.Ejercicio}, bimestre {b.Periodo}"), b.Saldo, "MXN", b.Id))];
+            0, string.Create(CultureInfo.InvariantCulture, $"Predial {b.Ejercicio}, bimestre {b.Periodo}"), b.Saldo, "MXN", b.Id)
+        {
+            DesglosePredial = b.Desglose,
+        })];
         return CrearOrden(tramite, conceptos, Cobro.MontoOrden(conceptos), limite, ct);
     }
 

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
@@ -534,6 +536,216 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await c.ExecuteScalarAsync<long>("SELECT count(*) FROM padron.persona WHERE rfc = @rfc", new { rfc }));
         Assert.Equal("MOR", await c.ExecuteScalarAsync<string>(
             "SELECT r.clave::text FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id) JOIN padron.persona p USING (persona_id) WHERE p.rfc_declarado = @rfc", new { rfc }));
+    }
+
+    private static string SujetoEfirma(string? rfc) =>
+        rfc is null ? "CN=CATASTRO DEMO" : $"CN=CATASTRO DEMO, SERIALNUMBER={rfc}";
+
+    private static byte[] CertificadoRsa(RSA rsa, string? rfc = null)
+    {
+        var req = new CertificateRequest(SujetoEfirma(rfc), rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        return cert.Export(X509ContentType.Cert);
+    }
+
+    private static byte[] CertificadoEcdsa(ECDsa ecdsa, HashAlgorithmName hash, string? rfc = null)
+    {
+        var req = new CertificateRequest(SujetoEfirma(rfc), ecdsa, hash);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        return cert.Export(X509ContentType.Cert);
+    }
+
+    private static byte[] FirmaRsa(RSA rsa, byte[] reto) =>
+        rsa.SignData(reto, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+    private static byte[] FirmaEcdsa(ECDsa ecdsa, byte[] reto, HashAlgorithmName hash) =>
+        ecdsa.SignData(reto, hash, DSASignatureFormat.Rfc3279DerSequence);
+
+    private async Task<(string Id, byte[] Reto)> RetoEfirma(string cookie)
+    {
+        var (estado, cuerpo) = await Pedir("POST", "/api/v1/sesiones/actual/efirma/reto", cookie);
+        Assert.Equal(HttpStatusCode.OK, estado);
+        return (
+            cuerpo.GetProperty("reto_id").GetString()!,
+            Convert.FromBase64String(cuerpo.GetProperty("reto").GetString()!));
+    }
+
+    private Task<(HttpStatusCode Estado, JsonElement Cuerpo)> EnviarEfirma(string cookie, string retoId, byte[] certDer, byte[] firma) =>
+        Pedir("POST", "/api/v1/sesiones/actual/efirma", cookie, new
+        {
+            reto_id = retoId,
+            certificado_der = Convert.ToBase64String(certDer),
+            firma = Convert.ToBase64String(firma),
+        });
+
+    private async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> ConfirmarEfirma(string cookie, byte[] certDer, Func<byte[], byte[]> firmar)
+    {
+        var (id, reto) = await RetoEfirma(cookie);
+        return await EnviarEfirma(cookie, id, certDer, firmar(reto));
+    }
+
+    private static Task DarRfc(UsuarioId id, string rfc) =>
+        Escenario.Sql(
+            """
+            UPDATE padron.persona
+               SET rfc = @rfc
+             WHERE persona_id = (SELECT persona_id FROM seguridad.usuario WHERE usuario_id = @id)
+            """,
+            new { id = id.Valor, rfc });
+
+    private static Task<long> CertificadosDe(UsuarioId id) =>
+        Escenario.Escalar<long>("SELECT count(*) FROM seguridad.efirma_personal WHERE usuario_id = @id", new { id = id.Valor });
+
+    /// <summary>RF-46: la misma e.firma no puede vincularse a otra cuenta.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_RechazaCertificadoVinculadoAOtraCuenta()
+    {
+        var a = await Escenario.Usuario(Rol.Administrador);
+        var b = await Escenario.Usuario(Rol.Administrador);
+        var cookieA = $"catastro_sesion={await Escenario.Sesion(a, Rol.Administrador)}";
+        var cookieB = $"catastro_sesion={await Escenario.Sesion(b, Rol.Administrador)}";
+
+        using var rsa = RSA.Create(2048);
+        var certDer = CertificadoRsa(rsa);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmarEfirma(cookieA, certDer, r => FirmaRsa(rsa, r))).Estado);
+
+        var (estado, cuerpo) = await ConfirmarEfirma(cookieB, certDer, r => FirmaRsa(rsa, r));
+        Assert.Equal(HttpStatusCode.Conflict, estado);
+        Assert.Equal("Esta e.firma ya está vinculada a otra cuenta.", cuerpo.GetProperty("detail").GetString());
+    }
+
+    /// <summary>RF-46: el primer registro de e.firma exige una sesión con TOTP; después e.firma es alternativa de login.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_PrimerRegistroExigeTotpYDespuesEntraSinTotp()
+    {
+        var (u, correo) = await Usuario(Rol.Director);
+        using var rsa = RSA.Create(2048);
+        var certDer = CertificadoRsa(rsa);
+
+        var (_, cookie) = await Login(correo, Clave);
+        Assert.False(await SegundoFactor(cookie!));
+        var (id, reto) = await RetoEfirma(cookie!);
+        var (sinTotp, cuerpo) = await EnviarEfirma(cookie!, id, certDer, FirmaRsa(rsa, reto));
+        Assert.Equal(HttpStatusCode.Forbidden, sinTotp);
+        Assert.Contains("TOTP", cuerpo.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0L, await CertificadosDe(u));
+
+        var cookieMfa = $"catastro_sesion={await Escenario.Sesion(u, Rol.Director)}";
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmarEfirma(cookieMfa, certDer, r => FirmaRsa(rsa, r))).Estado);
+        Assert.Equal(1L, await CertificadosDe(u));
+
+        var (_, otra) = await Login(correo, Clave);
+        Assert.False(await SegundoFactor(otra!));
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmarEfirma(otra!, certDer, r => FirmaRsa(rsa, r))).Estado);
+        Assert.True(await SegundoFactor(otra!));
+    }
+
+    /// <summary>RF-CTA-06: cuatro fallos se limpian con el acierto; el quinto bloquea.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_ExitoLimpiaIntentosYCincoFallosBloquean()
+    {
+        var u = await Escenario.Usuario(Rol.Director);
+        var cookie = $"catastro_sesion={await Escenario.Sesion(u, Rol.Director)}";
+        using var rsa = RSA.Create(2048);
+        using var otra = RSA.Create(2048);
+        var certDer = CertificadoRsa(rsa);
+
+        for (var i = 0; i < 4; i++)
+        {
+            var (id, reto) = await RetoEfirma(cookie);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await EnviarEfirma(cookie, id, certDer, FirmaRsa(otra, reto))).Estado);
+        }
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmarEfirma(cookie, certDer, r => FirmaRsa(rsa, r))).Estado);
+        Assert.True(await Escenario.Escalar<bool>(
+            "SELECT intentos_fallidos = 0 AND bloqueado_hasta IS NULL FROM seguridad.usuario WHERE usuario_id = @id",
+            new { id = u.Valor }));
+
+        for (var i = 0; i < 5; i++)
+        {
+            var (id, reto) = await RetoEfirma(cookie);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await EnviarEfirma(cookie, id, certDer, FirmaRsa(otra, reto))).Estado);
+        }
+        var (bloqueado, cuerpo) = await ConfirmarEfirma(cookie, certDer, r => FirmaRsa(rsa, r));
+        Assert.Equal(HttpStatusCode.Forbidden, bloqueado);
+        Assert.Contains("bloqueada temporalmente", cuerpo.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>RF-46: si la cuenta tiene RFC, el certificado debe traerlo y coincidir.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_ExigeRfcDelCertificado()
+    {
+        async Task<string> CookieMfa(UsuarioId u) => $"catastro_sesion={await Escenario.Sesion(u, Rol.Director)}";
+
+        var conRfc = await Escenario.Usuario(Rol.Director);
+        var rfc = Escenario.RfcMoralUnico();
+        await DarRfc(conRfc, rfc);
+        using var rsa = RSA.Create(2048);
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmarEfirma(
+            await CookieMfa(conRfc), CertificadoRsa(rsa, rfc), r => FirmaRsa(rsa, r))).Estado);
+
+        var distinto = await Escenario.Usuario(Rol.Director);
+        await DarRfc(distinto, Escenario.RfcMoralUnico());
+        using var rsa2 = RSA.Create(2048);
+        var (malRfc, _) = await ConfirmarEfirma(
+            await CookieMfa(distinto), CertificadoRsa(rsa2, Escenario.RfcMoralUnico()), r => FirmaRsa(rsa2, r));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, malRfc);
+        Assert.Equal(0L, await CertificadosDe(distinto));
+
+        var sinRfc = await Escenario.Usuario(Rol.Director);
+        await DarRfc(sinRfc, Escenario.RfcMoralUnico());
+        using var rsa3 = RSA.Create(2048);
+        var (sinRfcCert, _) = await ConfirmarEfirma(
+            await CookieMfa(sinRfc), CertificadoRsa(rsa3), r => FirmaRsa(rsa3, r));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, sinRfcCert);
+        Assert.Equal(0L, await CertificadosDe(sinRfc));
+    }
+
+    /// <summary>RF-46: un .cer ilegible cuenta como fallo y responde 422, nunca 500.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_RechazaCertificadoIlegible()
+    {
+        var u = await Escenario.Usuario(Rol.Director);
+        var cookie = $"catastro_sesion={await Escenario.Sesion(u, Rol.Director)}";
+        var (id, _) = await RetoEfirma(cookie);
+        var (estado, _) = await EnviarEfirma(cookie, id, new byte[] { 1, 2, 3 }, new byte[256]);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);
+        Assert.Equal(0L, await CertificadosDe(u));
+    }
+
+    /// <summary>RF-46: la e.firma puede ser ECDSA; se verifica con el hash de su curva.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_AceptaEcdsaP384()
+    {
+        var u = await Escenario.Usuario(Rol.Director);
+        var cookie = $"catastro_sesion={await Escenario.Sesion(u, Rol.Director)}";
+        using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var certDer = CertificadoEcdsa(ecdsa, HashAlgorithmName.SHA384);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmarEfirma(
+            cookie, certDer, r => FirmaEcdsa(ecdsa, r, HashAlgorithmName.SHA384))).Estado);
+        Assert.Equal(1L, await CertificadosDe(u));
+    }
+
+    /// <summary>RF-46: dos altas simultáneas solo dejan una e.firma.</summary>
+    [Fact]
+    public async Task Rf_Cta_Efirma_AltasSimultaneasDejanUnaSola()
+    {
+        var u = await Escenario.Usuario(Rol.Director);
+        var cookie = $"catastro_sesion={await Escenario.Sesion(u, Rol.Director)}";
+        using var rsa1 = RSA.Create(2048);
+        using var rsa2 = RSA.Create(2048);
+        var (id1, reto1) = await RetoEfirma(cookie);
+        var (id2, reto2) = await RetoEfirma(cookie);
+
+        var respuestas = await Task.WhenAll(
+            EnviarEfirma(cookie, id1, CertificadoRsa(rsa1), FirmaRsa(rsa1, reto1)),
+            EnviarEfirma(cookie, id2, CertificadoRsa(rsa2), FirmaRsa(rsa2, reto2)));
+
+        Assert.Equal(
+            new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict },
+            respuestas.Select(r => r.Estado).OrderBy(e => (int)e).ToArray());
+        Assert.Equal(1L, await CertificadosDe(u));
     }
 
     /// <summary>Un representante que no está en el padrón se da de alta con los datos del registro.</summary>

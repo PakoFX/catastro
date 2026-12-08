@@ -29,6 +29,8 @@ public sealed record AvaluoCaptura(Dinero Terreno, Dinero Construcciones, Dinero
 
 /// <param name="Capturada">Ya se guardó una captura; si no, son los datos que hoy tiene el predio.</param>
 /// <param name="Editable">El trámite todavía admite captura.</param>
+/// <param name="Conservaciones">Estados de conservación con su nombre; al final, los valores capturados que no están en la lista.</param>
+/// <param name="Terminaciones">Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista.</param>
 /// <param name="Enviable">El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado.</param>
 public sealed record CapturaCedula(
     bool Capturada,
@@ -38,7 +40,9 @@ public sealed record CapturaCedula(
     DatosCaptura Datos,
     AvaluoCaptura Avaluo,
     IReadOnlyList<CoeficienteCaptura> Coeficientes,
-    IReadOnlyList<TipologiaCaptura> Tipologias);
+    IReadOnlyList<TipologiaCaptura> Tipologias,
+    IReadOnlyList<OpcionCaptura> Conservaciones,
+    IReadOnlyList<OpcionCaptura> Terminaciones);
 
 /// <summary>RF-TRA-11: el Gestor captura la cédula; se aplica al predio cuando el Director firma.</summary>
 public sealed class CapturaModulo : IModulo
@@ -96,7 +100,9 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
             datos.Coeficientes.Select(id => coeficientes.FirstOrDefault(c => c.Id == id)?.Factor ?? 1m),
             [.. datos.Construcciones.Select(c => new Construccion("", c.Estado, c.Terminacion, c.Anio, c.AreaM2, tipologias.FirstOrDefault(x => x.Id == c.TipologiaId)?.ValorM2))]);
         return new CapturaCedula(
-            guardada is not null, Editable(t.Estado), await ServicioTramites.PorQueNoSeEnvia(tx, t, ct) is null, tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias);
+            guardada is not null, Editable(t.Estado), await ServicioTramites.PorQueNoSeEnvia(tx, t, ct) is null, tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias,
+            EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Conservaciones, datos.Construcciones.Select(c => c.Estado)),
+            EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Terminaciones, datos.Construcciones.Select(c => c.Terminacion)));
     }
 
     public async Task<CapturaCedula> Consultar(Contexto ctx, string folio, CancellationToken ct)

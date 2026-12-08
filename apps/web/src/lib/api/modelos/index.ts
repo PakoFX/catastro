@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.10.0
+ * OpenAPI spec version: 0.11.0
  */
 
 export * from './abrirAltaExentaBody.zod';
@@ -37,6 +37,8 @@ export * from './coleccionPredios.zod';
 export * from './coloniaMapa.zod';
 export * from './coloniaServicios.zod';
 export * from './conceptoPago.zod';
+export * from './confirmarEfirmaBody.zod';
+export * from './confirmarEfirmaSolicitud.zod';
 export * from './confirmarTotp.zod';
 export * from './confirmarTotpBody.zod';
 export * from './construccionCaptura.zod';
@@ -64,6 +66,7 @@ export * from './decisionIdentidad.zod';
 export * from './decisionSeguimiento.zod';
 export * from './decisionValor.zod';
 export * from './descartarTrabajoBody.zod';
+export * from './desglosePredialPago.zod';
 export * from './detalleOrden.zod';
 export * from './detalleTramite.zod';
 export * from './discrepanciaPago.zod';
@@ -116,8 +119,10 @@ export * from './listarWebhooksParams.zod';
 export * from './miIdentidad.zod';
 export * from './miPredio.zod';
 export * from './misTramitesParams.zod';
+export * from './movimientoCaso.zod';
 export * from './movimientoPredio.zod';
 export * from './nuevoTotp.zod';
+export * from './opcionCaptura.zod';
 export * from './opcionValor.zod';
 export * from './oponerseBody.zod';
 export * from './oponerseEnVentanillaBody.zod';
@@ -156,6 +161,7 @@ export * from './publicarTarifaBody.zod';
 export * from './reasignarCasoBody.zod';
 export * from './rechazarOrdenBody.zod';
 export * from './rechazarTramiteBody.zod';
+export * from './reciboDelTramiteDto.zod';
 export * from './reciboOficial.zod';
 export * from './reciboPredial.zod';
 export * from './reciboTramite.zod';
@@ -179,6 +185,7 @@ export * from './resumenCola.zod';
 export * from './resumenOrden.zod';
 export * from './resumenPanel.zod';
 export * from './resumenTramite.zod';
+export * from './retoEfirmaRespuesta.zod';
 export * from './revisarDocumentoBody.zod';
 export * from './revisionDocumento.zod';
 export * from './rolDetalle.zod';
@@ -212,12 +219,14 @@ export * from './solicitudRegistro.zod';
 export * from './solicitudRestablecer.zod';
 export * from './solicitudSeguimiento.zod';
 export * from './solicitudSesion.zod';
+export * from './solicitudSoltar.zod';
 export * from './solicitudTarifa.zod';
 export * from './solicitudTramite.zod';
 export * from './solicitudValor.zod';
 export * from './solicitudVerificacion.zod';
 export * from './solicitudVinculacion.zod';
 export * from './solicitudVisita.zod';
+export * from './soltarCasoBody.zod';
 export * from './subidaDocumento.zod';
 export * from './subirDocumentoBody.zod';
 export * from './subirDocumentoIdentidadBody.zod';

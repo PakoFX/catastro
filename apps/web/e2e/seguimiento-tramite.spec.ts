@@ -1,0 +1,132 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { sinBrincos } from './sinBrincos'
+
+// Tarea 6 de docs/pendientes.md (puntos 2 y 4 del profe): la línea del tiempo dice quién hizo
+// cada paso y el personal ve al Gestor y a quien autorizó. API simulada, sin base.
+const FOLIO = 'CAT-2026-000606'
+const UUID = '01a1d405-582f-7a5c-aa4b-0cc1dec0060d'
+
+const pasos = [
+  { de: null, a: 'recibido', creado_en: '2026-11-13T09:23:35Z' },
+  { de: 'recibido', a: 'en_revision', creado_en: '2026-11-13T10:00:00Z' },
+  { de: 'en_revision', a: 'por_pagar', creado_en: '2026-11-14T10:00:00Z' },
+  { de: 'pagado', a: 'emitido', creado_en: '2026-11-15T10:00:00Z' },
+]
+const comoCiudadano = ['Solicitante', 'Sistema', 'Gestor de casos', 'Director']
+const comoPersonal = ['Solicitante', 'Sistema', 'Ana Gestora Demo', 'Beto Director Demo']
+
+const detalle = (quien: (string | null)[], responsables: { gestor: string | null; director: string | null }, estado = 'emitido') => ({
+  folio: FOLIO,
+  tipo: 'no_adeudo',
+  estado,
+  fecha_solicitud: '2026-11-13T09:23:35Z',
+  fecha_limite: '2026-12-04',
+  titular: 'DEMO CIU',
+  clave: '0104000010100100200006',
+  direccion: 'Benito Juárez 102',
+  eventos: pasos.map((p, i) => ({ ...p, motivo: null, quien: quien[i] })),
+  requisitos: [],
+  ...responsables,
+})
+const pago = {
+  exento: false,
+  monto: '350.00',
+  conceptos: [{ descripcion: 'Constancia de no adeudo', monto: '350.00' }],
+  orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
+  cargos: [],
+  recibo: { folio: 'REC-2026-0000606', uuid: UUID, cancelado: false },
+}
+const tarifas = {
+  elementos: [{ tipo_tramite: 'no_adeudo', concepto: 'Constancia de no adeudo', monto: '350.00', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }],
+  total: 1,
+}
+const documento = { folio: 'CNA-2026-000606', uuid: UUID, vigente_hasta: '2027-01-14', estado: 'vigente' }
+const caso = {
+  asignado: null,
+  mio: false,
+  motivo_cambio: null,
+  porcentaje: null,
+  transmite: null,
+  clave_solicitada: null,
+  causa_baja: null,
+  falta_aceptar: false,
+  visitas: [],
+  tipos_documento: [],
+}
+
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
+const director = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'cedula:firmar:todos'] }
+
+/** Un renglón de la ficha (`<dt>` + `<dd>`) por su etiqueta exacta. */
+const dato = (page: Page, etiqueta: string) =>
+  page.locator('dl > div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${etiqueta}$`) }) })
+
+/** `respuesta()` se lee en cada petición: así una prueba puede cambiar lo que manda la API a media prueba. */
+async function simularApi(page: Page, sesion: object, respuesta: () => object) {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: respuesta() }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) => r.fulfill({ json: documento }))
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
+}
+
+test('Tarea 6 · el ciudadano ve quién hizo cada paso por su rol, sin nombres del personal', async ({ page }) => {
+  await simularApi(page, ciudadano, () => detalle(comoCiudadano, { gestor: null, director: null }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  for (const quien of comoCiudadano) await expect(page.getByText(`por ${quien}`, { exact: true })).toBeVisible()
+  await expect(dato(page, 'Gestor')).toHaveCount(0)
+  await expect(dato(page, 'Autorizó')).toHaveCount(0)
+})
+
+test('Tarea 6 · el personal ve el nombre de quien hizo cada paso, su Gestor y quien autorizó', async ({ page }) => {
+  await simularApi(page, director, () => detalle(comoPersonal, { gestor: 'Ana Gestora Demo', director: 'Beto Director Demo' }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  for (const quien of comoPersonal) await expect(page.getByText(`por ${quien}`, { exact: true })).toBeVisible()
+  await expect(dato(page, 'Gestor').locator('dd')).toHaveText('Ana Gestora Demo')
+  await expect(dato(page, 'Autorizó').locator('dd')).toHaveText('Beto Director Demo')
+})
+
+test('Tarea 6 · el renglón de quién no mueve nada cuando el dato llega', async ({ page }) => {
+  let conQuien = false
+  await simularApi(page, ciudadano, () => detalle(conQuien ? comoCiudadano : pasos.map(() => null), { gestor: null, director: null }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Solicitado', { exact: true })).toBeVisible()
+  await sinBrincos(
+    page,
+    {
+      historial: page.getByRole('heading', { name: 'Historial' }),
+      aNombreDe: page.getByText('A nombre de', { exact: true }),
+      solicitado: page.getByText('Solicitado', { exact: true }),
+    },
+    async () => {
+      conQuien = true
+      await page.reload()
+      await expect(page.getByText('por Director', { exact: true })).toBeVisible()
+    },
+  )
+})
+
+test('Tarea 6 · los renglones del Gestor y de quién autorizó están siempre: tomar el caso no mueve nada', async ({ page }) => {
+  let tomado = false
+  // Abierto («en revisión»): el panel Caso solo existe mientras el trámite no termina.
+  await simularApi(page, director, () => detalle(comoPersonal, { gestor: tomado ? 'Ana Gestora Demo' : null, director: null }, 'en_revision'))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(dato(page, 'Gestor').locator('dd')).toHaveText('—')
+  await expect(dato(page, 'Autorizó').locator('dd')).toHaveText('—')
+  await sinBrincos(
+    page,
+    {
+      solicitado: page.getByText('Solicitado', { exact: true }),
+      autorizo: dato(page, 'Autorizó'),
+      caso: page.getByRole('heading', { name: 'Caso', exact: true }),
+    },
+    async () => {
+      tomado = true
+      await page.reload()
+      await expect(dato(page, 'Gestor').locator('dd')).toHaveText('Ana Gestora Demo')
+    },
+  )
+})

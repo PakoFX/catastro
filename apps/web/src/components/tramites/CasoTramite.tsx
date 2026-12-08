@@ -105,9 +105,15 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-b1">{c.mio ? 'Lo llevas tú.' : c.asignado ? `Lo lleva ${c.asignado}.` : 'Está libre.'}</p>
           {c.mio ? (
-            <Button variant="outline" disabled={soltar.isPending} onClick={() => directo(soltar.mutateAsync({ folio }), 'Caso libre')}>
-              Soltar caso
-            </Button>
+            <DialogoMotivo
+              disparador={<Button variant="outline">Soltar caso</Button>}
+              titulo="Soltar caso"
+              descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
+              confirmar="Soltar caso"
+              variante="default"
+              minimo={5}
+              accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
+            />
           ) : (
             !c.asignado && (
               <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 import { Boton3D } from './Boton3D'
 import { type Base, CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo } from './estilo'
-import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen } from './vista3d'
+import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from './vista3d'
 
 // Cada casilla prende o apaga sus capas; cuál se ve en cada zoom lo decide el estilo (ZOOM).
 const CAPAS = {
@@ -52,12 +52,14 @@ export function MapaPredios({
   useEffect(() => {
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO, center: CENTRO, zoom: 14, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-    m.on('click', 'predios', (e) => {
-      const uuid = e.features?.[0]?.properties.uuid
-      if (typeof uuid === 'string') alSeleccionar.current(uuid)
+    // El edificio en 3D gana al lote plano que queda detrás de él (predioEnPunto).
+    m.on('click', (e) => {
+      const uuid = predioEnPunto(m, e.point, 'predios', 'uuid')
+      if (uuid) alSeleccionar.current(uuid)
     })
-    m.on('mouseenter', 'predios', () => (m.getCanvas().style.cursor = 'pointer'))
-    m.on('mouseleave', 'predios', () => (m.getCanvas().style.cursor = ''))
+    m.on('mousemove', (e) => {
+      m.getCanvas().style.cursor = predioEnPunto(m, e.point, 'predios', 'uuid') ? 'pointer' : ''
+    })
     m.on('style.load', () => {
       // Los lotes GeoJSON siguen dando la selección. El modelo viene de la tesela con RLS.
       m.addSource(FUENTE_PREDIOS, fuentePredios)

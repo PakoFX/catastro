@@ -17,6 +17,7 @@ import {
   useBloquear,
   useCambiarRol,
   useDesbloquear,
+  useReiniciarEfirma,
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
@@ -42,6 +43,7 @@ function DetalleUsuario() {
   const bloquear = useBloquear()
   const desbloquear = useDesbloquear()
   const reiniciarTotp = useReiniciarTotp()
+  const reiniciarEfirma = useReiniciarEfirma()
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
@@ -67,7 +69,8 @@ function DetalleUsuario() {
       <Panel titulo="Cuenta">
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           <Dato t="Rol">{u.rol.nombre}</Dato>
-          <Dato t="Segundo factor">{u.tiene_totp ? 'Activo' : 'Sin activar'}</Dato>
+          <Dato t="Segundo factor (TOTP)">{u.tiene_totp ? 'Activo' : 'Sin activar'}</Dato>
+          <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
           <Dato t="Celular verificado">{d.celular_verificado ? 'Sí' : 'No'}</Dato>
           <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
@@ -126,11 +129,20 @@ function DetalleUsuario() {
           )}
           {u.tiene_totp && (
             <DialogoMotivo
-              disparador={<Button variant="outline">Reiniciar segundo factor</Button>}
-              titulo="Reiniciar el segundo factor"
-              descripcion="Se cierran sus sesiones; la próxima vez que entre dará de alta su app autenticadora de nuevo."
+              disparador={<Button variant="outline">Reiniciar TOTP</Button>}
+              titulo="Reiniciar el segundo factor (TOTP)"
+              descripcion="Se cierran sus sesiones; la proxima vez que entre dara de alta su app autenticadora de nuevo."
               confirmar="Reiniciar"
-              accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor reiniciado'))}
+              accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor TOTP reiniciado'))}
+            />
+          )}
+          {u.tiene_efirma && (
+            <DialogoMotivo
+              disparador={<Button variant="outline">Reiniciar e.firma</Button>}
+              titulo="Reiniciar la e.firma"
+              descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona debera confirmarla de nuevo al entrar."
+              confirmar="Reiniciar"
+              accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
             />
           )}
         </div>

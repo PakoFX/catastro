@@ -86,6 +86,14 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 
 **Acceso.** Se entra y se recupera la contrase√±a con correo, CURP o RFC. El enlace de recuperaci√≥n pide adem√°s un c√≥digo de 6 d√≠gitos del correo (3 env√≠os, 5 intentos). Las personas f√≠sicas y morales usan cuentas separadas, cada una con su correo.
 
+**e.firma (segundo factor del personal, simulada).** Es alternativa a TOTP en `/segundo-factor` (no es SAT/FIEL real). El certificado y la llave se generan en tu maquina y la firma ocurre en el navegador: la `.key` **nunca** se sube al servidor ni a git. El **primer registro** exige una sesion con TOTP ya confirmado; despues la e.firma sustituye al codigo. Genera **un par por cuenta** (la huella queda ligada a esa cuenta en el primer uso y es unica; si la cuenta tiene RFC, debe coincidir con el del certificado):
+
+```bash
+bash scripts/efirma-demo.sh <cuenta>   # ej: bash scripts/efirma-demo.sh adm
+```
+
+Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL real cifrada no es compatible). No subas `.cer/.key/.pem` a git (`.gitignore` ya los ignora). Para cambiar la e.firma de una cuenta, un admin usa "Reiniciar e.firma".
+
 **Registro.** Registrar una persona moral ya no cambia el nombre de alguien del padr√≥n.
 
 **Desde la 0.8.0.**
@@ -98,7 +106,7 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 - Zonas, manzanas, servicios y valores: los propone el Gestor y los aprueba el Director.
 - El cambio de zona por predio ya no se abre; las √≥rdenes que exist√≠an se pueden terminar.
 
-**Base de datos.** Migraciones hasta la `0045`.
+**Base de datos.** Migraciones hasta la `0055` (la 0045 lleg√≥ despu√©s de la 0046 y la 0047 y se aplica igual; 0048-0049 prescripci√≥n predial y refresco por bimestre; 0050 historial del predio; 0051 actores del tr√°mite; 0052 reparto y reasignaci√≥n de casos; 0053 modelos 3D; 0054 historial del caso y d√≠as h√°biles de la bandeja; 0055 e.firma del personal).
 
 ## 5. Qu√© falta
 
@@ -118,19 +126,20 @@ Las fallas y tareas abiertas, con su detalle, est√°n en [pendientes.md](pendient
 
 Las pantallas son de Kat en lo visual y del √°rea due√±a en lo que hacen: si Kat redise√±a Mis predios, la l√≥gica sigue siendo de Eve. Se ponen de acuerdo antes de tocar el mismo archivo.
 
-Las fases 11 a 16 de [PLAN.md](../PLAN.md) est√°n cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estr√©s). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), t√≥mala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesor√≠a.
+Las fases 11 a 16 de [PLAN.md](../PLAN.md) est·n cerradas. Siguen abiertas las casillas anteriores (RENAPO, e.firma del personal, estrÈs). Si nadie la tiene tomada (revisa las ramas y los PR abiertos), tÛmala y avisa al equipo; no hace falta preguntarle a Pako. No entran el chat ni la asesorÌa.
 
 ## 6. Para las IAs
 
-- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus ¬´Reglas obligatorias para toda IA¬ª: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo √∫ltimo de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI est√° en verde; la IA solo lo hace si su persona se lo pide.
-- Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en c√≥digo, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
-- La siguiente migraci√≥n libre es la **0053** (revisa `db/migrations`; la 0045 lleg√≥ despu√©s de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripci√≥n del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, qui√©n hizo cada paso del tr√°mite; la 0052, el reparto y la reasignaci√≥n de casos). Las anteriores no se editan.
-- Los pasos del Gestor sobre un tr√°mite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisi√≥n de documentos usa `LlevarDocumento`, que no reasigna el caso.
-- Si la ERS ¬ß14 contradice otra secci√≥n, manda la 14 en las fases ya cerradas.
-- Nunca escribas en git contrase√±as de producci√≥n, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
-- No entres a producci√≥n ni publiques a `main`.
+- Lee [AGENTS.md](../AGENTS.md) primero y cumple sus ´Reglas obligatorias para toda IAª: nunca aparecer como coautora (`Co-Authored-By`) y, antes de trabajar, bajar lo ˙ltimo de `develop`. Trabaja en local, en una rama desde `develop`, y detente al abrir el PR. Lo fusiona su persona cuando el CI est· en verde; la IA solo lo hace si su persona se lo pide.
+- Los roles `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` **ya no existen**: no los uses en cÛdigo, pruebas ni SQL. En C#: `Rol.Gestor`, `Rol.Moral`.
+- La siguiente migraciÛn libre es la **0056** (revisa `db/migrations`; la 0045 llegÛ despuÈs de la 0046 y la 0047 y se aplica igual; la 0048 y la 0049 son la prescripciÛn del predial y su refresco por bimestre; la 0050, el historial de cada predio; la 0051, quiÈn hizo cada paso del tr·mite; la 0052, el reparto y la reasignaciÛn de casos; la 0053, los modelos 3D; la 0054, el historial del caso y los dÌas h·biles de la bandeja; la 0055, la e.firma del personal). Las anteriores no se editan.
+- Los pasos del Gestor sobre un tr·mite llaman a `ServicioCasos.Llevar`; no lo saltes. La revisiÛn de documentos usa `LlevarDocumento`, que no reasigna el caso.
+- Si la ERS ß14 contradice otra secciÛn, manda la 14 en las fases ya cerradas.
+- Nunca escribas en git contraseÒas de producciÛn, `.env`, llaves ni secretos TOTP. Si te las dan, no las repitas en commits, PR ni documentos.
+- No entres a producciÛn ni publiques a `main`.
 
 ## 7. Si algo falla
+
 
 | S√≠ntoma | Soluci√≥n |
 | --- | --- |

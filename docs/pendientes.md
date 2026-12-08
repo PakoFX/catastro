@@ -18,15 +18,36 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 | # | Lo que dijo el profe | Estado | Tarea |
 | --- | --- | --- | --- |
 | 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
-| 2 | «¿Línea del tiempo necesitará modificación?» | **Sí**: la API ya dice quién hizo cada paso (Miguel); falta mostrarlo (Diony) | 6 |
+| 2 | «¿Línea del tiempo necesitará modificación?» | **Hecho** (Miguel la API, Diony la web): cada paso dice quién lo hizo; el personal ve el nombre y el ciudadano el rol | — |
 | 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | **Hecho** (#127 y #128, Eve): cada «Iniciar trámite» lleva a Mis predios con su trámite ya elegido; respuesta al profe: «sí, a propósito: primero eliges el predio» | — |
-| 4 | «Registrar qué gestor valida cada uno de los trámites» | Se guarda y la API ya lo da: Gestor y Director en el detalle (Miguel); falta mostrarlo (Diony) | 6 |
+| 4 | «Registrar qué gestor valida cada uno de los trámites» | **Hecho** (Miguel la API, Diony la web): la ficha del personal dice el Gestor y quién autorizó | — |
 | 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | 8 |
 | 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | **Hecho** (Kat): fotografía aérea y encabezado blanco en `feature/portada-sin-vino` | — |
 
 ---
 
-## 13. El rediseño del trámite del personal debe conservar «Reasignar caso» (Kat)
+## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
+
+- **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.
+- **Encontrado:** 2026-12-07.
+- **Quién la toma:** Kat, cuando rediseñe `CapturaCedula.tsx`.
+
+**Qué cambió (mínimo, para no estorbar el rediseño):**
+- Conservación y Terminación son listas con los nombres que manda la API (`conservaciones` y `terminaciones` en `GET /tramites/{folio}/captura`); los méritos y deméritos ya llegan como «Topografía: pendiente fuerte». La web no tiene textos propios para esos códigos: los nombres viven en `Catastro.Core/Tramites/EtiquetasCaptura.cs` (no hay catálogo en la base) y el PDF usa los mismos.
+- Cada construcción es un contenedor (`@container`): Tipología ocupa todo el ancho y los demás campos van en dos columnas solo si caben. Las listas llevan `min-w-0` para que el texto no se salga.
+- Con la captura en solo lectura sale un aviso con candado: «Cédula emitida: solo lectura», «En firma: solo lectura» o «Solo lectura» con el motivo. Los campos deshabilitados ya no se ven apagados (`disabled:opacity-100`).
+
+**Qué conservar en el rediseño:**
+1. Usar las listas de la API, no textos escritos en la web.
+2. Que ningún campo se encime ni se corte en escritorio ni en teléfono.
+3. El aviso de solo lectura.
+4. Las e2e «RF-TRA-11 · la captura se lee con nombres y sin encimarse» y «RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura» en `fases-bpmn.spec.ts` (corren en escritorio y teléfono).
+
+**Cómo comprobarlo.** Con `dir@`, una cédula emitida en la bandeja: la captura dice «Cédula emitida: solo lectura», «Habitacional popular» se lee completo, y Conservación y Terminación dicen «Bueno» y «Obra negra».
+
+---
+
+## 13. El rediseño del trámite del personal y de la bandeja debe conservar reasignar, soltar con motivo, historial del caso y plazo (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) con el reparto y la reasignación (RF-CAS-05, RF-CAS-06, ADR-0010).
 - **Encontrado:** 2026-12-06.
@@ -34,12 +55,14 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 **Qué cambió (mínimo, para no estorbar el rediseño):**
 - Componente nuevo `components/tramites/ReasignarCaso.tsx`: elige un Gestor activo (`GET /casos/gestores`, con sus casos abiertos) y pide el motivo (`POST /tramites/{folio}/caso/reasignar`).
-- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto. `CasoTramite.tsx` no se tocó.
+- `routes/personal/bandeja/$folio.tsx`: una línea que lo muestra debajo de `CasoTramite`, solo con el permiso `caso:reasignar:todos` (Director) y con el trámite abierto.
+- Después (punto 4, 0054): componente nuevo `components/tramites/HistorialCaso.tsx` debajo de los anteriores; en `CasoTramite.tsx` solo el botón «Soltar caso», que ahora abre el diálogo de motivo (la API lo exige); en `routes/personal/bandeja/index.tsx` la columna «Lo lleva» y los días hábiles bajo «Vence» (`dias_habiles` de la API, en rojo con 3 o menos); en `MenuPersonal.tsx`, «Firma de cédulas» lleva a la bandeja con `estado=por_autorizar&tipo=cedula`.
 
 **Qué conservar en el rediseño:**
 1. Que solo lo vea quien tiene `caso:reasignar:todos` (no basta el rol: la API decide).
 2. La carga de cada Gestor al elegir y el motivo obligatorio (5 caracteres o más).
-3. La e2e «RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo» en `fases-bpmn.spec.ts`.
+3. El motivo al soltar, el historial del caso (solo personal) y que el plazo de la bandeja venga de `dias_habiles` (la API cuenta los inhábiles; no se calcula en el navegador).
+4. Las e2e «RF-CAS-06 · el Director reasigna…», «RF-CAS-01 · el Gestor suelta su caso…» y «RF-CAS-01 · la bandeja dice quién lleva…» en `fases-bpmn.spec.ts`.
 
 **Cómo comprobarlo.** Con `dir@`, un trámite en revisión que lleve `ges@`: «Reasignar caso», elegir a otro Gestor, escribir el motivo y confirmar. El caso dice «Lo lleva <otro Gestor>».
 
@@ -102,6 +125,8 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 **Cómo arreglarlo (propuesta):** una variable solo para local y test, por ejemplo `PASARELA_COMPLETAR=1`, que haga que `PasarelaFalsa` devuelva `completed` al crear cualquier cargo (lo que hoy hace `CompletarTarjetasAlCrear` solo con tarjeta). Así `verificar_pago` confirma por el camino normal: orden pagada, recibo y avance del trámite. Que solo cuente cuando ya se usa `PasarelaFalsa` (sin llaves), para que nunca toque Openpay de verdad, igual que `PERMITIR_DEMO` solo existe en local y test. Documentarla en `.env.example` y en AGENTS.md («Levantar en local»).
 
+**Mientras tanto (2026-12-07, Miguel):** `make pagar FOLIO=CAT-…` (solo local y test) confirma el SPEI o la tienda que el ciudadano ya pidió, por la conciliación normal. Sirve para demos y para probar lo que va después del pago, pero no cierra esta tarea: la web y las e2e siguen sin poder pagar solas.
+
 **Cómo comprobarlo.** Con `PASARELA_COMPLETAR=1` y sin llaves, el ciudadano paga una cédula con SPEI y el trámite pasa solo de «Por pagar» a «Por autorizar», con su recibo. Sin la variable, todo sigue igual que hoy.
 
 ---
@@ -130,30 +155,6 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 5. e2e: `pago.spec.ts` con un fixture que traiga impuesto. Arregla antes la tarea 1, o no te correrá en local.
 
 **Cómo comprobarlo.** Al pagar una cédula se ve qué se cobra, el subtotal, el impuesto (o «no aplica») y el total, igual que en el recibo.
-
----
-
-## 6. La línea del tiempo del trámite no dice quién validó cada paso (puntos 2 y 4 del profe)
-
-- **Área:** 5, trámites del ciudadano (Diony): la línea del tiempo y la ficha. La API y el contrato (área 6, Miguel) ya están.
-- **Encontrado:** 2026-12-06, revisando los puntos del profe.
-- **Quién la toma:** Diony, la web. Miguel ya hizo la API y el contrato (registro de cambios: «Quién hizo cada paso del trámite»).
-
-**Qué ya da la API (`GET /api/v1/tramites/{folio}` y todo lo que devuelve `DetalleTramite`):**
-- `eventos[].quien`: quién hizo cada paso.
-  - Personal (GES, DIR): el nombre de la persona.
-  - Ciudadano o persona moral: «Solicitante», «Gestor de casos», «Director» o «Sistema». Nunca nombres del personal (decisión de Miguel, 6 dic 2026).
-  - Puede venir `null` o faltar en respuestas viejas: el esquema Zod lo tiene como `nullish`.
-- `gestor` y `director`: nombres del Gestor del caso y del Director que firmó. Solo para el personal; para los demás, `null`.
-- Quién tomó y soltó el caso todavía no es un paso de la línea del tiempo: lo agrega el punto 4 del plan del área 6. Mientras, el Gestor sale en el paso en que aprobó el expediente.
-- Prueba: `backend/tests/Catastro.Api.Tests/Integracion/ActoresTramitePruebas.cs`.
-
-**Lo que falta (web, Diony):**
-1. En `apps/web/src/components/tramites/Historial.tsx`, un renglón «por <quien>» debajo de la fecha, siempre presente («—» si viene vacío), para que no brinque.
-2. En la ficha del trámite del personal (`FichaTramite.tsx`), «Gestor: …» y «Autorizó: …», solo si vienen.
-3. e2e: un fixture con `quien`, `gestor` y `director`, y `sinBrincos` al cargar.
-
-**Cómo comprobarlo.** Con las cuentas demo, en un trámite emitido: `ges@` y `dir@` ven el nombre de quien hizo cada paso y los dos responsables; `ciu@` ve «Solicitante», «Gestor de casos», «Director» y «Sistema». Eso responde los puntos 2 y 4 del profe.
 
 ---
 
@@ -239,11 +240,12 @@ cd apps/web && bun x vite --port 5174 --strictPort
 - **Área:** cada quien, sus pantallas.
 - **Encontrado:** 2026-12-06. Las de predios ya están cubiertas (#123).
 - **Quién la toma:** una persona por área. Pon aquí tu nombre y tus pantallas.
+  - **Pako (área 3), hecho:** visor municipal, editor de trazos, zonas y valores, y estadísticas, en `apps/web/e2e/accesibilidad-mapa.spec.ts`.
 
 **Qué falta.** La casilla del `PLAN.md` «Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas» sigue abierta. Solo están cubiertas Mis predios y Recibos del predial (`apps/web/e2e/accesibilidad-predios.spec.ts`). Faltan, por lo menos:
 - **Público:** portada (`/`), ingreso, registro, recuperar contraseña, verificar documento (`/verificar` y `/v/$uuid`), ayuda, privacidad, términos y accesibilidad.
 - **Ciudadano:** Mis trámites, iniciar trámite y pago (la pantalla de pago necesita antes la tarea 1).
-- **Personal:** bandejas del Gestor y del Director, cobros, emisión, estadísticas, visor municipal y editor de trazos.
+- **Personal:** bandejas del Gestor y del Director, cobros y emisión. (Estadísticas, visor municipal, editor de trazos y zonas y valores ya están.)
 
 **Cómo se hace (5 a 15 minutos por pantalla):**
 1. Copia `apps/web/e2e/accesibilidad-predios.spec.ts` a `accesibilidad-<área>.spec.ts`. Ya trae:
@@ -259,6 +261,8 @@ cd apps/web && bun x vite --port 5174 --strictPort
 | --- | --- | --- |
 | `label-content-name-mismatch` | Un `aria-label` distinto al texto visible (el logotipo del encabezado) | Quitar el `aria-label` y agregar el texto extra con `<span className="sr-only">` |
 | `list` | Un `<div>` directo dentro de `<ul>` (el mapa del pie de página) | Que sea `<li>` |
+| `label-content-name-mismatch` | Lo mismo en el logotipo de la barra del personal (`BarraPersonal.tsx`) | Igual: sin `aria-label` y con `<span className="sr-only">, ir a la bandeja</span>` |
+| `color-contrast` | En tema oscuro, la sección activa del menú del personal (`MenuPersonal.tsx`) usaba `text-primary` sobre `bg-secondary` | `aria-[current=page]:text-secondary-foreground`: en claro es el mismo guinda; en oscuro, casi blanco |
 | `scrollable-region-focusable` | Tabla que en el teléfono se desplaza de lado y no se alcanza con el teclado | `<Table contenedor={{ tabIndex: 0, role: 'region', 'aria-label': '…', className: 'rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50' }}>` (ejemplo en `TablaRecibos.tsx`) |
 
 - **Encabezado y pie de página** ya pasan: si axe marca algo ahí, es nuevo.
@@ -266,22 +270,3 @@ cd apps/web && bun x vite --port 5174 --strictPort
 - **El lienzo del mapa** se excluye con `.exclude('.maplibregl-canvas')`: es una imagen y lo nombra su región.
 
 **Cómo comprobarlo.** Tu prueba pasa en local y en el CI. Cuando todas las áreas tengan la suya, quien cierre la última marca la casilla del `PLAN.md`.
-
----
-
-## 4. Pasar a producción la prescripción del predial y su refresco (Pako)
-
-- **Área:** releases (solo Pako, ver `AGENTS.md` → «Producción»).
-- **Encontrado:** 2026-12-06.
-- **Quién la toma:** Pako.
-
-**Qué hay en `develop` y no en `main`:**
-- #121: la prescripción del predial a 5 años (RF-PAG-09, RF-40), con la migración **0048**.
-- #122: el refresco del adeudo al empezar cada bimestre, con la migración **0049**.
-- #123: la accesibilidad de predios.
-
-**Al liberar:**
-- La 0048 rehace `padron.mv_adeudo_predio` y las vistas `v_predio_ficha` y `v_mis_predios`. En la base local, con 184 mil predios, corrió sin errores.
-- La 0049 agenda el primer `refrescar_adeudos` para el 1 de enero a las 00:05 (hora de Coatzacoalcos).
-
-**Para el equipo:** quien baje `develop` corre `make migrar` (0048 y 0049) y `bun install` en `apps/web` (llegó `@axe-core/playwright`).

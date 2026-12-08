@@ -61,6 +61,12 @@ public sealed class CuentasModulo : IModulo
         g.MapPost("/sesiones/actual/segundo-factor", SegundoFactor).WithName("segundo_factor")
             .WithSummary("Segundo factor de la sesión: código de la app autenticadora.")
             .ProducesProblem(403).ProducesProblem(422);
+        g.MapPost("/sesiones/actual/efirma/reto", RetoEfirma).WithName("reto_efirma")
+            .WithSummary("Genera un reto de un solo uso para probar la e.firma (la llave privada no se envia).")
+            .ProducesProblem(401);
+        g.MapPost("/sesiones/actual/efirma", ConfirmarEfirma).WithName("confirmar_efirma")
+            .WithSummary("Confirma la e.firma (certificado + firma del reto) y eleva la sesion.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
     }
 
     private static async Task<Created<CuentaCreada>> RegistrarCuenta(
@@ -120,8 +126,11 @@ public sealed class CuentasModulo : IModulo
         return TypedResults.NoContent();
     }
 
-    private static Ok<SesionActual> SesionActual(Sesion s) => TypedResults.Ok(new SesionActual(
-        s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, [.. s.Permisos.Select(x => x.ToString())]));
+    private static async Task<Ok<SesionActual>> SesionActual(Sesion s, Pg pg, CancellationToken ct)
+    {
+        var (_, _, _, permisos, tieneEfirma) = await ServicioCuentas.SesionActual(pg, s.Ctx, s.Actor.UsuarioId, ct);
+        return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())]));
+    }
 
     private static async Task<NoContent> CerrarSesion(Sesion s, Pg pg, HttpContext http, CancellationToken ct)
     {
@@ -189,6 +198,33 @@ public sealed class CuentasModulo : IModulo
         Sesion s, CodigoTotp c, Pg pg, Totp totp, IReloj reloj, CancellationToken ct)
     {
         await ServicioCuentas.VerificarSegundoFactor(pg, totp, reloj, s.Ctx, s.Id, c.Codigo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<RetoEfirmaRespuesta>> RetoEfirma(Sesion s, Pg pg, IAleatorio azar, IReloj reloj, CancellationToken ct)
+    {
+        var reto = await ServicioCuentas.CrearRetoEfirma(pg, azar, reloj, s.Ctx, s.Id, ct);
+        return TypedResults.Ok(new RetoEfirmaRespuesta(reto.RetoId.ToString(), Convert.ToBase64String(reto.Reto), reto.ExpiraEn));
+    }
+
+    private static async Task<NoContent> ConfirmarEfirma(Sesion s, ConfirmarEfirmaSolicitud c, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        if (!Guid.TryParse(c.RetoId, out var retoId))
+        {
+            throw new Validacion("reto_id", "El reto no es valido.");
+        }
+        byte[] cert;
+        byte[] firma;
+        try
+        {
+            cert = Convert.FromBase64String(c.CertificadoDer ?? "");
+            firma = Convert.FromBase64String(c.Firma ?? "");
+        }
+        catch (FormatException)
+        {
+            throw new Validacion("certificado_der", "El certificado o la firma no tienen un formato valido.");
+        }
+        await ServicioCuentas.ConfirmarEfirma(pg, reloj, s.Ctx, s.Id, retoId, cert, firma, s.SegundoFactor, ct);
         return TypedResults.NoContent();
     }
 }

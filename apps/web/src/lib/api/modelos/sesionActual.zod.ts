@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.10.0
+ * OpenAPI spec version: 0.11.0
  */
 import * as zod from 'zod';
 
@@ -11,7 +11,8 @@ export const SesionActual = zod.object({
   "elevada": zod.boolean().describe('Segundo factor reciente (acciones sensibles del ciudadano).'),
   "permisos": zod.array(zod.string()),
   "rol": zod.string(),
-  "segundo_factor": zod.boolean().describe('TOTP confirmado en esta sesión; sin él el personal no puede operar.')
+  "segundo_factor": zod.boolean().describe('TOTP confirmado en esta sesión; sin él el personal no puede operar.'),
+  "tiene_efirma": zod.boolean().describe('La cuenta tiene una e.firma (certificado de prueba) registrada.')
 })
 
 export type SesionActual = zod.input<typeof SesionActual>;

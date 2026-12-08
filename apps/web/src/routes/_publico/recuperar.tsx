@@ -24,7 +24,7 @@ function Recuperar() {
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '' } })
 
   return (
-    <LayoutAcceso>
+    <LayoutAcceso panelAmplio>
       {solicitar.isSuccess ? (
         // La API contesta 202 exista o no la cuenta: no revelamos qué cuentas existen.
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
