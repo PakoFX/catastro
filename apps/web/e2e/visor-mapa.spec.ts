@@ -42,11 +42,11 @@ test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota e
 
 test('RF-MAP · el visor va hasta el predio que llega en la URL', async ({ page }) => {
   const uuid = '01a25477-ea37-74a1-aab2-6ff5d23c89ec'
-  const zooms: number[] = []
+  const teselas: { z: number; x: number; y: number }[] = []
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
   await page.route('**/api/v1/tiles/**', (r) => {
-    const z = Number(/tiles\/(?:[a-z]+\/)?(\d+)\//.exec(r.request().url())?.[1])
-    if (!Number.isNaN(z)) zooms.push(z)
+    const m = /tiles\/(?:[a-z]+\/)?(\d+)\/(\d+)\/(\d+)/.exec(r.request().url())
+    if (m) teselas.push({ z: Number(m[1]), x: Number(m[2]), y: Number(m[3]) })
     return r.fulfill({ status: 204 })
   })
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
@@ -63,6 +63,14 @@ test('RF-MAP · el visor va hasta el predio que llega en la URL', async ({ page 
     }),
   )
   await page.goto(`/personal/visor-catastral?predio=${uuid}`)
-  // Las teselas de lotes solo se piden a nivel de calle: si llegan, el mapa se acercó al predio.
-  await expect.poll(() => Math.max(0, ...zooms), { timeout: 15_000 }).toBeGreaterThanOrEqual(17)
+  // Las teselas de lotes solo se piden a nivel de calle (z ≥ 16.5).
+  // Y la tesela que contiene el predio está entre las pedidas: el mapa llegó al lugar, no solo se acercó.
+  const contiene = ({ z, x, y }: { z: number; x: number; y: number }) => {
+    const n = 2 ** z
+    const lat = (18.1373 * Math.PI) / 180
+    const tx = Math.floor(((-94.43185 + 180) / 360) * n)
+    const ty = Math.floor(((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * n)
+    return z >= 17 && x === tx && y === ty
+  }
+  await expect.poll(() => teselas.some(contiene), { timeout: 15_000 }).toBe(true)
 })
