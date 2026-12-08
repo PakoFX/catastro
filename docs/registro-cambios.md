@@ -12,12 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
-## 2026-12-08 · Pendientes nuevos: CURP contra RENAPO (César y Diony) y trámites por persona en la bandeja (Miguel)
+## 2026-12-08 · Pendientes nuevos: CURP contra RENAPO (César y Diony), trámites por persona (Miguel) y botón de Ayuda (Kat)
 
 - **Qué cambió:** `docs/pendientes.md` suma dos tareas:
   - **18 (César, con Diony para la INE):** la CURP solo se revisa por su formato. Hay que conectar la interfaz `IRenapo`, que ya existe pero nadie la usa, con un proveedor con sandbox, y leer el QR de la INE.
   - **19 (Miguel):** la bandeja no filtra por Gestor ni por CURP o RFC de una persona.
-- **Por qué:** lo pidió Eve al revisar cómo se valida la identidad y quién puede ver los trámites de cada persona.
+  - **20 (Kat):** «Ayuda» sale de la barra principal y queda como botón en una esquina o como ícono.
+- **Por qué:** lo pidió Eve al revisar cómo se valida la identidad, quién puede ver los trámites de cada persona y dónde está la Ayuda.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. Solo documentación.
 

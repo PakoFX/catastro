@@ -26,6 +26,36 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 20. La Ayuda debe salir de la barra: botón en una esquina o con ícono (Kat)
+
+- **Área:** 1, portal y pantallas (Kat). En la lista de su área ya decía «Nueva sección de Ayuda… fuera de la barra». Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Qué se pide.** Que «Ayuda» deje de ser un enlace más de la barra principal y quede como **un botón en una esquina** o **un ícono**, siempre a la mano, sin competir con Trámites, Mis predios o Recibos.
+
+**Lo que hay hoy (comprobado).**
+- `apps/web/src/components/marco/Encabezado.tsx`, línea 49: `<Link to="/ayuda" …>Ayuda</Link>` es un enlace de texto dentro de `<nav aria-label="Principal">`, entre «Recibos» y el botón de sesión. Con sesión de ciudadano la barra tiene 6 enlaces y en teléfono se parte en dos renglones.
+- El encabezado lo usan el portal (`Marco.tsx`) y la pantalla de mapa de Mis predios (`MarcoMapa.tsx`).
+- **El área de Personal no tiene ninguna ayuda.**
+- La página `/ayuda` (`routes/_publico/ayuda.tsx`, «Centro de Ayuda al Contribuyente») y el enlace «Preguntas frecuentes» del pie no cambian.
+
+**Cómo arreglarlo (propuesta; el diseño lo decide Kat con la guía `catastro-diseno`).**
+1. Quitar «Ayuda» del `<nav>` principal.
+2. Elegir una de dos:
+   - **Ícono en el encabezado:** `CircleHelp` de `lucide-react`, que ya se usa en el proyecto, junto al botón de sesión, con `aria-label="Ayuda"` y un tooltip.
+   - **Botón flotante:** en la esquina inferior derecha (`fixed bottom-4 right-4`) con ícono y la palabra «Ayuda». En Mis predios no debe tapar los controles del mapa (MapLibre pone zoom y atribución abajo a la derecha), así que ahí va en otra esquina o arriba.
+3. Que sea un `<Link to="/ayuda">` real, de al menos 44 × 44 px, con foco visible y contraste AA en los dos temas.
+4. Valorar ponerlo también en el área de Personal, con una guía para el personal o la misma página.
+5. Cero brincos: la barra no debe cambiar de alto al quitar el enlace, y el botón flotante no se mueve al hacer scroll ni al cargar.
+
+**Cómo comprobarlo.**
+- En escritorio y en teléfono, con y sin sesión: la barra ya no dice «Ayuda», el ícono o el botón lleva a `/ayuda`, y un lector de pantalla lo anuncia como «Ayuda».
+- En Mis predios no tapa el mapa ni sus controles.
+- Las e2e de accesibilidad (`accesibilidad-predios.spec.ts`, `accesibilidad-mapa.spec.ts`) siguen pasando. Las pruebas que buscan `getByRole('link', { name: 'Ayuda' })` siguen funcionando por el `aria-label`.
+
+---
+
 ## 19. En la bandeja no se pueden ver los trámites de una persona en particular (Miguel)
 
 - **Área:** 6, atención del personal: bandeja (Miguel). Lo pidió Eve (área 4).
