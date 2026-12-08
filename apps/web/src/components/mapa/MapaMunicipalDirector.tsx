@@ -142,8 +142,14 @@ export function MapaMunicipalDirector({
   useEffect(() => {
     if (!mapa || !caja || caja.length !== 4) return
     const [oeste, sur, este, norte] = caja as [number, number, number, number]
-    const visible = mapa.getBounds()
-    if (mapa.getZoom() >= ZOOM.lotesDesde && visible.contains([oeste, sur]) && visible.contains([este, norte])) return
+    // Con el mapa inclinado, getBounds() abarca más de lo que se ve: se proyectan las cuatro esquinas a la pantalla.
+    const { width, height } = mapa.getCanvas().getBoundingClientRect()
+    const esquinas: [number, number][] = [[oeste, sur], [oeste, norte], [este, sur], [este, norte]]
+    const enPantalla = esquinas.every((e) => {
+      const { x, y } = mapa.project(e)
+      return x >= 0 && y >= 0 && x <= width && y <= height
+    })
+    if (mapa.getZoom() >= ZOOM.lotesDesde && enPantalla) return
     mapa.fitBounds(caja as LngLatBoundsLike, { padding: 80, maxZoom: 19 })
   }, [mapa, caja])
 
