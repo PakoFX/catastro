@@ -1,6 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type GeoJSONSource, type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
+import maplibregl, { type FilterSpecification, type GeoJSONSource, type LngLatBoundsLike, type PointLike, type StyleSpecification } from 'maplibre-gl'
 import { MousePointer2, Pentagon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
@@ -11,6 +11,9 @@ import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
 import type { Vertice } from '@/lib/ordenes'
 import { colorDeToken, hexDeToken, useTemaOscuro } from '@/lib/tema'
+
+const SIN_MANZANA: FilterSpecification = ['==', ['id'], -1]
+const deManzana = (id?: string | number): FilterSpecification => (id === undefined ? SIN_MANZANA : ['==', ['id'], id])
 
 // Predios existentes con RLS (MVT de la API, ERS §10.1), para ver traslapes mientras se traza.
 const tiles = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
@@ -23,6 +26,10 @@ const ESTILO_EDITOR: StyleSpecification = {
   },
   layers: [
     ...ESTILO.layers.filter((l) => l.id !== 'satelite' && !l.id.startsWith('predios') && l.id !== 'seleccion'),
+    // La manzana bajo el cursor y la que recibe el trazo se iluminan: se ve dónde empieza y acaba cada una.
+    { id: 'manzana-cursor', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'fill-opacity': 0.1 } },
+    { id: 'manzana-destino', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'fill-opacity': 0.16 } },
+    { id: 'manzana-destino-borde', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'line-width': 4 } },
     { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', minzoom: ZOOM.lotesDesde, paint: { 'line-width': 1, 'line-opacity': 0.6 } },
     // Predios de la propia orden (los que se fusionan, la madre): guía punteada.
     { id: 'referencia', type: 'line', source: 'referencia', paint: { 'line-width': 2, 'line-dasharray': [2, 2] } },
@@ -49,6 +56,7 @@ export function MapaEditor({
   referencia,
   editable,
   caja: cajaColonia,
+  manzana,
   children,
 }: {
   lotes: Vertice[][]
@@ -57,6 +65,8 @@ export function MapaEditor({
   referencia: Vertice[][]
   editable: boolean
   caja?: number[] | null
+  /** Número de la manzana que dio la validación; se ilumina en el mapa. */
+  manzana?: string | null
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -78,6 +88,17 @@ export function MapaEditor({
       const c = caja.current
       if (c?.length === 4) m.fitBounds(c as LngLatBoundsLike, { padding: 40, duration: 0 })
       const color = hexDeToken('--primary')
+      let bajoCursor: string | number | undefined
+      m.on('mousemove', (e) => {
+        const id = m.queryRenderedFeatures(e.point, { layers: ['plano-manzanas'] })[0]?.id
+        if (id === bajoCursor) return
+        bajoCursor = id
+        m.setFilter('manzana-cursor', deManzana(id))
+      })
+      m.on('mouseout', () => {
+        bajoCursor = undefined
+        m.setFilter('manzana-cursor', SIN_MANZANA)
+      })
       d = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map: m }),
         modes: [
@@ -127,12 +148,43 @@ export function MapaEditor({
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])
 
+  // Manzana destino: la que dio la validación (RF-EDI-03), buscada por su número entre las teselas
+  // pintadas bajo el trazo. Así el mapa nunca ilumina otra distinta de la que acepta la API.
+  useEffect(() => {
+    if (!mapa) return
+    const lote = lotes.find((l) => l.length >= 3)
+    const buscar = () => {
+      let id: string | number | undefined
+      if (lote && manzana) {
+        const puntos = lote.map((v) => mapa.project(v))
+        const caja: [PointLike, PointLike] = [
+          [Math.min(...puntos.map((p) => p.x)), Math.min(...puntos.map((p) => p.y))],
+          [Math.max(...puntos.map((p) => p.x)), Math.max(...puntos.map((p) => p.y))],
+        ]
+        id = mapa.queryRenderedFeatures(caja, { layers: ['plano-manzanas'] }).find((f) => String(f.properties.numero) === manzana)?.id
+      }
+      mapa.setFilter('manzana-destino', deManzana(id))
+      mapa.setFilter('manzana-destino-borde', deManzana(id))
+    }
+    buscar()
+    mapa.on('idle', buscar)
+    return () => {
+      mapa.off('idle', buscar)
+    }
+  }, [mapa, lotes, manzana])
+
   // Colores del tema (tokens de theme.css), como en MapaPredios.
   useEffect(() => {
     if (!mapa) return
     verFondo(mapa, 'plano')
     pintarCartografia(mapa, 'plano')
     mapa.setPaintProperty('existentes', 'line-color', colorDeToken('--muted-foreground'))
+    // En el editor el contorno de la manzana manda sobre los lotes: más grueso y desde antes.
+    mapa.setPaintProperty('manzanas', 'line-width', ['interpolate', ['linear'], ['zoom'], 15, 1.5, 18, 3])
+    mapa.setPaintProperty('manzanas', 'line-opacity', 1)
+    mapa.setLayerZoomRange('manzanas', 14, 24)
+    for (const id of ['manzana-cursor', 'manzana-destino']) mapa.setPaintProperty(id, 'fill-color', colorDeToken('--primary'))
+    mapa.setPaintProperty('manzana-destino-borde', 'line-color', colorDeToken('--primary'))
     mapa.setPaintProperty('referencia', 'line-color', colorDeToken('--progress'))
   }, [mapa, oscuro])
 
