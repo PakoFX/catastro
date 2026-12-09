@@ -187,4 +187,23 @@ public class OrdenesPruebas
         Assert.Equal(1m, ReglasOrdenes.Tolerancia(100m));
         Assert.Equal(5m, ReglasOrdenes.Tolerancia(1000m));
     }
+
+    /// <summary>RF-MOV-08 (EVE-4): sin visita, pendiente o improcedente se bloquea; procedente avanza.</summary>
+    [Theory]
+    [InlineData(EstadoVisita.SinVisita, "Falta la visita al predio")]
+    [InlineData(EstadoVisita.Pendiente, "La visita al predio aún no tiene resultado")]
+    [InlineData(EstadoVisita.Improcedente, "La visita al predio resultó improcedente")]
+    [InlineData(EstadoVisita.Procedente, null)]
+    public void Eve_4_ElPlanoDelAltaEsperaLaVisita(EstadoVisita visita, string? empieza)
+    {
+        var motivo = ReglasOrdenes.MotivoVisita(visita);
+        if (empieza is null)
+        {
+            Assert.Null(motivo);
+        }
+        else
+        {
+            Assert.StartsWith(empieza, motivo, StringComparison.Ordinal);
+        }
+    }
 }

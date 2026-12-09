@@ -338,6 +338,22 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal((HttpStatusCode.OK, "abierta", 0), (e, Texto(d, "estado"), d.GetProperty("lotes").GetArrayLength()));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otroEdi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado); // la OT ya es de otro editor
+
+        // EVE-4 (RF-MOV-08): sin visita, con la visita pendiente o improcedente, el plano no va al Director.
+        async Task<string> EnviarSinVisita()
+        {
+            var (ev, r) = await Pedir(edi, "POST", Ruta("/enviar"));
+            Assert.True(ev == HttpStatusCode.Conflict, r.ToString());
+            return r.GetProperty("detail").GetString()!;
+        }
+        Assert.StartsWith("Falta la visita al predio", await EnviarSinVisita(), StringComparison.Ordinal);
+        await Visita(ven, folio, procede: null);
+        Assert.Equal("La visita al predio aún no tiene resultado", await EnviarSinVisita());
+        var pendiente = (await Pedir(ven, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ven, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
+        Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
+        await Visita(ven, folio, procede: true); // otra visita, ahora procedente
+        Assert.Equal("en_trazo", Texto((await Pedir(edi, "GET", Ruta(""))).Cuerpo, "estado"));
         (e, d) = await Pedir(edi, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
 
@@ -796,6 +812,20 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT p.estado::text FROM cartografia.predio p JOIN tramites.tramite_predio USING (predio_id) JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
     }
 
+    /// <summary>RF-CAS-03: el Gestor del caso programa una visita y, si <paramref name="procede"/> no es null, registra su resultado.</summary>
+    private static async Task Visita(HttpClient ges, string folio, bool? procede)
+    {
+        var r = $"/api/v1/tramites/{folio}";
+        var (e, v) = await Pedir(ges, "POST", $"{r}/visitas", new { fecha = DateTimeOffset.UtcNow.AddDays(1), nota = "Medición en sitio" });
+        Assert.True(e == HttpStatusCode.OK, v.ToString());
+        if (procede is { } p)
+        {
+            var id = (await Pedir(ges, "GET", $"{r}/caso")).Cuerpo.GetProperty("visitas").EnumerateArray().Max(x => x.GetProperty("id").GetInt64());
+            (e, v) = await Pedir(ges, "POST", $"{r}/visitas/{id}/resultado", new { procede = p, resultado = p ? "Coincide con la escritura" : "El terreno no coincide" });
+            Assert.True(e == HttpStatusCode.OK, v.ToString());
+        }
+    }
+
     private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null)
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
@@ -821,6 +851,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             falsa.CompletarTarjetasAlCrear = false;
             Assert.True(e == HttpStatusCode.Created, c.ToString());
         }
+        await Visita(ges, folio, procede: true); // RF-MOV-08: el Gestor visita antes de trazar
         return (cc, folio, await OtDe(ges, folio));
     }
 
