@@ -315,7 +315,7 @@ public sealed partial class PgTx : IRepoOrdenes
                          FROM unnest(@lotes::text[]) WITH ORDINALITY u(x, i))
             SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
                             WHERE ST_Relate(a.g, b.g, '2********')) AS encimados,
-                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.5)::geometry)
+                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.01)::geometry)
                       FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro
             """,
             new { lotes = lotes.ToArray(), origen = origen?.Valor },
@@ -369,7 +369,7 @@ public sealed partial class PgTx : IRepoOrdenes
               FROM cartografia.manzana z
               JOIN cartografia.region r USING (region_id)
               LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{3}$'
-             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.5)::geometry)
+             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.01)::geometry)
              GROUP BY z.manzana_id, r.zona, r.numero, z.numero
              LIMIT 1
             """,
