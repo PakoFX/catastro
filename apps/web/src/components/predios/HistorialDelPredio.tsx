@@ -27,6 +27,7 @@ export function HistorialDelPredio({ predio, visible }: { predio: string; visibl
 
   const contenido = (
     <section aria-label="Historial del predio" className="flex flex-col gap-4 text-sd">
+        <h2 className="sr-only">Historial del predio</h2>
         {consulta.isError ? (
           <p role="alert" className="text-destructive">
             No se pudo cargar el historial.

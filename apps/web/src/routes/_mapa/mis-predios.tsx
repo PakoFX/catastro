@@ -95,7 +95,7 @@ function MisPredios() {
               <p className="text-sd text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
             </div>
             <Button type="button" size="sm" variant="ghost"
-              className={panelVisible ? undefined : 'bg-gold text-white hover:bg-gold/90 hover:text-white'}
+              className={panelVisible ? undefined : 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'}
               aria-label={panelVisible ? 'Ocultar panel de Mis predios' : 'Mostrar panel de Mis predios'}
               aria-expanded={panelVisible} aria-controls="contenido-mis-predios"
               onClick={() => mostrarPanel((visible) => !visible)}>
@@ -110,13 +110,22 @@ function MisPredios() {
           <AvisoOposiciones />
           <PermisosDeMisPredios />
 
-          <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
+          <div className="flex flex-col gap-2">
+            {geometrias.isError && (
+              <ErrorPredios mensaje="No se pudo cargar el mapa de tus predios." consulta={geometrias} />
+            )}
+            {lista.isError ? (
+              <ErrorPredios mensaje="No se pudo cargar la lista de predios." consulta={lista} />
+            ) : (
+              <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
+            )}
+          </div>
           {tipo && seleccionado && (
             <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
           )}
           {!tipo && (seleccionado || sesion.rol === 'MOR') && (
             <Tabs value={vistaActual} onValueChange={(v) => navegar({ search: (s) => ({ ...s, vista: vistaPredio.parse(v) }) })}>
-              <TabsList aria-label="Vistas de Mis predios" className="w-full [&_[role=tab]]:text-foreground">
+              <TabsList aria-label="Vistas de Mis predios" className="w-full justify-start overflow-x-auto [&_[role=tab]]:shrink-0 [&_[role=tab]]:text-foreground">
                 <TabsTrigger value="ficha" disabled={!seleccionado}>Ficha</TabsTrigger>
                 <TabsTrigger value="tramites" disabled={!seleccionado}>Trámites</TabsTrigger>
                 <TabsTrigger value="historial" disabled={!seleccionado}>Historial</TabsTrigger>
@@ -125,9 +134,14 @@ function MisPredios() {
               {seleccionado && (
                 <>
                   <TabsContent value="ficha">
-                    <FichaPredio ficha={ficha.data?.data} />
+                    {ficha.isError ? (
+                      <ErrorPredios mensaje="No se pudo cargar la ficha del predio." consulta={ficha} />
+                    ) : (
+                      <FichaPredio ficha={ficha.data?.data} />
+                    )}
                   </TabsContent>
                   <TabsContent value="tramites">
+                    <h2 className="sr-only">Trámites del predio</h2>
                     <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
                   </TabsContent>
                   <TabsContent value="historial" forceMount className="data-[state=inactive]:hidden">
@@ -141,6 +155,20 @@ function MisPredios() {
           </div>
         </section>
       </div>
+    </div>
+  )
+}
+
+function ErrorPredios({ mensaje, consulta }: {
+  mensaje: string
+  consulta: { isFetching: boolean; refetch: () => Promise<unknown> }
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-3 text-sd">
+      <p role="alert" className="text-destructive">{mensaje}</p>
+      <Button size="sm" variant="outline" disabled={consulta.isFetching} onClick={() => void consulta.refetch()}>
+        Reintentar
+      </Button>
     </div>
   )
 }

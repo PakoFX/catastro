@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Controles y errores de Mis predios (KAT-5, #187)
+
+- **Qué cambió:** Agregar predios se ubica debajo de los controles superiores del mapa en móvil. La lista, el mapa y la ficha muestran su propio error con reintento. Se ajustaron los encabezados, las pestañas y los textos de los diálogos.
+- **Por qué:** mantener los controles disponibles y permitir recuperarse de una consulta fallida.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Páginas legales accesibles en móvil (KAT-4, #186)
 
 - **Qué cambió:** Privacidad, Términos y Accesibilidad comparten un componente de sección. Las pestañas y los enlaces largos se adaptan al ancho disponible y los encabezados conservan su jerarquía.
