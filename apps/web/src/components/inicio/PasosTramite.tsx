@@ -1,9 +1,9 @@
 import { Download, House, Upload, UserRound, type LucideIcon } from 'lucide-react'
 
 const PASOS: { icono: LucideIcon; titulo: string; texto: string }[] = [
-  { icono: UserRound, titulo: 'Crea tu cuenta', texto: 'Con tu CURP, correo y celular. Validamos tu CURP en el momento.' },
-  { icono: House, titulo: 'Vincula tu predio', texto: 'Lo encontramos por tu CURP o RFC y un dato que solo tú conoces.' },
-  { icono: Upload, titulo: 'Sube tus documentos', texto: 'Revisamos la mayoría en automático; lo demás, ventanilla.' },
+  { icono: UserRound, titulo: 'Crea tu cuenta', texto: 'Con tu CURP, correo y celular. Confirma tu correo para continuar.' },
+  { icono: House, titulo: 'Vincula tu predio', texto: 'Usa tu clave catastral y los datos del predio.' },
+  { icono: Upload, titulo: 'Sube tus documentos', texto: 'Consulta los requisitos y sigue la revisión en Mis trámites.' },
   { icono: Download, titulo: 'Paga y descarga', texto: 'Tarjeta, SPEI o efectivo. Tu documento llega con código QR.' },
 ]
 
@@ -20,7 +20,7 @@ export function PasosTramite() {
               <Icono className="size-6" aria-hidden />
               Paso {i + 1}
             </span>
-            <span className="text-sh1">{titulo}</span>
+            <h3 className="text-sh1">{titulo}</h3>
             <p className="text-muted-foreground">{texto}</p>
           </li>
         ))}

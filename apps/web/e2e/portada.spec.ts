@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 test('Ayuda está en un botón fijo fuera del encabezado', async ({ page }) => {
@@ -36,9 +37,12 @@ test('las fichas de Inicio cambian sus colores al activar el tema oscuro', async
   const guinda = fichas.getByRole('article').filter({ hasText: 'Constancia de no adeudo' }).locator(':scope > div').first()
   await expect(dorada).toHaveCSS('background-color', 'rgb(180, 139, 86)')
   await expect(guinda).toHaveCSS('background-color', 'rgb(120, 22, 54)')
+  const revisarContraste = () => new AxeBuilder({ page }).include('article').withRules(['color-contrast']).analyze()
+  expect((await revisarContraste()).violations).toEqual([])
   await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click()
-  await expect(dorada).toHaveCSS('background-color', 'rgb(50, 38, 13)')
-  await expect(guinda).toHaveCSS('background-color', 'rgb(74, 12, 38)')
+  await expect(dorada).toHaveClass(/dark:bg-secondary/)
+  await expect(guinda).toHaveClass(/dark:bg-card/)
+  expect((await revisarContraste()).violations).toEqual([])
 })
 
 test('las seis fichas de servicios se leen y enlazan desde la portada', async ({ page }) => {
@@ -86,4 +90,26 @@ test('la fecha y el clima de Coatzacoalcos aparecen encima de la portada', async
     return portada !== null && elemento.getBoundingClientRect().bottom <= portada.getBoundingClientRect().top
   })).toBe(true)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
+})
+
+
+test('KAT-1: el codigo del QR escrito en la portada abre el documento', async ({ page }) => {
+  const codigo = '01a1d405-582f-7a5c-aa4b-0cc1dec0070d'
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
+  await page.route('**/api/v1/verificar/' + codigo, (ruta) => ruta.fulfill({
+    json: {
+      resultado: 'vigente', tipo: 'recibo_oficial', folio: 'REC-2026-0000001',
+      clave: '0104000010100100200006', emitido_en: '2026-11-13T21:39:03Z', vigente_hasta: null,
+    },
+  }))
+  await page.goto('/')
+  const campo = page.getByLabel(/Enlace o c.digo del QR/)
+  const verificar = page.getByRole('button', { name: 'Verificar', exact: true })
+  await campo.fill('REC-2026-0000001')
+  await verificar.click()
+  await expect(campo).toHaveAttribute('aria-invalid', 'true')
+  await campo.fill(`https://catastro.example/v/${codigo}`)
+  await verificar.click()
+  await expect(page.getByRole('heading', { name: /Documento aut.ntico/ })).toBeVisible()
+  await expect(page.getByText('REC-2026-0000001')).toBeVisible()
 })

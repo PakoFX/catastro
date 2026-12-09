@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Contraste y verificación desde la portada (KAT-1, #183)
+
+- **Qué cambió:** las fichas mejoran el contraste, los pasos usan encabezados y el formulario de portada abre el documento con el código del QR.
+- **Por qué:** el verificador público usa un código de verificación y la portada enviaba un folio que se perdía al navegar.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
 
 - **Qué cambió:**

@@ -1,21 +1,41 @@
+import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
+import { z } from 'zod'
+
+import { extraerCodigo } from '@/components/verificador/FormularioVerificar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-// ponytail: formulario nativo GET a /verificar?folio=…; la ruta valida el folio con Zod al existir.
+const codigoQr = z.string().transform(extraerCodigo).pipe(z.string().uuid())
+
 export function VerificarFolio() {
+  const navegar = useNavigate()
+  const [error, setError] = useState(false)
+
   return (
     <section className="flex flex-wrap items-center justify-between gap-8 rounded-xl bg-secondary p-6 text-secondary-foreground md:p-8">
       <div className="flex max-w-xl flex-col gap-2">
         <h2 className="text-sh0">¿Te entregaron una cédula o constancia?</h2>
-        <p>Escanea su código QR o escribe el folio para confirmar que es auténtica y sigue vigente.</p>
+        <p>Escanea su código QR o pega el enlace o código de verificación para confirmar que es auténtica y sigue vigente.</p>
       </div>
-      <form action="/verificar" method="get" className="flex flex-wrap items-end gap-3">
-        <div className="grid gap-2">
-          <Label htmlFor="folio">Folio del documento</Label>
-          <Input id="folio" name="folio" required placeholder="CED-2026-000123" className="w-64 bg-background font-mono" />
+      <form
+        className="flex max-w-full flex-wrap items-end gap-3"
+        onSubmit={(evento) => {
+          evento.preventDefault()
+          const codigo = codigoQr.safeParse(new FormData(evento.currentTarget).get('codigo'))
+          setError(!codigo.success)
+          if (codigo.success) void navegar({ to: '/v/$uuid', params: { uuid: codigo.data } })
+        }}
+      >
+        <div className="grid min-w-0 flex-1 gap-2">
+          <Label htmlFor="codigo-portada">Enlace o código del QR</Label>
+          <Input id="codigo-portada" name="codigo" required autoComplete="off" spellCheck={false} aria-invalid={error} aria-describedby="error-codigo-portada" />
+          <p id="error-codigo-portada" role="alert" className="min-h-5 text-sd">
+            {error && 'Pega el enlace o el código del QR.'}
+          </p>
         </div>
-        <Button type="submit">Verificar</Button>
+        <Button type="submit" className="mb-7">Verificar</Button>
       </form>
     </section>
   )
