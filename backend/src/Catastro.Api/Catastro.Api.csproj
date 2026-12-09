@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Catastro.Api</RootNamespace>
     <AssemblyName>Catastro.Api</AssemblyName>
-    <Version>0.11.0</Version>
+    <Version>0.11.1</Version>
   </PropertyGroup>
 
   <ItemGroup>
