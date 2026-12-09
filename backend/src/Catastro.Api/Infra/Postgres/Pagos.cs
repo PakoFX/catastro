@@ -1,3 +1,4 @@
+using Catastro.Api.Dominio.Pagos;
 using Catastro.Core;
 using Catastro.Core.Pagos;
 using Catastro.Core.Tramites;
@@ -17,13 +18,15 @@ public sealed partial class PgTx
     // -----------------------------------------------------------------
 
     /// <summary>Idempotente por (tipo, openpay_id): un reenvío no inserta ni encola nada. <c>true</c> si era nuevo.</summary>
-    public async Task<bool> RegistrarWebhook(string tipo, string openpayId, string cuerpo, CancellationToken ct = default) =>
+    internal async Task<bool> RegistrarWebhook(string tipo, string openpayId, DatosCargoWebhook datos, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<long?>(Cmd(
             """
-            INSERT INTO pagos.webhook_evento (tipo, openpay_id, cuerpo) VALUES (@tipo, @openpayId, @cuerpo::jsonb)
+            INSERT INTO pagos.webhook_evento (tipo, openpay_id, cuerpo)
+            VALUES (@tipo, @openpayId, jsonb_strip_nulls(jsonb_build_object(
+                'status', @Estado::text, 'amount', @Importe::numeric, 'order_id', @OrdenId::text)))
             ON CONFLICT (tipo, openpay_id) DO NOTHING RETURNING webhook_id
             """,
-            new { tipo, openpayId, cuerpo },
+            new { tipo, openpayId, datos.Estado, datos.Importe, datos.OrdenId },
             ct)) is not null;
 
     /// <summary>Marca procesados los eventos pendientes de ese cargo, con el error si lo hubo.</summary>
