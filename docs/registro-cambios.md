@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La cédula y la constancia ya no piden el recibo predial (migración 0060, DIO-9)
+
+- **Qué cambió:**
+  - La migración `0060` quita el «Último recibo de predial pagado» (`PREDIAL`) de los requisitos de `cedula` y `no_adeudo` en `catalogo.requisito_tramite`. El tipo de documento se queda, y también el folio del recibo que se pide al vincular un predio (RF-VIN-02).
+  - `Documentos.Situacion` (`Catastro.Core`) solo cuenta los documentos que el trámite pide hoy. Un recibo predial subido antes, rechazado o todavía en revisión, ya no deja atorado un trámite en curso: la pantalla no lo muestra y el ciudadano ya no lo puede volver a subir. Lo mismo aplica si el Administrador quita un requisito desde Catálogos.
+  - Pruebas: `Rf_Doc_04_ExpedienteNoPideReciboPredial` (integración) y `Rf_Doc_04_DocumentoQueYaNoSePideNoDetieneElTramite` (core). `Rf_Doc_05`, `Rf_Doc_07` y `Rf_Pag_08` usan la escritura donde antes usaban el recibo predial.
+  - Cierra DIO-9 (#233, antes tarea 17 de `pendientes.md`). Un trámite que ya estuviera en «observaciones» solo por el recibo predial no se mueve solo: queda en un issue aparte.
+- **Por qué:** RF-DOC-04 (lo que el sistema ya tiene se consulta, no se pide). El predial de cada predio ya está en `padron.historial_predial` y la constancia revisa el adeudo por su cuenta; la tarjeta de la portada ya decía «Tu recibo predial lo consultamos nosotros». Lo encontró Eve.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` no deshace la migración aplicada; para volver a pedirlo, el Administrador lo agrega en Catálogos (requisito de trámite) o una migración nueva con el `INSERT` de la 0010.
+
 ## 2026-12-09 · Resultados de las pruebas de carga en staging
 
 - **Qué cambió:** `docs/pruebas-de-carga.md` resume las corridas de k6 en staging, antes y después de la caché de teselas: cómo se midió, una tabla por perfil y qué dicen los números. Se enlaza desde la Fase 10 del `PLAN.md`.

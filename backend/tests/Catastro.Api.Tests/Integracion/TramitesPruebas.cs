@@ -107,6 +107,23 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.Created, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
     }
 
+    /// <summary>RF-DOC-04: la cédula y la constancia no piden el recibo predial; el sistema ya consulta el predial.</summary>
+    [Fact]
+    public async Task Rf_Doc_04_ExpedienteNoPideReciboPredial()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        foreach (var tipo in new[] { "cedula", "no_adeudo" })
+        {
+            var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo, predio });
+            Assert.Equal(HttpStatusCode.Created, e);
+            var claves = t.GetProperty("requisitos").EnumerateArray().Select(r => r.GetProperty("clave").GetString()).ToArray();
+            Assert.Contains("INE", claves);
+            Assert.DoesNotContain("PREDIAL", claves);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, t.GetProperty("folio").GetString()!, "PREDIAL", Pdf)).Item1);
+        }
+    }
+
     [Fact]
     public async Task Rf_Doc_05_ExpedienteDePuntaAPunta()
     {
@@ -122,17 +139,18 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "INE", "MZ ejecutable"u8.ToArray())).Item1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "ACTA_CONSTITUTIVA", Pdf)).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Subir(cb, folio, "INE", Pdf)).Item1);
+        // RF-DOC-04: el recibo predial ya no se pide; el sistema lo consulta.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "PREDIAL", Pdf)).Item1);
 
         (e, t) = await Subir(ca, folio, "INE", Pdf);
         Assert.Equal((HttpStatusCode.OK, "recibido"), (e, t.GetProperty("estado").GetString()));
         Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
-        await Subir(ca, folio, "ESCRITURA", Pdf);
         // Ventanilla no revisa mientras falte algo.
         var ine = Documento(t, "INE").GetProperty("id").GetInt64();
         string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ven, Revision(ine), new { aprobar = true })).Item1);
-        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
 
         // El archivo: lo ve el solicitante y ventanilla; nadie más.
@@ -144,23 +162,19 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         // El ciudadano no revisa; rechazar exige motivo.
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, Revision(ine), new { aprobar = true })).Item1);
-        var predial = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ven, Revision(predial), new { aprobar = false })).Item1);
         var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
-        foreach (var id in new[] { ine, escritura })
-        {
-            var (er, tr) = await Post(ven, Revision(id), new { aprobar = true });
-            Assert.Equal((HttpStatusCode.OK, "en_revision"), (er, tr.GetProperty("estado").GetString()));
-        }
-        (_, t) = await Post(ven, Revision(predial), new { aprobar = false, motivo = "El recibo está ilegible" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ven, Revision(escritura), new { aprobar = false })).Item1);
+        var (er, tr) = await Post(ven, Revision(ine), new { aprobar = true });
+        Assert.Equal((HttpStatusCode.OK, "en_revision"), (er, tr.GetProperty("estado").GetString()));
+        (_, t) = await Post(ven, Revision(escritura), new { aprobar = false, motivo = "La escritura está ilegible" });
         Assert.Equal("observaciones", t.GetProperty("estado").GetString());
-        Assert.Equal("El recibo está ilegible", Documento(t, "PREDIAL").GetProperty("motivo_rechazo").GetString());
+        Assert.Equal("La escritura está ilegible", Documento(t, "ESCRITURA").GetProperty("motivo_rechazo").GetString());
 
         // Corrige: vuelve a revisión y, aprobado, queda por pagar.
-        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
-        var nuevo = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
-        Assert.NotEqual(predial, nuevo);
+        var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        Assert.NotEqual(escritura, nuevo);
         (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true });
         Assert.Equal("por_pagar", t.GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1); // por pagar ya no recibe documentos
@@ -189,7 +203,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (_, predio) = await Escenario.Predio(a);
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
-        foreach (var tipo in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        foreach (var tipo in new[] { "INE", "ESCRITURA" })
         {
             (_, t) = await Subir(ca, folio, tipo, Pdf);
         }
@@ -199,13 +213,11 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         var ine = Documento(t, "INE").GetProperty("id").GetInt64();
         var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
-        var predial = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
         string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
 
-        // El segundo Gestor aprueba uno; el primero aprueba otro; el segundo rechaza el tercero.
-        Assert.Equal(HttpStatusCode.OK, (await Post(ges2, Revision(ine), new { aprobar = true })).Item1);
-        Assert.Equal(HttpStatusCode.OK, (await Post(ges1, Revision(escritura), new { aprobar = true })).Item1);
-        var (e, observado) = await Post(ges2, Revision(predial), new { aprobar = false, motivo = "El recibo está ilegible" });
+        // El primero (dueño del caso) aprueba uno; el segundo rechaza el otro.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges1, Revision(ine), new { aprobar = true })).Item1);
+        var (e, observado) = await Post(ges2, Revision(escritura), new { aprobar = false, motivo = "La escritura está ilegible" });
         Assert.Equal((HttpStatusCode.OK, "observaciones"), (e, observado.GetProperty("estado").GetString()));
 
         // El caso sigue siendo del primero, aunque el segundo haya movido el estado.
@@ -218,25 +230,25 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (eh, h) = await Get(ges2, $"/api/v1/tramites/{folio}/documentos/revisiones");
         Assert.Equal(HttpStatusCode.OK, eh);
         var revisiones = h.EnumerateArray().ToArray();
-        Assert.Equal(3, revisiones.Length);
-        Assert.Equal(["aprobado_manual", "aprobado_manual", "rechazado"],
+        Assert.Equal(2, revisiones.Length);
+        Assert.Equal(["aprobado_manual", "rechazado"],
             revisiones.Select(r => r.GetProperty("resultado").GetString()!).ToArray());
-        Assert.Equal(["Dos Gestor", "Uno Gestor", "Dos Gestor"],
+        Assert.Equal(["Uno Gestor", "Dos Gestor"],
             revisiones.Select(r => r.GetProperty("revisor").GetString()!).ToArray());
-        Assert.Equal("El recibo está ilegible", revisiones[2].GetProperty("motivo").GetString());
+        Assert.Equal("La escritura está ilegible", revisiones[1].GetProperty("motivo").GetString());
 
         // Corrige el documento; el segundo Gestor cierra la revisión y el trámite avanza.
-        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
-        var nuevo = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
         var (ef, final) = await Post(ges2, Revision(nuevo), new { aprobar = true });
         Assert.Equal((HttpStatusCode.OK, "por_pagar"), (ef, final.GetProperty("estado").GetString()));
 
         var (_, hFinal) = await Get(ges1, $"/api/v1/tramites/{folio}/documentos/revisiones");
         var todas = hFinal.EnumerateArray().ToArray();
-        Assert.Equal(4, todas.Length);
-        Assert.Equal("aprobado_manual", todas[3].GetProperty("resultado").GetString());
-        Assert.Equal("Dos Gestor", todas[3].GetProperty("revisor").GetString());
-        Assert.Equal("El recibo está ilegible", todas[2].GetProperty("motivo").GetString());
+        Assert.Equal(3, todas.Length);
+        Assert.Equal("aprobado_manual", todas[2].GetProperty("resultado").GetString());
+        Assert.Equal("Dos Gestor", todas[2].GetProperty("revisor").GetString());
+        Assert.Equal("La escritura está ilegible", todas[1].GetProperty("motivo").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ca, $"/api/v1/tramites/{folio}/documentos/revisiones")).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ges1, "/api/v1/tramites/CAT-2026-999999/documentos/revisiones")).Item1);
     }
@@ -251,11 +263,11 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predioId", new { predioId });
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
-        foreach (var tipo in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        foreach (var tipo in new[] { "INE", "ESCRITURA" })
         {
             (_, t) = await Subir(ca, folio, tipo, Pdf);
         }
-        foreach (var clave in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        foreach (var clave in new[] { "INE", "ESCRITURA" })
         {
             var id = Documento(t, clave).GetProperty("id").GetInt64();
             var (e, r) = await Post(ven, $"/api/v1/tramites/{folio}/documentos/{id}/revision", new { aprobar = true });
