@@ -114,8 +114,14 @@ public static class ServicioTramites
     /// segunda transacción falla, queda un objeto huérfano. Con todo lo obligatorio entregado, el trámite
     /// pasa a revisión.
     /// </summary>
+    /// <summary>
+    /// DIO-6: cuánto espera la limpieza de una carga antes de revisar si el documento quedó registrado. De sobra para
+    /// una subida normal; si la API se cae a la mitad, el archivo huérfano se borra después.
+    /// </summary>
+    public static readonly TimeSpan PlazoCarga = TimeSpan.FromMinutes(15);
+
     public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(archivos);
@@ -125,22 +131,52 @@ public static class ServicioTramites
         clave = (clave ?? "").Trim().ToUpperInvariant();
         var mime = Documentos.TipoArchivo(datos);
         var sha256 = SHA256.HashData(datos);
+        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
 
         await using (var tx = await almacen.Iniciar(ctx, ct))
         {
             await ValidarSubida(tx, actor, folio, clave, ct);
+            // DIO-6: la intención de carga queda registrada antes de subir el archivo. Si la carga no termina
+            // (falla la segunda validación, el INSERT o se cae la API), el worker borra el archivo que nadie registró.
+            await tx.Encolar(new LimpiarCarga(llave), DateTimeOffset.UtcNow.Add(PlazoCarga), ct);
             await tx.Confirmar(ct);
         }
 
-        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
-        await archivos.Guardar(llave, mime, datos, ct);
+        try
+        {
+            await archivos.Guardar(llave, mime, datos, ct);
+            return await RegistrarDocumento(almacen, ctx, actor, folio, clave, llave, sha256, mime, datos.Length, ct);
+        }
+        catch
+        {
+            // Lo de inmediato; si esto también falla, queda el trabajo de limpieza.
+            await BorrarSinFallar(archivos, llave);
+            throw;
+        }
+    }
 
+    private static async Task BorrarSinFallar(IArchivos archivos, string llave)
+    {
+        try
+        {
+            await archivos.Borrar(llave, CancellationToken.None);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // El trabajo limpiar_carga lo vuelve a intentar.
+        }
+    }
+
+    private static async Task<DetalleTramite> RegistrarDocumento<TTx>(
+        IAlmacen<TTx> almacen, Contexto ctx, Actor actor, string folio, string clave, string llave, byte[] sha256, string mime, int bytes, CancellationToken ct)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+    {
         await using var tx2 = await almacen.Iniciar(ctx, ct);
         var t = await ValidarSubida(tx2, actor, folio, clave, ct);
         // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
         var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
         var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
-        await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
+        await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, bytes), ct);
         var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
         if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
         {

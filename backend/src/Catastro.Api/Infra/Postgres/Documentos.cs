@@ -98,6 +98,10 @@ public sealed partial class PgTx : IRepoDocumentos
             new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia);
     }
 
+    public Task<bool> ArchivoRegistrado(string llave, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM tramites.documento WHERE storage_key = @llave)", new { llave }, ct));
+
     private sealed record FilaCotejo(string Clave, string Titular);
 
     public async Task<(string Clave, string Titular)?> DatosCotejo(TramiteId tramite, DocumentoId id, CancellationToken ct = default)

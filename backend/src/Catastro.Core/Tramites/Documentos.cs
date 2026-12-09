@@ -227,6 +227,9 @@ public interface IRepoDocumentos
 
     Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default);
 
+    /// <summary>¿Algún documento del expediente apunta a ese archivo? Lo usa la limpieza de cargas fallidas.</summary>
+    Task<bool> ArchivoRegistrado(string llave, CancellationToken ct = default);
+
     /// <summary>RF-DOC-06: clave del documento y nombre del titular del trámite, si el documento es de ese trámite.</summary>
     Task<(string Clave, string Titular)?> DatosCotejo(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
 

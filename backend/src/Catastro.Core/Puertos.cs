@@ -52,6 +52,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(ConsultarCargo), "consultar_cargo")]
 [JsonDerivedType(typeof(EmitirDocumento), "emitir_documento")]
 [JsonDerivedType(typeof(EmitirAcuse), "emitir_acuse")]
+[JsonDerivedType(typeof(LimpiarCarga), "limpiar_carga")]
 [JsonDerivedType(typeof(Vencimientos), "vencimientos")]
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
@@ -77,6 +78,12 @@ public sealed record EmitirDocumento(TramiteId TramiteId) : Trabajo;
 
 /// <summary>Generar, firmar y guardar el acuse de recibo de la solicitud (RF-TRA-03, RF-43).</summary>
 public sealed record EmitirAcuse(TramiteId TramiteId) : Trabajo;
+
+/// <summary>
+/// Intención de carga de un documento del expediente: se encola antes de subir el archivo y, si para entonces
+/// ningún documento lo registró (la carga falló a la mitad), el worker lo borra del almacenamiento.
+/// </summary>
+public sealed record LimpiarCarga(string Llave) : Trabajo;
 
 /// <summary>Vencimientos diarios: órdenes, documentos, plazos de observaciones.</summary>
 public sealed record Vencimientos : Trabajo;

@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Una carga fallida ya no deja el archivo huérfano en el almacenamiento (DIO-6)
+
+- **Qué cambió:**
+  - `ServicioTramites.SubirDocumento` encola la intención de carga (`limpiar_carga`, con la llave del archivo y para dentro de 15 minutos) en la misma transacción que valida la subida, antes de guardar el archivo.
+  - Si después de guardar falla algo (la segunda validación, el `INSERT`, la red), borra el archivo de inmediato y deja que el error siga su camino.
+  - `ManejadorLimpiarCarga`: cuando corre el trabajo, si ningún documento apunta a ese archivo (`tramites.documento.storage_key`), lo borra; si la carga terminó bien, no hace nada. Cubre el caso en que la API se cae a la mitad.
+  - `IArchivos.Borrar` (memoria, disco y R2; si no existe, no hace nada).
+  - Prueba: `Dio_6_UnaCargaFallidaNoDejaArchivosSinFila` (integración).
+- **Por qué:** el archivo se subía antes de la segunda validación y del `INSERT`; si algo fallaba, quedaba un objeto sin fila en R2. Cierra DIO-6 (#230).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los `limpiar_carga` que queden en la cola se quedan sin manejador y no hacen nada.
+
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
 - **Qué cambió:**
@@ -20,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `recuperar.tsx`: la confirmación dice que otro enlace pedido antes de un minuto no se manda.
   - Pruebas: diez solicitudes seguidas (y diez simultáneas) responden 202 y encolan un solo correo; pasado el minuto, sale otro. `Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace` adelanta la ventana antes de pedir el segundo enlace.
 - **Por qué:** issue #209 (CES-8, RF-CTA-07).
-- **Commit:** `pendiente`
+- **Commit:** `778d956`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
 ## 2026-12-09 · Las operaciones sensibles piden un segundo factor reciente (CES-6)
@@ -60,6 +72,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `66d6788`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
+
 ## 2026-12-09 · El avalúo aplica el demérito de las construcciones (DIO-3)
 
 - **Qué cambió:**
@@ -68,7 +81,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La cédula imprime el factor de cada construcción en la columna «DEM.» (`cedula.typ`); las cédulas ya emitidas no lo traen y muestran «—».
   - Pruebas: `Rf_Tra_06_MismaAreaYTipologiaConDistintoDemeritoValenDistinto`, `Rf_Tra_06_DemeritoPorConservacion` y `Rf_Tra_06_DemeritoPorEdad` (core).
 - **Por qué:** RF-TRA-06 (construcción = Σ área × valor por tipo × deméritos). Antes solo se aplicaban los coeficientes del terreno. Cierra DIO-3 (#227).
-- **Commit:** `pendiente`
+- **Commit:** `b71cc6b`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; las cédulas emitidas guardan su valor y no cambian.
 
 ## 2026-12-09 · La escritura se coteja con el titular del trámite (DIO-4)

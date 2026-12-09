@@ -34,6 +34,7 @@ public sealed class TramitesModulo : IModulo
         });
         servicios.AddSingleton<Typst>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorLimpiarCarga>();
         // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
         if (LlaveLocal.DesdeEntorno() is { } llave)
         {

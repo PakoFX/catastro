@@ -14,6 +14,9 @@ public interface IArchivos
 
     /// <exception cref="FileNotFoundException">No existe.</exception>
     Task<byte[]> Leer(string llave, CancellationToken ct = default);
+
+    /// <summary>Si no existe, no hace nada.</summary>
+    Task Borrar(string llave, CancellationToken ct = default);
 }
 
 /// <summary>En memoria: pruebas y desarrollo sin R2 (se pierden al reiniciar).</summary>
@@ -31,6 +34,12 @@ public sealed class ArchivosEnMemoria : IArchivos
         _datos.TryGetValue(llave, out var d) ? Task.FromResult(d) : throw new FileNotFoundException("no existe", llave);
 
     public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(_datos.ContainsKey(llave));
+
+    public Task Borrar(string llave, CancellationToken ct = default)
+    {
+        _datos.TryRemove(llave, out _);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -65,6 +74,16 @@ public sealed class ArchivosEnDisco(string carpeta) : IArchivos
     }
 
     public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(File.Exists(Ruta(llave)));
+
+    public Task Borrar(string llave, CancellationToken ct = default)
+    {
+        var ruta = Ruta(llave);
+        if (File.Exists(ruta))
+        {
+            File.Delete(ruta);
+        }
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
