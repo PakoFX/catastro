@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Un archivo con formato no válido dice qué corregir (DIO-10)
+
+- **Qué cambió:**
+  - `SubirDocumento.tsx`: si la API rechaza el archivo, el aviso muestra el motivo del campo (`campos.archivo`, o el primero de `campos`), por ejemplo «Solo se aceptan PDF, JPG o PNG». Sin campos (409) muestra el detalle, y el título solo si no hay nada más.
+  - El selector de archivos declara también las extensiones (`.pdf,.jpg,.jpeg,.png`), para que no ofrezca HEIC ni WebP.
+  - Pruebas: `e2e/expediente-tramite.spec.ts` (422 con `campos.archivo` y 409 sin campos).
+- **Por qué:** RF-DOC-01. El aviso decía solo «Hay datos por corregir». Cierra DIO-10 (#292).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
+
 ## 2026-12-09 · Contraste y verificación desde la portada (KAT-1, #183)
 
 - **Qué cambió:** las fichas mejoran el contraste, los pasos usan encabezados y el formulario de portada abre el documento con el código del QR.
@@ -41,7 +51,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Si algo falla después de guardarlo y antes de confirmar (la segunda validación, el `INSERT`, la red), borra el archivo de inmediato y deja que el error siga. Si falla al confirmar, decide el trabajo con lo que diga la base.
   - Prueba: `Dio_6_UnaCargaFallidaNoDejaArchivosSinFila` (integración).
 - **Por qué:** el archivo se subía antes de la segunda validación y del `INSERT`; si algo fallaba, quedaba un objeto sin fila en R2. Cierra DIO-6 (#230).
-- **Commit:** `pendiente`
+- **Commit:** `9e21718`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · La fusión solo se autoriza si el trazo es la unión de los predios (EVE-3, #215)
