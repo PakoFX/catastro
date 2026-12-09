@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
 
 const TODOS = '__todos'
 
@@ -40,15 +41,17 @@ export function FiltroOpciones({
   valor,
   opciones,
   onCambiar,
+  className,
 }: {
   id: string
   etiqueta: string
   valor?: string
   opciones: { valor: string; etiqueta: string }[]
   onCambiar: (v?: string) => void
+  className?: string
 }) {
   return (
-    <div className="grid w-48 gap-1.5">
+    <div className={cn('grid w-48 gap-1.5', className)}>
       <Label htmlFor={id}>{etiqueta}</Label>
       <Select value={valor ?? TODOS} onValueChange={(v) => onCambiar(v === TODOS ? undefined : v)}>
         <SelectTrigger id={id} className="w-full">

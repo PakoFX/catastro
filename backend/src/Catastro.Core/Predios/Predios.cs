@@ -1,3 +1,4 @@
+using Catastro.Core.Estadisticas;
 using Catastro.Core.Valores;
 
 namespace Catastro.Core.Predios;
@@ -212,11 +213,16 @@ public sealed record FiltroPredios
     public long? ColoniaId { get; }
     public uint Pagina { get; }
     public uint PorPagina { get; }
+    public TipoZona? Zona { get; }
+    public UsoPredio? Uso { get; }
+    public TipoRegistro? TipoRegistro { get; }
 
-    private FiltroPredios(string? texto, long? coloniaId, uint pagina, uint porPagina) =>
-        (Texto, ColoniaId, Pagina, PorPagina) = (texto, coloniaId, pagina, porPagina);
+    private FiltroPredios(string? texto, long? coloniaId, uint pagina, uint porPagina,
+        TipoZona? zona, UsoPredio? uso, TipoRegistro? tipoRegistro) =>
+        (Texto, ColoniaId, Pagina, PorPagina, Zona, Uso, TipoRegistro) = (texto, coloniaId, pagina, porPagina, zona, uso, tipoRegistro);
 
-    public static FiltroPredios Nuevo(string? texto, long? coloniaId, uint pagina, uint porPagina)
+    public static FiltroPredios Nuevo(string? texto, long? coloniaId, uint pagina, uint porPagina,
+        TipoZona? zona = null, UsoPredio? uso = null, TipoRegistro? tipoRegistro = null)
     {
         if (pagina == 0)
         {
@@ -227,7 +233,7 @@ public sealed record FiltroPredios
             throw new Validacion("por_pagina", "Entre 1 y 100 resultados por página");
         }
         var t = texto?.Trim();
-        return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina);
+        return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina, zona, uso, tipoRegistro);
     }
 
     public long Desplazamiento => (long)(Pagina - 1) * PorPagina;

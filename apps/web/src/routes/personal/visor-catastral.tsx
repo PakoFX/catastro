@@ -4,24 +4,44 @@ import { MapPin, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 
+import { FiltroOpciones } from '@/components/datos/Filtro'
 import { MapaMunicipalDirector } from '@/components/mapa/MapaMunicipalDirector'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { getFichaQueryOptions, getBuscarQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import { getBuscarQueryOptions, getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
+import { BuscarParams } from '@/lib/api/modelos/buscarParams.zod'
+import { ZONAS } from '@/lib/ordenes'
 import { cn } from '@/lib/utils'
+
+const filtros = BuscarParams.pick({ zona: true, uso: true, tipo_registro: true })
+const USOS = [
+  { valor: 'habitacional', etiqueta: 'Habitacional' },
+  { valor: 'comercial', etiqueta: 'Comercial' },
+  { valor: 'industrial', etiqueta: 'Industrial' },
+  { valor: 'indefinido', etiqueta: 'Indefinido' },
+]
+const REGISTROS = [
+  { valor: 'privado', etiqueta: 'Privado' },
+  { valor: 'dominio_publico_municipal', etiqueta: 'Dominio público municipal' },
+  { valor: 'ejido', etiqueta: 'Ejido' },
+  { valor: 'institucion', etiqueta: 'Institución' },
+]
 
 export const Route = createFileRoute('/personal/visor-catastral')({
   validateSearch: z.object({
     predio: z.string().optional().catch(undefined),
+    zona: filtros.shape.zona.catch(undefined),
+    uso: filtros.shape.uso.catch(undefined),
+    tipo_registro: filtros.shape.tipo_registro.catch(undefined),
   }),
   head: () => ({ meta: [{ title: 'Visor Catastral Municipal · Backoffice' }] }),
   component: VisorCatastral,
 })
 
 function VisorCatastral() {
-  const { predio } = Route.useSearch()
+  const { predio, zona, uso, tipo_registro } = Route.useSearch()
   const navegar = Route.useNavigate()
   const [busqueda, setBusqueda] = useState('')
   const [consultaActiva, setConsultaActiva] = useState('')
@@ -29,7 +49,7 @@ function VisorCatastral() {
   const [abierto, setAbierto] = useState(true)
 
   const seleccionar = (uuid: string) => {
-    navegar({ search: { predio: uuid }, replace: true })
+    navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
     setAbierto(true)
   }
 
@@ -38,10 +58,14 @@ function VisorCatastral() {
     enabled: !!predio,
   })
 
+  const q = consultaActiva.length >= 3 ? consultaActiva : undefined
+  const hayBusqueda = Boolean(q || zona || uso || tipo_registro)
   const resultadosBusqueda = useQuery({
-    ...getBuscarQueryOptions({ q: consultaActiva, por_pagina: 5 }),
-    enabled: consultaActiva.length >= 3,
+    ...getBuscarQueryOptions({ q, zona, uso, tipo_registro, por_pagina: 5 }),
+    enabled: hayBusqueda,
   })
+  const filtrar = (cambio: z.infer<typeof filtros>) =>
+    navegar({ search: (s) => ({ ...s, ...cambio }) })
 
   const ejecutarBusqueda = (e: React.FormEvent) => {
     e.preventDefault()
@@ -90,12 +114,12 @@ function VisorCatastral() {
 
           <div id="cuerpo-visor" hidden={!abierto} className="flex flex-col gap-4">
             <form onSubmit={ejecutarBusqueda} role="search" className="flex gap-2">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
                 <Input
                   type="search"
-                  aria-label="Buscar predio por clave, calle o propietario"
-                  placeholder="Buscar clave, calle o propietario..."
+                  aria-label="Buscar predio por clave, titular, calle o colonia"
+                  placeholder="Clave, titular, calle o colonia"
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
                   className="pl-8"
@@ -106,7 +130,22 @@ function VisorCatastral() {
               </Button>
             </form>
 
-            {consultaActiva && resultadosBusqueda.data?.data && (
+            <div className="grid grid-cols-2 gap-2">
+              <FiltroOpciones
+                id="visor-zona" etiqueta="Zona" valor={zona} opciones={ZONAS}
+                className="w-full min-w-0" onCambiar={(v) => filtrar({ zona: filtros.shape.zona.parse(v) })}
+              />
+              <FiltroOpciones
+                id="visor-uso" etiqueta="Uso" valor={uso} opciones={USOS}
+                className="w-full min-w-0" onCambiar={(v) => filtrar({ uso: filtros.shape.uso.parse(v) })}
+              />
+              <FiltroOpciones
+                id="visor-tipo-registro" etiqueta="Tipo de registro" valor={tipo_registro} opciones={REGISTROS}
+                className="col-span-2 w-full min-w-0" onCambiar={(v) => filtrar({ tipo_registro: filtros.shape.tipo_registro.parse(v) })}
+              />
+            </div>
+
+            {hayBusqueda && resultadosBusqueda.data?.data && (
               <div className="rounded-md border border-border bg-card p-3 shadow-xs">
                 <p className="text-xs font-semibold text-muted-foreground mb-2">
                   Resultados ({resultadosBusqueda.data.data.total}):
@@ -144,7 +183,7 @@ function VisorCatastral() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => navegar({ search: { predio: undefined }, replace: true })}
+                    onClick={() => navegar({ search: (s) => ({ ...s, predio: undefined }), replace: true })}
                     className="h-7 text-xs"
                   >
                     Deseleccionar

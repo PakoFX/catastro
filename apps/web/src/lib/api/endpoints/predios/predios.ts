@@ -115,6 +115,7 @@ export const getBuscarUrl = (params?: BuscarParams,) => {
 }
 
 /**
+ * Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.
  * @summary Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).
 Permiso: `predio:ver:todos`.
  */
@@ -178,6 +179,7 @@ export type BuscarQueryError = globalThis.Error & { info?: Problema; status?: nu
 
 
 /**
+ * Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.
  * @summary Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).
 Permiso: `predio:ver:todos`.
  */
@@ -192,6 +194,7 @@ export function useBuscar<TData = Awaited<ReturnType<typeof buscar>>, TError = g
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.
  * @summary Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).
 Permiso: `predio:ver:todos`.
  */
@@ -206,6 +209,7 @@ export function useBuscar<TData = Awaited<ReturnType<typeof buscar>>, TError = g
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.
  * @summary Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).
 Permiso: `predio:ver:todos`.
  */
@@ -214,6 +218,7 @@ export function useBuscar<TData = Awaited<ReturnType<typeof buscar>>, TError = g
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.
  * @summary Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).
 Permiso: `predio:ver:todos`.
  */

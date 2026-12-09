@@ -663,7 +663,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains("comercial", Encoding.ASCII.GetString(despues.Cuerpo), StringComparison.Ordinal);
     }
 
-    /// <summary>RF-MAP-04: búsqueda del personal paginada, por clave, por colonia y por titular.</summary>
+    /// <summary>RF-MAP-04: búsqueda del personal paginada, por texto y con filtros.</summary>
     [Fact]
     public async Task Rf_Map_04_BusquedaPaginadaDelPersonal()
     {
@@ -689,31 +689,43 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """,
             new { codigo = $"PRE-{marca}", calle = $"Calle {marca}", colonia });
         var claves = new List<string>();
-        for (var i = 0; i < 3; i++)
+        var clasificaciones = new (string Zona, string Uso, string Registro)[]
+        {
+            ("urbana", "comercial", "privado"),
+            ("rural", "habitacional", "privado"),
+            ("rural", "comercial", "ejido"),
+        };
+        foreach (var (zona, uso, registro) in clasificaciones)
         {
             var (_, persona) = await Con(Rol.Ciudadano);
             var (id, _) = await PredioActivo(persona);
             await Escenario.Sql(
-                "UPDATE cartografia.predio SET colonia_id = @colonia, tramo_frente_id = @tramo WHERE predio_id = @id",
-                new { colonia, tramo, id });
+                """
+                UPDATE cartografia.predio
+                   SET colonia_id = @colonia, tramo_frente_id = @tramo, tipo_zona = @zona::catalogo.tipo_zona,
+                       uso = @uso::catalogo.uso_predio, tipo_registro = @registro::catalogo.tipo_registro
+                 WHERE predio_id = @id
+                """,
+                new { colonia, tramo, id, zona, uso, registro });
             claves.Add(await Uno<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @id", new { id }));
         }
         var (sv, _) = await Con(Rol.Gestor);
+        var rutaColonia = $"/api/v1/predios?colonia={colonia}";
 
         // Paginación: dos páginas distintas y un total que las abarca.
-        var p1 = await Get(sv, "/api/v1/predios?pagina=1&por_pagina=1");
-        var p2 = await Get(sv, "/api/v1/predios?pagina=2&por_pagina=1");
+        var p1 = await Get(sv, $"{rutaColonia}&pagina=1&por_pagina=1");
+        var p2 = await Get(sv, $"{rutaColonia}&pagina=2&por_pagina=1");
         Assert.Equal(HttpStatusCode.OK, p2.Estado);
         Assert.Equal(1, p2.Json.GetProperty("elementos").GetArrayLength());
-        Assert.True(p2.Json.GetProperty("total").GetInt64() >= 3);
+        Assert.Equal(3, p2.Json.GetProperty("total").GetInt64());
         Assert.NotEqual(p1.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid(), p2.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid());
 
         // Por clave completa: exactamente uno; por prefijo (sin los últimos dígitos): al menos ese.
         var porClave = await Get(sv, $"/api/v1/predios?q={claves[0]}");
         Assert.Equal(1, porClave.Json.GetProperty("total").GetInt64());
         Assert.Equal(claves[0], porClave.Json.GetProperty("elementos")[0].GetProperty("clave").GetString());
-        var prefijo = await Get(sv, $"/api/v1/predios?q={claves[0][..14]}&por_pagina=100");
-        Assert.True(prefijo.Json.GetProperty("total").GetInt64() >= 1);
+        var prefijo = await Get(sv, $"{rutaColonia}&q={claves[0][..14]}");
+        Assert.Contains(prefijo.Json.GetProperty("elementos").EnumerateArray(), e => e.GetProperty("clave").GetString() == claves[0]);
         Assert.All(prefijo.Json.GetProperty("elementos").EnumerateArray(), e => Assert.StartsWith(claves[0][..14], e.GetProperty("clave").GetString(), StringComparison.Ordinal));
 
         // Colonias (público) y filtro por colonia: exactamente los tres.
@@ -723,8 +735,33 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("public, max-age=3600", colonias.Cabeceras.NonValidated["Cache-Control"].ToString());
         var mia = colonias.Json.EnumerateArray().Single(c => c.GetProperty("id").GetInt64() == colonia);
         Assert.Equal((coloniaNombre, "96400", 4), (mia.GetProperty("nombre").GetString(), mia.GetProperty("codigo_postal").GetString(), mia.GetProperty("bbox").GetArrayLength()));
-        var porColonia = await Get(sv, $"/api/v1/predios?colonia={colonia}");
+        var porColonia = await Get(sv, rutaColonia);
         Assert.Equal(3, porColonia.Json.GetProperty("total").GetInt64());
+        foreach (var (filtros, clave) in new[]
+        {
+            ("zona=urbana", claves[0]),
+            ("uso=habitacional", claves[1]),
+            ("tipo_registro=ejido", claves[2]),
+            ($"q=calle%20{marca}&zona=rural&uso=comercial&tipo_registro=ejido", claves[2]),
+        })
+        {
+            var filtrado = await Get(sv, $"{rutaColonia}&{filtros}");
+            Assert.Equal(HttpStatusCode.OK, filtrado.Estado);
+            Assert.Equal(1, filtrado.Json.GetProperty("total").GetInt64());
+            var elemento = Assert.Single(filtrado.Json.GetProperty("elementos").EnumerateArray());
+            Assert.Equal(clave, elemento.GetProperty("clave").GetString());
+        }
+        var sinCoincidencias = await Get(sv, $"{rutaColonia}&zona=urbana&uso=habitacional");
+        Assert.Equal(HttpStatusCode.OK, sinCoincidencias.Estado);
+        Assert.Equal(0, sinCoincidencias.Json.GetProperty("total").GetInt64());
+
+        foreach (var campo in new[] { "zona", "uso", "tipo_registro" })
+        {
+            var desconocido = await Get(sv, $"{rutaColonia}&{campo}=desconocido");
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, desconocido.Estado);
+            Assert.Equal("application/problem+json", desconocido.Tipo);
+            Assert.True(desconocido.Json.GetProperty("campos").TryGetProperty(campo, out _));
+        }
         var porNombre = await Get(sv, $"/api/v1/predios?q={Uri.EscapeDataString(coloniaNombre)}");
         Assert.Equal(3, porNombre.Json.GetProperty("total").GetInt64());
         var porCalle = await Get(sv, $"/api/v1/predios?q=calle%20{marca}");
@@ -732,7 +769,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // `%` y `_` del usuario se buscan literales.
         Assert.Equal(0, (await Get(sv, $"/api/v1/predios?q=%25{marca}%25%25")).Json.GetProperty("total").GetInt64());
 
-        var uuid = porColonia.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid();
+        var uuid = porClave.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid();
         var ficha = await Get(sv, $"/api/v1/predios/{uuid}");
         Assert.Equal(HttpStatusCode.OK, ficha.Estado);
         Assert.Equal("Prueba Integración", ficha.Json.GetProperty("titular").GetString());

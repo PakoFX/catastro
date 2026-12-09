@@ -15,6 +15,9 @@ export const buscarParamsPorPaginaMin = 0;
 export const BuscarParams = zod.object({
   "q": zod.string().optional(),
   "colonia": zod.int().optional(),
+  "zona": zod.enum(['urbana', 'suburbana', 'rural']).optional(),
+  "uso": zod.enum(['habitacional', 'comercial', 'industrial', 'indefinido']).optional(),
+  "tipo_registro": zod.enum(['privado', 'dominio_publico_municipal', 'ejido', 'institucion']).optional(),
   "pagina": zod.int().min(buscarParamsPaginaMin).optional(),
   "por_pagina": zod.int().min(buscarParamsPorPaginaMin).optional()
 })

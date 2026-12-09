@@ -5,6 +5,42 @@ import { expect, test } from '@playwright/test'
 
 const director = { rol: 'DIR', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['predio:ver:todos'] }
 
+test('RF-MAP-04 — el visor busca por filtros sin texto', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const busqueda = /\/api\/v1\/predios(?:\?|$)/
+  await page.route(busqueda, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.goto('/personal/visor-catastral')
+  await expect(page.getByRole('searchbox')).toHaveValue('')
+
+  const filtros = [
+    { nombre: 'Zona', opcion: 'Suburbana', campo: 'zona', valor: 'suburbana' },
+    { nombre: 'Uso', opcion: 'Comercial', campo: 'uso', valor: 'comercial' },
+    { nombre: 'Tipo de registro', opcion: 'Ejido', campo: 'tipo_registro', valor: 'ejido' },
+  ]
+  const elegidos = new URLSearchParams()
+  for (const { nombre, opcion, campo, valor } of filtros) {
+    const selector = page.getByRole('combobox', { name: nombre, exact: true })
+    await expect(selector).toHaveText('Todos')
+    await selector.click()
+    const peticion = page.waitForRequest(busqueda)
+    await page.getByRole('option', { name: opcion, exact: true }).click()
+
+    elegidos.set(campo, valor)
+    const enviados = new URL((await peticion).url()).searchParams
+    expect(enviados.has('q')).toBe(false)
+    for (const [filtro, elegido] of elegidos) {
+      expect(enviados.get(filtro)).toBe(elegido)
+      expect(new URL(page.url()).searchParams.get(filtro)).toBe(elegido)
+    }
+  }
+
+  const panel = page.locator('section[aria-labelledby="titulo-visor"]')
+  expect(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+})
+
 test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota encima', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
