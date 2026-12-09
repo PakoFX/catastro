@@ -1,5 +1,12 @@
-# Lo mismo que `make check` + `make test`, en dos trabajos paralelos.
+# Lo mismo que `make check` + `make test`, en trabajos paralelos.
 # Corre en cada PR a develop/main, en cada push a develop y antes de desplegar.
+#
+# Para que no tarde:
+# - Un PR que solo cambia documentos (docs/, menos docs/api, y archivos .md) no corre pruebas: los dos checks
+#   obligatorios salen en verde en segundos. Un push a develop o main siempre corre todo.
+# - Las e2e se reparten en 4 máquinas (--shard). El check obligatorio «Web (contrato, tipos, pruebas, build)»
+#   es un trabajo que solo espera a las partes y falla si alguna falló; no cambies su nombre ni el del backend,
+#   porque la protección de develop y main los exige con ese nombre exacto.
 name: CI
 
 on:
@@ -17,8 +24,39 @@ permissions:
   contents: read
 
 jobs:
+  cambios:
+    name: ¿Cambia código?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      codigo: ${{ steps.revisar.outputs.codigo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: revisar
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENTO" != "pull_request" ]; then
+            echo "codigo=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          archivos=$(git diff --name-only "$BASE" HEAD)
+          echo "$archivos"
+          # Solo documentos: docs/ (menos docs/api, que es el contrato), cualquier .md y las plantillas de issues.
+          if echo "$archivos" | grep -vE '^(docs/|\.github/ISSUE_TEMPLATE/)|\.md$' | grep -q . || echo "$archivos" | grep -q '^docs/api/'; then
+            echo "codigo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Solo documentos: no se corren las pruebas."
+            echo "codigo=false" >> "$GITHUB_OUTPUT"
+          fi
+
   backend:
     name: Backend C# (formato, compilación, pruebas)
+    needs: cambios
+    if: needs.cambios.outputs.codigo == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -54,10 +92,12 @@ jobs:
       - name: Pruebas de integración
         run: dotnet test -c Release --no-build --filter "Category=Integracion"
 
-  web:
-    name: Web (contrato, tipos, pruebas, build)
+  web-base:
+    name: Web · contrato, tipos, unitarias y build
+    needs: cambios
+    if: needs.cambios.outputs.codigo == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
@@ -82,23 +122,65 @@ jobs:
       - name: Pruebas unitarias
         run: bun run test
 
+      - name: Build
+        run: bun run build
+
+  e2e:
+    name: Web · e2e (${{ matrix.parte }}/4)
+    needs: cambios
+    if: needs.cambios.outputs.codigo == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4"
+
+      - name: Dependencias
+        run: bun install --frozen-lockfile
+
       - name: Navegadores de Playwright
-        run: bunx playwright install --with-deps chromium
+        run: bun x playwright install --with-deps chromium
 
       # El API está simulado (page.route): las llaves son falsas, solo prenden el pago con tarjeta.
       - name: Pruebas e2e
-        run: bun run test:e2e
+        run: bun run test:e2e --shard=${{ matrix.parte }}/4
         env:
           CI: "true"
           VITE_OPENPAY_MERCHANT_ID: mprueba0000000000000
           VITE_OPENPAY_PUBLIC_KEY: pk_prueba00000000000000000000000
 
-      - name: Build
-        run: bun run build
-
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.parte }}
           path: apps/web/test-results
           retention-days: 7
+
+  # El check obligatorio de la web: pasa si las partes pasaron o si el PR solo cambia documentos.
+  web:
+    name: Web (contrato, tipos, pruebas, build)
+    needs: [cambios, web-base, e2e]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          CAMBIOS: ${{ needs.cambios.result }}
+          CODIGO: ${{ needs.cambios.outputs.codigo }}
+          BASE: ${{ needs.web-base.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "cambios=$CAMBIOS codigo=$CODIGO base=$BASE e2e=$E2E"
+          [ "$CAMBIOS" = success ] || exit 1
+          [ "$CODIGO" = false ] && exit 0
+          [ "$BASE" = success ] && [ "$E2E" = success ]
