@@ -44,6 +44,7 @@ export const DetalleTramite = zod.object({
 })).describe('Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01).'),
   "gestor": zod.string().nullish().describe('Nombre del Gestor del caso (quien lo lleva o el último que lo atendió). Solo para el personal; `null` para los demás.'),
   "director": zod.string().nullish().describe('Nombre del Director que firmó. Solo para el personal; `null` para los demás.'),
+  "predial": zod.string().nullish().describe('Predial de los predios del trámite, consultado por el sistema (DIO-13): `al_corriente`, `con_adeudo` o `exento`.\n`null` si no aplica (alta, pago de predial) o si quien consulta no puede ver el predio.'),
   "cancelacion": zod.union([zod.null(),zod.object({
   "puede": zod.boolean().describe('Se puede cancelar ahora: en «recibido» siempre; en «en revisión», hasta una hora después de enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos.'),
   "hasta": zod.iso.datetime({"offset":true}).nullish().describe('Hora límite para cancelar en «en revisión»; `null` si no la hay o ya no se puede.'),

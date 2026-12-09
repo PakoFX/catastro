@@ -11479,6 +11479,13 @@
                 ],
                 "description": "Nombre del Director que firmó. Solo para el personal; `null` para los demás."
               },
+              "predial": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Predial de los predios del trámite, consultado por el sistema (DIO-13): `al_corriente`, `con_adeudo` o `exento`.\n`null` si no aplica (alta, pago de predial) o si quien consulta no puede ver el predio."
+              },
               "cancelacion": {
                 "oneOf": [
                   {

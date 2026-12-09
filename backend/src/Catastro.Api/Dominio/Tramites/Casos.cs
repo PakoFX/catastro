@@ -381,7 +381,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             }
             if (!await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
             {
-                throw new Validacion("clave", "Ese documento no existe o ya lo pediste");
+                throw new Validacion("clave", "Ese documento no existe, lo consulta el sistema o ya lo pediste");
             }
             if (t.Estado == EstadoTramite.EnRevision)
             {

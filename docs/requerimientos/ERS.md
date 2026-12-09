@@ -171,7 +171,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`) | M |
 | RF-DOC-02 | Estados: Pendiente, Aprobado automático, En revisión manual, Rechazado, Vencido | M |
 | RF-DOC-03 | Validación automática: lectura de QR, extracción de datos y consulta al proveedor | M |
-| RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide | M |
+| RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide. El catálogo lo marca (`tipo_documento.consulta_sistema`): no puede ser requisito ni pedirlo el Gestor, y el expediente muestra el estado del predial a quien puede ver el predio | M |
 | RF-DOC-05 | Revisión manual de ventanilla con motivo de rechazo obligatorio | M |
 | RF-DOC-06 | El titular del documento de propiedad debe coincidir con el titular del trámite | M |
 | RF-DOC-07 | Historial de revisión por documento: quién aprobó o rechazó, cuándo y el motivo. Varios Gestores pueden revisar documentos del mismo trámite sin cambiar al responsable del caso | M |

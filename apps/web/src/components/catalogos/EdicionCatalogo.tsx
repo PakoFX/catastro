@@ -22,7 +22,8 @@ export function useDocumentos(activo: boolean) {
   const t = q.data?.data
   const filas = t?.elementos.map((f) => Object.fromEntries(t.columnas.map((c, i) => [c, f[i]]))) ?? []
   return {
-    opciones: filas.map((f) => ({ valor: f.clave ?? '', etiqueta: `${f.clave} · ${f.nombre}` })),
+    // DIO-13: lo que consulta el sistema no puede ser requisito.
+    opciones: filas.filter((f) => f.consulta_sistema !== 'true').map((f) => ({ valor: f.clave ?? '', etiqueta: `${f.clave} · ${f.nombre}` })),
     clavePorId: (id: string | null) => filas.find((f) => f.tipo_documento_id === id)?.clave ?? id,
   }
 }

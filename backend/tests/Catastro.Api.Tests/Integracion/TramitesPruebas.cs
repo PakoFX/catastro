@@ -356,6 +356,57 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         await NoSePuede(folio, "Tu trámite ya avanzó");
     }
 
+    /// <summary>
+    /// DIO-13 (RF-DOC-01, RF-DOC-04): el recibo predial no se puede pedir ni exigir; el expediente dice cómo está el
+    /// predial, solo a quien puede ver el predio.
+    /// </summary>
+    [Fact]
+    public async Task Dio_13_ElPredialSeConsultaYNoSePide()
+    {
+        var (ca, a) = await Ciudadano();
+        var (comprador, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (predioId, predio) = await Escenario.Predio(a);
+        await Escenario.AsignarClave(predioId);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        Assert.Equal("al_corriente", Texto(t, "predial"));
+
+        // Un bimestre de este año sin pagar es adeudo; lo ven el dueño y el Gestor.
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predioId, extract(year FROM now())::int, 1, 300, 0)",
+            new { predioId });
+        Assert.Equal("con_adeudo", Texto((await Get(ca, $"/api/v1/tramites/{folio}")).Item2, "predial"));
+        Assert.Equal("con_adeudo", Texto((await Get(ges, $"/api/v1/tramites/{folio}")).Item2, "predial"));
+
+        // Quien quiere comprarlo todavía no ve el predio: no se le dice si el dueño debe. El Gestor sí lo ve.
+        var clave = await Escenario.Escalar<string>("SELECT clave_catastral FROM cartografia.predio WHERE predio_id = @predioId", new { predioId });
+        var (e, cambio) = await Post(comprador, "/api/v1/tramites/cambio-propietario", new { clave });
+        Assert.Equal(HttpStatusCode.Created, e);
+        Assert.Equal(JsonValueKind.Null, cambio.GetProperty("predial").ValueKind);
+        Assert.Equal("con_adeudo", Texto((await Get(ges, $"/api/v1/tramites/{Texto(cambio, "folio")}")).Item2, "predial"));
+
+        // El Gestor no lo encuentra en «Pedir documento» ni lo puede pedir.
+        foreach (var d in new[] { "INE", "ESCRITURA" })
+        {
+            await Subir(ca, folio, d, Pdf);
+        }
+        await Escenario.EnviarARevision(ca, folio);
+        (_, var caso) = await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar");
+        var pedibles = caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
+        Assert.Contains("CROQUIS", pedibles);
+        Assert.DoesNotContain("PREDIAL", pedibles);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PREDIAL", motivo = "Trae tu recibo" })).Item1);
+
+        // El Administrador no lo puede volver requisito, y hoy ningún trámite lo pide.
+        var r = await adm.PutAsync(U("/api/v1/catalogos/requisito_tramite"), JsonContent.Create(new { tipo_tramite = "cedula", documento = "PREDIAL", obligatorio = true }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+        Assert.Equal(0, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM catalogo.requisito_tramite JOIN catalogo.tipo_documento USING (tipo_documento_id) WHERE consulta_sistema", new { }));
+    }
+
     /// <summary>DIO-11 (RF-TRA-12): la constancia completa no se envía hasta aceptarla con el código.</summary>
     [Fact]
     public async Task Dio_11_LaConstanciaSinAceptarNoSeEnvia()

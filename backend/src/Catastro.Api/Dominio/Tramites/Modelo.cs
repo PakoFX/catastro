@@ -71,6 +71,7 @@ public sealed record CancelacionTramite(bool Puede, DateTimeOffset? Hasta, strin
 /// <param name="Gestor">Nombre del Gestor del caso; <c>null</c> para quien no es del personal.</param>
 /// <param name="Director">Nombre del Director que firmó; <c>null</c> para quien no es del personal.</param>
 /// <param name="Cancelacion">Si se puede cancelar; <c>null</c> para quien no lo solicitó.</param>
+/// <param name="Predial"><c>al_corriente</c>, <c>con_adeudo</c> o <c>exento</c>; <c>null</c> si no aplica o no se puede ver el predio.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -88,7 +89,8 @@ public sealed record DetalleTramiteDto(
     string? Director,
     string? Asignado,
     int? DiasHabiles,
-    CancelacionTramite? Cancelacion)
+    CancelacionTramite? Cancelacion,
+    string? Predial)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -106,7 +108,8 @@ public sealed record DetalleTramiteDto(
             d.Director,
             r.Asignado,
             r.DiasHabiles,
-            d.Cancelacion is { } c ? new CancelacionTramite(c.Puede, c.Hasta, c.Motivo) : null);
+            d.Cancelacion is { } c ? new CancelacionTramite(c.Puede, c.Hasta, c.Motivo) : null,
+            d.Predial is { } p ? EnumBd.Texto(p) : null);
     }
 }
 
