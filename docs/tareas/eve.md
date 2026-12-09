@@ -163,7 +163,31 @@ Código:
 
 ## Reportado por otros
 
-Nada por ahora.
+### EVE-12. Al dueño no le llega ningún correo cuando piden el cambio de propietario de su predio
+
+- [ ] **Prioridad:** media · **Requisito:** RF-MOV-02, RF-MOV-11
+- **Encontrado:** 2026-12-08, por Pako (área 3)
+- **Quién la toma:** —
+
+**Qué hay hoy.**
+- Al pagar el cambio de propietario se abre el plazo de oposición de 15 días hábiles (`Dominio/Pagos/Servicio.cs:222`, `AbrirOposicion`). El dueño actual solo se entera si entra a Mis predios, donde `components/predios/AvisoOposiciones.tsx` le muestra el aviso (con `GET /predios/mios/oposiciones` y `tramites.oposiciones_pendientes()`).
+- `Correos.cs` solo tiene avisos para quien inició el trámite. Un dueño con cuenta que no entra en esos 15 días pierde la oportunidad de oponerse sin saberlo.
+- A los dueños sintéticos del padrón, sin cuenta ni correo, no se les avisa. Así debe ser: para ellos basta con el documento que revisa el Gestor.
+
+**Qué hacer.**
+1. Al abrir el plazo, encolar, en la misma transacción y con `tx.Encolar`, un correo para cada titular vigente del predio **que tenga cuenta con el predio vinculado**. Los que no tengan cuenta se saltan sin error.
+2. Agregar la plantilla en `Correos.cs` (por ejemplo, `AvisoOposicion`). Debe decir solo:
+   - que se pidió un cambio de propietario sobre su predio;
+   - la clave;
+   - la fecha límite para oponerse;
+   - el enlace a Mis predios.
+
+   Sin el nombre del comprador ni el motivo, igual que los otros avisos, que no llevan detalles.
+3. Si la oposición se vuelve vecinal (EVE-9), avisar también a los colindantes con cuenta.
+
+**Cómo comprobarlo.**
+- Prueba de integración: con dos cuentas, B dueña del predio vinculado y A que pide la compra. Al pagar A, se encola un correo para B y ninguno para un dueño sin cuenta.
+- En local, con `make pagar FOLIO=…`, el correo de B aparece en la cola (`auditoria.cola_trabajo`).
 
 ---
 
