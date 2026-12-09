@@ -69,7 +69,7 @@
 - Administración acepta tarifas en UMA (`Dominio/Administracion/Modelo.cs:383`) y la web muestra el recuadro (`components/pagos/seCobra.ts:7`).
 - Core rechaza el total (`Catastro.Core/Pagos/Pagos.cs:199`).
 
-**Qué hacer.** Hacer coincidir lo que se puede publicar con lo que se puede cobrar: convertir de UMA a MXN con el valor vigente, o no dejar publicar en UMA. El formulario de tarifas es de César: avísale.
+**Qué hacer.** Hacer coincidir lo que se puede publicar con lo que se puede cobrar: convertir de UMA a MXN con el valor vigente, o no dejar publicar en UMA. El formulario de tarifas es de Miguel: avísale.
 
 **Cómo comprobarlo.** Una prueba con una tarifa en UMA y otra en MXN: las dos se cobran, o la de UMA no se deja guardar.
 

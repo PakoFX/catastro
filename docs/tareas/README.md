@@ -23,7 +23,8 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | --- | --- | --- | --- |
 | **Portal y pantallas** | RF-47 en lo visual, todo el §13.4 y la parte de accesibilidad y usabilidad | Todo lo visual de **todas** las pantallas, del ciudadano y del personal: diseño, acomodo, botones, responsive, estados vacíos y de carga, textos, accesibilidad. También la portada, la Ayuda, las fichas de servicios, el tablero del personal y las páginas legales | **Kat** |
 | Cuentas y acceso | RF-CTA-01 a 13, RF-46, RF-MOR-01 y 02 | Registro, inicio de sesión, recuperación, segundo factor (TOTP), e.firma del personal, registro y validación de la persona moral, cuentas demo | **César** |
-| Administración, roles y bitácora | RF-ADM-01 y 02, RF-ROL-01 y 02, ERS §4 | Usuarios, roles y permisos (RBAC, RLS), separación de funciones, catálogos, tarifas, cola de trabajos, bitácora | **César** |
+| Roles y permisos | RF-ROL-01 y 02, RF-ADM-01 en roles personalizados, ERS §4 | Roles y permisos (RBAC, RLS), separación de funciones, roles personalizados, validación de identidad de personas morales | **César** |
+| Administración y bitácora | RF-ADM-01 en usuarios, catálogos y tarifas; RF-ADM-02 | Alta, edición y baja de usuarios del personal, catálogos, tarifas con vigencia, calendario de días inhábiles, cola de trabajos en segundo plano, bitácora y su verificador | **Miguel** |
 | Firma de documentos | RF-43 | Firma Ed25519 de todo documento emitido y las llaves de firma | **César** |
 | Vinculación de predios | RF-VIN-01 a 05 | Ligar predios a una cuenta, copropiedad, folio del recibo, sugerencias | **Eve** |
 | Movimientos catastrales | RF-MOV-01 a 12, RF-MOR-03 a 05, ERS §7.3 y §8.4 | Altas, bajas, fusiones, subdivisiones, cambio de propietario con oposición, bienes exentos, historial del predio, predios de terceros (notarías, cartas poder) | **Eve** |
@@ -57,7 +58,8 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | Parte | Dueño |
 | --- | --- |
 | `Catastro.Api/Dominio/Cuentas` y `Sesiones/` | César |
-| `Dominio/Administracion`, `Dominio/Catalogos` (menos `Valores.cs`), `Dominio/Trabajos` | César |
+| `Dominio/Administracion`: roles y permisos | César |
+| `Dominio/Administracion`: usuarios, bitácora y calendario; `Dominio/Catalogos` (menos `Valores.cs`); `Dominio/Trabajos` | Miguel |
 | `Dominio/Catalogos/Valores.cs` | Pako |
 | `Dominio/Predios`: vinculación, `Ajenos.cs`, `Historial.cs` | Eve |
 | `Dominio/Predios`: teselas, colonias y geometría del mapa | Pako |
@@ -68,14 +70,14 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | `Dominio/Tramites/Casos.cs` y `Captura.cs` (bandeja, reparto y captura) | Miguel |
 | `Dominio/Pagos`, `Dominio/Recibos`, `Dominio/Verificador` | Jessica |
 | `Dominio/Estadisticas`, `Dominio/Salud` | Pako |
-| `Auditoria/Auditor.cs` (registro de solicitudes) | César |
-| `Trabajos/Worker.cs` (la cola en sí) | César; cada trabajo, del dueño de su módulo |
+| `Auditoria/Auditor.cs` (registro de solicitudes) | Miguel |
+| `Trabajos/Worker.cs` (la cola en sí) | Miguel; cada trabajo, del dueño de su módulo |
 | `Infra/Argon.cs`, `Totp.cs`, `Efirma.cs`, `Firma.cs` | César |
 | `Infra/Openpay.cs`, `Pasarela.cs` | Jessica |
 | `Infra/Archivos.cs`, `Pdf.cs`, `Correos.cs` (envío y plantilla base) | Diony |
 | `Infra/Sistema.cs`, `Program.cs`, `Configuracion.cs`, `Errores.cs`, `Idempotencia.cs`, `AvisosArranque.cs`, `IModulo.cs` | Pako |
 | `Infra/Postgres/<archivo>.cs` | El dueño del módulo con el mismo nombre (`Pagos.cs` es de Jessica, `Cuentas.cs` de César…) |
-| `Infra/Postgres/` con otro nombre | `Pg.cs` (transacción y `set_config` de RLS), `Identidad.cs` y `Sesiones.cs`: César. `HistorialPredio.cs`: Eve. `Documentos.cs` y `Emision.cs`: Diony. `Casos.cs`: Miguel. `RecibosPredial.cs` y `Predial.cs`: Jessica. `Migrador.cs`, `Valores.cs` y `Estadisticas.cs`: Pako |
+| `Infra/Postgres/` con otro nombre | `Pg.cs` (transacción y `set_config` de RLS), `Identidad.cs` y `Sesiones.cs`: César. `Administracion.cs`: César en roles y permisos, Miguel en usuarios y bitácora. `Catalogos.cs` y `Trabajos.cs`: Miguel. `HistorialPredio.cs`: Eve. `Documentos.cs` y `Emision.cs`: Diony. `Casos.cs`: Miguel. `RecibosPredial.cs` y `Predial.cs`: Jessica. `Migrador.cs`, `Valores.cs` y `Estadisticas.cs`: Pako |
 | `Plantillas/cedula.typ`, `no_adeudo.typ`, `comun.typ`, `logo.png`, `fuentes/` | Diony |
 | `Plantillas/recibo.typ`, `orden_pago.typ` | Jessica |
 | `Plantillas/estadisticas.typ` | Pako |
@@ -98,7 +100,8 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | --- | --- |
 | `_publico/{index,servicios.$tipo,ayuda,accesibilidad,privacidad,terminos,error.$codigo}`, `personal/index` (tablero) | Kat |
 | `_publico/{registro,ingreso,recuperar,restablecer,segundo-factor,verificar-correo,identidad}` | César |
-| `personal/{usuarios,roles,bitacora,catalogos,tarifas,trabajos,identidades}` | César |
+| `personal/{roles,identidades}` | César |
+| `personal/{usuarios,bitacora,catalogos,tarifas,trabajos}` | Miguel |
 | `_mapa/mis-predios` | Eve; el mapa dentro de la pantalla es de Pako |
 | `_publico/mis-tramites` (lista, detalle y pago) | Diony; el pago es de Jessica |
 | `personal/bandeja` | Miguel |
@@ -109,7 +112,8 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | Componentes (`components/`) | Dueño |
 | --- | --- |
 | `ui/`, `datos/`, `errores/`, `inicio/`, `marco/`, `personal/` | Kat |
-| `acceso/`, `usuarios/`, `bitacora/`, `catalogos/` | César |
+| `acceso/`, `usuarios/DialogoNuevoRol` y `usuarios/DialogoPermisos` | César |
+| `usuarios/DialogoAltaPersonal`, `bitacora/`, `catalogos/` | Miguel |
 | `predios/` | Eve (la ficha del predio en el visor va con Pako) |
 | `tramites/`: `CapturaCedula`, `FirmaDirector`, `CasoTramite`, `ReasignarCaso`, `HistorialCaso`, `Responsables` | Miguel |
 | `tramites/`: los demás (expediente, requisitos, seguimiento, aceptación, emisión, cobros del movimiento) | Diony |
@@ -119,7 +123,8 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | Utilidades (`lib/`) | Dueño |
 | --- | --- |
 | `api/` (generado con `make openapi`, no se edita a mano) | Nadie lo edita; cada quien regenera lo suyo |
-| `sesion.ts`, `sesion-guardia.ts`, `roles.ts`, `usuarios.ts`, `identidad.ts`, `efirma.ts` | César |
+| `sesion.ts`, `sesion-guardia.ts`, `roles.ts`, `identidad.ts`, `efirma.ts` | César |
+| `usuarios.ts` | Miguel |
 | `ordenes.ts` | Eve |
 | `importar-trazo.ts` | Pako |
 | `tramites.ts` | Diony |
