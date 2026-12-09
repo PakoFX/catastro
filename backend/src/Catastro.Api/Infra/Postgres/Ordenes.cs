@@ -323,6 +323,22 @@ public sealed partial class PgTx : IRepoOrdenes
         return (r.Encimados, origen is null ? null : r.Dentro);
     }
 
+    public async Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(predios);
+        var r = await Conexion.QuerySingleAsync<(decimal Falta, decimal Sobra)>(Cmd(
+            $"""
+            WITH u AS (SELECT ST_Transform(ST_Union(geom), 32615) AS g FROM cartografia.predio WHERE predio_id = ANY (@ids)),
+                 t AS (SELECT ST_Transform({GeomOrden}, 32615) AS g)
+            SELECT round(coalesce(ST_Area(ST_Difference(u.g, t.g)), 0)::numeric, 2) AS falta,
+                   round(coalesce(ST_Area(ST_Difference(t.g, u.g)), ST_Area(t.g))::numeric, 2) AS sobra
+              FROM u, t
+            """,
+            new { ids = predios.Select(p => p.Valor).ToArray(), geojson },
+            ct));
+        return new DiferenciaUnion(r.Falta, r.Sobra);
+    }
+
     public Task GuardarLotes(long ot, PredioId predio, IReadOnlyList<string> lotes, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(lotes);

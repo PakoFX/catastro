@@ -405,6 +405,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
         Assert.Equal(new[] { "resultado", "origen" }, d.GetProperty("predios").EnumerateArray().Select(x => Texto(x, "rol")).ToArray());
         var conserva = Texto(d.GetProperty("predios")[0], "clave");
+        // EVE-3: el trazo de la fusión es la unión de los dos predios, ni menos ni más.
+        async Task<string?> ProblemaFusion(double[][] trazo)
+        {
+            var (ev, r) = await Pedir(edi, "POST", Ruta("/validar"), new { poligonos = new[] { trazo } });
+            Assert.True(ev == HttpStatusCode.OK, r.ToString());
+            return r.GetProperty("problema").GetString();
+        }
+        Assert.Equal("El trazo deja fuera 100 m² de los predios que se fusionan", await ProblemaFusion(await Rect(cx - 10, cy - 5, cx, cy + 5)));
+        Assert.Equal("El trazo agrega 10 m² fuera de los predios que se fusionan", await ProblemaFusion(await Rect(cx - 11, cy - 5, cx + 10, cy + 5)));
+        Assert.Null(await ProblemaFusion(await Rect(cx - 10, cy - 5, cx + 10, cy + 5)));
         (e, d) = await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = d.GetProperty("lotes") });
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado);
