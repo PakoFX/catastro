@@ -880,7 +880,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | ID | Requerimiento | BPMN | Fase |
 | --- | --- | --- | --- |
 | RF-ROL-01 | Los cinco roles de 14.1 en permisos, RLS, `CHECK` y menús, con las cuentas convertidas | M1, M2 | 11 |
-| RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | S8 | 11 |
+| RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | M2 | 11 |
 | RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
@@ -892,12 +892,12 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-MOR-04 | Registrar el predio de otra persona con instrumento público (notaría) o carta poder notariada | P3 | 13 |
 | RF-MOR-05 | Cédula o constancia de un predio ajeno autorizado, con instrumento o carta poder | P4 | 13 |
 | RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta con motivo; otro Gestor no los toca, salvo la revisión de documentos del expediente (RF-DOC-07), que no cambia al responsable. La bandeja dice quién lleva cada caso y cuántos días hábiles le quedan del plazo de 15, en alerta con 3 o menos. Tomar y soltar quedan en el historial del caso, que solo ve el personal (ADR-0010) | G1 | 13 |
-| RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
+| RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S6 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
-| RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
+| RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S7, C2, C4, C5 | 13 |
 | RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
 | RF-CAS-06 | El Director reasigna un caso abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera); el Administrador no recibe permisos de casos (ADR-0010) | G1, M2 | 13 |
-| RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | A2 | 13 |
+| RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | D6 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
 | RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso | C6, G5, D1, D4 | 13 |

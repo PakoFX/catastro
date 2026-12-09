@@ -40,5 +40,5 @@ else
     Console.WriteLine(string.Create(inv, $"  Semilla {op.Semilla}: {r.Regiones} regiones, {r.Colonias} colonias, {r.Manzanas} manzanas, {r.Tramos} tramos de calle, {r.Predios} predios,"));
     Console.WriteLine(string.Create(inv, $"  {r.Construcciones} construcciones, {r.Personas} personas, {r.Propietarios} vínculos de propiedad, {r.Bimestres} bimestres de predial"));
 }
-Console.WriteLine(string.Create(inv, $"  Cuentas demo vinculadas (si existen): ciu@demo → 3 predios, not@demo → notaría 7.  {reloj.Elapsed.TotalSeconds:F1} s"));
+Console.WriteLine(string.Create(inv, $"  Cuentas demo vinculadas (si existen): ciu@demo → 3 predios, mor@demo → notaría 7.  {reloj.Elapsed.TotalSeconds:F1} s"));
 return 0;

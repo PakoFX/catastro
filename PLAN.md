@@ -50,7 +50,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 1 · Datos de prueba
 - [x] Crate `crates/datagen` (`make datos`, idempotente, semilla 2026): cartografía real basada en el Marco Geoestadístico 2025 de INEGI (frentes, AGEBs, vialidades) con lotificación sintética completa del municipio (`LOTIFICAR=1`): 184,028 predios, 171,158 construcciones, 5,463 manzanas, 14,532 tramos de calle, 152 regiones y 30 colonias, con 141,701 personas en el padrón e historial predial.
-- [x] Cuentas de demostración (`make demo`): usuarios por rol (ciu@demo con 3 predios, not@demo con la notaría 7, y personal de ventanilla, editor, director, cajero, analista y administrador).
+- [x] Cuentas de demostración (`make demo`): usuarios por rol (ciu@demo con 3 predios, mor@demo con la notaría 7, y personal de ventanilla, editor, director, cajero, analista y administrador).
 - [x] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo
 - [x] Llave Ed25519 de desarrollo (privada en `secrets/firma_dev.key`, pública registrada en `seguridad.llave_firma` por `infra/firma.rs`)
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
