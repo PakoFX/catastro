@@ -182,6 +182,29 @@ public class DocumentosPruebas
         s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.AprobadoManual)]);
         Assert.True(s.Dictamen);
     }
+
+    /// <summary>RF-DOC-04: un documento que el trámite ya no pide (se quitó del catálogo) no lo detiene.</summary>
+    [Fact]
+    public void Rf_Doc_04_DocumentoQueYaNoSePideNoDetieneElTramite()
+    {
+        static DocumentoExpediente Doc(string clave, EstadoDocumento estado) =>
+            new(new DocumentoId(1), clave, estado, "application/pdf", 10, estado == EstadoDocumento.Rechazado ? "Ilegible" : null, DateTimeOffset.MinValue);
+        Requisito[] r = [new("INE", "INE", true, null), new("ESCRITURA", "ESCRITURA", true, null)];
+
+        // El recibo predial subido antes de la 0059, rechazado o aún en revisión, ya no cuenta.
+        var s = Documentos.Situacion(r,
+            [Doc("INE", EstadoDocumento.AprobadoManual), Doc("ESCRITURA", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.Rechazado)]);
+        Assert.Empty(s.Rechazados);
+        Assert.True(s.Dictamen);
+
+        s = Documentos.Situacion(r,
+            [Doc("INE", EstadoDocumento.AprobadoManual), Doc("ESCRITURA", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.EnRevisionManual)]);
+        Assert.Equal(0, s.PorRevisar);
+        Assert.True(s.Dictamen);
+
+        // Y ya no se puede subir.
+        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "PREDIAL"));
+    }
 }
 
 public class ValuacionPruebas

@@ -177,15 +177,21 @@ public static class Documentos
         _ => "png",
     };
 
+    /// <summary>
+    /// Solo cuentan los documentos que el trámite pide hoy: si un requisito se quita del catálogo (RF-DOC-04,
+    /// o el Administrador en Catálogos), su archivo viejo en revisión o rechazado ya no detiene el trámite,
+    /// porque nadie lo vería para revisarlo ni se podría volver a subir.
+    /// </summary>
     public static Situacion Situacion(IReadOnlyList<Requisito> requisitos, IReadOnlyList<DocumentoExpediente> vigentes)
     {
         ArgumentNullException.ThrowIfNull(requisitos);
         ArgumentNullException.ThrowIfNull(vigentes);
-        DocumentoExpediente? De(string clave) => vigentes.FirstOrDefault(d => d.Clave == clave);
+        var pedidos = vigentes.Where(d => requisitos.Any(r => r.Clave == d.Clave)).ToList();
+        DocumentoExpediente? De(string clave) => pedidos.FirstOrDefault(d => d.Clave == clave);
         return new Situacion(
             [.. requisitos.Where(r => r.Obligatorio && !(De(r.Clave) is { } d && d.Estado.Entregado())).Select(r => r.Clave)],
-            vigentes.Count(d => d.Estado is EstadoDocumento.Pendiente or EstadoDocumento.Validando or EstadoDocumento.EnRevisionManual),
-            [.. vigentes.Where(d => d.Estado == EstadoDocumento.Rechazado).Select(d => (d.Clave, d.MotivoRechazo ?? ""))]);
+            pedidos.Count(d => d.Estado is EstadoDocumento.Pendiente or EstadoDocumento.Validando or EstadoDocumento.EnRevisionManual),
+            [.. pedidos.Where(d => d.Estado == EstadoDocumento.Rechazado).Select(d => (d.Clave, d.MotivoRechazo ?? ""))]);
     }
 
     /// <summary>Se sube un tipo que el trámite pide y que no esté ya aprobado o en revisión.</summary>
