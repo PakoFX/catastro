@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Los adjuntos con vigencia vencen y el trámite en observaciones vence a los 15 días hábiles (DIO-5)
+
+- **Qué cambió:**
+  - Al registrar un documento cuyo tipo tiene vigencia (`catalogo.tipo_documento.vigencia_dias`; hoy solo el recibo predial, 365 días), se guarda su último día válido en `tramites.documento.fecha_vigencia` y se encola `vencer_documento` para el día siguiente.
+  - `ManejadorVencerDocumento`: si el documento está aprobado y ya pasó su vigencia mientras se arma o revisa el expediente, queda «vencido» y hay que reemplazarlo. Si el trámite estaba en revisión, pasa a observaciones (evento nuevo `VencerDocumento`, del sistema), con su correo; si ya estaba en observaciones, se le vuelve a avisar. Si todavía no toca o el documento sigue en revisión, se reprograma.
+  - Cada entrada a observaciones encola `vencer_observaciones`. `ManejadorVencerObservaciones` cuenta 15 días hábiles (con `Vencimiento`, DIO-7) desde la última entrada; si ya pasaron y no corrigió, el trámite vence (`VencerPlazo`) y el aviso «Tu trámite venció» va a la cola. Si no, se reprograma para el día siguiente al límite.
+  - Los manejadores usan `IReloj`, así que las pruebas adelantan el reloj.
+  - Pruebas: `Dio_5_AdjuntoVencidoPideReemplazoYObservacionesSinRespuestaVencen` (integración) y `PlazosPruebas` (core).
+- **Por qué:** RF-DOC-02 y RF-TRA-04 (ERS §8): Core ya definía las transiciones a «vencido», pero nada las ejecutaba. Cierra DIO-5 (#229).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los trabajos `vencer_documento` y `vencer_observaciones` que queden en la cola se quedan sin manejador.
+
 ## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
 
 - **Qué cambió:**
@@ -23,8 +35,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - integración `Rf_Mor_03_SeguirConPermisoDelDueno`: la notaría que sigue el predio pide la cédula, pero baja, subdivisión y fusión le dan 403; `propio` es falso para ella y verdadero para el dueño;
   - e2e `EVE-1 ·` en `movimiento.spec.ts`;
   - todo el backend (195 de Core y 262 de integración).
-- **Commit:** `pendiente`
+- **Commit:** `513105e`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 
 ## 2026-12-09 · La constancia devuelta dice qué documento corrige el solicitante (MIG-1)
 
@@ -37,8 +50,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `FirmaDirector.tsx`: selector del documento para la constancia. Es temporal y usa componentes que ya existen; Kat decide el diseño final.
   - Pruebas: recorrido completo (devolver, corregir, aprobar y firmar sin otro cobro), la cédula sin `requisito` y las reglas en Core.
 - **Por qué:** issue #234 (MIG-1, RF-CAS-04). La constancia regresada quedaba en observaciones con todo el expediente aprobado y el solicitante no tenía nada que corregir.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `e7be5d1` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION tramites.reabrir_documento(bigint, text)`). Los documentos que se reabrieron siguen «rechazados» hasta que el solicitante suba otro.
+
 
 ## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
 
