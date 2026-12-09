@@ -210,6 +210,13 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Matches("^catastro_sesion=[0-9a-f-]{36}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200$", cookie);
     }
 
+    private async Task<bool> Bloqueada(UsuarioId id)
+    {
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        return await c.ExecuteScalarAsync<bool>(
+            "SELECT coalesce(bloqueado_hasta > now(), false) FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor });
+    }
+
     [Fact]
     public async Task Rf_Cta_06_CincoFallosBloqueanAunqueDespuesAcierte()
     {
@@ -218,7 +225,60 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, "otra-contrasena-mala")).Estado);
         }
-        Assert.Equal(HttpStatusCode.Forbidden, (await Login(u.Correo, Clave)).Estado);
+        Assert.True(await Bloqueada(u.Id));
+        // Durante el bloqueo ni la contraseña correcta entra, y la respuesta no dice si acertó.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
+    }
+
+    /// <summary>CES-5 (#206): cinco fallos al mismo tiempo no se pisan entre sí.</summary>
+    [Fact]
+    public async Task Rf_Cta_06_FallosSimultaneosBloquean()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        var intentos = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Login(u.Correo, "otra-contrasena-mala")));
+        Assert.All(intentos, i => Assert.Equal(HttpStatusCode.Unauthorized, i.Estado));
+        Assert.True(await Bloqueada(u.Id));
+    }
+
+    /// <summary>CES-5 (#206): una contraseña demasiado corta también cuenta para el bloqueo.</summary>
+    [Fact]
+    public async Task Rf_Cta_06_ContrasenaCortaCuentaComoFallo()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, "corta")).Estado);
+        }
+        Assert.True(await Bloqueada(u.Id));
+    }
+
+    /// <summary>CES-7 (#208): con datos incorrectos, una cuenta bloqueada responde igual que una que no existe.</summary>
+    [Fact]
+    public async Task Rf_Cta_10_CuentaBloqueadaConDatosMalosRespondeComoInexistente()
+    {
+        async Task<(HttpStatusCode, string?, string?)> Intento(string correo, string clave)
+        {
+            var (estado, cuerpo) = await Pedir("POST", "/api/v1/sesiones", null, new { correo, contrasena = clave });
+            string? Campo(string nombre) => cuerpo.ValueKind == JsonValueKind.Object && cuerpo.TryGetProperty(nombre, out var v) ? v.GetString() : null;
+            return (estado, Campo("title"), Campo("detail"));
+        }
+
+        var inexistente = await Intento($"{Guid.CreateVersion7():N}@correo.mx", "otra-contrasena-mala");
+        Assert.Equal(HttpStatusCode.Unauthorized, inexistente.Item1);
+
+        var admin = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'bloqueada' WHERE usuario_id = @id", new { id = admin.Id.Valor });
+        var temporal = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET bloqueado_hasta = now() + interval '15 minutes' WHERE usuario_id = @id", new { id = temporal.Id.Valor });
+        var baja = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'baja' WHERE usuario_id = @id", new { id = baja.Id.Valor });
+
+        foreach (var correo in new[] { admin.Correo, temporal.Correo, baja.Correo })
+        {
+            Assert.Equal(inexistente, await Intento(correo, "otra-contrasena-mala"));
+        }
+        // Solo quien ya probó la contraseña se entera del bloqueo del administrador.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(admin.Correo, Clave)).Estado);
     }
 
     [Fact]
@@ -894,11 +954,12 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var u = (await tx.UsuarioPorCorreo(correo))!;
         Assert.Equal((id, Rol.Ciudadano, EstadoUsuario.Pendiente), (u.Id, u.Rol, u.Estado));
         var ahora = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
         {
-            u.RegistrarFallo(ahora);
+            await tx.RegistrarFalloAcceso(id, ahora);
         }
-        await tx.GuardarAcceso(u);
+        (await tx.UsuarioPorCorreo(correo))!.PuedeIntentar(ahora);
+        await tx.RegistrarFalloAcceso(id, ahora);
         Assert.Throws<Prohibido>(() => tx.UsuarioPorCorreo(correo).Result!.PuedeIntentar(ahora));
 
         // Token: se consume una sola vez y no después de expirar.

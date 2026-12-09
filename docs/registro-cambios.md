@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El ingreso no revela el bloqueo y los fallos simultáneos sí cuentan (CES-5 y CES-7)
+
+- **Qué cambió:**
+  - `RegistrarFalloAcceso` suma el fallo en la base con un solo `UPDATE` (`intentos_fallidos + 1`, y al quinto bloquea 15 minutos y reinicia el contador). Lo usan el ingreso, el TOTP y la e.firma; se quita `Usuario.RegistrarFallo`, que leía el contador y guardaba un valor absoluto.
+  - Una contraseña demasiado corta ya cuenta como fallo (antes salía antes de contarse).
+  - Con datos incorrectos, una cuenta bloqueada por el administrador, dada de baja o bloqueada por intentos responde igual que una que no existe (401). El bloqueo del administrador y la baja solo se dicen a quien ya dio la contraseña correcta (403).
+  - Durante el bloqueo temporal no se revisa la contraseña y siempre responde 401: si respondiera distinto al acertar, el bloqueo no frenaría a quien adivina.
+  - `ingreso.tsx`: el aviso de datos incorrectos dice además que cinco fallos bloquean la cuenta 15 minutos. `AGENTS.md` y `guia-equipo.md` actualizan la fila de «cuenta bloqueada».
+  - Pruebas: cinco fallos simultáneos bloquean, cinco contraseñas cortas bloquean, y bloqueada/baja/bloqueo temporal responden como una cuenta inexistente.
+- **Por qué:** issues #206 (CES-5, RF-CTA-06) y #208 (CES-7, RF-CTA-10).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
+
 ## 2026-12-09 · El avalúo aplica el demérito de las construcciones (DIO-3)
 
 - **Qué cambió:**

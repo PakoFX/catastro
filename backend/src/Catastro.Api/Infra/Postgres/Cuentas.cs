@@ -343,6 +343,18 @@ public sealed partial class PgTx : IRepoCuentas
             ct));
     }
 
+    public Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default) =>
+        // En el SET, intentos_fallidos es el valor anterior; el candado de la fila ordena los intentos simultáneos.
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario
+               SET intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= @max THEN 0 ELSE intentos_fallidos + 1 END,
+                   bloqueado_hasta = CASE WHEN intentos_fallidos + 1 >= @max THEN @hasta ELSE bloqueado_hasta END
+             WHERE usuario_id = @id
+            """,
+            new { id = id.Valor, max = (int)ReglasCuentas.MaxIntentos, hasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo) },
+            ct));
+
     public Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO seguridad.token_un_uso (token_hash, usuario_id, proposito, expira) VALUES (@tokenHash, @u, @p, @expira)",
