@@ -16,7 +16,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** se libera la 0.11.1 (`release/0.11.1` → `main`) con la migración `0058`, para que los respaldos automáticos de producción se restauren completos. Notas en [versiones/v0.11.1.md](versiones/v0.11.1.md).
 - **Por qué:** sin ella, restaurar un respaldo de producción falla en el disparador `tramo_piezas_3d_au`.
-- **Commit:** `pendiente` (merge de `release/0.11.1` a `main`, etiqueta `v0.11.1`)
+- **Commit:** `24f4829` (merge de `release/0.11.1` a `main`, etiqueta `v0.11.1`)
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.11.0; la 0058 puede quedarse.
 
 ## 2026-12-08 · Los respaldos de la base se restauran completos (migración 0058)
