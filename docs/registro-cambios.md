@@ -12,6 +12,41 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Ayuda fuera del encabezado del portal
+
+- **Qué cambió:** Ayuda aparece en un botón flotante en el portal y junto a los controles en el mapa de Mis predios. El buscador y las categorías se alinean con las preguntas. El contacto usa un fondo dorado tenue y dos botones del mismo ancho.
+- **Por qué:** mantener el acceso a la ayuda sin ocupar espacio en la navegación principal.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** aplicar `git revert <hash>`.
+
+## 2026-12-08 · Bienvenida y tarjetas alineadas en el inicio del personal
+
+- **Qué cambió:** el inicio del personal saluda con el nombre de la cuenta y presenta la fecha y el clima juntos, arriba a la derecha, en dos fichas compactas separadas por una línea dorada. Las tarjetas del panel tienen la misma altura y el pie se une al contenido sin una línea clara.
+- **Por qué:** identificar la cuenta activa y alinear el panel de indicadores.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** aplicar `git revert <hash>`.
+
+## 2026-12-08 · Selector de método de verificación alineado
+
+- **Qué cambió:** el panel de segundo factor muestra el título junto al escudo y usa dos opciones del mismo ancho. La opción e.firma explica cómo hacer el primer registro y la de TOTP indica cuándo la app ya está configurada. El encabezado permite cancelar el ingreso y cerrar la sesión pendiente.
+- **Por qué:** facilitar la elección de TOTP o e.firma en escritorio y teléfono.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** aplicar `git revert <hash>`.
+
+## 2026-12-08 · Bienvenida en la portada al iniciar sesión
+
+- **Qué cambió:** la sesión devuelve el nombre o la razón social de la propia cuenta y la portada lo muestra sobre la fotografía.
+- **Por qué:** identificar la cuenta activa desde Inicio.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** aplicar `git revert <hash>`.
+
+## 2026-12-08 · Seis fichas de servicios en la portada
+
+- **Qué cambió:** «Inicio» presenta seis servicios con fotografías y motivos municipales, adaptados al tema oscuro. Cada «ver más...» abre una ficha pública con requisitos e instrucciones. Al elegir un predio desde esa ficha, el mapa muestra solo la acción del servicio solicitado.
+- **Por qué:** cada ficha explica qué se puede hacer y orienta a la persona hacia el trámite o la consulta.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** aplicar `git revert <hash>`.
+
 ## 2026-12-08 · Los respaldos de la base se restauran completos (migración 0058)
 
 - **Qué cambió:** la migración `0058` vuelve a crear el disparador `cartografia.tramo_piezas_3d_au` comparando la geometría como `bytea` en lugar de `OLD.geom IS DISTINCT FROM NEW.geom`.

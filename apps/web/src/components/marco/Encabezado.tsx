@@ -1,8 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useMatch, useNavigate } from '@tanstack/react-router'
+import { toast } from 'sonner'
 
 import logo from '@/assets/logo-institucional-coatzacoalcos.png'
 import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
+import { interpretarError } from '@/lib/api/cliente'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
@@ -15,13 +17,16 @@ export function Encabezado() {
   const { data } = useQuery(consultaSesion())
   const sesion = data?.data
   const personal = sesion ? esPersonal(sesion.rol) : false
-  const queryClient = useQueryClient()
+  const verificando = !!useMatch({ from: '/_publico/segundo-factor', shouldThrow: false })
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
     mutation: {
-      onSettled: () => {
-        queryClient.clear()
-        navegar({ to: '/' })
+      onSettled: (_, error) => {
+        if (verificando && error && interpretarError(error).status !== 401) {
+          toast.error('No se pudo cancelar el inicio de sesión. Intenta de nuevo.')
+          return
+        }
+        navegar({ to: '/', reloadDocument: true })
       },
     },
   })
@@ -37,7 +42,7 @@ export function Encabezado() {
             <img src={logoOscuro} alt="Gobierno de Coatzacoalcos" width={1536} height={312} className="hidden h-auto w-[min(68vw,280px)] dark:block" />
           </Link>
           <nav aria-label="Principal" className="ml-auto flex flex-wrap items-center gap-1">
-            <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Trámites</Link>
+            <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>
             <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
             {sesion && !personal && (
               <>
@@ -46,11 +51,12 @@ export function Encabezado() {
                 <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Recibos</Link>
               </>
             )}
-            <Link to="/ayuda" className={enlace} activeProps={{ className: 'active' }}>Ayuda</Link>
-            {personal ? (
+            {personal && !verificando ? (
               <Link to="/personal" className={destacado}>Ir al backoffice</Link>
             ) : sesion ? (
-              <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>Cerrar sesión</button>
+              <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
+                {verificando ? 'Cancelar inicio de sesión' : 'Cerrar sesión'}
+              </button>
             ) : <Link to="/ingreso" className={destacado}>Iniciar sesión</Link>}
           </nav>
         </div>

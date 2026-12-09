@@ -326,6 +326,14 @@ public sealed partial class PgTx : IRepoCuentas
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             """SELECT p.rfc FROM seguridad.usuario u JOIN padron.persona p ON p.persona_id = u.persona_id WHERE u.usuario_id = @id""", new { id = id.Valor }, ct));
 
+    public Task<string?> NombreDeUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            $"""
+            SELECT nullif(btrim({NombreDe("p")}), '')
+              FROM seguridad.usuario u JOIN padron.persona p ON p.persona_id = u.persona_id
+             WHERE u.usuario_id = @id
+            """, new { id = id.Valor }, ct));
+
     public Task GuardarAcceso(Usuario usuario, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(usuario);

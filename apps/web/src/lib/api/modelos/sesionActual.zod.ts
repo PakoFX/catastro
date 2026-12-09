@@ -8,6 +8,7 @@
 import * as zod from 'zod';
 
 export const SesionActual = zod.object({
+  "nombre": zod.string().nullish().describe('Nombre o razón social de la cuenta autenticada para mostrar en el portal.'),
   "elevada": zod.boolean().describe('Segundo factor reciente (acciones sensibles del ciudadano).'),
   "permisos": zod.array(zod.string()),
   "rol": zod.string(),

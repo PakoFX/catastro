@@ -27,9 +27,9 @@ function Personal() {
           <Outlet />
         </main>
       </div>
-      <p className="border-t bg-footer-surface px-4 py-2 text-center text-sd font-semibold text-white">
-        PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL
-      </p>
+      <footer className="bg-footer-surface px-4 py-2 text-center text-sd font-semibold text-white">
+        <p>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
+      </footer>
     </div>
   )
 }

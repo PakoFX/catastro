@@ -12,14 +12,18 @@ const fechaLarga = new Intl.DateTimeFormat('es-MX', { dateStyle: 'full', timeZon
 const fechaIso = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: zonaHoraria })
 
 export function Portada() {
-  const destino = inicioTramite(useQuery(consultaSesion()).data?.data)
+  const sesion = useQuery(consultaSesion()).data?.data
+  const destino = inicioTramite(sesion)
+  const nombre = sesion?.nombre?.trim()
   return (
     <section className="relative isolate flex min-h-[calc(100svh-16rem)] items-center overflow-hidden bg-brand-wine text-white lg:min-h-[calc(100svh-11.25rem)] dark:bg-background" aria-labelledby="portada-titulo">
       <img src={foto} alt="" aria-hidden className="absolute inset-0 -z-20 size-full object-cover object-[center_55%]" fetchPriority="high" />
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-brand-wine/85 via-brand-wine/35 to-transparent dark:from-background/90 dark:via-background/50 dark:to-transparent" />
       <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-4 px-5 py-8 sm:px-8 sm:py-12 lg:px-12 2xl:px-16">
         <span className="w-fit border-b-2 border-progress pb-3 text-sd font-bold uppercase tracking-[0.2em] text-white">Catastro municipal · Coatzacoalcos</span>
-        <h1 id="portada-titulo" className="max-w-4xl font-serif text-[clamp(2.25rem,5vw,4.75rem)] leading-[1.05] font-normal tracking-tight">El Catastro de Coatzacoalcos a tu alcance</h1>
+        <h1 id="portada-titulo" className="max-w-4xl font-serif text-[clamp(2.25rem,5vw,4.75rem)] leading-[1.05] font-normal tracking-tight wrap-anywhere">
+          {sesion ? <>BIENVENIDO{nombre && <>, {nombre}</>}</> : 'El Catastro de Coatzacoalcos a tu alcance'}
+        </h1>
         <p className="max-w-2xl text-[clamp(1.05rem,1.6vw,1.4rem)] leading-relaxed text-white/95">
           Consulta tu predio en el mapa, solicita tu cédula catastral o tu constancia de no adeudo y págalas en línea.
         </p>
@@ -41,8 +45,25 @@ export function Portada() {
   )
 }
 
-export function FechaPortada() {
+export function FechaPortada({ variante = 'barra' }: { variante?: 'barra' | 'fichas' }) {
   const hoy = new Date()
+  const fecha = fechaLarga.format(hoy).replace(',', '')
+
+  if (variante === 'fichas') {
+    const ficha = 'flex min-w-0 items-center justify-center gap-2 bg-footer-surface px-2 py-2 text-white sm:px-3'
+
+    return (
+      <div className="grid min-h-14 w-full max-w-[23rem] grid-cols-2 justify-self-end overflow-hidden rounded-xl">
+        <section className={ficha} aria-label="Fecha">
+          <CalendarDays aria-hidden className="size-5 shrink-0 text-progress" />
+          <time className="text-xs leading-tight font-semibold first-letter:uppercase sm:text-sm" dateTime={fechaIso.format(hoy)}>{fecha}</time>
+        </section>
+        <section className={`${ficha} border-l-2 border-progress`} aria-label="Clima actual">
+          <ClimaPortada variante="ficha" />
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="bg-footer-surface text-white">
@@ -50,7 +71,7 @@ export function FechaPortada() {
         <div className="flex min-w-0 items-center gap-2.5">
           <CalendarDays aria-hidden className="size-5 shrink-0 text-progress" />
           <time className="inline-block text-sm leading-snug font-semibold first-letter:uppercase sm:text-base" dateTime={fechaIso.format(hoy)}>
-            {fechaLarga.format(hoy).replace(',', '')}
+            {fecha}
           </time>
         </div>
         <ClimaPortada />

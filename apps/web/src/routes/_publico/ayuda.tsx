@@ -19,6 +19,7 @@ import { useId, useMemo, useState } from 'react'
 
 import escollera from '@/assets/banner-ayuda-escollera.jpg'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
+import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/_publico/ayuda')({
   head: () => ({ meta: [{ title: 'Preguntas Frecuentes · Catastro Coatzacoalcos' }] }),
@@ -342,13 +343,13 @@ function PaginaAyuda() {
     <article className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
       <BannerMunicipal foto={escollera} />
       {/* Encabezado */}
-      <header className="flex flex-col gap-4 border-b border-border pb-8 text-center sm:text-left">
-        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-sd font-medium text-muted-foreground">
+      <header className="flex flex-col gap-4 border-b border-border pb-8">
+        <div className="flex flex-wrap items-center gap-2 text-sd font-medium text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-0.5 text-secondary-foreground">
             <Landmark className="size-3.5" />
             H. Ayuntamiento de Coatzacoalcos
           </span>
-          <span className="text-border">•</span>
+          <span aria-hidden className="hidden text-border sm:inline">•</span>
           <span>Centro de Ayuda al Contribuyente</span>
         </div>
 
@@ -361,7 +362,7 @@ function PaginaAyuda() {
         </p>
 
         {/* Buscador en Vivo */}
-        <div className="relative mt-2 max-w-2xl">
+        <div className="relative mt-2 w-full">
           <label htmlFor={inputId} className="sr-only">
             Buscar preguntas frecuentes
           </label>
@@ -377,7 +378,7 @@ function PaginaAyuda() {
         </div>
 
         {/* Filtros por Categoría */}
-        <div className="flex flex-wrap gap-2 pt-2">
+        <div role="group" aria-label="Categorías de preguntas" className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3 lg:grid-cols-6">
           {CATEGORIAS.map((cat) => {
             const Icono = cat.icono
             const activa = categoriaSeleccionada === cat.id
@@ -385,14 +386,15 @@ function PaginaAyuda() {
               <button
                 key={cat.id}
                 type="button"
+                aria-pressed={activa}
                 onClick={() => setCategoriaSeleccionada(cat.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sd font-medium transition-colors ${
+                className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-center text-sd leading-tight font-medium transition-colors ${
                   activa
                     ? 'border-primary bg-primary text-primary-foreground shadow-sm'
                     : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
-                <Icono className="size-3.5" />
+                <Icono aria-hidden className="size-3.5 shrink-0" />
                 {cat.etiqueta}
               </button>
             )
@@ -427,16 +429,14 @@ function PaginaAyuda() {
                 key={item.id}
                 className="group rounded-lg border border-border bg-card shadow-sm transition-colors open:bg-card/95 open:ring-1 open:ring-border"
               >
-                <summary className="flex cursor-pointer items-center justify-between gap-4 p-5 font-medium text-foreground hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground text-sd font-bold">
+                <summary className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-lg p-4 font-medium text-foreground transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
+                    <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-secondary text-secondary-foreground text-sd font-bold">
                       ?
                     </span>
-                    <span className="text-b1 font-semibold text-foreground">{item.pregunta}</span>
-                  </div>
-                  <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+                    <span className="self-center text-b1 font-semibold text-foreground">{item.pregunta}</span>
+                  <ChevronDown aria-hidden className="mt-1 size-5 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
                 </summary>
-                <div className="border-t border-border/60 px-5 pb-5 pt-3 text-b1 text-muted-foreground pl-15">
+                <div className="border-t border-border/60 pt-3 pr-4 pb-5 pl-14 text-b1 text-muted-foreground sm:pr-5 sm:pl-15">
                   {item.respuesta}
                 </div>
               </details>
@@ -446,41 +446,35 @@ function PaginaAyuda() {
       </section>
 
       {/* Bloque de Contacto Directo */}
-      <section className="mt-6 rounded-lg border-2 border-primary/20 bg-muted/20 p-6 sm:p-8">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <section aria-labelledby="ayuda-contacto" className="mt-6 rounded-lg border-2 border-progress bg-progress/5 p-6 sm:p-8">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="space-y-1">
-            <h3 className="text-sh1 font-bold text-foreground">¿Aún tienes dudas sobre tu trámite?</h3>
+            <h3 id="ayuda-contacto" className="text-sh1 font-bold">¿Aún tienes dudas sobre tu trámite?</h3>
             <p className="text-sd text-muted-foreground">
               El personal de la Dirección de Catastro Municipal y de la Tesorería te atiende con gusto.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <a
-              href="mailto:catastro@pakofx.online"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sd font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors"
-            >
-              <Mail className="size-4" /> Enviar Correo
-            </a>
-            <a
-              href="tel:9210000000"
-              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2.5 text-sd font-medium text-foreground shadow-sm hover:bg-muted transition-colors"
-            >
-              <Phone className="size-4 text-primary" /> 921 000 0000 ext. 1200
-            </a>
+          <div className="grid gap-3 md:shrink-0">
+            <Button asChild className="w-full px-3 text-sd has-[>svg]:px-3">
+              <a href="mailto:catastro@pakofx.online"><Mail aria-hidden /> Enviar Correo</a>
+            </Button>
+            <Button asChild variant="ghost" className="w-full whitespace-normal border border-border bg-card px-3 text-center text-sd text-card-foreground shadow-sm has-[>svg]:px-3">
+              <a href="tel:9210000000"><Phone aria-hidden className="text-primary" /> 921 000 0000 ext. 1200</a>
+            </Button>
           </div>
         </div>
 
-        <div className="mt-6 grid gap-4 pt-6 border-t border-border sm:grid-cols-3 text-sd text-muted-foreground">
+        <div className="mt-6 grid gap-4 border-t border-progress/35 pt-6 text-sd text-muted-foreground sm:grid-cols-3">
           <div className="flex items-start gap-2.5">
-            <MapPin className="size-4 shrink-0 text-primary mt-0.5" />
+            <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>Palacio Municipal, Planta Baja. Av. Ignacio Zaragoza 404, Centro.</span>
           </div>
           <div className="flex items-start gap-2.5">
-            <Clock className="size-4 shrink-0 text-primary mt-0.5" />
+            <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>Lunes a viernes de 8:00 a 15:00 horas (días hábiles).</span>
           </div>
           <div className="flex items-start gap-2.5">
-            <FileCheck className="size-4 shrink-0 text-primary mt-0.5" />
+            <FileCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>Atención a contribuyentes y notarías públicas.</span>
           </div>
         </div>

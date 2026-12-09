@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { tipoServicio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
@@ -30,10 +31,9 @@ const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 280, left: 0 }
 const vistaPredio = z.enum(['ficha', 'tramites', 'historial', 'seguimiento'])
 
 export const Route = createFileRoute('/_mapa/mis-predios')({
-  // `tipo`: el trámite que se eligió en «Iniciar trámite» de la portada (punto 3 del profe).
   validateSearch: z.object({
     predio: z.uuid().optional().catch(undefined),
-    tipo: z.enum(['cedula', 'no_adeudo']).optional().catch(undefined),
+    tipo: tipoServicio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
@@ -51,10 +51,10 @@ function MisPredios() {
   const lista = useQuery(getMisPrediosQueryOptions())
   const geometrias = useQuery(getMisGeometriasQueryOptions())
   const predios = lista.data?.data
-  // Sin selección en la URL, se muestra el primero.
-  const seleccionado = predio ?? predios?.[0]?.uuid
-  const vistaActual = vista === 'seguimiento' && sesion.rol !== 'MOR' ? 'ficha' : vista ?? (tipo ? 'tramites' : 'ficha')
-  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
+  // Al llegar desde una ficha pública se espera que la persona elija el predio.
+  const seleccionado = predio ?? (tipo ? undefined : predios?.[0]?.uuid)
+  const vistaActual = vista === 'seguimiento' && sesion.rol !== 'MOR' ? 'ficha' : vista ?? 'ficha'
+  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado && !tipo })
   const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
 
   function iniciado(t: DetalleTramiteOutput) {
@@ -111,7 +111,10 @@ function MisPredios() {
           <PermisosDeMisPredios />
 
           <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
-          {(seleccionado || sesion.rol === 'MOR') && (
+          {tipo && seleccionado && (
+            <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
+          )}
+          {!tipo && (seleccionado || sesion.rol === 'MOR') && (
             <Tabs value={vistaActual} onValueChange={(v) => navegar({ search: (s) => ({ ...s, vista: vistaPredio.parse(v) }) })}>
               <TabsList aria-label="Vistas de Mis predios" className="w-full [&_[role=tab]]:text-foreground">
                 <TabsTrigger value="ficha" disabled={!seleccionado}>Ficha</TabsTrigger>
@@ -125,7 +128,7 @@ function MisPredios() {
                     <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)} />
                   </TabsContent>
                   <TabsContent value="tramites">
-                    <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
+                    <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
                   </TabsContent>
                   <TabsContent value="historial" forceMount className="data-[state=inactive]:hidden">
                     <HistorialDelPredio predio={seleccionado} visible={vistaActual === 'historial'} />

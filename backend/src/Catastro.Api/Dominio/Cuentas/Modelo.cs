@@ -153,7 +153,7 @@ public sealed record SolicitudSesion(string Correo, string Contrasena);
 /// <param name="SegundoFactor">TOTP confirmado en esta sesión; sin él el personal no puede operar.</param>
 /// <param name="Permisos">Permisos del rol, <c>recurso:accion:alcance</c>.</param>
 /// <param name="TieneEfirma">La cuenta tiene una e.firma (certificado de prueba) registrada.</param>
-public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos);
+public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, bool TieneEfirma, IReadOnlyList<string> Permisos, string? Nombre);
 
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudRecuperacion(string Correo);

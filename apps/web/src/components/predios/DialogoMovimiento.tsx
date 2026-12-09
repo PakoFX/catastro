@@ -43,12 +43,14 @@ export function DialogoMovimiento({
   predio,
   predios,
   onSolicitado,
+  destacado,
 }: {
   tipo: keyof typeof TEXTOS
   predio: string
   /** Fusión: los demás predios del ciudadano, para elegir. */
   predios: MiPredioOutput[]
   onSolicitado: (t: DetalleTramiteOutput) => void
+  destacado?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const movimiento = useSolicitarMovimiento()
@@ -73,7 +75,7 @@ export function DialogoMovimiento({
   return (
     <Dialog open={abierto} onOpenChange={(a) => (setAbierto(a), a || form.reset())}>
       <DialogTrigger asChild>
-        <Button variant="outline">{t.boton}</Button>
+        <Button variant={destacado ? 'default' : 'outline'}>{t.boton}</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

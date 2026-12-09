@@ -2,11 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import { DialogoMovimiento } from '@/components/predios/DialogoMovimiento'
-import { TRAMITES_ELEGIBLES, type TramiteElegible } from '@/components/predios/AvisoTramiteElegido'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { FICHAS_SERVICIOS, type TipoServicio } from '@/lib/fichas-servicios'
 
 /** Trámites y movimientos que se pueden iniciar sobre el predio elegido. */
 export function TramitesDelPredio({
@@ -14,17 +14,18 @@ export function TramitesDelPredio({
   predios,
   permisos,
   onSolicitado,
-  elegido = 'cedula',
+  elegido,
 }: {
   predio: string
   predios: MiPredioOutput[]
   permisos: string[]
   onSolicitado: (t: DetalleTramiteOutput) => void
-  /** El trámite elegido en la portada va como botón principal; el otro, secundario. Mismo orden y tamaño: nada se mueve. */
-  elegido?: TramiteElegible
+  elegido?: TipoServicio
 }) {
   const solicitar = useSolicitar()
   const puedeAlta = permisos.includes('tramite:solicitar:propios')
+  const documentos = (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
+  const movimientos = (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo)
 
   async function pedir(tipo: 'cedula' | 'no_adeudo') {
     try {
@@ -37,27 +38,30 @@ export function TramitesDelPredio({
 
   return (
     <section aria-label="Acciones del predio seleccionado" className="grid gap-4">
-      <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
-        <h3 className="text-sm font-semibold">Documentos catastrales</h3>
-        {(['cedula', 'no_adeudo'] as const).map((tipo) => (
-          <Button key={tipo} variant={tipo === elegido ? 'default' : 'outline'} onClick={() => pedir(tipo)} disabled={solicitar.isPending}>
-            {TRAMITES_ELEGIBLES[tipo].boton}
+      {documentos.length > 0 && <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
+        {!elegido && <h3 className="text-sm font-semibold">Documentos catastrales</h3>}
+        {documentos.map((tipo) => (
+          <Button key={tipo} variant={tipo === (elegido ?? 'cedula') ? 'default' : 'outline'} onClick={() => pedir(tipo)} disabled={solicitar.isPending}>
+            {FICHAS_SERVICIOS[tipo].boton}
           </Button>
         ))}
-      </div>
-      <div className="grid gap-2 border-t pt-3">
-        <h3 className="text-sm font-semibold">Impuesto predial</h3>
-        <Button asChild variant="outline" className="justify-start">
+      </div>}
+      {(!elegido || elegido === 'recibos') && <div className="grid gap-2 border-t pt-3">
+        {!elegido && <h3 className="text-sm font-semibold">Impuesto predial</h3>}
+        <Button asChild variant={elegido === 'recibos' ? 'default' : 'outline'} className="justify-start">
           <Link to="/recibos" search={{ predio }}>Recibos del predial</Link>
         </Button>
-      </div>
-      {puedeAlta && (
+      </div>}
+      {puedeAlta && movimientos.length > 0 && (
         <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
-          <h3 className="text-sm font-semibold">Movimientos del predio</h3>
-          {(['fusion', 'subdivision', 'baja'] as const).map((tipo) => (
-            <DialogoMovimiento key={tipo} tipo={tipo} predio={predio} predios={predios} onSolicitado={onSolicitado} />
+          {!elegido && <h3 className="text-sm font-semibold">Movimientos del predio</h3>}
+          {movimientos.map((tipo) => (
+            <DialogoMovimiento key={tipo} tipo={tipo} predio={predio} predios={predios} onSolicitado={onSolicitado} destacado={tipo === elegido} />
           ))}
         </div>
+      )}
+      {!puedeAlta && movimientos.length > 0 && elegido && (
+        <p className="text-sd text-muted-foreground">Tu cuenta no tiene permiso para solicitar este movimiento.</p>
       )}
     </section>
   )
