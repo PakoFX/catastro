@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Las tareas pasan a issues de GitHub
+
+- **Qué cambió:**
+  - Las 72 tareas de `docs/tareas/<persona>.md` son ahora los issues #183 a #254, asignados a su dueño y con etiqueta por persona (`kat`, `cesar`…) y por prioridad. Las listas por persona se borraron.
+  - `docs/tareas/README.md` se queda con la tabla de dueños y la revisión del profe.
+  - La skill `catastro-tareas` explica cómo ver los issues propios, cerrarlos con `Closes #N` y crearle un issue al dueño cuando se encuentra una falla. Hay una plantilla nueva en `.github/ISSUE_TEMPLATE/tarea.md`.
+  - `AGENTS.md`, `guia-equipo.md`, `pendientes.md` y el ADR-0010 apuntan a los issues.
+- **Por qué:** cada quien recibe el aviso de GitHub y se puede anotar una tarea sin abrir un PR.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los issues siguen en GitHub; se cierran a mano si hace falta.
+
 ## 2026-12-08 · Administración y bitácora pasan de César a Miguel
 
 - **Qué cambió:**
@@ -19,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - César se queda con cuentas, segundo factor y e.firma, roles y permisos (RBAC, RLS y separación de funciones), firma de documentos y el modelo de datos.
   - Se actualizaron `docs/tareas/` y la tabla de áreas de `guia-equipo.md`.
 - **Por qué:** César tenía la carga más pesada.
-- **Commit:** `pendiente`
+- **Commit:** `7ca7243`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-08 · Cada parte del proyecto tiene dueño

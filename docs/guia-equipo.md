@@ -110,9 +110,9 @@ Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL
 
 ## 5. Qué falta
 
-Las tareas de cada quien, por módulo y con su detalle, están en [tareas/](tareas/README.md): una lista por persona y la tabla de quién lleva cada módulo.
+Las tareas de cada quien son los [issues de GitHub](https://github.com/PakoFX/catastro/issues), asignados a su dueño. Quién es dueño de cada parte está en [tareas/README.md](tareas/README.md).
 
-**Quién lleva qué.** Si algo es del área de otra persona, anótalo en su lista de `docs/tareas/` («Reportado por otros») en vez de cambiarlo tú. El detalle completo, pieza por pieza (requisitos, carpetas, pantallas, pruebas y documentos), está en [tareas/README.md](tareas/README.md): si choca con esta tabla, manda el README.
+**Quién lleva qué.** Si algo es del área de otra persona, créale un issue asignado a esa persona en vez de cambiarlo tú. El detalle completo, pieza por pieza (requisitos, carpetas, pantallas, pruebas y documentos), está en [tareas/README.md](tareas/README.md): si choca con esta tabla, manda el README.
 
 | Área | Persona | Qué abarca |
 | --- | --- | --- |
