@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Un código TOTP vale una sola vez y los fallos al enrolar bloquean (CES-4)
+
+- **Qué cambió:**
+  - Migración `0063_totp_ultimo_paso.sql`: columna `seguridad.usuario.totp_ultimo_paso` con el último paso de 30 s aceptado.
+  - `Totp.Paso` dice a qué paso corresponde un código. `VerificarSegundoFactor` lo marca usado con un `UPDATE` atómico (`UsarPasoTotp`) y rechaza uno igual o anterior como código incorrecto, que suma al bloqueo de 5. Dos peticiones simultáneas con el mismo código: solo una entra.
+  - `ConfirmarTotp` (enrolamiento) guarda el paso del código que lo confirmó, así que ese código ya no sirve para verificar otra sesión; además, sus códigos malos suman al bloqueo de 5 y una cuenta bloqueada no puede enrolar (403).
+  - Reiniciar el TOTP desde administración limpia también `totp_ultimo_paso`.
+  - Pruebas: el mismo código entra una sola vez, el simultáneo entra una vez, cinco fallos al enrolar bloquean, y `Totp.Paso` con el vector del RFC 6238.
+- **Por qué:** issue #205 (CES-4, RF-CTA-08).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La columna queda en la base; para quitarla, una migración nueva con `ALTER TABLE seguridad.usuario DROP COLUMN totp_ultimo_paso`.
+
 ## 2026-12-09 · El ingreso no revela el bloqueo y los fallos simultáneos sí cuentan (CES-5 y CES-7)
 
 - **Qué cambió:**
@@ -22,7 +34,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `ingreso.tsx`: el aviso de datos incorrectos dice además que cinco fallos bloquean la cuenta 15 minutos. `AGENTS.md` y `guia-equipo.md` actualizan la fila de «cuenta bloqueada».
   - Pruebas: cinco fallos simultáneos bloquean, cinco contraseñas cortas bloquean, y bloqueada/baja/bloqueo temporal responden como una cuenta inexistente.
 - **Por qué:** issues #206 (CES-5, RF-CTA-06) y #208 (CES-7, RF-CTA-10).
-- **Commit:** `pendiente`
+- **Commit:** `66d6788`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
 ## 2026-12-09 · El avalúo aplica el demérito de las construcciones (DIO-3)

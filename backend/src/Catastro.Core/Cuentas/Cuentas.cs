@@ -247,8 +247,14 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
 
-    /// <summary>Secreto TOTP ya cifrado por la aplicación.</summary>
-    Task GuardarTotp(UsuarioId id, byte[] cifrado, CancellationToken ct = default);
+    /// <summary>Secreto TOTP ya cifrado por la aplicación; <paramref name="paso"/> es el del código que lo confirmó.</summary>
+    Task GuardarTotp(UsuarioId id, byte[] cifrado, long paso, CancellationToken ct = default);
+
+    /// <summary>
+    /// Marca usado el paso TOTP si es posterior al último aceptado. False si ese código (o uno anterior)
+    /// ya se usó. Atómico: de dos peticiones simultáneas con el mismo código, solo una gana.
+    /// </summary>
+    Task<bool> UsarPasoTotp(UsuarioId id, long paso, CancellationToken ct = default);
 
     Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default);
 

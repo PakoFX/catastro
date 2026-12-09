@@ -485,8 +485,14 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NoContent, (await Login(curp, Clave)).Estado);
     }
 
-    private static string CodigoActual(string secreto) =>
-        Totp.Codigo(Base32.Decodificar(secreto), DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+    private static string CodigoActual(string secreto) => CodigoEn(secreto, 0);
+
+    /// <summary>Código del paso actual + <paramref name="desfase"/>; la ventana acepta ±1.</summary>
+    private static string CodigoEn(string secreto, int desfase) =>
+        Totp.Codigo(Base32.Decodificar(secreto), DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 + desfase);
+
+    private static async Task<int> IntentosFallidos(UsuarioId id) =>
+        await Escenario.Escalar<int>("SELECT intentos_fallidos FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor });
 
     private async Task<bool> SegundoFactor(string cookie) =>
         (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("segundo_factor").GetBoolean();
@@ -509,10 +515,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(await SegundoFactor(cookie!));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Estado);
 
-        // Sesión nueva: sin segundo factor hasta dar el código.
+        // Sesión nueva: sin segundo factor hasta dar el código. El del enrolamiento ya se usó;
+        // el del paso siguiente (dentro de la ventana de ±1) sí entra.
         var (_, otra) = await Login(u.Correo, Clave);
         Assert.False(await SegundoFactor(otra!));
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoActual(secreto) })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoEn(secreto, 1) })).Estado);
         Assert.True(await SegundoFactor(otra!));
 
         // Cinco códigos malos bloquean, aunque luego llegue uno bueno.
@@ -522,6 +529,64 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "000000" })).Estado);
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+    }
+
+    /// <summary>RF-CTA-08: un código TOTP vale una sola vez, aunque siga dentro de su ventana de 30 s.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez()
+    {
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+
+        // El código del enrolamiento no sirve para verificar otra sesión.
+        var (_, otra) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoEn(secreto, -1) })).Estado);
+        Assert.False(await SegundoFactor(otra!));
+
+        // Uno nuevo entra; repetido en otra sesión ya no, ni uno de un paso anterior, y cuenta como fallo.
+        var usado = CodigoEn(secreto, 1);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = usado })).Estado);
+        var (_, tercera) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = usado })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+        Assert.False(await SegundoFactor(tercera!));
+        Assert.Equal(2, await IntentosFallidos(u.Id));
+    }
+
+    /// <summary>RF-CTA-08: dos peticiones simultáneas con el mismo código: solo una eleva su sesión.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_CodigoSimultaneoEntraUnaVez()
+    {
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+
+        var (_, a) = await Login(u.Correo, Clave);
+        var (_, b) = await Login(u.Correo, Clave);
+        var codigo = CodigoEn(secreto, 1);
+        var estados = await Task.WhenAll(
+            Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", a, new { codigo }),
+            Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", b, new { codigo }));
+        Assert.Equal(1, estados.Count(e => e.Estado == HttpStatusCode.NoContent));
+        Assert.Equal(1, estados.Count(e => e.Estado == HttpStatusCode.UnprocessableEntity));
+    }
+
+    /// <summary>RF-CTA-08: los códigos malos al enrolar suman al bloqueo de 5, igual que en el ingreso.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_CincoFallosAlEnrolarBloquean()
+    {
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = "000000" })).Estado);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
     }
 
     /// <summary>Portada de sesion.rs: permisos por rol, segundo factor del personal y 401 sin sesión vigente.</summary>
