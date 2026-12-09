@@ -250,6 +250,52 @@ public static class DiasHabiles
         }
         return fecha;
     }
+
+    /// <summary>Días naturales que se piden al calendario de una vez.</summary>
+    public const int Tramo = 45;
+
+    /// <summary>Más de esto sin un día hábil es un calendario mal capturado, no un plazo.</summary>
+    public const int MaximoNaturales = 3 * 366;
+
+    /// <summary>
+    /// DIO-7: como <see cref="Sumar"/>, pero pide los días inhábiles al calendario por tramos de <see cref="Tramo"/>
+    /// días hasta completar el plazo. Antes se pedía una sola ventana de 45 días naturales y, con un periodo
+    /// vacacional largo, los inhábiles que caían después de esa ventana se contaban como hábiles.
+    /// </summary>
+    /// <param name="inhabilesEntre">Días inhábiles entre dos fechas, ambas incluidas (<c>catalogo.dia_inhabil</c>).</param>
+    public static async Task<DateOnly> SumarPorTramos(
+        DateOnly desde, int dias, Func<DateOnly, DateOnly, CancellationToken, Task<IReadOnlySet<DateOnly>>> inhabilesEntre, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(inhabilesEntre);
+        var inhabiles = new HashSet<DateOnly>();
+        var consultadoHasta = desde;
+        var fecha = desde;
+        while (dias > 0)
+        {
+            fecha = fecha.AddDays(1);
+            if (fecha.DayNumber - desde.DayNumber > MaximoNaturales)
+            {
+                throw new Conflicto("El calendario de días inhábiles no deja días hábiles suficientes para el plazo");
+            }
+            if (fecha > consultadoHasta)
+            {
+                consultadoHasta = fecha.AddDays(Tramo - 1);
+                inhabiles.UnionWith(await inhabilesEntre(fecha, consultadoHasta, ct));
+            }
+            if (fecha.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !inhabiles.Contains(fecha))
+            {
+                dias--;
+            }
+        }
+        return fecha;
+    }
+
+    /// <summary>DIO-7: fecha límite contando <paramref name="dias"/> hábiles con el calendario del repositorio.</summary>
+    public static Task<DateOnly> Vencimiento(this IRepoTramites repo, DateOnly desde, int dias, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        return SumarPorTramos(desde, dias, repo.DiasInhabiles, ct);
+    }
 }
 
 public sealed record NuevoTramite(TipoTramite Tipo, UsuarioId SolicitanteId, PersonaId TitularId, IReadOnlyList<PredioId> Predios, DateOnly FechaLimite);

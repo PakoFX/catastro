@@ -38,10 +38,8 @@ public static class ServicioTramites
             throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de pedir la constancia");
         }
         var hoy = reloj.Hoy();
-        // 15 hábiles caben de sobra en 45 naturales aunque caiga Semana Santa.
-        var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
-        var (_, folio) = await tx.CrearTramite(
-            new NuevoTramite(tipo, actor.UsuarioId, p.TitularId, [p.PredioId], DiasHabiles.Sumar(hoy, DiasHabiles.PlazoTramite, inhabiles)), ct);
+        var limite = await tx.Vencimiento(hoy, DiasHabiles.PlazoTramite, ct);
+        var (_, folio) = await tx.CrearTramite(new NuevoTramite(tipo, actor.UsuarioId, p.TitularId, [p.PredioId], limite), ct);
         var detalle = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return detalle;
@@ -224,9 +222,9 @@ public static class ServicioTramites
                 {
                     // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
                     var hoy = reloj.Hoy();
-                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                    var limite = await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct);
                     await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                    await tx.AbrirOposicion(t.Id, limite, ct);
                     cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
                     break;
                 }

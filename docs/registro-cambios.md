@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
+
+- **Qué cambió:**
+  - `DiasHabiles.SumarPorTramos` (`Catastro.Core`) pide los días inhábiles al calendario por tramos de 45 días, sin huecos, hasta completar los días hábiles. Antes se pedía una sola ventana de 45 días naturales y, con un periodo vacacional largo, los inhábiles que caían después se contaban como hábiles.
+  - `IRepoTramites.Vencimiento(desde, dias)` lo usa con `catalogo.dia_inhabil`. La solicitud de cédula y constancia (fecha límite) y el plazo de oposición de un cambio de propietario exento ya lo usan.
+  - Si el calendario no deja ningún día hábil en tres años, responde 409 en vez de quedarse en un ciclo.
+  - Pendiente para sus dueños: `Predios/Ajenos.cs`, `Pagos/Servicio.cs` y `Ordenes/Servicio.cs` siguen con la ventana de 45 días; el cambio es una línea con `tx.Vencimiento(...)`.
+  - Pruebas: `Dio_7_PeriodoVacacionalLargoCaeEnElDiaHabilCorrecto`, `Dio_7_SinVacacionesDaLoMismoQueAntes` y `Dio_7_UnCalendarioSinDiasHabilesNoSeCuelga` (core).
+- **Por qué:** RF-TRA-04 (plazo de 15 días hábiles). Cierra DIO-7 (#231).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los trámites ya creados conservan su fecha límite.
+
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
 - **Qué cambió:**
@@ -20,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `recuperar.tsx`: la confirmación dice que otro enlace pedido antes de un minuto no se manda.
   - Pruebas: diez solicitudes seguidas (y diez simultáneas) responden 202 y encolan un solo correo; pasado el minuto, sale otro. `Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace` adelanta la ventana antes de pedir el segundo enlace.
 - **Por qué:** issue #209 (CES-8, RF-CTA-07).
-- **Commit:** `pendiente`
+- **Commit:** `778d956`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
 ## 2026-12-09 · Las operaciones sensibles piden un segundo factor reciente (CES-6)
@@ -68,7 +80,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La cédula imprime el factor de cada construcción en la columna «DEM.» (`cedula.typ`); las cédulas ya emitidas no lo traen y muestran «—».
   - Pruebas: `Rf_Tra_06_MismaAreaYTipologiaConDistintoDemeritoValenDistinto`, `Rf_Tra_06_DemeritoPorConservacion` y `Rf_Tra_06_DemeritoPorEdad` (core).
 - **Por qué:** RF-TRA-06 (construcción = Σ área × valor por tipo × deméritos). Antes solo se aplicaban los coeficientes del terreno. Cierra DIO-3 (#227).
-- **Commit:** `pendiente`
+- **Commit:** `b71cc6b`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; las cédulas emitidas guardan su valor y no cambian.
 
 ## 2026-12-09 · La escritura se coteja con el titular del trámite (DIO-4)

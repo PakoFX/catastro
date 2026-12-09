@@ -125,6 +125,66 @@ public class TramitesPruebas
         // Desde viernes, 1 día hábil = lunes.
         Assert.Equal(new DateOnly(2026, 11, 9), DiasHabiles.Sumar(new DateOnly(2026, 11, 6), 1, new HashSet<DateOnly>()));
     }
+
+    /// <summary>Calendario de prueba: los días dados son inhábiles; registra cada consulta.</summary>
+    private sealed class Calendario(IEnumerable<DateOnly> inhabiles)
+    {
+        private readonly HashSet<DateOnly> _inhabiles = [.. inhabiles];
+
+        public IEnumerable<DateOnly> Inhabiles => _inhabiles;
+
+        public List<(DateOnly Desde, DateOnly Hasta)> Consultas { get; } = [];
+
+        public Task<IReadOnlySet<DateOnly>> Entre(DateOnly desde, DateOnly hasta, CancellationToken ct)
+        {
+            Consultas.Add((desde, hasta));
+            return Task.FromResult<IReadOnlySet<DateOnly>>(_inhabiles.Where(d => d >= desde && d <= hasta).ToHashSet());
+        }
+    }
+
+    private static IEnumerable<DateOnly> Rango(DateOnly desde, DateOnly hasta)
+    {
+        for (var d = desde; d <= hasta; d = d.AddDays(1))
+        {
+            yield return d;
+        }
+    }
+
+    [Fact]
+    public async Task Dio_7_PeriodoVacacionalLargoCaeEnElDiaHabilCorrecto()
+    {
+        // Pide el 1 de diciembre de 2026; el ayuntamiento cierra del 14 de diciembre al 29 de enero.
+        // Hábiles: 2, 3, 4, 7, 8, 9, 10, 11 de diciembre (8) y desde el lunes 1 de febrero (el 1 de febrero es
+        // inhábil por la Constitución): 2, 3, 4, 5, 8, 9, 10 de febrero → el 15.º hábil es el 10 de febrero.
+        var desde = new DateOnly(2026, 12, 1);
+        var cal = new Calendario([.. Rango(new DateOnly(2026, 12, 14), new DateOnly(2027, 1, 29)), new DateOnly(2027, 2, 1)]);
+        var limite = await DiasHabiles.SumarPorTramos(desde, DiasHabiles.PlazoTramite, cal.Entre);
+        Assert.Equal(new DateOnly(2027, 2, 10), limite);
+        // Con una sola ventana de 45 días (hasta el 15 de enero), lo que seguía cerrado después contaba como hábil y
+        // el plazo vencía el 26 de enero, con la oficina cerrada: el error de DIO-7.
+        var ventanaVieja = await new Calendario(cal.Inhabiles).Entre(desde, desde.AddDays(45), default);
+        Assert.Equal(new DateOnly(2027, 1, 26), DiasHabiles.Sumar(desde, DiasHabiles.PlazoTramite, ventanaVieja));
+        // Pidió más de un tramo, sin huecos entre ellos.
+        Assert.True(cal.Consultas.Count >= 2);
+        Assert.All(cal.Consultas.Zip(cal.Consultas.Skip(1)), p => Assert.Equal(p.First.Hasta.AddDays(1), p.Second.Desde));
+    }
+
+    [Fact]
+    public async Task Dio_7_SinVacacionesDaLoMismoQueAntes()
+    {
+        var lunes = new DateOnly(2026, 11, 2);
+        var cal = new Calendario([new DateOnly(2026, 11, 16)]);
+        Assert.Equal(new DateOnly(2026, 11, 24), await DiasHabiles.SumarPorTramos(lunes, 15, cal.Entre));
+        Assert.Single(cal.Consultas);
+    }
+
+    [Fact]
+    public async Task Dio_7_UnCalendarioSinDiasHabilesNoSeCuelga()
+    {
+        var desde = new DateOnly(2026, 1, 1);
+        var cal = new Calendario(Rango(desde, desde.AddDays(DiasHabiles.MaximoNaturales + 10)));
+        await Assert.ThrowsAsync<Conflicto>(() => DiasHabiles.SumarPorTramos(desde, 1, cal.Entre));
+    }
 }
 
 public class DocumentosPruebas
