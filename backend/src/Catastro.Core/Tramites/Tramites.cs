@@ -152,6 +152,8 @@ public static class MaquinaTramite
         (EstadoTramite.PorAutorizar, EventoTramite.DevolverAlGestor) => EstadoTramite.Pagado,
         (EstadoTramite.PorAutorizar, EventoTramite.DevolverAlGestorExento) => EstadoTramite.EnRevision,
         (EstadoTramite.EnRevision, EventoTramite.AprobarPagado) => EstadoTramite.PorAutorizar,
+        // RF-CAS-04 (#236): con un cambio de propietario pagado y devuelto, el Gestor pide al solicitante un documento.
+        (EstadoTramite.Pagado, EventoTramite.Observar) => EstadoTramite.Observaciones,
         _ => throw new TransicionInvalida("trámite", estado.Texto(), evento.Nombre()),
     };
 }
@@ -196,10 +198,11 @@ public sealed class Tramite
         {
             throw new Conflicto("Solo el cambio de zona se abre de oficio");
         }
+        // La cédula (BPMN G7) y, desde RF-CAS-04 (#236), la baja y el cambio de propietario que el Director devuelve.
         if (evento is EventoTramite.EnviarAFirma or EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento
-            && Tipo != TipoTramite.Cedula)
+            && Tipo is not (TipoTramite.Cedula or TipoTramite.Baja or TipoTramite.CambioPropietario))
         {
-            throw new Conflicto("Solo la cédula pasa por la captura del Gestor antes de la firma");
+            throw new Conflicto("Solo la cédula, la baja y el cambio de propietario vuelven con el Gestor antes de autorizarse");
         }
         motivo = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
         if (evento.ExigeMotivo() && motivo is null)
@@ -441,4 +444,10 @@ public interface IRepoAperturaMovimientos
 
     /// <summary>Por qué un cambio de propietario no puede seguir; <c>null</c> si puede.</summary>
     Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CAS-04 (#236): la orden del trámite que el Director devolvió al Gestor, si la hay. Mientras exista, aprobar
+    /// el expediente no abre otra orden: el Gestor la reenvía.
+    /// </summary>
+    Task<long?> OrdenDevuelta(TramiteId tramite, CancellationToken ct = default);
 }

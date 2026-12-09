@@ -520,8 +520,9 @@ stateDiagram-v2
     pagado --> por_autorizar : solo; la cédula, cuando el Gestor la envía
     por_autorizar --> emitido : Director firma
     por_autorizar --> observaciones : Director regresa
-    por_autorizar --> pagado : Director devuelve la cédula al Gestor
-    por_autorizar --> en_revision : Director devuelve la cédula exenta
+    por_autorizar --> pagado : Director devuelve al Gestor la cédula o el cambio de propietario
+    por_autorizar --> en_revision : Director devuelve la baja o lo exento
+    pagado --> observaciones : Gestor pide un documento del movimiento devuelto
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
     en_revision --> cancelado : ciudadano cancela, antes de 1 h y sin Gestor
@@ -552,6 +553,12 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - El Director no la regresa a observaciones: se la devuelve al Gestor con motivo (a `pagado`, o a `en_revision` si es exenta), y la captura se vuelve a editar.
 - Ya enviada a firma, la captura no se toca.
 - Lo que se corrige después de pagarse vuelve a `por_autorizar` sin cobrarse otra vez.
+
+**Baja y cambio de propietario devueltos (RF-CAS-04, #236; acordado con Evelyn el 9 dic 2026).**
+- No tienen trazo: el Director no los regresa al editor, los devuelve al Gestor con motivo. La baja vuelve a `en_revision`; el cambio de propietario, a `pagado` (sin otro cobro), o a `en_revision` si es exento.
+- Su orden de trabajo queda `devuelta`; es la misma orden, y vuelve a `por_autorizar` cuando el Gestor la reenvía. Aprobar otra vez el expediente no abre otra orden.
+- El Gestor no edita los datos del trámite: pide al solicitante el documento que haga falta (uno nuevo, o que corrija uno ya aprobado) y el trámite pasa a `observaciones`.
+- Con una oposición sin resolver no se devuelve. El plazo de oposición sigue corriendo y el dueño se puede oponer mientras la orden está devuelta.
 
 ### 8.2 Documento
 
