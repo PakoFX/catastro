@@ -72,7 +72,9 @@ public class TramitesPruebas
             }
         }
         var estados = Enum.GetValues<EstadoTramite>();
-        Assert.Equal(14, estados.Sum(e => eventos.Count(v => Valida(e, v)))); // 13 flechas de §8.1 y la cancelación en revisión (DIO-12)
+        // §8.1: 13 flechas con estos eventos, la cancelación en revisión (DIO-12) y «pagado → observaciones»
+        // del movimiento devuelto (RF-CAS-04, #236).
+        Assert.Equal(15, estados.Sum(e => eventos.Count(v => Valida(e, v))));
         foreach (var e in estados.Where(e => e.EsFinal()))
         {
             Assert.All(eventos, v => Assert.False(Valida(e, v)));
