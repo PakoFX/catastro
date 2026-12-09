@@ -25,6 +25,19 @@ if (args is ["migrar", ..])
 }
 
 // `catastro-api llave`: crea la llave Ed25519 de desarrollo y registra su clave pública (con el dueño).
+// `catastro-api llave <correo> <kid>`: la llave de otro Director, en la carpeta de llaves (#235), para que firme y el worker emita con ella.
+if (args is ["llave", var correoLlave, var kidLlave, ..])
+{
+    var carpeta = Llavero.DesdeEntorno().Carpeta ?? throw new InvalidOperationException("falta FIRMA_LLAVES_DIR o FIRMA_LLAVE_PRIVADA_PATH");
+    await LlaveLocal.Registrar(
+        Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES") ?? throw new InvalidOperationException("falta DATABASE_URL_MIGRACIONES")),
+        Llavero.Ruta(carpeta, kidLlave),
+        kidLlave,
+        correoLlave,
+        Console.Out);
+    return;
+}
+
 if (args is ["llave", ..])
 {
     string Exigir(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : throw new InvalidOperationException($"falta {n}");
