@@ -136,11 +136,11 @@ endif
 	@[ -n "$(FOLIO)" ] || { echo "  Falta el folio: make pagar FOLIO=CAT-2026-000001"; exit 1; }
 	@$(CARGA_ENV) PERMITIR_DEMO=1 dotnet run --project backend/src/Catastro.Api -- pagar "$(FOLIO)"
 
-llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) registrada a nombre del Director demo
+llave: ## Llave Ed25519 de desarrollo (secrets/, fuera del repo) del Director demo; otro Director: make llave CORREO=... KID=...
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
 	$(error llave no corre en $(AMBIENTE): en producción la llave vive en un KMS)
 endif
-	@$(CARGA_ENV) dotnet run --project backend/src/Catastro.Api -- llave
+	@$(CARGA_ENV) dotnet run --project backend/src/Catastro.Api -- llave $(if $(CORREO),"$(CORREO)" "$(KID)")
 
 datos: demo ## Predios del levantamiento (GeoJSON) con padrón e historial sintéticos (solo local/test). Si ya hay, no regenera
 ifneq ($(filter staging produccion,$(AMBIENTE)),)
