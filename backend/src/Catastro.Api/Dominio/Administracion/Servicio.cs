@@ -351,7 +351,7 @@ public static class ServicioAdministracion
             EdicionCatalogo.QuitarDia q => await QuitarDia(tx, reloj, q.Fecha, ct),
             EdicionCatalogo.CrearTipoDocumento c => (await tx.CrearTipoDocumento(c.Tipo, ct), new Conflicto($"Ya existe el tipo de documento {c.Tipo.Clave}")),
             EdicionCatalogo.EditarTipoDocumento ed => (await tx.EditarTipoDocumento(ed.Tipo, ct), new NoEncontrado("tipo de documento")),
-            EdicionCatalogo.GuardarRequisito g => (await tx.GuardarRequisitoTramite(g.Requisito, ct), new Validacion("documento", "Ese tipo de documento no existe")),
+            EdicionCatalogo.GuardarRequisito g => (await tx.GuardarRequisitoTramite(g.Requisito, ct), new Validacion("documento", "Ese documento no existe o lo consulta el sistema")),
             EdicionCatalogo.QuitarRequisito qr => (await tx.QuitarRequisitoTramite(qr.Tipo, qr.Documento, ct), new NoEncontrado("requisito")),
             _ => throw new ArgumentOutOfRangeException(nameof(e)),
         };

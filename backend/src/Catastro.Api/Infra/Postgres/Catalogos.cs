@@ -64,7 +64,7 @@ public sealed partial class PgTx : IRepoCatalogos
             """
             INSERT INTO catalogo.requisito_tramite (tipo_tramite, tipo_documento_id, tipo_persona, obligatorio, condicion)
             SELECT @tipo::text::catalogo.tipo_tramite, tipo_documento_id, @persona::text::catalogo.tipo_persona, @obligatorio, @condicion
-              FROM catalogo.tipo_documento WHERE clave = @documento
+              FROM catalogo.tipo_documento WHERE clave = @documento AND NOT consulta_sistema
             ON CONFLICT (tipo_tramite, tipo_documento_id) DO UPDATE
                SET tipo_persona = EXCLUDED.tipo_persona, obligatorio = EXCLUDED.obligatorio, condicion = EXCLUDED.condicion
             """,

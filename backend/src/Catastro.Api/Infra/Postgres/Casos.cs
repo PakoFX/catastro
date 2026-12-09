@@ -85,7 +85,7 @@ public sealed partial class PgTx : IRepoDevolucion
             new { id = f.TramiteId },
             ct))).Select(v => new VisitaTramite(v.VisitaId, Utc(v.Programada), v.Nota, v.Procede, v.Resultado, v.RealizadaEn is { } r ? Utc(r) : null)).ToList();
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
-            ? [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd("SELECT clave, nombre FROM catalogo.tipo_documento ORDER BY nombre", null, ct))]
+            ? [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd("SELECT clave, nombre FROM catalogo.tipo_documento WHERE NOT consulta_sistema ORDER BY nombre", null, ct))]
             : [];
         // RLS (0052): solo el personal ve el historial del caso.
         var movimientos = f.DatosDePersonal
@@ -120,12 +120,12 @@ public sealed partial class PgTx : IRepoDevolucion
             movimientos);
     }
 
-    /// <summary><c>false</c> si el tipo no existe o ya se había pedido.</summary>
+    /// <summary><c>false</c> si el tipo no existe, lo consulta el sistema (DIO-13) o ya se había pedido.</summary>
     public async Task<bool> PedirDocumento(TramiteId tramite, string clave, string motivo, UsuarioId por, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd(
             """
             INSERT INTO tramites.documento_solicitado (tramite_id, tipo_documento_id, motivo, pedido_por)
-            SELECT @id, tipo_documento_id, @motivo, @por FROM catalogo.tipo_documento WHERE clave = @clave
+            SELECT @id, tipo_documento_id, @motivo, @por FROM catalogo.tipo_documento WHERE clave = @clave AND NOT consulta_sistema
             ON CONFLICT DO NOTHING
             """,
             new { id = tramite.Valor, clave, motivo, por = por.Valor },

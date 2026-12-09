@@ -26,6 +26,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · El recibo predial se consulta y ya no se puede pedir (DIO-13)
+
+- **Qué cambió:**
+  - Migración 0074: `catalogo.tipo_documento.consulta_sistema` marca los documentos que el sistema consulta por su cuenta. Hoy, solo el recibo predial (`PREDIAL`). Se quita de cualquier requisito que quedara.
+  - El Gestor ya no lo ve en «Pedir documento» y la API lo rechaza (422). El Administrador tampoco puede volverlo requisito: no sale en la lista y la API responde 422.
+  - El detalle del trámite trae `predial` (`al_corriente`, `con_adeudo` o `exento`) y el expediente lo muestra, al ciudadano y al personal. Usa la misma regla de adeudo que la constancia (lo prescrito no cuenta).
+  - No sale en el alta (el predio es nuevo) ni a quien no puede ver el predio: quien pide un cambio de propietario no se entera de si el dueño actual debe.
+  - Los expedientes viejos conservan su archivo, y si un Gestor ya había pedido el recibo, se puede entregar.
+  - Contrato, cliente generado y ERS (RF-DOC-04) al día. Pruebas: integración (`Dio_13_…`) y e2e.
+- **Por qué:** RF-DOC-01 y RF-DOC-04. El catastro ya tiene el predial en su base; pedir el papel era redundante. Cierra DIO-13 (#312).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` sin borrar la 0074 si ya se aplicó: la columna puede quedarse sin uso. Para volver a pedir el recibo, una migración nueva con `UPDATE catalogo.tipo_documento SET consulta_sistema = false WHERE clave = 'PREDIAL'`.
+
 ## 2026-12-09 · La sesión ya no se escribe en cada request
 
 - **Qué cambió:** `TocarSesion` renueva `seguridad.sesion.ultimo_uso` a lo más una vez por minuto (`AND ultimo_uso < @ahora - interval '1 minute'`). La inactividad de 30 minutos puede cumplirse hasta un minuto antes.
@@ -63,7 +76,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - El borrador del predio de un alta queda igual que al cancelar en «Recibido»: sigue `en_tramite`.
   - Contrato, cliente generado y ERS §8.1 al día. Pruebas: core, integración (`Dio_12_…`) y e2e.
 - **Por qué:** RF-TRA (cancelación). Al pasar a revisión ya no se podía cancelar, aunque nadie lo hubiera visto. Cierra DIO-12 (#294).
-- **Commit:** `pendiente`
+- **Commit:** `3983fe3`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; lo cancelado sigue cancelado.
 
 ## 2026-12-09 · Estados del tablero del personal (KAT-9, #191)

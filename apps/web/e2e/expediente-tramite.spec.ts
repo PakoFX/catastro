@@ -162,3 +162,20 @@ test('DIO-12 · si el Gestor lo tomó justo antes, el diálogo dice por qué no 
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar trámite' }).click()
   await expect(page.getByRole('dialog').getByText('Ya lo está revisando un Gestor')).toBeVisible()
 })
+
+test('DIO-13 · RF-DOC-04 · el expediente dice si el predio está al corriente, sin pedir el recibo', async ({ page }) => {
+  let predial: string | null = 'al_corriente'
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', predial }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Al corriente', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sin pagos pendientes. No hace falta el recibo.')).toBeVisible()
+  await expect(page.locator('input[type="file"]')).toHaveCount(alta.requisitos.length) // el predial no tiene «Subir»
+  predial = 'con_adeudo'
+  await page.reload()
+  await expect(page.getByText('Con adeudo', { exact: true })).toBeVisible()
+  await expect(page.getByText('Hay bimestres por pagar. No hace falta el recibo.')).toBeVisible()
+  predial = null // alta, o un predio que quien consulta no puede ver
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible()
+  await expect(page.getByText('Predial', { exact: true })).toHaveCount(0)
+})

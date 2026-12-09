@@ -340,6 +340,7 @@ public sealed record EventoHistorial(EstadoTramite? De, EstadoTramite A, string?
 /// <param name="Gestor">Nombre del Gestor del caso; solo para el personal.</param>
 /// <param name="Director">Nombre del Director que firmó; solo para el personal.</param>
 /// <param name="Cancelacion">Si quien consulta puede cancelarlo; <c>null</c> si no es quien lo solicitó.</param>
+/// <param name="Predial">DIO-13: el predial de sus predios, hoy; <c>null</c> si no aplica o quien consulta no puede ver el predio.</param>
 public sealed record DetalleTramite(
     ResumenTramite Resumen,
     string? Observaciones,
@@ -348,7 +349,18 @@ public sealed record DetalleTramite(
     IReadOnlyList<DocumentoExpediente> Documentos,
     string? Gestor = null,
     string? Director = null,
-    Cancelacion? Cancelacion = null);
+    Cancelacion? Cancelacion = null,
+    SituacionPredial? Predial = null);
+
+/// <summary>DIO-13 (RF-DOC-04): lo que antes probaba el recibo predial y ahora consulta el sistema.</summary>
+public enum SituacionPredial
+{
+    AlCorriente,
+
+    /// <summary>Algún bimestre sin pagar que no ha prescrito (RF-PAG-09).</summary>
+    ConAdeudo,
+    Exento,
+}
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
 /// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; <c>null</c> = todos.</param>

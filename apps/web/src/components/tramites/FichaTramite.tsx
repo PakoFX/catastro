@@ -9,6 +9,7 @@ import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 import { AcuseRecibo } from './AcuseRecibo'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
+import { PredialConsultado } from './PredialConsultado'
 import { Requisitos } from './Requisitos'
 
 /**
@@ -60,6 +61,7 @@ export function FichaTramite({
         ) : (
           <Panel titulo="Expediente">
             <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+            <PredialConsultado predial={t.predial} />
             <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
           </Panel>
         )}
