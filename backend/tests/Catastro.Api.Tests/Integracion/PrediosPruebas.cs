@@ -606,6 +606,56 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get(anonimo, ruta)).Estado);
     }
 
+    /// <summary>
+    /// #260, ERS §10.2: Gestor y Director comparten la tesela guardada en la API; un cambio de la cartografía sube
+    /// la versión del mapa (<c>cartografia.cambio_mapa</c>) y la siguiente tesela ya sale con el cambio.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Map_03_CacheDeTeselasDelPersonal()
+    {
+        var (_, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (id, uuid) = await PredioActivo(await Escenario.PersonaDe(usuario));
+        var (ajeno, _) = await Con(Rol.Ciudadano);
+        var (ges, _) = await Con(Rol.Gestor);
+        var (dir, _) = await Con(Rol.Director);
+        var ruta = await TeselaDe(id, 17) + "?fondo=plano";
+
+        var primera = await Get(ges, ruta);
+        Assert.Equal(HttpStatusCode.OK, primera.Estado);
+        Assert.True(Contiene(primera.Cuerpo, uuid));
+        var etag = primera.Cabeceras.ETag!.ToString();
+        Assert.Equal(etag, (await Get(dir, ruta)).Cabeceras.ETag!.ToString());
+        Assert.Equal(HttpStatusCode.NotModified, (await Get(ges, ruta, etag)).Estado);
+        // Con la tesela del personal ya guardada, el ciudadano sin ese predio sigue recibiendo la suya.
+        Assert.False(Contiene((await Get(ajeno, ruta)).Cuerpo, uuid));
+
+        // Un cambio sin triggers (tampoco recalcula piezas 3D) no sube la versión: el personal sigue recibiendo la tesela
+        // guardada (acierto real). Otras pruebas en paralelo pueden cambiar la cartografía; entonces no se exige.
+        var version = await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa");
+        await Escenario.Sql(
+            """
+            BEGIN;
+            ALTER TABLE cartografia.predio DISABLE TRIGGER USER;
+            UPDATE cartografia.predio SET uso = 'industrial' WHERE predio_id = @id;
+            ALTER TABLE cartografia.predio ENABLE TRIGGER USER;
+            COMMIT;
+            """, new { id });
+        var guardada = (await Get(ges, ruta)).Cabeceras.ETag!.ToString();
+        if (await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa") == version)
+        {
+            Assert.Equal(etag, guardada);
+        }
+
+        var antes = await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa");
+        await Escenario.Sql("UPDATE cartografia.predio SET uso = 'comercial' WHERE predio_id = @id", new { id });
+        Assert.True(await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa") > antes);
+
+        var despues = await Get(ges, ruta, etag);
+        Assert.Equal(HttpStatusCode.OK, despues.Estado);
+        Assert.NotEqual(etag, despues.Cabeceras.ETag!.ToString());
+        Assert.Contains("comercial", Encoding.ASCII.GetString(despues.Cuerpo), StringComparison.Ordinal);
+    }
+
     /// <summary>RF-MAP-04: búsqueda del personal paginada, por clave, por colonia y por titular.</summary>
     [Fact]
     public async Task Rf_Map_04_BusquedaPaginadaDelPersonal()

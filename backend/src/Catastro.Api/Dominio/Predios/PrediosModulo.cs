@@ -134,6 +134,7 @@ public sealed class PrediosModulo : IModulo
         [FromHeader(Name = "If-None-Match")] string? ifNoneMatch,
         Sesion s,
         Pg pg,
+        CacheTeselas cache,
         HttpResponse res,
         CancellationToken ct)
     {
@@ -153,18 +154,30 @@ public sealed class PrediosModulo : IModulo
         {
             throw new Validacion("fondo", "Elige plano o satelital");
         }
-        var mvt = await ServicioPredios.Tesela(pg, s.Ctx, Tesela.Nueva(zoom, columna, renglon), fondo, ct);
+        var t = Tesela.Nueva(zoom, columna, renglon);
 
-        // El ETag sale del contenido: cada rol/usuario ve otra tesela, por eso `private` y `Vary: Cookie`.
-        var etag = $"\"{Convert.ToHexStringLower(SHA256.HashData(mvt).AsSpan(0, 12))}\"";
+        // Gestor y Director ven la misma tesela: se arma una vez por versión del mapa (#260).
+        var compartida = CacheTeselas.Compartida(s.Ctx);
+        CacheTeselas.Entrada? entrada = null;
+        if (!compartida || !cache.Buscar(await ServicioPredios.VersionMapa(pg, s.Ctx, ct), t, fondo, out entrada))
+        {
+            var tesela = await ServicioPredios.Tesela(pg, s.Ctx, t, fondo, ct);
+            // El ETag sale del contenido: cada rol/usuario ve otra tesela, por eso `private` y `Vary: Cookie`.
+            entrada = new(tesela.Mvt, $"\"{Convert.ToHexStringLower(SHA256.HashData(tesela.Mvt).AsSpan(0, 12))}\"");
+            if (compartida)
+            {
+                cache.Guardar(tesela.Version, t, fondo, entrada);
+            }
+        }
+
         res.Headers.CacheControl = "private, max-age=60";
         res.Headers.Vary = "Cookie";
-        res.Headers.ETag = etag;
-        if (ifNoneMatch is not null && ifNoneMatch.Split(',').Any(e => e.Trim() == etag))
+        res.Headers.ETag = entrada!.Etag;
+        if (ifNoneMatch is not null && ifNoneMatch.Split(',').Any(e => e.Trim() == entrada.Etag))
         {
             return Results.StatusCode(304);
         }
-        return Results.Bytes(mvt, Mvt);
+        return Results.Bytes(entrada.Mvt, Mvt);
     }
 
     private static async Task<Ok<ColoniaMapa[]>> Colonias(Anonimo a, Pg pg, HttpResponse res, CancellationToken ct)

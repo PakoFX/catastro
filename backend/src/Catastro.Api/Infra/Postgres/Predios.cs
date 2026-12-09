@@ -276,11 +276,18 @@ public sealed partial class PgTx : IRepoPredios
             new Volumen3D(f.Categoria, f.Niveles, f.Variante)))];
     }
 
-    public async Task<byte[]> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default) =>
-        await Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
-            "SELECT cartografia.mvt_predios(@z, @x, @y, @fondo::text) AS mvt",
+    public async Task<TeselaMvt> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default)
+    {
+        // Una sola sentencia: la versión y la tesela salen del mismo snapshot.
+        var (version, mvt) = await Conexion.QuerySingleAsync<(long, byte[]?)>(Cmd(
+            "SELECT (SELECT count(*) FROM cartografia.cambio_mapa) AS version, cartografia.mvt_predios(@z, @x, @y, @fondo::text) AS mvt",
             new { z = (int)t.Z, x = (int)t.X, y = (int)t.Y, fondo },
-            ct)) ?? [];
+            ct));
+        return new TeselaMvt(version, mvt ?? []);
+    }
+
+    public async Task<long> VersionMapa(CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM cartografia.cambio_mapa", null, ct));
 
     public async Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default)
     {

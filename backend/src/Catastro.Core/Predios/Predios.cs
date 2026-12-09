@@ -149,6 +149,9 @@ public sealed record PredioMio(
     string? CedulaFolio,
     DateOnly? CedulaVence);
 
+/// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
+public sealed record TeselaMvt(long Version, byte[] Mvt);
+
 /// <summary>Ficha del panel lateral (<c>cartografia.v_predio_ficha</c>).</summary>
 public sealed record FichaPredio
 {
@@ -270,8 +273,11 @@ public interface IRepoPredios
     /// <summary><c>null</c> = todos los visibles (ciudadano y notaría tienen pocos, ERS §10.1).</summary>
     Task<IReadOnlyList<GeometriaPredio>> GeometriasPredios(Guid? uuid, CancellationToken ct = default);
 
-    /// <summary>MVT de <c>cartografia.mvt_predios</c> (RLS aplica dentro).</summary>
-    Task<byte[]> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default);
+    /// <summary>MVT de <c>cartografia.mvt_predios</c> (RLS aplica dentro), con la versión del mapa leída en el mismo snapshot.</summary>
+    Task<TeselaMvt> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default);
+
+    /// <summary>Versión del mapa: transacciones confirmadas en <c>cartografia.cambio_mapa</c>; sube con cada cambio de lo que dibuja la tesela.</summary>
+    Task<long> VersionMapa(CancellationToken ct = default);
 
     Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default);
 

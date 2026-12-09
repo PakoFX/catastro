@@ -99,6 +99,7 @@ s.AddSingleton(_ => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.Database
 s.AddKeyedSingleton("publico", (_, _) => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.DatabaseUrlPublico)));
 s.AddSingleton<Pg>();
 s.AddSingleton<PgSistema>();
+s.AddSingleton<Catastro.Api.Dominio.Predios.CacheTeselas>();
 
 // Puertos del sistema.
 s.AddSingleton<IReloj, RelojSistema>();

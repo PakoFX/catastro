@@ -54,7 +54,7 @@ public static class ServicioPredios
         return uuid is not null && geos.Count == 0 ? throw new NoEncontrado("predio") : geos;
     }
 
-    public static async Task<byte[]> Tesela<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Tesela t, string? fondo,
+    public static async Task<TeselaMvt> Tesela<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Tesela t, string? fondo,
         CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPredios
     {
@@ -63,6 +63,16 @@ public static class ServicioPredios
         var mvt = await tx.TeselaPredios(t, fondo, ct);
         await tx.Confirmar(ct);
         return mvt;
+    }
+
+    public static async Task<long> VersionMapa<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPredios
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var v = await tx.VersionMapa(ct);
+        await tx.Confirmar(ct);
+        return v;
     }
 
     public static async Task<IReadOnlyList<Colonia>> Colonias<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)

@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Caché de teselas para Gestor y Director
+
+- **Qué cambió:**
+  - La API guarda en memoria, hasta 128 MB, las teselas de Gestor y Director: por RLS ven todos los predios y reciben la misma tesela. Si la tesela ya está guardada, solo cuenta la versión del mapa y responde sin armarla en PostGIS. El ETag también sale de ahí, así que un `304` ya no cuesta lo mismo que un `200`.
+  - La migración 0059 agrega `cartografia.cambio_mapa`: cada transacción que cambia predios, construcciones, tramos de calle o piezas 3D agrega una fila (trigger por sentencia). La versión del mapa es cuántas filas hay. Se lee en la misma sentencia que arma la tesela, así que nunca se guarda una tesela vieja con una versión nueva, y como nadie actualiza una fila compartida, no hay bloqueos entre transacciones.
+  - El ciudadano y la persona moral siguen igual: sus teselas son solo suyas y no se guardan.
+- **Por qué:** en staging, con 184 mil predios, las teselas del personal tardaban 1.5 s en p95; la ERS §10.2 pide 150 ms (#260).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que borre los triggers `*_cambio_mapa`, la función `cartografia.fn_cambio_mapa` y la tabla `cartografia.cambio_mapa`.
+
 ## 2026-12-08 · CI más rápido: e2e en 4 partes y sin pruebas para cambios de documentos
 
 - **Qué cambió:**
@@ -20,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Los checks obligatorios conservan su nombre: el de la web espera a las partes y falla si alguna falló.
   - `bunx` pasa a `bun x`.
 - **Por qué:** cada PR tardaba unos 10 minutos, 9 de ellos en las e2e. Con el cambio, la web tarda unos 3.6 minutos y el backend unos 2.4 (#257).
-- **Commit:** `pendiente`
+- **Commit:** `077e26a`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-08 · El visor catastral muestra la cédula vigente del predio
