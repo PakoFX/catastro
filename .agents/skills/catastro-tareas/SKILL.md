@@ -37,7 +37,8 @@ Después de actualizarte desde `develop` (`AGENTS.md`, «Antes de empezar a trab
 
 - **Es de tu módulo:** agrégala a tu archivo, en «Abiertas», con su prioridad.
 - **Es de otro módulo:** no la arregles tú: agrégala en el archivo de su dueño, en la sección «Reportado por otros», en un PR chico (`docs(tareas): <qué>`). Avísale a tu persona para que le avise a esa persona. Busca primero que no esté ya anotada.
-- **No sabes de quién es:** busca el módulo en la tabla de `docs/tareas/README.md` (por requisito de la ERS, carpeta del backend o pantalla). Si toca a dos, va con el dueño de la lógica, con una nota para el otro. Lo visual es de Kat; la lógica, del área dueña.
+- **No sabes de quién es:** búscalo en las tablas de `docs/tareas/README.md`. Ahí cada requisito de la ERS, carpeta del backend, pantalla, componente, migración, prueba y documento tiene dueño. Si toca a dos, va con el dueño de la lógica, con una nota para el otro. Lo visual es de Kat; la lógica, del área dueña. Si no aparece, sigue la sección 7 del README: no se deja sin dueño.
+- **«Eso no me tocó» no existe:** si algo de las tablas de tu persona falla, es suyo aunque lo haya escrito otra persona. Díselo así.
 - **Es urgente** (producción caída, datos perdidos o un fallo de seguridad): además de anotarla, dile a tu persona que avise a Pako ya.
 
 ## 4. Formato de una tarea
