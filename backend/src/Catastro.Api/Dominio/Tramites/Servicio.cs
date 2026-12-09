@@ -108,12 +108,18 @@ public static class ServicioTramites
     }
 
     /// <summary>
+    /// DIO-6: cuánto espera <c>limpiar_archivo</c> antes de revisar si el documento quedó registrado. De sobra para una
+    /// subida normal; si la API se cae a la mitad, el archivo que nadie usa se borra después.
+    /// </summary>
+    public static readonly TimeSpan PlazoLimpieza = TimeSpan.FromMinutes(15);
+
+    /// <summary>
     /// El solicitante sube un documento. El archivo va al almacenamiento con la transacción cerrada; si la
-    /// segunda transacción falla, queda un objeto huérfano. Con todo lo obligatorio entregado, el trámite
+    /// segunda transacción falla, el archivo se borra (DIO-6). Con todo lo obligatorio entregado, el trámite
     /// pasa a revisión.
     /// </summary>
     public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(archivos);
@@ -123,46 +129,73 @@ public static class ServicioTramites
         clave = (clave ?? "").Trim().ToUpperInvariant();
         var mime = Documentos.TipoArchivo(datos);
         var sha256 = SHA256.HashData(datos);
+        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
 
         await using (var tx = await almacen.Iniciar(ctx, ct))
         {
             await ValidarSubida(tx, actor, folio, clave, ct);
+            // DIO-6: primero queda la intención de carga (limpiar_archivo, el mismo trabajo de «Mi identidad»). Si la carga
+            // no termina (falla la segunda validación, el INSERT o se cae la API), el worker borra el archivo que ninguna fila usa.
+            await tx.Encolar(new LimpiarArchivo(llave), DateTimeOffset.UtcNow.Add(PlazoLimpieza), ct);
             await tx.Confirmar(ct);
         }
 
-        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
-        await archivos.Guardar(llave, mime, datos, ct);
-
-        await using var tx2 = await almacen.Iniciar(ctx, ct);
-        var t = await ValidarSubida(tx2, actor, folio, clave, ct);
-        // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
-        var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
-        var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
-        await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
-        var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-        if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
+        var confirmando = false;
+        try
         {
-            var cambio = t.Estado == EstadoTramite.Recibido
-                ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
-                : t.Transicionar(EventoTramite.Corregir, actor, null);
-            if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
+            await archivos.Guardar(llave, mime, datos, ct);
+            await using var tx2 = await almacen.Iniciar(ctx, ct);
+            var t = await ValidarSubida(tx2, actor, folio, clave, ct);
+            // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
+            var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
+            var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
+            await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
+            var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
+            if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
             {
-                throw CambioMientras();
-            }
-            if (t.Estado == EstadoTramite.EnRevision && await tx2.EsDeOficio(t.Id, ct))
-            {
-                // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
-                await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-                if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                var cambio = t.Estado == EstadoTramite.Recibido
+                    ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
+                    : t.Transicionar(EventoTramite.Corregir, actor, null);
+                if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
                 {
                     throw CambioMientras();
                 }
+                if (t.Estado == EstadoTramite.EnRevision && await tx2.EsDeOficio(t.Id, ct))
+                {
+                    // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
+                    await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                    var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+                    if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                    {
+                        throw CambioMientras();
+                    }
+                }
             }
+            var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+            confirmando = true;
+            await tx2.Confirmar(ct);
+            return d;
         }
-        var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
-        await tx2.Confirmar(ct);
-        return d;
+        catch when (!confirmando)
+        {
+            // Falló antes de confirmar: la fila no existe y el archivo sobra. Si falla al confirmar no se sabe si quedó
+            // la fila, así que decide el trabajo con lo que diga la base.
+            await BorrarSinFallar(archivos, llave);
+            throw;
+        }
+    }
+
+    private static async Task BorrarSinFallar(IArchivos archivos, string llave)
+    {
+        try
+        {
+            await archivos.Borrar(llave, CancellationToken.None);
+        }
+#pragma warning disable CA1031 // limpieza de mejor esfuerzo: el trabajo encolado lo reintenta
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 
     /// <summary>
