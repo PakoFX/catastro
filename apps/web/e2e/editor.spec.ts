@@ -131,3 +131,17 @@ test('Cambio de zona · el Director ve de qué zona a cuál y lo autoriza', asyn
   await page.getByRole('dialog').getByRole('button', { name: 'Autorizar' }).click()
   await expect(page.getByText('Cambio de zona autorizado')).toBeVisible()
 })
+
+test('RF-EDI-06 · al importar, «Usar este trazo» espera la revisión de traslapes del servidor', async ({ page }) => {
+  let soltar = () => {}
+  await simularApi(page, editor, orden('en_trazo'), new Promise<void>((r) => (soltar = r)))
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Importar archivo' }).click()
+  const dialogo = page.getByRole('dialog')
+  const csv = ['lon,lat', ...anillo.map(([lon, lat]) => `${lon},${lat}`)].join('\n')
+  await dialogo.locator('input[type="file"]').setInputFiles({ name: 'lote.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  const usar = dialogo.getByRole('button', { name: 'Usar este trazo' })
+  await expect(usar).toBeDisabled()
+  soltar()
+  await expect(usar).toBeEnabled()
+})
