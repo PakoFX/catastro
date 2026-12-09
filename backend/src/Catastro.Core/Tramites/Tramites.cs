@@ -338,6 +338,12 @@ public interface IRepoTramites
     /// <summary>Folio de un trámite abierto del mismo tipo sobre el predio.</summary>
     Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default);
 
+    /// <summary>RF-TRA-02: el predio tiene algún bimestre con saldo pendiente que aún no prescribe (30 bimestres).</summary>
+    Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default);
+
+    /// <summary>RF-TRA-02: alguno de los predios del trámite tiene adeudo predial no prescrito (30 bimestres).</summary>
+    Task<bool> TramiteTieneAdeudo(TramiteId tramite, CancellationToken ct = default);
+
     Task<Pagina<ResumenTramite>> ListarTramites(FiltroTramites filtro, CancellationToken ct = default);
 
     /// <summary><c>null</c> si no existe o el actor no lo ve.</summary>

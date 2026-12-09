@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La constancia de no adeudo comprueba los últimos 30 bimestres antes de cobrar y al firmar
+
+- **Qué cambió:** la constancia de no adeudo ahora verifica el adeudo predial no prescrito (últimos 30 bimestres / 5 años con `padron.predial_prescrito`) al solicitar el trámite, al aprobar el expediente antes de pasar a pago, antes de abrir la orden de pago en `ServicioPagos.Pagar` y en `DatosEmision` / `Firmar` (antes `DatosEmision` solo revisaba los últimos 3 años y el adeudo no se comprobaba antes del cobro). Se agrega la prueba de integración `Rf_Tra_02_ConstanciaCompruebaAdeudo30BimestresAntesDeCobrarYFirmar`.
+- **Por qué:** evitar cobrar la constancia a predios con adeudo y alinear la verificación con la regla de prescripción de 30 bimestres (RF-TRA-02, #225).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Acuse de recibo firmado de la solicitud (migración 0062, DIO-2)
 
 - **Qué cambió:**
@@ -21,7 +28,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `GET /api/v1/tramites/{folio}/acuse/pdf` (`pdf_acuse`): lo descarga quien ve el trámite; 404 si es ajeno o si aún no se emite. En la ficha del trámite, el botón «Descargar acuse de recibo» (`AcuseRecibo.tsx`).
   - Pruebas: `Rf_Tra_03_AcuseFirmadoUnoPorTramiteYSoloParaQuienLoVe` (integración) y las de `AcusePruebas` en core.
 - **Por qué:** RF-TRA-03 (folio y acuse de recibido con sello digital) y ERS §7.2: la solicitud devuelve «folio + acuse + lista de requisitos». Cierra DIO-2 (#226).
-- **Commit:** `pendiente`
+- **Commit:** `ad95e51`
 - **Cómo revertirlo:** `git revert <hash>`. La migración aplicada y los acuses ya emitidos se quedan; sin el trabajo, los `emitir_acuse` encolados quedan sin manejador.
 
 ## 2026-12-09 · La cédula y la constancia ya no piden el recibo predial (migración 0061, DIO-9)
