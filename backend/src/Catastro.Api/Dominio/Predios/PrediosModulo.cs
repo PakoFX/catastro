@@ -37,7 +37,7 @@ public sealed class PrediosModulo : IModulo
             .Produces<ColeccionPredios>(200, GeoJson).ProducesProblem(401).ProducesProblem(403);
         predios.MapGet("", Buscar).WithName("buscar").WithTags("predios")
             .WithSummary("Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).")
-            .WithDescription("Permiso: `predio:ver:todos`.")
+            .WithDescription("Filtros opcionales por zona, uso y tipo de registro. Permiso: `predio:ver:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         predios.MapGet("/{uuid}", Ficha).WithName("ficha").WithTags("predios")
             .WithSummary("Ficha del predio. Un predio que el actor no puede ver responde 404.")

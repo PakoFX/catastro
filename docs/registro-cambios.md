@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Filtros por zona, uso y tipo de registro en la búsqueda del personal
+
+- **Qué cambió:** `GET /predios` acepta `zona`, `uso` y `tipo_registro`, que se combinan con la búsqueda por texto. Un valor desconocido responde 422 con su campo. Si el predio no tiene zona propia, toma la de su región. El visor catastral agrega tres selectores que se guardan en la URL y permiten buscar sin texto.
+- **Por qué:** completar RF-MAP-04 (#269).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Documentación al día con los cinco roles y los BPMN definitivos
 
 - **Qué cambió:**
@@ -19,7 +26,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Datagen y `PLAN.md` dicen `mor@demo` en lugar de `not@demo`.
   - En la ERS §14.2, la columna «BPMN» usa los códigos de `bpmn-roles.drawio`: RF-ROL-02 → M2, RF-CAS-02 → G2 y S6, RF-CAS-04 → S7 y sin la C8, que no existe, y RF-COB-01 → D6.
 - **Por qué:** la documentación seguía con los roles y la numeración viejos (#252).
-- **Commit:** `pendiente`
+- **Commit:** `5d74dbb`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Al importar un trazo, «Usar este trazo» espera la validación

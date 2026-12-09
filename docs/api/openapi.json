@@ -2790,6 +2790,7 @@
           "predios"
         ],
         "summary": "Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).\nPermiso: `predio:ver:todos`.",
+        "description": "Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.",
         "operationId": "buscar",
         "parameters": [
           {
@@ -2809,6 +2810,36 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "Zona vigente del predio, propia o heredada de la región.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["urbana", "suburbana", "rural"]
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "Uso del predio.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["habitacional", "comercial", "industrial", "indefinido"]
+            }
+          },
+          {
+            "name": "tipo_registro",
+            "in": "query",
+            "description": "Tipo de registro del predio.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["privado", "dominio_publico_municipal", "ejido", "institucion"]
             }
           },
           {
@@ -2866,7 +2897,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Parámetro de búsqueda inválido, página o tamaño fuera de rango.",
             "content": {
               "application/problem+json": {
                 "schema": {

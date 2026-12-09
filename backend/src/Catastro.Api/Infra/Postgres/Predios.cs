@@ -186,6 +186,9 @@ public sealed partial class PgTx : IRepoPredios
             patron = texto is null ? null : PatronPredios(texto),
             prefijo = texto is not null && texto.All(char.IsAsciiDigit) ? texto + "%" : null,
             colonia = filtro.ColoniaId,
+            zona = filtro.Zona is { } zona ? EnumBd.Texto(zona) : null,
+            uso = filtro.Uso is { } uso ? EnumBd.Texto(uso) : null,
+            tipoRegistro = filtro.TipoRegistro is { } registro ? EnumBd.Texto(registro) : null,
             limite = (long)filtro.PorPagina,
             desplazamiento = filtro.Desplazamiento,
         };
@@ -218,7 +221,12 @@ public sealed partial class PgTx : IRepoPredios
         const string filtrados =
             """
               FROM coincide k JOIN cartografia.predio p USING (predio_id)
-             WHERE @colonia::bigint IS NULL OR p.colonia_id = @colonia
+              LEFT JOIN cartografia.manzana m ON m.manzana_id = p.manzana_id
+              LEFT JOIN cartografia.region r ON r.region_id = m.region_id
+             WHERE (@colonia::bigint IS NULL OR p.colonia_id = @colonia)
+               AND (@zona::catalogo.tipo_zona IS NULL OR coalesce(p.tipo_zona, r.tipo_zona) = @zona::catalogo.tipo_zona)
+               AND (@uso::catalogo.uso_predio IS NULL OR p.uso = @uso::catalogo.uso_predio)
+               AND (@tipoRegistro::catalogo.tipo_registro IS NULL OR p.tipo_registro = @tipoRegistro::catalogo.tipo_registro)
             """;
         var ids = (await Conexion.QueryAsync<(long Id, long Total)>(Cmd(
             coincide + "SELECT p.predio_id AS id, count(*) OVER () AS total" + filtrados +

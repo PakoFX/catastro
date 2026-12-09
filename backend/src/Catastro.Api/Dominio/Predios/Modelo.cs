@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Catastro.Core;
+using Catastro.Core.Estadisticas;
 using Catastro.Core.Predios;
 using Catastro.Core.Valores;
 
@@ -117,7 +118,10 @@ public sealed record ConsultaPredios(
     [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "q")] string? Q,
     [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "colonia")] string? Colonia,
     [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "pagina")] string? Pagina,
-    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "por_pagina")] string? PorPagina)
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "por_pagina")] string? PorPagina,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "zona")] string? Zona,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "uso")] string? Uso,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "tipo_registro")] string? TipoRegistro)
 {
     public FiltroPredios Filtro()
     {
@@ -126,7 +130,20 @@ public sealed record ConsultaPredios(
             : long.TryParse(Colonia, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var c) ? c : throw Invalida();
         uint Numero(string? v, uint omision) => v is null ? omision
             : uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Invalida();
-        return FiltroPredios.Nuevo(Q, colonia, Numero(Pagina, 1), Numero(PorPagina, 20));
+        return FiltroPredios.Nuevo(Q, colonia, Numero(Pagina, 1), Numero(PorPagina, 20),
+            Leer<TipoZona>(Zona, "zona", "Zona desconocida"),
+            Leer<UsoPredio>(Uso, "uso", "Uso desconocido"),
+            Leer<TipoRegistro>(TipoRegistro, "tipo_registro", "Tipo de registro desconocido"));
+    }
+
+    private static T? Leer<T>(string? valor, string campo, string mensaje) where T : struct, Enum
+    {
+        var v = valor?.Trim();
+        if (string.IsNullOrEmpty(v))
+        {
+            return null;
+        }
+        return EnumBd.TryParse<T>(v, out var r) ? r : throw new Validacion(campo, mensaje);
     }
 }
 
