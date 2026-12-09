@@ -2,11 +2,14 @@
 
 **Módulos:**
 - **Cuentas y acceso (RF-CTA):** registro, inicio de sesión, recuperación, segundo factor (TOTP) y e.firma del personal; registro de la persona moral (RF-MOR-01 y 02).
-- **Administración y bitácora (RF-ADM, RF-ROL):** usuarios, roles y permisos, catálogos, tarifas, trabajos en segundo plano y bitácora.
+- **Roles y permisos (RF-ROL, ERS §4):** RBAC, RLS, separación de funciones y roles personalizados.
+- **Firma de documentos (RF-43)** y el modelo de datos.
+
+Usuarios, catálogos, tarifas, trabajos en segundo plano y bitácora pasaron a Miguel el 2026-12-08 (ver [miguel.md](miguel.md)).
 
 Código:
-- **Backend:** `Dominio/Cuentas`, `Dominio/Administracion`, `Dominio/Catalogos` (sin `Valores.cs`) y `Dominio/Trabajos`.
-- **Pantallas:** las de acceso en `_publico`, y `personal/{usuarios,roles,bitacora,catalogos,tarifas,trabajos,identidades}`. Lo visual es de Kat.
+- **Backend:** `Dominio/Cuentas`, `Sesiones/` y la parte de roles y permisos de `Dominio/Administracion`.
+- **Pantallas:** las de acceso en `_publico`, y `personal/{roles,identidades}`. Lo visual es de Kat.
 
 **Cómo se usa:** skill `catastro-tareas`.
 
@@ -17,7 +20,7 @@ Código:
 | Estado | Requisitos |
 | --- | --- |
 | Hechos | RF-CTA-01, 02, 03, 04, 07, 09, 11, 12 y 13; e.firma del personal; RF-MOR-01 y 02; RF-ROL-01 |
-| Parciales | RF-CTA-05 (RENAPO), 06, 08 y 10; RF-ADM-01 y 02; RF-ROL-02 |
+| Parciales | RF-CTA-05 (RENAPO), 06, 08 y 10; RF-ROL-02 |
 
 ---
 
@@ -101,30 +104,6 @@ Código:
 
 **Cómo comprobarlo.** Diez solicitudes seguidas responden 202 y encolan un solo correo.
 
-### CES-9. El verificador de la bitácora acepta una cadena con ramas
-
-- [ ] **Prioridad:** media · **Requisito:** RF-ADM-02
-- **Encontrado:** 2026-12-08, revisión general
-- **Quién la toma:** —
-
-**Qué hay hoy.** `db/migrations/0032_verificar_bitacora_rapida.sql:11` revisa el hash de cada fila y que exista la anterior, pero dos filas que siguen al mismo hash pasan como válidas.
-
-**Qué hacer.** Marcar la cadena como rota si un hash tiene más de un sucesor.
-
-**Cómo comprobarlo.** Prueba: insertar a mano, como dueño de la base, una rama: el verificador la reporta.
-
-### CES-10. Falta editar y dar de baja usuarios
-
-- [ ] **Prioridad:** media · **Requisito:** RF-ADM-01
-- **Encontrado:** 2026-12-08, revisión general
-- **Quién la toma:** —
-
-**Qué hay hoy.** La ficha (`routes/personal/usuarios/$id.tsx:42`) deja cambiar el rol, bloquear y reiniciar factores. No hay edición de datos ni baja.
-
-**Qué hacer.** Agregar la edición de datos y una baja lógica, con auditoría y revocación de sesiones. Si es Gestor, sus casos vuelven al reparto (RF-CAS-06).
-
-**Cómo comprobarlo.** Prueba de integración: la baja cierra las sesiones, conserva el historial y libera los casos.
-
 ### CES-11. Una carga fallida en «Mi identidad» deja el archivo huérfano
 
 - [ ] **Prioridad:** media · **Requisito:** RF-MOR-01
@@ -186,32 +165,6 @@ Código:
 - Registrarse con una CURP de formato válido que el sandbox marca como inexistente: 422 en el campo CURP.
 - Con una CURP de prueba válida pero otro nombre: la cuenta queda «por revisar».
 - Con el proveedor caído: el registro no se rompe.
-
-### CES-2. El Administrador no puede ver la actividad de un usuario en particular
-
-- [ ] **Prioridad:** media · antes tarea 16 de `pendientes.md`
-- **Área:** 2, seguridad y bitácora (César). Lo pidió Eve (área 4).
-- **Encontrado:** 2026-12-08.
-- **Quién la toma:** —
-
-**Qué se pide.** Que el Administrador pueda elegir un usuario y ver **todo lo que hizo**: sus cambios (trámites, casos, documentos, pagos, roles…) y sus solicitudes a la API, en orden de fecha.
-
-**Lo que hay hoy (comprobado).**
-- **La API ya lo permite y el contrato ya lo describe.** `GET /api/v1/bitacora` y `GET /api/v1/solicitudes` aceptan `?usuario=<id>` (`ConsultaBitacora` y `ConsultaSolicitudes` en `Dominio/Administracion/Modelo.cs`; el filtro está en `Infra/Postgres/Administracion.cs`, línea 298). El cliente generado ya trae el parámetro. **No hace falta tocar la base, la API ni `openapi.json`.**
-- **La pantalla no lo usa.** `apps/web/src/routes/personal/bitacora.tsx` solo filtra por entidad, fechas, método y estado HTTP: su `validateSearch` no tiene `usuario`, y `TablaCambios` (`components/bitacora/TablaCambios.tsx`) no lo manda. La columna «Usuario» de la tabla muestra el correo, pero no se puede filtrar por él.
-- **La ficha del usuario no lleva a su actividad.** `routes/personal/usuarios/$id.tsx` muestra rol, estado y bloqueo, pero no tiene un enlace a la bitácora de esa persona.
-- Los permisos están bien: el ADM tiene `bitacora:leer:todos`, y el DIR también.
-
-**Cómo arreglarlo (solo web).**
-1. En `bitacora.tsx`, agregar `usuario: z.coerce.number().int().positive().optional().catch(undefined)` al `validateSearch` y pasarlo a `TablaCambios` y a la tabla de solicitudes, que lo mandan como `usuario` a la API. Al cambiar de pestaña (cambios ↔ solicitudes), el filtro de usuario se conserva.
-2. Mostrar el filtro activo arriba de la tabla («Actividad de ana@…», con un botón para quitarlo). Para elegir al usuario sirve un buscador con `GET /usuarios?q=`, que ya existe.
-3. En la columna «Usuario» de la bitácora, que el correo sea un enlace a `/personal/bitacora?usuario=<id>`.
-4. En la ficha `usuarios/$id.tsx`, un botón «Ver su actividad» que lleve a `/personal/bitacora?usuario=<id>`.
-5. Cero brincos: el aviso del filtro reserva su renglón aunque no haya filtro.
-
-**Cómo comprobarlo.**
-- Con `adm@`, en Usuarios abrir a `ges@` y presionar «Ver su actividad». La bitácora solo muestra renglones de `ges@`, la URL dice `?usuario=<id>`, y en la pestaña Solicitudes HTTP sigue filtrado.
-- Una e2e con la API simulada que revise que la petición a `/api/v1/bitacora` lleva `usuario=` y que nada brinca al poner o quitar el filtro (escritorio y teléfono).
 
 ---
 

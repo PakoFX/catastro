@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Administración y bitácora pasan de César a Miguel
+
+- **Qué cambió:**
+  - Miguel recibe usuarios del personal, catálogos, tarifas, calendario de días inhábiles, cola de trabajos y bitácora, con sus pantallas y tareas: CES-10, CES-9 y CES-2 pasan a ser MIG-5, MIG-6 y MIG-7.
+  - César se queda con cuentas, segundo factor y e.firma, roles y permisos (RBAC, RLS y separación de funciones), firma de documentos y el modelo de datos.
+  - Se actualizaron `docs/tareas/` y la tabla de áreas de `guia-equipo.md`.
+- **Por qué:** César tenía la carga más pesada.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-08 · Cada parte del proyecto tiene dueño
 
 - **Qué cambió:**
@@ -19,7 +29,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Agrega reglas para lo compartido y para lo que no aparezca en la tabla.
   - La skill `catastro-tareas` y `guia-equipo.md` remiten a esa tabla.
 - **Por qué:** que ninguna parte quede sin responsable.
-- **Commit:** `pendiente`
+- **Commit:** `4a33812`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-08 · Tareas por persona y por módulo
