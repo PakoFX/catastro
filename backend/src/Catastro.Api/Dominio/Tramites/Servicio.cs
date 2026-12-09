@@ -66,7 +66,10 @@ public static class ServicioTramites
         return d;
     }
 
-    /// <summary>El solicitante cancela mientras siga en «recibido» (ERS §8.1).</summary>
+    /// <summary>
+    /// El solicitante cancela en «recibido», o en «en revisión» hasta una hora después de enviarlo y mientras ningún
+    /// Gestor lo lleve (DIO-12, ERS §8.1). La fila queda bloqueada: nadie toma el caso mientras se cancela.
+    /// </summary>
     public static async Task<DetalleTramite> Cancelar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites
     {
@@ -75,7 +78,12 @@ public static class ServicioTramites
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var antes = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         var cambio = t.Transicionar(EventoTramite.Cancelar, actor, null);
+        if (antes.Cancelacion is not { Puede: true })
+        {
+            throw new Conflicto(antes.Cancelacion?.Motivo ?? "Este trámite ya no se puede cancelar");
+        }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();

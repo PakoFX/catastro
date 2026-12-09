@@ -126,6 +126,8 @@ public static class MaquinaTramite
         (EstadoTramite.Recibido, EventoTramite.DocumentosCompletos) => EstadoTramite.EnRevision,
         (EstadoTramite.Recibido, EventoTramite.EnviarARevision) => EstadoTramite.EnRevision,
         (EstadoTramite.Recibido, EventoTramite.Cancelar) => EstadoTramite.Cancelado,
+        // DIO-12: solo mientras lo permita Cancelacion.Evaluar; lo comprueba el servicio.
+        (EstadoTramite.EnRevision, EventoTramite.Cancelar) => EstadoTramite.Cancelado,
         (EstadoTramite.EnRevision, EventoTramite.Observar) => EstadoTramite.Observaciones,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExpediente) => EstadoTramite.PorPagar,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExento) => EstadoTramite.PorAutorizar,
@@ -337,6 +339,7 @@ public sealed record EventoHistorial(EstadoTramite? De, EstadoTramite A, string?
 
 /// <param name="Gestor">Nombre del Gestor del caso; solo para el personal.</param>
 /// <param name="Director">Nombre del Director que firmó; solo para el personal.</param>
+/// <param name="Cancelacion">Si quien consulta puede cancelarlo; <c>null</c> si no es quien lo solicitó.</param>
 public sealed record DetalleTramite(
     ResumenTramite Resumen,
     string? Observaciones,
@@ -344,7 +347,8 @@ public sealed record DetalleTramite(
     IReadOnlyList<Requisito> Requisitos,
     IReadOnlyList<DocumentoExpediente> Documentos,
     string? Gestor = null,
-    string? Director = null);
+    string? Director = null,
+    Cancelacion? Cancelacion = null);
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
 /// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; <c>null</c> = todos.</param>

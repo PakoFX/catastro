@@ -29,6 +29,7 @@ const alta = {
   clave: null,
   direccion: 'Benito Juárez 102',
   eventos: [{ de: null, a: 'recibido', motivo: null, creado_en: '2026-12-09T15:00:00Z', quien: 'Solicitante' }],
+  cancelacion: { puede: true, hasta: null, motivo: null },
   requisitos: [requisito('INE', 'Identificación oficial', true), requisito('CARTA_PODER', 'Carta poder', false)],
 }
 
@@ -123,4 +124,41 @@ test('DIO-11 · RF-TRA-12 · la constancia no se envía hasta aceptarla', async 
   await page.goto(`/mis-tramites/${FOLIO}`)
   await expect(page.getByText('Acepta tu solicitud con el código de tu correo', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeDisabled()
+})
+
+const enRevision = (cancelacion: object) => ({
+  ...alta,
+  estado: 'en_revision',
+  eventos: [...alta.eventos, { de: 'recibido', a: 'en_revision', motivo: null, creado_en: '2026-12-09T18:12:00Z', quien: 'Solicitante' }],
+  cancelacion,
+})
+
+test('DIO-12 · en revisión dice la hora límite, y el botón desaparece cuando un Gestor toma el caso', async ({ page }) => {
+  await page.clock.install()
+  let tomado = false
+  const motivo = 'Ya lo está revisando un Gestor y ya no puedes cancelarlo aquí. Si ya no lo necesitas, acude a la ventanilla de Catastro.'
+  await simularApi(page, () => enRevision(tomado ? { puede: false, hasta: null, motivo } : { puede: true, hasta: '2026-12-09T19:12:00Z', motivo: null }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const cancelar = page.getByRole('button', { name: 'Cancelar trámite' })
+  await expect(cancelar).toBeVisible()
+  await expect(page.getByText('Puedes cancelarlo hasta las 13:12', { exact: false })).toBeVisible()
+
+  // Sin recargar: la pantalla vuelve a consultar sola.
+  await sinBrincos(page, { historial: page.getByRole('heading', { name: 'Historial' }), bloque: page.locator('div[role="status"]').filter({ hasText: /Gestor/ }) }, async () => {
+    tomado = true
+    await page.clock.runFor(31_000)
+    await expect(page.getByText(motivo)).toBeVisible()
+  })
+  await expect(cancelar).toHaveCount(0)
+})
+
+test('DIO-12 · si el Gestor lo tomó justo antes, el diálogo dice por qué no se canceló', async ({ page }) => {
+  await simularApi(page, () => enRevision({ puede: true, hasta: '2026-12-09T19:12:00Z', motivo: null }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/cancelar`, (r) =>
+    r.fulfill(problema(409, { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', detail: 'Ya lo está revisando un Gestor' })),
+  )
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await page.getByRole('button', { name: 'Cancelar trámite' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar trámite' }).click()
+  await expect(page.getByRole('dialog').getByText('Ya lo está revisando un Gestor')).toBeVisible()
 })

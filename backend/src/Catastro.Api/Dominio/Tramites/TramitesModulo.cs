@@ -67,7 +67,7 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("Detalle con historial y requisitos. Uno ajeno responde 404.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/{folio}/cancelar", Cancelar).WithName("cancelar")
-            .WithSummary("El solicitante cancela un trámite que sigue en «recibido».")
+            .WithSummary("El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de enviarlo si ningún Gestor lo lleva.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos", SubirDocumento).WithName("subir_documento")
             .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")

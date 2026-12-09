@@ -524,6 +524,7 @@ stateDiagram-v2
     por_autorizar --> en_revision : Director devuelve la cédula exenta
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
+    en_revision --> cancelado : ciudadano cancela, antes de 1 h y sin Gestor
     observaciones --> vencido : 15 días hábiles sin respuesta
     emitido --> [*]
     rechazado --> [*]
@@ -538,6 +539,11 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
 - El reparto de casos (RF-CAS-05) cuenta desde el envío. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
 - Avanzan sin ese paso la corrección de observaciones y los bienes exentos que abre el Gestor (RF-MOV-10).
+
+**Cancelación por el solicitante (DIO-12; cambio del 9 dic 2026).**
+- En `recibido`, siempre.
+- En `en_revision`, hasta una hora después de enviarlo (según el historial), mientras ningún Gestor lleve el caso y no haya cobros propuestos. Si volvió a revisión desde otro estado, ya no.
+- Después lo resuelve el Gestor con un rechazo con motivo; lo pagado, con rechazo y devolución (G13).
 
 **Cédula (BPMN G7 y D2; cambio del 6 dic 2026, ver §14.3).**
 - Al pagarse no pasa sola a firma: se queda en `pagado` con el Gestor, que guarda la captura (RF-TRA-11) y la envía a firma.

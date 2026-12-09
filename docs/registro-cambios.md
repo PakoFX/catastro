@@ -25,6 +25,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** el Gestor necesita identificar la orden que le corresponde desde que se abre, y la vista 3D debe basarse en las construcciones registradas en el padrón.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. Si ya se aplicó la migración 0072, restaurar las funciones y reconstruir la caché de piezas 3D en una migración posterior.
+## 2026-12-09 · El ciudadano puede cancelar hasta una hora después de enviar su trámite (DIO-12)
+
+- **Qué cambió:**
+  - `POST /tramites/{folio}/cancelar` también funciona en «En revisión», hasta una hora después del envío y mientras ningún Gestor lleve el caso ni haya cobros propuestos. Si ya no se puede, responde 409 con el motivo. En «Recibido» se cancela siempre, como antes.
+  - La regla está en `Cancelacion.Evaluar` (`Catastro.Core`). La hora sale del historial (el paso de «Recibido» a «En revisión»), sin campo nuevo ni migración. Lo que volvió a revisión desde otro estado ya no se cancela.
+  - El detalle del trámite trae `cancelacion` (`puede`, `hasta`, `motivo`), solo para quien lo solicitó.
+  - Web: el botón dice la hora límite («Puedes cancelarlo hasta las 13:12…») y la pantalla vuelve a consultar cada 30 segundos; si vence o un Gestor toma el caso, en su lugar sale el motivo.
+  - El borrador del predio de un alta queda igual que al cancelar en «Recibido»: sigue `en_tramite`.
+  - Contrato, cliente generado y ERS §8.1 al día. Pruebas: core, integración (`Dio_12_…`) y e2e.
+- **Por qué:** RF-TRA (cancelación). Al pasar a revisión ya no se podía cancelar, aunque nadie lo hubiera visto. Cierra DIO-12 (#294).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración; lo cancelado sigue cancelado.
+
 ## 2026-12-09 · Estados del tablero del personal (KAT-9, #191)
 
 - **Qué cambió:** Inicio muestra indicadores en carga, errores con reintento y accesos para el Gestor según sus permisos. Se ajustó la fecha en móvil y el mensaje cuando no hay indicadores.
@@ -155,7 +168,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Web: panel «Enviar a revisión» en el detalle del trámite; el aviso de arriba dice cuándo ya se puede enviar.
   - Contrato, cliente generado y ERS §8.1 al día. Pruebas: core, integración (`Dio_11_…`), unitaria web y e2e. Las pruebas de otros módulos que daban por hecho el paso automático ahora envían el trámite con `Escenario.EnviarARevision`.
 - **Por qué:** RF-DOC-01 y RF-MOR-04. Quien tramita el predio de otra persona ya no podía subir la carta poder. Cierra DIO-11 (#293).
-- **Commit:** `pendiente`
+- **Commit:** `f814f16`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración. Al revertir, lo que siga en «Recibido» con todo entregado no avanza solo: hay que subir otro documento o cancelarlo.
 
 ## 2026-12-09 · Páginas legales accesibles en móvil (KAT-4, #186)

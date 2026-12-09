@@ -61,9 +61,16 @@ public sealed record DocumentoRevisionDto(
 /// <param name="Documento">El último que se subió de este tipo; <c>null</c> si falta.</param>
 public sealed record RequisitoTramite(string Clave, string Nombre, bool Obligatorio, string? Condicion, DocumentoTramiteDto? Documento);
 
+/// <summary>DIO-12: si el solicitante puede cancelar su trámite.</summary>
+/// <param name="Puede">Se puede cancelar ahora.</param>
+/// <param name="Hasta">Hora límite, solo en «en revisión»; <c>null</c> si no la hay o ya no se puede.</param>
+/// <param name="Motivo">Por qué ya no se puede en «en revisión».</param>
+public sealed record CancelacionTramite(bool Puede, DateTimeOffset? Hasta, string? Motivo);
+
 /// <summary>Detalle con historial y requisitos (en Rust: el resumen aplanado con <c>serde(flatten)</c>).</summary>
 /// <param name="Gestor">Nombre del Gestor del caso; <c>null</c> para quien no es del personal.</param>
 /// <param name="Director">Nombre del Director que firmó; <c>null</c> para quien no es del personal.</param>
+/// <param name="Cancelacion">Si se puede cancelar; <c>null</c> para quien no lo solicitó.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -80,7 +87,8 @@ public sealed record DetalleTramiteDto(
     string? Gestor,
     string? Director,
     string? Asignado,
-    int? DiasHabiles)
+    int? DiasHabiles,
+    CancelacionTramite? Cancelacion)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -97,7 +105,8 @@ public sealed record DetalleTramiteDto(
             d.Gestor,
             d.Director,
             r.Asignado,
-            r.DiasHabiles);
+            r.DiasHabiles,
+            d.Cancelacion is { } c ? new CancelacionTramite(c.Puede, c.Hasta, c.Motivo) : null);
     }
 }
 
