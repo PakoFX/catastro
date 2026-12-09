@@ -26,6 +26,167 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 20. La Ayuda debe salir de la barra: botón en una esquina o con ícono (Kat)
+
+- **Área:** 1, portal y pantallas (Kat). En la lista de su área ya decía «Nueva sección de Ayuda… fuera de la barra». Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Qué se pide.** Que «Ayuda» deje de ser un enlace más de la barra principal y quede como **un botón en una esquina** o **un ícono**, siempre a la mano, sin competir con Trámites, Mis predios o Recibos.
+
+**Lo que hay hoy (comprobado).**
+- `apps/web/src/components/marco/Encabezado.tsx`, línea 49: `<Link to="/ayuda" …>Ayuda</Link>` es un enlace de texto dentro de `<nav aria-label="Principal">`, entre «Recibos» y el botón de sesión. Con sesión de ciudadano la barra tiene 6 enlaces y en teléfono se parte en dos renglones.
+- El encabezado lo usan el portal (`Marco.tsx`) y la pantalla de mapa de Mis predios (`MarcoMapa.tsx`).
+- **El área de Personal no tiene ninguna ayuda.**
+- La página `/ayuda` (`routes/_publico/ayuda.tsx`, «Centro de Ayuda al Contribuyente») y el enlace «Preguntas frecuentes» del pie no cambian.
+
+**Cómo arreglarlo (propuesta; el diseño lo decide Kat con la guía `catastro-diseno`).**
+1. Quitar «Ayuda» del `<nav>` principal.
+2. Elegir una de dos:
+   - **Ícono en el encabezado:** `CircleHelp` de `lucide-react`, que ya se usa en el proyecto, junto al botón de sesión, con `aria-label="Ayuda"` y un tooltip.
+   - **Botón flotante:** en la esquina inferior derecha (`fixed bottom-4 right-4`) con ícono y la palabra «Ayuda». En Mis predios no debe tapar los controles del mapa (MapLibre pone zoom y atribución abajo a la derecha), así que ahí va en otra esquina o arriba.
+3. Que sea un `<Link to="/ayuda">` real, de al menos 44 × 44 px, con foco visible y contraste AA en los dos temas.
+4. Valorar ponerlo también en el área de Personal, con una guía para el personal o la misma página.
+5. Cero brincos: la barra no debe cambiar de alto al quitar el enlace, y el botón flotante no se mueve al hacer scroll ni al cargar.
+
+**Cómo comprobarlo.**
+- En escritorio y en teléfono, con y sin sesión: la barra ya no dice «Ayuda», el ícono o el botón lleva a `/ayuda`, y un lector de pantalla lo anuncia como «Ayuda».
+- En Mis predios no tapa el mapa ni sus controles.
+- Las e2e de accesibilidad (`accesibilidad-predios.spec.ts`, `accesibilidad-mapa.spec.ts`) siguen pasando. Las pruebas que buscan `getByRole('link', { name: 'Ayuda' })` siguen funcionando por el `aria-label`.
+
+---
+
+## 19. En la bandeja no se pueden ver los trámites de una persona en particular (Miguel)
+
+- **Área:** 6, atención del personal: bandeja (Miguel). Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Qué se pide.** Que el Gestor y el Director puedan ver **todos los trámites de un ciudadano** (los que pidió o de los que es titular) y **todos los que atendió un Gestor**.
+
+**Lo que hay hoy (comprobado).**
+- `GET /api/v1/tramites` (bandeja, permiso `tramite:ver:todos`, GES y DIR) solo filtra por `estado`, `tipo`, `abiertos` y `caso` (`libres` o `mios`). `caso=mios` solo da los del Gestor que consulta, no los de otro.
+  - Filtro: `FiltroTramites` en `Catastro.Core/Tramites/Tramites.cs`, línea 294.
+  - Consulta: `Infra/Postgres/Tramites.cs`, cerca de la línea 229.
+- Cada renglón ya trae `titular` y `asignado` (`ResumenTramite`), pero no se puede filtrar por ellos.
+- Dentro de cada trámite ya se ve quién hizo cada paso (tarea 6, hecha).
+- El Administrador **no** ve trámites, por separación de funciones. Para él, ver lo que hizo cada usuario es la tarea 16 (bitácora).
+
+**Cómo arreglarlo.**
+1. **Core:** agregar a `FiltroTramites` `long? Gestor` (usuario asignado) y `string? Persona` (CURP o RFC exactos del titular o del solicitante).
+2. **API:** parámetros `gestor` y `persona` en `GET /tramites`, validados (CURP o RFC con las reglas de Core; si no, 422 con `campos`). En el SQL, `t.asignado_a = @gestor` y un `EXISTS` sobre `padron.persona` por `curp` o `rfc` del titular o del solicitante. Revisar con `EXPLAIN` sobre el padrón completo que use índices.
+3. **Contrato:** describir los dos parámetros en `docs/api/openapi.json` y correr `make openapi`.
+4. **Web** (`routes/personal/bandeja/index.tsx`):
+   - un filtro «Gestor» con `GET /casos/gestores`, que ya existe;
+   - un campo «CURP o RFC» con validación Zod;
+   - los dos en `validateSearch`, para que se puedan compartir por URL.
+   - Cero brincos al aplicar el filtro.
+5. **Pruebas:**
+   - integración: GES y DIR filtran bien, CIU y ADM reciben 403, y una CURP inválida da 422;
+   - e2e del filtro en escritorio y teléfono.
+
+**Cómo comprobarlo.** Con `dir@`, en la bandeja elegir un Gestor: solo salen los casos asignados a él. Escribir la CURP de `ciu@`: solo salen sus trámites. Con `adm@`, `GET /tramites?persona=…` da 403.
+
+---
+
+## 18. La CURP solo se revisa por su formato: falta confirmar con RENAPO que es de una persona real (César, con Diony para la INE)
+
+- **Área:** 2, cuentas (César, RF-CTA-05). La parte de la INE es del área 5 (Diony, RF-DOC-03). Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Síntoma.** Al registrarse se puede dar una CURP inventada: si tiene el formato correcto y el dígito verificador cuadra, el sistema la acepta. Nada confirma que exista ni que sea de quien se registra.
+
+**Lo que hay hoy (comprobado).**
+- **Formato, sí.** `Curp.Nueva` (`Catastro.Core/Valores/Identidad.cs`) revisa la estructura de 18 caracteres, que la fecha exista, el sexo, la entidad de nacimiento y el dígito verificador. El registro la llama en `Dominio/Cuentas/Modelo.cs` (líneas 82 y 105).
+- **RENAPO, solo preparado.** La interfaz `IValidadorCurp` (`Catastro.Core/Puertos.cs`, línea 151) ya existe, con las respuestas `Valida(NombreCompleto)`, `NoEncontrada` y dada de baja; un timeout es excepción, nunca «no existe». **No hay ninguna implementación ni se registra en `Program.cs`**, así que nadie la llama.
+- **QR de la INE.** No hay lectura del QR ni consulta a la Lista Nominal en el código (RF-DOC-03).
+- **Por qué no se llama directo a RENAPO.** RENAPO e INE no tienen API pública: la página de gob.mx es para personas, con captcha, y el servicio web oficial es solo para dependencias con convenio. La ERS (§9.1) dice que se usa un **proveedor de verificación con sandbox**: para CURP, Didit (500 consultas gratis al mes) o Argos; para la INE, Verifik o Incode.
+
+**Cómo arreglarlo.**
+1. **Elegir proveedor y su sandbox.** Las llaves las da Pako y van solo en `.env`, con su entrada vacía en `.env.example`. Nunca se suben.
+2. **Adaptador `IValidadorCurp`** en `Infra/` (por ejemplo, `RenapoDidit.cs`), con el mismo patrón que el correo en `Program.cs` (líneas 106 a 115): si hay llave, el proveedor real; si no, un doble (`RenapoFalso`) que responde con fixtures. Así local, CI y las pruebas funcionan sin llaves.
+3. **Dónde llamarlo.** No dentro de una transacción (regla de AGENTS.md):
+   - **al registrarse**, después de validar el formato: `NoEncontrada` o dada de baja se rechaza con 422 en el campo `curp`;
+   - si existe, comparar el nombre que regresa con el declarado; si no coincide, la cuenta va a revisión manual del Gestor, no se rechaza sola.
+   - **Si el proveedor no responde,** no se bloquea el registro: se marca para reintentar con la cola `auditoria.cola_trabajo` o se manda a revisión manual.
+4. **INE (Diony):** leer el QR de la credencial que se sube en el expediente o en la identidad, consultar la Lista Nominal con el proveedor y comparar la CURP y el nombre con los de la cuenta. Lo que no cuadre va a revisión manual, como hoy.
+5. **Datos ficticios.** Las CURP del padrón las genera `Catastro.Datagen`: tienen formato válido, pero no son de nadie. Solo se usa el sandbox con sus CURP de prueba, **nunca CURP reales de personas**.
+6. **Pruebas:**
+   - unitarias del adaptador con respuestas grabadas en `tests/fixtures/` (coincide, no existe, dada de baja, timeout);
+   - integración del registro con el doble.
+7. Actualizar RF-CTA-05 y RF-DOC-03 en la ERS, y agregar la entrada en `docs/registro-cambios.md`.
+
+**Cómo comprobarlo.**
+- Registrarse con una CURP de formato válido que el sandbox marca como inexistente: 422 en el campo CURP.
+- Con una CURP de prueba válida pero otro nombre: la cuenta queda «por revisar».
+- Con el proveedor caído: el registro no se rompe.
+
+---
+
+## 17. El expediente pide subir el «Último recibo de predial pagado», aunque el sistema ya lo consulta (Diony)
+
+- **Área:** 5, trámites del ciudadano: expediente y documentos (Diony). Lo encontró Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Síntoma.** Al pedir una cédula o una constancia de no adeudo, el expediente exige subir el documento `PREDIAL` («Último recibo de predial pagado») como obligatorio. La tarjeta de la constancia en la portada dice «Tu recibo predial lo consultamos nosotros», así que la pantalla y el expediente se contradicen.
+
+**Causa (comprobada).** `db/migrations/0010_tramites.sql` (líneas 63 a 73) lo puso como obligatorio en `catalogo.requisito_tramite` para `cedula` y `no_adeudo`, y ninguna migración posterior lo quitó. En una base local con todo migrado hasta la 0057 sigue ahí:
+
+```sql
+SELECT r.tipo_tramite, d.clave, r.obligatorio
+  FROM catalogo.requisito_tramite r JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+ WHERE d.clave = 'PREDIAL';
+-- cedula    | PREDIAL | t
+-- no_adeudo | PREDIAL | t
+```
+
+El documento ya no hace falta: el sistema guarda todo el predial de cada predio (`padron.historial_predial`), con lo pagado, lo que se debe y lo prescrito (RF-PAG-09), y la constancia ya revisa el adeudo por su cuenta. **No confundir** con el folio del último recibo que se pide al **vincular** un predio (RF-VIN-02): ese sí se queda, porque la ERS §14 lo conserva como prueba de que el predio es suyo.
+
+**Cómo arreglarlo.**
+1. Decidir con tu persona si se quita de los dos trámites (lo recomendado) o solo de la constancia.
+2. Migración nueva con el siguiente número libre (hoy la 0058). No se edita la 0010:
+   ```sql
+   DELETE FROM catalogo.requisito_tramite
+    WHERE tipo_documento_id = (SELECT tipo_documento_id FROM catalogo.tipo_documento WHERE clave = 'PREDIAL')
+      AND tipo_tramite IN ('cedula', 'no_adeudo');
+   ```
+   No se borra el tipo de documento: los expedientes viejos que lo tengan subido lo siguen mostrando.
+3. Revisar la lista de «Necesitas» de la cédula en la portada (`apps/web/src/routes/_publico/index.tsx`, de Kat) para que diga lo mismo que el catálogo.
+4. Actualizar la tabla de requisitos de la ERS si la menciona, y agregar la entrada en `docs/registro-cambios.md`.
+
+**Cómo comprobarlo.** Con `ciu@`, pedir una constancia de no adeudo: el expediente ya no muestra «Último recibo de predial pagado» y el trámite se puede enviar sin él. En la base, la consulta de arriba no regresa filas. Una prueba de integración del expediente (`Documentos.cs`, requisitos por tipo) que lo compruebe.
+
+---
+
+## 16. El Administrador no puede ver la actividad de un usuario en particular (César)
+
+- **Área:** 2, seguridad y bitácora (César). Lo pidió Eve (área 4).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** —
+
+**Qué se pide.** Que el Administrador pueda elegir un usuario y ver **todo lo que hizo**: sus cambios (trámites, casos, documentos, pagos, roles…) y sus solicitudes a la API, en orden de fecha.
+
+**Lo que hay hoy (comprobado).**
+- **La API ya lo permite y el contrato ya lo describe.** `GET /api/v1/bitacora` y `GET /api/v1/solicitudes` aceptan `?usuario=<id>` (`ConsultaBitacora` y `ConsultaSolicitudes` en `Dominio/Administracion/Modelo.cs`; el filtro está en `Infra/Postgres/Administracion.cs`, línea 298). El cliente generado ya trae el parámetro. **No hace falta tocar la base, la API ni `openapi.json`.**
+- **La pantalla no lo usa.** `apps/web/src/routes/personal/bitacora.tsx` solo filtra por entidad, fechas, método y estado HTTP: su `validateSearch` no tiene `usuario`, y `TablaCambios` (`components/bitacora/TablaCambios.tsx`) no lo manda. La columna «Usuario» de la tabla muestra el correo, pero no se puede filtrar por él.
+- **La ficha del usuario no lleva a su actividad.** `routes/personal/usuarios/$id.tsx` muestra rol, estado y bloqueo, pero no tiene un enlace a la bitácora de esa persona.
+- Los permisos están bien: el ADM tiene `bitacora:leer:todos`, y el DIR también.
+
+**Cómo arreglarlo (solo web).**
+1. En `bitacora.tsx`, agregar `usuario: z.coerce.number().int().positive().optional().catch(undefined)` al `validateSearch` y pasarlo a `TablaCambios` y a la tabla de solicitudes, que lo mandan como `usuario` a la API. Al cambiar de pestaña (cambios ↔ solicitudes), el filtro de usuario se conserva.
+2. Mostrar el filtro activo arriba de la tabla («Actividad de ana@…», con un botón para quitarlo). Para elegir al usuario sirve un buscador con `GET /usuarios?q=`, que ya existe.
+3. En la columna «Usuario» de la bitácora, que el correo sea un enlace a `/personal/bitacora?usuario=<id>`.
+4. En la ficha `usuarios/$id.tsx`, un botón «Ver su actividad» que lleve a `/personal/bitacora?usuario=<id>`.
+5. Cero brincos: el aviso del filtro reserva su renglón aunque no haya filtro.
+
+**Cómo comprobarlo.**
+- Con `adm@`, en Usuarios abrir a `ges@` y presionar «Ver su actividad». La bitácora solo muestra renglones de `ges@`, la URL dice `?usuario=<id>`, y en la pestaña Solicitudes HTTP sigue filtrado.
+- Una e2e con la API simulada que revise que la petición a `/api/v1/bitacora` lleva `usuario=` y que nada brinca al poner o quitar el filtro (escritorio y teléfono).
+
+---
+
 ## 14. El rediseño de la captura debe conservar sus nombres legibles, su ancho y el aviso de solo lectura (Kat)
 
 - **Área:** 1, pantallas del personal (Kat). Lo dejó Miguel (área 6) para la demo de la cédula.
