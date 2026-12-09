@@ -86,3 +86,81 @@ describe('KML', () => {
     expect(importarArchivoTrazo({ nombre: 'a.shp', contenido: 'x' }).errores.join(' ')).toContain('.kml')
   })
 })
+
+describe('cuadro de construcción pegado', () => {
+  const utm = [
+    [340000, 2005000],
+    [340010, 2005000],
+    [340010, 2005012],
+    [340000, 2005012],
+  ]
+  const tabla = (filas: (string | number)[][]) => filas.map((f) => f.join('\t')).join('\n')
+  test('de Excel, sin encabezado y con número de vértice: UTM', () => {
+    const r = parsearCsv(tabla(utm.map(([x, y], i) => [i + 1, x!, y!])))
+    expect(r.errores).toEqual([])
+    expect(r.avisos.join(' ')).toContain('UTM 15N')
+    expect(r.poligonos[0]!.vertices[0]![0]).toBeCloseTo(-94.512344843, 8)
+    expect(calcularSuperficieM2(r.poligonos[0]!.vertices)).toBeCloseTo(120, 0)
+  })
+  test('Y antes que X también se entiende', () => {
+    const r = parsearCsv(tabla(utm.map(([x, y]) => [y!, x!])))
+    expect(r.errores).toEqual([])
+    expect(r.poligonos[0]!.vertices[0]![0]).toBeCloseTo(-94.512344843, 8)
+  })
+  test('latitud, longitud sin encabezado', () => {
+    const r = parsearCsv(CUADRO.split('\n').map((l) => l.split(',').reverse().join(',')).join('\n'))
+    expect(r.errores).toEqual([])
+    expect(r.poligonos[0]!.vertices[0]).toEqual([-94.45, 18.13])
+  })
+  test('encabezados en español: este y norte', () => {
+    const r = parsearCsv(tabla([['vértice', 'Este', 'Norte'], ...utm.map(([x, y], i) => [i + 1, x!, y!])]))
+    expect(r.errores).toEqual([])
+    expect(r.poligonos[0]!.vertices).toHaveLength(4)
+  })
+  test('una columna de más no corre el vértice en silencio', () => {
+    const r = parsearCsv('lon,lat\n-94.45,18,13\n-94.449,18.13\n-94.449,18.131\n-94.45,18.131')
+    expect(r.errores.join(' ')).toContain('Renglón 2: tiene 3 columnas')
+  })
+  test('una tabla ancha sin encabezado no se adivina', () => {
+    const r = parsearCsv(tabla(utm.map(([x, y], i) => [i + 1, -94.45, 18.13, x!, y!])))
+    expect(r.errores.join(' ')).toContain('No se reconocen')
+  })
+  test('copiado de un PDF: separado por espacios', () => {
+    const r = parsearCsv(utm.map(([x, y], i) => `${i + 1}   ${x}  ${y}`).join('\n'))
+    expect(r.errores).toEqual([])
+    expect(r.poligonos[0]!.vertices).toHaveLength(4)
+  })
+  test('Excel en español: tabulador y coma decimal', () => {
+    const r = parsearCsv(tabla(utm.map(([x, y], i) => [i + 1, `${x},25`, `${y},75`])))
+    expect(r.errores).toEqual([])
+    const [esperado] = parsearCsv(tabla(utm.map(([x, y], i) => [i + 1, x! + 0.25, y! + 0.75]))).poligonos[0]!.vertices
+    expect(r.poligonos[0]!.vertices[0]![0]).toBeCloseTo(esperado![0], 9)
+  })
+  test('con miles de vértices responde de inmediato', () => {
+    const muchos = ['lon,lat', ...Array.from({ length: 15_000 }, (_, i) => `${-94.45 + (i % 100) * 1e-5},${18.13 + Math.floor(i / 100) * 1e-5}`)].join('\n')
+    const inicio = performance.now()
+    expect(parsearCsv(muchos).errores.join(' ')).toContain('máximo permitido')
+    expect(performance.now() - inicio).toBeLessThan(500)
+  })
+  test('números fuera de rango no se adivinan', () => {
+    expect(parsearCsv('1,2\n3,4\n5,6').errores.join(' ')).toContain('No se reconocen')
+  })
+})
+
+describe('ejemplos descargables', () => {
+  const leer = (n: string) => require('node:fs').readFileSync(`public/ejemplos/${n}`, 'utf8') as string
+  test.each(['trazo-utm.csv', 'trazo-wgs84.csv'])('%s se importa sin errores', (n) => {
+    expect(importarArchivoTrazo({ nombre: n, contenido: leer(n) }).errores).toEqual([])
+  })
+  test('el CSV en UTM y el de WGS84 son el mismo lote', () => {
+    const a = importarArchivoTrazo({ nombre: 'a.csv', contenido: leer('trazo-utm.csv') }).poligonos[0]!.vertices
+    const b = importarArchivoTrazo({ nombre: 'b.csv', contenido: leer('trazo-wgs84.csv') }).poligonos[0]!.vertices
+    a.forEach((v, i) => {
+      expect(v[0]).toBeCloseTo(b[i]![0], 6)
+      expect(v[1]).toBeCloseTo(b[i]![1], 6)
+    })
+  })
+  test('el KML se importa sin errores', () => {
+    expect(parsearKml(leer('trazo.kml'), { parsearXml: xml }).errores).toEqual([])
+  })
+})

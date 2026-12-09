@@ -375,7 +375,9 @@ function validarPoligonos(
   const poligonos = validados.map((item) => item.poligono)
   const totalVertices = poligonos.reduce((suma, p) => suma + p.vertices.length, 0)
   if (totalVertices > MAX_VERTICES_TOTALES) {
+    // Se corta aquí: buscar cruces es cuadrático y con miles de vértices congela la pantalla.
     errores.push(`El archivo tiene ${totalVertices} vértices; el máximo permitido es ${MAX_VERTICES_TOTALES}.`)
+    return { formato, poligonos, errores, avisos, totalVertices }
   }
 
   const varios = validados.length > 1
@@ -449,20 +451,30 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
     }
   }
 
-  const numComas = (encabezadoLinea.texto.match(/,/g) ?? []).length
-  const numPuntoComas = (encabezadoLinea.texto.match(/;/g) ?? []).length
-  const separador = numPuntoComas > numComas ? ';' : ','
+  // Excel pega con tabulador y un PDF con espacios; los CSV usan «,» o «;». El tabulador y el «;»
+  // mandan sobre la coma, que entonces puede ser decimal (Excel en español); sin ninguno, espacios.
+  const primera = encabezadoLinea.texto
+  const separador: string | RegExp = primera.includes('\t') ? '\t' : primera.includes(';') ? ';' : primera.includes(',') ? ',' : /\s+/
+  const comaDecimal = separador !== ','
+  const partir = (texto: string) =>
+    texto
+      .trim()
+      .split(separador)
+      .map((c) => (comaDecimal ? c.replace(/^(\s*-?\d+),(\d+\s*)$/, '$1.$2') : c))
 
-  const columnas = encabezadoLinea.texto.split(separador).map((c) => limpiarCelda(c).toLowerCase())
-  const idxLon = columnas.findIndex((c) => c === 'lon' || c === 'lng' || c === 'longitud')
-  const idxLat = columnas.findIndex((c) => c === 'lat' || c === 'latitud')
-  const idxX = columnas.findIndex((c) => c === 'x')
-  const idxY = columnas.findIndex((c) => c === 'y')
+  const columnas = partir(primera).map((c) => limpiarCelda(c).toLowerCase())
+  const idxLon = columnas.findIndex((c) => ['lon', 'lng', 'long', 'longitud'].includes(c))
+  const idxLat = columnas.findIndex((c) => ['lat', 'latitud'].includes(c))
+  const idxX = columnas.findIndex((c) => ['x', 'este', 'e'].includes(c))
+  const idxY = columnas.findIndex((c) => ['y', 'norte', 'n'].includes(c))
   const idxLote = columnas.findIndex((c) => c === 'lote')
+  const avisos: string[] = []
 
   let sistema: 'wgs84' | 'utm15n'
   let idxA: number
   let idxB: number
+  let desde = 1
+  const sinEncabezado = columnas.length >= 2 && columnas.every((c) => c === '' || parsearNumeroEstricto(c) !== null)
   if (idxLon >= 0 && idxLat >= 0) {
     sistema = 'wgs84'
     idxA = idxLon
@@ -471,6 +483,22 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
     sistema = 'utm15n'
     idxA = idxX
     idxB = idxY
+  } else if (sinEncabezado) {
+    // Cuadro de construcción pegado sin encabezado: las dos últimas columnas son las coordenadas
+    // (la primera suele ser el número de vértice). El sistema y el orden se deducen por magnitud.
+    const inferido = inferirColumnas(columnas.map((c) => parsearNumeroEstricto(c)))
+    if (!inferido) {
+      return {
+        formato: 'csv',
+        poligonos: [],
+        errores: ['No se reconocen las coordenadas. Pega dos columnas (X y Y en UTM 15N, o latitud y longitud), con el número de vértice primero si quieres, o pon encabezado: x,y o lon,lat.'],
+        avisos: [],
+        totalVertices: 0,
+      }
+    }
+    ;({ sistema, idxA, idxB } = inferido)
+    desde = 0
+    avisos.push(inferido.aviso)
   } else {
     return {
       formato: 'csv',
@@ -481,7 +509,7 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
     }
   }
 
-  if (noVacias.length < 2) {
+  if (noVacias.length < 1 + desde) {
     return {
       formato: 'csv',
       poligonos: [],
@@ -494,10 +522,15 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
   const errores: string[] = []
   const grupos = new Map<string, Vertice[]>()
 
-  for (let i = 1; i < noVacias.length; i++) {
+  for (let i = desde; i < noVacias.length; i++) {
     const fila = noVacias[i]
     if (!fila) continue
-    const celdas = fila.texto.split(separador)
+    const celdas = partir(fila.texto)
+    // Una celda de más o de menos (p. ej. «-94.45,18,13») correría las columnas sin avisar.
+    if (celdas.length !== columnas.length) {
+      errores.push(`Renglón ${fila.renglon}: tiene ${celdas.length} columnas y el primer renglón ${columnas.length}.`)
+      continue
+    }
 
     let claveLote = 'Lote 1'
     if (idxLote >= 0) {
@@ -528,7 +561,30 @@ export function parsearCsv(contenido: string, opciones: OpcionesImportacion = {}
     vertices,
   }))
 
-  return validarPoligonos('csv', crudos, errores, [], opciones)
+  return validarPoligonos('csv', crudos, errores, avisos, opciones)
+}
+
+/**
+ * Sin encabezado: toma las dos últimas columnas numéricas. Valores en metros (cientos de miles y
+ * millones) son UTM 15N; en grados, la longitud de Coatzacoalcos es negativa y la latitud ~18, así
+ * que también se acepta el orden lat,lon que traen muchos planos.
+ */
+function inferirColumnas(numeros: (number | null)[]): { sistema: 'wgs84' | 'utm15n'; idxA: number; idxB: number; aviso: string } | null {
+  // Solo dos columnas, o tres con el número de vértice primero; una tabla más ancha necesita encabezado.
+  const conNumero = numeros.length === 3 && Number.isInteger(numeros[0])
+  if (numeros.length !== 2 && !conNumero) return null
+  const [i, j] = conNumero ? [1, 2] : [0, 1]
+  const a = numeros[i]
+  const b = numeros[j]
+  if (a === null || a === undefined || b === null || b === undefined) return null
+  const esX = (n: number) => n > 100_000 && n < 1_000_000
+  const esY = (n: number) => n > 1_000_000 && n < 10_000_000
+  const zona = ' Se supone la zona 15N, la de Coatzacoalcos; un plano en otra zona queda fuera del municipio.'
+  if (esX(a) && esY(b)) return { sistema: 'utm15n', idxA: i, idxB: j, aviso: `Sin encabezado: se leyó como X, Y en UTM 15N (metros).${zona}` }
+  if (esY(a) && esX(b)) return { sistema: 'utm15n', idxA: j, idxB: i, aviso: `Sin encabezado: se leyó como Y, X en UTM 15N (metros).${zona}` }
+  if (a < 0 && b > 0 && b <= 90) return { sistema: 'wgs84', idxA: i, idxB: j, aviso: 'Sin encabezado: se leyó como longitud, latitud (WGS84).' }
+  if (a > 0 && a <= 90 && b < 0) return { sistema: 'wgs84', idxA: j, idxB: i, aviso: 'Sin encabezado: se leyó como latitud, longitud (WGS84).' }
+  return null
 }
 
 function nombreLocal(el: ElementoXml): string {
