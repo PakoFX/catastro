@@ -8,8 +8,13 @@ using Dapper;
 namespace Catastro.Api.Infra.Postgres;
 
 /// <summary>Casos del Gestor (0040): quién lo lleva, documentos pedidos, visitas, rechazo y devolución.</summary>
-public sealed partial class PgTx
+public sealed partial class PgTx : IRepoDevolucion
 {
+    /// <summary>RF-CAS-04 (#234): el Director reabre un documento aprobado al regresar la constancia (0066).</summary>
+    public Task<bool> ReabrirDocumento(DocumentoId documento, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT tramites.reabrir_documento(@documento, @motivo)", new { documento = documento.Valor, motivo }, ct));
+
     public async Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<long?>(Cmd(
             "SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct)) is { } u ? new UsuarioId(u) : null;
