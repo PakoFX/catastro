@@ -38,6 +38,9 @@ public enum EventoTramite
     /// <summary>RF-MOV-10: con su documento, el bien exento pasa directo a trazo y autorización.</summary>
     AbrirExento,
 
+    /// <summary>DIO-5: venció un documento aprobado mientras se revisaba; el solicitante tiene que reemplazarlo.</summary>
+    VencerDocumento,
+
     /// <summary>BPMN G7: el Gestor revisa su captura de la cédula y la envía a firma (pagada, o exenta con el expediente aprobado).</summary>
     EnviarAFirma,
 
@@ -88,6 +91,7 @@ public static class Eventos
         EventoTramite.EnviarAFirma => "enviar a firma",
         EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento => "devolver al gestor",
         EventoTramite.AprobarPagado => "aprobar ya pagado",
+        EventoTramite.VencerDocumento => "venció un documento",
         _ => "de oficio",
     };
 
@@ -96,7 +100,7 @@ public static class Eventos
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
             or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.AbrirPago
-            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento => new Quien.Sistema(),
+            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento => new Quien.Sistema(),
         EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio or EventoTramite.EnviarAFirma
@@ -124,6 +128,7 @@ public static class MaquinaTramite
         (EstadoTramite.EnRevision, EventoTramite.Denegar) => EstadoTramite.Rechazado,
         (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
         (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
+        (EstadoTramite.EnRevision, EventoTramite.VencerDocumento) => EstadoTramite.Observaciones,
         (EstadoTramite.PorPagar, EventoTramite.ConfirmarPago) => EstadoTramite.Pagado,
         (EstadoTramite.PorPagar, EventoTramite.ExpirarOrden) => EstadoTramite.Vencido,
         (EstadoTramite.Pagado, EventoTramite.PasarAAutorizacion) => EstadoTramite.PorAutorizar,
@@ -347,6 +352,9 @@ public interface IRepoTramites
 
     /// <summary><c>SELECT … FOR UPDATE</c> por folio: nadie más lo cambia hasta el commit.</summary>
     Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default);
+
+    /// <summary>DIO-5: folio y cuándo entró el trámite a observaciones la última vez; <c>null</c> si nunca entró.</summary>
+    Task<(string Folio, DateTimeOffset Desde)?> UltimasObservaciones(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>UPDATE con <c>version</c> + INSERT en <c>tramite_evento</c>. <c>false</c> si otro lo cambió antes.</summary>
     Task<bool> GuardarEstadoTramite(Tramite tramite, CambioEstado cambio, CancellationToken ct = default);

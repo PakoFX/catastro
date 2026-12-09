@@ -1,4 +1,5 @@
 using Catastro.Core;
+using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Dapper;
 
@@ -60,15 +61,22 @@ public sealed partial class PgTx : IRepoDocumentos
         return (requisitos, vigentes);
     }
 
+    private sealed record FilaRegistrado(long DocumentoId, DateOnly? FechaVigencia);
+
+    /// <summary>
+    /// DIO-5: si el tipo de documento tiene vigencia (<c>catalogo.tipo_documento.vigencia_dias</c>), guarda el último
+    /// día válido, contado desde hoy en Coatzacoalcos, y programa su revisión para el día siguiente.
+    /// </summary>
     public async Task<DocumentoId> RegistrarDocumento(NuevoDocumento nuevo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(nuevo);
-        return new DocumentoId(await Conexion.ExecuteScalarAsync<long>(Cmd(
+        var f = await Conexion.QuerySingleAsync<FilaRegistrado>(Cmd(
             """
-            INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado)
-            SELECT @tramite, tipo_documento_id, @llave, @sha, @mime, @bytes, @estado::text::catalogo.estado_documento
+            INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado, fecha_vigencia)
+            SELECT @tramite, tipo_documento_id, @llave, @sha, @mime, @bytes, @estado::text::catalogo.estado_documento,
+                   (now() AT TIME ZONE 'America/Mexico_City')::date + vigencia_dias
               FROM catalogo.tipo_documento WHERE clave = @clave
-            RETURNING documento_id
+            RETURNING documento_id, fecha_vigencia
             """,
             new
             {
@@ -80,7 +88,34 @@ public sealed partial class PgTx : IRepoDocumentos
                 bytes = nuevo.Bytes,
                 estado = nuevo.Estado.Texto(),
             },
-            ct)));
+            ct));
+        var id = new DocumentoId(f.DocumentoId);
+        if (f.FechaVigencia is { } vigencia)
+        {
+            await Encolar(new VencerDocumento(id), PlazosExpediente.InicioDelDia(vigencia.AddDays(1)), ct);
+        }
+        return id;
+    }
+
+    private sealed record FilaParaVencer(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia, string Folio, string Nombre);
+
+    public async Task<DocumentoParaVencer?> DocumentoParaVencer(DocumentoId id, CancellationToken ct = default)
+    {
+        var d = await Conexion.QuerySingleOrDefaultAsync<FilaParaVencer>(Cmd(
+            """
+            SELECT d.documento_id, d.tramite_id, d.tipo_documento_id, d.estado::text AS estado, d.fecha_vigencia, t.folio, td.nombre
+              FROM tramites.documento d
+              JOIN tramites.tramite t ON t.tramite_id = d.tramite_id
+              JOIN catalogo.tipo_documento td ON td.tipo_documento_id = d.tipo_documento_id
+             WHERE d.documento_id = @id
+               FOR UPDATE OF d
+            """,
+            new { id = id.Valor },
+            ct));
+        return d is null ? null : new DocumentoParaVencer(
+            new Documento(new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia),
+            d.Folio,
+            d.Nombre);
     }
 
     private sealed record FilaDocumentoActualizar(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia);
