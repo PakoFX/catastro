@@ -13277,6 +13277,13 @@
               "null"
             ],
             "description": "Obligatorio al rechazar; lo ve el solicitante."
+          },
+          "titular_documento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-DOC-06: al aprobar la escritura de una cédula o constancia, el titular tal como aparece en ella."
           }
         }
       },

@@ -227,6 +227,9 @@ public interface IRepoDocumentos
 
     Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default);
 
+    /// <summary>RF-DOC-06: clave del documento y nombre del titular del trámite, si el documento es de ese trámite.</summary>
+    Task<(string Clave, string Titular)?> DatosCotejo(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
+
     /// <summary>Revisiones manuales del expediente; <c>null</c> si el trámite no existe o no se ve.</summary>
     Task<IReadOnlyList<DocumentoRevision>?> HistorialRevisiones(string folio, CancellationToken ct = default);
 

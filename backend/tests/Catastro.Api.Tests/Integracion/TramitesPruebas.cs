@@ -42,6 +42,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         return await Leer(await http.PostAsync(U($"/api/v1/tramites/{folio}/documentos"), form));
     }
 
+    private static string? Texto(JsonElement e, string campo) => e.TryGetProperty(campo, out var v) ? v.GetString() : null;
+
     private static JsonElement Documento(JsonElement t, string clave) =>
         t.GetProperty("requisitos").EnumerateArray().First(r => r.GetProperty("clave").GetString() == clave).GetProperty("documento");
 
@@ -112,6 +114,48 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.Created, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
     }
 
+    /// <summary>RF-DOC-06: la escritura solo se aprueba si nombra al titular del trámite; si no, se bloquea con el motivo.</summary>
+    [Fact]
+    public async Task Rf_Doc_06_EscrituraSeCotejaConElTitular()
+    {
+        var (ca, a) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (_, predio) = await Escenario.Predio(a);
+        // La constancia de no adeudo no pide escritura; la cédula sí.
+        {
+            var (ec, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+            Assert.True(ec == HttpStatusCode.Created, t.ToString());
+            var folio = t.GetProperty("folio").GetString()!;
+            foreach (var clave in new[] { "INE", "ESCRITURA" })
+            {
+                var (es, s) = await Subir(ca, folio, clave, Pdf);
+                Assert.True(es == HttpStatusCode.OK, s.ToString());
+                t = s;
+            }
+            var titular = Texto(t, "titular")!;
+            // Como vendría en la escritura: al revés, en mayúsculas y con coma.
+            var palabras = titular.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var comoEnEscritura = string.Join(' ', palabras.Skip(1)).ToUpperInvariant() + ", " + palabras[0].ToUpperInvariant();
+            string Revision(string clave) => $"/api/v1/tramites/{folio}/documentos/{Documento(t, clave).GetProperty("id").GetInt64()}/revision";
+
+            // La INE no se coteja aquí.
+            Assert.Equal(HttpStatusCode.OK, (await Post(ven, Revision("INE"), new { aprobar = true })).Item1);
+            // Sin nombre o con otro titular: 422 con el motivo, y la escritura sigue en revisión.
+            var (e1, r1) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e1);
+            Assert.Contains("titular", r1.ToString(), StringComparison.Ordinal);
+            var (e2, r2) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true, titular_documento = "Persona Que No Es Titular" });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
+            Assert.Contains("no coincide", r2.ToString(), StringComparison.Ordinal);
+            (_, t) = await Get(ca, $"/api/v1/tramites/{folio}");
+            Assert.Equal("en_revision_manual", Documento(t, "ESCRITURA").GetProperty("estado").GetString());
+            // El mismo nombre en otro orden y mayúsculas: se aprueba.
+            var (e3, r3) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true, titular_documento = comoEnEscritura });
+            Assert.True(e3 == HttpStatusCode.OK, r3.ToString());
+            Assert.Equal("aprobado_manual", Documento(r3, "ESCRITURA").GetProperty("estado").GetString());
+        }
+    }
+
     /// <summary>RF-DOC-04: la cédula y la constancia no piden el recibo predial; el sistema ya consulta el predial.</summary>
     [Fact]
     public async Task Rf_Doc_04_ExpedienteNoPideReciboPredial()
@@ -180,7 +224,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
         var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
         Assert.NotEqual(escritura, nuevo);
-        (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true });
+        (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal("por_pagar", t.GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1); // por pagar ya no recibe documentos
     }
@@ -245,7 +289,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Corrige el documento; el segundo Gestor cierra la revisión y el trámite avanza.
         (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
-        var (ef, final) = await Post(ges2, Revision(nuevo), new { aprobar = true });
+        var (ef, final) = await Post(ges2, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal((HttpStatusCode.OK, "por_pagar"), (ef, final.GetProperty("estado").GetString()));
 
         var (_, hFinal) = await Get(ges1, $"/api/v1/tramites/{folio}/documentos/revisiones");
@@ -275,7 +319,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         foreach (var clave in new[] { "INE", "ESCRITURA" })
         {
             var id = Documento(t, clave).GetProperty("id").GetInt64();
-            var (e, r) = await Post(ven, $"/api/v1/tramites/{folio}/documentos/{id}/revision", new { aprobar = true });
+            var (e, r) = await Post(ven, $"/api/v1/tramites/{folio}/documentos/{id}/revision", new { aprobar = true, titular_documento = Texto(t, "titular") });
             Assert.Equal(HttpStatusCode.OK, e);
             t = r;
         }

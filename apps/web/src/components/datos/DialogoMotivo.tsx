@@ -21,6 +21,7 @@ export function DialogoMotivo({
   descripcion,
   confirmar,
   minimo,
+  etiqueta = 'Motivo',
   variante = 'destructive',
   accion,
 }: {
@@ -29,12 +30,14 @@ export function DialogoMotivo({
   descripcion: string
   confirmar: string
   minimo?: number
+  /** Nombre del campo de texto, si no es un motivo. */
+  etiqueta?: string
   variante?: ComponentProps<typeof Button>['variant']
   accion: (motivo: string) => Promise<unknown>
 }) {
   const [abierto, setAbierto] = useState(false)
   const esquema = z.object({
-    motivo: minimo ? z.string().trim().min(minimo, `Explica el motivo en al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string(),
+    motivo: minimo ? z.string().trim().min(minimo, etiqueta === 'Motivo' ? `Explica el motivo en al menos ${minimo} caracteres` : `Escribe al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string(),
   })
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { motivo: '' } })
 
@@ -42,7 +45,9 @@ export function DialogoMotivo({
     try {
       await accion(motivo)
     } catch (e) {
-      aplicarErrorApi(form, e)
+      // Un error de otro campo (p. ej. el cotejo del titular) no tiene dónde pintarse: va arriba del formulario.
+      const otros = Object.entries(aplicarErrorApi(form, e).campos).filter(([c]) => c !== 'motivo')
+      if (otros.length > 0) form.setError('root', { message: otros.map(([, m]) => m).join(' ') })
       return
     }
     setAbierto(false)
@@ -61,7 +66,7 @@ export function DialogoMotivo({
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
             {minimo && (
-              <Campo control={form.control} name="motivo" etiqueta="Motivo">
+              <Campo control={form.control} name="motivo" etiqueta={etiqueta}>
                 {(p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} />}
               </Campo>
             )}

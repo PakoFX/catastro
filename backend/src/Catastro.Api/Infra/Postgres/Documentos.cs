@@ -98,6 +98,25 @@ public sealed partial class PgTx : IRepoDocumentos
             new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia);
     }
 
+    private sealed record FilaCotejo(string Clave, string Titular);
+
+    public async Task<(string Clave, string Titular)?> DatosCotejo(TramiteId tramite, DocumentoId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaCotejo>(Cmd(
+            """
+            SELECT td.clave,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular
+              FROM tramites.documento d
+              JOIN catalogo.tipo_documento td ON td.tipo_documento_id = d.tipo_documento_id
+              JOIN tramites.tramite t ON t.tramite_id = d.tramite_id
+              JOIN padron.persona pe ON pe.persona_id = t.titular_id
+             WHERE d.documento_id = @id AND d.tramite_id = @tramite
+            """,
+            new { id = id.Valor, tramite = tramite.Valor },
+            ct));
+        return f is null ? null : (f.Clave, f.Titular);
+    }
+
     public async Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(cambio);

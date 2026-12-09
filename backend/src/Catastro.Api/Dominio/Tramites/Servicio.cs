@@ -171,7 +171,7 @@ public static class ServicioTramites
     /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
     /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
     /// </summary>
-    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, CancellationToken ct = default)
+    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -190,7 +190,16 @@ public static class ServicioTramites
         }
         await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
-        await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
+        var cambioDoc = Documentos.Aplicar(doc.Estado, evento, actor);
+        // RF-DOC-06: el documento de propiedad solo se aprueba si nombra al titular del trámite.
+        if (evento is EventoDocumento.AprobarManual
+            && await tx.DatosCotejo(t.Id, doc.Id, ct) is { } cotejo
+            && CotejoTitular.SePide(t.Tipo, cotejo.Clave)
+            && CotejoTitular.Motivo(titularDocumento, cotejo.Titular) is { } noCoincide)
+        {
+            throw new Validacion("titular_documento", noCoincide);
+        }
+        await tx.GuardarEstadoDocumento(doc.Id, cambioDoc, ct);
 
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
         var s = Documentos.Situacion(requisitos, vigentes);
