@@ -16,7 +16,8 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+
+import { SeccionLegal } from '@/components/marco/SeccionLegal'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
@@ -27,12 +28,12 @@ export const Route = createFileRoute('/_publico/privacidad')({
 
 function PaginaAvisoPrivacidad() {
   return (
-    <article className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
+    <article className="mx-auto flex [overflow-wrap:anywhere] max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
       {/* Encabezado Institucional */}
       <header className="flex flex-col gap-4 border-b border-border pb-8">
         <div className="flex flex-wrap items-center gap-2 text-sd font-medium text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-0.5 text-secondary-foreground">
-            <Landmark className="size-3.5" />
+            <Landmark aria-hidden className="size-3.5" />
             H. Ayuntamiento de Coatzacoalcos, Veracruz
           </span>
           <span className="text-border">•</span>
@@ -59,7 +60,7 @@ function PaginaAvisoPrivacidad() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="size-6 text-primary" />
+            <ShieldCheck aria-hidden className="size-6 text-primary" />
             <div>
               <p className="text-sd font-semibold text-foreground">Portal Oficial de Transparencia Municipal</p>
               <p className="text-sd text-muted-foreground">
@@ -74,7 +75,7 @@ function PaginaAvisoPrivacidad() {
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sd font-medium text-foreground transition-colors hover:bg-muted"
           >
             transparencia.coatzacoalcos.gob.mx
-            <ExternalLink className="size-3.5" />
+            <ExternalLink aria-hidden className="size-3.5" />
           </a>
         </div>
       </header>
@@ -89,34 +90,34 @@ function PaginaAvisoPrivacidad() {
         </div>
 
         <Tabs defaultValue="plataforma" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 md:grid-cols-4">
-            <TabsTrigger value="plataforma">
-              <Lock className="mr-1.5 size-4" />
+          <TabsList aria-label="Avisos por trámite" className="grid h-auto w-full grid-cols-2 md:grid-cols-4">
+            <TabsTrigger className="min-h-11 min-w-0 whitespace-normal text-center leading-tight [&_svg]:hidden sm:[&_svg]:block" value="plataforma">
+              <Lock aria-hidden className="mr-1.5 size-4" />
               Plataforma Digital
             </TabsTrigger>
-            <TabsTrigger value="cedulas">
-              <FileText className="mr-1.5 size-4" />
+            <TabsTrigger className="min-h-11 min-w-0 whitespace-normal text-center leading-tight [&_svg]:hidden sm:[&_svg]:block" value="cedulas">
+              <FileText aria-hidden className="mr-1.5 size-4" />
               Cédulas Catastrales
             </TabsTrigger>
-            <TabsTrigger value="certificados">
-              <Scale className="mr-1.5 size-4" />
+            <TabsTrigger className="min-h-11 min-w-0 whitespace-normal text-center leading-tight [&_svg]:hidden sm:[&_svg]:block" value="certificados">
+              <Scale aria-hidden className="mr-1.5 size-4" />
               Certificados de Valor
             </TabsTrigger>
-            <TabsTrigger value="constancias">
-              <FileCheck className="mr-1.5 size-4" />
+            <TabsTrigger className="min-h-11 min-w-0 whitespace-normal text-center leading-tight [&_svg]:hidden sm:[&_svg]:block" value="constancias">
+              <FileCheck aria-hidden className="mr-1.5 size-4" />
               Constancias
             </TabsTrigger>
           </TabsList>
 
           {/* TAB 1: PLATAFORMA DIGITAL */}
           <TabsContent value="plataforma" className="mt-6 flex flex-col gap-6">
-            <TarjetaInformativa
+            <SeccionLegal
               titulo="Tratamiento de Datos en la Plataforma Digital y Servicios en Línea"
               subtitulo="Catastro Municipal de Coatzacoalcos · Sistema Web"
             >
               <div className="flex flex-col gap-6 text-b1">
                 <div>
-                  <h3 className="text-sh2 font-semibold text-foreground">Finalidades del Sistema en Línea</h3>
+                  <h3 className="text-sh1 font-semibold text-foreground">Finalidades del Sistema en Línea</h3>
                   <ul className="mt-2 flex flex-col gap-1.5 pl-5 list-disc text-muted-foreground">
                     <li>Gestionar el registro, autenticación segura y recuperación de accesos de ciudadanos y notarios públicos.</li>
                     <li>Permitir la consulta en línea del padrón catastral, estado de cuenta predial e historial de trámites.</li>
@@ -129,7 +130,7 @@ function PaginaAvisoPrivacidad() {
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="rounded-md border border-border bg-muted/40 p-4">
                     <h4 className="text-sd font-semibold text-foreground flex items-center gap-2">
-                      <Lock className="size-4 text-primary" /> Datos recabados para la cuenta
+                      <Lock aria-hidden className="size-4 text-primary" /> Datos recabados para la cuenta
                     </h4>
                     <p className="mt-1 text-sd text-muted-foreground">
                       Nombre completo, CURP, RFC, número de teléfono móvil, correo electrónico de contacto, contraseñas protegidas mediante algoritmo de derivación de claves criptográficas robusto (Argon2id) y llaves de autenticación de dos factores (TOTP RFC 6238 cifradas en reposo con AES-256-GCM).
@@ -138,7 +139,7 @@ function PaginaAvisoPrivacidad() {
 
                   <div className="rounded-md border border-border bg-muted/40 p-4">
                     <h4 className="text-sd font-semibold text-foreground flex items-center gap-2">
-                      <ShieldCheck className="size-4 text-primary" /> Protección de Pagos y Tarjetas
+                      <ShieldCheck aria-hidden className="size-4 text-primary" /> Protección de Pagos y Tarjetas
                     </h4>
                     <p className="mt-1 text-sd text-muted-foreground">
                       <strong>Este sistema no almacena ni procesa números de tarjetas bancarias ni códigos de seguridad (CVV).</strong> Los pagos en línea se tokenizan de extremo a extremo a través de la pasarela bancaria autorizada Openpay, bajo estándares internacionales de seguridad PCI-DSS.
@@ -153,18 +154,18 @@ function PaginaAvisoPrivacidad() {
                   </p>
                 </div>
               </div>
-            </TarjetaInformativa>
+            </SeccionLegal>
           </TabsContent>
 
           {/* TAB 2: CÉDULAS CATASTRALES */}
           <TabsContent value="cedulas" className="mt-6 flex flex-col gap-6">
-            <TarjetaInformativa
+            <SeccionLegal
               titulo="Aviso de Privacidad: Cédulas Catastrales"
               subtitulo="Expedición de cédula catastral y notificación de operaciones en la jurisdicción territorial"
             >
               <div className="flex flex-col gap-6 text-b1">
                 <div>
-                  <h3 className="text-sh2 font-semibold text-foreground">Finalidades del Tratamiento</h3>
+                  <h3 className="text-sh1 font-semibold text-foreground">Finalidades del Tratamiento</h3>
                   <ol className="mt-2 flex flex-col gap-1.5 pl-5 list-decimal text-muted-foreground">
                     <li>Recabar la información de los particulares para la formación y conservación del banco de datos.</li>
                     <li>Expedir cédulas catastrales de su circunscripción territorial, previo pago de los derechos correspondientes.</li>
@@ -220,7 +221,7 @@ function PaginaAvisoPrivacidad() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sd font-medium text-foreground transition-colors hover:bg-muted"
                   >
-                    <Download className="size-4 text-primary" />
+                    <Download aria-hidden className="size-4 text-primary" />
                     Descargar Aviso Simplificado (PDF)
                   </a>
                   <a
@@ -229,23 +230,23 @@ function PaginaAvisoPrivacidad() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-md border border-primary bg-primary px-4 py-2 text-sd font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
-                    <Download className="size-4" />
+                    <Download aria-hidden className="size-4" />
                     Descargar Aviso Integral Oficial (PDF)
                   </a>
                 </div>
               </div>
-            </TarjetaInformativa>
+            </SeccionLegal>
           </TabsContent>
 
           {/* TAB 3: CERTIFICADOS DE VALOR */}
           <TabsContent value="certificados" className="mt-6 flex flex-col gap-6">
-            <TarjetaInformativa
+            <SeccionLegal
               titulo="Aviso de Privacidad: Certificados de Valor Catastral"
               subtitulo="Expedición de avalúos, certificados de valor y determinación de base gravable"
             >
               <div className="flex flex-col gap-6 text-b1">
                 <div>
-                  <h3 className="text-sh2 font-semibold text-foreground">Finalidades del Tratamiento</h3>
+                  <h3 className="text-sh1 font-semibold text-foreground">Finalidades del Tratamiento</h3>
                   <ol className="mt-2 flex flex-col gap-1.5 pl-5 list-decimal text-muted-foreground">
                     <li>Recabar la información de los particulares para la formación y conservación del banco de datos.</li>
                     <li>Expedir certificados de valor catastral y demás constancias de los registros catastrales de su circunscripción territorial, previo pago de los derechos correspondientes.</li>
@@ -300,7 +301,7 @@ function PaginaAvisoPrivacidad() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sd font-medium text-foreground transition-colors hover:bg-muted"
                   >
-                    <Download className="size-4 text-primary" />
+                    <Download aria-hidden className="size-4 text-primary" />
                     Descargar Aviso Simplificado (PDF)
                   </a>
                   <a
@@ -309,23 +310,23 @@ function PaginaAvisoPrivacidad() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-md border border-primary bg-primary px-4 py-2 text-sd font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
-                    <Download className="size-4" />
+                    <Download aria-hidden className="size-4" />
                     Descargar Aviso Integral Oficial (PDF)
                   </a>
                 </div>
               </div>
-            </TarjetaInformativa>
+            </SeccionLegal>
           </TabsContent>
 
           {/* TAB 4: CONSTANCIAS CATASTRALES */}
           <TabsContent value="constancias" className="mt-6 flex flex-col gap-6">
-            <TarjetaInformativa
+            <SeccionLegal
               titulo="Aviso de Privacidad: Constancias Catastrales"
               subtitulo="Expedición de constancias de registro, no adeudo y demás certificaciones"
             >
               <div className="flex flex-col gap-6 text-b1">
                 <div>
-                  <h3 className="text-sh2 font-semibold text-foreground">Finalidades del Tratamiento</h3>
+                  <h3 className="text-sh1 font-semibold text-foreground">Finalidades del Tratamiento</h3>
                   <ol className="mt-2 flex flex-col gap-1.5 pl-5 list-decimal text-muted-foreground">
                     <li>Recabar la información de los particulares para la formación y conservación del banco de datos.</li>
                     <li>Expedir constancias de los registros catastrales de su circunscripción territorial, previo pago de los derechos correspondientes.</li>
@@ -374,7 +375,7 @@ function PaginaAvisoPrivacidad() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sd font-medium text-foreground transition-colors hover:bg-muted"
                   >
-                    <Download className="size-4 text-primary" />
+                    <Download aria-hidden className="size-4 text-primary" />
                     Descargar Aviso Simplificado (PDF)
                   </a>
                   <a
@@ -383,12 +384,12 @@ function PaginaAvisoPrivacidad() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-md border border-primary bg-primary px-4 py-2 text-sd font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
                   >
-                    <Download className="size-4" />
+                    <Download aria-hidden className="size-4" />
                     Descargar Aviso Integral Oficial (PDF)
                   </a>
                 </div>
               </div>
-            </TarjetaInformativa>
+            </SeccionLegal>
           </TabsContent>
         </Tabs>
       </section>
@@ -396,7 +397,7 @@ function PaginaAvisoPrivacidad() {
       {/* Transferencias de Datos */}
       <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6 shadow-sm">
         <h2 className="flex items-center gap-2 text-sh1 font-semibold text-foreground">
-          <Building2 className="size-5 text-primary" /> Transferencia de Datos Personales
+          <Building2 aria-hidden className="size-5 text-primary" /> Transferencia de Datos Personales
         </h2>
         <p className="text-b1 text-muted-foreground">
           Se informa que <strong>no se realizarán transferencias de datos personales</strong>, salvo aquéllas que sean
@@ -410,7 +411,7 @@ function PaginaAvisoPrivacidad() {
       <section className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6 shadow-sm">
         <div className="flex flex-col gap-1">
           <h2 className="flex items-center gap-2 text-sh1 font-semibold text-foreground">
-            <UserCheck className="size-5 text-primary" /> Ejercicio de los Derechos ARCO
+            <UserCheck aria-hidden className="size-5 text-primary" /> Ejercicio de los Derechos ARCO
           </h2>
           <p className="text-sd text-muted-foreground">
             Acceso, Rectificación, Cancelación u Oposición de Datos Personales
@@ -423,25 +424,25 @@ function PaginaAvisoPrivacidad() {
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-md border border-border bg-muted/30 p-3.5">
-            <h4 className="text-sd font-bold text-foreground">Acceso</h4>
+            <h3 className="text-sd font-bold text-foreground">Acceso</h3>
             <p className="mt-1 text-sd text-muted-foreground">
               Conocer qué datos personales nos ha proporcionado, para qué los utilizamos y las condiciones del uso que les damos.
             </p>
           </div>
           <div className="rounded-md border border-border bg-muted/30 p-3.5">
-            <h4 className="text-sd font-bold text-foreground">Rectificación</h4>
+            <h3 className="text-sd font-bold text-foreground">Rectificación</h3>
             <p className="mt-1 text-sd text-muted-foreground">
               Solicitar la corrección de su información cuando esté desactualizada, sea inexacta o se encuentre incompleta.
             </p>
           </div>
           <div className="rounded-md border border-border bg-muted/30 p-3.5">
-            <h4 className="text-sd font-bold text-foreground">Cancelación</h4>
+            <h3 className="text-sd font-bold text-foreground">Cancelación</h3>
             <p className="mt-1 text-sd text-muted-foreground">
               Solicitar que se elimine de nuestros registros o bases cuando considere que su tratamiento no se apega a la ley.
             </p>
           </div>
           <div className="rounded-md border border-border bg-muted/30 p-3.5">
-            <h4 className="text-sd font-bold text-foreground">Oposición</h4>
+            <h3 className="text-sd font-bold text-foreground">Oposición</h3>
             <p className="mt-1 text-sd text-muted-foreground">
               Oponerse al uso de sus datos para fines específicos, siempre que no sea un requisito obligatorio por disposición legal.
             </p>
@@ -450,7 +451,7 @@ function PaginaAvisoPrivacidad() {
 
         {/* Requisitos formales */}
         <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/20 p-5">
-          <h3 className="text-sh2 font-semibold text-foreground">Requisitos para presentar su solicitud ARCO:</h3>
+          <h3 className="text-sh1 font-semibold text-foreground">Requisitos para presentar su solicitud ARCO:</h3>
           <ol className="flex flex-col gap-2 pl-5 list-decimal text-sd text-muted-foreground">
             <li>
               <strong>Nombre del titular</strong> y su domicilio o cualquier otro medio para recibir notificaciones.
@@ -487,9 +488,9 @@ function PaginaAvisoPrivacidad() {
 
         {/* Plazos de respuesta */}
         <div className="rounded-md border border-border bg-card p-4">
-          <h4 className="text-sd font-semibold text-foreground flex items-center gap-2">
-            <Calendar className="size-4 text-primary" /> Plazos Legales de Atención y Respuesta
-          </h4>
+          <h3 className="text-sd font-semibold text-foreground flex items-center gap-2">
+            <Calendar aria-hidden className="size-4 text-primary" /> Plazos Legales de Atención y Respuesta
+          </h3>
           <p className="mt-1 text-sd text-muted-foreground">
             La Unidad de Transparencia responderá en un plazo máximo de <strong>20 días hábiles</strong> contados a partir del día siguiente a la recepción de la solicitud (plazo ampliable por <strong>10 días hábiles adicionales</strong> previa notificación motivada). De resultar procedente, se hará efectivo dentro de los <strong>15 días hábiles</strong> siguientes a la fecha de notificación de la respuesta.
           </p>
@@ -506,9 +507,9 @@ function PaginaAvisoPrivacidad() {
                   href="https://www.plataformadetransparencia.org.mx/Inicio"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary underline inline-flex items-center gap-1"
+                  className="text-primary underline break-all"
                 >
-                  plataformadetransparencia.org.mx <ExternalLink className="size-3" />
+                  plataformadetransparencia.org.mx <ExternalLink aria-hidden className="inline size-3" />
                 </a>
               </li>
               <li>
@@ -523,9 +524,9 @@ function PaginaAvisoPrivacidad() {
                   href="https://transparencia.coatzacoalcos.gob.mx/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary underline inline-flex items-center gap-1"
+                  className="text-primary underline break-all"
                 >
-                  transparencia.coatzacoalcos.gob.mx <ExternalLink className="size-3" />
+                  transparencia.coatzacoalcos.gob.mx <ExternalLink aria-hidden className="inline size-3" />
                 </a>
               </li>
             </ul>
@@ -535,15 +536,15 @@ function PaginaAvisoPrivacidad() {
             <p className="text-sd font-bold text-foreground">Vía Presencial en Unidad de Transparencia:</p>
             <ul className="mt-2 flex flex-col gap-1.5 text-sd text-muted-foreground">
               <li className="flex items-start gap-2">
-                <MapPin className="size-4 shrink-0 text-primary mt-0.5" />
+                <MapPin aria-hidden className="size-4 shrink-0 text-primary mt-0.5" />
                 <span>Miguel Ángel de Quevedo No. 209, 4to Piso, Colonia Centro, Coatzacoalcos, Veracruz, C.P. 96400.</span>
               </li>
               <li className="flex items-center gap-2">
-                <Phone className="size-4 shrink-0 text-primary" />
+                <Phone aria-hidden className="size-4 shrink-0 text-primary" />
                 <span>921 211 0800, Ext. 1454</span>
               </li>
               <li className="flex items-center gap-2">
-                <Mail className="size-4 shrink-0 text-primary" />
+                <Mail aria-hidden className="size-4 shrink-0 text-primary" />
                 <span>transparencia@coatzacoalcos.gob.mx</span>
               </li>
             </ul>
@@ -553,18 +554,18 @@ function PaginaAvisoPrivacidad() {
 
       {/* Cambios y Modificaciones */}
       <section className="flex flex-col gap-2 border-t border-border pt-6 text-sd text-muted-foreground">
-        <h3 className="font-semibold text-foreground flex items-center gap-2">
-          <AlertCircle className="size-4 text-primary" /> Modificaciones al Aviso de Privacidad
-        </h3>
+        <h2 className="font-semibold text-foreground flex items-center gap-2">
+          <AlertCircle aria-hidden className="size-4 text-primary" /> Modificaciones al Aviso de Privacidad
+        </h2>
         <p>
           En caso de que exista cualquier cambio o actualización a este aviso de privacidad derivado de reformas legislativas, criterios jurisdiccionales o requerimientos operativos, se notificará a través de este portal y mediante el sitio oficial:{' '}
           <a
             href="https://transparencia.coatzacoalcos.gob.mx/avisos-de-privacidad/"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary underline inline-flex items-center gap-1"
+            className="text-primary underline break-all"
           >
-            https://transparencia.coatzacoalcos.gob.mx/avisos-de-privacidad/ <ExternalLink className="size-3" />
+            https://transparencia.coatzacoalcos.gob.mx/avisos-de-privacidad/ <ExternalLink aria-hidden className="inline size-3" />
           </a>.
         </p>
         <p className="mt-2 font-medium text-foreground">
@@ -572,25 +573,5 @@ function PaginaAvisoPrivacidad() {
         </p>
       </section>
     </article>
-  )
-}
-
-function TarjetaInformativa({
-  titulo,
-  subtitulo,
-  children,
-}: {
-  titulo: string
-  subtitulo: string
-  children: ReactNode
-}) {
-  return (
-    <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 shadow-sm">
-      <header className="flex flex-col gap-1 border-b border-border pb-4">
-        <h2 className="text-sh1 font-bold text-foreground">{titulo}</h2>
-        <p className="text-sd text-muted-foreground">{subtitulo}</p>
-      </header>
-      {children}
-    </div>
   )
 }

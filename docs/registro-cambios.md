@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Páginas legales accesibles en móvil (KAT-4, #186)
+
+- **Qué cambió:** Privacidad, Términos y Accesibilidad comparten un componente de sección. Las pestañas y los enlaces largos se adaptan al ancho disponible y los encabezados conservan su jerarquía.
+- **Por qué:** mantener el contenido legible a 360 px con el texto ampliado al 125 %.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Diseño unificado de las pantallas de acceso (KAT-3, #185)
 
 - **Qué cambió:** las seis pantallas comparten un panel lateral compacto y un formulario amplio. El selector de registro funciona con teclado y los errores de recuperación tienen espacio reservado.
