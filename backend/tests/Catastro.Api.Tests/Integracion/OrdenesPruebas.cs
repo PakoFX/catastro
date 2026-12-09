@@ -462,6 +462,18 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = new[] { izq, der } });
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         await Pedir(edi, "POST", Ruta("/enviar"));
+
+        // EVE-2: con el lote 999 ocupado en la manzana, el siguiente sería 1000, que no cabe en la clave. Antes se
+        // recortaba a «100». Se rechaza toda la subdivisión y la madre sigue activa.
+        var loteB = await Escalar<string>("SELECT lote FROM cartografia.predio WHERE predio_id = @bId", new { bId });
+        await Escenario.Sql("UPDATE cartografia.predio SET lote = '999' WHERE predio_id = @bId", new { bId });
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e == HttpStatusCode.Conflict, d.ToString());
+        Assert.Contains("ya no tiene claves de lote libres para 2 lotes nuevos", d.ToString(), StringComparison.Ordinal);
+        Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE uuid_publico = @madre", new { madre }));
+        Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM tramites.ot_predio WHERE ot_id = @id AND rol = 'resultado'", new { id }));
+        await Escenario.Sql("UPDATE cartografia.predio SET lote = @loteB WHERE predio_id = @bId", new { bId, loteB });
+
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         var nuevos = d.GetProperty("predios").EnumerateArray().Where(x => Texto(x, "rol") == "resultado").ToList();
