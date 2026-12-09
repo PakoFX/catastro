@@ -413,6 +413,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 throw new Conflicto("Este trámite está exento de pago (bien municipal, ejido o institución)");
             }
+            if (t.Tipo == TipoTramite.NoAdeudo && await tx.TramiteTieneAdeudo(t.Id, ct))
+            {
+                throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de pagar la constancia");
+            }
             var existente = await tx.OrdenDelTramite(t.Id, ct);
             // RF-MOV-08: la diferencia del alta se paga con el plano ya enviado a autorizar.
             var diferencia = t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar

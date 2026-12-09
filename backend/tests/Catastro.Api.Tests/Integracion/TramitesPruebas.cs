@@ -1,7 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Catastro.Api.Infra;
 using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Puertos;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Catastro.Api.Tests.Integracion;
 
@@ -320,5 +325,124 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Sin documento emitido todavía: 404 en el documento y su PDF.
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/tramites/{folio}/documento-emitido")).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/tramites/{folio}/documento-emitido/pdf")).Item1);
+    }
+
+    /// <summary>
+    /// RF-TRA-02: la constancia de no adeudo comprueba los últimos 30 bimestres (5 años) al solicitar,
+    /// al aprobar el expediente antes de abrir la orden de pago, al pagar y al firmar.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Tra_02_ConstanciaCompruebaAdeudo30BimestresAntesDeCobrarYFirmar()
+    {
+        var (ca, uCiu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(uCiu);
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (dir, uDir) = await Escenario.ClienteCon(api, Rol.Director);
+        var dueno = Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
+        var correoDir = await Escenario.Escalar<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = uDir.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var rutaLlave = Path.Combine(Path.GetTempPath(), $"{kid}.key");
+        await LlaveLocal.Registrar(dueno, rutaLlave, kid, correoDir, TextWriter.Null);
+        File.Delete(rutaLlave);
+
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        var actual = (hoy.Year * 6) + ((hoy.Month - 1) / 2);
+        (int Ejercicio, int Periodo) Atras(int n) => ((actual - n) / 6, ((actual - n) % 6) + 1);
+        var hace4Anos = Atras(24);  // 4 años atrás: dentro de 30 bimestres, fuera de los últimos 3 años
+        var prescrito = Atras(30);  // 31 bimestres contando el actual: ya prescribió
+
+        // 1) Predio con adeudo de hace 4 años: ni siquiera puede pedir la constancia.
+        var (predioDeudor, uuidDeudor) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predioDeudor);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@p, @e, @b, 300, 0)",
+            new { p = predioDeudor, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        var (ePedir, _) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuidDeudor });
+        Assert.Equal(HttpStatusCode.Conflict, ePedir);
+
+        // 2) Predio al corriente (solo con un bimestre prescrito sin pagar): sí puede pedirla.
+        var (predioId, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predioId);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@p, @e, @b, 150, 0)",
+            new { p = predioId, e = prescrito.Ejercicio, b = prescrito.Periodo });
+
+        var (eCrear, t) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
+        Assert.Equal(HttpStatusCode.Created, eCrear);
+        var folio = t.GetProperty("folio").GetString()!;
+
+        // RF-DOC-04 (DIO-9): la constancia ya no pide el recibo predial; con la INE el expediente está completo.
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        Assert.Equal(HttpStatusCode.Accepted, (await Post(ca, $"/api/v1/tramites/{folio}/aceptacion/codigo")).Item1);
+        var textoCorreo = await Escenario.Escalar<string>(
+            "SELECT c.payload->>'texto' FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u ORDER BY trabajo_id DESC LIMIT 1",
+            new { u = uCiu.Valor });
+        var codigo = Regex.Match(textoCorreo, @"(?m)^\d{6}$").Value;
+        var (eAceptar, aceptado) = await Post(ca, $"/api/v1/tramites/{folio}/aceptacion", new { codigo });
+        Assert.Equal((HttpStatusCode.OK, "en_revision"), (eAceptar, aceptado.GetProperty("estado").GetString()));
+        t = aceptado;
+
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+
+        // Aparece un adeudo de hace 4 años: no deja pasar a por_pagar al aprobar el expediente.
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@p, @e, @b, 300, 0)",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = true })).Item1);
+
+        // Se pone al corriente en los últimos 30 bimestres (lo prescrito sigue sin pagar): pasa a por_pagar.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        var (eRev, enPago) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = true });
+        Assert.Equal((HttpStatusCode.OK, "por_pagar"), (eRev, enPago.GetProperty("estado").GetString()));
+
+        // Si vuelve a haber adeudo antes de abrir la orden de pago: no abre orden ni cobra.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 0, fecha_pago = NULL WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        using (var reqPago = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
+        {
+            Content = JsonContent.Create(new { metodo = "bank_account" }),
+        })
+        {
+            reqPago.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            var (ePagoBloq, _) = await Leer(await ca.SendAsync(reqPago));
+            Assert.Equal(HttpStatusCode.Conflict, ePagoBloq);
+        }
+        Assert.Equal(0L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio",
+            new { folio }));
+
+        // Al corriente sí abre orden de pago y completa el pago.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        string openpayId;
+        using (var reqPagoOk = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
+        {
+            Content = JsonContent.Create(new { metodo = "bank_account" }),
+        })
+        {
+            reqPagoOk.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            var (ePagoOk, cargo) = await Leer(await ca.SendAsync(reqPagoOk));
+            Assert.Equal(HttpStatusCode.Created, ePagoOk);
+            openpayId = cargo.GetProperty("openpay_id").GetString()!;
+        }
+        var falsa = (PasarelaFalsa)api.Services.GetRequiredService<IPasarelaPago>();
+        Assert.True(falsa.FijarEstado(openpayId, EstadoCargo.Completed));
+        Assert.Equal(HttpStatusCode.OK, (await Post(ca, $"/api/v1/tramites/{folio}/pagos/{openpayId}/verificar")).Item1);
+
+        // Vuelve a comprobarse el adeudo de hace 4 años al firmar.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 0, fecha_pago = NULL WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(dir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        var (eFirmar, emitido) = await Post(dir, $"/api/v1/tramites/{folio}/firmar");
+        Assert.Equal((HttpStatusCode.OK, "emitido"), (eFirmar, emitido.GetProperty("estado").GetString()));
     }
 }

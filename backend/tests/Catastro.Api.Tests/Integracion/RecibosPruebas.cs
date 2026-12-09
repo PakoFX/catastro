@@ -66,7 +66,7 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var ruta = $"/api/v1/predios/{uuid}/recibos?por_pagina=100";
         Assert.Equal(6, (await Get(ca, ruta)).Cuerpo.GetProperty("total").GetInt64()); // de la carga del padrón: todo
 
-        var r = await ca.PostAsync(U("/api/v1/tramites"), JsonContent.Create(new { tipo = "no_adeudo", predio = uuid }));
+        var r = await ca.PostAsync(U("/api/v1/tramites"), JsonContent.Create(new { tipo = "cedula", predio = uuid }));
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
         var folio = JsonElement.Parse(await r.Content.ReadAsStringAsync()).GetProperty("folio").GetString();
         await Escenario.Sql(

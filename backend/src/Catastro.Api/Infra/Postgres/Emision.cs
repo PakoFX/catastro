@@ -111,7 +111,7 @@ public sealed partial class PgTx : IRepoEmision
                    sum(importe_base + recargos - descuentos) AS importe, sum(pagado) AS pagado, sum(saldo) AS saldo
               FROM padron.historial_predial
              WHERE predio_id = @predio
-               AND ejercicio > extract(year FROM now() AT TIME ZONE 'America/Mexico_City')::int - 3
+               AND NOT padron.predial_prescrito(ejercicio, periodo)
              GROUP BY ejercicio ORDER BY ejercicio
             """,
             new { predio = f.PredioId },

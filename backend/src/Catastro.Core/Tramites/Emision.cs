@@ -85,7 +85,7 @@ public sealed record DatosEmision
 
     public required IReadOnlyList<Construccion> Construcciones { get; init; }
 
-    /// <summary>Últimos tres ejercicios, del más viejo al más nuevo.</summary>
+    /// <summary>Ejercicios no prescritos (últimos 30 bimestres), del más viejo al más nuevo.</summary>
     public required IReadOnlyList<EjercicioPredial> Ejercicios { get; init; }
 
     /// <summary>Folio del recibo oficial que ampara el trámite.</summary>

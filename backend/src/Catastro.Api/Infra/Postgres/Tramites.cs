@@ -223,6 +223,29 @@ public sealed partial class PgTx : IRepoTramites
             new { predio = predio.Valor, tipo = tipo.Texto() },
             ct));
 
+    public Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM padron.historial_predial h
+                 WHERE h.predio_id = @predio AND h.saldo > 0 AND NOT padron.predial_prescrito(h.ejercicio, h.periodo)
+            )
+            """,
+            new { predio = predio.Valor },
+            ct));
+
+    public Task<bool> TramiteTieneAdeudo(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM tramites.tramite_predio tp
+                  JOIN padron.historial_predial h USING (predio_id)
+                 WHERE tp.tramite_id = @tramite AND h.saldo > 0 AND NOT padron.predial_prescrito(h.ejercicio, h.periodo)
+            )
+            """,
+            new { tramite = tramite.Valor },
+            ct));
+
     public async Task<Pagina<ResumenTramite>> ListarTramites(FiltroTramites filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);

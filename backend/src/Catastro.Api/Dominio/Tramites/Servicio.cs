@@ -33,6 +33,10 @@ public static class ServicioTramites
         {
             throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
         }
+        if (tipo == TipoTramite.NoAdeudo && await tx.TieneAdeudoPredial(p.PredioId, ct))
+        {
+            throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de pedir la constancia");
+        }
         var hoy = reloj.Hoy();
         // 15 hábiles caben de sobra en 45 naturales aunque caiga Semana Santa.
         var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
@@ -222,6 +226,9 @@ public static class ServicioTramites
             // BPMN G7: la cédula exenta se queda en revisión hasta que el Gestor captura y la envía a firma.
             case true when t.Tipo == TipoTramite.Cedula && await tx.TramiteExento(t.Id, ct):
                 break;
+            // RF-TRA-02: antes de abrir el pago (o pasar a firma si es exento), comprobar que no deba en los últimos 30 bimestres.
+            case true when t.Tipo == TipoTramite.NoAdeudo && await tx.TramiteTieneAdeudo(t.Id, ct):
+                throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de continuar");
             // D2: lo ya pagado que el Director regresó a corregir vuelve a firma sin otro cobro.
             case true when await tx.YaPagado(t.Id, ct):
                 cambio = t.Transicionar(EventoTramite.AprobarPagado, actor, null);
@@ -303,7 +310,7 @@ public static class ServicioTramites
         {
             throw new Conflicto("El predio aún no tiene clave catastral; no se puede emitir");
         }
-        if (t.Tipo == TipoTramite.NoAdeudo && !datos.SinAdeudo)
+        if (t.Tipo == TipoTramite.NoAdeudo && (!datos.SinAdeudo || await tx.TieneAdeudoPredial(datos.PredioId, ct)))
         {
             throw new Conflicto("El predio tiene adeudo de predial; no procede la constancia");
         }
