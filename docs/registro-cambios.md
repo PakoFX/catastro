@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La constancia devuelta dice qué documento corrige el solicitante (MIG-1)
+
+- **Qué cambió:**
+  - Al regresar una constancia, el Director elige el documento que hay que corregir (`requisito` en `POST /tramites/{folio}/regresar`, cuerpo nuevo `RegresoDirector`). Sin él, o si ese documento no está aprobado, responde 422 y el trámite no se mueve.
+  - Ese documento pasa a «rechazado» con el motivo del Director, y la revisión queda a su nombre. El solicitante ya puede volver a subir un documento rechazado, así que su pantalla no cambia. Al corregirlo, el trámite vuelve a revisión, el Gestor lo aprueba y, como ya estaba pagado, regresa a firma sin otra orden de pago.
+  - La cédula no cambia: vuelve al Gestor y no acepta `requisito`.
+  - Migración `0066_reabrir_documento.sql`: función `tramites.reabrir_documento` (SECURITY DEFINER). Por RLS solo el Gestor cambia documentos; la función deja al Director reabrir uno solo, el vigente y aprobado, con el trámite «por autorizar».
+  - `Devolucion.DocumentoAReabrir` (Core) decide qué documento se reabre.
+  - `FirmaDirector.tsx`: selector del documento para la constancia. Es temporal y usa componentes que ya existen; Kat decide el diseño final.
+  - Pruebas: recorrido completo (devolver, corregir, aprobar y firmar sin otro cobro), la cédula sin `requisito` y las reglas en Core.
+- **Por qué:** issue #234 (MIG-1, RF-CAS-04). La constancia regresada quedaba en observaciones con todo el expediente aprobado y el solicitante no tenía nada que corregir.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION tramites.reabrir_documento(bigint, text)`). Los documentos que se reabrieron siguen «rechazados» hasta que el solicitante suba otro.
+
 ## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
 
 - **Qué cambió:**
@@ -21,7 +35,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Pendiente para sus dueños: `Predios/Ajenos.cs`, `Pagos/Servicio.cs` y `Ordenes/Servicio.cs` siguen con la ventana de 45 días; el cambio es una línea con `tx.Vencimiento(...)`.
   - Pruebas: `Dio_7_PeriodoVacacionalLargoCaeEnElDiaHabilCorrecto`, `Dio_7_SinVacacionesDaLoMismoQueAntes` y `Dio_7_UnCalendarioSinDiasHabilesNoSeCuelga` (core).
 - **Por qué:** RF-TRA-04 (plazo de 15 días hábiles). Cierra DIO-7 (#231).
-- **Commit:** `pendiente`
+- **Commit:** `5d2b5ae`
 - **Cómo revertirlo:** `git revert <hash>`. Los trámites ya creados conservan su fecha límite.
 
 ## 2026-12-09 · El webhook de Openpay conserva solo datos de auditoría (JES-1)
