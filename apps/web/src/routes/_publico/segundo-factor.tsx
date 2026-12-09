@@ -20,7 +20,11 @@ import { aplicarErrorApi } from '@/lib/formulario'
 import { consultaSesion } from '@/lib/sesion'
 
 export const Route = createFileRoute('/_publico/segundo-factor')({
-  validateSearch: z.object({ volver: z.string().regex(/^\/(?!\/)/).optional().catch(undefined) }),
+  validateSearch: z.object({
+    volver: z.string().regex(/^\/(?!\/)/).optional().catch(undefined),
+    // RF-CTA-08: llegó aquí porque una operación sensible pidió confirmar otra vez el segundo factor.
+    motivo: z.literal('reciente').optional().catch(undefined),
+  }),
   head: () => ({ meta: [{ title: 'Verificación de seguridad · Catastro Coatzacoalcos' }] }),
   component: SegundoFactor,
 })
@@ -34,7 +38,7 @@ const metodos = [
 ] as const
 
 function SegundoFactor() {
-  const { volver } = Route.useSearch()
+  const { volver, motivo } = Route.useSearch()
   const navegar = useNavigate()
   const queryClient = useQueryClient()
   const verificar = useSegundoFactor()
@@ -135,6 +139,11 @@ function SegundoFactor() {
       </header>
 
       <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        {!alta && motivo === 'reciente' && (
+          <p role="status" className="rounded-lg bg-secondary p-4 text-sd text-secondary-foreground">
+            Por seguridad, firmar, autorizar, cambiar roles o cancelar recibos pide confirmar tu identidad si pasaron más de 30 minutos. Confírmala y vuelve a intentar la operación.
+          </p>
+        )}
         {!alta && (
           <div role="group" aria-label="Método de verificación"
             className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">

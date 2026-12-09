@@ -65,7 +65,7 @@ public sealed class CobrosModulo : IModulo
 
     private static async Task<Ok<CobrosTramite>> Decidir(string folio, SolicitudDecisionCobros c, Sesion s, ServicioCobros cobros, CancellationToken ct)
     {
-        s.Exigir(Autorizar);
+        s.ExigirReciente(Autorizar);
         var decision = EnumBd.TryParse<DecisionCobro>(c.Decision ?? "", out var d) ? d : throw new Validacion("decision", "Elige autoriza, devuelve o rechaza");
         return TypedResults.Ok(await cobros.Decidir(s.Ctx, folio, decision, c.Motivo, ct));
     }

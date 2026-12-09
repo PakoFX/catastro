@@ -153,7 +153,7 @@ public sealed class OrdenesModulo : IModulo
 
     private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        ExigirAlguno(s, Autorizan);
+        s.ExigirReciente(Autorizan.FirstOrDefault(s.Tiene) ?? Autorizan[0]);
         return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), ct), null));
     }
 

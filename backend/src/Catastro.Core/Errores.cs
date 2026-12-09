@@ -35,6 +35,12 @@ public sealed class Prohibido(string motivo) : ErrorDominio(motivo)
     public string Motivo { get; } = motivo;
 }
 
+/// <summary>
+/// RF-CTA-08: la operación es sensible y el segundo factor de la sesión tiene más de 30 minutos.
+/// La web lo reconoce por su tipo y pide confirmar el código otra vez.
+/// </summary>
+public sealed class SegundoFactorVencido() : ErrorDominio("confirma otra vez tu segundo factor para esta operación");
+
 /// <summary>ERS §4.2: quien captura no autoriza, el editor no autoriza sus trazos…</summary>
 public sealed class SeparacionFunciones(string motivo) : ErrorDominio(motivo)
 {

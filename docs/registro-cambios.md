@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Las operaciones sensibles piden un segundo factor reciente (CES-6)
+
+- **Qué cambió:**
+  - `Sesion.ExigirReciente(permiso)`: además del permiso, pide un segundo factor de los últimos 30 minutos. Si venció, responde 403 con tipo `segundo-factor-reciente` (error `SegundoFactorVencido`).
+  - Lo usan las operaciones sensibles: firmar trámites, autorizar órdenes, valores y cobros, alta de personal, cambiar rol, crear rol, fijar permisos y cancelar recibos. Lo demás sigue pidiendo solo el segundo factor de la sesión.
+  - Web: ante ese error, cualquier mutación lleva a «Verificación de seguridad» con un aviso del porqué, y al confirmar regresa a la misma pantalla para repetir la operación.
+  - `AGENTS.md` y `guia-equipo.md` agregan la fila del síntoma.
+  - Pruebas: integración (vencido → 403 `segundo-factor-reciente`; reciente pasa; sin permiso, el 403 de siempre; lo no sensible sigue funcionando), unitaria web del reconocimiento del error y e2e del regreso.
+- **Por qué:** issue #207 (CES-6, RF-CTA-08).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
+
 ## 2026-12-09 · Un código TOTP vale una sola vez y los fallos al enrolar bloquean (CES-4)
 
 - **Qué cambió:**
@@ -21,7 +33,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Reiniciar el TOTP desde administración limpia también `totp_ultimo_paso`.
   - Pruebas: el mismo código entra una sola vez, el simultáneo entra una vez, cinco fallos al enrolar bloquean, y `Totp.Paso` con el vector del RFC 6238.
 - **Por qué:** issue #205 (CES-4, RF-CTA-08).
-- **Commit:** `pendiente`
+- **Commit:** `afdc8fc`
 - **Cómo revertirlo:** `git revert <hash>`. La columna queda en la base; para quitarla, una migración nueva con `ALTER TABLE seguridad.usuario DROP COLUMN totp_ultimo_paso`.
 
 ## 2026-12-09 · El ingreso no revela el bloqueo y los fallos simultáneos sí cuentan (CES-5 y CES-7)
