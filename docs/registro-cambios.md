@@ -12,12 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
+
+- **Qué cambió:**
+  - `DiasHabiles.SumarPorTramos` (`Catastro.Core`) pide los días inhábiles al calendario por tramos de 45 días, sin huecos, hasta completar los días hábiles. Antes se pedía una sola ventana de 45 días naturales y, con un periodo vacacional largo, los inhábiles que caían después se contaban como hábiles.
+  - `IRepoTramites.Vencimiento(desde, dias)` lo usa con `catalogo.dia_inhabil`. La solicitud de cédula y constancia (fecha límite) y el plazo de oposición de un cambio de propietario exento ya lo usan.
+  - Si el calendario no deja ningún día hábil en tres años, responde 409 en vez de quedarse en un ciclo.
+  - Pendiente para sus dueños: `Predios/Ajenos.cs`, `Pagos/Servicio.cs` y `Ordenes/Servicio.cs` siguen con la ventana de 45 días; el cambio es una línea con `tx.Vencimiento(...)`.
+  - Pruebas: `Dio_7_PeriodoVacacionalLargoCaeEnElDiaHabilCorrecto`, `Dio_7_SinVacacionesDaLoMismoQueAntes` y `Dio_7_UnCalendarioSinDiasHabilesNoSeCuelga` (core).
+- **Por qué:** RF-TRA-04 (plazo de 15 días hábiles). Cierra DIO-7 (#231).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los trámites ya creados conservan su fecha límite.
+
 ## 2026-12-09 · El webhook de Openpay conserva solo datos de auditoría (JES-1)
 
 - **Qué cambió:** las notificaciones nuevas conservan tipo e identificador en sus columnas habituales. El JSON guarda únicamente el estado reconocido, el importe numérico y la referencia de orden válidos, cuando estén presentes. El aviso de verificación conserva su código en `openpay_id` y guarda un JSON vacío.
 - **Datos anteriores:** la migración 0065 conserva las filas y sus metadatos y reduce únicamente el JSON a los mismos campos. La prueba SQL la aplica dos veces y comprueba que la segunda ejecución no reescribe filas.
 - **Por qué:** issue #241. El JSON completo podía incluir datos de tarjeta y del cliente que la conciliación no usa. El aviso todavía encola la consulta a la pasarela y la confirmación se basa en esa consulta.
-- **Commit:** `pendiente`
+- **Commit:** `fe165ff`
 - **Cómo revertirlo:** revertir el cambio de código no recupera el JSON descartado por la migración 0065. Coordinar el saneamiento con la actualización de la API para que solo se registren eventos minimizados.
 
 ## 2026-12-09 · El Director firma y el worker emite con la misma llave, la suya (MIG-2)
@@ -29,7 +41,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `make llave CORREO=<correo> KID=<kid>` crea y registra la llave de otro Director en la carpeta de llaves. `make llave` solo sigue igual.
   - Pruebas: dos Directores con llave vigente firman y cada documento sale con su llave y su firma verificable; quien no tiene su llave en el servidor no puede firmar; una emisión que falló porque faltaba la llave termina bien al reintentarla. Las pruebas que daban llave al Director usan `Escenario.LlaveDe`.
 - **Por qué:** issue #235 (MIG-2, RF-TRA-10). La API aceptaba al Director con cualquier llave vigente y pasaba el trámite a «emitido», pero el worker solo tenía una llave y fallaba si era de otra persona: el trámite se quedaba sin cédula.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `e32e0f4` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las llaves creadas con `make llave CORREO=… KID=…` quedan en `seguridad.llave_firma` y en la carpeta de llaves.
 
 ## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
@@ -43,6 +55,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #210 (CES-11, RF-MOR-01).
 - **Commit:** `60e549d`
 - **Cómo revertirlo:** `git revert <hash>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION seguridad.archivo_en_uso(text)`); los trabajos `limpiar_archivo` pendientes se quedan en la cola sin manejador.
+
 
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
@@ -100,7 +113,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La cédula imprime el factor de cada construcción en la columna «DEM.» (`cedula.typ`); las cédulas ya emitidas no lo traen y muestran «—».
   - Pruebas: `Rf_Tra_06_MismaAreaYTipologiaConDistintoDemeritoValenDistinto`, `Rf_Tra_06_DemeritoPorConservacion` y `Rf_Tra_06_DemeritoPorEdad` (core).
 - **Por qué:** RF-TRA-06 (construcción = Σ área × valor por tipo × deméritos). Antes solo se aplicaban los coeficientes del terreno. Cierra DIO-3 (#227).
-- **Commit:** `pendiente`
+- **Commit:** `b71cc6b`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; las cédulas emitidas guardan su valor y no cambian.
 
 ## 2026-12-09 · La escritura se coteja con el titular del trámite (DIO-4)
