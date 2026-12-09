@@ -66,7 +66,7 @@ function Ingreso() {
   }
 
   return (
-    <LayoutAcceso panelAmplio>
+    <LayoutAcceso>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Te damos la bienvenida</h1>
         <p className="text-muted-foreground">Inicia sesión con tu correo, CURP o RFC.</p>
@@ -110,9 +110,9 @@ function Ingreso() {
           </div>
           <p className="mt-2 text-sd text-muted-foreground">
             Al iniciar sesión aceptas el{' '}
-            <a href="/privacidad" className="text-primary underline">
+            <Link to="/privacidad" className="text-primary underline">
               aviso de privacidad
-            </a>
+            </Link>
             . Tus datos se usan solo para trámites catastrales.
           </p>
           <Button type="submit" className="mt-2 w-full" disabled={form.formState.isSubmitting}>

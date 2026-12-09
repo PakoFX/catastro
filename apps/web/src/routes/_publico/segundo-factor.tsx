@@ -132,7 +132,7 @@ function SegundoFactor() {
   }
 
   return (
-    <LayoutAcceso panelAmplio>
+    <LayoutAcceso>
       <header className="mx-auto flex w-full max-w-sm items-center gap-3">
         <ShieldCheck className="size-10 shrink-0 text-primary" aria-hidden />
         <h1 className="font-serif text-h2 leading-tight font-normal">{alta ? 'Activa tu segundo factor' : 'Verificación de seguridad'}</h1>
@@ -181,11 +181,11 @@ function SegundoFactor() {
                   <code className="break-all font-mono font-semibold">{alta.secreto.match(/.{1,4}/g)?.join(' ')}</code>
                   {' '}o{' '}
                   <a href={alta.uri} className="font-semibold underline">
-                    abrela en tu telefono
+                    ábrela en tu teléfono
                   </a>
                   .
                 </li>
-                <li>Escribe abajo el codigo que te muestre.</li>
+                <li>Escribe abajo el código que te muestre.</li>
               </ol>
             )}
             <Form {...form}>
@@ -253,7 +253,7 @@ function SegundoFactor() {
                 </p>
               </div>
             ))}
-            <p className="text-sd text-muted-foreground">Tu navegador usa la llave para firmar el reto localmente. Compatible con llave PKCS8 sin cifrar (demo).</p>
+            <p className="text-sd text-muted-foreground">Tu navegador usa la llave para firmar el reto localmente. Para la demostración, usa la llave de prueba.</p>
             <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={retoEfirma.isPending || confirmarEfirma.isPending}>
               {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
             </Button>

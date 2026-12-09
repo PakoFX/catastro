@@ -12,6 +12,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Diseño unificado de las pantallas de acceso (KAT-3, #185)
+
+- **Qué cambió:** las seis pantallas comparten un panel lateral compacto y un formulario amplio. El selector de registro funciona con teclado y los errores de recuperación tienen espacio reservado.
+- **Por qué:** dar un comportamiento consistente al cambiar de pantalla, tema o tipo de persona.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-09 · El diálogo de «Regresar» nombra el documento que se corrige (MIG-1, #234)
 
 - **Qué cambió:** en `FirmaDirector.tsx`, al regresar una constancia, el diálogo dice «volverá a subir: <documento elegido>» en vez de «el documento elegido». Sigue siendo la pantalla temporal; el diseño final es de Kat.

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
+import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
@@ -24,7 +25,7 @@ function Recuperar() {
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '' } })
 
   return (
-    <LayoutAcceso panelAmplio>
+    <LayoutAcceso>
       {solicitar.isSuccess ? (
         // La API contesta 202 exista o no la cuenta: no revelamos qué cuentas existen.
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
@@ -51,6 +52,7 @@ function Recuperar() {
               noValidate
               className="flex flex-col gap-2"
             >
+              <ErrorFormulario mensaje={form.formState.errors.root?.message} />
               <Campo control={form.control} name="correo" etiqueta="Correo, CURP o RFC" autoComplete="username" />
               <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
                 Enviar enlace
