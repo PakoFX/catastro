@@ -47,7 +47,7 @@ export function DialogoMovimiento({
 }: {
   tipo: keyof typeof TEXTOS
   predio: string
-  /** Fusión: los demás predios del ciudadano, para elegir. */
+  /** Fusión: los demás predios del ciudadano, para elegir (solo los suyos, EVE-1). */
   predios: MiPredioOutput[]
   onSolicitado: (t: DetalleTramiteOutput) => void
   destacado?: boolean
@@ -57,7 +57,7 @@ export function DialogoMovimiento({
   const fusion = tipo === 'fusion'
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { causa: '', predios: fusion ? [] : [predio] } })
   const elegidos = form.watch('predios')
-  const otros = predios.filter((p) => p.uuid !== predio && p.estado === 'activo')
+  const otros = predios.filter((p) => p.uuid !== predio && p.estado === 'activo' && p.propio)
   const t = TEXTOS[tipo]
 
   async function enviar({ predios: elegidos, causa }: z.output<typeof esquema>) {

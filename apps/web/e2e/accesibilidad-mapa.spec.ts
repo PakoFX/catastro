@@ -30,6 +30,7 @@ const ficha = {
   estado: 'activo',
   superficie_m2: '100.00',
   al_corriente: false,
+  propio: true,
   codigo_postal: '96400',
   exento: false,
   manzana: '001',

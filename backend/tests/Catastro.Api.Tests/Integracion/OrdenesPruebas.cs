@@ -1075,6 +1075,20 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, t) = await Pedir(mor, "POST", "/api/v1/tramites", new { tipo = "cedula", predio = uuid });
         Assert.True(e == HttpStatusCode.Created, t.ToString());
         Assert.Contains(t.GetProperty("requisitos").EnumerateArray(), r => Texto(r, "clave") == "CARTA_PODER" && r.GetProperty("obligatorio").GetBoolean());
+        // EVE-1: verlo no basta para moverlo. Quien lo sigue no abre fusión, subdivisión ni baja, y «mis predios» se lo marca.
+        foreach (var mov in new object[]
+                 {
+                     new { tipo = "baja", predios = new[] { uuid }, causa = "duplicado" },
+                     new { tipo = "subdivision", predios = new[] { uuid } },
+                     new { tipo = "fusion", predios = new[] { uuid } },
+                 })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(mor, "POST", "/api/v1/tramites/movimiento", mov)).Estado);
+        }
+        Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id) WHERE tp.predio_id = @predio AND t.tipo IN ('fusion', 'subdivision', 'baja')", new { predio }));
+        bool Propio(JsonElement lista) => lista.EnumerateArray().Single(p => p.GetProperty("uuid").GetGuid() == uuid).GetProperty("propio").GetBoolean();
+        Assert.False(Propio((await Pedir(mor, "GET", "/api/v1/predios/mios")).Cuerpo));
+        Assert.True(Propio((await Pedir(duenoHttp, "GET", "/api/v1/predios/mios")).Cuerpo));
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(duenoHttp, "POST", ruta, new { decision = "retira" })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
 

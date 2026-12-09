@@ -108,6 +108,11 @@ public static class ServicioOrdenes
         foreach (var uuid in predios)
         {
             var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+            // EVE-1: ver el predio (seguirlo, tenerlo por instrumento o haberlo vinculado) no basta para moverlo.
+            if (!await tx.EsDuenoVigente(p.PredioId, ct))
+            {
+                throw new Prohibido("Solo el dueño del predio puede pedir este movimiento");
+            }
             foreach (var abierto in new[] { TipoTramite.Fusion, TipoTramite.Subdivision, TipoTramite.Baja })
             {
                 if (await tx.TramiteAbierto(p.PredioId, abierto, ct) is { } folio)

@@ -269,6 +269,15 @@ public sealed partial class PgTx : IRepoOrdenes
             ct));
     }
 
+    public Task<bool> EsDuenoVigente(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM padron.propietario_predio
+                            WHERE predio_id = @predio AND persona_id = seguridad.dueno_actual() AND upper_inf(vigencia))
+            """,
+            new { predio = predio.Valor },
+            ct));
+
     public Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(predios);
