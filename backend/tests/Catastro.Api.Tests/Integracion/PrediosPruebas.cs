@@ -615,6 +615,13 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (_, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (id, uuid) = await PredioActivo(await Escenario.PersonaDe(usuario));
+        // Lejos de la cuadrícula donde las demás pruebas (en paralelo) crean sus predios: nadie más cambia esta tesela.
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(333600, 2003600, 333608, 2003608, 32615), 4326))
+             WHERE predio_id = @id
+            """, new { id });
         var (ajeno, _) = await Con(Rol.Ciudadano);
         var (ges, _) = await Con(Rol.Gestor);
         var (dir, _) = await Con(Rol.Director);
