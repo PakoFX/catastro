@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La subdivisión ya no repite claves cuando la manzana llega al lote 999 (EVE-2, #214)
+
+- **Qué cambió:**
+  - Al asignar la clave de un predio nuevo, `UbicacionParaClave` (`Infra/Postgres/Ordenes.cs`) devuelve el siguiente número de lote sin recortarlo. Antes, `lpad(…, 3, '0')` convertía el lote 1000 en «100», una clave que ya existía.
+  - `UbicacionClave` (Core) dice si alcanzan las claves (`Alcanzan`, máximo 999) y por qué no (`SinClaves`).
+  - La subdivisión revisa, **antes de dar de baja al madre**, que en cada manzana alcancen las claves para todos sus lotes. Si no alcanzan, el Director recibe 409 con el motivo y no cambia nada: el madre sigue activo y no se crea ningún lote. El alta revisa lo mismo para su predio.
+- **Por qué:** RF-MOV-04 asigna claves consecutivas; repetir una rompe la clave catastral.
+- **Pruebas:**
+  - Core: `Eve_2_*`;
+  - integración `Rf_Mov_03_04_FusionYSubdivision`: con el lote 999 ocupado, autorizar responde 409, el madre sigue activo y no hay lotes; sin él, se autoriza.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 ## 2026-12-09 · Los adjuntos con vigencia vencen y el trámite en observaciones vence a los 15 días hábiles (DIO-5)
 
 - **Qué cambió:**

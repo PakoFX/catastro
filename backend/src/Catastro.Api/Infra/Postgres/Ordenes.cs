@@ -358,14 +358,14 @@ public sealed partial class PgTx : IRepoOrdenes
         return [.. orden.Select(i => (int)i - 1)];
     }
 
-    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, int Siguiente);
 
     public async Task<UbicacionClave?> UbicacionParaClave(string geojson, CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenUbicacion>(Cmd(
             $$"""
             SELECT z.manzana_id, r.zona::text AS zona, r.numero::text AS region, z.numero::text AS manzana,
-                   lpad((coalesce(max(p.lote::int), 0) + 1)::text, 3, '0') AS lote
+                   coalesce(max(p.lote::int), 0) + 1 AS siguiente
               FROM cartografia.manzana z
               JOIN cartografia.region r USING (region_id)
               LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{3}$'
@@ -375,7 +375,7 @@ public sealed partial class PgTx : IRepoOrdenes
             """,
             new { geojson },
             ct));
-        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Lote);
+        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Siguiente);
     }
 
     public async Task<PredioId> NuevoLote(long ot, PredioId madre, string geojson, CancellationToken ct = default)
