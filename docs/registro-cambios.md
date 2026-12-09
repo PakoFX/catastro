@@ -34,6 +34,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · El predial de un predio exento no abre una orden (JES-3)
+
+- **Qué cambió:** la consulta predial responde sin bimestres cobrables ni pago en curso cuando el padrón marca el predio como exento. Al intentar iniciar el pago se informa de la exención antes de crear o reutilizar una orden. Recibos toma la exención de la ficha existente para distinguirla de un saldo al corriente.
+- **Por qué:** issue #243 (RF-PAG-08). El ciudadano podía abrir una orden que el cobro rechazaría.
+- **Orden anterior:** si el predio se vuelve exento, la orden se conserva y el cobro existente impide crear intentos nuevos. Queda por definir qué hacer con referencias externas generadas antes de la exención.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** revertir el cambio de código. No requiere migración.
+
 ## 2026-12-09 · Una carga fallida en un trámite ya no deja el archivo huérfano (DIO-6)
 
 - **Qué cambió:**
