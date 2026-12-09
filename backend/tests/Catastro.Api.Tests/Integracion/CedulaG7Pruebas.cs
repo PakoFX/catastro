@@ -42,11 +42,7 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var llave = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, llave, kid, correoDir!, TextWriter.Null);
-        File.Delete(llave);
+        await Escenario.LlaveDe(dir);
 
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
         await Escenario.AsignarClave(predioId);

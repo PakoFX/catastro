@@ -55,21 +55,14 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Director con llave registrada; otro Director sin llave.
         var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
         await using var conexion = new NpgsqlConnection(dueno);
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, ruta, kid, correoDir!, TextWriter.Null);
-        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
-        File.Delete(ruta);
+        var firmador = await Escenario.LlaveDe(dir);
         var (cSinLlave, _) = await Escenario.ClienteCon(api, Rol.Director);
 
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
 
-        var emisor = new EmisorDocumentos(
-            api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
-            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+        var emisor = Emisor();
 
         // --- Cédula ---
         var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
@@ -138,5 +131,75 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var firma = await conexion.ExecuteScalarAsync<byte[]>(
             "SELECT firma FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = constancia.Uuid });
         Assert.True(Ed25519.Verificar(firmador.ClavePublica, Catastro.Core.Tramites.CargaFirmada.DesdeJson(guardada!).Canonica(), firma!));
+    }
+
+    /// <summary>
+    /// #235 (RF-TRA-10): la API y el worker eligen la llave con la misma regla. Dos Directores con llave vigente
+    /// firman y cada documento sale firmado con la llave de quien autorizó; quien no tiene su llave en el servidor
+    /// no puede firmar, y una emisión que falló porque faltaba la llave termina bien al reintentarla.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Tra_10_CadaDirectorEmiteConSuLlaveYElReintentoTermina()
+    {
+        var (cDir1, dir1) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cDir2, dir2) = await Escenario.ClienteCon(api, Rol.Director);
+        var llave1 = await Escenario.LlaveDe(dir1);
+        var llave2 = await Escenario.LlaveDe(dir2);
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var emisor = Emisor();
+
+        // Los dos emiten, cada uno con su llave.
+        foreach (var (cliente, director, llave) in new[] { (cDir1, dir1, llave1), (cDir2, dir2, llave2) })
+        {
+            var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+            Assert.Equal(HttpStatusCode.OK, (await Post(cliente, $"/api/v1/tramites/{folio}/firmar")).Item1);
+            var doc = await emisor.Emitir(new TramiteId(tramite));
+            await FirmadoCon(doc.Uuid, director, llave);
+        }
+
+        // La llave del tercer Director está registrada, pero su privada no está en el servidor: no firma.
+        var (cDir3, dir3) = await Escenario.ClienteCon(api, Rol.Director);
+        var llave3 = await Escenario.LlaveDe(dir3);
+        var ruta3 = Llavero.Ruta(ApiDePrueba.CarpetaLlaves, llave3.Kid);
+        var fuera = $"{ruta3}.fuera";
+        File.Move(ruta3, fuera);
+        var (folio3, tramite3) = await PorAutorizar(ca, "cedula", predio);
+        var firmar3 = $"/api/v1/tramites/{folio3}/firmar";
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir3, firmar3)).Item1);
+        Assert.Equal("por_autorizar", await Escenario.Escalar<string>(
+            "SELECT estado::text FROM tramites.tramite WHERE tramite_id = @tramite3", new { tramite3 }));
+
+        // Con su llave firma; si la llave falta cuando corre el worker, la emisión falla y el reintento termina.
+        File.Move(fuera, ruta3);
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir3, firmar3)).Item1);
+        File.Move(ruta3, fuera);
+        await Assert.ThrowsAsync<ErrorInfra>(() => emisor.Emitir(new TramiteId(tramite3)));
+        File.Move(fuera, ruta3);
+        var reintento = await emisor.Emitir(new TramiteId(tramite3));
+        Assert.StartsWith("CED-", reintento.Folio, StringComparison.Ordinal);
+        await FirmadoCon(reintento.Uuid, dir3, llave3);
+    }
+
+    private EmisorDocumentos Emisor() => new(
+        api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Llavero>(), api.Services.GetRequiredService<IArchivos>(),
+        new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+
+    /// <summary>El documento lo firmó ese Director, con esa llave, y la firma se verifica con su clave pública.</summary>
+    private static async Task FirmadoCon(Guid uuid, UsuarioId director, LlaveLocal llave)
+    {
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var (kid, firmadoPor, carga, firma) = await c.QuerySingleAsync<(string, long, string, byte[])>(
+            """
+            SELECT l.kid, d.firmado_por, d.carga_firmada::text, d.firma
+              FROM tramites.documento_emitido d JOIN seguridad.llave_firma l USING (llave_id)
+             WHERE d.uuid_publico = @uuid
+            """,
+            new { uuid });
+        Assert.Equal((llave.Kid, director.Valor), (kid, firmadoPor));
+        var cargaFirmada = Catastro.Core.Tramites.CargaFirmada.DesdeJson(carga);
+        Assert.Equal(llave.Kid, cargaFirmada.Kid);
+        Assert.True(Ed25519.Verificar(llave.ClavePublica, cargaFirmada.Canonica(), firma));
     }
 }

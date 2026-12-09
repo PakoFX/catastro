@@ -34,7 +34,7 @@ public sealed record NuevaEmision(
 /// Worker: genera, firma, sube y registra la cédula o la constancia del trámite (RF-TRA-05..09, RF-43, RF-44).
 /// Portado de dominio/tramites/emision.rs. Idempotente por trámite: si ya hay documento, lo devuelve.
 /// </summary>
-public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, IArchivos archivos, Typst typst, Configuracion config, ILogger<EmisorDocumentos> log)
+public sealed partial class EmisorDocumentos(PgSistema pg, Llavero llavero, IArchivos archivos, Typst typst, Configuracion config, ILogger<EmisorDocumentos> log)
 {
     /// <summary>Coatzacoalcos: UTC−6 fijo (sin horario de verano desde 2022).</summary>
     public static readonly TimeSpan HoraLocal = TimeSpan.FromHours(-6);
@@ -48,6 +48,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
         DatosEmision datos;
         string folio;
         (short Id, UsuarioId Titular) llave;
+        LlaveLocal firmador;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             if (await tx.DocumentoDelTramite(tramite, ct) is { } ya)
@@ -55,11 +56,13 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
                 return ya;
             }
             datos = await tx.DatosEmision(tramite, ct) ?? throw new NoEncontrado("trámite con predio");
-            llave = await tx.LlaveVigente(firmador.Kid, ct) ?? throw new ErrorInfra($"la llave {firmador.Kid} no está vigente");
-            if (datos.AutorizadoPor != llave.Titular)
-            {
-                throw new ErrorInfra($"la llave {firmador.Kid} no es de quien autorizó {datos.TramiteFolio}");
-            }
+            // #235: la llave de quien autorizó, con la misma regla que usó la API al dejarlo firmar. Si el servidor
+            // no la tiene, el trabajo falla y se reintenta: termina en cuanto la llave esté en la carpeta de llaves.
+            var director = datos.AutorizadoPor ?? throw new ErrorInfra($"{datos.TramiteFolio} no tiene quien lo autorizó");
+            var deDirector = await llavero.De(tx, director, ct)
+                ?? throw new ErrorInfra($"quien autorizó {datos.TramiteFolio} no tiene una llave vigente en el servidor");
+            llave = (deDirector.Id, director);
+            firmador = deDirector.Firmador;
             folio = await tx.ReservarFolio(datos.Tipo, ct);
             await tx.Confirmar(ct);
         }

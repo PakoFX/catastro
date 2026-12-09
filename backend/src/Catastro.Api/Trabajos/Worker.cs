@@ -28,6 +28,27 @@ public sealed class ManejadorCorreo(ICorreos correos) : IManejadorTrabajo
 }
 
 /// <summary>
+/// <c>limpiar_archivo</c>: borra un objeto que se subió pero que ninguna fila usa (la carga falló o
+/// la API se cayó antes de confirmar). Si ya está en uso, no hace nada.
+/// </summary>
+public sealed class ManejadorLimpiarArchivo(NpgsqlDataSource fuente, IArchivos archivos) : IManejadorTrabajo
+{
+    public string Tipo => "limpiar_archivo";
+
+    public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
+    {
+        var llave = ((LimpiarArchivo)trabajo).Llave;
+        await using var c = await fuente.OpenConnectionAsync(ct);
+        var enUso = await c.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT seguridad.archivo_en_uso(@llave)", new { llave }, cancellationToken: ct));
+        if (!enUso)
+        {
+            await archivos.Borrar(llave, ct);
+        }
+    }
+}
+
+/// <summary>
 /// Worker de <c>auditoria.cola_trabajo</c> (outbox). Toma un trabajo en una transacción corta, lo ejecuta
 /// SIN transacción abierta y registra el resultado. Fallas: reintento con backoff exponencial hasta
 /// <c>max_intentos</c>; al agotarlos queda fallido y se administra en <c>/api/v1/trabajos</c>.

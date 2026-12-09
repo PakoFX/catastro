@@ -24,6 +24,31 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. Los trámites ya creados conservan su fecha límite.
 
+## 2026-12-09 · El Director firma y el worker emite con la misma llave, la suya (MIG-2)
+
+- **Qué cambió:**
+  - `Llavero` (`Infra/Llavero.cs`): las llaves privadas que tiene el servidor, por `kid`. La principal (`FIRMA_LLAVE_PRIVADA_PATH` + `FIRMA_KID`) y un `<kid>.key` por Director en la carpeta de llaves (`FIRMA_LLAVES_DIR`; vacía, la carpeta de la principal). `Llavero.De(usuario)` da la llave con la que firma esa persona: vigente en `seguridad.llave_firma` y con su privada en el servidor (la más reciente si hay varias).
+  - Autorizar (`ServicioTramites.Firmar`) y emitir (`EmisorDocumentos`, el worker) usan esa misma regla. La API ya no deja firmar con una llave que el worker no puede usar (409), y el worker firma con la llave de quien autorizó, no con la única del servidor.
+  - `IRepoEmision.TieneLlave` pasa a `LlavesVigentes` (id y kid).
+  - `make llave CORREO=<correo> KID=<kid>` crea y registra la llave de otro Director en la carpeta de llaves. `make llave` solo sigue igual.
+  - Pruebas: dos Directores con llave vigente firman y cada documento sale con su llave y su firma verificable; quien no tiene su llave en el servidor no puede firmar; una emisión que falló porque faltaba la llave termina bien al reintentarla. Las pruebas que daban llave al Director usan `Escenario.LlaveDe`.
+- **Por qué:** issue #235 (MIG-2, RF-TRA-10). La API aceptaba al Director con cualquier llave vigente y pasaba el trámite a «emitido», pero el worker solo tenía una llave y fallaba si era de otra persona: el trámite se quedaba sin cédula.
+- **Commit:** `e32e0f4` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las llaves creadas con `make llave CORREO=… KID=…` quedan en `seguridad.llave_firma` y en la carpeta de llaves.
+
+## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
+
+- **Qué cambió:**
+  - Antes de subir, `ServicioIdentidad.Subir` confirma la intención: encola `limpiar_archivo` con la llave, para dentro de 15 minutos. Si algo falla después de subir y antes de confirmar, borra el archivo en ese momento.
+  - Trabajo nuevo `limpiar_archivo` (`ManejadorLimpiarArchivo`): si ninguna fila usa la llave, borra el objeto; si la carga terminó, no hace nada. Cubre también que la API se caiga a la mitad.
+  - Migración `0064_archivo_en_uso.sql`: función `seguridad.archivo_en_uso(llave)` (SECURITY DEFINER) que revisa `seguridad.documento_identidad` y `tramites.documento`, porque el worker no tiene usuario en RLS. Sirve igual para DIO-6 (#230).
+  - `IArchivos.Borrar` en memoria, disco y R2 (idempotente).
+  - Pruebas: con el almacenamiento simulado, un fallo después de subir no deja archivo ni fila y sí deja la limpieza agendada; la limpieza borra lo huérfano y respeta lo que está en uso.
+- **Por qué:** issue #210 (CES-11, RF-MOR-01).
+- **Commit:** `60e549d`
+- **Cómo revertirlo:** `git revert <hash>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION seguridad.archivo_en_uso(text)`); los trabajos `limpiar_archivo` pendientes se quedan en la cola sin manejador.
+
+
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
 - **Qué cambió:**

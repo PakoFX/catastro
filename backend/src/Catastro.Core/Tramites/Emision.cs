@@ -154,6 +154,6 @@ public interface IRepoEmision
     /// <summary>BPMN G7: el Gestor ya guardó la captura de la cédula.</summary>
     Task<bool> TieneCaptura(TramiteId tramite, CancellationToken ct = default);
 
-    /// <summary>¿Tiene el usuario una llave de firma vigente?</summary>
-    Task<bool> TieneLlave(UsuarioId usuario, CancellationToken ct = default);
+    /// <summary>Llaves de firma vigentes del usuario (id y kid), de la más reciente a la más vieja.</summary>
+    Task<IReadOnlyList<(short Id, string Kid)>> LlavesVigentes(UsuarioId usuario, CancellationToken ct = default);
 }

@@ -185,6 +185,19 @@ public static class Escenario
         return (await c.ExecuteScalarAsync<T>(sql, args))!;
     }
 
+    /// <summary>
+    /// #235: llave de firma nueva y vigente a nombre del usuario, con su privada en la carpeta de llaves de la API
+    /// de prueba (así puede firmar y el worker emitir con ella). Devuelve la llave para verificar firmas.
+    /// </summary>
+    public static async Task<Catastro.Api.Infra.LlaveLocal> LlaveDe(UsuarioId usuario)
+    {
+        var correo = await Escalar<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var ruta = Catastro.Api.Infra.Llavero.Ruta(ApiDePrueba.CarpetaLlaves, kid);
+        await Catastro.Api.Infra.LlaveLocal.Registrar(UrlDueno, ruta, kid, correo, TextWriter.Null);
+        return Catastro.Api.Infra.LlaveLocal.DesdeArchivo(ruta, kid);
+    }
+
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>
     public static async Task<(HttpClient Http, UsuarioId Usuario)> ClienteCon(ApiDePrueba api, Rol rol)
     {

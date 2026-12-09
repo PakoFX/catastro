@@ -382,12 +382,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var persona = await Escenario.PersonaDe(uCiu);
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (dir, uDir) = await Escenario.ClienteCon(api, Rol.Director);
-        var dueno = Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
-        var correoDir = await Escenario.Escalar<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = uDir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var rutaLlave = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, rutaLlave, kid, correoDir, TextWriter.Null);
-        File.Delete(rutaLlave);
+        await Escenario.LlaveDe(uDir);
 
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
         var actual = (hoy.Year * 6) + ((hoy.Month - 1) / 2);
