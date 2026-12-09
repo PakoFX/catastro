@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Zona, servicio y manzana quedan fechados el día en que se aprueban
+
+- **Qué cambió:** con la migración 0060, `catalogo.decidir_propuesta` guarda como fecha de zona, servicio y manzana el día de la aprobación, tanto en la propuesta como en `servicio_tramo`. Antes guardaba el día de la propuesta. Mientras está pendiente, la tabla de Valores dice «Al aprobarse». Suelo y construcción conservan la vigencia que eligió el Gestor.
+- **Por qué:** esos cambios se aplican al aprobarse, y la fecha mostraba otra cosa (RF-VAL-01, #268).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La función queda como en la 0043 solo con una migración nueva que la reponga. Las propuestas ya aprobadas conservan su fecha.
+
 ## 2026-12-09 · Filtros por zona, uso y tipo de registro en la búsqueda del personal
 
 - **Qué cambió:** `GET /predios` acepta `zona`, `uso` y `tipo_registro`, que se combinan con la búsqueda por texto. Un valor desconocido responde 422 con su campo. Si el predio no tiene zona propia, toma la de su región. El visor catastral agrega tres selectores que se guardan en la URL y permiten buscar sin texto.
 - **Por qué:** completar RF-MAP-04 (#269).
-- **Commit:** `pendiente`
+- **Commit:** `64c3074`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Documentación al día con los cinco roles y los BPMN definitivos

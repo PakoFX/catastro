@@ -101,6 +101,9 @@ const DECISIONES = [
   { decision: 'rechaza', boton: 'Rechazar', descripcion: 'Nada cambia.', variante: 'destructive' },
 ] as const
 
+// Zona, servicio y manzana valen desde el día en que el Director los aprueba (RF-VAL-01).
+const SIN_VIGENCIA = new Set(['zona', 'servicio', 'manzana'])
+
 function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
   const queryClient = useQueryClient()
   const decidir = useDecidirValor()
@@ -112,7 +115,9 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
         <span className="block text-sd text-muted-foreground">{p.motivo}</span>
         {p.motivo_decision && <span className="block text-sd">Director: {p.motivo_decision}</span>}
       </TableCell>
-      <TableCell className="whitespace-nowrap">{formatoDia(p.desde)}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        {p.estado === 'por_autorizar' && SIN_VIGENCIA.has(p.tipo) ? 'Al aprobarse' : formatoDia(p.desde)}
+      </TableCell>
       <TableCell className="text-right tabular-nums">{p.afectados.toLocaleString('es-MX')}</TableCell>
       <TableCell>
         <Chip tono={e.tono} tamano="chico">
