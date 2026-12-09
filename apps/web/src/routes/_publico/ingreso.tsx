@@ -49,7 +49,12 @@ function Ingreso() {
       const error = aplicarErrorApi(form, e)
       if (error.status === 401) {
         form.clearErrors('root')
-        form.setError('contrasena', { message: 'Los datos de acceso no coinciden' }, { shouldFocus: true })
+        // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): el aviso cubre los dos casos.
+        form.setError(
+          'contrasena',
+          { message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos.' },
+          { shouldFocus: true },
+        )
       }
       return
     }

@@ -147,5 +147,5 @@ Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las 
 | `demo` dijo «creado» antes de migrar y ahora «ya existía», pero la cuenta no entra | Después de migrar, en tu base **local**: `DELETE FROM padron.persona p WHERE p.nombres = 'DEMO' AND NOT EXISTS (SELECT 1 FROM seguridad.usuario u WHERE u.persona_id = p.persona_id);` y corre `demo` otra vez |
 | Error al entrar o `valor desconocido de Rol` | Código y base de distinta versión: `git pull`, `migrar` y reiniciar la API |
 | «Los datos de acceso no coinciden» con `ges@` o `mor@` | Falta crear las cuentas: comando `demo` del paso 1 |
-| Cuenta bloqueada temporalmente | Cinco intentos fallidos; espera 15 minutos |
+| «Los datos de acceso no coinciden» aunque la contraseña sea la correcta | Cinco intentos fallidos bloquean la cuenta 15 minutos, y mientras tanto el ingreso responde lo mismo que con datos incorrectos; espera 15 minutos |
 | No llega el código o el enlace | Sin llaves de Resend en tu `.env` no sale correo |

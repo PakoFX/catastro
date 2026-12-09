@@ -110,16 +110,24 @@ public sealed class CuentasModulo : IModulo
     private static async Task<NoContent> IniciarSesion(
         SolicitudSesion s, Anonimo anonimo, Pg pg, IHashContrasenas hash, IReloj reloj, HttpContext http, CancellationToken ct)
     {
-        // Un formato inválido es un intento fallido más, sin pistas.
+        // Un formato inválido es un intento fallido más, sin pistas. Una contraseña sin forma también cuenta para el bloqueo.
         IdentificadorAcceso quien;
-        Contrasena contrasena;
         try
         {
-            (quien, contrasena) = (IdentificadorAcceso.Nuevo(s.Correo), Contrasena.Nueva(s.Contrasena ?? ""));
+            quien = IdentificadorAcceso.Nuevo(s.Correo);
         }
         catch (ErrorValor)
         {
             throw new NoAutenticado();
+        }
+        Contrasena? contrasena;
+        try
+        {
+            contrasena = Contrasena.Nueva(s.Contrasena ?? "");
+        }
+        catch (ErrorValor)
+        {
+            contrasena = null;
         }
         var id = await ServicioCuentas.IniciarSesion(pg, hash, reloj, anonimo.Ctx, quien, contrasena, ct);
         Cookie(http, id.ToString(), ServicioCuentas.HorasSesion * 3600L);

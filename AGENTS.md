@@ -224,7 +224,7 @@ git switch develop && git pull                 # 7. de vuelta al día
 | CI: `dotnet format --verify-no-changes` falla | Formato. | `make fmt` y commit. |
 | Playwright no arranca o `port 5174 is already in use` | Las e2e levantan su propio Vite en el 5174. | Cerrar lo que use el 5174 o dejar uno corriendo ahí (`reuseExistingServer`). |
 | No entra con las cuentas demo | No se crearon o se usa otra contraseña. | `make demo`; la contraseña es `demo-catastro-2026` salvo que tu `.env` defina `DEMO_CONTRASENA`. |
-| «Cuenta bloqueada temporalmente» | Cinco intentos fallidos. | Esperar 15 minutos. |
+| «Los datos de acceso no coinciden» con la contraseña correcta | Cinco intentos fallidos bloquean la cuenta 15 minutos; mientras tanto el ingreso responde lo mismo que con datos incorrectos (RF-CTA-10). | Esperar 15 minutos. |
 | El mapa sale vacío | Sin sesión, sin cartografía o Martin apagado. | Iniciar sesión con un rol que vea predios (el ciudadano solo ve los suyos; Gestor y Director, todos), `make datos` si la base no tiene cartografía y `make mapa` para Martin. |
 | Procesos que se cierran solos o la PC muy lenta | Poca memoria (Docker + API + Vite + navegador). | Cerrar programas y pestañas; levantar solo lo que se usa. |
 

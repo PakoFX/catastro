@@ -115,8 +115,14 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
-    /// <summary>Login (RF-CTA-03/06). Mismo error para "no existe" y "contraseña mala".</summary>
-    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, IdentificadorAcceso quien, Contrasena contrasena, CancellationToken ct = default)
+    /// <summary>Se hashea en lugar de una contraseña que no se puede verificar, para gastar lo mismo que un intento real.</summary>
+    private static readonly Contrasena Relleno = Contrasena.Nueva("relleno-para-igualar-tiempos");
+
+    /// <summary>
+    /// Login (RF-CTA-03/06/10). Con datos incorrectos responde lo mismo exista o no la cuenta, y esté o no bloqueada.
+    /// <paramref name="contrasena"/> es <c>null</c> si no tiene forma de contraseña: cuenta como un fallo más.
+    /// </summary>
+    public static async Task<Guid> IniciarSesion<TTx>(IAlmacen<TTx> almacen, IHashContrasenas hash, IReloj reloj, Contexto ctx, IdentificadorAcceso quien, Contrasena? contrasena, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -125,20 +131,25 @@ public static class ServicioCuentas
         var ahora = reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var usuario = await tx.UsuarioPorIdentificador(quien, ct);
-        if (usuario is null)
+        // Durante el bloqueo temporal no se revisa la contraseña: si se revisara, el bloqueo no frenaría a quien adivina.
+        if (usuario is null || contrasena is null || usuario.BloqueadoTemporalmente(ahora))
         {
-            // Gasta lo mismo que un intento real para no revelar qué cuentas existen.
-            await hash.Hashear(contrasena);
+            await hash.Hashear(contrasena ?? Relleno);
+            if (usuario is not null && !usuario.BloqueadoTemporalmente(ahora))
+            {
+                await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct);
+                await tx.Confirmar(ct);
+            }
             throw new NoAutenticado();
         }
-        usuario.PuedeIntentar(ahora);
         if (!await hash.Verificar(contrasena, usuario.PasswordHash))
         {
-            usuario.RegistrarFallo(ahora);
-            await tx.GuardarAcceso(usuario, ct);
+            await tx.RegistrarFalloAcceso(usuario.Id, ahora, ct);
             await tx.Confirmar(ct); // el fallo cuenta aunque se responda error
             throw new NoAutenticado();
         }
+        // Baja o bloqueo del administrador: solo se dice a quien ya probó la contraseña.
+        usuario.PuedeIntentar(ahora);
         if (usuario.Estado == EstadoUsuario.Pendiente)
         {
             throw new Prohibido("verifica tu correo antes de iniciar sesión");
@@ -311,8 +322,7 @@ public static class ServicioCuentas
         }
         if (!Totp.Verificar(secreto, (codigo ?? "").Trim(), ahora.ToUnixTimeSeconds()))
         {
-            u.RegistrarFallo(ahora);
-            await tx.GuardarAcceso(u, ct);
+            await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
             await tx.Confirmar(ct);
             throw new Validacion("codigo", "El código no es correcto");
         }
@@ -427,8 +437,7 @@ public static class ServicioCuentas
     private static async Task FalloEfirma<TTx>(TTx tx, Usuario u, Guid retoId, DateTimeOffset ahora, CancellationToken ct)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
-        u.RegistrarFallo(ahora);
-        await tx.GuardarAcceso(u, ct);
+        await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
         await tx.ConsumirRetoEfirma(retoId, ahora, ct);
         await tx.Confirmar(ct);
     }

@@ -44,16 +44,8 @@ public sealed class Usuario
         }
     }
 
-    /// <summary>RF-CTA-06: al quinto fallo se bloquea 15 minutos.</summary>
-    public void RegistrarFallo(DateTimeOffset ahora)
-    {
-        IntentosFallidos++;
-        if (IntentosFallidos >= ReglasCuentas.MaxIntentos)
-        {
-            BloqueadoHasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo);
-            IntentosFallidos = 0;
-        }
-    }
+    /// <summary>RF-CTA-06: bloqueo temporal por intentos (no el del administrador).</summary>
+    public bool BloqueadoTemporalmente(DateTimeOffset ahora) => BloqueadoHasta is { } h && h > ahora;
 
     public void RegistrarExito()
     {
@@ -260,8 +252,14 @@ public interface IRepoCuentas
 
     Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default);
 
-    /// <summary>Persiste intentos y bloqueo tras un login.</summary>
+    /// <summary>Persiste intentos y bloqueo tras un acceso correcto (los deja en cero).</summary>
     Task GuardarAcceso(Usuario usuario, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CTA-06: suma un fallo en la base, en un solo UPDATE (dos intentos al mismo tiempo no se pisan).
+    /// Al llegar a <see cref="ReglasCuentas.MaxIntentos"/> bloquea <see cref="ReglasCuentas.MinutosBloqueo"/> minutos y reinicia el contador.
+    /// </summary>
+    Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default);
 
     /// <summary>Guarda SOLO el sha256 del token.</summary>
     Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default);
