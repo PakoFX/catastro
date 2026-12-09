@@ -331,6 +331,7 @@ public sealed partial class PgTx : IRepoOrdenes
     {
         ArgumentNullException.ThrowIfNull(lotes);
         // Azimut desde el centro de la manzana (UTM, horario desde el norte); el noroeste (315°) va primero.
+        // Con el mismo azimut (lotes alineados), del más cercano al centro al más lejano.
         // ponytail (Rust): solo ordena los lotes nuevos entre sí; los ya numerados de la manzana no se renumeran.
         var orden = await Conexion.QueryAsync<long>(Cmd(
             """
@@ -340,7 +341,8 @@ public sealed partial class PgTx : IRepoOrdenes
               LEFT JOIN LATERAL (SELECT ST_Transform(z.geom, 32615) AS geom FROM cartografia.manzana z
                                   WHERE ST_Intersects(z.geom, ST_Transform(ST_PointOnSurface(l.g), 4326)) LIMIT 1) z ON true
               CROSS JOIN LATERAL (SELECT degrees(ST_Azimuth(ST_Centroid(z.geom), ST_Centroid(l.g))) AS az) a
-             ORDER BY CASE WHEN a.az >= 315 THEN a.az - 360 ELSE a.az END NULLS LAST, l.i
+             ORDER BY CASE WHEN a.az >= 315 THEN a.az - 360 ELSE a.az END NULLS LAST,
+                      ST_Distance(ST_Centroid(z.geom), ST_Centroid(l.g)), l.i
             """,
             new { lotes = lotes.ToArray() },
             ct));
@@ -398,8 +400,10 @@ public sealed partial class PgTx : IRepoOrdenes
                    manzana = @manzana, lote = @lote, digito_verificador = @digito, estado = 'activo', fecha_alta = current_date,
                    colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
                                            WHERE ST_Covers(c.geom, ST_PointOnSurface({GeomOrden})) LIMIT 1), p.colonia_id),
-                   tramo_frente_id = (SELECT t.tramo_id FROM cartografia.tramo_calle t
-                                       ORDER BY t.geom <-> ST_PointOnSurface({GeomOrden}) LIMIT 1)
+                   -- RF-EDI-02: el índice da los 10 tramos más cercanos en grados; entre ellos decide la distancia en UTM 15N.
+                   tramo_frente_id = (SELECT c.tramo_id FROM (SELECT t.tramo_id, t.geom FROM cartografia.tramo_calle t
+                                                               ORDER BY t.geom <-> ST_PointOnSurface({GeomOrden}) LIMIT 10) c
+                                       ORDER BY ST_Distance(ST_Transform(c.geom, 32615), ST_Transform(ST_PointOnSurface({GeomOrden}), 32615)) LIMIT 1)
              WHERE p.predio_id = @predio
             """,
             new
