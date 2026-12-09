@@ -68,7 +68,7 @@ export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramit
         descripcion={
           cedula
             ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.'
-            : 'El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir el documento elegido.'
+            : `El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir: ${aprobados.find((r) => r.clave === requisito)?.nombre ?? 'el documento elegido'}.`
         }
         confirmar="Regresar"
         minimo={10}
