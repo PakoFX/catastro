@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Quien vende su parte pierde también el acceso que tenía por vínculo (EVE-5, #217)
+
+- **Qué cambió:**
+  - Migración **0068**: `padron.quitar_vinculos_de_exduenos`, que corre al autorizar un cambio de propietario, ahora revisa **quién vinculó** (`persona_id`, que es lo que mira la RLS) y no solo **con los datos de quién** (`propietario_id`).
+  - Si quien vinculó sigue siendo dueño, conserva su vínculo.
+  - Si no lo es, se borra cuando el dueño cuyos datos probó dejó de serlo, o cuando quien vinculó fue dueño y vendió.
+  - El familiar que nunca fue dueño conserva el acceso mientras el dueño cuyos datos probó lo siga siendo, como antes.
+  - Antes, un cotitular que vendía y se había vinculado con los datos de otro cotitular que se quedaba seguía viendo el predio. Y un dueño que se quedaba, vinculado con los datos de quien vendió, perdía su vínculo.
+- **Por qué:** RF-MOV-11: al transmitir, quien deja de ser dueño pierde el acceso.
+- **Pruebas:** `Rf_Mov_11_TransmiteSoloUnaParteYQuitaAccesos` agrega los dos vínculos cruzados. Falla sin la migración (Ana sigue viendo el predio) y pasa con ella. Toda la integración: 266/266.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese la función a la versión de la 0036. No borra datos al aplicarse; solo cambia qué vínculos se quitan en las transferencias siguientes.
+
 ## 2026-12-09 · El plano del alta no va al Director sin una visita procedente (EVE-4, #216)
 
 - **Qué cambió:**
