@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Estadísticas de adeudo, recaudación y trámites
+
+- **Qué cambió:**
+  - Rutas nuevas bajo `/api/v1/estadisticas`, cada una con `/csv` y `/pdf` y el permiso `estadistica:ver:todos`:
+    - `adeudo`: adeudo por colonia, de `padron.mv_adeudo_predio`, ya sin los bimestres prescritos;
+    - `recaudacion?desde&hasta`: pagos `completed` por mes y método, en hora de Coatzacoalcos;
+    - `tramites?desde&hasta`: trámites por tipo y estado, con la mediana y el promedio de días de los terminados.
+  - Plantilla Typst `reporte-estadisticas.typ` para los tres PDF.
+  - En la web, `personal/estadisticas` tiene las pestañas Servicios, Adeudo (con su mapa coroplético por colonia), Recaudación y Trámites. La pestaña va en la URL (`?pestana=`).
+  - La ERS suma RF-EST-04, 05 y 06.
+  - Sin migración: las consultas usan las vistas y la RLS que ya existían.
+- **Por qué:** el módulo solo mostraba cobertura de servicios (#248).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Caché de teselas para Gestor y Director
 
 - **Qué cambió:**
@@ -19,7 +34,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La migración 0059 agrega `cartografia.cambio_mapa`: cada transacción que cambia predios, construcciones, tramos de calle o piezas 3D agrega una fila (trigger por sentencia). La versión del mapa es cuántas filas hay. Se lee en la misma sentencia que arma la tesela, así que nunca se guarda una tesela vieja con una versión nueva, y como nadie actualiza una fila compartida, no hay bloqueos entre transacciones.
   - El ciudadano y la persona moral siguen igual: sus teselas son solo suyas y no se guardan.
 - **Por qué:** en staging, con 184 mil predios, las teselas del personal tardaban 1.5 s en p95; la ERS §10.2 pide 150 ms (#260).
-- **Commit:** `pendiente`
+- **Commit:** `5f581a9`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que borre los triggers `*_cambio_mapa`, la función `cartografia.fn_cambio_mapa` y la tabla `cartografia.cambio_mapa`.
 
 ## 2026-12-08 · CI más rápido: e2e en 4 partes y sin pruebas para cambios de documentos

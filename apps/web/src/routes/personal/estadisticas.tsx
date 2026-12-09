@@ -10,8 +10,12 @@ import { Indicador } from '@/components/datos/Indicador'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { CoberturaColonias } from '@/components/estadisticas/CoberturaColonias'
 import { MapaCobertura } from '@/components/estadisticas/MapaCobertura'
+import { ReporteAdeudo } from '@/components/estadisticas/ReporteAdeudo'
+import { ReporteRecaudacion } from '@/components/estadisticas/ReporteRecaudacion'
+import { ReporteTramites } from '@/components/estadisticas/ReporteTramites'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ZONAS } from '@/lib/ordenes'
 import { getEstadisticasCsvUrl, getEstadisticasPdfUrl, getEstadisticasServiciosQueryOptions } from '@/lib/api/endpoints/estadisticas/estadisticas'
 
@@ -20,7 +24,9 @@ const USOS = [
   { valor: 'comercial', etiqueta: 'Comercial' },
   { valor: 'industrial', etiqueta: 'Industrial' },
 ]
+const pestanas = z.enum(['servicios', 'adeudo', 'recaudacion', 'tramites'])
 const busqueda = z.object({
+  pestana: pestanas.optional().catch(undefined),
   zona: z.enum(['urbana', 'suburbana', 'rural']).optional().catch(undefined),
   uso: z.enum(['habitacional', 'comercial', 'industrial']).optional().catch(undefined),
 })
@@ -35,7 +41,35 @@ export const Route = createFileRoute('/personal/estadisticas')({
 const TABLERO = 4
 
 function Estadisticas() {
-  const filtro = Route.useSearch()
+  const { pestana } = Route.useSearch()
+  const navegar = useNavigate({ from: Route.fullPath })
+
+  return (
+    <Tabs
+      className="min-w-0 gap-6"
+      value={pestana ?? 'servicios'}
+      onValueChange={(valor) => {
+        const siguiente = pestanas.parse(valor)
+        void navegar({ search: (s) => ({ ...s, pestana: siguiente }) })
+      }}
+    >
+      <TabsList aria-label="Reportes de estadísticas" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit sm:grid-cols-4">
+        <TabsTrigger value="servicios" className="min-h-10">Servicios</TabsTrigger>
+        <TabsTrigger value="adeudo" className="min-h-10">Adeudo</TabsTrigger>
+        <TabsTrigger value="recaudacion" className="min-h-10">Recaudación</TabsTrigger>
+        <TabsTrigger value="tramites" className="min-h-10">Trámites</TabsTrigger>
+      </TabsList>
+      <TabsContent value="servicios"><Servicios /></TabsContent>
+      <TabsContent value="adeudo"><ReporteAdeudo /></TabsContent>
+      <TabsContent value="recaudacion"><ReporteRecaudacion /></TabsContent>
+      <TabsContent value="tramites"><ReporteTramites /></TabsContent>
+    </Tabs>
+  )
+}
+
+function Servicios() {
+  const { zona, uso } = Route.useSearch()
+  const filtro = { zona, uso }
   const navegar = useNavigate({ from: Route.fullPath })
   const consulta = useQuery(getEstadisticasServiciosQueryOptions(filtro, { query: { placeholderData: keepPreviousData } }))
   const e = consulta.data?.data

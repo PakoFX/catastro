@@ -245,6 +245,9 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-EST-01 | Porcentaje de cobertura de servicios básicos (agua potable, drenaje, luz, pavimento, alumbrado) por colonia y tramo de calle | M | Implementado |
 | RF-EST-02 | Ranking de colonias y calles con rezago de servicios y mapa temático coroplético interactivo | S | Implementado |
 | RF-EST-03 | Exportación de padrón e indicadores de servicio a formatos CSV y reportes en PDF | S | Implementado |
+| RF-EST-04 | Adeudo del predial por colonia (predios con adeudo, monto sin lo prescrito) con mapa coroplético, filtrable por zona y uso, con CSV y PDF | S | Implementado |
+| RF-EST-05 | Recaudación de pagos confirmados por mes y método de pago en un rango de meses, con totales, CSV y PDF | S | Implementado |
+| RF-EST-06 | Trámites por tipo y estado con mediana y promedio de días de atención de los terminados, en un rango de fechas, con CSV y PDF | S | Implementado |
 
 ### 5.10 Administración y bitácora (ADM)
 

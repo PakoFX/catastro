@@ -40,6 +40,10 @@ public sealed partial class Typst(ILogger<Typst> log)
     public Task<byte[]> Estadisticas(JsonObject datos, CancellationToken ct = default) =>
         Compilar("estadisticas.typ", datos, null, ct);
 
+    /// <summary>Reporte de adeudo, recaudación o trámites, sin QR.</summary>
+    public Task<byte[]> ReporteEstadisticas(JsonObject datos, CancellationToken ct = default) =>
+        Compilar("reporte-estadisticas.typ", datos, null, ct);
+
     private static string Texto(JsonObject d, string campo) => d[campo]?.GetValue<string>() ?? "";
 
     /// <summary>QR en SVG sin zona de silencio (como el crate qrcode, nivel de corrección M).</summary>
