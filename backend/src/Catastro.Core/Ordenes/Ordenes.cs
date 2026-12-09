@@ -14,6 +14,9 @@ public enum EstadoOt
     Abierta,
     EnTrazo,
     PorAutorizar,
+
+    /// <summary>RF-CAS-04 (#236): el Director la devolvió al Gestor para corregir (baja y cambio de propietario).</summary>
+    Devuelta,
     Cerrada,
     Cancelada,
 }
@@ -38,6 +41,15 @@ public abstract record EventoOt
     /// <summary>El Director la cancela con motivo: rechazo definitivo (RF-CAS-04) o controversia a favor del propietario.</summary>
     public sealed record Cancelar(string Motivo) : EventoOt;
 
+    /// <summary>
+    /// RF-CAS-04 (#236): el Director devuelve al Gestor, con motivo, un movimiento sin trazo (baja o cambio de
+    /// propietario) para que pida al solicitante lo que haga falta.
+    /// </summary>
+    public sealed record Devolver(string Motivo) : EventoOt;
+
+    /// <summary>El Gestor reenvía la orden devuelta: la misma orden vuelve a «por autorizar».</summary>
+    public sealed record Reenviar : EventoOt;
+
     public string Nombre => this switch
     {
         Trazar => "trazar",
@@ -45,6 +57,8 @@ public abstract record EventoOt
         EnviarAAutorizacion => "enviar a autorización",
         Regresar => "regresar",
         Autorizar => "autorizar",
+        Devolver => "devolver",
+        Reenviar => "reenviar",
         _ => "cancelar",
     };
 }
@@ -66,7 +80,7 @@ public sealed class OrdenTrabajo
     {
         ArgumentNullException.ThrowIfNull(evento);
         ArgumentNullException.ThrowIfNull(actor);
-        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Rol.Director : Rol.Gestor;
+        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar or EventoOt.Devolver ? Rol.Director : Rol.Gestor;
         if (actor.Rol != rol)
         {
             throw new Prohibido("este paso de la orden de trabajo no te corresponde");
@@ -81,12 +95,22 @@ public sealed class OrdenTrabajo
             (EstadoOt.EnTrazo, EventoOt.Descartar) => EstadoOt.Abierta,
             (EstadoOt.EnTrazo, EventoOt.EnviarAAutorizacion) when hayBorrador => EstadoOt.PorAutorizar,
             (EstadoOt.EnTrazo, EventoOt.EnviarAAutorizacion) => throw new Conflicto("Traza el predio antes de enviarlo"),
+            (EstadoOt.PorAutorizar, EventoOt.Regresar) when SeDevuelveAlGestor(Tipo) => throw new Conflicto("Este movimiento no tiene trazo: devuélvelo al Gestor"),
             (EstadoOt.PorAutorizar, EventoOt.Regresar r) => ConMotivo(r.Motivo, EstadoOt.EnTrazo),
+            (EstadoOt.PorAutorizar, EventoOt.Devolver d) when SeDevuelveAlGestor(Tipo) => ConMotivo(d.Motivo, EstadoOt.Devuelta),
+            (EstadoOt.PorAutorizar, EventoOt.Devolver) => throw new Conflicto("Este movimiento se regresa al trazo"),
+            (EstadoOt.Devuelta, EventoOt.Reenviar) => EstadoOt.PorAutorizar,
             (EstadoOt.Abierta or EstadoOt.EnTrazo or EstadoOt.PorAutorizar, EventoOt.Cancelar c) => ConMotivo(c.Motivo, EstadoOt.Cancelada),
             (EstadoOt.PorAutorizar, EventoOt.Autorizar) => Autorizar(actor),
             _ => throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), evento.Nombre),
         };
     }
+
+    /// <summary>
+    /// RF-CAS-04 (#236): baja y cambio de propietario no se trazan; el Director los devuelve al Gestor. Alta, fusión
+    /// y subdivisión regresan al trazo; el cambio de zona está retirado (RF-RET-01).
+    /// </summary>
+    public static bool SeDevuelveAlGestor(TipoTramite tipo) => tipo is TipoTramite.Baja or TipoTramite.CambioPropietario;
 
     private EstadoOt Trazar(Actor actor)
     {

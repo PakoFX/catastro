@@ -433,6 +433,12 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
         return id;
     }
 
+    public Task<long?> OrdenDevuelta(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT max(ot_id) FROM tramites.orden_trabajo WHERE tramite_id = @id AND estado = 'devuelta'",
+            new { id = tramite.Valor },
+            ct));
+
     public Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
 
