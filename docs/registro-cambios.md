@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Resultados de las pruebas de carga en staging
+
+- **Qué cambió:** `docs/pruebas-de-carga.md` resume las corridas de k6 en staging, antes y después de la caché de teselas: cómo se midió, una tabla por perfil y qué dicen los números. Se enlaza desde la Fase 10 del `PLAN.md`.
+- **Por qué:** la Fase 10 pedía correr y documentar `carga`, `estres` y `pico` (#250).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Estadísticas de adeudo, recaudación y trámites
 
 - **Qué cambió:**
@@ -25,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Las pestañas inactivas (`ui/tabs.tsx`) pasan a `text-muted-foreground`: en el tema claro no pasaban el contraste AA (#263).
   - Sin migración: las consultas usan las vistas y la RLS que ya existían.
 - **Por qué:** el módulo solo mostraba cobertura de servicios (#248).
-- **Commit:** `pendiente`
+- **Commit:** `c2f5f2e`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Caché de teselas para Gestor y Director

@@ -118,6 +118,7 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 10 · Pruebas de estrés y cierre
 - [x] k6 (`tests/k6/`): tiles del mapa, ficha de predio, verificador público, webhook en ráfaga
+- [x] Corrida de carga en staging documentada: [docs/pruebas-de-carga.md](docs/pruebas-de-carga.md) (#250). Los umbrales de la ERS aún no se cumplen con 200 usuarios (#265)
 - [ ] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
 - [x] README con capturas y cómo correr todo
 
