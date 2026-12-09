@@ -54,8 +54,7 @@ export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramite
         <DialogHeader>
           <DialogTitle>Dar de alta un predio</DialogTitle>
           <DialogDescription>
-            Para predios que aún no están en el padrón. Después subes tu INE, la escritura y un croquis; ventanilla los revisa y un
-            editor traza el predio en el mapa.
+            Para predios que aún no están en el padrón. Después subes tu INE, la escritura y un croquis; el Gestor los revisa y traza el predio en el mapa.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

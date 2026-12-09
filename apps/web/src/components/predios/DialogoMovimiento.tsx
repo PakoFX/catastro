@@ -23,7 +23,7 @@ const TEXTOS = {
     boton: 'Subdividir',
     titulo: 'Subdividir el predio',
     descripcion:
-      'Necesitarás el plano de lotificación autorizado. Un editor trazará cada lote y el Director asignará una clave a cada uno; el predio actual se da de baja.',
+      'Necesitarás el plano de lotificación autorizado. El Gestor trazará cada lote y el Director asignará una clave a cada uno; el predio actual se da de baja.',
   },
   baja: {
     boton: 'Dar de baja',

@@ -135,3 +135,30 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await revisar(page)
   })
 }
+
+test('KAT-5: Mis predios se recupera de un error de lista', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 360 : 1280, height: 800 })
+  await simularApi(page)
+  let recuperada = false
+  await page.route('**/api/v1/predios/mios', (peticion) => recuperada
+    ? peticion.fulfill({ json: [mio(A, ficha.clave, 'Hidalgo', false)] })
+    : peticion.fulfill({ status: 500 }))
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('alert').filter({ hasText: 'No se pudo cargar la lista de predios.' })).toBeVisible()
+  recuperada = true
+  await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Predio' })).toBeVisible()
+  await expect(page.getByText('No se pudo cargar la lista de predios.')).toHaveCount(0)
+})
+test('KAT-5: una persona moral puede abrir Seguimiento en una pantalla angosta', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await simularApi(page)
+  await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+    json: { ...ciudadano, rol: 'MOR', permisos: [...ciudadano.permisos, 'predio:ver:instrumento'] },
+  }))
+  await page.goto('/mis-predios')
+  const seguimiento = page.getByRole('tab', { name: 'Seguimiento' })
+  await seguimiento.click()
+  await expect(seguimiento).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tabpanel', { name: 'Seguimiento' })).toBeVisible()
+})
