@@ -969,6 +969,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "GET", ruta)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{ruta}/pago", new { cuantos = 1 })).Estado); // el personal solo consulta
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ajeno, "GET", ruta)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ajeno, "POST", $"{ruta}/pago", new { cuantos = 1 })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", $"{ruta}/pago", new { cuantos = 4 })).Estado);
         var (e2, t) = await Pedir(cc, "POST", $"{ruta}/pago", new { cuantos = 2 });
         Assert.True(e2 == HttpStatusCode.OK, t.ToString());
@@ -1047,6 +1048,79 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("por_pagar", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(1L, await Escalar<long>("SELECT count(*) FROM pagos.v_discrepancia WHERE folio = @folio", new { folio }));
         Assert.Equal(105.50m, await Escalar<decimal>("SELECT pagado FROM padron.historial_predial WHERE predio_id = @predio AND periodo = 4", new { predio }));
+    }
+
+    [Theory]
+    [InlineData("dominio_publico_municipal", true)]
+    [InlineData("ejido", true)]
+    [InlineData("institucion", true)]
+    [InlineData("privado", false)]
+    public async Task Rf_Pag_08_PredialSinCobroNoAbreTramite(string registro, bool exento)
+    {
+        var (cc, _, persona) = await Con(api, Rol.Ciudadano);
+        using var ciudadano = cc;
+        var (predio, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predio);
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.predio SET tipo_registro = @registro::catalogo.tipo_registro WHERE predio_id = @predio;
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
+            VALUES (@predio, extract(year FROM current_date)::smallint, 1, 100, @pagado)
+            """, new { predio, registro, pagado = exento ? 0 : 100 });
+        var ruta = $"/api/v1/predios/{uuid}";
+        var (estadoFicha, ficha) = await Pedir(ciudadano, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, estadoFicha);
+        Assert.Equal(exento, ficha.GetProperty("exento").GetBoolean());
+
+        var (estadoAdeudo, adeudo) = await Pedir(ciudadano, "GET", $"{ruta}/predial");
+        Assert.Equal(HttpStatusCode.OK, estadoAdeudo);
+        Assert.Equal(0, adeudo.GetProperty("bimestres").GetArrayLength());
+        Assert.Equal("0.00", Texto(adeudo, "total"));
+        Assert.Equal(JsonValueKind.Null, adeudo.GetProperty("folio_en_curso").ValueKind);
+        var (estadoPago, problema) = await Pedir(ciudadano, "POST", $"{ruta}/predial/pago", new { cuantos = 1 });
+        Assert.Equal(HttpStatusCode.Conflict, estadoPago);
+        Assert.Equal(exento ? "Este predio está exento del pago predial" : "No hay predial por pagar", Texto(problema, "detail"));
+        Assert.Equal(0L, await Escalar<long>(
+            """
+            SELECT count(*) FROM tramites.tramite_predio tp JOIN tramites.tramite t USING (tramite_id)
+             WHERE tp.predio_id = @predio AND t.tipo = 'predial'
+            """, new { predio })); // Sin trámite no se puede guardar ninguna orden ni cargo asociado.
+    }
+
+    [Fact]
+    public async Task Rf_Pag_08_PredialQueSeVuelveExentoConservaLaOrdenAnteriorSinNuevosCargos()
+    {
+        var (cc, _, persona) = await Con(api, Rol.Ciudadano);
+        using var ciudadano = cc;
+        var (predio, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predio);
+        await Escenario.Sql(
+            """
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base)
+            VALUES (@predio, extract(year FROM current_date)::smallint, 1, 100)
+            """, new { predio });
+        var ruta = $"/api/v1/predios/{uuid}/predial";
+        var (estado, tramite) = await Pedir(ciudadano, "POST", $"{ruta}/pago", new { cuantos = 1 });
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var folio = Texto(tramite, "folio");
+        await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predio", new { predio });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ciudadano, "POST", $"{ruta}/pago", new { cuantos = 1 })).Estado);
+        Assert.Equal(JsonValueKind.Null, (await Pedir(ciudadano, "GET", ruta)).Cuerpo.GetProperty("folio_en_curso").ValueKind);
+        using var solicitud = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
+        {
+            Content = JsonContent.Create(new { metodo = "bank_account" }),
+        };
+        solicitud.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        using var respuesta = await ciudadano.SendAsync(solicitud);
+        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+        Assert.Equal("pendiente", await Escalar<string>(
+            "SELECT o.estado::text FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
+        Assert.Equal(0L, await Escalar<long>(
+            """
+            SELECT count(*) FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id)
+              JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio
+            """, new { folio }));
     }
 
     /// <summary>RF-MOV-10: el Gestor abre y traza un bien municipal; el Director lo autoriza; no hay cobro.</summary>

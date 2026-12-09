@@ -136,6 +136,42 @@ test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', a
   expect(cuantos).toEqual({ cuantos: 2 })
 })
 
+for (const { exento, mensaje } of [
+  { exento: true, mensaje: 'Este predio está exento del pago predial.' },
+  { exento: false, mensaje: 'Estás al corriente: no hay predial por pagar.' },
+]) {
+  test(`RF-PAG-08 · ${exento ? 'exento' : 'sin adeudo'} no ofrece pagar predial`, async ({ page }) => {
+    const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
+    await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios'])
+    await page.route('**/api/v1/predios/mios', (r) =>
+      r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: true, propio: true, cedula_folio: null, cedula_vence: null }] }),
+    )
+    await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.route(`**/api/v1/predios/${uuid}/predial`, (r) => r.fulfill({ json: { bimestres: [], total: '0.00', folio_en_curso: null } }))
+    await page.route(`**/api/v1/predios/${uuid}`, (r) =>
+      r.fulfill({
+        json: {
+          uuid,
+          al_corriente: true,
+          estado: 'activo',
+          exento,
+          saldo_predial: '0.00',
+          superficie_m2: '64.00',
+          tipo_predio: 'urbano',
+          tipo_registro: exento ? 'ejido' : 'privado',
+          uso: 'habitacional',
+          valor_autorizado: false,
+        },
+      }),
+    )
+
+    await page.goto('/recibos')
+    await expect(page.getByText(mensaje, { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Continuar al pago' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Continuar con el pago' })).toHaveCount(0)
+  })
+}
+
 test('RF-VAL-01 · el Director ve el impacto y aprueba', async ({ page }) => {
   await sesion(page, 'DIR', ['valor:autorizar:todos'])
   let decision: unknown

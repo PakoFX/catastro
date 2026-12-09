@@ -60,6 +60,11 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
         var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+        if (await tx.PredioExento(p.PredioId, ct))
+        {
+            await tx.Confirmar(ct);
+            return new AdeudoPredial([], Dinero.Cero, null);
+        }
         var b = await tx.BimestresAdeudados(p.PredioId, ct);
         var folio = await tx.TramiteAbierto(p.PredioId, TipoTramite.Predial, ct);
         await tx.Confirmar(ct);
@@ -74,6 +79,10 @@ public sealed class ServicioPredial(Pg pg, IReloj reloj)
         var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
         // Uno a la vez por predio: dos personas no abren la misma deuda.
         await tx.BloquearPredial(p.PredioId, ct);
+        if (await tx.PredioExento(p.PredioId, ct))
+        {
+            throw new Conflicto("Este predio está exento del pago predial");
+        }
         if (await tx.PredialDeOtro(p.PredioId, ct))
         {
             throw new Conflicto("Otra persona ya está pagando el predial de este predio");
