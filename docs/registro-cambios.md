@@ -56,6 +56,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `6d88e0a` (fusionado con merge commit `3f2d5e7`)
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Las pruebas del mapa aguantan correr dos veces sobre la misma base (#335)
+
+- **Qué cambió:** en `PrediosPruebas.cs`, `Rf_Map_03_CacheDeTeselasDelPersonal` coloca su predio según el id (antes, posición fija: traslape en la segunda corrida) y compara la tesela guardada con la versión del mapa del momento en que se guardó, repitiendo si otra prueba en paralelo la cambia a la mitad (así falló en el CI de `develop`). `Rf_Map_03_TeselaFiltradaPorRolConCache` también coloca su pareja según el id; `Rf_Map_07_VolumenIlustrativoPorCategoria` no reusa un `uuid_publico` ya tomado; `Rf_Map_07_DetalleMedioEnSatelitalDesdeZ16` recalcula el dígito verificador al pasar el predio a nivel 01 (dejaba claves inválidas y la búsqueda del Gestor respondía 422 en la corrida siguiente).
+- **Por qué:** issue #335. El CI de `develop` falló por la primera; las otras tres fallaban al repetir `make test` sin borrar la base.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`. Solo cambia pruebas.
+
 ## 2026-12-09 · Componentes base accesibles (KAT-13, #195)
 
 - **Qué cambió:** los badges destructivos usan el texto del tema, los diálogos se desplazan en pantallas bajas y anuncian «Cerrar», las pestañas pueden crecer y los campos multilínea usan el estilo del resto del formulario.

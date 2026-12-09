@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Catastro.Core;
+using Catastro.Core.Valores;
 using Dapper;
 using Npgsql;
 
@@ -153,8 +154,11 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE cartografia.predio
                SET estado_fisico = 'construido', superficie_m2 = 300, uuid_publico = (
                    SELECT u FROM (SELECT ('01932457-7800-7000-8000-' || lpad(i::text, 12, '0'))::uuid AS u
-                                    FROM generate_series(1, 256) i) candidatos
-                    WHERE abs(hashtext(u::text)::bigint) % 12 = 0 ORDER BY u LIMIT 1)
+                                    FROM generate_series(1, 4096) i) candidatos
+                    -- Sin los que ya usó otra corrida en la misma base (#335).
+                    WHERE abs(hashtext(u::text)::bigint) % 12 = 0
+                      AND NOT EXISTS (SELECT 1 FROM cartografia.predio q WHERE q.uuid_publico = candidatos.u)
+                    ORDER BY u LIMIT 1)
              WHERE predio_id = @edificio;
             """,
             new { baldio, comercio, publico, obra, enorme, escuela, industria, edificio });
@@ -381,6 +385,11 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (id, _) = await PredioActivo(dueno);
         var torre = categoria == "edificio";
         var lado = cacheado ? 80 : 24;
+        // Nivel 01 cambia la clave: el dígito verificador se recalcula (#335). Si no, el predio queda con una clave
+        // inválida y la búsqueda del personal falla con 422 en la siguiente corrida sobre la misma base.
+        var actual = await Uno<string>("SELECT clave_catastral FROM cartografia.predio WHERE predio_id = @id", new { id });
+        var digito = ClaveCatastral.Componer(new PartesClave(
+            actual[..2], actual[2..5], actual[5..9], actual[9..11], actual[11..14], actual[14..17], "01", actual[19..21])).Valor[21..];
         await Escenario.Sql(
             """
             WITH centro AS (
@@ -395,14 +404,14 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE cartografia.predio
                SET geom = ST_Multi(ST_Transform(ST_Expand(ST_Transform(ST_Centroid(t.geom), 32615), @lado / 2.0), 4326)),
                    superficie_m2 = 300, uso = 'habitacional', tipo_registro = 'privado', estado_fisico = 'construido',
-                   tramo_frente_id = NULL, nivel = '01', uuid_publico = (
+                   tramo_frente_id = NULL, nivel = '01', digito_verificador = @digito, uuid_publico = (
                        SELECT d.u FROM generate_series(1, 256) i
                         CROSS JOIN LATERAL (SELECT ('01932457-7900-7000-8000-' || lpad((@id * 1000 + i)::text, 12, '0'))::uuid AS u) d
                         CROSS JOIN LATERAL (SELECT abs(hashtext(d.u::text)::bigint) AS n) h
                         WHERE (h.n % 12 = 0) = @torre AND (h.n / 10000) % 4 = 0
                         ORDER BY d.u LIMIT 1)
               FROM tesela t WHERE predio_id = @id
-            """, new { id, lado, torre });
+            """, new { id, lado, torre, digito });
 
         Assert.Equal(cacheado, await Uno<bool>(
             "SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id AND nivel = 'medio' AND material = 'vidrio')",
@@ -508,17 +517,21 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ib, pb) = await PredioActivo(b);
         // El mínimo geométrico es de 400 m² en z13 y 175 en z14. El segundo
         // lote entra desde z14 con sus 180 m² geométricos, aunque se cachee por su área registrada.
+        // La pareja se corre según el id (#335): en una posición fija chocaba (traslape) con la de una corrida anterior.
+        // Debajo de la cuadrícula del Escenario (y < 2 000 000), dentro del municipio de prueba.
+        var dx = ia % 20 * 50;
+        var dy = ia / 20 % 18 * 50;
         await Escenario.Sql(
             """
             UPDATE cartografia.predio
-               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329100, 1999100, 329120, 1999124, 32615), 4326)),
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329100 + @dx, 1999100 + @dy, 329120 + @dx, 1999124 + @dy, 32615), 4326)),
                    superficie_m2 = 25000, estado_fisico = 'construido'
              WHERE predio_id = @ia;
             UPDATE cartografia.predio
-               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329131, 1999100, 329143, 1999115, 32615), 4326)),
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329131 + @dx, 1999100 + @dy, 329143 + @dx, 1999115 + @dy, 32615), 4326)),
                    superficie_m2 = 25000, uso = 'comercial', estado_fisico = 'construido'
              WHERE predio_id = @ib;
-            """, new { ia, ib });
+            """, new { ia, ib, dx, dy });
         var ctx = new Contexto(new Actor(usuario, a, Rol.Ciudadano), Guid.CreateVersion7());
         await using (var tx = await api.Pg.Iniciar(ctx))
         {
@@ -616,10 +629,13 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (id, uuid) = await PredioActivo(await Escenario.PersonaDe(usuario));
         // Lejos de la cuadrícula donde las demás pruebas (en paralelo) crean sus predios: nadie más cambia esta tesela.
+        // La posición sale del id (#335): una posición fija chocaba (traslape) con la de una corrida anterior en la misma base.
         await Escenario.Sql(
             """
             UPDATE cartografia.predio
-               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(333600, 2003600, 333608, 2003608, 32615), 4326))
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(
+                   332500 + (@id % 100) * 12, 2002500 + ((@id / 100) % 100) * 12,
+                   332508 + (@id % 100) * 12, 2002508 + ((@id / 100) % 100) * 12, 32615), 4326))
              WHERE predio_id = @id
             """, new { id });
         var (ajeno, _) = await Con(Rol.Ciudadano);
@@ -627,18 +643,33 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (dir, _) = await Con(Rol.Director);
         var ruta = await TeselaDe(id, 17) + "?fondo=plano";
 
-        var primera = await Get(ges, ruta);
-        Assert.Equal(HttpStatusCode.OK, primera.Estado);
-        Assert.True(Contiene(primera.Cuerpo, uuid));
-        var etag = primera.Cabeceras.ETag!.ToString();
-        Assert.Equal(etag, (await Get(dir, ruta)).Cabeceras.ETag!.ToString());
-        Assert.Equal(HttpStatusCode.NotModified, (await Get(ges, ruta, etag)).Estado);
+        // La tesela se guarda con la versión del mapa del momento; si otra prueba en paralelo la cambia a la mitad,
+        // Gestor y Director reciben teselas de versiones distintas. Se repite hasta tener una versión estable (#335).
+        string etag;
+        long version;
+        for (var intento = 1; ; intento++)
+        {
+            version = await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa");
+            var primera = await Get(ges, ruta);
+            Assert.Equal(HttpStatusCode.OK, primera.Estado);
+            Assert.True(Contiene(primera.Cuerpo, uuid));
+            etag = primera.Cabeceras.ETag!.ToString();
+            var deDirector = (await Get(dir, ruta)).Cabeceras.ETag!.ToString();
+            var otraVez = (await Get(ges, ruta, etag)).Estado;
+            if (await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa") == version)
+            {
+                Assert.Equal(etag, deDirector);
+                Assert.Equal(HttpStatusCode.NotModified, otraVez);
+                break;
+            }
+            Assert.True(intento < 10, "la versión del mapa no dejó de cambiar");
+        }
         // Con la tesela del personal ya guardada, el ciudadano sin ese predio sigue recibiendo la suya.
         Assert.False(Contiene((await Get(ajeno, ruta)).Cuerpo, uuid));
 
         // Un cambio sin triggers (tampoco recalcula piezas 3D) no sube la versión: el personal sigue recibiendo la tesela
         // guardada (acierto real). Otras pruebas en paralelo pueden cambiar la cartografía; entonces no se exige.
-        var version = await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa");
+        // Se compara con la versión con la que se guardó la tesela, no con la de este momento (#335).
         await Escenario.Sql(
             """
             BEGIN;
