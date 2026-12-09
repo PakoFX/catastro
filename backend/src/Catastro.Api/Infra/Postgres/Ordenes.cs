@@ -323,6 +323,21 @@ public sealed partial class PgTx : IRepoOrdenes
         return (r.Encimados, origen is null ? null : r.Dentro);
     }
 
+    public async Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default)
+    {
+        var procede = await Conexion.QueryAsync<bool?>(Cmd(
+            "SELECT procede FROM tramites.visita WHERE tramite_id = @id ORDER BY visita_id DESC LIMIT 1",
+            new { id = tramite.Valor },
+            ct));
+        return procede.ToList() switch
+        {
+            [] => EstadoVisita.SinVisita,
+            [null] => EstadoVisita.Pendiente,
+            [false] => EstadoVisita.Improcedente,
+            _ => EstadoVisita.Procedente,
+        };
+    }
+
     public async Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(predios);

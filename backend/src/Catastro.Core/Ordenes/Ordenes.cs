@@ -205,6 +205,15 @@ public sealed record DetalleOt(
         Predios.Where(p => TipoTramite != TipoTramite.Subdivision || p.Rol == RolOt.Origen).Sum(p => p.SuperficieM2);
 }
 
+/// <summary>La visita más reciente de un trámite (RF-CAS-03).</summary>
+public enum EstadoVisita
+{
+    SinVisita,
+    Pendiente,
+    Improcedente,
+    Procedente,
+}
+
 /// <summary>Fusión: lo que el trazo deja fuera de la unión de los predios y lo que agrega fuera de ella, en m².</summary>
 public sealed record DiferenciaUnion(decimal FaltaM2, decimal SobraM2);
 
@@ -224,6 +233,18 @@ public sealed record ValidacionOt(
 
 public static class ReglasOrdenes
 {
+    /// <summary>
+    /// RF-MOV-08 (EVE-4): el plano del alta solo va a autorización si la visita más reciente fue procedente
+    /// (<c>null</c> = puede enviarse).
+    /// </summary>
+    public static string? MotivoVisita(EstadoVisita visita) => visita switch
+    {
+        EstadoVisita.SinVisita => "Falta la visita al predio: prográmala y registra su resultado antes de enviar el plano",
+        EstadoVisita.Pendiente => "La visita al predio aún no tiene resultado",
+        EstadoVisita.Improcedente => "La visita al predio resultó improcedente: programa otra o rechaza el trámite",
+        _ => null,
+    };
+
     /// <summary>Tolerancia para cuadrar superficies: 0.5 % de la referencia, y al menos 1 m².</summary>
     public static decimal Tolerancia(decimal referenciaM2) => Math.Max(referenciaM2 * 0.005m, 1m);
 
@@ -306,6 +327,9 @@ public interface IRepoOrdenes
     /// en m² (UTM 15N).
     /// </summary>
     Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default);
+
+    /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite.</summary>
+    Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>RF-MOV-03/04/05: por qué no procede el movimiento sobre estos predios (<c>null</c> = procede).</summary>
     Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default);
