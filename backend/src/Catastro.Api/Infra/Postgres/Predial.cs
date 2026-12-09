@@ -14,6 +14,10 @@ public sealed partial class PgTx
     private sealed record FilaBimestre(long HistorialId, short Ejercicio, short Periodo, decimal Saldo,
         decimal ImporteBase, decimal Recargos, decimal Descuentos, decimal Pagado);
 
+    public Task<bool> PredioExento(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT exento FROM cartografia.predio WHERE predio_id = @predio", new { predio = predio.Valor }, ct));
+
     /// <summary>
     /// Bimestres con saldo, del más viejo al más nuevo. Si todos los dueños de hoy llegaron por un trámite, solo desde que
     /// adquirieron; los que vienen de la carga del padrón deben todo. Lo prescrito (más de 30 bimestres, 0048) no se cobra.

@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
+import { getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { getAdeudoPredialQueryOptions, usePagarPredial } from '@/lib/api/endpoints/recibos/recibos'
 import { formatoPesos } from '@/lib/formato'
 
@@ -19,6 +20,9 @@ export function PagarPredial({ predio }: { predio: string }) {
   const pagar = usePagarPredial()
   const [elegidos, setElegidos] = useState<number>()
   const a = consulta.data?.data
+  const ficha = useQuery(getFichaQueryOptions(predio, {
+    query: { enabled: !!a && !a.folio_en_curso && a.bimestres.length === 0 },
+  }))
   if (consulta.isError)
     return (
       <p role="alert" className="text-destructive">
@@ -38,12 +42,19 @@ export function PagarPredial({ predio }: { predio: string }) {
         <BotonOtro predio={predio} cuantos={a.bimestres.length} />
       </Panel>
     )
-  if (a.bimestres.length === 0)
+  if (a.bimestres.length === 0) {
+    if (ficha.isPending) return <Skeleton className="h-40 w-full" />
+
     return (
       <p role="status" className="rounded-md bg-success-bg p-4 text-success-fg">
-        Estás al corriente: no hay predial por pagar.
+        {ficha.data?.data.exento
+          ? 'Este predio está exento del pago predial.'
+          : ficha.isError
+            ? 'No hay predial por pagar.'
+            : 'Estás al corriente: no hay predial por pagar.'}
       </p>
     )
+  }
 
   const cuantos = Math.min(elegidos ?? a.bimestres.length, a.bimestres.length)
   // Centavos enteros: nada de sumar decimales flotantes.
