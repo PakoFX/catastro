@@ -113,3 +113,25 @@ test('KAT-1: el codigo del QR escrito en la portada abre el documento', async ({
   await expect(page.getByRole('heading', { name: /Documento aut.ntico/ })).toBeVisible()
   await expect(page.getByText('REC-2026-0000001')).toBeVisible()
 })
+
+test('KAT-2: Ayuda busca en el texto de las respuestas', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
+  await page.goto('/ayuda')
+  const buscar = page.getByRole('searchbox', { name: 'Buscar preguntas frecuentes' })
+  await buscar.fill('sin coincidencias 89273')
+  await expect(page.getByRole('heading', { name: /No encontramos preguntas/ })).toBeVisible()
+  await buscar.fill('SPEI')
+  await expect(page.locator('details[data-categoria="pagos"]')).toHaveCount(2)
+  await expect(page.locator('details:not([data-categoria="pagos"])')).toHaveCount(0)
+  const revisar = () => new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
+  expect((await revisar()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.evaluate(async () => {
+    await new Promise<void>((resolver) => requestAnimationFrame(() => resolver()))
+    await Promise.allSettled(document.getAnimations().filter((animacion) =>
+      Number.isFinite(animacion.effect?.getComputedTiming().endTime ?? 0),
+    ).map((animacion) => animacion.finished))
+  })
+  expect((await revisar()).violations).toEqual([])
+})
