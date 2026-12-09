@@ -188,6 +188,7 @@ export * from './registrarVisitaBody.zod';
 export * from './regresarBody.zod';
 export * from './regresarOrdenBody.zod';
 export * from './regreso.zod';
+export * from './regresoDirector.zod';
 export * from './renglonPropuesto.zod';
 export * from './reporteConciliacion.zod';
 export * from './requisitoTramite.zod';

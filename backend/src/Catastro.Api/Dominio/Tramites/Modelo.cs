@@ -128,6 +128,10 @@ public sealed record RevisionDocumento(bool Aprobar, string? Motivo, string? Tit
 /// <param name="Motivo">Lo que debe corregir el solicitante; obligatorio.</param>
 public sealed record Regreso(string Motivo);
 
+/// <param name="Motivo">Lo que debe corregir: el Gestor en la cédula, el solicitante en la constancia; obligatorio.</param>
+/// <param name="Requisito">RF-CAS-04: en la constancia, clave del documento aprobado que el solicitante debe volver a subir; obligatorio ahí.</param>
+public sealed record RegresoDirector(string Motivo, string? Requisito = null);
+
 /// <summary>Cédula o constancia ya emitida y firmada.</summary>
 /// <param name="Folio">CED-AAAA-nnnnnn o NAD-AAAA-nnnnnn.</param>
 /// <param name="Uuid">UUID público del QR (<c>/v/{uuid}</c>).</param>
