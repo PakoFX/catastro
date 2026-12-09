@@ -302,8 +302,18 @@ public static class ServicioOrdenes
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.EnviarAAutorizacion(), async (tx, d, actor) =>
         {
+            if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
+            {
+                return;
+            }
+            // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
+            // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
+            if (!await tx.EsDeOficio(t.Id, ct) && ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
+            {
+                throw new Conflicto(sinVisita);
+            }
             // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
-            if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t || await tx.TramiteExento(t.Id, ct))
+            if (await tx.TramiteExento(t.Id, ct))
             {
                 return;
             }
