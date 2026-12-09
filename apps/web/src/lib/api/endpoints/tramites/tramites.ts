@@ -48,6 +48,7 @@ import type {
   PaginaTramitesOutput,
   Problema,
   Regreso,
+  RegresoDirector,
   ResultadoVisita,
   RevisionDocumento,
   SolicitudDocumento,
@@ -2090,10 +2091,11 @@ export const getRegresarUrl = (folio: string,) => {
 /**
  * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
 al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
-a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
+a observaciones con el documento que el solicitante debe volver a subir (`requisito`, RF-CAS-04).
+Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const regresar = async (folio: string,
-    regreso: Regreso, options?: RequestInit): Promise<regresarResponseSuccess> => {
+    regresoDirector: RegresoDirector, options?: RequestInit): Promise<regresarResponseSuccess> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -2114,7 +2116,7 @@ const res = await fetch(getRegresarUrl(folio),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(regreso)
+    body: JSON.stringify(regresoDirector)
   }
 )
 
@@ -2167,14 +2169,15 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RegresarMutationResult = NonNullable<Awaited<ReturnType<typeof regresar>>>
-    export type RegresarMutationBody = Regreso
+    export type RegresarMutationBody = RegresoDirector
     export type RegresarMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type RegresarMutationVariables = {folio: string;data: Regreso}
+    export type RegresarMutationVariables = {folio: string;data: RegresoDirector}
 
     /**
  * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
 al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
-a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
+a observaciones con el documento que el solicitante debe volver a subir (`requisito`, RF-CAS-04).
+Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const useRegresar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext>, fetch?: RequestInit}

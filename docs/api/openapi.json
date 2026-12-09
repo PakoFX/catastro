@@ -6568,7 +6568,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve\nal Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,\na observaciones. Permiso `cedula:firmar:todos` (con segundo factor).",
+        "summary": "El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve\nal Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,\na observaciones con el documento que el solicitante debe volver a subir (`requisito`, RF-CAS-04).\nPermiso `cedula:firmar:todos` (con segundo factor).",
         "operationId": "regresar",
         "parameters": [
           {
@@ -6585,7 +6585,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Regreso"
+                "$ref": "#/components/schemas/RegresoDirector"
               }
             }
           },
@@ -12970,6 +12970,28 @@
             "type": "string",
             "description": "Lo que debe corregir el solicitante; obligatorio.",
             "example": "La superficie del título no coincide con la del predio"
+          }
+        }
+      },
+      "RegresoDirector": {
+        "type": "object",
+        "description": "Motivo con que el Director regresa una cédula o constancia.",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Lo que debe corregir: el Gestor en la cédula, el solicitante en la constancia; obligatorio.",
+            "example": "La INE no es legible"
+          },
+          "requisito": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CAS-04: en la constancia, clave del documento aprobado que el solicitante debe volver a subir; obligatorio ahí. En la cédula no se manda.",
+            "example": "INE"
           }
         }
       },

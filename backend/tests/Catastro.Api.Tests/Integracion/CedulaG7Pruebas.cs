@@ -107,12 +107,11 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (e1, c1) = await Post(cDir, $"/api/v1/tramites/{folioCedula}/regresar", new { motivo = "Revisa la tipología de la construcción" });
         Assert.Equal((HttpStatusCode.OK, "en_revision"), (e1, Estado(c1)));
 
-        // La constancia sigue yendo a observaciones para que la corrija el solicitante.
+        // La constancia va al solicitante y dice qué documento corrige (RF-CAS-04; el recorrido, en DevolucionConstanciaPruebas).
         var (_, constancia) = await Post(cCiu, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
         var folioConstancia = constancia.GetProperty("folio").GetString()!;
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio = folioConstancia });
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, $"/api/v1/tramites/{folioConstancia}/enviar-a-firma")).Estado); // solo la cédula
-        var (e2, c2) = await Post(cDir, $"/api/v1/tramites/{folioConstancia}/regresar", new { motivo = "El INE no es legible" });
-        Assert.Equal((HttpStatusCode.OK, "observaciones"), (e2, Estado(c2)));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, $"/api/v1/tramites/{folioConstancia}/regresar", new { motivo = "El INE no es legible" })).Estado);
     }
 }

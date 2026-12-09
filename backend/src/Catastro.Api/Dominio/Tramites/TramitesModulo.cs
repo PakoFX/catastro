@@ -87,7 +87,7 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento se genera y firma en segundo plano.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/regresar", Regresar).WithName("regresar")
-            .WithSummary("El Director regresa un trámite «por autorizar», con motivo: la cédula, al Gestor para corregir la captura; la constancia, a observaciones.")
+            .WithSummary("El Director regresa un trámite «por autorizar», con motivo: la cédula, al Gestor para corregir la captura; la constancia, a observaciones con el documento que se reabre.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/{folio}/documento-emitido", DocumentoEmitidoDe).WithName("documento_emitido")
             .WithSummary("La cédula o constancia emitida del trámite (404 mientras no se emite).")
@@ -197,10 +197,10 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, llavero, s.Ctx, folio, ct)));
     }
 
-    private static async Task<Ok<DetalleTramiteDto>> Regresar(string folio, Regreso r, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<DetalleTramiteDto>> Regresar(string folio, RegresoDirector r, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir(FirmarPermiso);
-        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Regresar(pg, s.Ctx, folio, r.Motivo, ct)));
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Regresar(pg, s.Ctx, folio, r.Motivo, r.Requisito, ct)));
     }
 
     private static async Task<Ok<DocumentoEmitido>> DocumentoEmitidoDe(string folio, Sesion s, Pg pg, CancellationToken ct)

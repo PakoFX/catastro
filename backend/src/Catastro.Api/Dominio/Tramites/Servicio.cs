@@ -346,9 +346,11 @@ public static class ServicioTramites
     /// <summary>
     /// El Director regresa el trámite con motivo (BPMN D2): la cédula vuelve al Gestor para corregir la captura
     /// (a «pagado», o a «en revisión» si es exenta); la constancia, a observaciones para que la corrija el solicitante.
+    /// RF-CAS-04 (#234): la constancia dice qué <paramref name="requisito"/> se reabre; su documento pasa a «rechazado»
+    /// con el motivo, el solicitante lo vuelve a subir y, ya pagada, vuelve a firma sin otro cobro.
     /// </summary>
-    public static async Task<DetalleTramite> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites
+    public static async Task<DetalleTramite> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, string? requisito = null, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoDevolucion
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(ctx);
@@ -363,6 +365,19 @@ public static class ServicioTramites
             : await tx.YaPagado(t.Id, ct) ? EventoTramite.DevolverAlGestor
             : EventoTramite.DevolverAlGestorExento;
         var cambio = t.Transicionar(evento, actor, motivo);
+        if (t.Tipo == TipoTramite.Cedula && !string.IsNullOrWhiteSpace(requisito))
+        {
+            throw new Validacion("requisito", "La cédula vuelve al Gestor; no se reabre un documento del solicitante");
+        }
+        if (t.Tipo == TipoTramite.NoAdeudo)
+        {
+            var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+            var documento = Devolucion.DocumentoAReabrir(requisitos, vigentes, requisito);
+            if (!await tx.ReabrirDocumento(documento, cambio.Motivo ?? motivo, ct))
+            {
+                throw CambioMientras();
+            }
+        }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
