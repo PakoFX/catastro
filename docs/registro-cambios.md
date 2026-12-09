@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El frente se mide en UTM y la espiral desempata por distancia al centro
+
+- **Qué cambió:** al activar un predio, el tramo de frente se elige entre los 10 tramos más cercanos según el índice, pero midiendo en UTM 15N y no en grados. En la numeración en espiral, los lotes con el mismo azimut van del más cercano al centro de la manzana al más lejano, en lugar de seguir el orden de captura.
+- **Por qué:** RF-EDI-02 pide UTM 15N para distancias y RF-EDI-05, una espiral desde el centroide (#273).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los predios ya activados conservan su frente y su número.
+
 ## 2026-12-09 · Zona, servicio y manzana quedan fechados el día en que se aprueban
 
 - **Qué cambió:** con la migración 0060, `catalogo.decidir_propuesta` guarda como fecha de zona, servicio y manzana el día de la aprobación, tanto en la propuesta como en `servicio_tramo`. Antes guardaba el día de la propuesta. Mientras está pendiente, la tabla de Valores dice «Al aprobarse». Suelo y construcción conservan la vigencia que eligió el Gestor.
 - **Por qué:** esos cambios se aplican al aprobarse, y la fecha mostraba otra cosa (RF-VAL-01, #268).
-- **Commit:** `pendiente`
+- **Commit:** `f140fa9`
 - **Cómo revertirlo:** `git revert <hash>`. La función queda como en la 0043 solo con una migración nueva que la reponga. Las propuestas ya aprobadas conservan su fecha.
 
 ## 2026-12-09 · Números de manzana desde z15.5 y de lote en el visor municipal
