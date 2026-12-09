@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { sinBrincos } from './sinBrincos'
 
 // Las fichas públicas enlazan a Mis predios y conservan el servicio al iniciar sesión.
 
@@ -145,4 +146,23 @@ test('punto 3 del profe · sin sesión, el trámite elegido sobrevive al ingreso
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL((u) => u.pathname === '/mis-predios' && u.searchParams.get('tipo') === 'no_adeudo')
+})
+
+test('KAT-13: el error de ingreso conserva la posición de los campos', async ({ page }) => {
+  await simularApi(page, { conSesion: false })
+  await page.route('**/api/v1/sesiones', (r) => r.fulfill({
+    status: 500,
+    contentType: 'application/problem+json',
+    json: { type: 'error-interno', title: 'Error al iniciar sesión', status: 500 },
+  }))
+  await page.goto('/ingreso')
+  const correo = page.getByLabel('Correo, CURP o RFC')
+  const contrasena = page.getByLabel('Contraseña', { exact: true })
+  const enviar = page.getByRole('button', { name: 'Iniciar sesión' })
+  await correo.fill('ana@correo.mx')
+  await contrasena.fill('contrasena-de-prueba')
+  await sinBrincos(page, { correo, contrasena, enviar }, async () => {
+    await enviar.click()
+    await expect(page.getByRole('alert').filter({ hasText: /error|intenta/i })).toBeVisible()
+  })
 })

@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Componentes base accesibles (KAT-13, #195)
+
+- **Qué cambió:** los badges destructivos usan el texto del tema, los diálogos se desplazan en pantallas bajas y anuncian «Cerrar», las pestañas pueden crecer y los campos multilínea usan el estilo del resto del formulario.
+- **Por qué:** mantener el contraste y los controles visibles en móvil, y reservar espacio para el error de ingreso.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
 
 - **Qué cambió:**
