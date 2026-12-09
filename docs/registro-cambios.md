@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Números de manzana desde z15.5 y de lote en el visor municipal
+
+- **Qué cambió:** el número de manzana aparece junto con las manzanas, desde z15.5 (antes, desde z16.5). El visor catastral del personal muestra el número de lote desde z18, como ya lo hacía Mis predios.
+- **Por qué:** RF-MAP-02 pide números de manzana desde z15.5 y de lote desde z18 (#270). Regiones y colonias se dejan sin traslape (12.5 a 14 y 14 a 15.5): la ERS da rangos que se enciman y la pirámide escalonada es lo que se eligió desde #21.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Filtros por zona, uso y tipo de registro en la búsqueda del personal
 
 - **Qué cambió:** `GET /predios` acepta `zona`, `uso` y `tipo_registro`, que se combinan con la búsqueda por texto. Un valor desconocido responde 422 con su campo. Si el predio no tiene zona propia, toma la de su región. El visor catastral agrega tres selectores que se guardan en la URL y permiten buscar sin texto.
 - **Por qué:** completar RF-MAP-04 (#269).
-- **Commit:** `pendiente`
+- **Commit:** `64c3074`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Documentación al día con los cinco roles y los BPMN definitivos
