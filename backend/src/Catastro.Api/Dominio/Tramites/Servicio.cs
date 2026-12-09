@@ -295,12 +295,14 @@ public static class ServicioTramites
 
     /// <summary>
     /// RF-TRA-07/09: el Director firma un trámite «por autorizar» (pagado o exento, con expediente aprobado).
-    /// Necesita llave de firma vigente; la constancia, además, que el predio no deba nada. Encola la emisión.
+    /// Necesita una llave de firma suya que el servidor pueda usar (la misma que tomará el worker, #235); la
+    /// constancia, además, que el predio no deba nada. Encola la emisión.
     /// </summary>
-    public static async Task<DetalleTramite> Firmar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+    public static async Task<DetalleTramite> Firmar<TTx>(IAlmacen<TTx> almacen, Llavero llavero, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoEmision, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(llavero);
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
@@ -310,9 +312,9 @@ public static class ServicioTramites
             throw new Conflicto("Este trámite se autoriza desde su orden de trabajo");
         }
         var cambio = t.Transicionar(EventoTramite.Firmar, actor, null);
-        if (!await tx.TieneLlave(actor.UsuarioId, ct))
+        if (await llavero.De(tx, actor.UsuarioId, ct) is null)
         {
-            throw new Conflicto("No tienes una llave de firma vigente; pídela al administrador");
+            throw new Conflicto("No tienes una llave de firma vigente en el servidor; pídela al administrador");
         }
         var datos = await tx.DatosEmision(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         if (datos.Clave is null)

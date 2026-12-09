@@ -45,11 +45,7 @@ public sealed class ActoresTramitePruebas(ApiDePrueba api) : IClassFixture<ApiDe
         await conexion.ExecuteAsync(sqlNombre, new { n = "Dario", a = "Director", u = dir.Valor });
 
         // El Director necesita una llave vigente para firmar.
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var llave = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, llave, kid, correoDir!, TextWriter.Null);
-        File.Delete(llave);
+        await Escenario.LlaveDe(dir);
 
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
         await Escenario.AsignarClave(predioId);

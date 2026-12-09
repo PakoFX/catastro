@@ -34,6 +34,8 @@ public sealed class TramitesModulo : IModulo
         });
         servicios.AddSingleton<Typst>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
+        // #235: el Director firma y el worker emite con la misma llave, la suya (Llavero.De).
+        servicios.AddSingleton(_ => Llavero.DesdeEntorno());
         // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
         if (LlaveLocal.DesdeEntorno() is { } llave)
         {
@@ -189,10 +191,10 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarAFirma(pg, s.Ctx, folio, ct)));
     }
 
-    private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
     {
         s.ExigirReciente(FirmarPermiso);
-        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, s.Ctx, folio, ct)));
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, llavero, s.Ctx, folio, ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> Regresar(string folio, Regreso r, Sesion s, Pg pg, CancellationToken ct)
