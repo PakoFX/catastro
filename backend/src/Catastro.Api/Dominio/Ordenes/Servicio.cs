@@ -211,7 +211,11 @@ public static class ServicioOrdenes
         var (encimados, dentro) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
             ? await tx.RevisarLotes(origen, lotes, ct)
             : (false, null);
-        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia());
+        // EVE-3: la fusión debe ser la unión de sus predios, no cualquier polígono editado.
+        var union = d.TipoTramite == TipoTramite.Fusion && lotes.Count == 1 && cada.All(v => v.Valida)
+            ? await tx.DiferenciaConUnion(excluir, lotes[0], ct)
+            : null;
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union);
     }
 
     public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)

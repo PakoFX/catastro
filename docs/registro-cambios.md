@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La fusión solo se autoriza si el trazo es la unión de los predios (EVE-3, #215)
+
+- **Qué cambió:**
+  - Al validar el trazo de una fusión, en el editor y otra vez al autorizar, se compara con la **unión real de las geometrías** de los predios que se fusionan: cuánto deja fuera y cuánto agrega fuera de ella, en m² (UTM 15N). Lo hace `IRepoOrdenes.DiferenciaConUnion`.
+  - Si cualquiera de las dos cosas pasa la tolerancia, la orden no valida y no se puede autorizar. La tolerancia es la misma de la subdivisión: 0.5 % de la superficie, y al menos 1 m² (`ReglasOrdenes.Tolerancia`). El mensaje dice, por ejemplo, «El trazo deja fuera 100 m² de los predios que se fusionan» o «El trazo agrega 10 m² fuera de los predios que se fusionan».
+  - Antes solo se revisaba que fuera un polígono válido y sin traslapes, así que se podía autorizar un perímetro editado distinto a la unión.
+- **Por qué:** RF-MOV-03: la fusión une predios colindantes; no puede ganar ni perder terreno.
+- **Pruebas:**
+  - Core: `Eve_3_*`;
+  - integración `Rf_Mov_03_04_FusionYSubdivision`: medio trazo y uno 1 m más ancho se rechazan, y la unión exacta valida;
+  - toda la integración: 265/265.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
+
 ## 2026-12-09 · La subdivisión ya no repite claves cuando la manzana llega al lote 999 (EVE-2, #214)
 
 - **Qué cambió:**
@@ -22,7 +36,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - Core: `Eve_2_*`;
   - integración `Rf_Mov_03_04_FusionYSubdivision`: con el lote 999 ocupado, autorizar responde 409, el madre sigue activo y no hay lotes; sin él, se autoriza.
-- **Commit:** `pendiente`
+- **Commit:** `b60fe4d`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
 
 ## 2026-12-09 · El trazo queda dentro de la manzana y el editor da datos para trazar (PAK-9, PAK-18)
