@@ -29,4 +29,4 @@ RF-CAS-01 y el BPMN G1 dicen que el Gestor toma los casos libres y los suelta. N
 - Mientras haya Gestores activos, ningún caso en revisión o pagado se queda más de un día hábil (más una hora) sin Gestor.
 - Al desplegar, la primera corrida reparte de una vez todo lo que esté libre desde hace más de un día hábil.
 - Desde la 0054 el historial también guarda lo que hace el Gestor: `tomar` (al tomarlo o al empezar a trabajar un caso libre) y `soltar`, que pide motivo. Lo ve el personal en «Historial del caso».
-- La pantalla es mínima, porque es de Kat (tarea 13 de `docs/pendientes.md`, hoy KAT-19 en `docs/tareas/kat.md`).
+- La pantalla es mínima, porque es de Kat (tarea 13 de `docs/pendientes.md`, hoy el issue #201).

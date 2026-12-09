@@ -1,17 +1,17 @@
 # Tareas del equipo y dueños de cada parte
 
-Cada persona tiene su lista de tareas, con lo que falta de sus módulos según la ERS y las fallas que encontró el equipo. Cómo se usa (tomar, terminar y reportar): skill `catastro-tareas` (`.agents/skills/catastro-tareas/SKILL.md`).
+**Las tareas viven en los issues de GitHub:** https://github.com/PakoFX/catastro/issues. Cada issue está asignado a su dueño y lleva su etiqueta y su prioridad. Este archivo dice **quién es dueño de cada parte** del proyecto, para saber a quién asignarle un issue nuevo. Cómo se trabaja con los issues (verlos, tomarlos, cerrarlos con el PR y crearle uno a otra persona): skill `catastro-tareas` (`.agents/skills/catastro-tareas/SKILL.md`).
 
-| Persona | GitHub | Lista |
+| Persona | GitHub | Sus tareas |
 | --- | --- | --- |
-| Kat | KatiaChable | [kat.md](kat.md) |
-| César | cesar-trujillo | [cesar.md](cesar.md) |
-| Eve | EveAz-c | [eve.md](eve.md) |
-| Diony | DionyDRz | [diony.md](diony.md) |
-| Miguel | CarMig212 | [miguel.md](miguel.md) |
-| Jessica | JessicaHZ | [jessica.md](jessica.md) |
-| Pako | PakoFX | [pako.md](pako.md) |
-| De todos | — | [equipo.md](equipo.md) |
+| Kat | KatiaChable | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Akat) |
+| César | cesar-trujillo | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Acesar) |
+| Eve | EveAz-c | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Aeve) |
+| Diony | DionyDRz | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Adiony) |
+| Miguel | CarMig212 | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Amiguel) |
+| Jessica | JessicaHZ | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Ajessica) |
+| Pako | PakoFX | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Apako) |
+| De todos | — | [issues abiertos](https://github.com/PakoFX/catastro/issues?q=is%3Aissue+is%3Aopen+label%3Aequipo) |
 
 > **Todo el proyecto tiene dueño.** Estas tablas cubren cada requisito de la ERS, cada carpeta del backend, cada pantalla y componente de la web, las migraciones, las pruebas, la documentación y la infraestructura. Si algo de tu lista falla, es tuyo aunque lo haya escrito otra persona. Si crees que algo no está aquí, revisa primero la sección 7. Si de verdad no está, se agrega en un PR antes de seguir. Nadie puede decir «eso no me tocó».
 
@@ -153,7 +153,7 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 | Pruebas unitarias y de integración de un módulo (`backend/tests`) | El dueño del módulo |
 | e2e (`apps/web/e2e/*.spec.ts`) | Kat: `portada`, `banner-mis-tramites`, `inicio-personal`, `accesibilidad-predios` y `accesibilidad-mapa`. César: `segundo-factor`. Eve: `mis-predios-mapa`, `movimiento`, `cambio-propietario` e `historial-predio`. Diony: `iniciar-tramite`, `seguimiento-tramite` y `emision`. Jessica: `pago`, `recuadro-pago`, `cobros`, `recibos`, `espera-recibo`, `cancelar-recibo` y `verificador`. Pako: `editor`, `estadisticas`, `visor-mapa` y `vista-3d`. Una e2e nueva es de quien la escribe |
 | `fases-bpmn.spec.ts` | Cada quien, el bloque de su módulo |
-| Accesibilidad (axe) | Kat la configura y cada quien la corre en sus pantallas (EQ-3) |
+| Accesibilidad (axe) | Kat la configura y cada quien la corre en sus pantallas (#254) |
 | `playwright.config.ts`, `e2e/sinBrincos.ts` | Kat |
 | `tests/k6` y `tests/medir-pantalla.sql` | Pako |
 | `tests/fixtures/openpay` | Jessica |
@@ -187,7 +187,22 @@ Cada persona tiene su lista de tareas, con lo que falta de sus módulos según l
 - **Algo que no aparece en estas tablas:**
   1. Es del dueño del requisito de la ERS que lo pide.
   2. Si ninguno lo pide, es del dueño de la carpeta donde está.
-  3. Si tampoco, quien lo encontró lo anota en `equipo.md` y abre un PR que lo agregue a estas tablas con su dueño.
+  3. Si tampoco, quien lo encontró crea el issue con la etiqueta `equipo` y abre un PR que lo agregue a estas tablas con su dueño.
 
   Mientras no tenga dueño, **lo que hay que hacer es anotarlo**, no ignorarlo.
 - **Para cambiar de dueño** una parte hace falta el acuerdo de las dos personas y un PR que cambie esta tabla, con su entrada en el registro de cambios.
+
+---
+
+## 8. Lo que pidió el profe (diciembre 2026)
+
+Lo que pidió el profe, revisado contra el código el 2026-12-06:
+
+| # | Lo que dijo el profe | Estado | Tarea |
+| --- | --- | --- | --- |
+| 1 | «Descargar historial de predial y que pueda ser del año pasado» | **Hecho** (#115, Eve): selector de año y CSV en Recibos del predial | — |
+| 2 | «¿Línea del tiempo necesitará modificación?» | **Hecho** (Miguel la API, Diony la web): cada paso dice quién lo hizo; el personal ve el nombre y el ciudadano el rol | — |
+| 3 | «Los dos botones de trámites llevan al mismo sitio, ¿está bien?» | **Hecho** (#127 y #128, Eve): cada «Iniciar trámite» lleva a Mis predios con su trámite ya elegido; respuesta al profe: «sí, a propósito: primero eliges el predio» | — |
+| 4 | «Registrar qué gestor valida cada uno de los trámites» | **Hecho** (Miguel la API, Diony la web): la ficha del personal dice el Gestor y quién autorizó | — |
+| 5 | «Agregar qué se está cobrando al momento del pago, impuestos, etc.» | Hay conceptos y total; faltan subtotal e impuestos | #247 |
+| 6 | «Bastante morenista: quitar en el inicio, donde dice tus predios, el color» | **Hecho** (Kat): fotografía aérea y encabezado blanco en `feature/portada-sin-vino` | — |
