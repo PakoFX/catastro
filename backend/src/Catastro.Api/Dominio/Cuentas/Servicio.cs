@@ -172,7 +172,8 @@ public static class ServicioCuentas
 
     /// <summary>
     /// RF-CTA-07: si el correo existe, manda un enlace de 30 min. La respuesta es la misma exista o no,
-    /// para no revelar qué correos tienen cuenta.
+    /// para no revelar qué correos tienen cuenta. Un enlace por cuenta por minuto: las solicitudes
+    /// seguidas responden igual pero no crean otro enlace ni mandan otro correo.
     /// </summary>
     public static async Task SolicitarRecuperacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, IdentificadorAcceso quien, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
@@ -187,7 +188,12 @@ public static class ServicioCuentas
         }
         var token = p.Azar.Token();
         var proposito = PropositoToken.RecuperarPassword;
-        await tx.CrearToken(usuario.Id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
+        var ahora = p.Reloj.Ahora();
+        if (!await tx.CrearTokenSiYaEspero(usuario.Id, proposito, Hash.Sha256(token), ahora + proposito.Vigencia(),
+                ahora.AddSeconds(-ReglasCuentas.SegundosEntreRecuperaciones), ct))
+        {
+            return;
+        }
         await tx.Encolar(Correos.Recuperacion(usuario.Correo, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
         await tx.Confirmar(ct);
     }

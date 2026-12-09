@@ -369,6 +369,24 @@ public sealed partial class PgTx : IRepoCuentas
             new { tokenHash, u = usuarioId.Valor, p = proposito.Texto(), expira },
             ct));
 
+    public async Task<bool> CrearTokenSiYaEspero(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, DateTimeOffset desde, CancellationToken ct = default)
+    {
+        // Primero se bloquea la cuenta y luego, en otra sentencia (con una foto nueva de la base), se
+        // revisa la ventana: así la segunda solicitud simultánea ve el token que creó la primera.
+        await Conexion.ExecuteAsync(Cmd(
+            "SELECT 1 FROM seguridad.usuario WHERE usuario_id = @u FOR UPDATE", new { u = usuarioId.Valor }, ct));
+        // La tabla no guarda cuándo se creó el token: se deduce de su vencimiento (expira = creado + vigencia).
+        return await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.token_un_uso (token_hash, usuario_id, proposito, expira)
+            SELECT @tokenHash, @u, @p, @expira
+             WHERE NOT EXISTS (SELECT 1 FROM seguridad.token_un_uso
+                                WHERE usuario_id = @u AND proposito = @p AND expira - @vigencia > @desde)
+            """,
+            new { tokenHash, u = usuarioId.Valor, p = proposito.Texto(), expira, vigencia = proposito.Vigencia(), desde },
+            ct)) == 1;
+    }
+
     public async Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default)
     {
         // Un solo UPDATE: dos requests con el mismo token no lo usan dos veces.

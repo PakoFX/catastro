@@ -270,6 +270,13 @@ public interface IRepoCuentas
     /// <summary>Guarda SOLO el sha256 del token.</summary>
     Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default);
 
+    /// <summary>
+    /// Como <see cref="CrearToken"/>, pero solo si la cuenta no recibió uno del mismo propósito desde
+    /// <paramref name="desde"/>. False si hay que esperar. Serializa por cuenta: de diez solicitudes
+    /// simultáneas, solo una crea el token.
+    /// </summary>
+    Task<bool> CrearTokenSiYaEspero(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, DateTimeOffset desde, CancellationToken ct = default);
+
     /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
     Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
 
