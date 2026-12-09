@@ -169,6 +169,21 @@ test('RF-EDI-06 · al importar, «Usar este trazo» espera la revisión de trasl
   soltar()
   await expect(usar).toBeEnabled()
 })
+test('KAT-13: el alta exenta permite llegar al final del dialogo en un telefono', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { ...director, nombre: 'Demo Director', permisos: ['movimiento:abrir:exento'] },
+  }))
+  await page.route('**/api/v1/ordenes-trabajo', (ruta) => ruta.fulfill({ json: [] }))
+  await page.goto('/personal/ordenes')
+  await page.getByRole('button', { name: /Bien municipal, ejido/ }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Alta sin cobro' })
+  await expect(dialogo.getByRole('button', { name: 'Cerrar', exact: true })).toBeVisible()
+  const confirmar = dialogo.getByRole('button', { name: 'Abrir alta' })
+  await confirmar.scrollIntoViewIfNeeded()
+  await expect(confirmar).toBeInViewport()
+  expect((await dialogo.boundingBox())!.height).toBeLessThanOrEqual(576)
+})
 
 test('RF-EDI-01 · el croquis del expediente se ve sin salir del editor', async ({ page }) => {
   await simularApi(page, editor, orden('en_trazo'))
