@@ -12,12 +12,26 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La constancia devuelta dice qué documento corrige el solicitante (MIG-1)
+
+- **Qué cambió:**
+  - Al regresar una constancia, el Director elige el documento que hay que corregir (`requisito` en `POST /tramites/{folio}/regresar`, cuerpo nuevo `RegresoDirector`). Sin él, o si ese documento no está aprobado, responde 422 y el trámite no se mueve.
+  - Ese documento pasa a «rechazado» con el motivo del Director, y la revisión queda a su nombre. El solicitante ya puede volver a subir un documento rechazado, así que su pantalla no cambia. Al corregirlo, el trámite vuelve a revisión, el Gestor lo aprueba y, como ya estaba pagado, regresa a firma sin otra orden de pago.
+  - La cédula no cambia: vuelve al Gestor y no acepta `requisito`.
+  - Migración `0066_reabrir_documento.sql`: función `tramites.reabrir_documento` (SECURITY DEFINER). Por RLS solo el Gestor cambia documentos; la función deja al Director reabrir uno solo, el vigente y aprobado, con el trámite «por autorizar».
+  - `Devolucion.DocumentoAReabrir` (Core) decide qué documento se reabre.
+  - `FirmaDirector.tsx`: selector del documento para la constancia. Es temporal y usa componentes que ya existen; Kat decide el diseño final.
+  - Pruebas: recorrido completo (devolver, corregir, aprobar y firmar sin otro cobro), la cédula sin `requisito` y las reglas en Core.
+- **Por qué:** issue #234 (MIG-1, RF-CAS-04). La constancia regresada quedaba en observaciones con todo el expediente aprobado y el solicitante no tenía nada que corregir.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION tramites.reabrir_documento(bigint, text)`). Los documentos que se reabrieron siguen «rechazados» hasta que el solicitante suba otro.
+
 ## 2026-12-09 · El webhook de Openpay conserva solo datos de auditoría (JES-1)
 
 - **Qué cambió:** las notificaciones nuevas conservan tipo e identificador en sus columnas habituales. El JSON guarda únicamente el estado reconocido, el importe numérico y la referencia de orden válidos, cuando estén presentes. El aviso de verificación conserva su código en `openpay_id` y guarda un JSON vacío.
 - **Datos anteriores:** la migración 0065 conserva las filas y sus metadatos y reduce únicamente el JSON a los mismos campos. La prueba SQL la aplica dos veces y comprueba que la segunda ejecución no reescribe filas.
 - **Por qué:** issue #241. El JSON completo podía incluir datos de tarjeta y del cliente que la conciliación no usa. El aviso todavía encola la consulta a la pasarela y la confirmación se basa en esa consulta.
-- **Commit:** `pendiente`
+- **Commit:** `fe165ff`
 - **Cómo revertirlo:** revertir el cambio de código no recupera el JSON descartado por la migración 0065. Coordinar el saneamiento con la actualización de la API para que solo se registren eventos minimizados.
 
 ## 2026-12-09 · El Director firma y el worker emite con la misma llave, la suya (MIG-2)
@@ -29,7 +43,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `make llave CORREO=<correo> KID=<kid>` crea y registra la llave de otro Director en la carpeta de llaves. `make llave` solo sigue igual.
   - Pruebas: dos Directores con llave vigente firman y cada documento sale con su llave y su firma verificable; quien no tiene su llave en el servidor no puede firmar; una emisión que falló porque faltaba la llave termina bien al reintentarla. Las pruebas que daban llave al Director usan `Escenario.LlaveDe`.
 - **Por qué:** issue #235 (MIG-2, RF-TRA-10). La API aceptaba al Director con cualquier llave vigente y pasaba el trámite a «emitido», pero el worker solo tenía una llave y fallaba si era de otra persona: el trámite se quedaba sin cédula.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `e32e0f4` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las llaves creadas con `make llave CORREO=… KID=…` quedan en `seguridad.llave_firma` y en la carpeta de llaves.
 
 ## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
