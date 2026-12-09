@@ -43,7 +43,12 @@ export const DetalleTramite = zod.object({
   "obligatorio": zod.boolean()
 })).describe('Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01).'),
   "gestor": zod.string().nullish().describe('Nombre del Gestor del caso (quien lo lleva o el último que lo atendió). Solo para el personal; `null` para los demás.'),
-  "director": zod.string().nullish().describe('Nombre del Director que firmó. Solo para el personal; `null` para los demás.')
+  "director": zod.string().nullish().describe('Nombre del Director que firmó. Solo para el personal; `null` para los demás.'),
+  "cancelacion": zod.union([zod.null(),zod.object({
+  "puede": zod.boolean().describe('Se puede cancelar ahora: en «recibido» siempre; en «en revisión», hasta una hora después de enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos.'),
+  "hasta": zod.iso.datetime({"offset":true}).nullish().describe('Hora límite para cancelar en «en revisión»; `null` si no la hay o ya no se puede.'),
+  "motivo": zod.string().nullish().describe('Por qué ya no se puede cancelar en «en revisión».')
+}).describe('Si se puede cancelar; `null` para quien no lo solicitó.')]).optional()
 }))
 
 export type DetalleTramite = zod.input<typeof DetalleTramite>;

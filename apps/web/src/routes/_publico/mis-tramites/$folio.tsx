@@ -1,21 +1,19 @@
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { toast } from 'sonner'
 
-import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
 import { seCobra } from '@/components/pagos/seCobra'
 import { AceptarConstancia } from '@/components/tramites/AceptarConstancia'
+import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
-import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey, useCancelar } from '@/lib/api/endpoints/tramites/tramites'
+import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { expedienteCompleto } from '@/lib/tramites'
@@ -30,23 +28,20 @@ export const Route = createFileRoute('/_publico/mis-tramites/$folio')({
 function MiTramite() {
   const { folio } = Route.useParams()
   const queryClient = useQueryClient()
-  const detalle = useQuery(getDetalleQueryOptions(folio))
+  const detalle = useQuery({
+    ...getDetalleQueryOptions(folio),
+    // DIO-12: con hora límite para cancelar se vuelve a consultar, por si vence o un Gestor toma el caso.
+    refetchInterval: (q) => (q.state.data?.data.cancelacion?.hasta ? 30_000 : false),
+  })
   // Si el tipo de trámite tiene tarifa vigente se muestra el recuadro de pago (alta y otros no se cobran).
   const tarifas = useQuery(getTarifasVigentesQueryOptions())
   const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
-  const cancelar = useCancelar()
   const t = detalle.data?.data
 
   // La respuesta trae el detalle ya actualizado: se pone en caché y se refresca la lista.
   async function actualizar(nuevo: DetalleTramiteOutput) {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getMisTramitesQueryKey()[0]) })
-  }
-
-  async function alCancelar() {
-    const r = await cancelar.mutateAsync({ folio })
-    await actualizar(r.data)
-    toast.success(`Trámite ${folio} cancelado`)
   }
 
   const completo = !!t && expedienteCompleto(t.requisitos)
@@ -79,15 +74,7 @@ function MiTramite() {
           <DatosCaso folio={folio} />
           {t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}
-          {t.estado === 'recibido' && (
-            <DialogoMotivo
-              disparador={<Button variant="outline">Cancelar trámite</Button>}
-              titulo={`Cancelar ${t.folio}`}
-              descripcion="El trámite se cierra y no se puede reabrir; puedes iniciar otro después."
-              confirmar="Cancelar trámite"
-              accion={alCancelar}
-            />
-          )}
+          <CancelarTramite tramite={t} onCancelado={actualizar} />
         </FichaTramite>
       )}
     </div>

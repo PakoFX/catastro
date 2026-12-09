@@ -281,6 +281,81 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
             new { folio }));
     }
 
+    /// <summary>
+    /// DIO-12: en «en revisión» el solicitante cancela hasta una hora después de enviarlo y mientras ningún Gestor lo
+    /// lleve ni haya cobros propuestos; en «recibido», siempre.
+    /// </summary>
+    [Fact]
+    public async Task Dio_12_CancelarEnRevisionHastaUnaHoraYSinGestor()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, _) = await Ciudadano();
+        var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+
+        // Enviado hace `minutos`, sobre un predio nuevo; la solicitud es de hace tres horas.
+        async Task<(string Folio, JsonElement T)> Enviado(int minutos)
+        {
+            var (_, predio) = await Escenario.Predio(a);
+            var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+            var folio = t.GetProperty("folio").GetString()!;
+            foreach (var clave in new[] { "INE", "ESCRITURA" })
+            {
+                Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, clave, Pdf)).Item1);
+            }
+            await Escenario.EnviarARevision(ca, folio);
+            await Escenario.Sql(
+                """
+                UPDATE tramites.tramite_evento SET creado_en = now() - CASE a_estado WHEN 'recibido' THEN interval '3 hours' ELSE make_interval(mins => @minutos) END
+                 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)
+                """,
+                new { minutos, folio });
+            (_, t) = await Get(ca, $"/api/v1/tramites/{folio}");
+            return (folio, t);
+        }
+
+        async Task NoSePuede(string folio, string motivo)
+        {
+            var c = (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("cancelacion");
+            Assert.False(c.GetProperty("puede").GetBoolean());
+            Assert.StartsWith(motivo, Texto(c, "motivo"), StringComparison.Ordinal);
+            var (e, p) = await Post(ca, $"/api/v1/tramites/{folio}/cancelar");
+            Assert.Equal(HttpStatusCode.Conflict, e);
+            Assert.Equal(Texto(c, "motivo"), Texto(p, "detail"));
+            Assert.Equal("en_revision", Texto((await Get(ca, $"/api/v1/tramites/{folio}")).Item2, "estado"));
+        }
+
+        // A los 10 minutos: dice hasta cuándo y cancela. Ni otro ciudadano ni el Gestor pueden, y al Gestor no le sale.
+        var (folio, t) = await Enviado(10);
+        var cancelacion = t.GetProperty("cancelacion");
+        Assert.True(cancelacion.GetProperty("puede").GetBoolean());
+        Assert.Equal(t.GetProperty("eventos").EnumerateArray().Last().GetProperty("creado_en").GetDateTimeOffset().AddHours(1), cancelacion.GetProperty("hasta").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, (await Get(ges, $"/api/v1/tramites/{folio}")).Item2.GetProperty("cancelacion").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, $"/api/v1/tramites/{folio}/cancelar")).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, $"/api/v1/tramites/{folio}/cancelar")).Item1);
+        var (e, cancelado) = await Post(ca, $"/api/v1/tramites/{folio}/cancelar");
+        Assert.Equal((HttpStatusCode.OK, "cancelado"), (e, Texto(cancelado, "estado")));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar")).Item1); // ya nadie lo toma
+
+        // A los 61 minutos ya no.
+        (folio, _) = await Enviado(61);
+        await NoSePuede(folio, "Pasó más de una hora");
+
+        // Tomado por un Gestor, aunque no haya pasado la hora.
+        (folio, _) = await Enviado(10);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar")).Item1);
+        await NoSePuede(folio, "Ya lo está revisando un Gestor");
+
+        // Con cobros propuestos, aunque el Gestor haya soltado el caso.
+        (folio, _) = await Enviado(10);
+        await Escenario.Sql(
+            """
+            INSERT INTO pagos.orden_pago (order_id, tramite_id, monto, estado, fecha_limite, propuesta_por)
+            SELECT 'DIO12-' || tramite_id, tramite_id, 100, 'por_autorizar', now() + interval '3 days', @gestor FROM tramites.tramite WHERE folio = @folio
+            """,
+            new { folio, gestor = gestor.Valor });
+        await NoSePuede(folio, "Tu trámite ya avanzó");
+    }
+
     /// <summary>DIO-11 (RF-TRA-12): la constancia completa no se envía hasta aceptarla con el código.</summary>
     [Fact]
     public async Task Dio_11_LaConstanciaSinAceptarNoSeEnvia()

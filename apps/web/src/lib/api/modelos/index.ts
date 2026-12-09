@@ -21,6 +21,7 @@ export * from './calleServicios.zod';
 export * from './cambiarRolBody.zod';
 export * from './cambioCampo.zod';
 export * from './cambioRol.zod';
+export * from './cancelacionTramite.zod';
 export * from './cancelarReciboBody.zod';
 export * from './capturaCedula.zod';
 export * from './cargoCreado.zod';

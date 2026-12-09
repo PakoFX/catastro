@@ -315,7 +315,11 @@ public sealed partial class PgTx : IRepoTramites
         string? Clave,
         string? Direccion,
         string? Asignado,
-        int? DiasHabiles);
+        int? DiasHabiles,
+        bool EsMio,
+        bool Tomado,
+        bool ConCobros,
+        DateTime Ahora);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -330,7 +334,9 @@ public sealed partial class PgTx : IRepoTramites
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
                    concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-                   {AsignadoYPlazo}
+                   {AsignadoYPlazo},
+                   coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
+                   EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -361,7 +367,9 @@ public sealed partial class PgTx : IRepoTramites
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
             f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles));
-        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director);
+        // DIO-12: la hora es la de la base, la misma que fecha los eventos.
+        var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
+        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion);
     }
 }
 
