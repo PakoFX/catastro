@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Diseño unificado de las pantallas de acceso (KAT-3, #185)
+
+- **Qué cambió:** las seis pantallas comparten un panel lateral compacto y un formulario amplio. El selector de registro funciona con teclado y los errores de recuperación tienen espacio reservado.
+- **Por qué:** dar un comportamiento consistente al cambiar de pantalla, tema o tipo de persona.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Contraste y verificación desde la portada (KAT-1, #183)
 
 - **Qué cambió:** las fichas mejoran el contraste, los pasos usan encabezados y el formulario de portada abre el documento con el código del QR.

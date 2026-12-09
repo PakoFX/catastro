@@ -28,7 +28,7 @@ function VerificarCorreo() {
 
   return (
     <LayoutAcceso>
-      <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
+      <div role={status === 'error' ? 'alert' : 'status'} className="flex min-h-80 flex-col items-center gap-4 py-6 text-center">
         {status === 'success' ? (
           <>
             <CircleCheck className="size-14 text-primary" aria-hidden />
