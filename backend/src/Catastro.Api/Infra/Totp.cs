@@ -50,23 +50,33 @@ public sealed class Totp
 
     /// <summary>¿El código corresponde al secreto en <paramref name="unix"/> (segundos)? Acepta ±30 s de desfase.</summary>
     /// <exception cref="FormatException">El secreto no es base32 válido.</exception>
-    public static bool Verificar(string secretoB32, string codigo, long unix)
+    public static bool Verificar(string secretoB32, string codigo, long unix) => Paso(secretoB32, codigo, unix) is not null;
+
+    /// <summary>
+    /// Paso de 30 s (unix / 30) al que corresponde el código, o null si no corresponde a ninguno de la
+    /// ventana de ±1. Con él se impide usar dos veces el mismo código (RF-CTA-08).
+    /// </summary>
+    /// <exception cref="FormatException">El secreto no es base32 válido.</exception>
+    public static long? Paso(string secretoB32, string codigo, long unix)
     {
         ArgumentNullException.ThrowIfNull(codigo);
         var secreto = Base32.Decodificar(secretoB32);
         if (codigo.Length != 6)
         {
-            return false;
+            return null;
         }
-        var paso = unix / 30;
-        var ok = false;
+        var actual = unix / 30;
+        long? encontrado = null;
         for (var d = -1; d <= 1; d++)
         {
             // Sin cortocircuito: mismo tiempo acierte o no.
-            ok |= CryptographicOperations.FixedTimeEquals(
-                Encoding.ASCII.GetBytes(Codigo(secreto, paso + d)), Encoding.ASCII.GetBytes(codigo));
+            if (CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(Codigo(secreto, actual + d)), Encoding.ASCII.GetBytes(codigo)))
+            {
+                encontrado = actual + d;
+            }
         }
-        return ok;
+        return encontrado;
     }
 
     /// <summary>Código de 6 dígitos para un paso de 30 s (HOTP, RFC 4226).</summary>

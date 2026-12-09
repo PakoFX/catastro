@@ -175,7 +175,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
 
     public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
+            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
 
     public Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

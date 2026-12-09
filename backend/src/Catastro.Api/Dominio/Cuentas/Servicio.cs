@@ -246,7 +246,10 @@ public static class ServicioCuentas
         return Totp.NuevoSecreto(u.Correo.Valor);
     }
 
-    /// <summary>RF-CTA-08 paso 2: el primer código válido guarda el secreto (cifrado) y eleva la sesión.</summary>
+    /// <summary>
+    /// RF-CTA-08 paso 2: el primer código válido guarda el secreto (cifrado) y eleva la sesión. Los fallos
+    /// cuentan para el bloqueo de 5, igual que en el ingreso, y el código usado ya no vale para verificar.
+    /// </summary>
     public static async Task ConfirmarTotp<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string secreto, string codigo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
@@ -255,27 +258,33 @@ public static class ServicioCuentas
         ArgumentNullException.ThrowIfNull(reloj);
         ArgumentNullException.ThrowIfNull(ctx);
         var usuarioId = ctx.ExigirActor().UsuarioId;
+        var ahora = reloj.Ahora();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var u = await tx.UsuarioPorId(usuarioId, ct) ?? throw new NoEncontrado("usuario");
         if (u.TieneTotp)
         {
             throw new Conflicto("Ya tienes un segundo factor activo");
         }
-        bool valido;
+        u.PuedeIntentar(ahora);
+        long? paso;
         try
         {
-            valido = Totp.Verificar(secreto ?? "", (codigo ?? "").Trim(), reloj.Ahora().ToUnixTimeSeconds());
+            paso = Totp.Paso(secreto ?? "", (codigo ?? "").Trim(), ahora.ToUnixTimeSeconds());
         }
         catch (FormatException e)
         {
             throw Validacion.En("secreto", e);
         }
-        if (!valido)
+        if (paso is null)
         {
+            await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
+            await tx.Confirmar(ct); // el intento cuenta aunque se responda error
             throw new Validacion("codigo", "El código no es correcto");
         }
-        await tx.GuardarTotp(usuarioId, totp.Cifrar(secreto!), ct);
-        await tx.ElevarSesion(sesionId, reloj.Ahora(), ct);
+        await tx.GuardarTotp(usuarioId, totp.Cifrar(secreto!), paso.Value, ct);
+        u.RegistrarExito();
+        await tx.GuardarAcceso(u, ct);
+        await tx.ElevarSesion(sesionId, ahora, ct);
         await tx.Confirmar(ct);
     }
 
@@ -296,7 +305,7 @@ public static class ServicioCuentas
 
     /// <summary>
     /// Código de la app autenticadora: eleva la sesión. Los fallos cuentan para el bloqueo de 5.
-    /// No impide reusar el mismo código dentro de su ventana de 30 s (igual que en Rust).
+    /// Cada código vale una sola vez (RF-CTA-08): uno ya usado, o de un paso anterior, cuenta como fallo.
     /// </summary>
     public static async Task VerificarSegundoFactor<TTx>(IAlmacen<TTx> almacen, Totp totp, IReloj reloj, Contexto ctx, Guid sesionId, string codigo, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
@@ -320,7 +329,8 @@ public static class ServicioCuentas
         {
             throw new ErrorInfra("no se pudo descifrar el secreto TOTP", e);
         }
-        if (!Totp.Verificar(secreto, (codigo ?? "").Trim(), ahora.ToUnixTimeSeconds()))
+        if (Totp.Paso(secreto, (codigo ?? "").Trim(), ahora.ToUnixTimeSeconds()) is not { } paso
+            || !await tx.UsarPasoTotp(u.Id, paso, ct))
         {
             await tx.RegistrarFalloAcceso(u.Id, ahora, ct);
             await tx.Confirmar(ct);
