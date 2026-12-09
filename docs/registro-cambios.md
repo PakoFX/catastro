@@ -25,6 +25,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** dar un comportamiento consistente al cambiar de pantalla, tema o tipo de persona.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
+## 2026-12-09 · Un archivo con formato no válido dice qué corregir (DIO-10)
+
+- **Qué cambió:**
+  - `SubirDocumento.tsx`: si la API rechaza el archivo, el aviso muestra el motivo del campo (`campos.archivo`, o el primero de `campos`), por ejemplo «Solo se aceptan PDF, JPG o PNG». Sin campos (409) muestra el detalle, y el título solo si no hay nada más.
+  - El selector de archivos declara también las extensiones (`.pdf,.jpg,.jpeg,.png`), para que no ofrezca HEIC ni WebP.
+  - Pruebas: `e2e/expediente-tramite.spec.ts` (422 con `campos.archivo` y 409 sin campos).
+- **Por qué:** RF-DOC-01. El aviso decía solo «Hay datos por corregir». Cierra DIO-10 (#292).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
+
 ## 2026-12-09 · El diálogo de «Regresar» nombra el documento que se corrige (MIG-1, #234)
 
 - **Qué cambió:** en `FirmaDirector.tsx`, al regresar una constancia, el diálogo dice «volverá a subir: <documento elegido>» en vez de «el documento elegido». Sigue siendo la pantalla temporal; el diseño final es de Kat.

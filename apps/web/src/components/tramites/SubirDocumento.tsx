@@ -36,7 +36,9 @@ export function SubirDocumento({
       toast.success(`${nombre}: recibido`)
       onSubido(r.data)
     } catch (e) {
-      toast.error(interpretarError(e).message)
+      // DIO-10: el título es genérico («Hay datos por corregir»); el motivo viene en `campos` (422) o en el detalle (409).
+      const error = interpretarError(e)
+      toast.error(error.campos.archivo ?? Object.values(error.campos)[0] ?? error.detalle ?? error.message)
     }
   }
 
@@ -45,7 +47,7 @@ export function SubirDocumento({
       <input
         ref={entrada}
         type="file"
-        accept="application/pdf,image/jpeg,image/png"
+        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
         className="sr-only"
         tabIndex={-1}
         aria-hidden
