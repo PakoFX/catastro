@@ -32,7 +32,8 @@ function Recuperar() {
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
           <p className="text-muted-foreground">
             Si <strong className="text-foreground">{form.getValues('correo')}</strong> tiene una cuenta, llegará un enlace a su
-            correo para cambiar la contraseña. Vence en 30 minutos.
+            correo para cambiar la contraseña. Vence en 30 minutos. Si pides otro antes de un minuto, no se manda: espera el que
+            ya viene en camino.
           </p>
           <Button asChild variant="outline">
             <Link to="/ingreso">Volver a iniciar sesión</Link>

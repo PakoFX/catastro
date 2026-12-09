@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
+
+- **Qué cambió:**
+  - `SolicitarRecuperacion` crea el enlace con `CrearTokenSiYaEspero`: bloquea la fila de la cuenta y solo crea el token (y encola el correo) si la cuenta no recibió otro en el último minuto (`ReglasCuentas.SegundosEntreRecuperaciones`). La respuesta sigue siendo 202 siempre.
+  - Como `seguridad.token_un_uso` no guarda la fecha de creación, se deduce de `expira − vigencia`; no hay migración.
+  - `recuperar.tsx`: la confirmación dice que otro enlace pedido antes de un minuto no se manda.
+  - Pruebas: diez solicitudes seguidas (y diez simultáneas) responden 202 y encolan un solo correo; pasado el minuto, sale otro. `Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace` adelanta la ventana antes de pedir el segundo enlace.
+- **Por qué:** issue #209 (CES-8, RF-CTA-07).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
+
 ## 2026-12-09 · Las operaciones sensibles piden un segundo factor reciente (CES-6)
 
 - **Qué cambió:**
@@ -21,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `AGENTS.md` y `guia-equipo.md` agregan la fila del síntoma.
   - Pruebas: integración (vencido → 403 `segundo-factor-reciente`; reciente pasa; sin permiso, el 403 de siempre; lo no sensible sigue funcionando), unitaria web del reconocimiento del error y e2e del regreso.
 - **Por qué:** issue #207 (CES-6, RF-CTA-08).
-- **Commit:** `pendiente`
+- **Commit:** `c53513f`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
 ## 2026-12-09 · Un código TOTP vale una sola vez y los fallos al enrolar bloquean (CES-4)

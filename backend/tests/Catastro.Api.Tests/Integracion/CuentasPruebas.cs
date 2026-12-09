@@ -327,6 +327,36 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return Token(await UltimoHtmlPara(correo));
     }
 
+    /// <summary>Hace como si el último enlace se hubiera pedido hace más de un minuto (RF-CTA-07).</summary>
+    private static Task PasarVentanaDeRecuperacion(UsuarioId id) => Escenario.Sql(
+        "UPDATE seguridad.token_un_uso SET expira = expira - interval '2 minutes' WHERE usuario_id = @id AND proposito = 'recuperar_password'",
+        new { id = id.Valor });
+
+    private async Task<long> CorreosDeRecuperacion(string correo) =>
+        await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Restablece tu contraseña%'", correo);
+
+    /// <summary>RF-CTA-07: diez solicitudes seguidas responden 202 y mandan un solo correo; pasado el minuto, otro.</summary>
+    [Fact]
+    public async Task Rf_Cta_07_UnEnlacePorMinuto()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+        }
+        Assert.Equal(1, await CorreosDeRecuperacion(u.Correo));
+
+        // Simultáneas tampoco pasan de una.
+        var otra = await Usuario(Rol.Ciudadano);
+        var estados = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = otra.Correo })));
+        Assert.All(estados, e => Assert.Equal(HttpStatusCode.Accepted, e.Estado));
+        Assert.Equal(1, await CorreosDeRecuperacion(otra.Correo));
+
+        await PasarVentanaDeRecuperacion(u.Id);
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+        Assert.Equal(2, await CorreosDeRecuperacion(u.Correo));
+    }
+
     /// <summary>RF-CTA-11: al quinto código malo el enlace muere, aunque después llegue el bueno o se pida otro.</summary>
     [Fact]
     public async Task Rf_Cta_11_CincoCodigosMalosMatanElEnlace()
@@ -359,6 +389,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         Assert.Equal(3, await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", u.Correo));
         var codigo = await PedirCodigo(token, u.Correo);
+        await PasarVentanaDeRecuperacion(u.Id);
         var otro = await EnlaceRecuperacion(u.Correo, u.Correo);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(otro, codigo, "otra-contrasena-nueva")).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(token, codigo, "otra-contrasena-nueva")).Estado);
