@@ -55,6 +55,30 @@ async function simularApi(page: Page, sesion: object, detalle: object, validacio
     return r.fulfill({ json: actual })
   })
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  // Expediente del trámite (RF-EDI-01): el croquis se consulta sin salir del editor.
+  await page.route(/\/api\/v1\/tramites\/[^/]+$/, (r) => r.fulfill({ json: tramite }))
+  await page.route(/\/api\/v1\/tramites\/[^/]+\/documentos\/\d+\/archivo$/, (r) =>
+    r.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }),
+  )
+}
+
+const tramite = {
+  folio: 'CAT-2026-000119',
+  tipo: 'alta',
+  estado: 'por_autorizar',
+  titular: 'Ana Prueba',
+  fecha_limite: '2026-12-31',
+  fecha_solicitud: '2026-12-01T10:00:00-06:00',
+  eventos: [],
+  requisitos: [
+    {
+      clave: 'CROQUIS',
+      nombre: 'Croquis de localización',
+      obligatorio: true,
+      documento: { id: 7, bytes: 70, estado: 'aprobado_manual', mime: 'image/png', subido_en: '2026-12-01T10:05:00-06:00' },
+    },
+    { clave: 'CARTA_PODER', nombre: 'Carta poder', obligatorio: false, documento: null },
+  ],
 }
 
 test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ page }) => {
@@ -62,7 +86,7 @@ test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ pa
   await simularApi(page, editor, orden('en_trazo'), new Promise<void>((r) => (soltar = r)))
   await page.goto('/personal/ordenes/42')
   await expect(page.getByRole('heading', { name: 'OT-2026-0042' })).toBeVisible()
-  await expect(page.getByLabel('Latitud del vértice 4')).toHaveValue('18.145000')
+  await expect(page.getByLabel('Latitud del vértice 4')).toHaveValue('18.1450000')
   await expect(page.getByText('Sin manzana todavía')).toBeVisible()
   const enviar = page.getByRole('button', { name: 'Enviar a autorización' })
   await expect(enviar).toBeDisabled()
@@ -144,4 +168,25 @@ test('RF-EDI-06 · al importar, «Usar este trazo» espera la revisión de trasl
   await expect(usar).toBeDisabled()
   soltar()
   await expect(usar).toBeEnabled()
+})
+
+test('RF-EDI-01 · el croquis del expediente se ve sin salir del editor', async ({ page }) => {
+  await simularApi(page, editor, orden('en_trazo'))
+  await page.goto('/personal/ordenes/42')
+  const expediente = page.getByRole('region', { name: 'Expediente del trámite' })
+  const ver = expediente.getByRole('button', { name: 'Ver Croquis de localización' })
+  await expect(ver).toBeVisible()
+  await expect(expediente.getByText('Carta poder')).toHaveCount(0) // sin archivo no se lista
+  await ver.click()
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'Croquis de localización' })).toBeVisible()
+})
+
+test('RF-EDI-06 · el cuadro de construcción se pega desde Excel', async ({ page }) => {
+  await simularApi(page, editor, orden('en_trazo'))
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Importar archivo' }).click()
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByLabel('O pega el cuadro de construcción').fill(['1\t340000\t2005000', '2\t340010\t2005000', '3\t340010\t2005012', '4\t340000\t2005012'].join('\n'))
+  await expect(dialogo.getByText('Sin encabezado: se leyó como X, Y en UTM 15N')).toBeVisible()
+  await expect(dialogo.getByRole('button', { name: 'Usar este trazo' })).toBeEnabled()
 })

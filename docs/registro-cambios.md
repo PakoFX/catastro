@@ -19,6 +19,31 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Una carga fallida en un trámite ya no deja el archivo huérfano (DIO-6)
+
+- **Qué cambió:**
+  - `ServicioTramites.SubirDocumento` usa la misma limpieza que «Mi identidad» (CES-11): antes de guardar el archivo encola `limpiar_archivo` con su llave, para dentro de 15 minutos, en la transacción que valida la subida.
+  - Si algo falla después de guardarlo y antes de confirmar (la segunda validación, el `INSERT`, la red), borra el archivo de inmediato y deja que el error siga. Si falla al confirmar, decide el trabajo con lo que diga la base.
+  - Prueba: `Dio_6_UnaCargaFallidaNoDejaArchivosSinFila` (integración).
+- **Por qué:** el archivo se subía antes de la segunda validación y del `INSERT`; si algo fallaba, quedaba un objeto sin fila en R2. Cierra DIO-6 (#230).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-09 · La fusión solo se autoriza si el trazo es la unión de los predios (EVE-3, #215)
+
+- **Qué cambió:**
+  - Al validar el trazo de una fusión, en el editor y otra vez al autorizar, se compara con la **unión real de las geometrías** de los predios que se fusionan: cuánto deja fuera y cuánto agrega fuera de ella, en m² (UTM 15N). Lo hace `IRepoOrdenes.DiferenciaConUnion`.
+  - Si cualquiera de las dos cosas pasa la tolerancia, la orden no valida y no se puede autorizar. La tolerancia es la misma de la subdivisión: 0.5 % de la superficie, y al menos 1 m² (`ReglasOrdenes.Tolerancia`). El mensaje dice, por ejemplo, «El trazo deja fuera 100 m² de los predios que se fusionan» o «El trazo agrega 10 m² fuera de los predios que se fusionan».
+  - Antes solo se revisaba que fuera un polígono válido y sin traslapes, así que se podía autorizar un perímetro editado distinto a la unión.
+- **Por qué:** RF-MOV-03: la fusión une predios colindantes; no puede ganar ni perder terreno.
+- **Pruebas:**
+  - Core: `Eve_3_*`;
+  - integración `Rf_Mov_03_04_FusionYSubdivision`: medio trazo y uno 1 m más ancho se rechazan, y la unión exacta valida;
+  - toda la integración: 265/265.
+- **Commit:** `e71b669`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
+
+
 ## 2026-12-09 · La subdivisión ya no repite claves cuando la manzana llega al lote 999 (EVE-2, #214)
 
 - **Qué cambió:**
@@ -29,9 +54,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - Core: `Eve_2_*`;
   - integración `Rf_Mov_03_04_FusionYSubdivision`: con el lote 999 ocupado, autorizar responde 409, el madre sigue activo y no hay lotes; sin él, se autoriza.
-- **Commit:** `pendiente`
+- **Commit:** `b60fe4d`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
 
+## 2026-12-09 · El trazo queda dentro de la manzana y el editor da datos para trazar (PAK-9, PAK-18)
+
+- **Qué cambió:**
+  - Migración `0067`: `cartografia.validar_trazo` y el trigger `cartografia.fn_predio_geom` aceptan el trazo solo si la manzana lo cubre con 1 cm de margen (antes, 0.5 m). Lo mismo en `Infra/Postgres/Ordenes.cs` al asignar la clave y al revisar los lotes de una subdivisión contra el predio madre. El centímetro es la precisión de las coordenadas (7 decimales); se midió que ninguno de los 184 mil lotes sintéticos sale de su manzana ni 0.1 mm.
+  - Editor: el contorno de las manzanas es más grueso y se ve desde el zoom 14; se iluminan la manzana bajo el cursor y la que dio la validación.
+  - Editor: la tabla de vértices muestra 7 decimales (≈ 1 cm) y no reescribe un vértice que no se editó; antes, al pasar por la celda, lo redondeaba a 6 (hasta ~5 cm).
+  - Editor: «Expediente del trámite» lista los documentos (croquis, escritura) y los abre encima del mapa (imagen o PDF) o en otra pestaña. `infra/caddy/Caddyfile` deja `X-Frame-Options DENY` en todo el sitio salvo en `/api/v1/tramites/*/documentos/*/archivo`, que pasa a `SAMEORIGIN` para que el PDF se pueda mostrar.
+  - Importar trazo: además del archivo, se puede pegar el cuadro de construcción del plano (de Excel o del PDF). El CSV acepta tabulador, espacios, coma decimal con tabulador o «;», encabezados `este`/`norte`, y renglones sin encabezado de dos columnas (o tres con el número de vértice): deduce UTM 15N o grados y el orden por la magnitud y lo avisa. Un renglón con más o menos columnas es error (antes corría el vértice sin avisar), y con más de 500 vértices se corta antes de buscar cruces. La ayuda explica de dónde salen las coordenadas y trae ejemplos descargables en `apps/web/public/ejemplos/` (CSV en UTM, CSV en grados y KML).
+  - Pruebas: integración (pegado al lindero pasa; 30 cm afuera lo rechazan la validación, el trigger y la subdivisión contra el predio madre), unitarias del importador (cuadro pegado, columnas de más, PDF, Excel en español, ejemplos) y e2e (expediente y pegado).
+- **Por qué:** issues #267 (PAK-9, RF-EDI-03) y #299 (PAK-18, RF-EDI-01 y 06), del recorrido de un alta en local.
+- **Commit:** `2a9caf6`
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La función y el trigger viejos vuelven con una migración nueva que copie los de `0056`; no cambia datos.
 ## 2026-12-09 · Los adjuntos con vigencia vencen y el trámite en observaciones vence a los 15 días hábiles (DIO-5)
 
 - **Qué cambió:**
@@ -41,7 +78,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Los manejadores usan `IReloj`, así que las pruebas adelantan el reloj.
   - Pruebas: `Dio_5_AdjuntoVencidoPideReemplazoYObservacionesSinRespuestaVencen` (integración) y `PlazosPruebas` (core).
 - **Por qué:** RF-DOC-02 y RF-TRA-04 (ERS §8): Core ya definía las transiciones a «vencido», pero nada las ejecutaba. Cierra DIO-5 (#229).
-- **Commit:** `pendiente`
+- **Commit:** `ab79ccf`
 - **Cómo revertirlo:** `git revert <hash>`. Los trabajos `vencer_documento` y `vencer_observaciones` que queden en la cola se quedan sin manejador.
 
 ## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
@@ -105,6 +142,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #235 (MIG-2, RF-TRA-10). La API aceptaba al Director con cualquier llave vigente y pasaba el trámite a «emitido», pero el worker solo tenía una llave y fallaba si era de otra persona: el trámite se quedaba sin cédula.
 - **Commit:** `e32e0f4` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración. Las llaves creadas con `make llave CORREO=… KID=…` quedan en `seguridad.llave_firma` y en la carpeta de llaves.
+
 
 ## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
 
