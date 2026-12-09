@@ -4,7 +4,7 @@ import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'mapl
 import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
-import { CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
@@ -35,6 +35,16 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
       paint: { 'line-width': 1.2 },
+    },
+    {
+      // RF-MAP-02: número de lote (caracteres 15-17 de la clave de 22) desde z18.
+      id: 'lotes-numero',
+      type: 'symbol',
+      source: FUENTE_PREDIOS,
+      'source-layer': 'predios',
+      minzoom: ZOOM.numeroLote,
+      layout: { 'text-field': ['slice', ['coalesce', ['get', 'clave_catastral'], ''], 14, 17], 'text-font': fuente, 'text-size': 11 },
+      paint: { 'text-halo-width': 1.5 },
     },
     ...capasVolumen,
     {

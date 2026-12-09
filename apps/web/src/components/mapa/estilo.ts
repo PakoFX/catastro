@@ -35,7 +35,7 @@ const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
   maxzoom: 19,
 })
 
-const fuente = ['Open Sans Semibold']
+export const fuente = ['Open Sans Semibold']
 
 /**
  * RF-MAP-02: de lo grande a lo chico según el zoom, un nivel a la vez, para no saturar el mapa ni
@@ -43,7 +43,7 @@ const fuente = ['Open Sans Semibold']
  * manzanas, con su número desde 16.5 → lotes desde 16.5 (las teselas de predios de la API, ERS
  * §10.1) con su número desde 18. Los predios propios (GeoJSON, pocos) se ven siempre.
  */
-export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 16.5, lotesDesde: 16.5, numeroLote: 18 }
+export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 15.5, lotesDesde: 16.5, numeroLote: 18 }
 
 export const ESTILO: StyleSpecification = {
   version: 8,
@@ -188,7 +188,7 @@ export function pintarCartografia(m: maplibregl.Map, base: Base) {
   const halo = colorDeToken('--background')
   const pintar = (id: string, prop: string, valor: unknown) => m.getLayer(id) && m.setPaintProperty(id, prop, valor)
   for (const id of ['municipio', 'regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
-  for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote']) {
+  for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote', 'lotes-numero']) {
     pintar(id, 'text-color', texto)
     pintar(id, 'text-halo-color', halo)
   }
