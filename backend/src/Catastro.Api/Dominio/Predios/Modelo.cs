@@ -45,6 +45,8 @@ public sealed record MiPredio(
 /// <param name="SuperficieCalcM2">Superficie calculada en UTM 15N.</param>
 /// <param name="ValorAutorizado">Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06).</param>
 /// <param name="Titular">Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).</param>
+/// <param name="CedulaFolio">Folio de la cédula catastral vigente, si la hay.</param>
+/// <param name="CedulaVence">Fin de la vigencia de esa cédula.</param>
 public sealed record FichaPredioDto(
     Guid Uuid,
     string? Clave,
@@ -66,7 +68,9 @@ public sealed record FichaPredioDto(
     bool ValorAutorizado,
     string? Titular,
     Dinero SaldoPredial,
-    bool AlCorriente)
+    bool AlCorriente,
+    string? CedulaFolio,
+    DateOnly? CedulaVence)
 {
     public static FichaPredioDto De(FichaPredio f)
     {
@@ -75,7 +79,7 @@ public sealed record FichaPredioDto(
             EnumBd.Texto(f.TipoRegistro), f.TipoRegistro.EsExento(), Texto.Decimal(f.SuperficieM2),
             f.SuperficieCalcM2 is { } s ? Texto.Decimal(s) : null, f.Zona, f.Region, f.Manzana, f.Colonia,
             f.CodigoPostal, f.CalleFrente, f.NumeroPostal, f.ValorSueloM2, f.ValorAutorizado, f.Titular,
-            f.SaldoPredial, f.AlCorriente);
+            f.SaldoPredial, f.AlCorriente, f.CedulaFolio, f.CedulaVence);
     }
 }
 
