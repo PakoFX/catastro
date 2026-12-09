@@ -12,11 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Tareas por persona y por módulo
+
+- **Qué cambió:**
+  - `docs/tareas/` tiene una lista por persona (Kat, César, Eve, Diony, Miguel, Jessica y Pako), otra de todos (`equipo.md`) y la tabla de quién lleva cada módulo de la ERS.
+  - Las listas salen de una revisión general del código contra la ERS y traen las tareas de `docs/pendientes.md`. Ese archivo queda solo como aviso de dónde quedó cada una.
+  - La skill nueva `catastro-tareas` dice cómo leer la lista al empezar, cómo tomar y cerrar una tarea y cómo anotar una falla en la lista del dueño del módulo.
+  - `AGENTS.md` y `guia-equipo.md` apuntan a las listas.
+  - `guia-equipo.md` vuelve a UTF-8: tenía 25 letras con acento en Latin-1 desde `873f5a4`.
+- **Por qué:** que cada quien sepa qué le toca y que las IAs del equipo alimenten las listas de los demás cuando encuentren algo.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`; `docs/pendientes.md` vuelve con su contenido anterior.
+
 ## 2026-12-08 · Pendiente para Kat: optimizar las fichas de servicios
 
-- **Qué cambió:** tarea 21 en `docs/pendientes.md`: completar los hashes de sus 4 entradas del registro y pasar a webp las fotos pesadas de la portada.
+- **Qué cambió:** tarea 21 en `docs/pendientes.md` (hoy KAT-21): completar los hashes de sus 4 entradas del registro y pasar a webp las fotos pesadas de la portada.
 - **Por qué:** el #177 entró con `Commit: pendiente` y una foto de 1.1 MB que hace lenta la portada en celular.
-- **Commit:** `pendiente`
+- **Commit:** `a0bb14c`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-08 · Versión 0.11.1 a producción
