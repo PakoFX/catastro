@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Cada parte del proyecto tiene dueño
+
+- **Qué cambió:**
+  - `docs/tareas/README.md` asigna dueño, con sus cuentas de GitHub, a cada requisito de la ERS (RF-40 a 47 incluidos), integración, carpeta y archivo del backend, plantilla PDF, pantalla, componente y utilidad de la web, esquema de la base, prueba e2e, documento y pieza de infraestructura.
+  - Agrega reglas para lo compartido y para lo que no aparezca en la tabla.
+  - La skill `catastro-tareas` y `guia-equipo.md` remiten a esa tabla.
+- **Por qué:** que ninguna parte quede sin responsable.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-08 · Tareas por persona y por módulo
 
 - **Qué cambió:**
@@ -21,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `AGENTS.md` y `guia-equipo.md` apuntan a las listas.
   - `guia-equipo.md` vuelve a UTF-8: tenía 25 letras con acento en Latin-1 desde `873f5a4`.
 - **Por qué:** que cada quien sepa qué le toca y que las IAs del equipo alimenten las listas de los demás cuando encuentren algo.
-- **Commit:** `pendiente`
+- **Commit:** `a099832`
 - **Cómo revertirlo:** `git revert <hash>`; `docs/pendientes.md` vuelve con su contenido anterior.
 
 ## 2026-12-08 · Pendiente para Kat: optimizar las fichas de servicios

@@ -112,7 +112,7 @@ Genera `efirma-<cuenta>.cer` y `efirma-<cuenta>.key` (PKCS8 **sin cifrar**; FIEL
 
 Las tareas de cada quien, por módulo y con su detalle, están en [tareas/](tareas/README.md): una lista por persona y la tabla de quién lleva cada módulo.
 
-**Quién lleva qué.** Si algo es del área de otra persona, anótalo en su lista de `docs/tareas/` («Reportado por otros») en vez de cambiarlo tú. El detalle por módulo está en [tareas/README.md](tareas/README.md).
+**Quién lleva qué.** Si algo es del área de otra persona, anótalo en su lista de `docs/tareas/` («Reportado por otros») en vez de cambiarlo tú. El detalle completo, pieza por pieza (requisitos, carpetas, pantallas, pruebas y documentos), está en [tareas/README.md](tareas/README.md): si choca con esta tabla, manda el README.
 
 | Área | Persona | Qué abarca |
 | --- | --- | --- |
