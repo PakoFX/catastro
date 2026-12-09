@@ -205,6 +205,9 @@ public sealed record DetalleOt(
         Predios.Where(p => TipoTramite != TipoTramite.Subdivision || p.Rol == RolOt.Origen).Sum(p => p.SuperficieM2);
 }
 
+/// <summary>Fusión: lo que el trazo deja fuera de la unión de los predios y lo que agrega fuera de ella, en m².</summary>
+public sealed record DiferenciaUnion(decimal FaltaM2, decimal SobraM2);
+
 /// <summary>Validación del trazo completo de la OT (uno o varios lotes).</summary>
 /// <param name="DentroOrigen">Subdivisión: los lotes quedan dentro de la madre.</param>
 /// <param name="Cuadra">Subdivisión (RF-MOV-04): la suma de los lotes es la superficie de la madre.</param>
@@ -221,16 +224,22 @@ public sealed record ValidacionOt(
 
 public static class ReglasOrdenes
 {
+    /// <summary>Tolerancia para cuadrar superficies: 0.5 % de la referencia, y al menos 1 m².</summary>
+    public static decimal Tolerancia(decimal referenciaM2) => Math.Max(referenciaM2 * 0.005m, 1m);
+
     /// <summary>
     /// Reglas de conjunto sobre la validación de cada lote. <paramref name="encimados"/>: algún par de lotes
     /// comparte interior. ponytail (Rust): tolerancia fija de 1 m² o 0.5 % para cuadrar la subdivisión.
+    /// <paramref name="union"/>: en la fusión (RF-MOV-03, EVE-3), cuánto se aparta el trazo de la unión de los predios.
     /// </summary>
-    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2)
+    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2, DiferenciaUnion? union = null)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         var area = lotes.Sum(l => l.AreaM2);
         var subdivision = tipo == TipoTramite.Subdivision;
-        bool? cuadra = subdivision ? Math.Abs(area - referenciaM2) <= Math.Max(referenciaM2 * 0.005m, 1m) : null;
+        var tolerancia = Tolerancia(referenciaM2);
+        bool? cuadra = subdivision ? Math.Abs(area - referenciaM2) <= tolerancia : null;
+        var fusion = tipo == TipoTramite.Fusion ? union : null;
         var varios = lotes.Count > 1;
         var primero = lotes.Select((l, i) => (I: i, P: l.Problema())).FirstOrDefault(x => x.P is not null);
         var problema =
@@ -240,6 +249,12 @@ public static class ReglasOrdenes
             : primero.P is { } p ? (varios ? $"Lote {primero.I + 1}: {p}" : p)
             : encimados ? "Los lotes se enciman entre sí"
             : dentroOrigen == false ? "Los lotes salen del predio madre"
+            : fusion is { } f && f.FaltaM2 > tolerancia ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"El trazo deja fuera {Math.Round(f.FaltaM2, 2):0.##} m² de los predios que se fusionan")
+            : fusion is { } g && g.SobraM2 > tolerancia ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"El trazo agrega {Math.Round(g.SobraM2, 2):0.##} m² fuera de los predios que se fusionan")
             : cuadra == false ? string.Create(
                 CultureInfo.InvariantCulture,
                 $"La suma de los lotes ({Math.Round(area, 2)} m²) no cuadra con el predio madre ({Math.Round(referenciaM2, 2)} m²)")
@@ -249,8 +264,26 @@ public static class ReglasOrdenes
 }
 
 /// <summary>Datos para asignar la clave al autorizar: manzana que contiene el trazo.</summary>
-/// <param name="Lote">Siguiente lote libre de la manzana (3 dígitos).</param>
-public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+/// <param name="Siguiente">Siguiente número de lote libre de la manzana (el mayor + 1); puede pasar de 999.</param>
+public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, string Manzana, int Siguiente)
+{
+    /// <summary>La clave catastral guarda el lote en 3 dígitos: del 001 al 999.</summary>
+    public const int LoteMaximo = 999;
+
+    /// <summary>Lote de 3 dígitos. Solo es válido si <see cref="Alcanzan"/> da verdadero para ese lote.</summary>
+    public string Lote => Siguiente.ToString("000", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// RF-MOV-04 (EVE-2): si quedan claves para <paramref name="lotes"/> lotes nuevos en la manzana. Antes, el lote 1000
+    /// se recortaba a «100», una clave que ya existía.
+    /// </summary>
+    public bool Alcanzan(int lotes) => lotes >= 1 && Siguiente >= 1 && Siguiente + lotes - 1 <= LoteMaximo;
+
+    /// <summary>Por qué no alcanzan las claves, para el Director.</summary>
+    public string SinClaves(int lotes) =>
+        $"La manzana {Manzana} ya no tiene claves de lote libres para {lotes} " + (lotes == 1 ? "predio nuevo" : "lotes nuevos")
+        + $": el siguiente sería el {Siguiente} y el máximo es el {LoteMaximo}";
+}
 
 /// <summary>
 /// Persistencia de las órdenes. Lo que devuelve <c>string?</c> en los que aplican el movimiento es el motivo
@@ -267,6 +300,12 @@ public interface IRepoOrdenes
     /// no basta: quien lo sigue, lo tiene por instrumento o lo vinculó y ya lo vendió no abre fusión, subdivisión ni baja.
     /// </summary>
     Task<bool> EsDuenoVigente(PredioId predio, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-MOV-03 (EVE-3): cuánto de la unión de <paramref name="predios"/> deja fuera el trazo y cuánto agrega fuera de ella,
+    /// en m² (UTM 15N).
+    /// </summary>
+    Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default);
 
     /// <summary>RF-MOV-03/04/05: por qué no procede el movimiento sobre estos predios (<c>null</c> = procede).</summary>
     Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default);

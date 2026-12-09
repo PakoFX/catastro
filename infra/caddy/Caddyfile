@@ -7,9 +7,15 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		X-Frame-Options DENY
 		-Server
 	}
+
+	# Nadie enmarca el sitio, salvo los archivos del expediente: el editor muestra el PDF en un
+	# iframe del mismo origen (RF-EDI-01).
+	@expediente path_regexp ^/api/v1/tramites/[^/]+/documentos/[0-9]+/archivo$
+	@resto not path_regexp ^/api/v1/tramites/[^/]+/documentos/[0-9]+/archivo$
+	header @expediente X-Frame-Options SAMEORIGIN
+	header @resto X-Frame-Options DENY
 
 	handle /api/* {
 		reverse_proxy api:8080

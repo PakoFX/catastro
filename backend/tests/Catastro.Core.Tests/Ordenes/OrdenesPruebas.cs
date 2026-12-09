@@ -142,4 +142,49 @@ public class OrdenesPruebas
         o = o.Resolver(AFavor.Comprador, "ok");
         Assert.ThrowsAny<ErrorDominio>(() => o.Resolver(AFavor.Propietario, "otra vez"));
     }
+
+    /// <summary>RF-MOV-04 (EVE-2): el lote de la clave tiene 3 dígitos; 1000 ya no se recorta a «100».</summary>
+    [Theory]
+    [InlineData(1, 1, true, "001")]
+    [InlineData(991, 9, true, "991")]
+    [InlineData(991, 10, false, "991")]
+    [InlineData(999, 1, true, "999")]
+    [InlineData(1000, 1, false, "1000")]
+    [InlineData(5, 0, false, "005")]
+    public void Eve_2_LasClavesDeLaManzanaAlcanzan(int siguiente, int lotes, bool alcanzan, string lote)
+    {
+        var u = new UbicacionClave(1, "01", "001", "002", siguiente);
+        Assert.Equal(alcanzan, u.Alcanzan(lotes));
+        Assert.Equal(lote, u.Lote);
+    }
+
+    [Fact]
+    public void Eve_2_ElMotivoDiceLaManzanaYElMaximo()
+    {
+        var u = new UbicacionClave(1, "01", "001", "002", 991);
+        Assert.Equal("La manzana 002 ya no tiene claves de lote libres para 20 lotes nuevos: el siguiente sería el 991 y el máximo es el 999", u.SinClaves(20));
+        Assert.Contains("1 predio nuevo", new UbicacionClave(1, "01", "001", "002", 1000).SinClaves(1), StringComparison.Ordinal);
+    }
+
+    /// <summary>RF-MOV-03 (EVE-3): el trazo de la fusión es la unión de los predios, con 0.5 % o 1 m² de tolerancia.</summary>
+    [Theory]
+    [InlineData(0, 0, null)]
+    [InlineData(0.9, 0.9, null)]
+    [InlineData(20, 0, "El trazo deja fuera 20 m² de los predios que se fusionan")]
+    [InlineData(0, 10, "El trazo agrega 10 m² fuera de los predios que se fusionan")]
+    public void Eve_3_LaFusionEsLaUnionDeLosPredios(double falta, double sobra, string? problema)
+    {
+        var lote = new ValidacionTrazo(true, 200m, true, "001", null);
+        var v = ReglasOrdenes.Evaluar(TipoTramite.Fusion, [lote], false, null, 200m, new DiferenciaUnion((decimal)falta, (decimal)sobra));
+        Assert.Equal(problema, v.Problema);
+        // Sin diferencia (otro tipo de trámite), la regla no aplica.
+        Assert.Null(ReglasOrdenes.Evaluar(TipoTramite.Alta, [lote], false, null, 200m, new DiferenciaUnion(50m, 50m)).Problema);
+    }
+
+    [Fact]
+    public void Eve_3_LaToleranciaCreceConLaSuperficie()
+    {
+        Assert.Equal(1m, ReglasOrdenes.Tolerancia(100m));
+        Assert.Equal(5m, ReglasOrdenes.Tolerancia(1000m));
+    }
 }

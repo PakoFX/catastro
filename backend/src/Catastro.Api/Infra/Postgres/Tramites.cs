@@ -182,6 +182,11 @@ public sealed partial class PgTx : IRepoTramites
                 """,
                 new { id = tramite.Id.Valor, de = cambio.De.Texto(), a = cambio.A.Texto(), u = cambio.UsuarioId?.Valor, motivo = cambio.Motivo },
                 ct));
+            // DIO-5: desde que entra a observaciones corren sus 15 días hábiles para corregir.
+            if (cambio.A == EstadoTramite.Observaciones)
+            {
+                await Encolar(new VencerObservaciones(tramite.Id), null, ct);
+            }
             // Lo que el solicitante hizo él mismo (cancelar, corregir) no se le avisa.
             if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId)
             {
@@ -189,6 +194,24 @@ public sealed partial class PgTx : IRepoTramites
             }
         }
         return hecho;
+    }
+
+    private sealed record FilaObservaciones(string Folio, DateTime Desde);
+
+    public async Task<(string Folio, DateTimeOffset Desde)?> UltimasObservaciones(TramiteId tramite, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaObservaciones>(Cmd(
+            """
+            SELECT t.folio, e.creado_en AS desde
+              FROM tramites.tramite t
+              JOIN LATERAL (SELECT creado_en FROM tramites.tramite_evento
+                             WHERE tramite_id = t.tramite_id AND a_estado = 'observaciones'
+                             ORDER BY evento_id DESC LIMIT 1) e ON true
+             WHERE t.tramite_id = @id
+            """,
+            new { id = tramite.Valor },
+            ct));
+        return f is null ? null : (f.Folio, Utc(f.Desde));
     }
 
     public async Task<IReadOnlySet<DateOnly>> DiasInhabiles(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>

@@ -315,12 +315,28 @@ public sealed partial class PgTx : IRepoOrdenes
                          FROM unnest(@lotes::text[]) WITH ORDINALITY u(x, i))
             SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
                             WHERE ST_Relate(a.g, b.g, '2********')) AS encimados,
-                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.5)::geometry)
+                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.01)::geometry)
                       FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro
             """,
             new { lotes = lotes.ToArray(), origen = origen?.Valor },
             ct));
         return (r.Encimados, origen is null ? null : r.Dentro);
+    }
+
+    public async Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(predios);
+        var r = await Conexion.QuerySingleAsync<(decimal Falta, decimal Sobra)>(Cmd(
+            $"""
+            WITH u AS (SELECT ST_Transform(ST_Union(geom), 32615) AS g FROM cartografia.predio WHERE predio_id = ANY (@ids)),
+                 t AS (SELECT ST_Transform({GeomOrden}, 32615) AS g)
+            SELECT round(coalesce(ST_Area(ST_Difference(u.g, t.g)), 0)::numeric, 2) AS falta,
+                   round(coalesce(ST_Area(ST_Difference(t.g, u.g)), ST_Area(t.g))::numeric, 2) AS sobra
+              FROM u, t
+            """,
+            new { ids = predios.Select(p => p.Valor).ToArray(), geojson },
+            ct));
+        return new DiferenciaUnion(r.Falta, r.Sobra);
     }
 
     public Task GuardarLotes(long ot, PredioId predio, IReadOnlyList<string> lotes, CancellationToken ct = default)
@@ -358,24 +374,24 @@ public sealed partial class PgTx : IRepoOrdenes
         return [.. orden.Select(i => (int)i - 1)];
     }
 
-    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, int Siguiente);
 
     public async Task<UbicacionClave?> UbicacionParaClave(string geojson, CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenUbicacion>(Cmd(
             $$"""
             SELECT z.manzana_id, r.zona::text AS zona, r.numero::text AS region, z.numero::text AS manzana,
-                   lpad((coalesce(max(p.lote::int), 0) + 1)::text, 3, '0') AS lote
+                   coalesce(max(p.lote::int), 0) + 1 AS siguiente
               FROM cartografia.manzana z
               JOIN cartografia.region r USING (region_id)
               LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{3}$'
-             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.5)::geometry)
+             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.01)::geometry)
              GROUP BY z.manzana_id, r.zona, r.numero, z.numero
              LIMIT 1
             """,
             new { geojson },
             ct));
-        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Lote);
+        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Siguiente);
     }
 
     public async Task<PredioId> NuevoLote(long ot, PredioId madre, string geojson, CancellationToken ct = default)

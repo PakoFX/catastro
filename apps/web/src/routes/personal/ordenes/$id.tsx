@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { Chip } from '@/components/datos/Chip'
 import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
+import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
@@ -69,7 +70,7 @@ function Orden() {
         <ArrowLeft className="size-4" aria-hidden /> Órdenes de trabajo
       </Link>
       <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
-        <MapaEditor lotes={lotes} onCambiar={setLotes} maximo={subdivision ? 50 : 1} referencia={referencia} editable={editable} caja={o.caja_colonia}>
+        <MapaEditor lotes={lotes} onCambiar={setLotes} maximo={subdivision ? 50 : 1} referencia={referencia} editable={editable} caja={o.caja_colonia} manzana={validacion?.manzana}>
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             <span className="text-sd">
@@ -162,6 +163,8 @@ function Orden() {
             />
           )}
           {autoriza && <AccionesDirector orden={o} onCambio={actualizar} />}
+          {/* Al final: llega después que la orden y así no empuja el panel al cargar. */}
+          {!baja && (editable || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
         </aside>
       </div>
     </div>
