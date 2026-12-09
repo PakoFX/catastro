@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Acuse de recibo firmado de la solicitud (migración 0062, DIO-2)
+
+- **Qué cambió:**
+  - Al pedir una cédula o una constancia de no adeudo se encola `emitir_acuse`. El worker genera el PDF (`Plantillas/acuse.typ`), lo firma con la llave del sistema, como el recibo oficial, y lo registra en `tramites.documento_emitido` con tipo `acuse` y sin vencimiento (RF-44). `tramites.acuse_solicitud` apunta a ese documento y guarda la firma como sello.
+  - El acuse lleva folio `ACU-<folio del trámite>`, fecha y hora de recepción, fecha límite (15 días hábiles), solicitante con su CURP o RFC, titular, predio y los documentos que pide el expediente, con su QR al verificador público.
+  - La migración `0062` liga `acuse_solicitud` con `documento_emitido` y deja un solo acuse por trámite aunque el worker reintente.
+  - `GET /api/v1/tramites/{folio}/acuse/pdf` (`pdf_acuse`): lo descarga quien ve el trámite; 404 si es ajeno o si aún no se emite. En la ficha del trámite, el botón «Descargar acuse de recibo» (`AcuseRecibo.tsx`).
+  - Pruebas: `Rf_Tra_03_AcuseFirmadoUnoPorTramiteYSoloParaQuienLoVe` (integración) y las de `AcusePruebas` en core.
+- **Por qué:** RF-TRA-03 (folio y acuse de recibido con sello digital) y ERS §7.2: la solicitud devuelve «folio + acuse + lista de requisitos». Cierra DIO-2 (#226).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La migración aplicada y los acuses ya emitidos se quedan; sin el trabajo, los `emitir_acuse` encolados quedan sin manejador.
+
 ## 2026-12-09 · La cédula y la constancia ya no piden el recibo predial (migración 0061, DIO-9)
 
 - **Qué cambió:**
@@ -20,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Pruebas: `Rf_Doc_04_ExpedienteNoPideReciboPredial` (integración) y `Rf_Doc_04_DocumentoQueYaNoSePideNoDetieneElTramite` (core). `Rf_Doc_05`, `Rf_Doc_07` y `Rf_Pag_08` usan la escritura donde antes usaban el recibo predial.
   - Cierra DIO-9 (#233, antes tarea 17 de `pendientes.md`). Un trámite que ya estuviera en «observaciones» solo por el recibo predial no se mueve solo: queda en un issue aparte.
 - **Por qué:** RF-DOC-04 (lo que el sistema ya tiene se consulta, no se pide). El predial de cada predio ya está en `padron.historial_predial` y la constancia revisa el adeudo por su cuenta; la tarjeta de la portada ya decía «Tu recibo predial lo consultamos nosotros». Lo encontró Eve.
-- **Commit:** `pendiente`
+- **Commit:** `e884653`
 - **Cómo revertirlo:** `git revert <hash>` no deshace la migración aplicada; para volver a pedirlo, el Administrador lo agrega en Catálogos (requisito de trámite) o una migración nueva con el `INSERT` de la 0010.
 
 ## 2026-12-09 · El frente se mide en UTM y la espiral desempata por distancia al centro

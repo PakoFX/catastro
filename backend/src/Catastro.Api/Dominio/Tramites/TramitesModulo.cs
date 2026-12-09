@@ -40,6 +40,8 @@ public sealed class TramitesModulo : IModulo
             servicios.AddSingleton<IFirmador>(llave);
             servicios.AddSingleton<EmisorDocumentos>();
             servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorEmitirDocumento>();
+            servicios.AddSingleton<EmisorAcuses>();
+            servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorEmitirAcuse>();
         }
     }
 
@@ -90,6 +92,9 @@ public sealed class TramitesModulo : IModulo
             .ProducesProblem(401).ProducesProblem(404);
         g.MapGet("/{folio}/documento-emitido/pdf", PdfDocumentoEmitido).WithName("pdf_documento_emitido")
             .WithSummary("PDF firmado de la cédula o constancia del trámite.")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/{folio}/acuse/pdf", PdfAcuse).WithName("pdf_acuse")
+            .WithSummary("PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite.")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
     }
 
@@ -207,6 +212,15 @@ public sealed class TramitesModulo : IModulo
     {
         ExigirAlguno(s, Ver);
         var (nombre, pdf) = await ServicioTramites.PdfDocumento(pg, archivos, s.Ctx, folio, ct);
+        res.Headers.ContentDisposition = $"inline; filename=\"{nombre}.pdf\"";
+        res.Headers.CacheControl = "private, no-store";
+        return Results.Bytes(pdf, "application/pdf");
+    }
+
+    private static async Task<IResult> PdfAcuse(string folio, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        var (nombre, pdf) = await ServicioTramites.PdfAcuse(pg, archivos, s.Ctx, folio, ct);
         res.Headers.ContentDisposition = $"inline; filename=\"{nombre}.pdf\"";
         res.Headers.CacheControl = "private, no-store";
         return Results.Bytes(pdf, "application/pdf");

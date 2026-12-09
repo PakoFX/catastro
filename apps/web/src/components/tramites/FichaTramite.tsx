@@ -6,6 +6,7 @@ import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/mod
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 
+import { AcuseRecibo } from './AcuseRecibo'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
 import { Requisitos } from './Requisitos'
@@ -76,6 +77,7 @@ export function FichaTramite({
           </dl>
           {children}
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} />}
+          {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}
         </div>
       </div>
     </>

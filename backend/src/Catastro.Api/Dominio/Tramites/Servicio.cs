@@ -425,4 +425,23 @@ public static class ServicioTramites
         var d = await Documento(almacen, ctx, folio, ct) ?? throw new NoEncontrado("documento emitido");
         return (d.Folio, await archivos.Leer(d.PdfLlave, ct));
     }
+
+    /// <summary>
+    /// RF-TRA-03: el PDF del acuse de recibo: (folio, bytes). RLS decide quién ve el trámite: un trámite ajeno
+    /// es 404, igual que si no existiera; mientras el worker no lo emite, también 404.
+    /// </summary>
+    public static async Task<(string Folio, byte[] Pdf)> PdfAcuse<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoAcuses
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(archivos);
+        AcuseTramite? a;
+        await using (var tx = await almacen.Iniciar(ctx, ct))
+        {
+            var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+            a = await tx.AcuseDelTramite(t.Id, ct);
+            await tx.Confirmar(ct);
+        }
+        return a is null ? throw new NoEncontrado("acuse") : (a.Folio, await archivos.Leer(a.PdfLlave, ct));
+    }
 }

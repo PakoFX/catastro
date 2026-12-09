@@ -1095,6 +1095,142 @@ export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocu
 
 
 
+export type pdfAcuseResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type pdfAcuseResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pdfAcuseResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pdfAcuseResponseSuccess = (pdfAcuseResponse200) & {
+  headers: Headers;
+};
+export type pdfAcuseResponseError = (pdfAcuseResponse401 | pdfAcuseResponse404) & {
+  headers: Headers;
+};
+
+export const getPdfAcuseUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse/pdf`
+}
+
+/**
+ * @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite.
+ */
+export const pdfAcuse = async (folio: string, options?: RequestInit): Promise<pdfAcuseResponseSuccess> => {
+
+  const res = await fetch(getPdfAcuseUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: pdfAcuseResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pdfAcuseResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: pdfAcuseResponseSuccess['data'] = body as pdfAcuseResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as pdfAcuseResponseSuccess
+}
+
+
+
+
+
+export const getPdfAcuseQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse/pdf`
+    ] as const;
+    }
+
+
+export const getPdfAcuseQueryOptions = <TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPdfAcuseQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof pdfAcuse>>> = ({ signal }) => pdfAcuse(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PdfAcuseQueryResult = NonNullable<Awaited<ReturnType<typeof pdfAcuse>>>
+export type PdfAcuseQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pdfAcuse>>,
+          TError,
+          Awaited<ReturnType<typeof pdfAcuse>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pdfAcuse>>,
+          TError,
+          Awaited<ReturnType<typeof pdfAcuse>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPdfAcuseQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type subirDocumentoResponse200 = {
   data: DetalleTramiteOutput
   status: 200

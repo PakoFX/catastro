@@ -51,6 +51,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(ValidarDocumento), "validar_documento")]
 [JsonDerivedType(typeof(ConsultarCargo), "consultar_cargo")]
 [JsonDerivedType(typeof(EmitirDocumento), "emitir_documento")]
+[JsonDerivedType(typeof(EmitirAcuse), "emitir_acuse")]
 [JsonDerivedType(typeof(Vencimientos), "vencimientos")]
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
@@ -73,6 +74,9 @@ public sealed record ConsultarCargo(string OpenpayId) : Trabajo;
 
 /// <summary>Generar, firmar y guardar el PDF del trámite (RF-TRA-05, RF-43).</summary>
 public sealed record EmitirDocumento(TramiteId TramiteId) : Trabajo;
+
+/// <summary>Generar, firmar y guardar el acuse de recibo de la solicitud (RF-TRA-03, RF-43).</summary>
+public sealed record EmitirAcuse(TramiteId TramiteId) : Trabajo;
 
 /// <summary>Vencimientos diarios: órdenes, documentos, plazos de observaciones.</summary>
 public sealed record Vencimientos : Trabajo;
