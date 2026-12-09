@@ -268,8 +268,8 @@ public static class ServicioCuentas
         await tx.Confirmar(ct);
     }
 
-    /// <summary>Datos minimos para que la web arme menu y permisos.</summary>
-    public static async Task<(string Rol, DateTimeOffset? MfaEn, DateTimeOffset? SegundoFactorEn, IReadOnlyList<Permiso> Permisos, bool TieneEfirma)> SesionActual<TTx>(
+    /// <summary>Datos de la cuenta autenticada para la bienvenida, el menú y los permisos.</summary>
+    public static async Task<(IReadOnlyList<Permiso> Permisos, bool TieneEfirma, string? Nombre)> SesionActual<TTx>(
         IAlmacen<TTx> almacen, Contexto ctx, UsuarioId usuarioId, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IRepoSesiones
     {
@@ -278,8 +278,9 @@ public static class ServicioCuentas
         await using var tx = await almacen.Iniciar(ctx, ct);
         var permisos = await tx.Permisos(usuarioId, ct);
         var cert = await tx.CertificadoEfirma(usuarioId, ct);
+        var nombre = await tx.NombreDeUsuario(usuarioId, ct);
         await tx.Confirmar(ct);
-        return (ctx.ExigirActor().Rol.Clave(), null, null, permisos, cert is not null);
+        return (permisos, cert is not null, nombre);
     }
 
     /// <summary>

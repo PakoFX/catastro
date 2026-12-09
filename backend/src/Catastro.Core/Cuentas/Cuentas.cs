@@ -284,4 +284,5 @@ public interface IRepoCuentas
     Task<bool> ExisteHuellaEfirmaDeOtroUsuario(byte[] huellaSha256, UsuarioId usuarioId, CancellationToken ct = default);
     Task<bool> GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default);
     Task<string?> RfcDeUsuario(UsuarioId id, CancellationToken ct = default);
+    Task<string?> NombreDeUsuario(UsuarioId id, CancellationToken ct = default);
 }

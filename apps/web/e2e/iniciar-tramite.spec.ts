@@ -1,10 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// «Iniciar trámite» de la portada era un enlace fijo a /ingreso: con sesión abierta mandaba al login otra vez, y al
-// entrar desde ahí (sin «volver») regresaba a la portada. Ahora va a «Mis predios», e /ingreso y /registro no
-// muestran el formulario si ya hay sesión. API simulada (page.route).
+// Las fichas públicas enlazan a Mis predios y conservan el servicio al iniciar sesión.
 
-const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
+const ciudadano = { rol: 'CIU', nombre: 'Ana Pérez', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['predio:ver:propios', 'tramite:solicitar:propios'] }
 const tarifas = {
   elementos: [
     { tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' },
@@ -17,11 +15,15 @@ const sinSesion = { type: 'no-autenticado', title: 'Inicia sesión para continua
 /** API simulada. `entrar()` abre la sesión (como lo haría POST /sesiones con credenciales buenas). */
 async function simularApi(page: Page, { conSesion }: { conSesion: boolean }) {
   let sesion = conSesion
-  await page.route('**/api/v1/sesiones/actual', (r) =>
-    sesion
+  await page.route('**/api/v1/sesiones/actual', (r) => {
+    if (r.request().method() === 'DELETE') {
+      sesion = false
+      return r.fulfill({ status: 204 })
+    }
+    return sesion
       ? r.fulfill({ json: ciudadano })
-      : r.fulfill({ status: 401, contentType: 'application/problem+json', json: sinSesion }),
-  )
+      : r.fulfill({ status: 401, contentType: 'application/problem+json', json: sinSesion })
+  })
   await page.route('**/api/v1/sesiones', (r) => {
     sesion = true
     return r.fulfill({ status: 204 })
@@ -43,10 +45,11 @@ async function seQuedaEn(page: Page, ruta: string) {
   await expect(page).toHaveURL((u) => u.pathname === ruta)
 }
 
-test('sin sesión · «Iniciar trámite» pide entrar y después lleva a «Mis predios», no a la portada', async ({ page }) => {
+test('sin sesión · la ficha de cédula pide entrar y después lleva a «Mis predios»', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
-  await page.getByRole('link', { name: 'Iniciar trámite' }).first().click()
+  await page.getByRole('link', { name: 'ver más... sobre Cédula catastral' }).click()
+  await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios?tipo=cedula')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
@@ -55,12 +58,13 @@ test('sin sesión · «Iniciar trámite» pide entrar y después lleva a «Mis p
   await seQuedaEn(page, '/mis-predios')
 })
 
-test('con sesión · «Iniciar trámite» va directo a «Mis predios» sin pasar por el ingreso', async ({ page }) => {
+test('con sesión · la ficha de cédula va directo a «Mis predios»', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  const iniciar = page.getByRole('link', { name: 'Iniciar trámite' }).first()
-  await expect(iniciar).toHaveAttribute('href', '/mis-predios?tipo=cedula')
+  const iniciar = page.getByRole('link', { name: 'ver más... sobre Cédula catastral' })
+  await expect(iniciar).toHaveAttribute('href', '/servicios/cedula')
   await iniciar.click()
+  await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await seQuedaEn(page, '/mis-predios')
 })
@@ -68,8 +72,22 @@ test('con sesión · «Iniciar trámite» va directo a «Mis predios» sin pasar
 test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear mi cuenta»', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ir a mis predios' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
+})
+
+test('al iniciar sesión desde Inicio · la portada saluda con el nombre de la cuenta', async ({ page }) => {
+  await simularApi(page, { conSesion: false })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Iniciar sesión', exact: true }).click()
+  await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
+  await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
 })
 
 test('con sesión · /ingreso y /registro no muestran el formulario: van a «volver» o al inicio', async ({ page }) => {
@@ -104,27 +122,27 @@ test('sin sesión · /ingreso y /registro siguen mostrando su formulario', async
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0) // no hay portada aquí
 })
 
-test('punto 3 del profe · la selección lleva a «Mis predios» con su trámite elegido', async ({ page }) => {
+test('cada ficha de documento lleva a «Mis predios» con su trámite', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/')
-  const iniciar = page.getByRole('link', { name: 'Iniciar trámite de cédula catastral' })
-  await expect(iniciar).toHaveAttribute('href', '/mis-predios?tipo=cedula')
-  await page.getByRole('radio', { name: 'Seleccionar Constancia de no adeudo' }).check()
-  await page.getByRole('link', { name: 'Iniciar trámite de constancia de no adeudo' }).click()
+  const iniciar = page.getByRole('link', { name: 'ver más... sobre Cédula catastral' })
+  await expect(iniciar).toHaveAttribute('href', '/servicios/cedula')
+  await page.getByRole('link', { name: 'ver más... sobre Constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL((u) => u.pathname === '/mis-predios' && u.searchParams.get('tipo') === 'no_adeudo')
-  await expect(page.getByRole('status').filter({ hasText: 'Vas a solicitar la constancia de no adeudo' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible()
 })
 
 test('punto 3 del profe · sin sesión, el trámite elegido sobrevive al ingreso', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
-  await page.getByRole('radio', { name: 'Seleccionar Constancia de no adeudo' }).check()
-  await page.getByRole('link', { name: 'Iniciar trámite de constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'ver más... sobre Constancia de no adeudo' }).click()
+  await page.getByRole('link', { name: 'Solicitar trámite' }).click()
   await expect(page).toHaveURL((u) => u.pathname === '/ingreso' && u.searchParams.get('volver') === '/mis-predios?tipo=no_adeudo')
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Vas a solicitar la constancia de no adeudo' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible({ timeout: 15_000 })
   await expect(page).toHaveURL((u) => u.pathname === '/mis-predios' && u.searchParams.get('tipo') === 'no_adeudo')
 })

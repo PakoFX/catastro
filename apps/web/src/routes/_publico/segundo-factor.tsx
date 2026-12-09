@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ShieldCheck } from 'lucide-react'
+import { FileKey2, ShieldCheck, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -21,12 +21,17 @@ import { consultaSesion } from '@/lib/sesion'
 
 export const Route = createFileRoute('/_publico/segundo-factor')({
   validateSearch: z.object({ volver: z.string().regex(/^\/(?!\/)/).optional().catch(undefined) }),
-  head: () => ({ meta: [{ title: 'Verificacion de seguridad - Catastro Coatzacoalcos' }] }),
+  head: () => ({ meta: [{ title: 'Verificación de seguridad · Catastro Coatzacoalcos' }] }),
   component: SegundoFactor,
 })
 
 const esquema = z.object({ codigo: codigoTotp })
 type Datos = z.infer<typeof esquema>
+
+const metodos = [
+  { id: 'totp', nombre: 'Código TOTP', icono: Smartphone },
+  { id: 'efirma', nombre: 'e.firma', icono: FileKey2 },
+] as const
 
 function SegundoFactor() {
   const { volver } = Route.useSearch()
@@ -39,11 +44,13 @@ function SegundoFactor() {
   const confirmarEfirma = useConfirmarEfirma()
   const [modo, setModo] = useState<'totp' | 'efirma'>('totp')
   const [alta, setAlta] = useState<{ secreto: string; uri: string; qr_png: string }>()
+  const [totpActivo, setTotpActivo] = useState(false)
+  const [registrarEfirma, setRegistrarEfirma] = useState(false)
   const [cer, setCer] = useState<File>()
   const [key, setKey] = useState<File>()
   const [errorEfirma, setErrorEfirma] = useState<string>()
   const sesion = useQuery(consultaSesion()).data?.data
-  const puedePrimerRegistro = !sesion || sesion.tiene_efirma || sesion.segundo_factor
+  const puedeUsarEfirma = sesion?.tiene_efirma || sesion?.segundo_factor
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '' } })
 
   async function configurar() {
@@ -55,6 +62,10 @@ function SegundoFactor() {
       setAlta(data)
       iniciarTotp.reset()
     } catch (e) {
+      if (interpretarError(e).status === 409) {
+        setTotpActivo(true)
+        return
+      }
       if (aplicarErrorApi(form, e).status === 401) navegar({ to: '/ingreso', search: { volver } })
     }
   }
@@ -62,10 +73,7 @@ function SegundoFactor() {
   async function entrarConEfirma() {
     setErrorEfirma(undefined)
     form.clearErrors()
-    if (!puedePrimerRegistro) {
-      setErrorEfirma('Primero activa tu app autenticadora (TOTP) para registrar tu e.firma.')
-      return
-    }
+    if (!puedeUsarEfirma) return
     if (!cer || !key) {
       setErrorEfirma('Selecciona tu certificado (.cer) y tu llave (.key).')
       return
@@ -110,132 +118,139 @@ function SegundoFactor() {
       return
     }
     await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
+    if (registrarEfirma) {
+      setAlta(undefined)
+      setModo('efirma')
+      setRegistrarEfirma(false)
+      return
+    }
     navegar({ to: volver ?? '/personal' })
   }
 
   return (
     <LayoutAcceso panelAmplio>
-      <div className="flex items-start gap-4">
+      <header className="mx-auto flex w-full max-w-sm items-center gap-3">
         <ShieldCheck className="size-10 shrink-0 text-primary" aria-hidden />
-        <div className="flex flex-col gap-1">
-          <h1 className="font-serif text-h2 font-normal">{alta ? 'Activa tu segundo factor' : 'Verificacion de seguridad'}</h1>
-          <p className="text-muted-foreground">
-            {modo === 'efirma'
-              ? 'Usa tu e.firma (certificado .cer y llave .key). La llave privada nunca se envia al servidor.'
-              : alta
-                ? 'El personal del Ayuntamiento entra con contrasena y un codigo de su app autenticadora.'
-                : 'Elige como confirmar tu acceso: codigo TOTP o e.firma.'}
-          </p>
-        </div>
-      </div>
+        <h1 className="font-serif text-h2 leading-tight font-normal">{alta ? 'Activa tu segundo factor' : 'Verificación de seguridad'}</h1>
+      </header>
 
-      {!alta && (
-        <>
-          <div className="flex gap-2">
-            <Button type="button" variant={modo === 'totp' ? 'default' : 'outline'} onClick={() => setModo('totp')}>
-              Codigo TOTP
-            </Button>
-            <Button
-              type="button"
-              variant={modo === 'efirma' ? 'default' : 'outline'}
-              onClick={() => setModo('efirma')}
-              disabled={!puedePrimerRegistro}
-            >
-              e.firma
+      <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+        {!alta && (
+          <div role="group" aria-label="Método de verificación"
+            className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+            {metodos.map(({ id, nombre, icono: Icono }) => (
+              <Button key={id} type="button" variant={modo === id ? 'default' : 'ghost'} aria-pressed={modo === id}
+                onClick={() => setModo(id)}
+                className="h-12 min-w-0 px-2 text-sm has-[>svg]:px-2">
+                <Icono aria-hidden className="hidden size-4 shrink-0 min-[380px]:block" /> {nombre}
+              </Button>
+            ))}
+          </div>
+        )}
+
+        {modo === 'totp' && (
+          <>
+            {!alta && (
+              <p role="status" className="text-sd text-muted-foreground">
+                {totpActivo
+                  ? 'Tu app autenticadora ya está configurada. Abre la app e ingresa el código actual de seis dígitos.'
+                  : 'Ingresa el código de seis dígitos de tu app autenticadora.'}
+              </p>
+            )}
+            {alta && (
+              <ol className="flex list-decimal flex-col gap-2 rounded-lg bg-secondary p-4 pl-9 text-sd text-secondary-foreground">
+                <li>
+                  Escanea este QR con Google Authenticator, Microsoft Authenticator o una app similar.
+                  <img
+                    src={`data:image/png;base64,${alta.qr_png}`}
+                    alt="QR para configurar la app autenticadora de Catastro"
+                    className="mx-auto mt-2 size-52 max-w-full object-contain"
+                  />
+                </li>
+                <li>
+                  Agrega una cuenta con esta clave:{' '}
+                  <code className="break-all font-mono font-semibold">{alta.secreto.match(/.{1,4}/g)?.join(' ')}</code>
+                  {' '}o{' '}
+                  <a href={alta.uri} className="font-semibold underline">
+                    abrela en tu telefono
+                  </a>
+                  .
+                </li>
+                <li>Escribe abajo el codigo que te muestre.</li>
+              </ol>
+            )}
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
+                <ErrorFormulario mensaje={form.formState.errors.root?.message} />
+                <FormField
+                  control={form.control}
+                  name="codigo"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Código</FormLabel>
+                      <FormControl>
+                        <Input
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          className="font-mono text-sh1 tracking-[0.5em]"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormDescription className="sr-only">6 dígitos</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <Button type="submit" className="w-full" disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
+                  {alta ? 'Activar y entrar' : 'Verificar'}
+                </Button>
+                {!alta && !totpActivo && (
+                  <Button type="button" variant="outline" onClick={configurar} disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
+                    Configurar app autenticadora
+                  </Button>
+                )}
+              </form>
+            </Form>
+          </>
+        )}
+
+        {modo === 'efirma' && !alta && !puedeUsarEfirma && (
+          <div className="grid gap-3 rounded-lg border bg-muted p-4 text-sd">
+            <p>Para registrar tu e.firma por primera vez, confirma el acceso con el código de tu app autenticadora. Si ya está configurada, usa el código que muestra ahora.</p>
+            <Button type="button" variant="outline" onClick={() => {
+              setRegistrarEfirma(true)
+              setModo('totp')
+            }}>Usar código TOTP</Button>
+          </div>
+        )}
+
+        {modo === 'efirma' && !alta && puedeUsarEfirma && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sd text-muted-foreground">Selecciona tu certificado y tu llave para confirmar el acceso.</p>
+            <ErrorFormulario mensaje={errorEfirma ?? form.formState.errors.root?.message} />
+            {[
+              { id: 'efirma-cer', extension: '.cer', etiqueta: 'Seleccionar certificado (.cer)', archivo: cer, seleccionar: setCer },
+              { id: 'efirma-key', extension: '.key', etiqueta: 'Seleccionar llave privada (.key)', archivo: key, seleccionar: setKey },
+            ].map(({ id, extension, etiqueta, archivo, seleccionar }) => (
+              <div key={id} className="grid gap-1.5">
+                <input id={id} type="file" accept={extension} className="peer sr-only"
+                  aria-describedby={`${id}-estado`} onChange={(e) => seleccionar(e.target.files?.[0])} />
+                <label htmlFor={id} className="flex h-12 w-full cursor-pointer items-center rounded-sm border border-input bg-card px-3 text-sm font-medium text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                  {etiqueta}
+                </label>
+                <p id={`${id}-estado`} className="min-w-0 break-all text-sm text-muted-foreground" aria-live="polite">
+                  {archivo?.name ?? 'Sin archivo seleccionado'}
+                </p>
+              </div>
+            ))}
+            <p className="text-sd text-muted-foreground">Tu navegador usa la llave para firmar el reto localmente. Compatible con llave PKCS8 sin cifrar (demo).</p>
+            <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={retoEfirma.isPending || confirmarEfirma.isPending}>
+              {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
             </Button>
           </div>
-          {sesion && !puedePrimerRegistro && (
-            <p className="text-sd text-muted-foreground">
-              Para registrar tu e.firma por primera vez, primero activa tu app autenticadora (TOTP). Despues podras entrar con e.firma sin el codigo.
-            </p>
-          )}
-        </>
-      )}
-
-      {modo === 'totp' && (
-        <>
-          {alta && (
-            <ol className="flex list-decimal flex-col gap-2 rounded-lg bg-secondary p-4 pl-9 text-sd text-secondary-foreground">
-              <li>
-                Escanea este QR con Google Authenticator, Microsoft Authenticator o una app similar.
-                <img
-                  src={`data:image/png;base64,${alta.qr_png}`}
-                  alt="QR para configurar la app autenticadora de Catastro"
-                  className="mx-auto mt-2 size-52 max-w-full object-contain"
-                />
-              </li>
-              <li>
-                Agrega una cuenta con esta clave:{' '}
-                <code className="break-all font-mono font-semibold">{alta.secreto.match(/.{1,4}/g)?.join(' ')}</code>
-                {' '}o{' '}
-                <a href={alta.uri} className="font-semibold underline">
-                  abrela en tu telefono
-                </a>
-                .
-              </li>
-              <li>Escribe abajo el codigo que te muestre.</li>
-            </ol>
-          )}
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-              <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-              <FormField
-                control={form.control}
-                name="codigo"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Codigo</FormLabel>
-                    <FormControl>
-                      <Input
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        className="font-mono text-sh1 tracking-[0.5em]"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormDescription className="sr-only">6 digitos</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full" disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
-                {alta ? 'Activar y entrar' : 'Verificar'}
-              </Button>
-              {!alta && (
-                <Button type="button" variant="outline" onClick={configurar} disabled={form.formState.isSubmitting || iniciarTotp.isPending}>
-                  Configurar app autenticadora
-                </Button>
-              )}
-            </form>
-          </Form>
-        </>
-      )}
-
-      {modo === 'efirma' && !alta && (
-        <div className="flex flex-col gap-3">
-          <ErrorFormulario mensaje={errorEfirma ?? form.formState.errors.root?.message} />
-          {[
-            { id: 'efirma-cer', extension: '.cer', etiqueta: 'Seleccionar certificado (.cer)', archivo: cer, seleccionar: setCer },
-            { id: 'efirma-key', extension: '.key', etiqueta: 'Seleccionar llave privada (.key)', archivo: key, seleccionar: setKey },
-          ].map(({ id, extension, etiqueta, archivo, seleccionar }) => (
-            <div key={id} className="grid gap-1.5">
-              <input id={id} type="file" accept={extension} className="peer sr-only"
-                aria-describedby={`${id}-estado`} onChange={(e) => seleccionar(e.target.files?.[0])} />
-              <label htmlFor={id} className="flex h-12 w-full cursor-pointer items-center rounded-sm border border-input bg-card px-3 text-sm font-medium text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
-                {etiqueta}
-              </label>
-              <p id={`${id}-estado`} className="min-w-0 break-all text-sm text-muted-foreground" aria-live="polite">
-                {archivo?.name ?? 'Sin archivo seleccionado'}
-              </p>
-            </div>
-          ))}
-          <p className="text-sd text-muted-foreground">La llave se usa solo en tu navegador para firmar un reto; no se envia al servidor. Compatible con llave PKCS8 sin cifrar (demo).</p>
-          <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={!puedePrimerRegistro || retoEfirma.isPending || confirmarEfirma.isPending}>
-            {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
-          </Button>
-        </div>
-      )}
+        )}
+      </div>
     </LayoutAcceso>
   )
 }

@@ -18,6 +18,7 @@ export const Route = createFileRoute('/personal/')({
 
 function Inicio() {
   const { sesion } = Route.useRouteContext()
+  const nombre = sesion.nombre?.trim()
   const puede = (p: string) => sesion.permisos.includes(p)
   const panel = useQuery(getResumenPanelQueryOptions()).data?.data
   const cola = useQuery({ ...getResumenTrabajosQueryOptions(), enabled: puede('trabajo:administrar:todos') }).data?.data
@@ -34,12 +35,14 @@ function Inicio() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
-      <div className="overflow-hidden rounded-lg">
-        <FechaPortada />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
+        <div className="self-start">
+          <EncabezadoPagina titulo={nombre ? `Bienvenido, ${nombre}` : 'Bienvenido'} descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
+        </div>
+        <FechaPortada variante="fichas" />
       </div>
-      <EncabezadoPagina titulo="Inicio" descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
 
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {usuarios && (
           <>
             <li><Indicador titulo="Usuarios registrados" valor={totalUsuarios} icono={Users} /></li>
@@ -63,7 +66,7 @@ function Inicio() {
         )}
         {cola && (
           <li>
-            <Link to="/personal/trabajos" search={{ estado: 'fallido', pagina: 1 }} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-ring">
+            <Link to="/personal/trabajos" search={{ estado: 'fallido', pagina: 1 }} className="block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-ring">
               <Indicador titulo="Trabajos fallidos" valor={cola.fallido} icono={ListRestart} detalle={`${cola.pendiente} pendientes`} />
             </Link>
           </li>

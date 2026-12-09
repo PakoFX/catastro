@@ -12365,6 +12365,10 @@
           "permisos"
         ],
         "properties": {
+          "nombre": {
+            "type": ["string", "null"],
+            "description": "Nombre o razón social de la cuenta autenticada para mostrar en el portal."
+          },
           "elevada": {
             "type": "boolean",
             "description": "Segundo factor reciente (acciones sensibles del ciudadano)."

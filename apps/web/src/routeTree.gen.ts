@@ -42,6 +42,7 @@ import { Route as PersonalWebhooksRouteImport } from './routes/personal/webhooks
 import { Route as PublicoErrorCodigoRouteImport } from './routes/_publico/error.$codigo'
 import { Route as PublicoMisTramitesIndexRouteImport } from './routes/_publico/mis-tramites/index'
 import { Route as PublicoMisTramitesFolioRouteImport } from './routes/_publico/mis-tramites/$folio'
+import { Route as PublicoServiciosTipoRouteImport } from './routes/_publico/servicios.$tipo'
 import { Route as PublicoVUuidRouteImport } from './routes/_publico/v.$uuid'
 import { Route as PersonalBandejaIndexRouteImport } from './routes/personal/bandeja/index'
 import { Route as PersonalBandejaFolioRouteImport } from './routes/personal/bandeja/$folio'
@@ -214,6 +215,11 @@ const PublicoMisTramitesFolioRoute = PublicoMisTramitesFolioRouteImport.update({
   path: '/mis-tramites/$folio',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
+const PublicoServiciosTipoRoute = PublicoServiciosTipoRouteImport.update({
+  id: '/servicios/$tipo',
+  path: '/servicios/$tipo',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
 const PublicoVUuidRoute = PublicoVUuidRouteImport.update({
   id: '/v/$uuid',
   path: '/v/$uuid',
@@ -287,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/personal/': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/servicios/$tipo': typeof PublicoServiciosTipoRoute
   '/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
@@ -327,6 +334,7 @@ export interface FileRoutesByTo {
   '/personal': typeof PersonalIndexRoute
   '/error/$codigo': typeof PublicoErrorCodigoRoute
   '/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/servicios/$tipo': typeof PublicoServiciosTipoRoute
   '/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
@@ -371,6 +379,7 @@ export interface FileRoutesById {
   '/personal/': typeof PersonalIndexRoute
   '/_publico/error/$codigo': typeof PublicoErrorCodigoRoute
   '/_publico/mis-tramites/$folio': typeof PublicoMisTramitesFolioRoute
+  '/_publico/servicios/$tipo': typeof PublicoServiciosTipoRoute
   '/_publico/v/$uuid': typeof PublicoVUuidRoute
   '/personal/bandeja/$folio': typeof PersonalBandejaFolioRoute
   '/personal/ordenes/$id': typeof PersonalOrdenesIdRoute
@@ -414,6 +423,7 @@ export interface FileRouteTypes {
     | '/personal/'
     | '/error/$codigo'
     | '/mis-tramites/$folio'
+    | '/servicios/$tipo'
     | '/v/$uuid'
     | '/personal/bandeja/$folio'
     | '/personal/ordenes/$id'
@@ -454,6 +464,7 @@ export interface FileRouteTypes {
     | '/personal'
     | '/error/$codigo'
     | '/mis-tramites/$folio'
+    | '/servicios/$tipo'
     | '/v/$uuid'
     | '/personal/bandeja/$folio'
     | '/personal/ordenes/$id'
@@ -497,6 +508,7 @@ export interface FileRouteTypes {
     | '/personal/'
     | '/_publico/error/$codigo'
     | '/_publico/mis-tramites/$folio'
+    | '/_publico/servicios/$tipo'
     | '/_publico/v/$uuid'
     | '/personal/bandeja/$folio'
     | '/personal/ordenes/$id'
@@ -747,6 +759,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicoMisTramitesFolioRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
+    '/_publico/servicios/$tipo': {
+      id: '/_publico/servicios/$tipo'
+      path: '/servicios/$tipo'
+      fullPath: '/servicios/$tipo'
+      preLoaderRoute: typeof PublicoServiciosTipoRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
     '/_publico/v/$uuid': {
       id: '/_publico/v/$uuid'
       path: '/v/$uuid'
@@ -835,6 +854,7 @@ interface PublicoRouteRouteChildren {
   PublicoIndexRoute: typeof PublicoIndexRoute
   PublicoErrorCodigoRoute: typeof PublicoErrorCodigoRoute
   PublicoMisTramitesFolioRoute: typeof PublicoMisTramitesFolioRoute
+  PublicoServiciosTipoRoute: typeof PublicoServiciosTipoRoute
   PublicoVUuidRoute: typeof PublicoVUuidRoute
   PublicoMisTramitesIndexRoute: typeof PublicoMisTramitesIndexRoute
   PublicoMisTramitesFolioPagoRoute: typeof PublicoMisTramitesFolioPagoRoute
@@ -857,6 +877,7 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoIndexRoute: PublicoIndexRoute,
   PublicoErrorCodigoRoute: PublicoErrorCodigoRoute,
   PublicoMisTramitesFolioRoute: PublicoMisTramitesFolioRoute,
+  PublicoServiciosTipoRoute: PublicoServiciosTipoRoute,
   PublicoVUuidRoute: PublicoVUuidRoute,
   PublicoMisTramitesIndexRoute: PublicoMisTramitesIndexRoute,
   PublicoMisTramitesFolioPagoRoute: PublicoMisTramitesFolioPagoRoute,

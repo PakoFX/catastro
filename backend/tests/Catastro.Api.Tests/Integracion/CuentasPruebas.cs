@@ -192,6 +192,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, yo) = await Pedir("GET", "/api/v1/sesiones/actual", cookie);
         Assert.Equal(HttpStatusCode.OK, e);
         Assert.Equal("CIU", yo.GetProperty("rol").GetString());
+        Assert.Equal("Prueba Integración", yo.GetProperty("nombre").GetString());
         Assert.Contains(yo.GetProperty("permisos").EnumerateArray(), p => p.GetString() == "predio:ver:propios");
         Assert.False(yo.GetProperty("segundo_factor").GetBoolean());
 

@@ -64,6 +64,10 @@ test('RF-MAP-04 · el mapa llena la pantalla bajo el encabezado, sin pie de pág
   expect(Math.round(m.width)).toBe(ventana.width)
   expect(Math.round(m.y + m.height)).toBe(ventana.height)
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
+  const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
+  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  await ayuda.click({ trial: true })
+  await page.getByRole('button', { name: 'Plano', exact: true }).click({ trial: true })
 
   // El panel queda dentro del mapa (encima), no a un lado.
   const p = (await panel(page).boundingBox())!
@@ -92,7 +96,7 @@ test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el pa
   })
 })
 
-test('RF-TRA · con el trámite elegido en la portada, Mis predios lo avisa, lo resalta y lo conserva al cambiar de predio', async ({ page }) => {
+test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
   await simularApi(page)
   const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })
   const constancia = page.getByRole('button', { name: 'Constancia de no adeudo' })
@@ -100,24 +104,27 @@ test('RF-TRA · con el trámite elegido en la portada, Mis predios lo avisa, lo 
   // Sin tipo: la cédula es la principal y no hay aviso.
   await page.goto('/mis-predios')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText(/Vas a solicitar/)).toHaveCount(0)
+  await expect(page.getByText(/Servicio elegido/)).toHaveCount(0)
   await expect(cedula).toBeHidden()
   await page.getByRole('tab', { name: 'Trámites' }).click()
   await expect(cedula).toHaveAttribute('data-variant', 'default')
   await expect(constancia).toHaveAttribute('data-variant', 'outline')
-  const cajas = { cedula: await cedula.boundingBox(), constancia: await constancia.boundingBox() }
 
-  // Con la constancia elegida: aviso, la constancia es la principal y los botones no cambian de tamaño.
+  // Desde la ficha de constancia, solo se puede continuar con esa solicitud.
   await page.goto('/mis-predios?tipo=no_adeudo')
-  await expect(page.getByRole('tab', { name: 'Trámites' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('status').filter({ hasText: 'Vas a solicitar la constancia de no adeudo' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Servicio elegido: Constancia de no adeudo' })).toBeVisible()
+  await expect(constancia).toBeHidden()
+  const selector = page.getByRole('combobox', { name: 'Predio', exact: true })
+  await selector.click()
+  await page.getByRole('option', { name: /Hidalgo 12/ }).click()
+  await expect(page.getByRole('tab', { name: 'Trámites' })).toHaveCount(0)
   await expect(constancia).toHaveAttribute('data-variant', 'default')
-  await expect(cedula).toHaveAttribute('data-variant', 'outline')
-  expect((await cedula.boundingBox())?.height).toBe(cajas.cedula?.height)
-  expect((await constancia.boundingBox())?.width).toBe(cajas.constancia?.width)
+  await expect(cedula).toHaveCount(0)
+  const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
+  await expect(acciones.getByRole('button')).toHaveCount(1)
+  await expect(acciones.getByRole('link')).toHaveCount(0)
 
   // Elegir otro predio conserva el trámite elegido.
-  const selector = page.getByRole('combobox', { name: 'Predio', exact: true })
   await selector.click()
   await page.getByRole('option', { name: /Juárez 12/ }).click()
   await expect(selector).toContainText('Juárez 12')
@@ -127,5 +134,5 @@ test('RF-TRA · con el trámite elegido en la portada, Mis predios lo avisa, lo 
   // Un tipo que no existe se ignora.
   await page.goto('/mis-predios?tipo=otro')
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText(/Vas a solicitar/)).toHaveCount(0)
+  await expect(page.getByText(/Servicio elegido/)).toHaveCount(0)
 })
