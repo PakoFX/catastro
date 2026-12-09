@@ -508,7 +508,7 @@ Cada estado es un `ENUM` en la base de datos y cada transición pasa por una sol
 ```mermaid
 stateDiagram-v2
     [*] --> recibido
-    recibido --> en_revision : documentos completos
+    recibido --> en_revision : ciudadano envía, con los obligatorios completos
     en_revision --> observaciones : faltan o rechazados
     observaciones --> en_revision : ciudadano corrige
     en_revision --> por_pagar : expediente aprobado
@@ -530,6 +530,12 @@ stateDiagram-v2
 ```
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
+
+**Envío a revisión (DIO-11; cambio del 9 dic 2026).**
+- Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, la carta poder) o cancelar.
+- La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
+- El reparto de casos (RF-CAS-05) cuenta desde el envío. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
+- Avanzan sin ese paso la corrección de observaciones y los bienes exentos que abre el Gestor (RF-MOV-10).
 
 **Cédula (BPMN G7 y D2; cambio del 6 dic 2026, ver §14.3).**
 - Al pagarse no pasa sola a firma: se queda en `pagado` con el Gestor, que guarda la captura (RF-TRA-11) y la envía a firma.

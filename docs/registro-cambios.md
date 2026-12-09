@@ -26,6 +26,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · El ciudadano manda su trámite a revisión con un botón (DIO-11)
+
+- **Qué cambió:**
+  - Subir el último documento obligatorio ya no pasa el trámite a «En revisión»: sigue en «Recibido», se pueden subir los opcionales (la carta poder) y se puede cancelar.
+  - `POST /tramites/{folio}/enviar-revision` (`enviar_a_revision`, permiso `documento:subir:propios`): solo quien lo solicitó; 409 con los documentos que faltan, o si la constancia no se ha aceptado. El historial lo registra a nombre del solicitante (evento `EnviarARevision`).
+  - Vale para todos los trámites con expediente del ciudadano y de la persona moral. Aceptar la constancia con su código tampoco la manda sola. Siguen avanzando solos la corrección de observaciones y los bienes exentos que abre el Gestor (RF-MOV-10).
+  - El reparto automático (RF-CAS-05) cuenta desde el envío, sin cambios en la base. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse firmado.
+  - Web: panel «Enviar a revisión» en el detalle del trámite; el aviso de arriba dice cuándo ya se puede enviar.
+  - Contrato, cliente generado y ERS §8.1 al día. Pruebas: core, integración (`Dio_11_…`), unitaria web y e2e. Las pruebas de otros módulos que daban por hecho el paso automático ahora envían el trámite con `Escenario.EnviarARevision`.
+- **Por qué:** RF-DOC-01 y RF-MOR-04. Quien tramita el predio de otra persona ya no podía subir la carta poder. Cierra DIO-11 (#293).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración. Al revertir, lo que siga en «Recibido» con todo entregado no avanza solo: hay que subir otro documento o cancelarlo.
+
 ## 2026-12-09 · Páginas legales accesibles en móvil (KAT-4, #186)
 
 - **Qué cambió:** Privacidad, Términos y Accesibilidad comparten un componente de sección. Las pestañas y los enlaces largos se adaptan al ancho disponible y los encabezados conservan su jerarquía.
@@ -46,7 +59,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - El selector de archivos declara también las extensiones (`.pdf,.jpg,.jpeg,.png`), para que no ofrezca HEIC ni WebP.
   - Pruebas: `e2e/expediente-tramite.spec.ts` (422 con `campos.archivo` y 409 sin campos).
 - **Por qué:** RF-DOC-01. El aviso decía solo «Hay datos por corregir». Cierra DIO-10 (#292).
-- **Commit:** `pendiente`
+- **Commit:** `8c24fad`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
 ## 2026-12-09 · El diálogo de «Regresar» nombra el documento que se corrige (MIG-1, #234)

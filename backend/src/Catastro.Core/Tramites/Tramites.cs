@@ -6,7 +6,11 @@ namespace Catastro.Core.Tramites;
 /// <summary>Lo que le pasa a un trámite. Cada evento dice quién puede dispararlo.</summary>
 public enum EventoTramite
 {
+    /// <summary>Solo lo que abre el Gestor de oficio (RF-MOV-10): con su documento avanza solo.</summary>
     DocumentosCompletos,
+
+    /// <summary>DIO-11 (RF-DOC-01): el solicitante, con lo obligatorio completo, manda su expediente a revisión.</summary>
+    EnviarARevision,
     Observar,
     Corregir,
     AprobarExpediente,
@@ -71,6 +75,7 @@ public static class Eventos
     public static string Nombre(this EventoTramite e) => e switch
     {
         EventoTramite.DocumentosCompletos => "documentos completos",
+        EventoTramite.EnviarARevision => "enviar a revisión",
         EventoTramite.Observar => "observar",
         EventoTramite.Corregir => "corregir",
         EventoTramite.AprobarExpediente => "aprobar expediente",
@@ -101,7 +106,7 @@ public static class Eventos
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
             or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.AbrirPago
             or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento => new Quien.Sistema(),
-        EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
+        EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio or EventoTramite.EnviarAFirma
             or EventoTramite.AprobarPagado => new Quien.DelRol(Rol.Gestor),
@@ -119,6 +124,7 @@ public static class MaquinaTramite
     public static EstadoTramite Aplicar(EstadoTramite estado, EventoTramite evento) => (estado, evento) switch
     {
         (EstadoTramite.Recibido, EventoTramite.DocumentosCompletos) => EstadoTramite.EnRevision,
+        (EstadoTramite.Recibido, EventoTramite.EnviarARevision) => EstadoTramite.EnRevision,
         (EstadoTramite.Recibido, EventoTramite.Cancelar) => EstadoTramite.Cancelado,
         (EstadoTramite.EnRevision, EventoTramite.Observar) => EstadoTramite.Observaciones,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExpediente) => EstadoTramite.PorPagar,

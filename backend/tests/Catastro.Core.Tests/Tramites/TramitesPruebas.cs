@@ -55,7 +55,7 @@ public class TramitesPruebas
     {
         EventoTramite[] eventos =
         [
-            EventoTramite.DocumentosCompletos, EventoTramite.Observar, EventoTramite.Corregir, EventoTramite.AprobarExpediente,
+            EventoTramite.EnviarARevision, EventoTramite.Observar, EventoTramite.Corregir, EventoTramite.AprobarExpediente,
             EventoTramite.AprobarExento, EventoTramite.ConfirmarPago, EventoTramite.ExpirarOrden, EventoTramite.PasarAAutorizacion,
             EventoTramite.Firmar, EventoTramite.Regresar, EventoTramite.Rechazar, EventoTramite.Cancelar, EventoTramite.VencerPlazo,
         ];
@@ -83,13 +83,26 @@ public class TramitesPruebas
     public void CaminoFelizDeCedula()
     {
         var t = T(EstadoTramite.Recibido);
-        t.Transicionar(EventoTramite.DocumentosCompletos, null, null);
+        t.Transicionar(EventoTramite.EnviarARevision, A(10, Rol.Ciudadano), null);
         t.Transicionar(EventoTramite.AprobarExpediente, A(20, Rol.Gestor), null);
         t.Transicionar(EventoTramite.ConfirmarPago, null, null);
         t.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
         var c = t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null);
         Assert.Equal((EstadoTramite.PorAutorizar, EstadoTramite.Emitido), (c.De, c.A));
         Assert.Equal(new UsuarioId(30), t.AutorizadoPor);
+    }
+
+    /// <summary>DIO-11: a revisión lo manda quien lo solicitó, y solo desde «recibido».</summary>
+    [Fact]
+    public void Dio_11_SoloElSolicitanteEnviaARevision()
+    {
+        var t = T(EstadoTramite.Recibido);
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.EnviarARevision, null, null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.EnviarARevision, A(11, Rol.Ciudadano), null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.EnviarARevision, A(20, Rol.Gestor), null));
+        var c = t.Transicionar(EventoTramite.EnviarARevision, A(10, Rol.Ciudadano), null);
+        Assert.Equal((EstadoTramite.EnRevision, new UsuarioId(10)), (c.A, c.UsuarioId));
+        Assert.Throws<TransicionInvalida>(() => t.Transicionar(EventoTramite.EnviarARevision, A(10, Rol.Ciudadano), null));
     }
 
     [Fact]

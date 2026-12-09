@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { sinBrincos } from './sinBrincos'
+
 // Expediente del ciudadano en «Mis trámites» (RF-DOC-01). API simulada, sin base.
 const FOLIO = 'CAT-2026-000292'
 
@@ -61,4 +63,64 @@ test('DIO-10 · RF-DOC-01 · un conflicto sin campos dice su motivo', async ({ p
   await page.goto(`/mis-tramites/${FOLIO}`)
   await page.locator('input[type="file"]').first().setInputFiles(foto)
   await expect(page.getByText('Ese documento ya está en revisión', { exact: true })).toBeVisible()
+})
+
+test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y lo envía a revisión', async ({ page }) => {
+  const documento = (id: number) => ({ id, estado: 'en_revision_manual', mime: 'application/pdf', bytes: 1200, motivo_rechazo: null, subido_en: '2026-12-09T15:05:00Z' })
+  const subidos = new Set<string>()
+  let estado = 'recibido'
+  const actual = () => ({ ...alta, estado, requisitos: alta.requisitos.map((r, i) => ({ ...r, documento: subidos.has(r.clave) ? documento(i + 1) : null })) })
+  await simularApi(page, actual)
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) => {
+    subidos.add(subidos.has('INE') ? 'CARTA_PODER' : 'INE')
+    return r.fulfill({ json: actual() })
+  })
+  let envios = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) => {
+    envios++
+    estado = 'en_revision'
+    return r.fulfill({ json: actual() })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const enviar = page.getByRole('button', { name: 'Enviar a revisión' })
+  const cancelar = page.getByRole('button', { name: 'Cancelar trámite' })
+  const aviso = page.locator('p[role="status"]')
+  const pdf = { name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }
+  await expect(enviar).toBeDisabled()
+
+  // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
+  await sinBrincos(page, { aviso, expediente: page.getByRole('heading', { name: 'Expediente' }) }, async () => {
+    await page.locator('input[type="file"]').first().setInputFiles(pdf)
+    await expect(enviar).toBeEnabled()
+  })
+  await expect(aviso).toContainText('Ya puedes enviarlo a revisión cuando quieras.')
+  await expect(cancelar).toBeVisible()
+
+  // El opcional todavía se puede subir.
+  await page.locator('input[type="file"]').first().setInputFiles(pdf)
+  await expect(page.getByRole('link', { name: 'Ver archivo de Carta poder' })).toBeVisible()
+  await expect(enviar).toBeEnabled()
+
+  await enviar.click()
+  await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
+  await expect(enviar).toHaveCount(0)
+  expect(envios).toBe(1)
+})
+
+test('DIO-11 · si la API no deja enviarlo, el aviso dice qué falta', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, requisitos: [requisito('CARTA_PODER', 'Carta poder', false)] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) =>
+    r.fulfill(problema(409, { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', detail: 'Falta subir: Identificación oficial' })),
+  )
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await page.getByRole('button', { name: 'Enviar a revisión' }).click()
+  await expect(page.getByText('Falta subir: Identificación oficial', { exact: true })).toBeVisible()
+})
+
+test('DIO-11 · RF-TRA-12 · la constancia no se envía hasta aceptarla', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, tipo: 'no_adeudo', requisitos: [requisito('CARTA_PODER', 'Carta poder', false)] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, falta_aceptar: true } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Acepta tu solicitud con el código de tu correo', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeDisabled()
 })

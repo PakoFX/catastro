@@ -1279,8 +1279,8 @@ export const getSubirDocumentoUrl = (folio: string,) => {
 
 /**
  * @summary El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
-`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
-obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Subir lo
+obligatorio no lo manda a revisión: eso lo hace `enviar-revision`. Permiso `documento:subir:propios`.
  */
 export const subirDocumento = async (folio: string,
     subidaDocumento: SubidaDocumento, options?: RequestInit): Promise<subirDocumentoResponseSuccess> => {
@@ -1352,8 +1352,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
-`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
-obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Subir lo
+obligatorio no lo manda a revisión: eso lo hace `enviar-revision`. Permiso `documento:subir:propios`.
  */
 export const useSubirDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirDocumento>>, TError,SubirDocumentoMutationVariables, TContext>, fetch?: RequestInit}
@@ -1918,6 +1918,130 @@ export const useEnviarAFirma = <TError = globalThis.Error & { info?: Problema; s
         TContext
       > => {
       return useMutation(getEnviarAFirmaMutationOptions(options), queryClient);
+    }
+    export type enviarARevisionResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type enviarARevisionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarARevisionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarARevisionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarARevisionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarARevisionResponseSuccess = (enviarARevisionResponse200) & {
+  headers: Headers;
+};
+export type enviarARevisionResponseError = (enviarARevisionResponse401 | enviarARevisionResponse403 | enviarARevisionResponse404 | enviarARevisionResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarARevisionUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/enviar-revision`
+}
+
+/**
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
+ */
+export const enviarARevision = async (folio: string, options?: RequestInit): Promise<enviarARevisionResponseSuccess> => {
+
+  const res = await fetch(getEnviarARevisionUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarARevisionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarARevisionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as enviarARevisionResponseSuccess
+}
+
+
+
+
+
+export const getEnviarARevisionMutationKey = () => ['enviarARevision'] as const;
+
+export const getEnviarARevisionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarARevision>>, TError,EnviarARevisionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarARevision>>, TError,EnviarARevisionMutationVariables, TContext> => {
+
+const mutationKey = getEnviarARevisionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarARevision>>, EnviarARevisionMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarARevision(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarARevisionMutationResult = NonNullable<Awaited<ReturnType<typeof enviarARevision>>>
+
+    export type EnviarARevisionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarARevisionMutationVariables = {folio: string}
+
+    /**
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
+ */
+export const useEnviarARevision = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarARevision>>, TError,EnviarARevisionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarARevision>>,
+        TError,
+        EnviarARevisionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarARevisionMutationOptions(options), queryClient);
     }
     export type firmarResponse200 = {
   data: DetalleTramiteOutput
@@ -3995,7 +4119,7 @@ export const getAceptarConstanciaUrl = (folio: string,) => {
 }
 
 /**
- * @summary Acepta la constancia con el código; con el expediente completo pasa a revisión.
+ * @summary Acepta la constancia con el código; después el solicitante la manda a revisión.
  */
 export const aceptarConstancia = async (folio: string,
     codigoAceptacion: CodigoAceptacion, options?: RequestInit): Promise<aceptarConstanciaResponseSuccess> => {
@@ -4076,7 +4200,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type AceptarConstanciaMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type AceptarConstanciaMutationVariables = {folio: string;data: CodigoAceptacion}
 
-    /** @summary Acepta la constancia con el código; con el expediente completo pasa a revisión. */
+    /** @summary Acepta la constancia con el código; después el solicitante la manda a revisión. */
 export const useAceptarConstancia = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof aceptarConstancia>>, TError,AceptarConstanciaMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

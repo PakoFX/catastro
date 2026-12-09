@@ -14,22 +14,26 @@ import { Requisitos } from './Requisitos'
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
+ * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (Gestor y quién autorizó).
  */
 export function FichaTramite({
   tramite: t,
+  ayuda,
   accionesDocumento,
   revisionesDocumento,
   responsables,
   children,
 }: {
   tramite: DetalleTramiteOutput
+  ayuda?: string
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
   revisionesDocumento?: ReactNode
   responsables?: ReactNode
   children?: ReactNode
 }) {
-  const estado = estadoTramite(t.estado)
+  const delEstado = estadoTramite(t.estado)
+  const estado = ayuda ? { ...delEstado, ayuda } : delEstado
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
