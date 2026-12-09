@@ -16,6 +16,7 @@ export const MiPredio = zod.object({
   "colonia": zod.string().nullish(),
   "estado": zod.string(),
   "numero_postal": zod.string().nullish(),
+  "propio": zod.boolean().describe('Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo.'),
   "superficie_m2": zod.string(),
   "uuid": zod.uuid()
 }).describe('Fila de «mis predios».')

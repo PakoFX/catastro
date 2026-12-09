@@ -12,6 +12,7 @@ const mio = (uuid: string, clave: string) => ({
   estado: 'activo',
   superficie_m2: '100.00',
   al_corriente: true,
+  propio: true,
   cedula_folio: null,
   cedula_vence: null,
 })
@@ -73,4 +74,36 @@ test('RF-MOV-03 · el rechazo de la fusión aparece sin mover el diálogo', asyn
       await expect(dialogo.getByText('Los predios no colindan')).toBeVisible()
     },
   )
+})
+
+test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo lista los suyos', async ({ page }) => {
+  const C = '01a1d405-582f-7a5c-aa4b-0cc1dec0070c'
+  const ajeno = (uuid: string, clave: string) => ({ ...mio(uuid, clave), colonia: 'Ajena', propio: false })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({ json: { probada: true, tipo_persona: 'fisica', estado: 'validada', documentos: [] } }),
+  )
+  await page.route('**/api/v1/predios/mios', (r) =>
+    r.fulfill({ json: [mio(A, '0104000010100100700001'), ajeno(B, '0104000010100100700002'), mio(C, '0104000010100100700003')] }),
+  )
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
+  for (const u of [A, B, C]) await page.route(`**/api/v1/predios/${u}`, (r) => r.fulfill({ json: ficha }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const acciones = page.getByRole('region', { name: 'Acciones del predio seleccionado' })
+
+  // Ajeno (lo ve por seguimiento, instrumento o vínculo): documentos sí, movimientos no.
+  await page.goto(`/mis-predios?predio=${B}&vista=tramites`)
+  await expect(acciones.getByText('Solo el dueño del predio puede pedir fusión, subdivisión o baja.')).toBeVisible()
+  await expect(acciones.getByRole('button', { name: 'Fusionar con otro predio' })).toHaveCount(0)
+  await expect(acciones.getByRole('button', { name: 'Solicitar cédula catastral' })).toBeVisible()
+
+  // Suyo: la fusión ofrece solo el otro predio propio (C), no el ajeno (B).
+  await page.goto(`/mis-predios?predio=${A}&vista=tramites`)
+  await acciones.getByRole('button', { name: 'Fusionar con otro predio' }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo.getByRole('checkbox')).toHaveCount(1)
+  await expect(dialogo.getByText(/Ajena/)).toHaveCount(0)
 })

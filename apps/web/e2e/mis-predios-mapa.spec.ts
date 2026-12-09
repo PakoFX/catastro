@@ -15,6 +15,7 @@ const mio = (uuid: string, clave: string, calle: string) => ({
   estado: 'activo',
   superficie_m2: '100.00',
   al_corriente: true,
+  propio: true,
   cedula_folio: null,
   cedula_vence: null,
 })

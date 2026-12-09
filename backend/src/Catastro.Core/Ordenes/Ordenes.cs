@@ -262,6 +262,12 @@ public interface IRepoOrdenes
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
     Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, CancellationToken ct = default);
 
+    /// <summary>
+    /// RF-MOV-03/04/05, RF-MOR-03/05: si quien consulta es dueño vigente del predio (con identidad probada). Ver el predio
+    /// no basta: quien lo sigue, lo tiene por instrumento o lo vinculó y ya lo vendió no abre fusión, subdivisión ni baja.
+    /// </summary>
+    Task<bool> EsDuenoVigente(PredioId predio, CancellationToken ct = default);
+
     /// <summary>RF-MOV-03/04/05: por qué no procede el movimiento sobre estos predios (<c>null</c> = procede).</summary>
     Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default);
 

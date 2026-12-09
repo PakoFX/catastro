@@ -138,6 +138,7 @@ public static class ReglasPredio
 public sealed record Candidato(PredioId PredioId, PersonaId PropietarioId, string Medio);
 
 /// <summary>Fila de «mis predios» (<c>cartografia.v_mis_predios</c>).</summary>
+/// <param name="Propio">Quien consulta es dueño vigente; si no, lo ve por seguimiento, instrumento o vínculo (EVE-1).</param>
 public sealed record PredioMio(
     Guid Uuid,
     ClaveCatastral? Clave,
@@ -148,7 +149,8 @@ public sealed record PredioMio(
     EstadoPredio Estado,
     bool AlCorriente,
     string? CedulaFolio,
-    DateOnly? CedulaVence);
+    DateOnly? CedulaVence,
+    bool Propio);
 
 /// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
 public sealed record TeselaMvt(long Version, byte[] Mvt);

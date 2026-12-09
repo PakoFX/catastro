@@ -24,10 +24,11 @@ public sealed partial class PgTx : IRepoPredios
         public bool AlCorriente { get; init; }
         public string? CedulaFolio { get; init; }
         public DateOnly? CedulaVence { get; init; }
+        public bool Propio { get; init; }
 
         public PredioMio Dominio() => new(
             Uuid, ClavePredio(Clave), Colonia, CalleFrente, NumeroPostal, SuperficieM2,
-            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence);
+            EnumBd.Parse<EstadoPredio>(Estado), AlCorriente, CedulaFolio, CedulaVence, Propio);
     }
 
     private sealed class FilaPredioFicha
@@ -112,21 +113,24 @@ public sealed partial class PgTx : IRepoPredios
 
     private const string SelectPredioMio =
         """
-        SELECT uuid_publico AS uuid, clave_catastral::text AS clave, colonia, calle_frente, numero_postal,
-               superficie_m2, estado::text AS estado, al_corriente, cedula_folio, cedula_vence
-          FROM cartografia.v_mis_predios
+        SELECT m.uuid_publico AS uuid, m.clave_catastral::text AS clave, m.colonia, m.calle_frente, m.numero_postal,
+               m.superficie_m2, m.estado::text AS estado, m.al_corriente, m.cedula_folio, m.cedula_vence,
+               EXISTS (SELECT 1 FROM cartografia.predio cp JOIN padron.propietario_predio pp USING (predio_id)
+                        WHERE cp.uuid_publico = m.uuid_publico AND pp.persona_id = seguridad.dueno_actual()
+                          AND upper_inf(pp.vigencia)) AS propio
+          FROM cartografia.v_mis_predios m
         """;
 
     public async Task<IReadOnlyList<PredioMio>> MisPredios(CancellationToken ct = default)
     {
-        var filas = await Conexion.QueryAsync<FilaPredioMio>(Cmd(SelectPredioMio + " ORDER BY clave_catastral", null, ct));
+        var filas = await Conexion.QueryAsync<FilaPredioMio>(Cmd(SelectPredioMio + " ORDER BY m.clave_catastral", null, ct));
         return [.. filas.Select(f => f.Dominio())];
     }
 
     public async Task<PredioMio?> MiPredio(PredioId predioId, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioMio>(Cmd(
-            SelectPredioMio + " WHERE uuid_publico = (SELECT uuid_publico FROM cartografia.predio WHERE predio_id = @id)",
+            SelectPredioMio + " WHERE m.uuid_publico = (SELECT uuid_publico FROM cartografia.predio WHERE predio_id = @id)",
             new { id = predioId.Valor },
             ct));
         return f?.Dominio();
