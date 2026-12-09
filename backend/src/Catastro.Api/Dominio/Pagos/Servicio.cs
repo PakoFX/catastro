@@ -50,10 +50,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     private const string PagoDesconocido = "pago desconocido";
 
     /// <summary>Guarda el evento y, si es nuevo, encola la re-consulta. <c>true</c> si era nuevo.</summary>
-    public async Task<bool> RecibirEvento(Contexto ctx, string tipo, string openpayId, string cuerpo, CancellationToken ct)
+    internal async Task<bool> RecibirEvento(Contexto ctx, string tipo, string openpayId, DatosCargoWebhook datos, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var nuevo = await tx.RegistrarWebhook(tipo, openpayId, cuerpo, ct);
+        var nuevo = await tx.RegistrarWebhook(tipo, openpayId, datos, ct);
         if (nuevo)
         {
             await tx.Encolar(new ConsultarCargo(openpayId), null, ct);
@@ -63,10 +63,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>Ping de registro: el código queda en la bandeja (ya procesado) para copiarlo al panel de Openpay.</summary>
-    public async Task RecibirVerificacion(Contexto ctx, string codigo, string cuerpo, CancellationToken ct)
+    public async Task RecibirVerificacion(Contexto ctx, string codigo, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        if (await tx.RegistrarWebhook(Verificacion, codigo, cuerpo, ct))
+        if (await tx.RegistrarWebhook(Verificacion, codigo, default, ct))
         {
             await tx.CerrarWebhooks(codigo, null, ct);
         }

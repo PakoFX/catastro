@@ -3,9 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Catastro.Api.Dominio.Pagos;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Tests.Pagos;
 using Catastro.Core;
 using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
@@ -306,9 +308,16 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // Ping de verificación: queda procesado y no encola nada.
         var codigo = $"V{Guid.CreateVersion7():N}"[..10];
-        Assert.Equal(HttpStatusCode.OK, (await buena.PostAsJsonAsync(U("/api/v1/openpay/webhook"), new { type = "verification", verification_code = codigo })).StatusCode);
-        Assert.True(await Dueno().ExecuteScalarAsync<bool>("SELECT procesado_en IS NOT NULL FROM pagos.webhook_evento WHERE openpay_id = @codigo", new { codigo }));
+        Assert.Equal(HttpStatusCode.OK, (await buena.PostAsJsonAsync(U("/api/v1/openpay/webhook"),
+            new { type = "verification", verification_code = codigo, extra = "ignorado" })).StatusCode);
+        await using var dueno = Dueno();
+        Assert.True(await dueno.ExecuteScalarAsync<bool>(
+            "SELECT procesado_en IS NOT NULL AND cuerpo = '{}'::jsonb FROM pagos.webhook_evento WHERE openpay_id = @codigo", new { codigo }));
         Assert.Equal(0, await Trabajos(codigo));
+
+        Assert.Equal(HttpStatusCode.OK, (await buena.PostAsJsonAsync(U("/api/v1/openpay/webhook"),
+            new { type = "payout.succeeded", payout = new { id = codigo } })).StatusCode);
+        Assert.Equal(1, await Eventos(codigo)); // el payout sin transaction no se registra ni toca el ping.
 
         // Un cargo que no es nuestro se cierra sin llamar a Openpay.
         Assert.IsType<Conciliacion.PagoDesconocido>(await Pagos.ConciliarCargo(Contexto.Sistema(), id, CancellationToken.None));
@@ -317,15 +326,50 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     [Fact]
+    public async Task Rf_Pag_05_WebhookSoloGuardaDatosDeAuditoriaDelCargo()
+    {
+        var cargo = JsonNode.Parse(OpenpayPruebas.Fixture("cargo_tarjeta_completado.json"))!.AsObject();
+        var id = $"tr{Guid.CreateVersion7():N}"[..20];
+        cargo["id"] = id;
+        using var webhook = Webhook(Buena());
+        var ruta = U("/api/v1/openpay/webhook");
+        Assert.Equal(HttpStatusCode.OK, (await webhook.PostAsJsonAsync(ruta, new { type = "charge.succeeded", transaction = cargo })).StatusCode);
+
+        await using var c = Dueno();
+        const string consulta = "SELECT tipo, cuerpo::text FROM pagos.webhook_evento WHERE openpay_id = @id";
+        var fila = await c.QuerySingleAsync<(string Tipo, string Cuerpo)>(consulta, new { id });
+        Assert.Equal("charge.succeeded", fila.Tipo);
+        var esperado = new JsonObject
+        {
+            ["status"] = cargo["status"]!.DeepClone(),
+            ["amount"] = cargo["amount"]!.DeepClone(),
+            ["order_id"] = cargo["order_id"]!.DeepClone(),
+        };
+        Assert.True(JsonNode.DeepEquals(esperado, JsonNode.Parse(fila.Cuerpo)));
+
+        var otro = $"tr{Guid.CreateVersion7():N}"[..20];
+        var inesperados = new { id = otro, status = "ana@example.com", amount = new { card = "prueba" }, order_id = "ana@example.com" };
+        Assert.Equal(HttpStatusCode.OK, (await webhook.PostAsJsonAsync(ruta, new { type = "charge.succeeded", transaction = inesperados })).StatusCode);
+        Assert.Equal("{}", (await c.QuerySingleAsync<(string Tipo, string Cuerpo)>(consulta, new { id = otro })).Cuerpo);
+    }
+
+    [Fact]
     public async Task Rf_Pag_05_ConciliacionAvanzaYNuncaRetrocede()
     {
         var (ca, folio, _) = await TramitePorPagar();
         var (_, spei) = await Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
         var id = spei.GetProperty("openpay_id").GetString()!;
+        using var webhook = Webhook(Buena());
+        var ruta = U("/api/v1/openpay/webhook");
+        var aviso = new { type = "charge.succeeded", transaction = new { id, status = "completed", amount = 1 } };
+        Assert.Equal(HttpStatusCode.OK, (await webhook.PostAsJsonAsync(ruta, aviso)).StatusCode);
         var ctx = Contexto.Sistema();
         Assert.IsType<Conciliacion.SinCambio>(await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        Assert.Equal(0, await RecibosEncolados(folio)); // el proveedor sigue reportando pendiente.
         Falsa.FijarEstado(id, EstadoCargo.Completed);
         Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await Pagos.ConciliarCargo(ctx, id, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.OK, (await webhook.PostAsJsonAsync(ruta, aviso)).StatusCode);
+        Assert.Equal((1L, 1L, 1L), (await Eventos(id), await Trabajos(id), await RecibosEncolados(folio)));
         Assert.Equal("pagada", await Dueno().ExecuteScalarAsync<string>(
             "SELECT o.estado::text FROM pagos.orden_pago o JOIN pagos.pago p USING (orden_pago_id) WHERE p.openpay_id = @id", new { id }));
         // Openpay "regresa" a in_progress (evento viejo): el pago no retrocede.
