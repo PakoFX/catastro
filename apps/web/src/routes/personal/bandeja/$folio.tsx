@@ -65,7 +65,7 @@ function TramiteBandeja() {
             exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
               <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />
             ) : puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'en_revision_manual' ? (
-              <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onRevisado={actualizar} />
+              <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} />
             ) : null
           }
         >

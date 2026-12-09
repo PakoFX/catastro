@@ -9,7 +9,8 @@ import * as zod from 'zod';
 
 export const RevisarDocumentoBody = zod.object({
   "aprobar": zod.boolean(),
-  "motivo": zod.string().nullish().describe('Obligatorio al rechazar; lo ve el solicitante.')
+  "motivo": zod.string().nullish().describe('Obligatorio al rechazar; lo ve el solicitante.'),
+  "titular_documento": zod.string().nullish().describe('RF-DOC-06: al aprobar la escritura de una cédula o constancia, el titular tal como aparece en ella.')
 }).describe('Dictamen de ventanilla sobre un documento.')
 
 export type RevisarDocumentoBody = zod.input<typeof RevisarDocumentoBody>;

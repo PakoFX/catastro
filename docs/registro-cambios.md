@@ -12,12 +12,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La escritura se coteja con el titular del trámite (DIO-4)
+
+- **Qué cambió:**
+  - Al aprobar la escritura de una cédula, ventanilla escribe el nombre del titular tal como aparece en ella (`titular_documento` en `POST /api/v1/tramites/{folio}/documentos/{id}/revision`). El servidor lo compara con el titular del trámite y, si no coincide o falta, responde 422 con el motivo y el documento sigue en revisión.
+  - La comparación (`CotejoTitular`, en `Catastro.Core`) ignora mayúsculas, acentos, signos y el orden de las palabras: «NÚÑEZ PÉREZ, MARÍA JOSÉ» coincide con «María José Núñez Pérez»; una palabra de más o de menos no.
+  - Aplica a la cédula (la constancia no pide escritura, pero si un día la pide, también se coteja); en los movimientos la escritura puede nombrar a otra persona y su revisión no cambia. La INE y los demás documentos se aprueban igual que antes.
+  - En la bandeja, «Aprobar» la escritura abre un diálogo de cotejo que muestra el titular del trámite y pide el nombre del documento (`RevisarDocumento.tsx`). `DialogoMotivo` acepta otra etiqueta para el campo y pinta arriba los errores de otros campos.
+  - Pruebas: `Rf_Doc_06_EscrituraSeCotejaConElTitular` (integración) y `CotejoPruebas` (core). Las pruebas que aprueban la escritura mandan el titular.
+- **Por qué:** RF-DOC-06 (el titular del documento de propiedad debe coincidir con el del trámite). Cierra DIO-4 (#228).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-09 · La constancia de no adeudo comprueba los últimos 30 bimestres antes de cobrar y al firmar
 
 - **Qué cambió:** la constancia de no adeudo ahora verifica el adeudo predial no prescrito (últimos 30 bimestres / 5 años con `padron.predial_prescrito`) al solicitar el trámite, al aprobar el expediente antes de pasar a pago, antes de abrir la orden de pago en `ServicioPagos.Pagar` y en `DatosEmision` / `Firmar` (antes `DatosEmision` solo revisaba los últimos 3 años y el adeudo no se comprobaba antes del cobro). Se agrega la prueba de integración `Rf_Tra_02_ConstanciaCompruebaAdeudo30BimestresAntesDeCobrarYFirmar`.
 - **Por qué:** evitar cobrar la constancia a predios con adeudo y alinear la verificación con la regla de prescripción de 30 bimestres (RF-TRA-02, #225).
-- **Commit:** `pendiente`
+- **Commit:** `cb2b192`
 - **Cómo revertirlo:** `git revert <hash>`.
+
 
 ## 2026-12-09 · Acuse de recibo firmado de la solicitud (migración 0062, DIO-2)
 

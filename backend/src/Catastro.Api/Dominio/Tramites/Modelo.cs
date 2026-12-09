@@ -122,7 +122,8 @@ public sealed record ConsultaTramites(
 
 /// <param name="Aprobar">Dictamen de ventanilla.</param>
 /// <param name="Motivo">Obligatorio al rechazar; lo ve el solicitante.</param>
-public sealed record RevisionDocumento(bool Aprobar, string? Motivo);
+/// <param name="TitularDocumento">RF-DOC-06: al aprobar la escritura de una cédula o constancia, el titular tal como aparece en ella.</param>
+public sealed record RevisionDocumento(bool Aprobar, string? Motivo, string? TitularDocumento = null);
 
 /// <param name="Motivo">Lo que debe corregir el solicitante; obligatorio.</param>
 public sealed record Regreso(string Motivo);

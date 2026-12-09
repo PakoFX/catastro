@@ -163,7 +163,7 @@ public sealed class TramitesModulo : IModulo
         s.Exigir(Revisar);
         EventoDocumento evento = r.Aprobar ? new EventoDocumento.AprobarManual() : new EventoDocumento.Rechazar(r.Motivo ?? "");
         return TypedResults.Ok(DetalleTramiteDto.De(
-            await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, ct)));
+            await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, r.TitularDocumento, ct)));
     }
 
     private static async Task<Ok<IReadOnlyList<DocumentoRevisionDto>>> RevisionesDocumentos(string folio, Sesion s, Pg pg, CancellationToken ct)
