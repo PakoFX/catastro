@@ -249,8 +249,26 @@ public static class ReglasOrdenes
 }
 
 /// <summary>Datos para asignar la clave al autorizar: manzana que contiene el trazo.</summary>
-/// <param name="Lote">Siguiente lote libre de la manzana (3 dígitos).</param>
-public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+/// <param name="Siguiente">Siguiente número de lote libre de la manzana (el mayor + 1); puede pasar de 999.</param>
+public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, string Manzana, int Siguiente)
+{
+    /// <summary>La clave catastral guarda el lote en 3 dígitos: del 001 al 999.</summary>
+    public const int LoteMaximo = 999;
+
+    /// <summary>Lote de 3 dígitos. Solo es válido si <see cref="Alcanzan"/> da verdadero para ese lote.</summary>
+    public string Lote => Siguiente.ToString("000", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// RF-MOV-04 (EVE-2): si quedan claves para <paramref name="lotes"/> lotes nuevos en la manzana. Antes, el lote 1000
+    /// se recortaba a «100», una clave que ya existía.
+    /// </summary>
+    public bool Alcanzan(int lotes) => lotes >= 1 && Siguiente >= 1 && Siguiente + lotes - 1 <= LoteMaximo;
+
+    /// <summary>Por qué no alcanzan las claves, para el Director.</summary>
+    public string SinClaves(int lotes) =>
+        $"La manzana {Manzana} ya no tiene claves de lote libres para {lotes} " + (lotes == 1 ? "predio nuevo" : "lotes nuevos")
+        + $": el siguiente sería el {Siguiente} y el máximo es el {LoteMaximo}";
+}
 
 /// <summary>
 /// Persistencia de las órdenes. Lo que devuelve <c>string?</c> en los que aplican el movimiento es el motivo
