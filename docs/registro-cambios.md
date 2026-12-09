@@ -20,6 +20,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Cómo revertirlo:** `git revert <hash>`.
 
 
+## 2026-12-09 · Filtro y textos de Ayuda (KAT-2, #184)
+
+- **Qué cambió:** el buscador revisa las preguntas y el contenido de las respuestas. Se actualizaron los controles, encabezados, enlaces y textos de vigencia, recuperación, clave catastral y cuentas de notarías.
+- **Por qué:** las respuestas con formato aparecían incluso cuando no coincidían con la consulta.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Una carga fallida en un trámite ya no deja el archivo huérfano (DIO-6)
 
 - **Qué cambió:**
