@@ -58,11 +58,12 @@
 
 #seccion("Datos de las construcciones", if d.construcciones.len() == 0 [Sin construcciones registradas.] else {
   table(
-    columns: (1fr, 30pt, 30pt, 40pt, 70pt),
+    columns: (1fr, 30pt, 30pt, 40pt, 36pt, 70pt),
     stroke: none,
     inset: (x: 0pt, y: 3pt),
-    table.header([*TIPO*], [*E*], [*T*], [*A*], [*ÁREA*]),
-    ..d.construcciones.map(c => (c.tipo, c.estado, c.terminacion, c.anio, mono(c.area))).flatten(),
+    table.header([*TIPO*], [*E*], [*T*], [*A*], [*DEM.*], [*ÁREA*]),
+    // DEM.: demérito por conservación y edad (RF-TRA-06); los documentos emitidos antes no lo traen.
+    ..d.construcciones.map(c => (c.tipo, c.estado, c.terminacion, c.anio, mono(c.at("demerito", default: "—")), mono(c.area))).flatten(),
   )
 })
 

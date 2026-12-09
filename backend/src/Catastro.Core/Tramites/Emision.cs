@@ -21,23 +21,57 @@ public sealed record Construccion(string Tipologia, string Estado, string Termin
 /// <param name="Provisional">RF-TRA-06: sin valor autorizado (suelo o construcción) el valor es provisional.</param>
 public sealed record Valuacion(Dinero Terreno, Dinero Construcciones, Dinero Total, bool Provisional);
 
+/// <summary>
+/// RF-TRA-06: demérito de una construcción por estado de conservación y por edad. Los factores son provisionales
+/// hasta que el ingeniero confirme el catálogo de E (descripción del proyecto, «Pendientes por confirmar»).
+/// </summary>
+public static class DemeritoConstruccion
+{
+    /// <summary>Lo que pierde la construcción por cada año de edad.</summary>
+    public const decimal PorAnio = 0.01m;
+
+    /// <summary>Por vieja que sea, la construcción conserva al menos este factor por edad.</summary>
+    public const decimal EdadMinimo = 0.60m;
+
+    /// <summary>Bueno 1.00, regular 0.85, malo 0.70. Un código que no está en el catálogo no castiga.</summary>
+    public static decimal Conservacion(string estado) => estado switch
+    {
+        "regular" => 0.85m,
+        "malo" => 0.70m,
+        _ => 1.00m,
+    };
+
+    /// <summary>1 − 1 % por año desde la construcción hasta el año del avalúo, sin bajar de <see cref="EdadMinimo"/>.</summary>
+    public static decimal Edad(short anioConstruccion, int anioAvaluo) =>
+        Math.Max(EdadMinimo, 1m - (PorAnio * Math.Max(0, anioAvaluo - anioConstruccion)));
+
+    public static decimal Factor(Construccion c, int anioAvaluo)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return Conservacion(c.Estado) * Edad(c.Anio, anioAvaluo);
+    }
+}
+
 public static class Valuar
 {
     /// <summary>
     /// RF-TRA-06: terreno = superficie × valor unitario × Π coeficientes; construcción = Σ área × valor por
-    /// tipología. Un valor que falta cuenta 0 y vuelve provisional el avalúo.
+    /// tipología × demérito (<see cref="DemeritoConstruccion"/>). Un valor que falta cuenta 0 y vuelve provisional el avalúo.
     /// </summary>
+    /// <param name="anioAvaluo">Año al que se valúa: la edad de cada construcción se cuenta hasta él.</param>
     public static Valuacion Calcular(
         decimal superficieM2,
         Dinero? valorSueloM2,
         bool valorAutorizado,
         IEnumerable<decimal> coeficientes,
-        IReadOnlyList<Construccion> construcciones)
+        IReadOnlyList<Construccion> construcciones,
+        int anioAvaluo)
     {
         ArgumentNullException.ThrowIfNull(construcciones);
         var factor = coeficientes.Aggregate(superficieM2, (f, c) => f * c);
         var terreno = valorSueloM2 is { } v ? v.Multiplicar(factor) : Dinero.Cero;
-        var total = construcciones.Aggregate(Dinero.Cero, (s, c) => s.Sumar(c.ValorM2 is { } m ? m.Multiplicar(c.AreaM2) : Dinero.Cero));
+        var total = construcciones.Aggregate(Dinero.Cero, (s, c) =>
+            s.Sumar(c.ValorM2 is { } m ? m.Multiplicar(c.AreaM2 * DemeritoConstruccion.Factor(c, anioAvaluo)) : Dinero.Cero));
         return new Valuacion(
             terreno,
             total,
@@ -91,8 +125,9 @@ public sealed record DatosEmision
     /// <summary>Folio del recibo oficial que ampara el trámite.</summary>
     public string? Recibo { get; init; }
 
-    public Valuacion Valuar() =>
-        Tramites.Valuar.Calcular(SuperficieM2, ValorSueloM2, ValorAutorizado, Coeficientes.Select(c => c.Factor), Construcciones);
+    /// <param name="anioAvaluo">Año de la emisión; la captura usa el año en curso.</param>
+    public Valuacion Valuar(int anioAvaluo) =>
+        Tramites.Valuar.Calcular(SuperficieM2, ValorSueloM2, ValorAutorizado, Coeficientes.Select(c => c.Factor), Construcciones, anioAvaluo);
 
     /// <summary>RF-TRA-02: solo hay constancia si ningún ejercicio debe nada.</summary>
     public bool SinAdeudo => Ejercicios.All(e => e.Saldo <= 0m);
