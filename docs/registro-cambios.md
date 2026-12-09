@@ -22,6 +22,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Plantilla Typst `reporte-estadisticas.typ` para los tres PDF.
   - En la web, `personal/estadisticas` tiene las pestañas Servicios, Adeudo (con su mapa coroplético por colonia), Recaudación y Trámites. La pestaña va en la URL (`?pestana=`).
   - La ERS suma RF-EST-04, 05 y 06.
+  - Las pestañas inactivas (`ui/tabs.tsx`) pasan a `text-muted-foreground`: en el tema claro no pasaban el contraste AA (#263).
   - Sin migración: las consultas usan las vistas y la RLS que ya existían.
 - **Por qué:** el módulo solo mostraba cobertura de servicios (#248).
 - **Commit:** `pendiente`
