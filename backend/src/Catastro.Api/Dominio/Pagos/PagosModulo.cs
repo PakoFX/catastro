@@ -16,7 +16,7 @@ namespace Catastro.Api.Dominio.Pagos;
 
 // DTOs (portado de dominio/pagos/modelo.rs).
 
-/// <summary>Renglón de la bandeja. Sin el cuerpo: puede traer nombre y correo del cliente.</summary>
+/// <summary>Renglón de la bandeja, sin los datos auxiliares de auditoría del cargo.</summary>
 public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
 
 public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
@@ -109,13 +109,36 @@ public sealed record SolicitudCancelacionRecibo(string Motivo);
 /// <param name="Motivo">Por qué (mínimo 5 caracteres). Queda en la bitácora.</param>
 public sealed record DecisionCancelacionRecibo(bool Autoriza, string Motivo);
 
-/// <summary>Lo que se lee del cuerpo del webhook (lo demás se guarda tal cual, pero NO se cree).</summary>
+/// <summary>Campos del webhook que se usan para recibir y encaminar la notificación.</summary>
 public sealed record EventoOpenpay(
     [property: System.Text.Json.Serialization.JsonPropertyName("type")] string Tipo,
     string? VerificationCode,
     TransaccionOpenpay? Transaction);
 
 public sealed record TransaccionOpenpay(string Id);
+
+/// <summary>Datos opcionales declarados por el webhook. Solo se conservan para auditoría.</summary>
+internal readonly record struct DatosCargoWebhook(string? Estado, decimal? Importe, string? OrdenId)
+{
+    public static DatosCargoWebhook Leer(JsonElement evento)
+    {
+        if (!evento.TryGetProperty("transaction", out var cargo) || cargo.ValueKind != JsonValueKind.Object)
+        {
+            return default;
+        }
+
+        var estado = LeerTexto(cargo, "status");
+        var orden = LeerTexto(cargo, "order_id");
+        return new DatosCargoWebhook(
+            estado is not null && EnumBd.TryParse<EstadoCargo>(estado, out var reconocido) ? reconocido.Texto() : null,
+            cargo.TryGetProperty("amount", out var monto) && monto.ValueKind == JsonValueKind.Number
+                && monto.TryGetDecimal(out var importe) && importe >= 0 ? importe : null,
+            orden is { Length: > 0 and <= 100 } && orden.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? orden : null);
+    }
+
+    private static string? LeerTexto(JsonElement objeto, string campo) =>
+        objeto.TryGetProperty(campo, out var valor) && valor.ValueKind == JsonValueKind.String ? valor.GetString() : null;
+}
 
 public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? Pagina, [property: FromQuery(Name = "por_pagina")] int? PorPagina);
 
@@ -235,19 +258,18 @@ public sealed class PagosModulo : IModulo
             await Problemas.Escribir(http, Problemas.De(new NoAutenticado()));
             return Results.Empty;
         }
-        string crudo;
-        using (var lector = new StreamReader(http.Request.Body))
-        {
-            crudo = await lector.ReadToEndAsync(ct);
-        }
         EventoOpenpay evento;
+        DatosCargoWebhook datos;
         try
         {
-            evento = JsonSerializer.Deserialize<EventoOpenpay>(crudo, Json.Opciones) ?? throw new JsonException();
+            using var lector = new StreamReader(http.Request.Body);
+            using var json = JsonDocument.Parse(await lector.ReadToEndAsync(ct));
+            evento = json.RootElement.Deserialize<EventoOpenpay>(Json.Opciones) ?? throw new JsonException();
             if (evento.Tipo is null)
             {
                 throw new JsonException();
             }
+            datos = DatosCargoWebhook.Leer(json.RootElement);
         }
         catch (JsonException)
         {
@@ -256,7 +278,7 @@ public sealed class PagosModulo : IModulo
         if (evento.Tipo == ServicioPagos.Verificacion)
         {
             var codigo = EsIdOpenpay(evento.VerificationCode) ? evento.VerificationCode! : throw new Validacion("verification_code", "Falta el código de verificación");
-            await pagos.RecibirVerificacion(anonimo.Ctx, codigo, crudo, ct);
+            await pagos.RecibirVerificacion(anonimo.Ctx, codigo, ct);
             return Results.Ok();
         }
         if (evento.Transaction is not { } transaccion)
@@ -267,7 +289,7 @@ public sealed class PagosModulo : IModulo
         {
             throw new Validacion("transaction.id", "Identificador de cargo inválido");
         }
-        await pagos.RecibirEvento(anonimo.Ctx, evento.Tipo, transaccion.Id, crudo, ct);
+        await pagos.RecibirEvento(anonimo.Ctx, evento.Tipo, transaccion.Id, datos, ct);
         return Results.Ok();
     }
 

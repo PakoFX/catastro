@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El webhook de Openpay conserva solo datos de auditoría (JES-1)
+
+- **Qué cambió:** las notificaciones nuevas conservan tipo e identificador en sus columnas habituales. El JSON guarda únicamente el estado reconocido, el importe numérico y la referencia de orden válidos, cuando estén presentes. El aviso de verificación conserva su código en `openpay_id` y guarda un JSON vacío.
+- **Datos anteriores:** la migración 0065 conserva las filas y sus metadatos y reduce únicamente el JSON a los mismos campos. La prueba SQL la aplica dos veces y comprueba que la segunda ejecución no reescribe filas.
+- **Por qué:** issue #241. El JSON completo podía incluir datos de tarjeta y del cliente que la conciliación no usa. El aviso todavía encola la consulta a la pasarela y la confirmación se basa en esa consulta.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** revertir el cambio de código no recupera el JSON descartado por la migración 0065. Coordinar el saneamiento con la actualización de la API para que solo se registren eventos minimizados.
+
 ## 2026-12-09 · El Director firma y el worker emite con la misma llave, la suya (MIG-2)
 
 - **Qué cambió:**

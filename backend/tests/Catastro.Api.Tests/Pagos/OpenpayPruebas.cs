@@ -14,7 +14,7 @@ namespace Catastro.Api.Tests.Pagos;
 /// </summary>
 public class OpenpayPruebas
 {
-    private static string Fixture(string nombre)
+    internal static string Fixture(string nombre)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
