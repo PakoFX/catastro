@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Pendiente para Kat: optimizar las fichas de servicios
+
+- **Qué cambió:** tarea 21 en `docs/pendientes.md`: completar los hashes de sus 4 entradas del registro y pasar a webp las fotos pesadas de la portada.
+- **Por qué:** el #177 entró con `Commit: pendiente` y una foto de 1.1 MB que hace lenta la portada en celular.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-08 · Versión 0.11.1 a producción
 
 - **Qué cambió:** se libera la 0.11.1 (`release/0.11.1` → `main`) con la migración `0058`, para que los respaldos automáticos de producción se restauren completos. Notas en [versiones/v0.11.1.md](versiones/v0.11.1.md).

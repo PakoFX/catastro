@@ -26,6 +26,27 @@ Lo que pidió el profe, revisado contra el código el 2026-12-06:
 
 ---
 
+## 21. Optimizar lo que entró con las fichas de servicios: registro sin hashes y una foto de 1.1 MB (Kat)
+
+- **Área:** 1, portal y pantallas (Kat). Viene de su PR #177 (`feature/fichas-tramites-portada`).
+- **Encontrado:** 2026-12-08.
+- **Quién la toma:** Kat
+
+**Qué se pide.** Dejar completo y ligero lo que entró con el #177.
+
+**Lo que hay hoy (comprobado).**
+- **Registro sin hashes.** Sus 4 entradas en `docs/registro-cambios.md` («Ayuda fuera del encabezado del portal», «Bienvenida y tarjetas alineadas en el inicio del personal», «Selector de método de verificación alineado» y «Bienvenida en la portada al iniciar sesión») dicen `Commit: pendiente`. El commit del cambio es `4eb39d5`. El PR se fusionó con merge commit (`6056603`), no con «Rebase and merge», así que se revierte con `git revert -m 1 6056603`.
+- **Foto pesada.** `apps/web/src/assets/ficha-playa.jpg` pesa 1.1 MB, más del doble que cualquier otra de las fichas. Se importa en `components/inicio/ServiciosDelPredio.tsx` (línea 9) y en celular hace lenta la portada. También pesan `ficha-letras-coatza.jpeg` (460 KB) y `ficha-festival.jpg` (413 KB).
+
+**Cómo arreglarlo.**
+1. En las 4 entradas, cambiar `pendiente` por `4eb39d5 (merge 6056603)` y el «Cómo revertirlo» por `git revert -m 1 6056603`.
+2. Pasar `ficha-playa.jpg`, `ficha-letras-coatza.jpeg` y `ficha-festival.jpg` a `.webp` con un ancho máximo de unos 1600 px (por ejemplo, `cwebp -q 78 -resize 1600 0`). Cada una debe quedar por debajo de 250 KB. Actualizar los `import` y borrar los originales.
+3. Los próximos PR se fusionan con `gh pr merge --rebase --delete-branch` (AGENTS.md, «Git»).
+
+**Cómo comprobarlo.** `ls -l apps/web/src/assets/ficha-*`: ninguna pasa de 250 KB. La portada se ve igual en escritorio y teléfono, y `e2e/portada.spec.ts` pasa. `grep -n pendiente docs/registro-cambios.md` ya no muestra esas 4 entradas.
+
+---
+
 ## 19. En la bandeja no se pueden ver los trámites de una persona en particular (Miguel)
 
 - **Área:** 6, atención del personal: bandeja (Miguel). Lo pidió Eve (área 4).
