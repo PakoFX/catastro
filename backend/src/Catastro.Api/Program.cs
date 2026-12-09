@@ -124,6 +124,7 @@ s.AddSingleton<Auditor>();
 
 // Worker de la cola (outbox) en el mismo proceso. WORKER=0 lo apaga (pruebas, o si corre el de Rust).
 s.AddSingleton<IManejadorTrabajo, ManejadorCorreo>();
+s.AddSingleton<IManejadorTrabajo, ManejadorLimpiarArchivo>();
 if (Environment.GetEnvironmentVariable("WORKER") != "0")
 {
     s.AddHostedService<Worker>();
