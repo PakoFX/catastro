@@ -12,11 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Documentación al día con los cinco roles y los BPMN definitivos
+
+- **Qué cambió:**
+  - `guia-equipo.md`: se quita «El Director no puede autorizar un alta: entra con `aut@`», porque `aut@` está bloqueada y el Director sí autoriza altas. Las migraciones van hasta la 0059 y la siguiente libre es la 0060.
+  - Datagen y `PLAN.md` dicen `mor@demo` en lugar de `not@demo`.
+  - En la ERS §14.2, la columna «BPMN» usa los códigos de `bpmn-roles.drawio`: RF-ROL-02 → M2, RF-CAS-02 → G2 y S6, RF-CAS-04 → S7 y sin la C8, que no existe, y RF-COB-01 → D6.
+- **Por qué:** la documentación seguía con los roles y la numeración viejos (#252).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Resultados de las pruebas de carga en staging
 
 - **Qué cambió:** `docs/pruebas-de-carga.md` resume las corridas de k6 en staging, antes y después de la caché de teselas: cómo se midió, una tabla por perfil y qué dicen los números. Se enlaza desde la Fase 10 del `PLAN.md`.
 - **Por qué:** la Fase 10 pedía correr y documentar `carga`, `estres` y `pico` (#250).
-- **Commit:** `pendiente`
+- **Commit:** `ae452be`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Estadísticas de adeudo, recaudación y trámites
