@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · Versión 0.11.1 a producción
+
+- **Qué cambió:** se libera la 0.11.1 (`release/0.11.1` → `main`) con la migración `0058`, para que los respaldos automáticos de producción se restauren completos. Notas en [versiones/v0.11.1.md](versiones/v0.11.1.md).
+- **Por qué:** sin ella, restaurar un respaldo de producción falla en el disparador `tramo_piezas_3d_au`.
+- **Commit:** `24f4829` (merge de `release/0.11.1` a `main`, etiqueta `v0.11.1`)
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.11.0; la 0058 puede quedarse.
+
 ## 2026-12-08 · Ayuda fuera del encabezado del portal
 
 - **Qué cambió:** Ayuda aparece en un botón flotante en el portal y junto a los controles en el mapa de Mis predios. El buscador y las categorías se alinean con las preguntas. El contacto usa un fondo dorado tenue y dos botones del mismo ancho.
@@ -52,7 +59,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** la migración `0058` vuelve a crear el disparador `cartografia.tramo_piezas_3d_au` comparando la geometría como `bytea` en lugar de `OLD.geom IS DISTINCT FROM NEW.geom`.
 - **Por qué:** `pg_restore` restaura con `search_path` vacío y la condición anterior no encontraba el `=` de PostGIS («operator is not unique»): ningún respaldo de `pg_dump` (ni los automáticos de producción) se restauraba completo, faltaba ese disparador. Salió al pasar el mapa nuevo a producción. Comprobado: `pg_dump` y `pg_restore --exit-on-error` de la base local terminan sin errores.
 - **Producción:** ese mismo 8 de diciembre se cambió el mapa de producción por el de la 0.11.0 (184,235 predios) conservando cuentas, trámites, contratos, vínculos y las altas de los usuarios. Respaldo previo en la VPS: `/root/copias/antes-mapa-20261208-1726.dump`.
-- **Commit:** `pendiente`
+- **Commit:** `9569875`
 - **Cómo revertirlo:** `git revert <hash>` no deshace la migración aplicada; para volver a la condición anterior, otra migración con el `CREATE TRIGGER` de la 0053.
 
 ## 2026-12-08 · Pendientes nuevos: CURP contra RENAPO (César y Diony), trámites por persona (Miguel) y botón de Ayuda (Kat)
