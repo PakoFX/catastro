@@ -93,6 +93,10 @@ public sealed partial class PgTx : IRepoTramites
             ct));
         var tramite = new TramiteId(id);
         await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
+        if (nuevo.Tipo.LlevaAcuse())
+        {
+            await Encolar(new EmitirAcuse(tramite), null, ct); // RF-TRA-03: acuse firmado de la solicitud
+        }
         return (tramite, folio);
     }
 

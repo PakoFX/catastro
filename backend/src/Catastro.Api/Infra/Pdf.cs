@@ -28,6 +28,10 @@ public sealed partial class Typst(ILogger<Typst> log)
     public Task<byte[]> NoAdeudo(JsonObject datos, CancellationToken ct = default) =>
         Compilar("no_adeudo.typ", datos, Texto(datos, "url_verificacion"), ct);
 
+    /// <summary>Acuse de recibo de la solicitud (<c>acuse.typ</c>, RF-TRA-03).</summary>
+    public Task<byte[]> Acuse(JsonObject datos, CancellationToken ct = default) =>
+        Compilar("acuse.typ", datos, Texto(datos, "url_verificacion"), ct);
+
     /// <summary>Recibo oficial (<c>recibo.typ</c>).</summary>
     public Task<byte[]> Recibo(JsonObject datos, CancellationToken ct = default) =>
         Compilar("recibo.typ", datos, Texto(datos, "url_verificacion"), ct);
