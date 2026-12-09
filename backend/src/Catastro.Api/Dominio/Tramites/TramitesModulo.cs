@@ -191,7 +191,7 @@ public sealed class TramitesModulo : IModulo
 
     private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(FirmarPermiso);
+        s.ExigirReciente(FirmarPermiso);
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, s.Ctx, folio, ct)));
     }
 

@@ -148,4 +148,5 @@ Las fases 11 a 16 de [PLAN.md](../PLAN.md) están cerradas. Siguen abiertas las 
 | Error al entrar o `valor desconocido de Rol` | Código y base de distinta versión: `git pull`, `migrar` y reiniciar la API |
 | «Los datos de acceso no coinciden» con `ges@` o `mor@` | Falta crear las cuentas: comando `demo` del paso 1 |
 | «Los datos de acceso no coinciden» aunque la contraseña sea la correcta | Cinco intentos fallidos bloquean la cuenta 15 minutos, y mientras tanto el ingreso responde lo mismo que con datos incorrectos; espera 15 minutos |
+| Al firmar, autorizar, cambiar un rol o cancelar un recibo te manda a «Verificación de seguridad» | Esas operaciones piden confirmar el segundo factor si pasaron más de 30 minutos; da el código y repite la operación |
 | No llega el código o el enlace | Sin llaves de Resend en tu `.env` no sale correo |

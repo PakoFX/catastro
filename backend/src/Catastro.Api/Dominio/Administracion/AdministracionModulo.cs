@@ -144,7 +144,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<Created<PersonalCreado>> AltaPersonalRuta(AltaPersonal a, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         // Misma validación que el registro; la contraseña es aleatoria y nadie la conoce.
         var registro = new SolicitudRegistro(a.Nombre, a.PrimerApellido, a.SegundoApellido, a.Curp, a.Rfc, a.Correo, a.Celular, puertos.Azar.Token())
             .Validar();
@@ -154,7 +154,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> CambiarRolRuta(long id, CambioRol c, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.CambiarRol(pg, s.Ctx, new UsuarioId(id), c.Rol, ct);
         return TypedResults.NoContent();
     }
@@ -197,7 +197,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<StatusCodeHttpResult> CrearRol(CuerpoNuevoRol c, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         var nuevo = NuevoRol.Nuevo(c.Clave, c.Base, c.Nombre, c.Descripcion);
         await ServicioAdministracion.CrearRol(pg, s.Ctx, nuevo, c.Permisos, ct);
         return TypedResults.StatusCode(201);
@@ -219,7 +219,7 @@ public sealed class AdministracionModulo : IModulo
 
     private static async Task<NoContent> FijarPermisos(string clave, CuerpoPermisosRol c, Sesion s, Pg pg, CancellationToken ct)
     {
-        s.Exigir(Usuarios);
+        s.ExigirReciente(Usuarios);
         await ServicioAdministracion.FijarPermisos(pg, s.Ctx, clave, c.Permisos, ct);
         return TypedResults.NoContent();
     }

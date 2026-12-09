@@ -17,7 +17,7 @@ public sealed class Sesion
     public required Guid Id { get; init; }
     public required Contexto Ctx { get; init; }
 
-    /// <summary>Segundo factor reciente: requisito de acciones sensibles del ciudadano.</summary>
+    /// <summary>Segundo factor en los últimos 30 minutos: requisito de las operaciones sensibles (<see cref="ExigirReciente"/>).</summary>
     public required bool Elevada { get; init; }
 
     /// <summary>Segundo factor en algún momento de esta sesión: requisito del personal.</summary>
@@ -38,6 +38,17 @@ public sealed class Sesion
             throw new Prohibido("confirma tu segundo factor (TOTP) para continuar");
         }
         return Tiene(permiso) ? Actor : throw new Prohibido($"falta el permiso {permiso}");
+    }
+
+    /// <summary>
+    /// Operación sensible (RF-CTA-08): firmar, autorizar, cambiar roles o permisos y cancelar recibos.
+    /// Además del permiso, el segundo factor debe ser de los últimos 30 minutos; si no, 403 con tipo
+    /// <c>segundo-factor-reciente</c> y la web pide el código otra vez.
+    /// </summary>
+    public Actor ExigirReciente(string permiso)
+    {
+        var actor = Exigir(permiso);
+        return Elevada ? actor : throw new SegundoFactorVencido();
     }
 
     /// <summary>¿El rol trae este permiso? Para respuestas que muestran más o menos según el rol.</summary>

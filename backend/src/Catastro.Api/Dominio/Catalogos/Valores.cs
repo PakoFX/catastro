@@ -112,7 +112,7 @@ public sealed class ValoresModulo : IModulo
 
     private static async Task<Ok<PropuestaValor>> Decidir(long id, DecisionValor c, Sesion s, ServicioValores valores, CancellationToken ct)
     {
-        s.Exigir(Autorizar);
+        s.ExigirReciente(Autorizar);
         return TypedResults.Ok(await valores.Decidir(s.Ctx, id, c.Decision, c.Motivo, ct));
     }
 }

@@ -377,7 +377,7 @@ public sealed class PagosModulo : IModulo
 
     private static async Task<Ok<ReciboOficial>> CancelarRecibo(string folio, DecisionCancelacionRecibo c, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
-        s.Exigir(CancelarReciboPermiso);
+        s.ExigirReciente(CancelarReciboPermiso);
         return TypedResults.Ok(ReciboOficial.De(await pagos.CancelarRecibo(s.Ctx, folio, c.Autoriza, c.Motivo, ct)));
     }
 

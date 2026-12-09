@@ -531,6 +531,57 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
     }
 
+    /// <summary>
+    /// RF-CTA-08: firmar, autorizar, cambiar roles y cancelar recibos piden un segundo factor de los
+    /// últimos 30 minutos; lo demás sigue con el de la sesión. Sin el permiso, manda el 403 de siempre.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_08_OperacionSensiblePideSegundoFactorReciente()
+    {
+        static async Task<(UsuarioId Id, string Cookie)> Con(Rol rol, int minutos)
+        {
+            var u = await Escenario.Usuario(rol);
+            var sesion = await Escenario.Escalar<Guid>(
+                "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES (@u, now() + interval '8 hours', now() - make_interval(mins => @minutos)) RETURNING sesion_id",
+                new { u = u.Valor, minutos });
+            return (u, $"catastro_sesion={sesion}");
+        }
+        static string Tipo(JsonElement cuerpo) => cuerpo.GetProperty("type").GetString()!;
+
+        var (_, dirVencido) = await Con(Rol.Director, 31);
+        var (_, dirReciente) = await Con(Rol.Director, 5);
+        var (_, admVencido) = await Con(Rol.Administrador, 31);
+        var (_, ciudadano) = await Con(Rol.Ciudadano, 31);
+        var otro = await Escenario.Usuario(Rol.Gestor);
+
+        // Con el segundo factor vencido, las operaciones sensibles piden confirmarlo otra vez.
+        foreach (var (cookie, metodo, ruta, cuerpo) in new (string, string, string, object?)[]
+        {
+            (dirVencido, "POST", "/api/v1/tramites/CAT-2026-000000/firmar", null),
+            (dirVencido, "POST", "/api/v1/recibos-oficiales/NOEXISTE/cancelar", new { autoriza = true, motivo = "Prueba de segundo factor" }),
+            (admVencido, "PUT", $"/api/v1/usuarios/{otro.Valor}/rol", new { rol = "DIR" }),
+        })
+        {
+            var (estado, problema) = await Pedir(metodo, ruta, cookie, cuerpo);
+            Assert.Equal(HttpStatusCode.Forbidden, estado);
+            Assert.Equal("segundo-factor-reciente", Tipo(problema));
+        }
+
+        // Lo que no es sensible sigue funcionando con el segundo factor de la sesión.
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", "/api/v1/usuarios", admVencido)).Estado);
+        var (_, yo) = await Pedir("GET", "/api/v1/sesiones/actual", dirVencido);
+        Assert.False(yo.GetProperty("elevada").GetBoolean());
+        Assert.True(yo.GetProperty("segundo_factor").GetBoolean());
+
+        // Con el segundo factor reciente pasa la guarda (el folio no existe: ya no es 403).
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/tramites/CAT-2026-000000/firmar", dirReciente)).Estado);
+
+        // Sin el permiso, el 403 es el de siempre: no se le pide confirmar nada.
+        var (sinPermiso, p) = await Pedir("POST", "/api/v1/tramites/CAT-2026-000000/firmar", ciudadano);
+        Assert.Equal(HttpStatusCode.Forbidden, sinPermiso);
+        Assert.Equal("prohibido", Tipo(p));
+    }
+
     /// <summary>RF-CTA-08: un código TOTP vale una sola vez, aunque siga dentro de su ventana de 30 s.</summary>
     [Fact]
     public async Task Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez()

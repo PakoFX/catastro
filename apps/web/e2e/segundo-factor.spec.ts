@@ -71,3 +71,21 @@ test('e.firma se puede seleccionar y guía el primer registro', async ({ page })
   await expect(page.getByRole('button', { name: 'Entrar con e.firma' })).toBeVisible()
   await expect(page.getByLabel('Seleccionar certificado (.cer)')).toHaveCount(1)
 })
+
+test('una operación sensible con el segundo factor vencido pide confirmarlo y regresa', async ({ page }) => {
+  let verificado = false
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { rol: 'DIR', elevada: verificado, segundo_factor: true, tiene_efirma: false, permisos: [] },
+  }))
+  await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
+    verificado = true
+    return ruta.fulfill({ status: 204 })
+  })
+  await page.goto('/segundo-factor?volver=%2Fpersonal&motivo=reciente')
+
+  await expect(page.getByText(/pide confirmar tu identidad si pasaron más de 30 minutos/)).toBeVisible()
+  await page.getByLabel('Código', { exact: true }).fill('123456')
+  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/personal')
+  expect(verificado).toBe(true)
+})
