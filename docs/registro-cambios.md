@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · CI más rápido: e2e en 4 partes y sin pruebas para cambios de documentos
+
+- **Qué cambió:**
+  - Las e2e corren repartidas en 4 máquinas (`--shard`).
+  - Un PR que solo cambia documentos (`docs/` sin `docs/api`, y archivos `.md`) no corre pruebas; un push a `develop` siempre corre todo.
+  - Los checks obligatorios conservan su nombre: el de la web espera a las partes y falla si alguna falló.
+  - `bunx` pasa a `bun x`.
+- **Por qué:** cada PR tardaba unos 10 minutos, 9 de ellos en las e2e (#257).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-08 · Las tareas pasan a issues de GitHub
 
 - **Qué cambió:**
