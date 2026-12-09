@@ -1139,8 +1139,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // Servicio y manzana.
         id = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo.GetProperty("id").GetInt64();
+        // Propuesta de días atrás: al aprobarse vale desde la aprobación, no desde que se propuso.
+        await c.ExecuteAsync("UPDATE catalogo.propuesta_valor SET desde = desde - 5 WHERE propuesta_id = @id", new { id });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
-        Assert.True(await c.ExecuteScalarAsync<bool>("SELECT disponible FROM cartografia.servicio_tramo WHERE tramo_id = @tramo AND servicio = 'pavimento'", new { tramo }));
+        const string HoyBd = "(now() AT TIME ZONE 'America/Mexico_City')::date";
+        Assert.True(await c.ExecuteScalarAsync<bool>($"SELECT disponible FROM cartografia.servicio_tramo WHERE tramo_id = @tramo AND servicio = 'pavimento' AND fecha = {HoyBd}", new { tramo }));
+        Assert.True(await c.ExecuteScalarAsync<bool>($"SELECT desde = {HoyBd} FROM catalogo.propuesta_valor WHERE propuesta_id = @id", new { id }));
         var (manzana, mx, my) = await Manzana();
         var region = await c.ExecuteScalarAsync<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
         var (e2, p2) = await Pedir(ges, "POST", Ruta, new { tipo = "manzana", objetivo = region, numero = 7, poligono = await Rect(mx + 5, my + 5, mx + 20, my + 20), desde = hoy, motivo = "Nueva manzana" });

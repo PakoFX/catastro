@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Zona, servicio y manzana quedan fechados el día en que se aprueban
+
+- **Qué cambió:** con la migración 0060, `catalogo.decidir_propuesta` guarda como fecha de zona, servicio y manzana el día de la aprobación, tanto en la propuesta como en `servicio_tramo`. Antes guardaba el día de la propuesta. Mientras está pendiente, la tabla de Valores dice «Al aprobarse». Suelo y construcción conservan la vigencia que eligió el Gestor.
+- **Por qué:** esos cambios se aplican al aprobarse, y la fecha mostraba otra cosa (RF-VAL-01, #268).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La función queda como en la 0043 solo con una migración nueva que la reponga. Las propuestas ya aprobadas conservan su fecha.
+
 ## 2026-12-09 · Números de manzana desde z15.5 y de lote en el visor municipal
 
 - **Qué cambió:** el número de manzana aparece junto con las manzanas, desde z15.5 (antes, desde z16.5). El visor catastral del personal muestra el número de lote desde z18, como ya lo hacía Mis predios.
 - **Por qué:** RF-MAP-02 pide números de manzana desde z15.5 y de lote desde z18 (#270). Regiones y colonias se dejan sin traslape (12.5 a 14 y 14 a 15.5): la ERS da rangos que se enciman y la pirámide escalonada es lo que se eligió desde #21.
-- **Commit:** `pendiente`
+- **Commit:** `3cd6d52`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Filtros por zona, uso y tipo de registro en la búsqueda del personal
