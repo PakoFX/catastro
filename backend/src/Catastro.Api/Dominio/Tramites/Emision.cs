@@ -82,7 +82,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
         var nueva = new NuevaEmision(
             tramite, datos.PredioId, datos.Tipo, uuid, folio, clave, emitidoEn, vigenteHasta, pdfLlave, sha, carga, firma,
             llave.Id, llave.Titular,
-            datos.Tipo == TipoTramite.NoAdeudo ? null : datos.Valuar(),
+            datos.Tipo == TipoTramite.NoAdeudo ? null : datos.Valuar(emitidoEn.ToOffset(HoraLocal).Year),
             datos.Tipo == TipoTramite.NoAdeudo ? impreso["periodos"]!.DeepClone() : impreso);
         await using var tx2 = await pg.Iniciar(ctx, ct);
         if (!await tx2.GuardarEmision(nueva, ct))
@@ -157,7 +157,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
             })]);
             return f;
         }
-        var v = d.Valuar();
+        var v = d.Valuar(local.Year);
         // Componentes de la clave (0001_schema: 2+3+4+2+3+3+2+2+1 = 22).
         (string Nombre, int Desde, int Largo)[] partes =
             [("Z.CAT", 0, 2), ("MPIO", 2, 3), ("LOC", 5, 4), ("REG", 9, 2), ("MANZ", 11, 3), ("LOTE", 14, 3), ("NIV", 17, 2), ("DEPTO", 19, 2), ("D.V.", 21, 1)];
@@ -183,6 +183,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
             ["estado"] = EtiquetasCaptura.Conservacion(c.Estado),
             ["terminacion"] = EtiquetasCaptura.Terminacion(c.Terminacion),
             ["anio"] = c.Anio.ToString(CultureInfo.InvariantCulture),
+            ["demerito"] = Dos(DemeritoConstruccion.Factor(c, local.Year)),
             ["area"] = $"{Dos(c.AreaM2)} m²",
         })]);
         f["valor_terreno"] = v.Terreno.ToString();

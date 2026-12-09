@@ -76,6 +76,7 @@ public class PdfPruebas
                 ["estado"] = "B",
                 ["terminacion"] = "C",
                 ["anio"] = "2008",
+                ["demerito"] = "0.82",
                 ["area"] = "75.00 m²",
             }),
             ["valor_terreno"] = "$300,000.00",

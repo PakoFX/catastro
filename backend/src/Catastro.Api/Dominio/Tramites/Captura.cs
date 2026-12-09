@@ -86,7 +86,7 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     /// <summary>Con el Gestor (BPMN G7): ya enviada a firma no se toca; si el Director la devuelve, se vuelve a editar.</summary>
     private static bool Editable(EstadoTramite e) => e is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado;
 
-    private static async Task<CapturaCedula> Vista(PgTx tx, Tramite t, CancellationToken ct)
+    private static async Task<CapturaCedula> Vista(PgTx tx, Tramite t, int anioAvaluo, CancellationToken ct)
     {
         var (tipo, actual) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         var guardada = await tx.CapturaCedula(t.Id, ct);
@@ -98,7 +98,8 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
             emision.ValorSueloM2,
             emision.ValorAutorizado,
             datos.Coeficientes.Select(id => coeficientes.FirstOrDefault(c => c.Id == id)?.Factor ?? 1m),
-            [.. datos.Construcciones.Select(c => new Construccion("", c.Estado, c.Terminacion, c.Anio, c.AreaM2, tipologias.FirstOrDefault(x => x.Id == c.TipologiaId)?.ValorM2))]);
+            [.. datos.Construcciones.Select(c => new Construccion("", c.Estado, c.Terminacion, c.Anio, c.AreaM2, tipologias.FirstOrDefault(x => x.Id == c.TipologiaId)?.ValorM2))],
+            anioAvaluo);
         return new CapturaCedula(
             guardada is not null, Editable(t.Estado), await ServicioTramites.PorQueNoSeEnvia(tx, t, ct) is null, tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias,
             EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Conservaciones, datos.Construcciones.Select(c => c.Estado)),
@@ -108,7 +109,7 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     public async Task<CapturaCedula> Consultar(Contexto ctx, string folio, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var v = await Vista(tx, await Cedula(tx, folio, ct), ct);
+        var v = await Vista(tx, await Cedula(tx, folio, ct), reloj.Hoy().Year, ct);
         await tx.Confirmar(ct);
         return v;
     }
@@ -176,7 +177,7 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
         var (coeficientes, tipologias) = await tx.CatalogoCaptura(ct);
         Validar(limpio, tipo, coeficientes, tipologias);
         await tx.GuardarCaptura(t.Id, JsonSerializer.Serialize(limpio, Json.Opciones), actor.UsuarioId, ct);
-        var v = await Vista(tx, t, ct);
+        var v = await Vista(tx, t, reloj.Hoy().Year, ct);
         await tx.Confirmar(ct);
         return v;
     }

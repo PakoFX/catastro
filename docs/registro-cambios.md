@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El avalúo aplica el demérito de las construcciones (DIO-3)
+
+- **Qué cambió:**
+  - `Valuar.Calcular` (`Catastro.Core`) multiplica cada construcción por su demérito: valor = área × valor de la tipología × conservación × edad. Recibe el año del avalúo: la emisión usa el año en que se emite y la captura del Gestor, el año en curso, así que la captura y el PDF dan el mismo valor.
+  - `DemeritoConstruccion`: conservación bueno 1.00, regular 0.85 y malo 0.70 (un código que no está en el catálogo no castiga); edad, 1 % menos por año, sin bajar de 0.60. Son valores provisionales: el catálogo de E sigue «por confirmar con el ingeniero» en la descripción del proyecto.
+  - La cédula imprime el factor de cada construcción en la columna «DEM.» (`cedula.typ`); las cédulas ya emitidas no lo traen y muestran «—».
+  - Pruebas: `Rf_Tra_06_MismaAreaYTipologiaConDistintoDemeritoValenDistinto`, `Rf_Tra_06_DemeritoPorConservacion` y `Rf_Tra_06_DemeritoPorEdad` (core).
+- **Por qué:** RF-TRA-06 (construcción = Σ área × valor por tipo × deméritos). Antes solo se aplicaban los coeficientes del terreno. Cierra DIO-3 (#227).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración; las cédulas emitidas guardan su valor y no cambian.
+
 ## 2026-12-09 · La escritura se coteja con el titular del trámite (DIO-4)
 
 - **Qué cambió:**
@@ -21,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - En la bandeja, «Aprobar» la escritura abre un diálogo de cotejo que muestra el titular del trámite y pide el nombre del documento (`RevisarDocumento.tsx`). `DialogoMotivo` acepta otra etiqueta para el campo y pinta arriba los errores de otros campos.
   - Pruebas: `Rf_Doc_06_EscrituraSeCotejaConElTitular` (integración) y `CotejoPruebas` (core). Las pruebas que aprueban la escritura mandan el titular.
 - **Por qué:** RF-DOC-06 (el titular del documento de propiedad debe coincidir con el del trámite). Cierra DIO-4 (#228).
-- **Commit:** `pendiente`
+- **Commit:** `ce4ae40`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-09 · La constancia de no adeudo comprueba los últimos 30 bimestres antes de cobrar y al firmar

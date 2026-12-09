@@ -216,27 +216,58 @@ public class ValuacionPruebas
     public void Rf_Tra_06_EjemploDelPrototipo()
     {
         // DocCedula: 200 m² × $1,500 = $300,000; 75 m² × $1,500 = $112,500.
-        var v = Valuar.Calcular(200m, Dinero.DesdeCentavos(150_000), true, [1.00m, 1.00m], [C(75m, 1_500)]);
+        var v = Valuar.Calcular(200m, Dinero.DesdeCentavos(150_000), true, [1.00m, 1.00m], [C(75m, 1_500)], 2008); // nueva y en buen estado: sin demérito
         Assert.Equal("$300,000.00", v.Terreno.ToString());
         Assert.Equal("$112,500.00", v.Construcciones.ToString());
         Assert.Equal("$412,500.00", v.Total.ToString());
         Assert.False(v.Provisional);
     }
 
+    private static Construccion D(string estado, short anio) =>
+        new("Habitacional media (HMB)", estado, "terminada", anio, 100m, Dinero.DesdeCentavos(1_000 * 100));
+
+    [Fact]
+    public void Rf_Tra_06_MismaAreaYTipologiaConDistintoDemeritoValenDistinto()
+    {
+        // 100 m² × $1,000; en 2026: nueva y buena = $100,000; de 2006 (20 años, 0.80) y regular (0.85) = $68,000.
+        var nueva = Valuar.Calcular(0m, null, true, [], [D("bueno", 2026)], 2026).Construcciones;
+        var vieja = Valuar.Calcular(0m, null, true, [], [D("regular", 2006)], 2026).Construcciones;
+        Assert.Equal("$100,000.00", nueva.ToString());
+        Assert.Equal("$68,000.00", vieja.ToString());
+        Assert.NotEqual(nueva, vieja);
+    }
+
+    [Theory]
+    [InlineData("bueno", 1.00)]
+    [InlineData("regular", 0.85)]
+    [InlineData("malo", 0.70)]
+    [InlineData("otro", 1.00)]
+    public void Rf_Tra_06_DemeritoPorConservacion(string estado, double factor) =>
+        Assert.Equal((decimal)factor, DemeritoConstruccion.Conservacion(estado));
+
+    [Theory]
+    [InlineData(2026, 1.00)] // del año
+    [InlineData(2016, 0.90)] // 10 años
+    [InlineData(1986, 0.60)] // 40 años: el mínimo
+    [InlineData(1900, 0.60)] // nunca baja del mínimo
+    [InlineData(2030, 1.00)] // año futuro (error de captura): no suma
+    public void Rf_Tra_06_DemeritoPorEdad(short anio, double factor) =>
+        Assert.Equal((decimal)factor, DemeritoConstruccion.Edad(anio, 2026));
+
     [Fact]
     public void Rf_Tra_06_CoeficientesYRedondeo()
     {
         // 123.45 × 987.65 × 0.95 = 115,829.122875 → $115,829.12
-        Assert.Equal("$115,829.12", Valuar.Calcular(123.45m, Dinero.Nuevo(987.65m), true, [0.95m], []).Terreno.ToString());
+        Assert.Equal("$115,829.12", Valuar.Calcular(123.45m, Dinero.Nuevo(987.65m), true, [0.95m], [], 2026).Terreno.ToString());
     }
 
     [Fact]
     public void Rf_Tra_06_SinValorAutorizadoEsProvisional()
     {
         var b = Dinero.DesdeCentavos(100_000);
-        Assert.True(Valuar.Calcular(10m, b, false, [], []).Provisional);
-        Assert.True(Valuar.Calcular(10m, null, true, [], []).Provisional);
-        var v = Valuar.Calcular(10m, b, true, [], [C(5m, null)]);
+        Assert.True(Valuar.Calcular(10m, b, false, [], [], 2026).Provisional);
+        Assert.True(Valuar.Calcular(10m, null, true, [], [], 2026).Provisional);
+        var v = Valuar.Calcular(10m, b, true, [], [C(5m, null)], 2026);
         Assert.True(v.Provisional);
         Assert.Equal(Dinero.Cero, v.Construcciones);
     }
