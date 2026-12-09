@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El trazo queda dentro de la manzana y el editor da datos para trazar (PAK-9, PAK-18)
+
+- **Qué cambió:**
+  - Migración `0067`: `cartografia.validar_trazo` y el trigger `cartografia.fn_predio_geom` aceptan el trazo solo si la manzana lo cubre con 1 cm de margen (antes, 0.5 m). Lo mismo en `Infra/Postgres/Ordenes.cs` al asignar la clave y al revisar los lotes de una subdivisión contra el predio madre. El centímetro es la precisión de las coordenadas (7 decimales); se midió que ninguno de los 184 mil lotes sintéticos sale de su manzana ni 0.1 mm.
+  - Editor: el contorno de las manzanas es más grueso y se ve desde el zoom 14; se iluminan la manzana bajo el cursor y la que dio la validación.
+  - Editor: la tabla de vértices muestra 7 decimales (≈ 1 cm) y no reescribe un vértice que no se editó; antes, al pasar por la celda, lo redondeaba a 6 (hasta ~5 cm).
+  - Editor: «Expediente del trámite» lista los documentos (croquis, escritura) y los abre encima del mapa (imagen o PDF) o en otra pestaña. `infra/caddy/Caddyfile` deja `X-Frame-Options DENY` en todo el sitio salvo en `/api/v1/tramites/*/documentos/*/archivo`, que pasa a `SAMEORIGIN` para que el PDF se pueda mostrar.
+  - Importar trazo: además del archivo, se puede pegar el cuadro de construcción del plano (de Excel o del PDF). El CSV acepta tabulador, espacios, coma decimal con tabulador o «;», encabezados `este`/`norte`, y renglones sin encabezado de dos columnas (o tres con el número de vértice): deduce UTM 15N o grados y el orden por la magnitud y lo avisa. Un renglón con más o menos columnas es error (antes corría el vértice sin avisar), y con más de 500 vértices se corta antes de buscar cruces. La ayuda explica de dónde salen las coordenadas y trae ejemplos descargables en `apps/web/public/ejemplos/` (CSV en UTM, CSV en grados y KML).
+  - Pruebas: integración (pegado al lindero pasa; 30 cm afuera lo rechazan la validación, el trigger y la subdivisión contra el predio madre), unitarias del importador (cuadro pegado, columnas de más, PDF, Excel en español, ejemplos) y e2e (expediente y pegado).
+- **Por qué:** issues #267 (PAK-9, RF-EDI-03) y #299 (PAK-18, RF-EDI-01 y 06), del recorrido de un alta en local.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La función y el trigger viejos vuelven con una migración nueva que copie los de `0056`; no cambia datos.
 ## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
 
 - **Qué cambió:**
