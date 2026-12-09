@@ -19,6 +19,57 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · La fusión solo se autoriza si el trazo es la unión de los predios (EVE-3, #215)
+
+- **Qué cambió:**
+  - Al validar el trazo de una fusión, en el editor y otra vez al autorizar, se compara con la **unión real de las geometrías** de los predios que se fusionan: cuánto deja fuera y cuánto agrega fuera de ella, en m² (UTM 15N). Lo hace `IRepoOrdenes.DiferenciaConUnion`.
+  - Si cualquiera de las dos cosas pasa la tolerancia, la orden no valida y no se puede autorizar. La tolerancia es la misma de la subdivisión: 0.5 % de la superficie, y al menos 1 m² (`ReglasOrdenes.Tolerancia`). El mensaje dice, por ejemplo, «El trazo deja fuera 100 m² de los predios que se fusionan» o «El trazo agrega 10 m² fuera de los predios que se fusionan».
+  - Antes solo se revisaba que fuera un polígono válido y sin traslapes, así que se podía autorizar un perímetro editado distinto a la unión.
+- **Por qué:** RF-MOV-03: la fusión une predios colindantes; no puede ganar ni perder terreno.
+- **Pruebas:**
+  - Core: `Eve_3_*`;
+  - integración `Rf_Mov_03_04_FusionYSubdivision`: medio trazo y uno 1 m más ancho se rechazan, y la unión exacta valida;
+  - toda la integración: 265/265.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
+
+## 2026-12-09 · La subdivisión ya no repite claves cuando la manzana llega al lote 999 (EVE-2, #214)
+
+- **Qué cambió:**
+  - Al asignar la clave de un predio nuevo, `UbicacionParaClave` (`Infra/Postgres/Ordenes.cs`) devuelve el siguiente número de lote sin recortarlo. Antes, `lpad(…, 3, '0')` convertía el lote 1000 en «100», una clave que ya existía.
+  - `UbicacionClave` (Core) dice si alcanzan las claves (`Alcanzan`, máximo 999) y por qué no (`SinClaves`).
+  - La subdivisión revisa, **antes de dar de baja al madre**, que en cada manzana alcancen las claves para todos sus lotes. Si no alcanzan, el Director recibe 409 con el motivo y no cambia nada: el madre sigue activo y no se crea ningún lote. El alta revisa lo mismo para su predio.
+- **Por qué:** RF-MOV-04 asigna claves consecutivas; repetir una rompe la clave catastral.
+- **Pruebas:**
+  - Core: `Eve_2_*`;
+  - integración `Rf_Mov_03_04_FusionYSubdivision`: con el lote 999 ocupado, autorizar responde 409, el madre sigue activo y no hay lotes; sin él, se autoriza.
+- **Commit:** `b60fe4d`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
+## 2026-12-09 · El trazo queda dentro de la manzana y el editor da datos para trazar (PAK-9, PAK-18)
+
+- **Qué cambió:**
+  - Migración `0067`: `cartografia.validar_trazo` y el trigger `cartografia.fn_predio_geom` aceptan el trazo solo si la manzana lo cubre con 1 cm de margen (antes, 0.5 m). Lo mismo en `Infra/Postgres/Ordenes.cs` al asignar la clave y al revisar los lotes de una subdivisión contra el predio madre. El centímetro es la precisión de las coordenadas (7 decimales); se midió que ninguno de los 184 mil lotes sintéticos sale de su manzana ni 0.1 mm.
+  - Editor: el contorno de las manzanas es más grueso y se ve desde el zoom 14; se iluminan la manzana bajo el cursor y la que dio la validación.
+  - Editor: la tabla de vértices muestra 7 decimales (≈ 1 cm) y no reescribe un vértice que no se editó; antes, al pasar por la celda, lo redondeaba a 6 (hasta ~5 cm).
+  - Editor: «Expediente del trámite» lista los documentos (croquis, escritura) y los abre encima del mapa (imagen o PDF) o en otra pestaña. `infra/caddy/Caddyfile` deja `X-Frame-Options DENY` en todo el sitio salvo en `/api/v1/tramites/*/documentos/*/archivo`, que pasa a `SAMEORIGIN` para que el PDF se pueda mostrar.
+  - Importar trazo: además del archivo, se puede pegar el cuadro de construcción del plano (de Excel o del PDF). El CSV acepta tabulador, espacios, coma decimal con tabulador o «;», encabezados `este`/`norte`, y renglones sin encabezado de dos columnas (o tres con el número de vértice): deduce UTM 15N o grados y el orden por la magnitud y lo avisa. Un renglón con más o menos columnas es error (antes corría el vértice sin avisar), y con más de 500 vértices se corta antes de buscar cruces. La ayuda explica de dónde salen las coordenadas y trae ejemplos descargables en `apps/web/public/ejemplos/` (CSV en UTM, CSV en grados y KML).
+  - Pruebas: integración (pegado al lindero pasa; 30 cm afuera lo rechazan la validación, el trigger y la subdivisión contra el predio madre), unitarias del importador (cuadro pegado, columnas de más, PDF, Excel en español, ejemplos) y e2e (expediente y pegado).
+- **Por qué:** issues #267 (PAK-9, RF-EDI-03) y #299 (PAK-18, RF-EDI-01 y 06), del recorrido de un alta en local.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La función y el trigger viejos vuelven con una migración nueva que copie los de `0056`; no cambia datos.
+## 2026-12-09 · Los adjuntos con vigencia vencen y el trámite en observaciones vence a los 15 días hábiles (DIO-5)
+
+- **Qué cambió:**
+  - Al registrar un documento cuyo tipo tiene vigencia (`catalogo.tipo_documento.vigencia_dias`; hoy solo el recibo predial, 365 días), se guarda su último día válido en `tramites.documento.fecha_vigencia` y se encola `vencer_documento` para el día siguiente.
+  - `ManejadorVencerDocumento`: si el documento está aprobado y ya pasó su vigencia mientras se arma o revisa el expediente, queda «vencido» y hay que reemplazarlo. Si el trámite estaba en revisión, pasa a observaciones (evento nuevo `VencerDocumento`, del sistema), con su correo; si ya estaba en observaciones, se le vuelve a avisar. Si todavía no toca o el documento sigue en revisión, se reprograma.
+  - Cada entrada a observaciones encola `vencer_observaciones`. `ManejadorVencerObservaciones` cuenta 15 días hábiles (con `Vencimiento`, DIO-7) desde la última entrada; si ya pasaron y no corrigió, el trámite vence (`VencerPlazo`) y el aviso «Tu trámite venció» va a la cola. Si no, se reprograma para el día siguiente al límite.
+  - Los manejadores usan `IReloj`, así que las pruebas adelantan el reloj.
+  - Pruebas: `Dio_5_AdjuntoVencidoPideReemplazoYObservacionesSinRespuestaVencen` (integración) y `PlazosPruebas` (core).
+- **Por qué:** RF-DOC-02 y RF-TRA-04 (ERS §8): Core ya definía las transiciones a «vencido», pero nada las ejecutaba. Cierra DIO-5 (#229).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los trabajos `vencer_documento` y `vencer_observaciones` que queden en la cola se quedan sin manejador.
+
 ## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
 
 - **Qué cambió:**
@@ -30,8 +81,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - integración `Rf_Mor_03_SeguirConPermisoDelDueno`: la notaría que sigue el predio pide la cédula, pero baja, subdivisión y fusión le dan 403; `propio` es falso para ella y verdadero para el dueño;
   - e2e `EVE-1 ·` en `movimiento.spec.ts`;
   - todo el backend (195 de Core y 262 de integración).
-- **Commit:** `pendiente`
+- **Commit:** `513105e`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 
 ## 2026-12-09 · La constancia devuelta dice qué documento corrige el solicitante (MIG-1)
 
@@ -44,8 +96,9 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `FirmaDirector.tsx`: selector del documento para la constancia. Es temporal y usa componentes que ya existen; Kat decide el diseño final.
   - Pruebas: recorrido completo (devolver, corregir, aprobar y firmar sin otro cobro), la cédula sin `requisito` y las reglas en Core.
 - **Por qué:** issue #234 (MIG-1, RF-CAS-04). La constancia regresada quedaba en observaciones con todo el expediente aprobado y el solicitante no tenía nada que corregir.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `e7be5d1` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION tramites.reabrir_documento(bigint, text)`). Los documentos que se reabrieron siguen «rechazados» hasta que el solicitante suba otro.
+
 
 ## 2026-12-09 · El plazo de 15 días hábiles respeta los periodos inhábiles largos (DIO-7)
 

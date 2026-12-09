@@ -227,6 +227,9 @@ public interface IRepoDocumentos
 
     Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default);
 
+    /// <summary>DIO-5: el documento (bloqueado) con su trámite y su nombre; <c>null</c> si no existe.</summary>
+    Task<DocumentoParaVencer?> DocumentoParaVencer(DocumentoId id, CancellationToken ct = default);
+
     /// <summary>RF-DOC-06: clave del documento y nombre del titular del trámite, si el documento es de ese trámite.</summary>
     Task<(string Clave, string Titular)?> DatosCotejo(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
 

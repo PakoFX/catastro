@@ -52,6 +52,8 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(ConsultarCargo), "consultar_cargo")]
 [JsonDerivedType(typeof(EmitirDocumento), "emitir_documento")]
 [JsonDerivedType(typeof(EmitirAcuse), "emitir_acuse")]
+[JsonDerivedType(typeof(VencerDocumento), "vencer_documento")]
+[JsonDerivedType(typeof(VencerObservaciones), "vencer_observaciones")]
 [JsonDerivedType(typeof(Vencimientos), "vencimientos")]
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
@@ -78,6 +80,18 @@ public sealed record EmitirDocumento(TramiteId TramiteId) : Trabajo;
 
 /// <summary>Generar, firmar y guardar el acuse de recibo de la solicitud (RF-TRA-03, RF-43).</summary>
 public sealed record EmitirAcuse(TramiteId TramiteId) : Trabajo;
+
+/// <summary>
+/// DIO-5: revisa si un documento con vigencia ya venció. Lo encola el registro del documento para el día siguiente
+/// a su vigencia; si todavía no toca, se vuelve a programar.
+/// </summary>
+public sealed record VencerDocumento(DocumentoId DocumentoId) : Trabajo;
+
+/// <summary>
+/// DIO-5: revisa si un trámite en observaciones agotó sus 15 días hábiles para corregir. Lo encola la entrada a
+/// observaciones; si todavía no toca, se vuelve a programar para el día siguiente al límite.
+/// </summary>
+public sealed record VencerObservaciones(TramiteId TramiteId) : Trabajo;
 
 /// <summary>Vencimientos diarios: órdenes, documentos, plazos de observaciones.</summary>
 public sealed record Vencimientos : Trabajo;

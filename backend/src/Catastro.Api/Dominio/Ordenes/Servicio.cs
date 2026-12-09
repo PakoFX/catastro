@@ -211,7 +211,11 @@ public static class ServicioOrdenes
         var (encimados, dentro) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
             ? await tx.RevisarLotes(origen, lotes, ct)
             : (false, null);
-        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia());
+        // EVE-3: la fusión debe ser la unión de sus predios, no cualquier polígono editado.
+        var union = d.TipoTramite == TipoTramite.Fusion && lotes.Count == 1 && cada.All(v => v.Valida)
+            ? await tx.DiferenciaConUnion(excluir, lotes[0], ct)
+            : null;
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union);
     }
 
     public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)
@@ -327,6 +331,10 @@ public static class ServicioOrdenes
         where TTx : IRepoOrdenes
     {
         var u = await tx.UbicacionParaClave(geojson, ct) ?? throw new Conflicto("El trazo ya no cae dentro de una manzana");
+        if (!u.Alcanzan(1))
+        {
+            throw new Conflicto(u.SinClaves(1));
+        }
         ClaveCatastral clave;
         try
         {
@@ -447,6 +455,20 @@ public static class ServicioOrdenes
                         if (await tx.MotivoNoMovimiento(TipoTramite.Subdivision, [madre], ct) is { } m)
                         {
                             throw new Conflicto(m);
+                        }
+                        // EVE-2: antes de tocar nada, que alcancen las claves de cada manzana para todos sus lotes.
+                        var porManzana = new Dictionary<long, (UbicacionClave U, int Lotes)>();
+                        foreach (var g in lotes)
+                        {
+                            var u = await tx.UbicacionParaClave(g, ct) ?? throw new Conflicto("Un lote ya no cae dentro de una manzana");
+                            porManzana[u.ManzanaId] = porManzana.TryGetValue(u.ManzanaId, out var x) ? (x.U, x.Lotes + 1) : (u, 1);
+                        }
+                        foreach (var (u, n) in porManzana.Values)
+                        {
+                            if (!u.Alcanzan(n))
+                            {
+                                throw new Conflicto(u.SinClaves(n));
+                            }
                         }
                         await tx.DarDeBajaPredio(t.Id, madre, $"Baja por subdivisión (trámite {folio})", ct);
                         rechazo = null;

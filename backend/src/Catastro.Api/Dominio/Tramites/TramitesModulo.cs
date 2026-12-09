@@ -36,6 +36,8 @@ public sealed class TramitesModulo : IModulo
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
         // #235: el Director firma y el worker emite con la misma llave, la suya (Llavero.De).
         servicios.AddSingleton(_ => Llavero.DesdeEntorno());
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerDocumento>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerObservaciones>();
         // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
         if (LlaveLocal.DesdeEntorno() is { } llave)
         {

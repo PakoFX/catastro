@@ -309,6 +309,21 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(r2.GetProperty("problema").ValueKind == JsonValueKind.Null, r2.ToString());
         var area = double.Parse(Texto(r2, "area_m2"), CultureInfo.InvariantCulture);
         Assert.True(Math.Abs(area - 64.0) < 1.0, r2.ToString());
+        // RF-EDI-03: la manzana cubre el trazo entero. Pegado al lindero vale; 30 cm afuera, ya no (antes pasaba hasta 0.5 m).
+        var orilla = await Validar(await Rect(mx + 42, my + 20, mx + 50, my + 28));
+        Assert.True(orilla.GetProperty("manzana").ValueKind == JsonValueKind.String, orilla.ToString());
+        var fuera = await Validar(await Rect(mx + 42, my + 10, mx + 50.3, my + 18));
+        Assert.True(fuera.GetProperty("manzana").ValueKind == JsonValueKind.Null && !fuera.GetProperty("valida").GetBoolean(), fuera.ToString());
+        await using (var c = Dueno())
+        {
+            var x = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync(
+                """
+                INSERT INTO cartografia.predio (tipo_predio, superficie_m2, geom, manzana_id)
+                VALUES ('urbano', 66, ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x1, @y1, 32615), 4326)), @manzana)
+                """,
+                new { x0 = mx + 42, y0 = my + 10, x1 = mx + 50.3, y1 = my + 18, manzana }));
+            Assert.Equal("P0002", x.SqlState); // el trigger tampoco lo guarda
+        }
 
         // --- Trazo, dueño de la OT, envío -------------------------------------------------
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado); // sin borrador no se envía
@@ -405,6 +420,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
         Assert.Equal(new[] { "resultado", "origen" }, d.GetProperty("predios").EnumerateArray().Select(x => Texto(x, "rol")).ToArray());
         var conserva = Texto(d.GetProperty("predios")[0], "clave");
+        // EVE-3: el trazo de la fusión es la unión de los dos predios, ni menos ni más.
+        async Task<string?> ProblemaFusion(double[][] trazo)
+        {
+            var (ev, r) = await Pedir(edi, "POST", Ruta("/validar"), new { poligonos = new[] { trazo } });
+            Assert.True(ev == HttpStatusCode.OK, r.ToString());
+            return r.GetProperty("problema").GetString();
+        }
+        Assert.Equal("El trazo deja fuera 100 m² de los predios que se fusionan", await ProblemaFusion(await Rect(cx - 10, cy - 5, cx, cy + 5)));
+        Assert.Equal("El trazo agrega 10 m² fuera de los predios que se fusionan", await ProblemaFusion(await Rect(cx - 11, cy - 5, cx + 10, cy + 5)));
+        Assert.Null(await ProblemaFusion(await Rect(cx - 10, cy - 5, cx + 10, cy + 5)));
         (e, d) = await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = d.GetProperty("lotes") });
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado);
@@ -457,11 +482,26 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.StartsWith("La suma de los lotes", await Validar(izq, media), StringComparison.Ordinal);
         var fuera = await Rect(cx, cy - 5, cx + 12, cy + 5);
         Assert.Equal("Los lotes salen del predio madre", await Validar(izq, fuera));
+        // RF-EDI-03: la misma superficie corrida 30 cm ya sale de la madre (antes pasaba hasta 0.5 m).
+        var corrida = await Rect(cx + 0.3, cy - 5, cx + 10.3, cy + 5);
+        Assert.Equal("Los lotes salen del predio madre", await Validar(izq, corrida));
         Assert.Null(await Validar(izq, der)); // los lotes de la madre no son traslape
 
         (e, d) = await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = new[] { izq, der } });
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         await Pedir(edi, "POST", Ruta("/enviar"));
+
+        // EVE-2: con el lote 999 ocupado en la manzana, el siguiente sería 1000, que no cabe en la clave. Antes se
+        // recortaba a «100». Se rechaza toda la subdivisión y la madre sigue activa.
+        var loteB = await Escalar<string>("SELECT lote FROM cartografia.predio WHERE predio_id = @bId", new { bId });
+        await Escenario.Sql("UPDATE cartografia.predio SET lote = '999' WHERE predio_id = @bId", new { bId });
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e == HttpStatusCode.Conflict, d.ToString());
+        Assert.Contains("ya no tiene claves de lote libres para 2 lotes nuevos", d.ToString(), StringComparison.Ordinal);
+        Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE uuid_publico = @madre", new { madre }));
+        Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM tramites.ot_predio WHERE ot_id = @id AND rol = 'resultado'", new { id }));
+        await Escenario.Sql("UPDATE cartografia.predio SET lote = @loteB WHERE predio_id = @bId", new { bId, loteB });
+
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         var nuevos = d.GetProperty("predios").EnumerateArray().Where(x => Texto(x, "rol") == "resultado").ToList();
