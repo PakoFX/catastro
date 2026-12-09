@@ -31,7 +31,12 @@ public sealed class ApiDePrueba : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("PASARELA", "falsa"); // nunca se llama al sandbox de Openpay
         Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_USER", "openpay");
         Environment.SetEnvironmentVariable("OPENPAY_WEBHOOK_PASSWORD", "secreto-de-prueba");
+        // #235: las llaves de los Directores de prueba (Escenario.LlaveDe) van aquí, como en el servidor.
+        Environment.SetEnvironmentVariable("FIRMA_LLAVES_DIR", CarpetaLlaves);
     }
+
+    /// <summary>Carpeta de llaves de firma de la API de prueba (una por kid, nunca en el repo).</summary>
+    public static string CarpetaLlaves { get; } = Path.Combine(Path.GetTempPath(), "catastro-llaves-prueba");
 
     /// <summary>
     /// Las pruebas corren como producción: ASP.NET se porta distinto en Development (por ejemplo,

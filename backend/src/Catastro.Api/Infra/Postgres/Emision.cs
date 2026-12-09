@@ -148,15 +148,17 @@ public sealed partial class PgTx : IRepoEmision
         };
     }
 
-    public Task<bool> TieneLlave(UsuarioId usuario, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<bool>(Cmd(
+    private sealed record FilaKid(short LlaveId, string Kid);
+
+    public async Task<IReadOnlyList<(short Id, string Kid)>> LlavesVigentes(UsuarioId usuario, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaKid>(Cmd(
             """
-            SELECT EXISTS (SELECT 1 FROM seguridad.llave_firma
-                            WHERE titular_id = @u AND vigencia @> now()
-                              AND (revocada_en IS NULL OR revocada_en > now()))
+            SELECT llave_id, kid FROM seguridad.llave_firma
+             WHERE titular_id = @u AND vigencia @> now() AND (revocada_en IS NULL OR revocada_en > now())
+             ORDER BY lower(vigencia) DESC, llave_id DESC
             """,
             new { u = usuario.Valor },
-            ct));
+            ct))).Select(f => (f.LlaveId, f.Kid))];
 
     private sealed record FilaLlave(short LlaveId, long TitularId);
 

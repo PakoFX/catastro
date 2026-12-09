@@ -55,21 +55,14 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Director con llave registrada; otro Director sin llave.
         var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
         await using var conexion = new NpgsqlConnection(dueno);
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, ruta, kid, correoDir!, TextWriter.Null);
-        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
-        File.Delete(ruta);
+        var firmador = await Escenario.LlaveDe(dir);
         var (cSinLlave, _) = await Escenario.ClienteCon(api, Rol.Director);
 
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
 
-        var emisor = new EmisorDocumentos(
-            api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
-            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+        var emisor = Emisor();
 
         // --- Cédula ---
         var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
@@ -139,4 +132,8 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT firma FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = constancia.Uuid });
         Assert.True(Ed25519.Verificar(firmador.ClavePublica, Catastro.Core.Tramites.CargaFirmada.DesdeJson(guardada!).Canonica(), firma!));
     }
+
+    private EmisorDocumentos Emisor() => new(
+        api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Llavero>(), api.Services.GetRequiredService<IArchivos>(),
+        new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
 }

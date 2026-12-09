@@ -1203,7 +1203,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("indefinido", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
 
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio });
-        await Escenario.Sql("INSERT INTO seguridad.llave_firma (kid, titular_id, clave_publica, huella_sha256, vigencia) VALUES (@kid, @u, decode(repeat('00', 32), 'hex'), sha256(convert_to(@kid, 'UTF8')), tstzrange(now() - interval '1 day', NULL))", new { kid = $"cap-{Guid.CreateVersion7():N}", u = director.Valor });
+        await Escenario.LlaveDe(director); // #235: con su privada en el servidor, como en producción
         var (e2, f) = await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/firmar");
         Assert.True(e2 == HttpStatusCode.OK, f.ToString());
         Assert.Equal("comercial", await Escalar<string>("SELECT uso::text FROM cartografia.predio WHERE predio_id = @predio", new { predio }));
