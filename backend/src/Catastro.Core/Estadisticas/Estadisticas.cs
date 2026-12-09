@@ -1,4 +1,7 @@
+using Catastro.Core.Pagos;
 using Catastro.Core.Predios;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 
 namespace Catastro.Core.Estadisticas;
 
@@ -138,9 +141,30 @@ public sealed class ReporteServicios
     public int CallesBajoUmbral() => Calles.Count(c => c.Servicios < Servicios.UmbralCalle);
 }
 
+public sealed record AdeudoColonia(long? ColoniaId, string Colonia, long PrediosConAdeudo, long PrediosTotales, Dinero MontoAdeudado);
+
+/// <summary>Meses locales inclusivos, representados por su primer día.</summary>
+public sealed record PeriodoRecaudacion(DateOnly Desde, DateOnly Hasta);
+
+public sealed record RecaudacionMesMetodo(DateOnly Mes, MetodoPago Metodo, long Pagos, Dinero Monto);
+
+/// <summary>Fechas locales de solicitud inclusivas.</summary>
+public sealed record PeriodoTramites(DateOnly? Desde, DateOnly? Hasta);
+
+public sealed record ConteoTramites(TipoTramite Tipo, EstadoTramite Estado, long Tramites);
+
+public sealed record ReporteTramites(
+    IReadOnlyList<ConteoTramites> Desglose, long TotalTramites, long TerminadosConTiempo, decimal? MedianaDias, decimal? PromedioDias);
+
 public interface IRepoEstadisticas
 {
     /// <summary>Cobertura por colonia y servicios por calle con el filtro aplicado.</summary>
     Task<(IReadOnlyList<CoberturaColonia> Colonias, IReadOnlyList<CalleServicios> Calles)> ServiciosEstadisticas(
         FiltroServicios filtro, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AdeudoColonia>> AdeudoEstadisticas(FiltroServicios filtro, CancellationToken ct = default);
+
+    Task<IReadOnlyList<RecaudacionMesMetodo>> RecaudacionEstadisticas(PeriodoRecaudacion periodo, CancellationToken ct = default);
+
+    Task<ReporteTramites> TramitesEstadisticas(PeriodoTramites periodo, CancellationToken ct = default);
 }

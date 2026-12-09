@@ -892,6 +892,684 @@
         }
       }
     },
+    "/api/v1/estadisticas/adeudo": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Adeudo predial por colonia y total (RF-EST-04).",
+        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_adeudo",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasAdeudo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/adeudo/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Adeudo predial por colonia en CSV (RF-EST-04).",
+        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_adeudo_csv",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/adeudo/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Adeudo predial por colonia en PDF (RF-EST-03/04).",
+        "operationId": "estadisticas_adeudo_pdf",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/recaudacion": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Pagos confirmados por mes y m?todo (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_recaudacion",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasRecaudacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/recaudacion/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Recaudaci?n por mes y m?todo en CSV (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_recaudacion_csv",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/recaudacion/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Recaudación por mes y método en PDF (RF-EST-03/05).",
+        "operationId": "estadisticas_recaudacion_pdf",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/tramites": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_tramites",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasTramites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/tramites/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_tramites_csv",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/tramites/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Conteos y tiempos de atención de trámites en PDF (RF-EST-03/06).",
+        "operationId": "estadisticas_tramites_pdf",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/estadisticas/servicios": {
       "get": {
         "tags": [
@@ -9925,6 +10603,43 @@
           }
         }
       },
+      "ColoniaAdeudo": {
+        "type": "object",
+        "required": [
+          "colonia_id",
+          "colonia",
+          "predios_con_adeudo",
+          "predios_totales",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identificador de la capa colonias de Martin. Null agrupa predios sin colonia."
+          },
+          "colonia": {
+            "type": "string"
+          },
+          "predios_con_adeudo": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios_totales": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "969.98"
+          }
+        }
+      },
       "ColoniaServicios": {
         "type": "object",
         "required": [
@@ -10620,6 +11335,119 @@
           "subido_en": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EstadisticasAdeudo": {
+        "type": "object",
+        "required": [
+          "predios_con_adeudo",
+          "predios_totales",
+          "monto_adeudado",
+          "colonias"
+        ],
+        "properties": {
+          "predios_con_adeudo": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios_totales": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColoniaAdeudo"
+            }
+          }
+        }
+      },
+      "EstadisticasRecaudacion": {
+        "type": "object",
+        "required": [
+          "desde",
+          "hasta",
+          "total_pagos",
+          "monto_total",
+          "meses"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12"
+          },
+          "hasta": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12"
+          },
+          "total_pagos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_total": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "meses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecaudacionMes"
+            }
+          }
+        }
+      },
+      "EstadisticasTramites": {
+        "type": "object",
+        "required": [
+          "total_tramites",
+          "terminados_con_tiempo",
+          "mediana_dias",
+          "promedio_dias",
+          "desglose"
+        ],
+        "properties": {
+          "total_tramites": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "terminados_con_tiempo": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Tr?mites en estado final con evento de cierre utilizable para los tiempos de atenci?n."
+          },
+          "mediana_dias": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+          },
+          "promedio_dias": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+          },
+          "desglose": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TramitesTipoEstado"
+            }
           }
         }
       },
@@ -11859,6 +12687,64 @@
           }
         }
       },
+      "RecaudacionMes": {
+        "type": "object",
+        "required": [
+          "mes",
+          "pagos",
+          "monto",
+          "metodos"
+        ],
+        "properties": {
+          "mes": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12"
+          },
+          "pagos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "metodos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecaudacionMetodo"
+            }
+          }
+        }
+      },
+      "RecaudacionMetodo": {
+        "type": "object",
+        "required": [
+          "metodo",
+          "pagos",
+          "monto"
+        ],
+        "properties": {
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "card",
+              "bank_account",
+              "store"
+            ]
+          },
+          "pagos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          }
+        }
+      },
       "ReciboDelTramiteDto": {
         "required": [
           "folio",
@@ -13077,6 +13963,27 @@
             ],
             "description": "Error del último intento. Se conserva tras reintentar, hasta el siguiente intento.",
             "example": "falla de infraestructura: resend caído"
+          }
+        }
+      },
+      "TramitesTipoEstado": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "estado",
+          "tramites"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "tramites": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
