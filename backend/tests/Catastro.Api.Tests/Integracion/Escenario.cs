@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Catastro.Api.Sesiones;
 using Catastro.Core;
 using Catastro.Core.Valores;
@@ -196,6 +197,18 @@ public static class Escenario
         var ruta = Catastro.Api.Infra.Llavero.Ruta(ApiDePrueba.CarpetaLlaves, kid);
         await Catastro.Api.Infra.LlaveLocal.Registrar(UrlDueno, ruta, kid, correo, TextWriter.Null);
         return Catastro.Api.Infra.LlaveLocal.DesdeArchivo(ruta, kid);
+    }
+
+    /// <summary>DIO-11: el solicitante manda su expediente a revisión; devuelve el trámite ya «en revisión».</summary>
+    public static async Task<JsonElement> EnviarARevision(HttpClient solicitante, string folio)
+    {
+        ArgumentNullException.ThrowIfNull(solicitante);
+        var r = await solicitante.PostAsync(new Uri($"/api/v1/tramites/{folio}/enviar-revision", UriKind.Relative), null);
+        var texto = await r.Content.ReadAsStringAsync();
+        Assert.True(r.IsSuccessStatusCode, texto);
+        var t = JsonElement.Parse(texto);
+        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        return t;
     }
 
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>

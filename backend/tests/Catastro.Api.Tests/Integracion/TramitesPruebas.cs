@@ -132,6 +132,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
                 Assert.True(es == HttpStatusCode.OK, s.ToString());
                 t = s;
             }
+            t = await Escenario.EnviarARevision(ca, folio);
             var titular = Texto(t, "titular")!;
             // Como vendría en la escritura: al revés, en mayúsculas y con coma.
             var palabras = titular.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -200,7 +201,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ven, Revision(ine), new { aprobar = true })).Item1);
         (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        Assert.Equal("recibido", t.GetProperty("estado").GetString()); // DIO-11: no pasa solo
+        t = await Escenario.EnviarARevision(ca, folio);
 
         // El archivo: lo ve el solicitante y ventanilla; nadie más.
         var archivo = await ven.GetAsync(U($"/api/v1/tramites/{folio}/documentos/{ine}/archivo"));
@@ -230,6 +232,70 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
     }
 
     /// <summary>
+    /// DIO-11 (RF-DOC-01, RF-MOR-04): subir lo obligatorio deja el trámite en «recibido»; se puede subir la carta poder
+    /// y el solicitante es quien lo manda a revisión.
+    /// </summary>
+    [Fact]
+    public async Task Dio_11_ElSolicitanteEnviaARevisionYAntesPuedeSubirOpcionales()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (mor, _) = await Escenario.ClienteCon(api, Rol.Moral);
+        var (_, predio) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        var enviar = $"/api/v1/tramites/{folio}/enviar-revision";
+
+        // Con faltantes: 409 que dice cuáles, y sigue en «recibido».
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        var (e, p) = await Post(ca, enviar);
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        var escritura = t.GetProperty("requisitos").EnumerateArray().First(r => Texto(r, "clave") == "ESCRITURA");
+        Assert.Equal($"Falta subir: {Texto(escritura, "nombre")}", Texto(p, "detail"));
+
+        // Lo obligatorio completo no lo mueve; el opcional todavía entra.
+        (e, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (e, Texto(t, "estado")));
+        (e, t) = await Subir(ca, folio, "CARTA_PODER", Pdf);
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (e, Texto(t, "estado")));
+
+        // Solo quien lo solicitó: otro ciudadano u otra moral no lo ven (404); el personal no tiene el permiso (403).
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, enviar)).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(mor, enviar)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, enviar)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(dir, enviar)).Item1);
+
+        t = await Escenario.EnviarARevision(ca, folio);
+        var ultimo = t.GetProperty("eventos").EnumerateArray().Last();
+        Assert.Equal(("recibido", "en_revision", "Solicitante"), (Texto(ultimo, "de"), Texto(ultimo, "a"), Texto(ultimo, "quien")));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ca, enviar)).Item1); // ya se envió
+        // RF-CAS-05: el día hábil del reparto cuenta desde el envío, no desde la solicitud.
+        Assert.True(await Escenario.Escalar<bool>(
+            """
+            SELECT tramites.espera_desde(t.tramite_id) = (SELECT creado_en FROM tramites.tramite_evento e
+                                                           WHERE e.tramite_id = t.tramite_id AND a_estado = 'en_revision')
+              FROM tramites.tramite t WHERE folio = @folio
+            """,
+            new { folio }));
+    }
+
+    /// <summary>DIO-11 (RF-TRA-12): la constancia completa no se envía hasta aceptarla con el código.</summary>
+    [Fact]
+    public async Task Dio_11_LaConstanciaSinAceptarNoSeEnvia()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        var (e, p) = await Post(ca, $"/api/v1/tramites/{folio}/enviar-revision");
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        Assert.StartsWith("Primero acepta tu solicitud", Texto(p, "detail"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// RF-DOC-07: un segundo Gestor revisa documentos de un caso que lleva otro sin reasignarlo;
     /// el historial guarda a cada revisor y el cambio de estado del último documento no lo bloquea el trigger.
     /// </summary>
@@ -256,6 +322,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         {
             (_, t) = await Subir(ca, folio, tipo, Pdf);
         }
+        t = await Escenario.EnviarARevision(ca, folio);
 
         var (_, caso) = await Post(ges1, $"/api/v1/tramites/{folio}/caso/tomar");
         Assert.True(caso.GetProperty("mio").GetBoolean());
@@ -316,6 +383,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         {
             (_, t) = await Subir(ca, folio, tipo, Pdf);
         }
+        t = await Escenario.EnviarARevision(ca, folio);
         foreach (var clave in new[] { "INE", "ESCRITURA" })
         {
             var id = Documento(t, clave).GetProperty("id").GetInt64();
@@ -418,8 +486,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
             new { u = uCiu.Valor });
         var codigo = Regex.Match(textoCorreo, @"(?m)^\d{6}$").Value;
         var (eAceptar, aceptado) = await Post(ca, $"/api/v1/tramites/{folio}/aceptacion", new { codigo });
-        Assert.Equal((HttpStatusCode.OK, "en_revision"), (eAceptar, aceptado.GetProperty("estado").GetString()));
-        t = aceptado;
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (eAceptar, aceptado.GetProperty("estado").GetString()));
+        t = await Escenario.EnviarARevision(ca, folio);
 
         var ine = Documento(t, "INE").GetProperty("id").GetInt64();
 

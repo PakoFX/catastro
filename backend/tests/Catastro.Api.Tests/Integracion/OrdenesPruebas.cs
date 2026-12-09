@@ -77,6 +77,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             t = await Subir(ciudadano, folio, c);
         }
+        t = await Escenario.EnviarARevision(ciudadano, folio);
         foreach (var r in t.GetProperty("requisitos").EnumerateArray().ToList())
         {
             if (r.GetProperty("documento") is not { ValueKind: JsonValueKind.Object } d)
@@ -944,6 +945,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             await Subir(cc, folio, c);
         }
+        await Escenario.EnviarARevision(cc, folio);
         Assert.Contains(folio, (await Pedir(ges, "GET", "/api/v1/tramites?caso=libres&por_pagina=100")).Cuerpo.ToString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "POST", R("/caso/tomar"))).Estado);
         Assert.True((await Pedir(ges, "POST", R("/caso/tomar"))).Cuerpo.GetProperty("mio").GetBoolean());
@@ -1401,6 +1403,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             await Subir(cc, folio, k);
         }
+        await Escenario.EnviarARevision(cc, folio);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", ruta)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "PUT", ruta, Datos("comercial"))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "PUT", ruta, Datos("iglesia"))).Estado);
@@ -1449,7 +1452,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var codigo = System.Text.RegularExpressions.Regex.Match(texto, @"(?m)^\d{6}$").Value;
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", ruta, new { codigo = codigo == "111111" ? "222222" : "111111" })).Estado);
         var (e, d) = await Pedir(cc, "POST", ruta, new { codigo });
-        Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_revision"), d.ToString());
+        Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "recibido"), d.ToString());
+        await Escenario.EnviarARevision(cc, folio);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
     }
 

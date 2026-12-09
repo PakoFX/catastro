@@ -96,8 +96,8 @@ public sealed class VencimientosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
 
         // 2. La INE vence a los 5 días (vigencia puesta a mano) mientras ventanilla revisa la escritura.
         t = await Subir(ca, folio, "INE");
-        t = await Subir(ca, folio, "ESCRITURA");
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        await Subir(ca, folio, "ESCRITURA");
+        t = await Escenario.EnviarARevision(ca, folio);
         var ine = IdDe(t, "INE");
         Assert.Equal(HttpStatusCode.OK, (await ges.PostAsync(U($"/api/v1/tramites/{folio}/documentos/{ine}/revision"), JsonContent.Create(new { aprobar = true }))).StatusCode);
         await c.ExecuteAsync("UPDATE tramites.documento SET fecha_vigencia = @v::date WHERE documento_id = @ine", new { v = hoy.AddDays(5).ToDateTime(TimeOnly.MinValue), ine });

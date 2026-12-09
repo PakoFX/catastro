@@ -73,6 +73,9 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/{folio}/enviar-revision", EnviarARevision).WithName("enviar_a_revision")
+            .WithSummary("El solicitante manda a revisión un trámite en «recibido» con los documentos obligatorios completos.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos/{id:long}/revision", RevisarDocumento).WithName("revisar_documento")
             .WithSummary("Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -160,6 +163,12 @@ public sealed class TramitesModulo : IModulo
         using var m = new MemoryStream();
         await archivo.CopyToAsync(m, ct);
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, m.ToArray(), ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> EnviarARevision(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Subir);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarARevision(pg, s.Ctx, folio, ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> RevisarDocumento(string folio, long id, RevisionDocumento r, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)

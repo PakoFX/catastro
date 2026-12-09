@@ -115,8 +115,9 @@ public static class ServicioTramites
 
     /// <summary>
     /// El solicitante sube un documento. El archivo va al almacenamiento con la transacción cerrada; si la
-    /// segunda transacción falla, el archivo se borra (DIO-6). Con todo lo obligatorio entregado, el trámite
-    /// pasa a revisión.
+    /// segunda transacción falla, el archivo se borra (DIO-6). Entregar lo obligatorio no cambia el estado: el
+    /// solicitante lo manda con <see cref="EnviarARevision"/>. Solo avanzan solos la corrección de observaciones
+    /// y lo que abre el Gestor de oficio.
     /// </summary>
     public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
@@ -151,7 +152,8 @@ public static class ServicioTramites
             var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
             await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
             var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-            if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
+            var deOficio = await tx2.EsDeOficio(t.Id, ct);
+            if (Documentos.Situacion(requisitos, vigentes).Completo && (t.Estado == EstadoTramite.Observaciones || deOficio))
             {
                 var cambio = t.Estado == EstadoTramite.Recibido
                     ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
@@ -160,7 +162,7 @@ public static class ServicioTramites
                 {
                     throw CambioMientras();
                 }
-                if (t.Estado == EstadoTramite.EnRevision && await tx2.EsDeOficio(t.Id, ct))
+                if (deOficio)
                 {
                     // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
                     await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
@@ -196,6 +198,40 @@ public static class ServicioTramites
 #pragma warning restore CA1031
         {
         }
+    }
+
+    /// <summary>
+    /// DIO-11 (RF-DOC-01, RF-MOR-04): el solicitante manda su expediente a revisión cuando ya subió lo obligatorio y
+    /// los opcionales que necesite (por ejemplo, la carta poder). Hasta entonces sigue en «recibido» y puede cancelar.
+    /// El reparto de casos (RF-CAS-05) cuenta desde este envío, que es el último evento del trámite.
+    /// </summary>
+    public static async Task<DetalleTramite> EnviarARevision<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var cambio = t.Transicionar(EventoTramite.EnviarARevision, actor, null);
+        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+        var s = Documentos.Situacion(requisitos, vigentes);
+        if (!s.Completo)
+        {
+            var faltan = requisitos.Where(r => s.Faltan.Contains(r.Clave) || s.Rechazados.Any(x => x.Clave == r.Clave)).Select(r => r.Nombre);
+            throw new Conflicto($"Falta subir: {string.Join(", ", faltan)}");
+        }
+        if (await tx.FaltaAceptar(t.Id, ct))
+        {
+            throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
+        }
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
     }
 
     /// <summary>

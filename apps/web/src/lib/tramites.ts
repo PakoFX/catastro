@@ -29,6 +29,10 @@ export const ESTADOS_TRAMITE: Record<string, { etiqueta: string; tono: Tono; ayu
 
 export const estadoTramite = (e: string) => ESTADOS_TRAMITE[e] ?? { etiqueta: e, tono: 'neutro' as const, ayuda: '' }
 
+/** DIO-11: lo obligatorio está entregado y nada rechazado ni vencido; es la misma regla con la que la API deja enviar a revisión. */
+export const expedienteCompleto = (requisitos: { obligatorio: boolean; documento?: { estado: string } | null }[]) =>
+  requisitos.every((r) => (r.documento ? r.documento.estado !== 'rechazado' && !(r.obligatorio && r.documento.estado === 'vencido') : !r.obligatorio))
+
 /** Estados del documento (RF-DOC-02), como los ve quien consulta el expediente. */
 export const ESTADOS_DOCUMENTO: Record<string, { etiqueta: string; tono: Tono }> = {
   pendiente: { etiqueta: 'Recibido', tono: 'info' },
