@@ -18,19 +18,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** dar un comportamiento consistente al cambiar de pantalla, tema o tipo de persona.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
+## 2026-12-09 · El diálogo de «Regresar» nombra el documento que se corrige (MIG-1, #234)
+
+- **Qué cambió:** en `FirmaDirector.tsx`, al regresar una constancia, el diálogo dice «volverá a subir: <documento elegido>» en vez de «el documento elegido». Sigue siendo la pantalla temporal; el diseño final es de Kat.
+- **Por qué:** en la prueba en el navegador del #234, el Director no veía en la confirmación cuál documento iba a reabrir.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No escribe en la base.
 
 ## 2026-12-09 · Contraste y verificación desde la portada (KAT-1, #183)
 
 - **Qué cambió:** las fichas mejoran el contraste, los pasos usan encabezados y el formulario de portada abre el documento con el código del QR.
 - **Por qué:** el verificador público usa un código de verificación y la portada enviaba un folio que se perdía al navegar.
-- **Commit:** `pendiente`
+- **Commit:** `6d88e0a` (fusionado con merge commit `3f2d5e7`)
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Componentes base accesibles (KAT-13, #195)
 
 - **Qué cambió:** los badges destructivos usan el texto del tema, los diálogos se desplazan en pantallas bajas y anuncian «Cerrar», las pestañas pueden crecer y los campos multilínea usan el estilo del resto del formulario.
 - **Por qué:** mantener el contraste y los controles visibles en móvil, y reservar espacio para el error de ingreso.
-- **Commit:** `pendiente`
+- **Commit:** `39a412e` (fusionado con merge commit `d58eab9`)
 - **Cómo revertirlo:** `git revert <hash>`.
 
 
@@ -38,7 +44,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** el buscador revisa las preguntas y el contenido de las respuestas. Se actualizaron los controles, encabezados, enlaces y textos de vigencia, recuperación, clave catastral y cuentas de notarías.
 - **Por qué:** las respuestas con formato aparecían incluso cuando no coincidían con la consulta.
-- **Commit:** `pendiente`
+- **Commit:** `31d5a08` (fusionado con merge commit `21a4d3a`)
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · El predial de un predio exento no abre una orden (JES-3)
@@ -56,7 +62,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Si algo falla después de guardarlo y antes de confirmar (la segunda validación, el `INSERT`, la red), borra el archivo de inmediato y deja que el error siga. Si falla al confirmar, decide el trabajo con lo que diga la base.
   - Prueba: `Dio_6_UnaCargaFallidaNoDejaArchivosSinFila` (integración).
 - **Por qué:** el archivo se subía antes de la segunda validación y del `INSERT`; si algo fallaba, quedaba un objeto sin fila en R2. Cierra DIO-6 (#230).
-- **Commit:** `pendiente`
+- **Commit:** `9e21718`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · La fusión solo se autoriza si el trazo es la unión de los predios (EVE-3, #215)
