@@ -10883,6 +10883,21 @@
               "null"
             ]
           },
+          "cedula_folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folio de la cédula catastral vigente, si la hay."
+          },
+          "cedula_vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fin de la vigencia de esa cédula."
+          },
           "clave": {
             "type": [
               "string",

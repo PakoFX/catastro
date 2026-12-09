@@ -173,6 +173,9 @@ public sealed record FichaPredio
     public required string? Titular { get; init; }
     public required Dinero SaldoPredial { get; init; }
     public required bool AlCorriente { get; init; }
+    /// <summary>Folio de la cédula catastral vigente, si la hay.</summary>
+    public string? CedulaFolio { get; init; }
+    public DateOnly? CedulaVence { get; init; }
 }
 
 /// <summary>Resultado de la búsqueda del personal (RF-MAP-04).</summary>

@@ -12,6 +12,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-08 · El visor catastral muestra la cédula vigente del predio
+
+- **Qué cambió:**
+  - `GET /api/v1/predios/{uuid}` devuelve `cedula_folio` y `cedula_vence` de la cédula vigente.
+  - `FichaPredio.tsx` los lee de la ficha y ya no de la lista de Mis predios. Compara la vigencia con la fecha de Coatzacoalcos, no con la UTC.
+- **Por qué:** en el visor del personal la ficha decía «Este predio aún no tiene cédula catastral» aunque sí tuviera (#249).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-08 · Las tareas pasan a issues de GitHub
 
 - **Qué cambió:**
@@ -20,7 +29,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La skill `catastro-tareas` explica cómo ver los issues propios, cerrarlos con `Closes #N` y crearle un issue al dueño cuando se encuentra una falla. Hay una plantilla nueva en `.github/ISSUE_TEMPLATE/tarea.md`.
   - `AGENTS.md`, `guia-equipo.md`, `pendientes.md` y el ADR-0010 apuntan a los issues.
 - **Por qué:** cada quien recibe el aviso de GitHub y se puede anotar una tarea sin abrir un PR.
-- **Commit:** `pendiente`
+- **Commit:** `2b308f9`
 - **Cómo revertirlo:** `git revert <hash>`. Los issues siguen en GitHub; se cierran a mano si hace falta.
 
 ## 2026-12-08 · Administración y bitácora pasan de César a Miguel

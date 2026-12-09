@@ -53,6 +53,8 @@ public sealed partial class PgTx : IRepoPredios
         public long? Copropietarios { get; init; }
         public decimal SaldoPredial { get; init; }
         public bool AlCorriente { get; init; }
+        public string? CedulaFolio { get; init; }
+        public DateOnly? CedulaVence { get; init; }
     }
 
     private sealed class FilaPredioEncontrado
@@ -134,15 +136,17 @@ public sealed partial class PgTx : IRepoPredios
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPredioFicha>(Cmd(
             """
-            SELECT uuid_publico AS uuid, clave_catastral::text AS clave, estado::text AS estado,
-                   tipo_predio::text AS tipo_predio, uso::text AS uso, tipo_registro::text AS tipo_registro,
-                   superficie_m2, superficie_calc_m2, zona::text AS zona,
-                   region_numero::text AS region, manzana_numero::text AS manzana, colonia,
-                   codigo_postal::text AS codigo_postal, calle_frente, numero_postal, valor_suelo_m2,
-                   valor_autorizado, nombre_titular, copropietarios,
-                   greatest(saldo_predial, 0) AS saldo_predial, al_corriente
-              FROM cartografia.v_predio_ficha
-             WHERE uuid_publico = @uuid
+            SELECT f.uuid_publico AS uuid, f.clave_catastral::text AS clave, f.estado::text AS estado,
+                   f.tipo_predio::text AS tipo_predio, f.uso::text AS uso, f.tipo_registro::text AS tipo_registro,
+                   f.superficie_m2, f.superficie_calc_m2, f.zona::text AS zona,
+                   f.region_numero::text AS region, f.manzana_numero::text AS manzana, f.colonia,
+                   f.codigo_postal::text AS codigo_postal, f.calle_frente, f.numero_postal, f.valor_suelo_m2,
+                   f.valor_autorizado, f.nombre_titular, f.copropietarios,
+                   greatest(f.saldo_predial, 0) AS saldo_predial, f.al_corriente,
+                   ce.folio AS cedula_folio, ce.fecha_vencimiento AS cedula_vence
+              FROM cartografia.v_predio_ficha f
+              LEFT JOIN tramites.cedula_catastral ce ON ce.predio_id = f.predio_id AND ce.estado = 'vigente'
+             WHERE f.uuid_publico = @uuid
             """,
             new { uuid },
             ct));
@@ -168,6 +172,8 @@ public sealed partial class PgTx : IRepoPredios
             Titular = f.NombreTitular is { } n ? ReglasPredio.TitularCon(n, f.Copropietarios ?? 0) : null,
             SaldoPredial = Dinero.Nuevo(f.SaldoPredial),
             AlCorriente = f.AlCorriente,
+            CedulaFolio = f.CedulaFolio,
+            CedulaVence = f.CedulaVence,
         };
     }
 

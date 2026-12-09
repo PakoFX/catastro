@@ -125,7 +125,7 @@ function MisPredios() {
               {seleccionado && (
                 <>
                   <TabsContent value="ficha">
-                    <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)} />
+                    <FichaPredio ficha={ficha.data?.data} />
                   </TabsContent>
                   <TabsContent value="tramites">
                     <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />

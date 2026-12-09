@@ -107,6 +107,11 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(("vigente", "cedula"), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
         Assert.Equal(HttpStatusCode.NotFound, (await Get(anonimo, $"/api/v1/verificar/{Guid.CreateVersion7()}")).Item1);
 
+        // RF-MAP-06: la ficha del predio trae su cédula vigente, también en el visor del personal.
+        var (_, ficha) = await Get(cDir, $"/api/v1/predios/{predio}");
+        Assert.Equal(cedula.Folio, ficha.GetProperty("cedula_folio").GetString());
+        Assert.Equal(hoyMas90.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ficha.GetProperty("cedula_vence").GetString());
+
         // --- Constancia: con adeudo no procede; al corriente sí ---
         var (folioNad, tramiteNad) = await PorAutorizar(ca, "no_adeudo", predio);
         await Escenario.Sql(

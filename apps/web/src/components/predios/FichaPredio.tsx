@@ -2,13 +2,13 @@ import type { ReactNode } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { FichaPredioOutput, MiPredioOutput } from '@/lib/api/modelos'
-import { formatoClave, formatoDia, formatoPesos, formatoSuperficie } from '@/lib/formato'
+import type { FichaPredioOutput } from '@/lib/api/modelos'
+import { formatoClave, formatoDia, formatoPesos, formatoSuperficie, hoyLocal } from '@/lib/formato'
 
 /** Ficha del predio seleccionado (RF-MAP-04). `children` = acciones (trámites). */
-export function FichaPredio({ ficha, fila, children }: { ficha?: FichaPredioOutput; fila?: MiPredioOutput; children?: ReactNode }) {
+export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; children?: ReactNode }) {
   if (!ficha) return <Skeleton className="h-72 w-full" />
-  const vencida = fila?.cedula_vence && fila.cedula_vence < new Date().toISOString().slice(0, 10)
+  const vencida = ficha.cedula_vence && ficha.cedula_vence < hoyLocal()
 
   return (
     <section aria-labelledby="ficha-titulo" className="flex flex-col gap-4 rounded-md border border-border bg-background p-5">
@@ -41,9 +41,9 @@ export function FichaPredio({ ficha, fila, children }: { ficha?: FichaPredioOutp
         </Dato>
       </dl>
 
-      {fila?.cedula_folio ? (
+      {ficha.cedula_folio ? (
         <p role="status" className="rounded-sm bg-muted p-3 text-sd">
-          Cédula {fila.cedula_folio} {vencida ? 'venció' : 'vence'} el {formatoDia(fila.cedula_vence)}.
+          Cédula {ficha.cedula_folio} {vencida ? 'venció' : 'vence'} el {formatoDia(ficha.cedula_vence)}.
           {vencida && ' Solicita una nueva para cualquier trámite notarial.'}
         </p>
       ) : (
