@@ -61,6 +61,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(RefrescarAdeudos), "refrescar_adeudos")]
 [JsonDerivedType(typeof(RefrescarServicios), "refrescar_servicios")]
 [JsonDerivedType(typeof(RepartirCasos), "repartir_casos")]
+[JsonDerivedType(typeof(LimpiarArchivo), "limpiar_archivo")]
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
@@ -104,6 +105,12 @@ public sealed record DevolverCargo(PagoId PagoId) : Trabajo;
 
 /// <summary>Aviso al solicitante: se canceló el recibo oficial de su trámite. Solo el id; el correo se busca al enviar.</summary>
 public sealed record AvisarReciboCancelado(long ReciboId) : Trabajo;
+
+/// <summary>
+/// Se encola antes de subir un archivo: si al correr ninguna fila usa <paramref name="Llave"/> (la carga
+/// falló o la API se cayó a la mitad), el worker borra el objeto. Si la carga terminó, no hace nada.
+/// </summary>
+public sealed record LimpiarArchivo(string Llave) : Trabajo;
 
 // ---------------------------------------------------------------------
 // Reloj y aleatoriedad: fuera del dominio para que las pruebas sean deterministas.

@@ -140,7 +140,7 @@ public static class Subida
     }
 }
 
-public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion config)
+public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion config, IReloj reloj)
 {
     private static readonly Dictionary<string, string> Documentos = new()
     {
@@ -193,24 +193,56 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             return Requeridos(f.TipoPersona).Contains(clave) ? f : throw new Validacion("tipo", "Ese documento no se pide");
         }
 
+        var llave = $"identidades/{u}/{Guid.CreateVersion7()}.{Core.Tramites.Documentos.Extension(mime)}";
+        // Primero queda la intención: si la carga no termina (falla o se cae la API), el worker borra
+        // el archivo que ninguna fila usa. Nada externo con la transacción abierta.
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             await Puede(tx);
+            await tx.Encolar(new LimpiarArchivo(llave), reloj.Ahora().AddMinutes(MinutosParaLimpiar), ct);
+            await tx.Confirmar(ct);
         }
-        var llave = $"identidades/{u}/{Guid.CreateVersion7()}.{Core.Tramites.Documentos.Extension(mime)}";
-        await archivos.Guardar(llave, mime, datos, ct);
-        await using var tx2 = await pg.Iniciar(ctx, ct);
-        var f = await Puede(tx2);
-        await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
-        var subidos = await tx2.DocumentosIdentidad(u, ct);
-        // Observada: basta con subir de nuevo lo corregido para volver a revisión.
-        if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+        var confirmando = false;
+        try
         {
-            await tx2.EnviarIdentidad(u, ct);
+            await archivos.Guardar(llave, mime, datos, ct);
+            await using var tx2 = await pg.Iniciar(ctx, ct);
+            var f = await Puede(tx2);
+            await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
+            var subidos = await tx2.DocumentosIdentidad(u, ct);
+            // Observada: basta con subir de nuevo lo corregido para volver a revisión.
+            if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+            {
+                await tx2.EnviarIdentidad(u, ct);
+            }
+            var v = await VistaMia(tx2, u, ct);
+            confirmando = true;
+            await tx2.Confirmar(ct);
+            return v;
         }
-        var v = await VistaMia(tx2, u, ct);
-        await tx2.Confirmar(ct);
-        return v;
+        catch when (!confirmando)
+        {
+            // Falló antes de confirmar: la fila no existe y el archivo sobra. Si falla al confirmar no se
+            // sabe si quedó la fila, así que decide el worker con lo que diga la base.
+            await BorrarSinFallar(llave);
+            throw;
+        }
+    }
+
+    /// <summary>Cuánto espera <c>limpiar_archivo</c>: más que cualquier carga, para no correr antes de que termine.</summary>
+    private const int MinutosParaLimpiar = 15;
+
+    private async Task BorrarSinFallar(string llave)
+    {
+        try
+        {
+            await archivos.Borrar(llave, CancellationToken.None);
+        }
+#pragma warning disable CA1031 // limpieza de mejor esfuerzo: el trabajo encolado lo reintenta
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 
     public async Task<IReadOnlyList<IdentidadResumen>> Listar(Contexto ctx, string? buscar, CancellationToken ct)

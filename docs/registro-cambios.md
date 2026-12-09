@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Una carga fallida en «Mi identidad» no deja el archivo huérfano (CES-11)
+
+- **Qué cambió:**
+  - Antes de subir, `ServicioIdentidad.Subir` confirma la intención: encola `limpiar_archivo` con la llave, para dentro de 15 minutos. Si algo falla después de subir y antes de confirmar, borra el archivo en ese momento.
+  - Trabajo nuevo `limpiar_archivo` (`ManejadorLimpiarArchivo`): si ninguna fila usa la llave, borra el objeto; si la carga terminó, no hace nada. Cubre también que la API se caiga a la mitad.
+  - Migración `0064_archivo_en_uso.sql`: función `seguridad.archivo_en_uso(llave)` (SECURITY DEFINER) que revisa `seguridad.documento_identidad` y `tramites.documento`, porque el worker no tiene usuario en RLS. Sirve igual para DIO-6 (#230).
+  - `IArchivos.Borrar` en memoria, disco y R2 (idempotente).
+  - Pruebas: con el almacenamiento simulado, un fallo después de subir no deja archivo ni fila y sí deja la limpieza agendada; la limpieza borra lo huérfano y respeta lo que está en uso.
+- **Por qué:** issue #210 (CES-11, RF-MOR-01).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La función queda en la base (para quitarla, una migración con `DROP FUNCTION seguridad.archivo_en_uso(text)`); los trabajos `limpiar_archivo` pendientes se quedan en la cola sin manejador.
+
 ## 2026-12-09 · La recuperación manda un enlace por minuto (CES-8)
 
 - **Qué cambió:**
@@ -20,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `recuperar.tsx`: la confirmación dice que otro enlace pedido antes de un minuto no se manda.
   - Pruebas: diez solicitudes seguidas (y diez simultáneas) responden 202 y encolan un solo correo; pasado el minuto, sale otro. `Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace` adelanta la ventana antes de pedir el segundo enlace.
 - **Por qué:** issue #209 (CES-8, RF-CTA-07).
-- **Commit:** `pendiente`
+- **Commit:** `778d956`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambia datos.
 
 ## 2026-12-09 · Las operaciones sensibles piden un segundo factor reciente (CES-6)
