@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Al importar un trazo, «Usar este trazo» espera la validación
+
+- **Qué cambió:** en `DialogoImportarTrazo.tsx`, el botón «Usar este trazo» queda deshabilitado mientras el servidor revisa traslapes y manzana. Se agrega la e2e `RF-EDI-06` en `editor.spec.ts`.
+- **Por qué:** se podía aceptar el trazo antes de ver lo que decía el servidor, aunque el guardado sí volvía a validar (#274).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Resultados de las pruebas de carga en staging
 
 - **Qué cambió:** `docs/pruebas-de-carga.md` resume las corridas de k6 en staging, antes y después de la caché de teselas: cómo se midió, una tabla por perfil y qué dicen los números. Se enlaza desde la Fase 10 del `PLAN.md`.
 - **Por qué:** la Fase 10 pedía correr y documentar `carga`, `estres` y `pico` (#250).
-- **Commit:** `pendiente`
+- **Commit:** `ae452be`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Estadísticas de adeudo, recaudación y trámites

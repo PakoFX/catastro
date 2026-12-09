@@ -98,7 +98,8 @@ export function DialogoImportarTrazo({
   }
 
   function confirmar() {
-    if (!poligonosValidos) return
+    // RF-EDI-06: se acepta después de ver lo que dijo el servidor (traslapes, manzana).
+    if (!poligonosValidos || validacionApi.isFetching) return
     onAplicar(poligonosValidos)
     cambiarAbierto(false)
   }
@@ -155,7 +156,7 @@ export function DialogoImportarTrazo({
           <Button type="button" variant="outline" onClick={() => cambiarAbierto(false)}>
             Cancelar
           </Button>
-          <Button type="button" onClick={confirmar} disabled={!poligonosValidos || !!errorLectura}>
+          <Button type="button" onClick={confirmar} disabled={!poligonosValidos || !!errorLectura || validacionApi.isFetching}>
             Usar este trazo
           </Button>
         </DialogFooter>
