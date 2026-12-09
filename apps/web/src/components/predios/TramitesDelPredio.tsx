@@ -24,6 +24,8 @@ export function TramitesDelPredio({
 }) {
   const solicitar = useSolicitar()
   const puedeAlta = permisos.includes('tramite:solicitar:propios')
+  // EVE-1: solo el dueño vigente mueve el predio; quien lo sigue o lo tiene por instrumento solo pide documentos.
+  const propio = predios.find((p) => p.uuid === predio)?.propio ?? false
   const documentos = (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
   const movimientos = (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo)
 
@@ -52,13 +54,16 @@ export function TramitesDelPredio({
           <Link to="/recibos" search={{ predio }}>Recibos del predial</Link>
         </Button>
       </div>}
-      {puedeAlta && movimientos.length > 0 && (
+      {puedeAlta && propio && movimientos.length > 0 && (
         <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
           {!elegido && <h3 className="text-sm font-semibold">Movimientos del predio</h3>}
           {movimientos.map((tipo) => (
             <DialogoMovimiento key={tipo} tipo={tipo} predio={predio} predios={predios} onSolicitado={onSolicitado} destacado={tipo === elegido} />
           ))}
         </div>
+      )}
+      {puedeAlta && !propio && movimientos.length > 0 && (
+        <p className="border-t pt-3 text-sd text-muted-foreground">Solo el dueño del predio puede pedir fusión, subdivisión o baja.</p>
       )}
       {!puedeAlta && movimientos.length > 0 && elegido && (
         <p className="text-sd text-muted-foreground">Tu cuenta no tiene permiso para solicitar este movimiento.</p>

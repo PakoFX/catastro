@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Solo el dueño abre fusión, subdivisión o baja (EVE-1, #213)
+
+- **Qué cambió:**
+  - `POST /tramites/movimiento` revisa, predio por predio, que quien lo pide sea **dueño vigente** con identidad probada (`IRepoOrdenes.EsDuenoVigente`). Si no lo es, responde 403 «Solo el dueño del predio puede pedir este movimiento». Antes bastaba con poder ver el predio, así que una notaría que lo sigue (RF-MOR-03) o lo tiene por instrumento, o alguien que lo vinculó y ya lo vendió, podía abrirle una baja o una fusión.
+  - `GET /predios/mios` agrega `propio` (contrato y cliente generado).
+  - En Mis predios, un predio que no es propio no ofrece movimientos y lo explica, aunque la cédula y la constancia siguen como antes (RF-MOR-05). La fusión solo lista los predios propios.
+- **Por qué:** RF-MOV-03/04/05 piden al propietario, y RF-MOR-03/05 solo dejan ver el predio o pedir sus documentos.
+- **Pruebas:**
+  - integración `Rf_Mor_03_SeguirConPermisoDelDueno`: la notaría que sigue el predio pide la cédula, pero baja, subdivisión y fusión le dan 403; `propio` es falso para ella y verdadero para el dueño;
+  - e2e `EVE-1 ·` en `movimiento.spec.ts`;
+  - todo el backend (195 de Core y 262 de integración).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos ni migraciones.
+
 ## 2026-12-09 · El webhook de Openpay conserva solo datos de auditoría (JES-1)
 
 - **Qué cambió:** las notificaciones nuevas conservan tipo e identificador en sus columnas habituales. El JSON guarda únicamente el estado reconocido, el importe numérico y la referencia de orden válidos, cuando estén presentes. El aviso de verificación conserva su código en `openpay_id` y guarda un JSON vacío.

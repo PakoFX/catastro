@@ -12174,7 +12174,8 @@
           "uuid",
           "superficie_m2",
           "estado",
-          "al_corriente"
+          "al_corriente",
+          "propio"
         ],
         "properties": {
           "al_corriente": {
@@ -12223,6 +12224,10 @@
               "string",
               "null"
             ]
+          },
+          "propio": {
+            "type": "boolean",
+            "description": "Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo."
           },
           "superficie_m2": {
             "type": "string",

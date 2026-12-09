@@ -20,6 +20,8 @@ internal static class Texto
 
 /// <summary>Fila de «mis predios».</summary>
 /// <param name="AlCorriente">Sin adeudo predial.</param>
+/// <param name="Propio">Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por
+/// seguimiento, instrumento notarial o vínculo.</param>
 public sealed record MiPredio(
     Guid Uuid,
     string? Clave,
@@ -30,13 +32,14 @@ public sealed record MiPredio(
     string Estado,
     bool AlCorriente,
     string? CedulaFolio,
-    DateOnly? CedulaVence)
+    DateOnly? CedulaVence,
+    bool Propio)
 {
     public static MiPredio De(PredioMio p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
-            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence);
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio);
     }
 }
 

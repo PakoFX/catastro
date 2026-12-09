@@ -114,7 +114,7 @@ test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', a
   const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
   await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
   await page.route('**/api/v1/predios/mios', (r) =>
-    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, cedula_folio: null, cedula_vence: null }] }),
+    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, propio: true, cedula_folio: null, cedula_vence: null }] }),
   )
   await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
   let cuantos: unknown
