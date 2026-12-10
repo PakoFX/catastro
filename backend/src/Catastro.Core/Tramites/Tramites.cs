@@ -377,7 +377,9 @@ public enum SituacionPredial
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
 /// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; MIG-9 (#308): <c>devueltos</c>, los que el Director devolvió y siguen sin reenviarse; <c>null</c> = todos.</param>
-public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null);
+/// <param name="Gestor">MIG-4 (#239): solo los casos que lleva ese usuario.</param>
+/// <param name="Persona">MIG-4 (#239): CURP o RFC (ya validados) del titular o de quien lo pidió.</param>
+public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null, long? Gestor = null, string? Persona = null);
 
 /// <summary>Persistencia de trámites. La implementa la transacción.</summary>
 public interface IRepoTramites

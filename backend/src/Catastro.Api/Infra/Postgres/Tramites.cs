@@ -304,10 +304,17 @@ public sealed partial class PgTx : IRepoTramites
               AND CASE @caso::text WHEN 'libres' THEN t.asignado_a IS NULL
                                    WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual()
                                    WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL ELSE true END
+              AND (@gestor::bigint IS NULL OR t.asignado_a = @gestor)
+              AND (@persona::text IS NULL
+                   OR t.titular_id IN (SELECT pe.persona_id FROM padron.persona pe WHERE pe.curp = @persona OR pe.rfc = @persona)
+                   OR t.solicitante_id IN (SELECT u.usuario_id FROM seguridad.usuario u JOIN padron.persona pe ON pe.persona_id = u.persona_id
+                                            WHERE pe.curp = @persona OR pe.rfc = @persona))
             """;
         var p = new
         {
             caso = filtro.Caso,
+            gestor = filtro.Gestor,
+            persona = filtro.Persona,
             estado = filtro.Estado?.Texto(),
             tipo = filtro.Tipo?.Texto(),
             abiertos = filtro.Abiertos,

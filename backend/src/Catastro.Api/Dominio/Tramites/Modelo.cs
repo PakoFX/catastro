@@ -1,5 +1,6 @@
 using Catastro.Core;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Catastro.Api.Dominio.Tramites;
@@ -134,14 +135,36 @@ public sealed record ConsultaTramites(
     [property: FromQuery(Name = "abiertos")] bool? Abiertos,
     [property: FromQuery(Name = "pagina")] int? Pagina,
     [property: FromQuery(Name = "por_pagina")] int? PorPagina,
-    [property: FromQuery(Name = "caso")] string? Caso)
+    [property: FromQuery(Name = "caso")] string? Caso,
+    [property: FromQuery(Name = "gestor")] long? Gestor = null,
+    [property: FromQuery(Name = "persona")] string? Persona = null)
 {
     public FiltroTramites Filtro(bool abiertosPorOmision) => new(
         Estado is null ? null : ModeloTramites.Estado(Estado),
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
         Abiertos ?? abiertosPorOmision,
         Paginacion.Nueva(Pagina, PorPagina),
-        Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"));
+        Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"),
+        Gestor is null or > 0 ? Gestor : throw new Validacion("gestor", "Elige un Gestor"),
+        PersonaValida(Persona));
+
+    /// <summary>MIG-4 (#239): una CURP (18) o un RFC (12 o 13) válidos, en mayúsculas.</summary>
+    private static string? PersonaValida(string? texto)
+    {
+        var t = (texto ?? "").Trim().ToUpperInvariant();
+        if (t.Length == 0)
+        {
+            return null;
+        }
+        try
+        {
+            return t.Length == 18 ? Curp.Nueva(t).Valor : Rfc.Nuevo(t).Valor;
+        }
+        catch (ErrorValor)
+        {
+            throw new Validacion("persona", "Escribe una CURP de 18 caracteres o un RFC de 12 o 13 válidos");
+        }
+    }
 }
 
 /// <param name="Aprobar">Dictamen de ventanilla.</param>
