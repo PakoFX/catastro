@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · «Pedir documento» ofrece solo lo que aplica al trámite (MIG-10, #309)
+
+- **Qué cambió:** la lista `tipos_documento` del caso (y lo que acepta `POST /documentos-solicitados`) son ahora los requisitos de ese tipo de trámite según el catálogo `requisito_tramite` y el tipo de persona que lo pidió, sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el expediente. Con la orden devuelta (MIG-3) sí aparecen los aprobados, para reabrirlos. Un documento que no aplica responde 422 en `clave`; uno ya entregado sigue respondiendo 409. Sin cambios de pantalla.
+- **Por qué:** issue #309. La lista traía todo el catálogo, incluido el recibo predial y documentos ya aprobados.
+- **Toca archivos de otros:** `TramitesPruebas.cs` (DIO-13, Diony): la cédula ya no ofrece el croquis, así que la prueba espera la carta poder.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
+
 ## 2026-12-10 · La CURP del registro se confirma con RENAPO (CES-1, #212)
 
 - **Qué cambió:**
@@ -123,7 +131,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** `GET /casos/gestores` acepta `folio` y entonces no lista a quien ya lleva ese caso ni a quien lo pidió; reasignar al mismo Gestor responde 422 con `campos.gestor` (antes 409). El motivo de reasignar, soltar, rechazar el trámite o la orden y devolver una orden pide al menos 10 caracteres y dos palabras (`MotivoCaso` en Core; la web usa la misma regla en `lib/motivo.ts` y `DialogoMotivo` acepta una `regla`). Pedir documento, el resultado de la visita, la oposición y la espera siguen igual. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #307. La lista ofrecía al mismo Gestor y los motivos aceptaban texto como «aafwqf».
 - **Toca archivos de otros:** `components/datos/DialogoMotivo.tsx` (prop opcional `regla`, compatible), `components/editor/AccionesOrden.tsx` (la regla en «Devolver al Gestor» y «Rechazar en definitiva», que llaman a la API de casos) y el mock de `e2e/fases-bpmn.spec.ts` (la lista ahora lleva `?folio=`).
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `d1df4a1` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
 ## 2026-12-09 · El límite de intentos al vincular aguanta solicitudes simultáneas (EVE-10, #222)
@@ -152,7 +160,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
 - **Por qué:** poder leer y recorrer los resultados a 375 px y distinguir una consulta fallida de una tabla vacía.
-- **Commit:** `pendiente`
+- **Commit:** `940be4b`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · Cada devolución del Director queda en el historial del caso (MIG-9, #308)
