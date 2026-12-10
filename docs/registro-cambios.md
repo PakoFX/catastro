@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
+
+- **Qué cambió:**
+  - `OpcionesTerreno.tsx` (nuevo) reemplaza el menú desplegable del formulario del alta (`DialogoAlta.tsx`) por tarjetas con radio nativo, como las de `OpcionPago`. Cada opción lleva ícono, nombre y una descripción corta.
+  - «No sé» va primero y viene elegida. El grupo dice que el catastro lo verifica en la visita.
+  - `lib/terreno.ts` agrega la descripción de cada opción.
+  - La e2e del alta (`mis-predios-mapa.spec.ts`) elige con los radios y revisa que «No sé» venga elegida.
+- **Por qué:** issue #306. Pide opciones claras para alguien que no sabe de catastro y que diga que el catastro lo verifica. El valor que se manda a la API no cambia. Lo tomó Eve con el acuerdo de Kat.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · Las e2e locales ya no dependen de lo que corra en el 8080 o el 3001
 
 - **Qué cambió:** `playwright.config.ts` manda el proxy de `/api` y `/martin` del Vite de las e2e a un puerto cerrado (`PROXY_API` y `PROXY_MARTIN`, leídos en `vite.config.ts`). Lo que una prueba no simula falla igual que en el CI. `bun dev` sigue igual.
@@ -19,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La pantalla pide `/api/v1/predios/clasificaciones`, que la prueba no simula. En local la petición llegaba a lo que hubiera en el 8080 (aquí, otro programa que respondía HTML), Zod lo rechazaba y salía «Error 500». En el CI responde 502 y la pantalla lo tolera.
   - Además, con la API o Martin de desarrollo encendidos, las e2e locales veían datos reales que el CI no tiene. Por eso la del #524 pasaba aquí y fallaba en el CI.
 - **Pruebas:** suite e2e completa, 578 pasan. Las 2 restantes eran la del #524, ya arreglada con el #579.
-- **Commit:** `pendiente`.
+- **Commit:** `307a9f6`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · El editor se arma con el estilo del mapa, sin esperar a que se dibuje (#572)
@@ -42,21 +53,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** el detalle de la bandeja permite al Gestor generar una referencia SPEI o Paynet en expedientes de ventanilla sin cuenta solicitante. Los casos disponibles se toman al generar la referencia. El PDF conserva la referencia vigente y el vencimiento. La confirmación y la emisión del recibo usan la conciliación y la cola existentes.
 - **Toca archivos de otros (una línea):** `backend/tests/Catastro.Api.Tests/Integracion/AdministracionPruebas.cs` agrega `pago:referencia:todos` a la matriz esperada de permisos del `GES`.
 - **Por qué:** RF-PAG-10 permite que una persona sin cuenta pague con una orden impresa. El titular permanece en el padrón. El correo capturado es el contacto del cargo de Openpay.
-- **Commit:** `pendiente`.
+- **Commit:** `9313b4a`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La migración `0096_orden_sin_cuenta.sql` admite expedientes sin usuario solicitante. Si se requiere volver a exigir una cuenta en base, prepara una migración posterior tras resolver los expedientes registrados sin ella.
 
 ## 2026-12-10 · Desglose de impuestos al pagar (#247)
 
 - **Qué cambió:** la API, la pantalla de pago, la orden y los recibos recién emitidos muestran subtotal, impuestos y total. El IVA figura como no aplicable en los derechos municipales y en el predial del prototipo. El predial conserva su detalle por bimestre. Las tablas extensas de los PDF se dividen entre páginas.
 - **Por qué:** el desglose de RF-PAG-01 y RF-PAG-06 identifica el tratamiento del IVA y conserva el importe cobrado.
-- **Commit:** `pendiente`.
+- **Commit:** `9b7399f`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
 
 ## 2026-12-10 · El editor de trazos tiene satelital y botón para volver al trazo (RF-EDI-01, #564)
 
 - **Qué cambió:** `MapaEditor` tiene el mismo selector «Plano / Satelital» del visor; sobre la foto, manzanas y predios existentes se pintan en claro y el relleno de las manzanas queda transparente (sigue sirviendo para iluminar la manzana bajo el cursor y la destino). Nuevo botón «Ver el trazado» que regresa el mapa al trazo (o a los predios de la orden si aún no hay trazo). El satelital de Esri (`estilo.ts`, también en el visor) tiene tope en z18: en z19 Esri responde «Map data not yet available» en todo el municipio, y con el tope el mapa amplía la foto de z18.
 - **Por qué:** Pako pidió ubicar el terreno con la foto y no perder el trazo al moverse.
-- **Commit:** `pendiente`.
+- **Commit:** `5e99a9a`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
 
 ## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
@@ -92,7 +103,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Toca archivos de otros:** las rutas de `personal/` de Miguel, César, Eve, Jessica y Pako (en la mayoría, solo el contenedor) y `components/estadisticas/`. Los permisos y las llamadas al API no cambian.
 - **Por qué:** issue #194. Lo hizo Diony, con el acuerdo de Kat.
 - **Pruebas:** `e2e/estados-personal.spec.ts`: anchos a 1920 y 360 px, errores 500 con reintento, vacío y axe en los dos temas.
-- **Commit:** `pendiente`
+- **Commit:** `aa37cbf`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
