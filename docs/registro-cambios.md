@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Recibos oficiales en el expediente del ciudadano
+
+- **Qué cambió:** el detalle del trámite muestra folio, tipo, fecha de emisión y estado de los recibos oficiales. Cada recibo con archivo disponible permite descargar su PDF original. La lista se refresca al detectar un recibo nuevo en la confirmación de pago.
+- **Por qué:** permitir consultar y descargar todos los recibos del trámite desde el portal con los permisos existentes.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · La bitácora ya no se bifurca y el verificador marca las ramas (MIG-6, #238)
 
 - **Qué cambió:** migración `0084_bitacora_sin_ramas.sql`. El disparador `fn_bitacora_hash` enlazaba cada fila con la de id más alto, pero el id se asigna antes del candado: con transacciones concurrentes dos filas quedaban enlazadas a la misma (una rama en la operación normal). Ahora la nueva tabla `auditoria.bitacora_cabeza` guarda el hash de la última fila insertada y el disparador la mueve bajo el mismo candado. `verificar_bitacora()` marca rota toda fila posterior a la migración que no sea el primer sucesor de su hash anterior; las filas viejas se encadenaron con la regla anterior y sus ramas no cuentan.

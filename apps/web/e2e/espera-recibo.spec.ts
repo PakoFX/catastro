@@ -46,6 +46,7 @@ async function simularApi(page: Page) {
     n++
     return r.fulfill({ json: conRecibo ? { ...pagadoSinRecibo, recibo } : pagadoSinRecibo })
   })
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   return { consultas: () => n, llegaRecibo: () => (conRecibo = true) }
 }
 

@@ -13,12 +13,14 @@ export function PagoConfirmado({
   folio,
   tipoTramite,
   recibo,
+  reciboEnLista = false,
   esperaAgotada,
   onVolverAConsultar,
 }: {
   folio: string
   tipoTramite: string
   recibo: PagoTramiteOutput['recibo']
+  reciboEnLista?: boolean
   esperaAgotada: boolean
   onVolverAConsultar: () => void
 }) {
@@ -35,7 +37,7 @@ export function PagoConfirmado({
         <Button variant="outline" className="self-start" onClick={onVolverAConsultar}>
           <RefreshCw aria-hidden /> Volver a consultar
         </Button>
-      ) : (
+      ) : !reciboEnLista && (
         <EnlaceRecibo folio={folio} recibo={recibo} />
       )}
     </>
