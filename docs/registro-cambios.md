@@ -12,12 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve quién lleva el caso y su historial (MIG-17, #463)
+
+- **Qué cambió:** las columnas que la bandeja, el detalle y el caso solo daban a GES y DIR ahora también las ve el ADM: `asignado`, `devolucion`, `orden`, `mio` y el historial del caso (`datos_de_personal`), en `Infra/Postgres/Tramites.cs` y `Infra/Postgres/Casos.cs`. Son solo de lectura; las acciones siguen protegidas por permisos.
+- **Por qué:** issue #463. Al recorrer en local, el ADM asignaba un caso y la respuesta decía `"asignado": null`, sin historial ni Gestor en la bandeja.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración.
+
 ## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
 
 - **Qué cambió:** `0085_administrador_administra.sql` se renombra a `0086_administrador_administra.sql`, sin cambiar su contenido. La 0085 de EVE-9 (`0085_aviso_de_vecino_sin_comprador.sql`) entró a `develop` minutos antes. Cada PR pasó su CI por separado, pero juntos una base nueva fallaba al migrar (dos versiones 85: `_bt_check_unique` o «la migración 85 cambió después de aplicarse»), y `NingunNumeroDeMigracionSeRepite` fallaba. ADR-0011, la guía y la entrada de MIG-13 ya dicen 0086.
 - **Si ya aplicaste la del Administrador como 85** (solo quien migró entre las 02:20 y este cambio): `make psql` y luego `UPDATE _sqlx_migrations SET version = 86 WHERE version = 85 AND description = 'administrador administra';`, y después `make migrar`, que aplica la 0085 de Eve.
 - **Por qué:** `develop` no migraba desde cero.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `c6254cf` (2 commits)
 - **Cómo revertirlo:** no se revierte: volvería a haber dos 0085. Si hiciera falta, se renombra otra vez a un número libre.
 
 ## 2026-12-10 · El Administrador administra: ve trámites y casos y los asigna o reasigna (MIG-13 a MIG-16, #451 a #454)
