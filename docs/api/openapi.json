@@ -18029,7 +18029,7 @@
           },
           "editable": {
             "type": "boolean",
-            "description": "El trámite todavía admite captura."
+            "description": "El trámite todavía admite captura y el caso no lo lleva otro Gestor."
           },
           "enviable": {
             "type": "boolean",
