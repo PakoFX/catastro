@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Estados del tablero del personal (KAT-9, #191)
+
+- **Qué cambió:** Inicio muestra indicadores en carga, errores con reintento y accesos para el Gestor según sus permisos. Se ajustó la fecha en móvil y el mensaje cuando no hay indicadores.
+- **Por qué:** evitar que una consulta pendiente o fallida se muestre como un tablero vacío.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Navegación y apariencia del personal (KAT-8, #190)
 
 - **Qué cambió:** la barra del personal incorpora los controles de accesibilidad. El menú usa la paleta oscura del tema, recibe foco visible y distingue la bandeja de sus accesos filtrados.
