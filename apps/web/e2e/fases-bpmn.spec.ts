@@ -110,6 +110,41 @@ test('RF-MOR-02 · la persona moral ve qué documentos le faltan', async ({ page
   await expect(page.getByRole('button', { name: /^Subir Identificación/ })).toBeVisible()
 })
 
+test('RF-MOR-02 · la persona moral corrige un documento observado y vuelve a revisión', async ({ page }) => {
+  await sesion(page, 'MOR', ['predio:ver:propios'])
+  const documentos = (poder: string) => [
+    { clave: 'PODER', nombre: 'Poder del representante', subido_en: poder },
+    { clave: 'INE', nombre: 'Identificación oficial', subido_en: '2026-11-13T09:23:35Z' },
+  ]
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({
+      json: { probada: false, tipo_persona: 'moral', estado: 'observada', motivo: 'El poder no se lee', documentos: documentos('2026-11-13T09:23:35Z') },
+    }),
+  )
+  let enviado = ''
+  await page.route('**/api/v1/cuentas/identidad/documentos', (r) => {
+    enviado = r.request().postData() ?? ''
+    // Con todos los documentos, la API la regresa a revisión y quita el motivo.
+    return r.fulfill({
+      json: { probada: false, tipo_persona: 'moral', estado: 'por_revisar', motivo: null, documentos: documentos('2026-12-10T10:00:00Z') },
+    })
+  })
+  await page.goto('/identidad')
+  await expect(page.getByText('Corrige tus documentos', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('El poder no se lee')
+
+  const poder = page.getByRole('listitem').filter({ hasText: 'Poder del representante' })
+  await poder.locator('input[type="file"]').setInputFiles({ name: 'poder.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% poder\n') })
+
+  await expect(page.getByText('Poder del representante: recibido')).toBeVisible()
+  await expect(page.getByText('En revisión', { exact: true })).toBeVisible()
+  await expect(page.getByText('Corrige tus documentos', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('El poder no se lee')).toHaveCount(0)
+  await expect(poder.getByText('Recibido el', { exact: false })).toBeVisible()
+  expect(enviado).toContain('name="tipo"\r\n\r\nPODER')
+  expect(enviado).toContain('filename="poder.pdf"')
+})
+
 test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', async ({ page }) => {
   const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
   await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
