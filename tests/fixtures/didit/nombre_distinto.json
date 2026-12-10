@@ -1,0 +1,23 @@
+{
+  "request_id": "7b0e2a0c-0002-4c1e-9f00-000000000002",
+  "database_validation": {
+    "status": "In Review",
+    "issuing_state": "MEX",
+    "validation_type": "one_by_one",
+    "match_type": "partial_match",
+    "validations": [
+      {
+        "service_id": "mex_renapo_curp",
+        "service_name": "RENAPO CURP",
+        "validation": { "identification_number": "full_match", "full_name": "partial_match" },
+        "outcome_code": "PARTIAL_MATCH",
+        "outcome_detail": "CURP vigente; el nombre coincide en parte"
+      }
+    ],
+    "warnings": [],
+    "errors": []
+  },
+  "vendor_data": null,
+  "metadata": null,
+  "created_at": "2026-12-10T10:00:00Z"
+}

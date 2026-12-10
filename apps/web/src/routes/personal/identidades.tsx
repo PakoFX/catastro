@@ -20,7 +20,7 @@ import {
   useDecidirIdentidad,
 } from '@/lib/api/endpoints/cuentas/cuentas'
 import { formatoFecha } from '@/lib/formato'
-import { ESTADOS_IDENTIDAD } from '@/lib/identidad'
+import { ESTADOS_IDENTIDAD, renapo } from '@/lib/identidad'
 
 export const Route = createFileRoute('/personal/identidades')({
   validateSearch: z.object({ buscar: z.string().optional().catch(undefined), cuenta: z.coerce.number().int().optional().catch(undefined) }),
@@ -111,6 +111,14 @@ function Cuenta({ id }: { id: number }) {
           <dt className="text-muted-foreground">En el padrón</dt>
           <dd className="font-semibold">{d.en_padron ?? 'No está; se registra al validar'}</dd>
         </div>
+        <div>
+          <dt className="text-muted-foreground">CURP en RENAPO</dt>
+          <dd>
+            <Chip tono={renapo(d.renapo).tono} tamano="chico">
+              {renapo(d.renapo).etiqueta}
+            </Chip>
+          </dd>
+        </div>
         {d.motivo && (
           <div>
             <dt className="text-muted-foreground">Último motivo</dt>
@@ -121,6 +129,11 @@ function Cuenta({ id }: { id: number }) {
       {d.cuenta_previa && (
         <p role="alert" className="rounded-md bg-warning-bg p-3 text-sd text-warning-fg">
           Esa persona ya tiene una cuenta: esta no se puede validar.
+        </p>
+      )}
+      {renapo(d.renapo).bloquea && (
+        <p role="alert" className="rounded-md bg-warning-bg p-3 text-sd text-warning-fg">
+          RENAPO no reconoce esa CURP: no se puede validar. Pide corrección para que la persona revise su CURP.
         </p>
       )}
       <ul className="flex flex-col gap-2">
@@ -142,7 +155,7 @@ function Cuenta({ id }: { id: number }) {
       </ul>
       {!['validada', 'rechazada'].includes(d.resumen.estado) && (
         <div className="flex flex-wrap gap-3">
-          {DECISIONES.map((x) => (
+          {DECISIONES.filter((x) => x.decision !== 'valida' || !renapo(d.renapo).bloquea).map((x) => (
             <DialogoMotivo
               key={x.decision}
               disparador={<Button variant={x.variante}>{x.boton}</Button>}
