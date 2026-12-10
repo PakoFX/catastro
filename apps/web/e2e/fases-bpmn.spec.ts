@@ -378,26 +378,57 @@ test('KAT-20: la captura muestra completo un nombre largo de la API', async ({ p
 
 test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
   await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
-  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite('en_revision', 'no_adeudo'), asignado: 'Iván Gestor' } }))
-  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
-  await page.route('**/api/v1/casos/gestores**', (r) =>
-    r.fulfill({ json: [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }] }),
-  )
+  const motivo = 'Iván está de vacaciones'
+  let asignado = 'Iván Gestor'
+  const casoActual = () => ({
+    ...caso,
+    asignado,
+    movimientos: asignado === 'Gema Gestora'
+      ? [{ tipo: 'reasignar', de: 'Iván Gestor', a: asignado, por: 'Dora Directora', motivo, creado_en: '2026-12-07T16:00:00Z' }]
+      : [],
+  })
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite('en_revision', 'no_adeudo'), asignado, gestor: asignado } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: casoActual() }))
+  await page.route('**/api/v1/casos/gestores**', (r) => {
+    expect(new URL(r.request().url()).searchParams.get('folio')).toBe(FOLIO)
+    const gestores = [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }]
+    return r.fulfill({ json: gestores.filter((g) => g.nombre !== asignado) })
+  })
   let cuerpo: unknown
   await page.route(`**/api/v1/tramites/${FOLIO}/caso/reasignar`, (r) => {
     cuerpo = r.request().postDataJSON()
-    return r.fulfill({ json: caso })
+    asignado = 'Gema Gestora'
+    return r.fulfill({ json: casoActual() })
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Gestor asignado: Iván Gestor.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reasignar' })).toBeDisabled()
   await page.getByLabel('Gestor que lo recibe').click()
+  await expect(page.getByRole('option', { name: /Iván Gestor/ })).toHaveCount(0)
   await page.getByRole('option', { name: /Gema Gestora · 1 caso abierto/ }).click()
   await page.getByRole('button', { name: 'Reasignar' }).click()
-  await page.getByLabel('Motivo').fill('Iván está de vacaciones')
+  await page.getByLabel('Motivo').fill(motivo)
   await page.getByRole('dialog').getByRole('button', { name: 'Reasignar' }).click()
   await expect(page.getByText(/reasignado a Gema Gestora/)).toBeVisible()
-  expect(cuerpo).toEqual({ gestor: 7, motivo: 'Iván está de vacaciones' })
+  await expect(page.getByText('Gestor asignado: Gema Gestora.')).toBeVisible()
+  await expect(page.getByText('Dora Directora lo reasignó de Iván Gestor a Gema Gestora.')).toBeVisible()
+  await expect(page.getByText(`Motivo: ${motivo}`)).toBeVisible()
+  expect(cuerpo).toEqual({ gestor: 7, motivo })
 })
+
+for (const [estado, permisos, descripcion] of [
+  ['en_revision', ['tramite:ver:todos'], 'sin permiso para reasignar'],
+  ['emitido', ['tramite:ver:todos', 'caso:reasignar:todos'], 'con el caso cerrado'],
+] as const) {
+  test(`RF-CAS-06 · el Director no tiene acción de reasignar ${descripcion}`, async ({ page }) => {
+    await sesion(page, 'DIR', [...permisos])
+    await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite(estado, 'no_adeudo'), asignado: 'Iván Gestor' } }))
+    await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, asignado: 'Iván Gestor' } }))
+    await page.goto(`/personal/bandeja/${FOLIO}`)
+    await expect(page.getByRole('heading', { name: 'Expediente', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Reasignar caso' })).toHaveCount(0)
+  })
+}
 
 test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async ({ page }) => {
   await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
@@ -453,8 +484,13 @@ test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial d
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText('Gema Gestora tomó el caso.')).toBeVisible()
   await page.getByRole('button', { name: 'Soltar caso' }).click()
-  await page.getByLabel('Motivo').fill('Me toca ventanilla')
-  await page.getByRole('dialog').getByRole('button', { name: 'Soltar caso' }).click()
+  const dialogo = page.getByRole('dialog')
+  const confirmar = dialogo.getByRole('button', { name: 'Soltar caso' })
+  await confirmar.click()
+  await expect(dialogo.getByText('Explícalo con al menos 2 palabras y 10 caracteres')).toBeVisible()
+  expect(cuerpo).toBeUndefined()
+  await dialogo.getByLabel('Motivo').fill('Me toca ventanilla')
+  await confirmar.click()
   await expect(page.getByText('Está libre.')).toBeVisible()
   await expect(page.getByText('Gema Gestora soltó el caso.')).toBeVisible()
   await expect(page.getByText('Motivo: Me toca ventanilla')).toBeVisible()
@@ -479,8 +515,10 @@ test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles q
           fila('CAT-2026-000902', null, 0),
           fila('CAT-2026-000903', 'Iván Gestor', -2),
           fila('CAT-2026-000904', 'Iván Gestor', null, 'emitido'),
+          fila('CAT-2026-000905', 'Gema Gestora', 3),
+          fila('CAT-2026-000906', 'Gema Gestora', 4),
         ],
-        total: 4,
+        total: 6,
       },
     })
   })
@@ -502,6 +540,8 @@ test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles q
   await expect(page.getByRole('row', { name: /000902/ })).toContainText('Vence hoy')
   await expect(page.getByRole('row', { name: /000903/ })).toContainText('Venció hace 2 días hábiles')
   await expect(page.getByRole('row', { name: /000904/ })).not.toContainText('hábil')
+  await expect(page.getByText('Quedan 3 días hábiles')).toHaveClass(/\btext-destructive\b/)
+  await expect(page.getByText('Quedan 4 días hábiles')).not.toHaveClass(/\btext-destructive\b/)
 })
 
 test('KAT-11: el expediente del personal se recupera de un error de carga', async ({ page }, info) => {

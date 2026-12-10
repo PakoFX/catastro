@@ -115,6 +115,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `5760690`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Pruebas de reasignación, liberación y plazo de la Bandeja (KAT-19, #201)
+
+- **Qué cambió:** las e2e de RF-CAS-01 y RF-CAS-06 verifican el cambio de Gestor y su motivo en el historial, la visibilidad de «Reasignar caso» según permiso y estado, el motivo obligatorio al soltar y la alerta a partir de tres días hábiles.
+- **Por qué:** al rediseñar el expediente y la Bandeja, estas pruebas aseguran que se conserven los controles del personal y los plazos calculados por la API.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Asignación de casos desde el tablero del Administrador (KAT-27, #456)
 
 - **Qué cambió:** el tablero enlaza a los casos sin asignar y la Bandeja muestra la carga de cada Gestor en el filtro. La ficha usa «Asignar» cuando el caso está libre y «Reasignar» cuando ya tiene Gestor. Al confirmar con motivo, se actualizan la Bandeja, la carga por Gestor y el historial del caso.
