@@ -42,6 +42,12 @@ async function simularApi(page: Page, detalle: () => object) {
 }
 
 const problema = (status: number, cuerpo: object) => ({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, ...cuerpo }) })
+/** DIO-8: la INE se sube en su diálogo (dos fotos o un PDF). Los demás documentos tienen su selector en el renglón. */
+async function subirInePdf(page: Page, archivo: { name: string; mimeType: string; buffer: Buffer }) {
+  await page.getByRole('button', { name: 'Subir Identificación oficial' }).click()
+  await page.getByRole('dialog').locator('input[accept*="pdf"]').setInputFiles(archivo)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
 const foto = { name: 'ine.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }
 
 test('DIO-10 · RF-DOC-01 · un archivo con formato no válido dice qué formatos se aceptan', async ({ page }) => {
@@ -92,7 +98,7 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
 
   // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
   await sinBrincos(page, { aviso, expediente: page.getByRole('heading', { name: 'Expediente' }) }, async () => {
-    await page.locator('input[type="file"]').first().setInputFiles(pdf)
+    await subirInePdf(page, pdf)
     await expect(enviar).toBeEnabled()
   })
   await expect(aviso).toContainText('Ya puedes enviarlo a revisión cuando quieras.')
@@ -170,7 +176,7 @@ test('DIO-13 · RF-DOC-04 · el expediente dice si el predio está al corriente,
   await page.goto(`/mis-tramites/${FOLIO}`)
   await expect(page.getByText('Al corriente', { exact: true })).toBeVisible()
   await expect(page.getByText('Sin pagos pendientes. No hace falta el recibo.')).toBeVisible()
-  await expect(page.locator('input[type="file"]')).toHaveCount(alta.requisitos.length) // el predial no tiene «Subir»
+  await expect(page.locator('input[type="file"]')).toHaveCount(alta.requisitos.length - 1) // el predial no tiene «Subir» y la INE abre su diálogo
   predial = 'con_adeudo'
   await page.reload()
   await expect(page.getByText('Con adeudo', { exact: true })).toBeVisible()

@@ -41,6 +41,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `338b783` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración.
 
+## 2026-12-10 · La INE se sube por los dos lados y el Gestor la comprueba (DIO-8, #232)
+
+- **Qué cambió:**
+  - El ciudadano sube el frente y el reverso de su INE; la web une las dos fotos en un solo archivo. También puede subir un PDF que ya traiga los dos lados. La API sigue recibiendo un archivo por documento.
+  - En la Bandeja, el Gestor usa «Comprobar INE». El diálogo lee el CIC y el identificador del ciudadano del QR pequeño del reverso; si es un PDF o no se lee, se escriben. La CURP y el nombre no vienen en ningún QR: el diálogo los lee del frente con OCR y los propone; la CURP solo se propone si su dígito verificador cuadra. El Gestor los compara con la credencial y corrige, y el sistema dice si son los de la cuenta que pidió el trámite (los del titular, si la cuenta es de una empresa).
+  - El resultado solo informa: el Gestor aprueba o rechaza como antes.
+  - `GET /tramites/{folio}/documentos/consultas-ine` y `POST /tramites/{folio}/documentos/{id}/consulta-ine`, con la migración **0088** (`tramites.consulta_ine`): guarda quién consultó, cuándo, la vigencia y si la CURP y el nombre coincidieron. Los datos de la credencial no se guardan.
+  - La vigencia la responde `VerificadorIneSimulado`, detrás de `IVerificadorIne`. Solo acepta los CIC inventados 900000001 (vigente), 900000002 (no vigente), 900000003 (no encontrada) y 900000004 (sin respuesta), y la pantalla lo avisa.
+  - Dependencia nueva en la web: `zxing-wasm` (MIT), porque Chrome y Edge en Windows no leen QR y el reverso trae tres. Se baja de nuestro servidor solo al abrir el diálogo; la foto no sale del navegador para leerla. Y `tesseract.js` (Apache 2.0) para el OCR del frente: el motor sale de nuestro servidor y el modelo de español, `spa.traineddata.gz` (2 MB, Apache 2.0), vive en `apps/web/public/ocr` en lugar de bajarse de un CDN.
+- **Por qué:** issue #232, RF-DOC-03. No había lectura del QR, consulta de vigencia ni comparación con la cuenta. Falta elegir proveedor y su llave para consultar credenciales reales. Que la CURP exista en RENAPO es CES-1 (#212).
+- **Toca archivos de otros:** `apps/web/vite.config.ts` (la librería en `optimizeDeps`) y `routes/personal/bandeja/$folio.tsx` (la muestra en el renglón de la INE).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` sin borrar la 0088 si ya se aplicó: la tabla puede quedarse sin uso.
+
 ## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
 
 - **Qué cambió:** `0085_administrador_administra.sql` se renombra a `0086_administrador_administra.sql`, sin cambiar su contenido. La 0085 de EVE-9 (`0085_aviso_de_vecino_sin_comprador.sql`) entró a `develop` minutos antes. Cada PR pasó su CI por separado, pero juntos una base nueva fallaba al migrar (dos versiones 85: `_bt_check_unique` o «la migración 85 cambió después de aplicarse»), y `NingunNumeroDeMigracionSeRepite` fallaba. ADR-0011, la guía y la entrada de MIG-13 ya dicen 0086.
@@ -433,7 +447,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Los expedientes viejos conservan su archivo, y si un Gestor ya había pedido el recibo, se puede entregar.
   - Contrato, cliente generado y ERS (RF-DOC-04) al día. Pruebas: integración (`Dio_13_…`) y e2e.
 - **Por qué:** RF-DOC-01 y RF-DOC-04. El catastro ya tiene el predial en su base; pedir el papel era redundante. Cierra DIO-13 (#312).
-- **Commit:** `pendiente`
+- **Commit:** `3f2f0b5`
 - **Cómo revertirlo:** `git revert <hash>` sin borrar la 0074 si ya se aplicó: la columna puede quedarse sin uso. Para volver a pedir el recibo, una migración nueva con `UPDATE catalogo.tipo_documento SET consulta_sistema = false WHERE clave = 'PREDIAL'`.
 
 ## 2026-12-09 · La sesión ya no se escribe en cada request

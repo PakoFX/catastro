@@ -1,0 +1,4 @@
+spa.traineddata.gz: modelo de español de Tesseract (tessdata_best, versión entera), copiado del paquete
+@tesseract.js-data/spa 1.0.0 (carpeta 4.0.0_best_int). Lo usa la lectura del frente de la INE (DIO-8, RF-DOC-03)
+para no bajarlo de un CDN. Licencia: Apache 2.0, https://github.com/tesseract-ocr/tessdata_best
+Si se actualiza tesseract.js, se vuelve a copiar de node_modules.

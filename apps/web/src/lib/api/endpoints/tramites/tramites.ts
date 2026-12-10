@@ -27,6 +27,8 @@ import type {
 import {
   CapturaCedula,
   CasoTramite,
+  ConsultaIne,
+  ConsultasIne,
   DetalleTramite,
   DocumentoEmitido,
   DocumentoRevision,
@@ -38,6 +40,8 @@ import type {
   CapturaCedulaOutput,
   CasoTramiteOutput,
   CodigoAceptacion,
+  ConsultaIneOutput,
+  ConsultasIneOutput,
   DatosCaptura,
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
@@ -52,6 +56,7 @@ import type {
   RegresoDirector,
   ResultadoVisita,
   RevisionDocumento,
+  SolicitudConsultaIne,
   SolicitudDocumento,
   SolicitudReasignacion,
   SolicitudSoltar,
@@ -1798,7 +1803,298 @@ export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisi
 
 
 
-export type enviarAFirmaResponse200 = {
+export type consultasIneResponse200 = {
+  data: ConsultasIneOutput
+  status: 200
+}
+
+export type consultasIneResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type consultasIneResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type consultasIneResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type consultasIneResponseSuccess = (consultasIneResponse200) & {
+  headers: Headers;
+};
+export type consultasIneResponseError = (consultasIneResponse401 | consultasIneResponse403 | consultasIneResponse404) & {
+  headers: Headers;
+};
+
+export const getConsultasIneUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/consultas-ine`
+}
+
+/**
+ * @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`.
+ */
+export const consultasIne = async (folio: string, options?: RequestInit): Promise<consultasIneResponseSuccess> => {
+
+  const res = await fetch(getConsultasIneUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: consultasIneResponseError['data'], status?: number} = new globalThis.Error();
+    const data : consultasIneResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ConsultasIne.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as consultasIneResponseSuccess
+}
+
+
+
+
+
+export const getConsultasIneQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/consultas-ine`
+    ] as const;
+    }
+
+
+export const getConsultasIneQueryOptions = <TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getConsultasIneQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof consultasIne>>> = ({ signal }) => consultasIne(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ConsultasIneQueryResult = NonNullable<Awaited<ReturnType<typeof consultasIne>>>
+export type ConsultasIneQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof consultasIne>>,
+          TError,
+          Awaited<ReturnType<typeof consultasIne>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof consultasIne>>,
+          TError,
+          Awaited<ReturnType<typeof consultasIne>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getConsultasIneQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type consultarIneResponse200 = {
+  data: ConsultaIneOutput
+  status: 200
+}
+
+export type consultarIneResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type consultarIneResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type consultarIneResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type consultarIneResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type consultarIneResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type consultarIneResponse503 = {
+  data: Problema
+  status: 503
+}
+
+export type consultarIneResponseSuccess = (consultarIneResponse200) & {
+  headers: Headers;
+};
+export type consultarIneResponseError = (consultarIneResponse401 | consultarIneResponse403 | consultarIneResponse404 | consultarIneResponse409 | consultarIneResponse422 | consultarIneResponse503) & {
+  headers: Headers;
+};
+
+export const getConsultarIneUrl = (folio: string,
+    id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}/consulta-ine`
+}
+
+/**
+ * @summary El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta.
+No aprueba ni rechaza, y los datos de la credencial no se guardan. Permiso `documento:revisar:todos`.
+ */
+export const consultarIne = async (folio: string,
+    id: number,
+    solicitudConsultaIne: SolicitudConsultaIne, options?: RequestInit): Promise<consultarIneResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getConsultarIneUrl(folio,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudConsultaIne)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: consultarIneResponseError['data'], status?: number} = new globalThis.Error();
+    const data : consultarIneResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ConsultaIne.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as consultarIneResponseSuccess
+}
+
+
+
+
+
+export const getConsultarIneMutationKey = () => ['consultarIne'] as const;
+
+export const getConsultarIneMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof consultarIne>>, TError,ConsultarIneMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof consultarIne>>, TError,ConsultarIneMutationVariables, TContext> => {
+
+const mutationKey = getConsultarIneMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof consultarIne>>, ConsultarIneMutationVariables> = (props) => {
+          const {folio,id,data} = props ?? {};
+
+          return  consultarIne(folio,id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConsultarIneMutationResult = NonNullable<Awaited<ReturnType<typeof consultarIne>>>
+    export type ConsultarIneMutationBody = SolicitudConsultaIne
+    export type ConsultarIneMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ConsultarIneMutationVariables = {folio: string;id: number;data: SolicitudConsultaIne}
+
+    /**
+ * @summary El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta.
+No aprueba ni rechaza, y los datos de la credencial no se guardan. Permiso `documento:revisar:todos`.
+ */
+export const useConsultarIne = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof consultarIne>>, TError,ConsultarIneMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof consultarIne>>,
+        TError,
+        ConsultarIneMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConsultarIneMutationOptions(options), queryClient);
+    }
+    export type enviarAFirmaResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }
