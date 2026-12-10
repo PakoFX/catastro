@@ -1,5 +1,13 @@
 # Catastro Municipal de Coatzacoalcos
 
+[![CI](https://github.com/PakoFX/catastro/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/PakoFX/catastro/actions/workflows/ci.yml)
+[![Versión](https://img.shields.io/github/v/release/PakoFX/catastro?label=versi%C3%B3n)](https://github.com/PakoFX/catastro/releases)
+[![En línea](https://img.shields.io/website?url=https%3A%2F%2Fpakofx.online&label=pakofx.online)](https://pakofx.online)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white)
+![PostGIS](https://img.shields.io/badge/PostgreSQL%2017-PostGIS%203.5-336791?logo=postgresql&logoColor=white)
+![MapLibre](https://img.shields.io/badge/MapLibre-3D-396CB2?logo=maplibre&logoColor=white)
+
 > **PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL**
 >
 > Sistema de gestión catastral para el H. Ayuntamiento de Coatzacoalcos, Veracruz: desde la consulta ciudadana hasta los movimientos cartográficos, con firma digital, pagos en sandbox y auditoría encadenada.
@@ -7,7 +15,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `0.11.1` ([notas](docs/versiones/v0.11.1.md)) |
+| **Versión** | `0.11.1` ([notas](docs/versiones/v0.11.1.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -249,6 +257,24 @@ Git Flow (ADR-0003):
 | 11 a 16 | Roles y flujos del BPMN: cuentas, casos, cobros, predial, cartografía, valores y retiros | Hechas (0.8.0) |
 
 El detalle, casilla por casilla, está en [`PLAN.md`](PLAN.md).
+
+---
+
+## Equipo
+
+Cada módulo tiene un dueño; las tareas viven en los [issues](https://github.com/PakoFX/catastro/issues) y el reparto completo está en [`docs/tareas/README.md`](docs/tareas/README.md).
+
+| Quién | Módulos |
+| --- | --- |
+| Pako ([@PakoFX](https://github.com/PakoFX)) | Mapa y 3D, editor cartográfico, valores, estadísticas, despliegue, CI y releases |
+| Kat ([@KatiaChable](https://github.com/KatiaChable)) | Portal y diseño de todas las pantallas |
+| César ([@cesar-trujillo](https://github.com/cesar-trujillo)) | Cuentas y acceso, roles y permisos, firma de documentos |
+| Eve ([@EveAz-c](https://github.com/EveAz-c)) | Vinculación de predios y movimientos catastrales |
+| Diony ([@DionyDRz](https://github.com/DionyDRz)) | Trámites, documentos y validación |
+| Miguel ([@CarMig212](https://github.com/CarMig212)) | Casos y bandeja, administración y bitácora |
+| Jessica ([@JessicaHZ](https://github.com/JessicaHZ)) | Pagos y recibos, verificador público |
+
+¿Quieres colaborar? Lee [`AGENTS.md`](AGENTS.md): cómo se levanta en local, cómo se trabaja (rama → PR → CI en verde → «Rebase and merge») y qué hacer si algo falla.
 
 ---
 
