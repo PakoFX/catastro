@@ -95,6 +95,16 @@ public sealed partial class PgTx
             EnumBd.Parse<EstadoOrdenPago>(f.Estado));
     }
 
+    public async Task<OrdenPagoId?> OrdenDePasarela(string orderId, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            """
+            SELECT orden_pago_id FROM pagos.orden_pago
+             WHERE order_id IN (@orderId, @baseId)
+             ORDER BY (order_id = @orderId) DESC LIMIT 1
+            """,
+            new { orderId, baseId = Cobro.OrderIdBase(orderId) },
+            ct)) is { } id ? new OrdenPagoId(id) : null;
+
     public Task GuardarOrden(OrdenPago orden, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE pagos.orden_pago SET estado = @estado::text::catalogo.estado_orden_pago WHERE orden_pago_id = @id",
@@ -358,7 +368,18 @@ public sealed partial class PgTx
 
     private sealed record FilaCorrida(int Expiradas, int Consultas);
 
-    /// <summary>Expira órdenes vencidas, encola la re-consulta de cada cargo abierto y agenda la siguiente.</summary>
+    public Task AgendarConciliacion(CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            SELECT pg_advisory_xact_lock(hashtext('pagos.conciliacion_diaria'));
+            INSERT INTO auditoria.cola_trabajo (tipo, payload, ejecutar_en)
+            SELECT 'conciliar', '{"tipo": "conciliar"}', pagos.siguiente_conciliacion()
+             WHERE NOT EXISTS (SELECT 1 FROM auditoria.cola_trabajo
+                                WHERE tipo = 'conciliar' AND terminado_en IS NULL AND ejecutar_en > now())
+            """,
+            null, ct));
+
+    /// <summary>Expira órdenes vencidas y encola las consultas por identificador.</summary>
     public async Task<CorridaConciliacion> ConciliacionDiaria(CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleAsync<FilaCorrida>(Cmd("SELECT expiradas, consultas FROM pagos.conciliacion_diaria()", null, ct));
