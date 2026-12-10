@@ -378,7 +378,7 @@ test('KAT-20: la captura muestra completo un nombre largo de la API', async ({ p
 
 test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
   await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
-  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision', 'no_adeudo') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite('en_revision', 'no_adeudo'), asignado: 'Iván Gestor' } }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
   await page.route('**/api/v1/casos/gestores**', (r) =>
     r.fulfill({ json: [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }] }),

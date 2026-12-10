@@ -61,7 +61,7 @@ function Bandeja() {
   const lista = useQuery(
     getBandejaQueryOptions({ pagina, por_pagina: POR_PAGINA, estado, tipo, caso, gestor, persona: deQuien }, { query: { placeholderData: (p) => p } }),
   )
-  // La lista de Gestores es del Director (RF-CAS-06); el Gestor ya tiene «Míos».
+  // RF-CAS-06: Dirección y Administración ven la carga de cada Gestor.
   const reasigna = (useQuery(consultaSesion()).data?.data.permisos ?? []).includes('caso:reasignar:todos')
   const gestores = useQuery({ ...getGestoresActivosQueryOptions(), enabled: reasigna }).data?.data ?? []
   const datos = lista.data?.data
@@ -100,7 +100,10 @@ function Bandeja() {
             id="gestor"
             etiqueta="Gestor"
             valor={gestor ? String(gestor) : undefined}
-            opciones={gestores.map((g) => ({ valor: String(g.id), etiqueta: g.nombre }))}
+            opciones={gestores.map((g) => ({
+              valor: String(g.id),
+              etiqueta: `${g.nombre} · ${g.abiertos} ${g.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}`,
+            }))}
             onCambiar={(v) => navegar({ search: (s) => ({ ...s, gestor: v ? Number(v) : undefined, pagina: 1 }) })}
           />
         )}

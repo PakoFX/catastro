@@ -63,7 +63,10 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
       <div className="grid items-start gap-4 sm:grid-cols-2">
         {rol === 'ADM' && (
           <Bloque titulo="Casos recientes" casos={casos} vacio="No hay casos abiertos.">
-            {!hayMasCasos && <Link to="/personal/bandeja" search={{ pagina: 1 }} className={enlace}>Ver bandeja de trámites</Link>}
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {!hayMasCasos && <Link to="/personal/bandeja" search={{ pagina: 1 }} className={enlace}>Ver bandeja de trámites</Link>}
+              <Link to="/personal/bandeja" search={{ caso: 'libres', pagina: 1 }} className={enlace}>Ver casos sin asignar</Link>
+            </div>
           </Bloque>
         )}
         {gestor && (
