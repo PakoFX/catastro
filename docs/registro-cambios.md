@@ -12,6 +12,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve la actividad de un usuario en la bitácora (MIG-7, #240)
+
+- **Qué cambió:** solo la web. La bitácora acepta `?usuario=<id>` y lo manda a `GET /bitacora` y `GET /solicitudes`; el filtro se conserva al cambiar de pestaña. Arriba de la tabla, un renglón reservado (sin brincos) dice «Actividad de …» con «Quitar filtro». Hay un buscador de usuario (`GET /usuarios?q=`, desde 3 letras), el correo de cada renglón lleva a su actividad, y la ficha del usuario tiene «Ver su actividad». Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #240. La API ya filtraba por usuario, pero la pantalla no lo usaba.
+- **Commit:** `pendiente` (2 commits)
+
 ## 2026-12-10 · La bitácora ya no se bifurca y el verificador marca las ramas (MIG-6, #238)
 
 - **Qué cambió:** migración `0084_bitacora_sin_ramas.sql`. El disparador `fn_bitacora_hash` enlazaba cada fila con la de id más alto, pero el id se asigna antes del candado: con transacciones concurrentes dos filas quedaban enlazadas a la misma (una rama en la operación normal). Ahora la nueva tabla `auditoria.bitacora_cabeza` guarda el hash de la última fila insertada y el disparador la mueve bajo el mismo candado. `verificar_bitacora()` marca rota toda fila posterior a la migración que no sea el primer sucesor de su hash anterior; las filas viejas se encadenaron con la regla anterior y sus ramas no cuentan.
