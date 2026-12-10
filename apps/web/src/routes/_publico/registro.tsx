@@ -10,6 +10,7 @@ import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
+import { useRevalidarConfirmacion } from '@/components/acceso/useRevalidarConfirmacion'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -92,6 +93,7 @@ export function Registro() {
     },
   })
 
+  useRevalidarConfirmacion(form, 'contrasena', 'confirmar_contrasena')
   const tipoPersona = form.watch('tipo_persona')
 
   async function enviar({ aviso: _, confirmar_contrasena: __, rfc, segundo_apellido, razon_social, ...datos }: z.output<typeof esquema>) {

@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El aviso «Las contraseñas no coinciden» se quita al corregir la contraseña (CES)
+
+- **Qué cambió:** en «Crear cuenta» y «Restablecer contraseña», al cambiar la contraseña se vuelve a revisar la confirmación (si ya tiene algo escrito), con el hook nuevo `acceso/useRevalidarConfirmacion.ts`. Nuevas e2e en `acceso.spec.ts` para las dos pantallas.
+- **Por qué:** el formulario solo revisaba el campo que cambiaba. Si la confirmación se escribía antes o se corregía la contraseña después, el aviso «no coinciden» se quedaba aunque ya coincidieran, y solo se quitaba al volver a escribir o pegar la confirmación. Las e2e fallan sin el cambio.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Los PNG ya se aceptan al subir documentos (DIO-15, #532)
 
 - **Qué cambió:** `Documentos.TipoArchivo` (`Catastro.Core/Tramites/Documentos.cs`) reconoce el PNG comparando sus 8 bytes de firma (`89 50 4E 47 0D 0A 1A 0A`) directamente. La prueba `ArchivoPorContenido` agrega el caso del PNG.
