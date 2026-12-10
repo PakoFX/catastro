@@ -48,6 +48,7 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
         var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
 
         var (e, t) = await Leer(await ca.PostAsync(U("/api/v1/tramites"), JsonContent.Create(new { tipo = "cedula", predio })));
@@ -76,6 +77,7 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("application/pdf", propio.Content.Headers.ContentType?.MediaType);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString((await propio.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await ges.GetAsync(U(pdf))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adm.GetAsync(U(pdf))).StatusCode); // DIO-14: solo lee trámites
         Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U(pdf))).StatusCode);
 
         // El QR: el verificador público comprueba la firma Ed25519 y responde «vigente» (sin vencimiento, RF-44).

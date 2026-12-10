@@ -95,6 +95,12 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
 
+        // DIO-14 (#466): el Administrador solo lee trámites y también ve el documento; una cuenta ajena, no.
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        Assert.Equal(cedula.Folio, (await Get(cAdm, rutaDoc)).Item2.GetProperty("folio").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await cAdm.GetAsync(U($"{rutaDoc}/pdf"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U($"{rutaDoc}/pdf"))).StatusCode);
+
         using var anonimo = api.CreateClient();
         var (_, v) = await Get(anonimo, $"/api/v1/verificar/{cedula.Uuid}");
         Assert.Equal(("vigente", "cedula"), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
