@@ -6,13 +6,14 @@ export type TipoServicio = z.infer<typeof tipoServicio>
 const identificacion = 'Identificación oficial (INE) para personas físicas.'
 const acreditacion = 'Acta constitutiva y poder notarial del representante para personas morales.'
 const escritura = 'Escritura o título de propiedad.'
+export const requisitoRepresentacionPredioAjeno = 'Instrumento público o carta poder notariada, si el predio es de otra persona.'
 
 export const FICHAS_SERVICIOS = {
   cedula: {
     titulo: 'Cédula catastral',
     descripcion: 'Solicita el documento que reúne los datos de identificación y las características de tu predio.',
     boton: 'Solicitar cédula catastral',
-    requisitos: [identificacion, acreditacion, escritura, 'Último recibo de predial pagado.', 'Carta poder simple con copias de las identificaciones de los testigos, si corresponde.'],
+    requisitos: [identificacion, acreditacion, escritura, 'Último recibo de predial pagado.', requisitoRepresentacionPredioAjeno],
     vigencia: '90 días naturales',
     resultado: 'Cédula catastral firmada digitalmente, con código QR para verificarla.',
   },
@@ -20,7 +21,7 @@ export const FICHAS_SERVICIOS = {
     titulo: 'Constancia de no adeudo',
     descripcion: 'Solicita el documento que acredita que tu predio está al corriente en el impuesto predial.',
     boton: 'Constancia de no adeudo',
-    requisitos: [identificacion, 'Poder notarial del representante para personas morales.', 'Último recibo de predial pagado.', 'Carta poder simple con copias de las identificaciones de los testigos, si corresponde.', 'El predio debe estar al corriente en el impuesto predial.'],
+    requisitos: [identificacion, 'Poder notarial del representante para personas morales.', 'Último recibo de predial pagado.', requisitoRepresentacionPredioAjeno, 'El predio debe estar al corriente en el impuesto predial.'],
     vigencia: '60 días naturales',
     resultado: 'Constancia firmada digitalmente, con código QR para verificarla.',
   },

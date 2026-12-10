@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Requisitos de representación en textos públicos (KAT-23, #368)
+
+- **Qué cambió:** fichas de servicios, Ayuda y aviso de privacidad especifican instrumento público o carta poder notariada para trámites de predios ajenos.
+- **Por qué:** alinear la información pública con los requisitos del expediente y evitar que el ciudadano presente una carta poder simple.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Componentes compartidos de interfaz (KAT-16, #198)
 
 - **Qué cambió:** se unificaron el regreso entre pantallas, el selector de archivos, las secciones informativas, los selectores con etiqueta y el formato de direcciones. Se eliminó la implementación duplicada de cada caso.
