@@ -150,7 +150,7 @@ test('RF-PAG-02 · los errores de la tarjeta no empujan nada', async ({ page }) 
 
 for (const caso of [
   { tipo: 'alta', estado: 'por_autorizar', mensaje: 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.' },
-  { tipo: 'cedula', estado: 'pagado', mensaje: 'Pago confirmado. Tu trámite pasa a firma.' },
+  { tipo: 'cedula', estado: 'pagado', mensaje: 'Pago confirmado. El Gestor continúa con la captura de tu cédula.' },
 ] as const) {
   test(`JES-9 · confirma el pago de ${caso.tipo} en la página y el expediente`, async ({ page }) => {
     await simularApi(page, {

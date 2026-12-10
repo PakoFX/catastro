@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Pago de demostración desde la web (#246)
+
+- **Qué cambió:** `PASARELA_COMPLETAR=1` completa cargos nuevos de SPEI y tienda al crearlos, solo con la pasarela ficticia en `Development` o `Test`. El pago, el avance del trámite y la emisión del recibo siguen el flujo habitual. En la confirmación de pago de cédula se informa que el Gestor continúa con la captura.
+- **Por qué:** completar una demostración desde «Mis trámites» sin llaves de Openpay.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** reiniciar la API con `PASARELA_COMPLETAR=0`. Los pagos y recibos ya registrados en la base ficticia se conservan.
+
 ## 2026-12-10 · La e2e de la persona moral corrige un documento observado (CES-12, #211)
 
 - **Qué cambió:** prueba nueva en `apps/web/e2e/fases-bpmn.spec.ts`: con la identidad observada («El poder no se lee»), la persona moral vuelve a subir el poder y la pantalla pasa a «En revisión», sin el motivo y con la fecha de recibido. También revisa que el envío lleve `tipo=PODER` y el archivo. Corre en escritorio y en teléfono. La de antes solo revisaba que aparecieran los botones.

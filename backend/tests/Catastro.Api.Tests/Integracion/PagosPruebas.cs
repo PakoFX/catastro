@@ -14,6 +14,9 @@ using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -515,6 +518,54 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return filas.ToDictionary(d => d.Id, d => d.Motivo, StringComparer.Ordinal);
     }
 
+    [Theory]
+    [InlineData("bank_account")]
+    [InlineData("store")]
+    public async Task Rf_Pag_06_DemoCompletaElPagoYEmiteUnSoloRecibo(string metodo)
+    {
+        using var demo = api.WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment("Test");
+            host.ConfigureAppConfiguration((_, config) =>
+                config.AddInMemoryCollection(new Dictionary<string, string?> { ["PASARELA_COMPLETAR"] = "1" }));
+        });
+        var (ca, folio, predioId) = await TramitePorPagar();
+        using var escenario = ca;
+        using var ciudadano = demo.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        ciudadano.DefaultRequestHeaders.Add("Cookie", escenario.DefaultRequestHeaders.GetValues("Cookie"));
+        await Escenario.AsignarClave(predioId);
+        var ruta = $"/api/v1/tramites/{folio}";
+        Assert.Equal("por_pagar", (await Get(ciudadano, ruta)).Item2.GetProperty("estado").GetString());
+
+        var clave = Nueva();
+        var (estado, cargo) = await Pagar(ciudadano, $"{ruta}/pagos", clave, new { metodo });
+        Assert.Equal((HttpStatusCode.Created, "completed"), (estado, cargo.GetProperty("estado").GetString()));
+        var id = cargo.GetProperty("openpay_id").GetString();
+        Assert.Equal("pagado", (await Get(ciudadano, ruta)).Item2.GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Post(ciudadano, $"{ruta}/pagos/{id}/verificar")).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ciudadano, $"{ruta}/pagos/{id}/verificar")).Item1);
+        var (repetido, mismoCargo) = await Pagar(ciudadano, $"{ruta}/pagos", clave, new { metodo });
+        Assert.Equal((HttpStatusCode.Created, id), (repetido, mismoCargo.GetProperty("openpay_id").GetString()));
+        var (_, pago) = await Get(ciudadano, $"{ruta}/pago");
+        Assert.Equal("pagada", pago.GetProperty("orden").GetProperty("estado").GetString());
+        Assert.Single(pago.GetProperty("cargos").EnumerateArray());
+
+        await using var c = Dueno();
+        var pagoId = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id }));
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'emitir_recibo' AND (payload ->> 'pago_id')::bigint = @id",
+            new { id = pagoId.Valor }));
+        var (emisor, _) = await EmisorDePrueba(demo.Services);
+        var recibo = await emisor.Emitir(pagoId);
+        Assert.Equal(recibo, await emisor.Emitir(pagoId));
+        var (estadoRecibos, recibos) = await Get(ciudadano, $"{ruta}/recibos");
+        Assert.Equal(HttpStatusCode.OK, estadoRecibos);
+        Assert.Equal(recibo.Folio, Assert.Single(recibos.EnumerateArray()).GetProperty("folio").GetString());
+        using var pdf = await ciudadano.GetAsync(U($"{ruta}/recibo"));
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
+    }
+
     [Fact]
     public async Task Rf_Pag_06_ReciboFirmadoAlPagar()
     {
@@ -556,7 +607,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>Llave nueva del Director (titular) y un emisor de recibos como el del worker.</summary>
-    private async Task<(EmisorRecibos Emisor, LlaveLocal Firmador)> EmisorDePrueba()
+    private async Task<(EmisorRecibos Emisor, LlaveLocal Firmador)> EmisorDePrueba(IServiceProvider? servicios = null)
     {
         var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
         await using var c = Dueno();
@@ -566,8 +617,9 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await LlaveLocal.Registrar(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!), ruta, kid, correo!, TextWriter.Null);
         var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
         File.Delete(ruta);
-        var emisor = new EmisorRecibos(api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
-            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorRecibos>.Instance);
+        servicios ??= api.Services;
+        var emisor = new EmisorRecibos(servicios.GetRequiredService<PgSistema>(), firmador, servicios.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), servicios.GetRequiredService<Configuracion>(), NullLogger<EmisorRecibos>.Instance);
         return (emisor, firmador);
     }
 
