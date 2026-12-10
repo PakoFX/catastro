@@ -14,7 +14,7 @@ const tarifas = {
 const sinSesion = { type: 'no-autenticado', title: 'Inicia sesión para continuar', status: 401 }
 
 /** API simulada. `entrar()` abre la sesión (como lo haría POST /sesiones con credenciales buenas). */
-async function simularApi(page: Page, { conSesion }: { conSesion: boolean }) {
+async function simularApi(page: Page, { conSesion, cuenta = ciudadano }: { conSesion: boolean; cuenta?: object }) {
   let sesion = conSesion
   await page.route('**/api/v1/sesiones/actual', (r) => {
     if (r.request().method() === 'DELETE') {
@@ -22,7 +22,7 @@ async function simularApi(page: Page, { conSesion }: { conSesion: boolean }) {
       return r.fulfill({ status: 204 })
     }
     return sesion
-      ? r.fulfill({ json: ciudadano })
+      ? r.fulfill({ json: cuenta })
       : r.fulfill({ status: 401, contentType: 'application/problem+json', json: sinSesion })
   })
   await page.route('**/api/v1/sesiones', (r) => {
@@ -33,6 +33,7 @@ async function simularApi(page: Page, { conSesion }: { conSesion: boolean }) {
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/mios/seguimientos', (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
 }
@@ -78,7 +79,7 @@ test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear 
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
 })
 
-test('al iniciar sesión desde Inicio · la portada saluda con el nombre de la cuenta', async ({ page }) => {
+test('al iniciar sesión desde Inicio · lleva a «Mis predios» y la portada saluda con el nombre de la cuenta', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
@@ -86,23 +87,28 @@ test('al iniciar sesión desde Inicio · la portada saluda con el nombre de la c
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/mis-predios')
+  await page.getByRole('link', { name: 'Inicio', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
 })
 
-test('con sesión · /ingreso y /registro no muestran el formulario: van a «volver» o al inicio', async ({ page }) => {
+test('con sesión · /ingreso y /registro no muestran el formulario: van a «volver» o a «Mis predios»', async ({ page }) => {
   await simularApi(page, { conSesion: true })
-  await page.goto('/ingreso?volver=%2Fmis-predios')
-  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-  await seQuedaEn(page, '/mis-predios')
+  await page.goto('/ingreso?volver=%2F')
+  await seQuedaEn(page, '/')
+  await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
 
   await page.goto('/ingreso')
-  await seQuedaEn(page, '/')
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/mis-predios')
   await expect(page.getByRole('heading', { name: 'Te damos la bienvenida' })).toHaveCount(0)
 
   await page.goto('/registro')
-  await seQuedaEn(page, '/')
+  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/mis-predios')
   await expect(page.getByRole('heading', { name: 'Registro de Contribuyente' })).toHaveCount(0)
 })
 
@@ -166,3 +172,57 @@ test('KAT-13: el error de ingreso conserva la posición de los campos', async ({
     await expect(page.getByRole('alert').filter({ hasText: /error|intenta/i })).toBeVisible()
   })
 })
+
+for (const [rol, nombre, permisos] of [
+  ['CIU', 'Ana Pérez', ['predio:ver:propios', 'tramite:solicitar:propios']],
+  ['MOR', 'Notaría 4', ['predio:ver:propios', 'predio:ver:instrumento', 'tramite:solicitar:propios']],
+] as const) {
+  test(`PAK-14 · ${rol} tras iniciar sesión sin volver llega a «Mis predios»`, async ({ page }) => {
+    await simularApi(page, {
+      conSesion: false,
+      cuenta: { rol, nombre, elevada: false, segundo_factor: false, tiene_efirma: false, permisos: [...permisos] },
+    })
+    await page.goto('/ingreso')
+    await page.getByLabel('Correo, CURP o RFC').fill('cuenta@correo.mx')
+    await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+    await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
+    await seQuedaEn(page, '/mis-predios')
+  })
+}
+
+for (const [rol, nombre] of [
+  ['GES', 'Gema Gestora'],
+  ['DIR', 'Luis García'],
+  ['ADM', 'María Flores'],
+] as const) {
+  test(`PAK-14 · ${rol} tras iniciar sesión sin volver llega a «/personal»`, async ({ page }) => {
+    let autenticado = false
+    let segundoFactor = false
+    await page.route('https://api.open-meteo.com/v1/forecast?**', (r) => r.fulfill({ status: 503 }))
+    await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+    await page.route('**/api/v1/sesiones', (r) => {
+      autenticado = true
+      return r.fulfill({ status: 204 })
+    })
+    await page.route('**/api/v1/sesiones/actual', (r) =>
+      autenticado
+        ? r.fulfill({ json: { rol, nombre, elevada: segundoFactor, segundo_factor: segundoFactor, tiene_efirma: false, permisos: [] } })
+        : r.fulfill({ status: 401, contentType: 'application/problem+json', json: sinSesion }),
+    )
+    await page.route('**/api/v1/sesiones/actual/segundo-factor', (r) => {
+      segundoFactor = true
+      return r.fulfill({ status: 204 })
+    })
+
+    await page.goto('/ingreso')
+    await page.getByLabel('Correo, CURP o RFC').fill('personal@coatzacoalcos.gob.mx')
+    await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+    await expect(page).toHaveURL((u) => u.pathname === '/segundo-factor')
+    await page.getByLabel('Código', { exact: true }).fill('123456')
+    await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+    await expect(page.getByRole('heading', { name: `Bienvenido, ${nombre}`, level: 1 })).toBeVisible({ timeout: 15_000 })
+    await seQuedaEn(page, '/personal')
+  })
+}

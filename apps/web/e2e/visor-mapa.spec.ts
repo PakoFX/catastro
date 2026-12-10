@@ -110,3 +110,25 @@ test('RF-MAP · el visor va hasta el predio que llega en la URL', async ({ page 
   }
   await expect.poll(() => teselas.some(contiene), { timeout: 15_000 }).toBe(true)
 })
+
+test('PAK-14 · ADM sin `predio:ver:todos` recibe 403 al entrar al visor catastral', async ({ page }) => {
+  const admin = { rol: 'ADM', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['usuario:administrar:todos'] }
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: admin }))
+  await page.goto('/personal/visor-catastral')
+  await expect(page).toHaveURL((u) => u.pathname === '/error/403')
+  await expect(page.getByText('Error 403')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No tienes permiso para ver esta sección', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toHaveCount(0)
+})
+
+for (const rol of ['GES', 'DIR'] as const) {
+  test(`PAK-14 · ${rol} con \`predio:ver:todos\` accede al visor catastral`, async ({ page }) => {
+    const personal = { rol, elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['predio:ver:todos'] }
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: personal }))
+    await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+    await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+    await page.goto('/personal/visor-catastral')
+    await expect(page).toHaveURL((u) => u.pathname === '/personal/visor-catastral')
+    await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
+  })
+}

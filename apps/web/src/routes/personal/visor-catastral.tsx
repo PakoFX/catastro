@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { getBuscarQueryOptions, getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { BuscarParams } from '@/lib/api/modelos/buscarParams.zod'
 import { ZONAS } from '@/lib/ordenes'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
 const filtros = BuscarParams.pick({ zona: true, uso: true, tipo_registro: true })
@@ -36,6 +37,7 @@ export const Route = createFileRoute('/personal/visor-catastral')({
     uso: filtros.shape.uso.catch(undefined),
     tipo_registro: filtros.shape.tipo_registro.catch(undefined),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['predio:ver:todos']),
   head: () => ({ meta: [{ title: 'Visor Catastral Municipal · Backoffice' }] }),
   component: VisorCatastral,
 })

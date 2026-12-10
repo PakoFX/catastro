@@ -3,7 +3,12 @@ import { redirect } from '@tanstack/react-router'
 
 import { interpretarError } from '@/lib/api/cliente'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
-import { destinoConSesion } from '@/lib/roles'
+import { destinoConSesion, tieneAlgunPermiso } from '@/lib/roles'
+
+/** `beforeLoad` de pantallas hijas bajo `/personal`: sin ninguno de los permisos → 403. */
+export function exigirPermiso(sesion: { permisos: readonly string[] }, permisos: readonly string[]) {
+  if (!tieneAlgunPermiso(sesion, permisos)) throw redirect({ to: '/error/$codigo', params: { codigo: '403' } })
+}
 
 /** `beforeLoad` de pantallas con sesión: sin sesión → ingreso; sin ninguno de los permisos → 403. */
 export async function exigirSesion(queryClient: QueryClient, volver: string, permisos: string[]) {
@@ -14,7 +19,7 @@ export async function exigirSesion(queryClient: QueryClient, volver: string, per
     if (interpretarError(e).status === 401) throw redirect({ to: '/ingreso', search: { volver } })
     throw e
   }
-  if (!permisos.some((p) => sesion.permisos.includes(p))) throw redirect({ to: '/error/$codigo', params: { codigo: '403' } })
+  exigirPermiso(sesion, permisos)
   return { sesion }
 }
 

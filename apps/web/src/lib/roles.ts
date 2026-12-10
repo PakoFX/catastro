@@ -3,6 +3,10 @@
 /** Mismo criterio que `Rol::es_personal` en catastro-core. */
 export const esPersonal = (rol: string) => rol !== 'CIU' && rol !== 'MOR'
 
+/** Si la sesión tiene al menos uno de los permisos pedidos. */
+export const tieneAlgunPermiso = (sesion: { permisos: readonly string[] }, permisos: readonly string[]) =>
+  permisos.some((p) => sesion.permisos.includes(p))
+
 /**
  * A dónde lleva «Iniciar trámite»: sin sesión, al ingreso (y de ahí a sus predios); ciudadano o persona moral, a sus
  * predios, donde se elige el predio y se inicia el trámite; el personal, a su backoffice.
@@ -16,5 +20,5 @@ export function destinoConSesion(
   volver?: string,
 ): { tipo: 'segundo-factor'; volver?: string } | { tipo: 'ir'; href: string } {
   if (esPersonal(sesion.rol) && !sesion.segundo_factor) return { tipo: 'segundo-factor', volver }
-  return { tipo: 'ir', href: volver ?? (esPersonal(sesion.rol) ? '/personal' : '/') }
+  return { tipo: 'ir', href: volver ?? (esPersonal(sesion.rol) ? '/personal' : '/mis-predios') }
 }

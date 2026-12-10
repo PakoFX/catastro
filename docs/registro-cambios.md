@@ -26,6 +26,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Inicio directo en el mapa para ciudadanos y guarda en el visor municipal (PAK-14, #272)
+
+- **Qué cambió:**
+  - `destinoConSesion` (`apps/web/src/lib/roles.ts`): sin `volver`, `CIU` y `MOR` entran directo a `/mis-predios`; `GES`, `DIR` y `ADM` siguen entrando a `/personal`.
+  - `segundo-factor.tsx` refresca la sesión con `fetchQuery(consultaSesion())` y navega con `destinoConSesion` y `{ href }`, respetando `volver` con parámetros de consulta en lugar de usar un destino fijo.
+  - `exigirPermiso` (`apps/web/src/lib/sesion-guardia.ts`) protege `/personal/visor-catastral` en `beforeLoad`: sin `predio:ver:todos` redirige a `/error/403`.
+- **Por qué:** al iniciar sesión como ciudadano o persona moral no se abría el mapa de «Mis predios», el segundo factor perdía los parámetros de `volver` y el visor municipal no validaba el permiso al abrir la URL directa (#272, PAK-14).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
 ## 2026-12-09 · Consultas con reintento en trámites, pago, recibos e identidad (KAT-6, #188)
 
 - **Qué cambió:** las pantallas muestran un error con reintento cuando falla la consulta. Identidad y trámites comparten el selector de archivos de hasta 15 MB. Se ajustaron las superficies del pago, el nombre accesible del pago confirmado y el espacio del pago predial.
