@@ -45,7 +45,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Dependencia nueva en la web: `zxing-wasm` (MIT), porque Chrome y Edge en Windows no leen QR y el reverso trae tres. Se baja de nuestro servidor solo al abrir el diálogo; la foto no sale del navegador para leerla. Y `tesseract.js` (Apache 2.0) para el OCR del frente: el motor sale de nuestro servidor y el modelo de español, `spa.traineddata.gz` (2 MB, Apache 2.0), vive en `apps/web/public/ocr` en lugar de bajarse de un CDN.
 - **Por qué:** issue #232, RF-DOC-03. No había lectura del QR, consulta de vigencia ni comparación con la cuenta. Falta elegir proveedor y su llave para consultar credenciales reales. Que la CURP exista en RENAPO es CES-1 (#212).
 - **Toca archivos de otros:** `apps/web/vite.config.ts` (la librería en `optimizeDeps`) y `routes/personal/bandeja/$folio.tsx` (la muestra en el renglón de la INE).
-- **Commit:** `pendiente`
+- **También:** la prueba de #430 cambiaba el nivel del predio sin recalcular el dígito de su clave y a veces hacía fallar `Rf_Map_PermisosPorRol` en el CI. Ahora `Escenario.AsignarClave` recibe el nivel (ayudante compartido; sin cambios para quien no lo pasa).
+- **Commit:** `pendiente` (2 commits)
 - **Cómo revertirlo:** `git revert <hash>` sin borrar la 0088 si ya se aplicó: la tabla puede quedarse sin uso.
 
 ## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
