@@ -26,6 +26,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
+## 2026-12-10 · El verificador va en una tarjeta y se puede reintentar (KAT-7, #189)
+
+- **Qué cambió:** en `/verificar` y `/v/$uuid`, el formulario va dentro de una tarjeta. En `/verificar` el campo dice «Código o enlace del QR»; en `/v/$uuid`, donde ya se consulta un documento, sigue «Verificar otro documento». Si el servidor falla, el error sale en una tarjeta con «Reintentar», del mismo alto que el resultado. La carga lleva `aria-busy` y un nombre para lectores de pantalla.
+- **Por qué:** issue #189. Lo hizo Diony, con el acuerdo de Kat.
+- **Pruebas:** `e2e/verificador.spec.ts` revisa la etiqueta, la carga, el error 500 y el reintento a 360 y 1280 px, sin brincos.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
 
 - **Qué cambió:** e2e nueva `apps/web/e2e/encabezado-tramite.spec.ts` con la API simulada. Revisa que bajo el título de un alta sin dirección ni clave no salgan «·» ni «—», como ciudadano y como personal; que un alta con solo la dirección muestre la dirección sin el punto; y que un trámite con predio siga mostrando dirección y clave.
@@ -247,7 +255,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** requisito nuevo `PLANO_TOPOGRAFICO` en el alta, con la migración **0089**. Es **opcional** y su condición dice qué debe traer (vértices UTM, rumbos, distancias y colindancias) y que, sin plano, las medidas se toman en la visita. El ciudadano lo sube en su expediente; el Gestor lo ve en el caso, lo revisa y lo puede pedir. El croquis no cambia: también lo pide la fusión.
 - **Por qué:** issue #471. El editor ya importa el cuadro de construcción (RF-EDI-06), pero el ciudadano no tenía dónde subirlo.
 - **Pruebas:** `Dio_15_ElAltaRecibeElPlanoTopograficoSinExigirlo` (no bloquea el envío, se pide, se sube y se aprueba; la fusión conserva su croquis) y e2e del expediente.
-- **Commit:** `pendiente`
+- **Commit:** `0e08d57`
 - **Cómo revertirlo:** `git revert <hash>` y, si la 0089 ya se aplicó, una migración que borre el renglón de `requisito_tramite`. El tipo de documento se queda si algún expediente ya lo usa.
 
 ## 2026-12-10 · El Administrador ve el documento emitido y el acuse (DIO-14, #466)
@@ -255,7 +263,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** `documento-emitido`, su PDF y el PDF del acuse buscan el trámite con `TramiteVisible`, sin `FOR UPDATE`. RLS sigue decidiendo quién lo ve: una cuenta ajena recibe 404.
 - **Por qué:** issue #466. Desde el ADR-0011 el Administrador lee todos los trámites, pero `FOR UPDATE` también exige la política de UPDATE: recibía 404 y la pantalla se quedaba en «Generando y firmando el documento…».
 - **Pruebas:** el Administrador obtiene 200 en las tres rutas (`EmisionPruebas` y `AcusePruebas`) y un ciudadano ajeno, 404.
-- **Commit:** `pendiente`
+- **Commit:** `101cee7`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · El Administrador ve quién atendió y quién firmó el trámite (MIG-18, #467)
@@ -284,7 +292,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** issue #232, RF-DOC-03. No había lectura del QR, consulta de vigencia ni comparación con la cuenta. Falta elegir proveedor y su llave para consultar credenciales reales. Que la CURP exista en RENAPO es CES-1 (#212).
 - **Toca archivos de otros:** `apps/web/vite.config.ts` (la librería en `optimizeDeps`) y `routes/personal/bandeja/$folio.tsx` (la muestra en el renglón de la INE).
 - **También:** la prueba de #430 cambiaba el nivel del predio sin recalcular el dígito de su clave y a veces hacía fallar `Rf_Map_PermisosPorRol` en el CI. Ahora `Escenario.AsignarClave` recibe el nivel (ayudante compartido; sin cambios para quien no lo pasa).
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `52d818c` (2 commits)
 - **Cómo revertirlo:** `git revert <hash>` sin borrar la 0088 si ya se aplicó: la tabla puede quedarse sin uso.
 
 ## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
