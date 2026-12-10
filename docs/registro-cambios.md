@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
+
+- **Qué cambió:**
+  - `OpcionesTerreno.tsx` (nuevo) reemplaza el menú desplegable del formulario del alta (`DialogoAlta.tsx`) por tarjetas con radio nativo, como las de `OpcionPago`. Cada opción lleva ícono, nombre y una descripción corta.
+  - «No sé» va primero y viene elegida. El grupo dice que el catastro lo verifica en la visita.
+  - `lib/terreno.ts` agrega la descripción de cada opción.
+  - La e2e del alta (`mis-predios-mapa.spec.ts`) elige con los radios y revisa que «No sé» venga elegida.
+- **Por qué:** issue #306. Pide opciones claras para alguien que no sabe de catastro y que diga que el catastro lo verifica. El valor que se manda a la API no cambia. Lo tomó Eve con el acuerdo de Kat.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
 
 - **Qué cambió:**
