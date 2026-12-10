@@ -404,22 +404,11 @@ test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async
   let estado = 'pagado'
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(estado) }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
-  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) =>
-    r.fulfill({
-      json: {
-        capturada: true,
-        editable: estado === 'pagado',
-        enviable: estado === 'pagado',
-        tipo_predio: 'urbano',
-        datos: { uso: 'habitacional', estado_fisico: null, tipo_suelo: null, coeficientes: [], construcciones: [] },
-        avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
-        coeficientes: [],
-        tipologias: [],
-        conservaciones: [{ clave: 'bueno', nombre: 'Bueno' }],
-        terminaciones: [{ clave: 'terminada', nombre: 'Terminada' }],
-      },
-    }),
-  )
+  let captura = capturaConConstruccion(true)
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => {
+    if (r.request().method() === 'PUT') captura = { ...captura, datos: r.request().postDataJSON(), enviable: true }
+    return r.fulfill({ json: { ...captura, editable: estado === 'pagado', enviable: estado === 'pagado' && captura.enviable } })
+  })
   let enviada = false
   await page.route(`**/api/v1/tramites/${FOLIO}/enviar-a-firma`, (r) => {
     enviada = true
@@ -427,16 +416,61 @@ test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async
     return r.fulfill({ json: tramite(estado) })
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
+  const enviar = page.getByRole('button', { name: 'Enviar a firma' })
+  const guardar = page.getByRole('button', { name: 'Guardar captura' })
+  await expect(guardar).toBeVisible()
+  await expect(enviar).toHaveCount(0)
   await page.getByLabel('Destino').click()
   await page.getByRole('option', { name: 'Comercial' }).click()
-  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toBeDisabled() // cambios sin guardar
+  await guardar.click()
+  await expect(enviar).toBeEnabled()
   await page.getByLabel('Destino').click()
   await page.getByRole('option', { name: 'Habitacional' }).click()
-  await page.reload()
-  await page.getByRole('button', { name: 'Enviar a firma' }).click()
+  await expect(enviar).toBeDisabled()
+  await expect(page.getByText('Guarda la captura antes de enviarla a firma.')).toBeVisible()
+  expect(enviada).toBe(false)
+  await guardar.click()
+  await expect(enviar).toBeEnabled()
+  await enviar.click()
   await expect(page.getByText('Cédula enviada a firma')).toBeVisible()
   expect(enviada).toBe(true)
-  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toHaveCount(0)
+  await expect(page.getByText('Por autorizar', { exact: true }).first()).toBeVisible()
+  await expect(enviar).toHaveCount(0)
+})
+
+test('BPMN D2 · el Director devuelve la cédula y el Gestor recupera la captura editable', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  const motivo = 'Corrige el uso del predio'
+  let estado = 'por_autorizar'
+  const detalle = () => ({ ...tramite(estado), gestor: 'Gema Gestora', devolucion: estado === 'pagado' ? motivo : null })
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle() }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(estado === 'pagado') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({
+    json: { ...caso, asignado: 'Gema Gestora', mio: estado === 'pagado', devolucion: detalle().devolucion },
+  }))
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/regresar`, (r) => {
+    expect(r.request().method()).toBe('POST')
+    cuerpo = r.request().postDataJSON()
+    estado = 'pagado'
+    return r.fulfill({ json: detalle() })
+  })
+
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Devolver al Gestor' }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo.getByRole('heading', { name: `Devolver al Gestor · ${FOLIO}` })).toBeVisible()
+  await dialogo.getByLabel('Motivo').fill(motivo)
+  await dialogo.getByRole('button', { name: 'Devolver al Gestor' }).click()
+  await expect(page.getByText(`${FOLIO} devuelto al Gestor`, { exact: true })).toBeVisible()
+  await expect(page.getByText('Pagado', { exact: true }).first()).toBeVisible()
+  expect(cuerpo).toEqual({ motivo })
+
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos', 'cedula:editar:todos'])
+  await page.reload()
+  await expect(page.getByLabel('Destino')).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Guardar captura' })).toBeVisible()
+  await expect(page.getByText(`El Director lo devolvió: ${motivo}`)).toBeVisible()
 })
 
 test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial del caso', async ({ page }) => {
