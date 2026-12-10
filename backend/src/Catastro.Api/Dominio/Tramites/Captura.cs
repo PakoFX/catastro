@@ -28,7 +28,7 @@ public sealed record TipologiaCaptura(short Id, string Nombre, Dinero? ValorM2);
 public sealed record AvaluoCaptura(Dinero Terreno, Dinero Construcciones, Dinero Total, bool Provisional);
 
 /// <param name="Capturada">Ya se guardó una captura; si no, son los datos que hoy tiene el predio.</param>
-/// <param name="Editable">El trámite todavía admite captura.</param>
+/// <param name="Editable">El trámite todavía admite captura y el caso no lo lleva otro Gestor.</param>
 /// <param name="Conservaciones">Estados de conservación con su nombre; al final, los valores capturados que no están en la lista.</param>
 /// <param name="Terminaciones">Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista.</param>
 /// <param name="Enviable">El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado. En el alta, siempre <c>false</c>: va con el trazo.</param>
@@ -160,7 +160,13 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     public async Task<CapturaCedula> Consultar(Contexto ctx, string folio, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var v = await Vista(tx, await Capturable(tx, folio, ct), reloj.Hoy().Year, ct);
+        var t = await Capturable(tx, folio, ct);
+        var v = await Vista(tx, t, reloj.Hoy().Year, ct);
+        // RF-CAS-01 (MIG-20, #534): si el caso lo lleva otro Gestor, quien consulta solo la ve; guardar daría 409.
+        if (v.Editable && await tx.CasoAsignado(t.Id, ct) is { } lleva && lleva != ctx.Actor?.UsuarioId)
+        {
+            v = v with { Editable = false };
+        }
         await tx.Confirmar(ct);
         return v;
     }
