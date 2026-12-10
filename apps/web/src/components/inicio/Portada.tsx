@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CalendarDays } from 'lucide-react'
 
-import foto from '@/assets/coatzacoalcos-aereo.jpg'
+import foto from '@/assets/coatzacoalcos-aereo.webp'
 import { inicioTramite } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 import { ClimaPortada } from './ClimaPortada'

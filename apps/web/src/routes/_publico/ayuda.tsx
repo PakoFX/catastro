@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import { Children, isValidElement, useId, useMemo, useState, type ReactNode } from 'react'
 
-import escollera from '@/assets/banner-ayuda-escollera.jpg'
+import escollera from '@/assets/banner-ayuda-escollera.webp'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
