@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { desgloseDerechos } from './desglose-pago'
 import { expect, test, type Page } from '@playwright/test'
 
 // El recuadro «Pago» del expediente solo aparece en los trámites que se cobran: los que tienen tarifa vigente
@@ -24,7 +25,7 @@ const detalle = (folio: string, tipo: string, estado: string) => ({
   eventos: [{ de: 'recibido', a: estado, motivo: null, creado_en: '2026-11-13T10:00:00Z' }],
   requisitos: [],
 })
-const pagoPendiente = (monto: string) => ({ exento: false, monto, conceptos: [{ descripcion: 'Tarifa', monto }], orden: null, cargos: [], recibo: null })
+const pagoPendiente = (monto: string) => ({ exento: false, ...desgloseDerechos(monto), conceptos: [{ descripcion: 'Tarifa', monto }], orden: null, cargos: [], recibo: null })
 const sinTarifa = { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', status: 409, detail: 'No hay tarifa vigente para este trámite' }
 
 /** Simula la API; devuelve cuántas veces se pidió el pago del trámite. */
@@ -84,7 +85,7 @@ test('#490 · la diferencia de un alta le explica al ciudadano por qué se le co
     + 'y cada 100 m² de más se cobran aparte: por eso se cobran 3 bloques más, que no estaban en tu primer pago. '
     + 'Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta.'
   const diferencia = {
-    exento: false, monto: '150.00', conceptos: [{ descripcion: 'Plano: cada 100 m² adicionales × 3', monto: '150.00' }],
+    exento: false, ...desgloseDerechos('150.00'), conceptos: [{ descripcion: 'Plano: cada 100 m² adicionales × 3', monto: '150.00' }],
     orden: { estado: 'pendiente', fecha_limite: '2026-12-13T12:00:00Z' }, cargos: [], recibo: null, explicacion,
   }
   await simularApi(page, folio, 'alta', 'por_autorizar', { status: 200, json: diferencia })

@@ -14113,12 +14113,31 @@
           }
         }
       },
+      "ImpuestoPago": {
+        "type": "object",
+        "description": "Línea del desglose de impuestos del trámite.",
+        "required": ["nombre", "monto", "motivo"],
+        "properties": {
+          "nombre": { "type": "string", "example": "IVA" },
+          "monto": {
+            "type": ["string", "null"],
+            "description": "Importe en MXN como texto decimal. Nulo cuando el impuesto no aplica."
+          },
+          "motivo": {
+            "type": ["string", "null"],
+            "description": "Motivo de no aplicación, cuando corresponda.",
+            "example": "derecho municipal"
+          }
+        }
+      },
       "PagoTramite": {
         "type": "object",
         "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
         "required": [
           "exento",
           "monto",
+          "subtotal",
+          "impuestos",
           "conceptos",
           "cargos"
         ],
@@ -14142,7 +14161,18 @@
           },
           "monto": {
             "type": "string",
+            "description": "Total a pagar en MXN, incluidos los impuestos que correspondan.",
             "example": "969.98"
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Importe de los conceptos antes de los impuestos del desglose, en MXN.",
+            "example": "969.98"
+          },
+          "impuestos": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ImpuestoPago" },
+            "description": "Impuestos del cobro y su tratamiento. El predial permanece entre los conceptos del pago."
           },
           "orden": {
             "oneOf": [

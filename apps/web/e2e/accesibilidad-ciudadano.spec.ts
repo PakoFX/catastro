@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { desgloseDerechos } from './desglose-pago'
 import { expect, test, type Page } from '@playwright/test'
 
 // EQ-3: accesibilidad (WCAG 2.1 AA con axe) en los dos temas de las pantallas del ciudadano que no cubre
@@ -103,13 +104,13 @@ const tramites: Record<string, object> = {
 const pago = (folio: string) => folio === EMITIDO
   ? {
     exento: false,
-    monto: '350.00',
+    ...desgloseDerechos('350.00'),
     conceptos: [{ descripcion: 'Constancia de no adeudo', monto: '350.00' }],
     orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
     cargos: [],
     recibo: { folio: 'REC-2026-0000606', uuid: UUID, cancelado: false },
   }
-  : { exento: false, monto: '969.98', conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }], orden: null, cargos: [], recibo: null }
+  : { exento: false, ...desgloseDerechos('969.98'), conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }], orden: null, cargos: [], recibo: null }
 
 async function simularApi(page: Page) {
   await page.route('https://js.openpay.mx/**', (r) => r.abort())

@@ -45,7 +45,8 @@ public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn,
 
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
 /// <param name="Explicacion">Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).</param>
-public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion)
+public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion,
+    Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos)
 {
     public static PagoTramite De(EstadoPago e)
     {
@@ -58,7 +59,9 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
             [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
             e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null,
-            e.Explicacion);
+            e.Explicacion,
+            e.Monto, // El catálogo actual no agrega impuestos al importe de los conceptos.
+            e.Exento ? [] : ImpuestoPago.DelTramite(e.Tipo));
     }
 }
 

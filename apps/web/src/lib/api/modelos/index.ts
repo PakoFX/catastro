@@ -128,6 +128,7 @@ export * from './historialPredio.zod';
 export * from './identidadDetalle.zod';
 export * from './identidadResumen.zod';
 export * from './identidadesParams.zod';
+export * from './impuestoPago.zod';
 export * from './iniciarSesionBody.zod';
 export * from './lista.zod';
 export * from './listaBitacora.zod';

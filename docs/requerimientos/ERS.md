@@ -194,14 +194,16 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-PAG-01 | Orden de pago por trámite pagable, con monto desde `tarifa` vigente | M |
+| RF-PAG-01 | Orden de pago por trámite pagable, con monto desde `tarifa` vigente. La pantalla de pago y la orden muestran conceptos, subtotal, impuestos y total | M |
 | RF-PAG-02 | Cobro con tarjeta (token de Openpay.js, nunca datos de tarjeta en el servidor) | M |
 | RF-PAG-03 | Cobro por SPEI con CLABE de referencia | M |
 | RF-PAG-04 | Cobro en efectivo en tienda (Paynet) con código de barras y fecha límite | M |
 | RF-PAG-05 | Confirmación por webhook idempotente; nunca por el redirect del navegador | M |
-| RF-PAG-06 | Recibo oficial con folio, conceptos, firma y QR | M |
+| RF-PAG-06 | Recibo oficial con folio, conceptos, subtotal, impuestos, total, firma y QR | M |
 | RF-PAG-07 | Conciliación diaria contra la API de Openpay y cancelación con justificación | M |
 | RF-PAG-08 | Exentos (municipal, ejido, institución) no generan orden de pago | M |
+
+**Desglose del cobro (RF-PAG-01, RF-PAG-06 y RF-PAG-09).** El subtotal reúne los importes de los conceptos y el total incorpora los impuestos aplicables. Para los derechos municipales del prototipo se muestra «IVA: No aplica (derecho municipal)». El predial permanece como concepto de cobro por bimestre, con sus recargos, descuentos y abonos anteriores cuando correspondan. Su línea de IVA indica «No aplica (impuesto predial)». El catálogo actual no agrega impuestos al subtotal. La pantalla y los PDF usan los importes del servidor. [Ley del Impuesto al Valor Agregado, artículo 3](https://portalhcd.diputados.gob.mx/LeyesBiblio/PortalWeb/Leyes/Vigentes/PDF/77_230421.pdf#page=8)
 
 ### 5.6 Mapa (MAP)
 
