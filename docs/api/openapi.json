@@ -3091,7 +3091,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.\nPermiso `predio:ver:propios`.",
+        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo\npara oponerte. Permiso `predio:ver:propios`.",
         "operationId": "mis_oposiciones",
         "responses": {
           "200": {
@@ -6202,7 +6202,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia\ny el Director la resuelve. Permiso `predio:ver:propios`.",
+        "summary": "RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio\npasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.",
         "operationId": "oponerse",
         "parameters": [
           {
