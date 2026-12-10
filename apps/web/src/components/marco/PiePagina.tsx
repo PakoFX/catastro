@@ -1,12 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { Clock, Mail, MapPin, Phone } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import logo from '@/assets/logo-coatzacoalcos.webp'
 import { Contenedor } from '@/components/marco/Contenedor'
+import { PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
+import { consultaSesion } from '@/lib/sesion'
 
 // Datos de contacto ficticios: prototipo académico.
 export function PiePagina() {
+  const { data, isPending } = useQuery(consultaSesion())
+  const sesion = data?.data
+  const puedeConsultar = !isPending && (!sesion || tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS))
+
   return (
     <footer className="mt-auto border-t-4 border-progress bg-footer-surface text-table-header-foreground">
       <Contenedor className="grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
@@ -21,11 +28,11 @@ export function PiePagina() {
           <Enlace to="/servicios/$tipo" params={{ tipo: 'cedula' }}>Cédula catastral</Enlace>
           <Enlace to="/servicios/$tipo" params={{ tipo: 'no_adeudo' }}>Constancia de no adeudo</Enlace>
           <Enlace to="/verificar">Verificar un documento</Enlace>
-          <li>
+          {puedeConsultar && <li>
             <Link to="/mis-predios" search={{}} className="text-b1 underline-offset-4 hover:underline">
               Consultar mi predio
             </Link>
-          </li>
+          </li>}
         </Columna>
         <Columna titulo="Información">
           <Enlace to="/ayuda">Preguntas frecuentes</Enlace>

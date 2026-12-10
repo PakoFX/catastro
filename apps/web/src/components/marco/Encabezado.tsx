@@ -7,6 +7,7 @@ import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import { Button } from '@/components/ui/button'
 import { interpretarError } from '@/lib/api/cliente'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
+import { PERMISOS_MIS_PREDIOS, PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { Contenedor } from './Contenedor'
@@ -19,6 +20,8 @@ export function Encabezado() {
   const { data } = useQuery(consultaSesion())
   const sesion = data?.data
   const personal = sesion ? esPersonal(sesion.rol) : false
+  const vePredios = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)
+  const veTramites = sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
   const verificando = !!useMatch({ from: '/_publico/segundo-factor', shouldThrow: false })
   const navegar = useNavigate()
   const cerrar = useCerrarSesion({
@@ -46,13 +49,9 @@ export function Encabezado() {
           <nav aria-label="Principal" className="ml-auto flex flex-wrap items-center gap-1">
             <Link to="/" className={enlace} activeProps={{ className: 'active' }} activeOptions={{ exact: true }}>Inicio</Link>
             <Link to="/verificar" className={enlace} activeProps={{ className: 'active' }}>Verificar documento</Link>
-            {sesion && !personal && (
-              <>
-                <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>
-                <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>
-                <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Recibos</Link>
-              </>
-            )}
+            {vePredios && <Link to="/mis-predios" search={{}} className={enlace} activeProps={{ className: 'active' }}>Mis predios</Link>}
+            {veTramites && <Link to="/mis-tramites" search={{ pagina: 1 }} className={enlace} activeProps={{ className: 'active' }}>Mis trámites</Link>}
+            {vePredios && <Link to="/recibos" search={{}} className={enlace} activeProps={{ className: 'active' }}>Recibos</Link>}
             {personal && !verificando ? (
               <Button asChild><Link to="/personal">Ir al backoffice</Link></Button>
             ) : sesion && verificando ? (

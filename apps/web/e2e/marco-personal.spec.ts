@@ -17,10 +17,12 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await page.goto('/personal')
     const menu = page.getByRole('navigation', { name: 'Secciones' })
     await expect(menu.locator('[aria-current="page"]')).toHaveText('Inicio')
+    // Con sus dos accesos autorizados, el menú de este Administrador cabe también en el teléfono.
+    const desbordaEnTelefono = rol !== 'ADM' && test.info().project.name === 'telefono'
     await expect.poll(() => menu.evaluate((nodo) => ({
       horizontal: nodo.scrollWidth > nodo.clientWidth,
       vertical: nodo.scrollHeight > nodo.clientHeight,
-    }))).toEqual({ horizontal: !test.info().project.name.includes('escritorio'), vertical: false })
+    }))).toEqual({ horizontal: desbordaEnTelefono, vertical: false })
     const fondoClaro = await menu.evaluate((nodo) => getComputedStyle(nodo).backgroundColor)
     await page.getByRole('button', { name: 'Tema oscuro' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { CalendarDays } from 'lucide-react'
 
 import foto from '@/assets/coatzacoalcos-aereo.webp'
-import { inicioTramite } from '@/lib/roles'
+import { inicioTramite, PERMISOS_MIS_PREDIOS, tieneAlgunPermiso } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 import { Contenedor } from '@/components/marco/Contenedor'
 import { ClimaPortada } from './ClimaPortada'
@@ -36,7 +36,7 @@ export function Portada() {
             <Link to="/registro" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Crear mi cuenta</Link>
           ) : destino === 'personal' ? (
             <Link to="/personal" className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir al backoffice</Link>
-          ) : (
+          ) : sesion && tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS) && (
             <Link to="/mis-predios" search={{}} className="inline-flex h-12 items-center gap-2 rounded-lg border border-white/80 px-6 text-cta font-semibold text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Ir a mis predios</Link>
           )}
         </div>

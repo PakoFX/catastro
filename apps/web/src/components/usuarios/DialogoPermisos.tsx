@@ -38,7 +38,8 @@ export function DialogoPermisos({
   const [error, setError] = useState<string>()
   const fijar = useFijarPermisos()
   const recurso = (p: Permiso) => p.permiso.split(':')[0]
-  const grupos = [...new Set(catalogo.map(recurso))].map((r) => [r, catalogo.filter((p) => recurso(p) === r)] as const)
+  const editables = catalogo.filter(({ permiso }) => !PROHIBIDOS[base]?.test(permiso) && !(rol === 'ADM' && FIJOS_ADM.includes(permiso)))
+  const grupos = [...new Set(editables.map(recurso))].map((r) => [r, editables.filter((p) => recurso(p) === r)] as const)
 
   function alternar(p: string, si: boolean) {
     const s = new Set(marcados)
@@ -74,7 +75,6 @@ export function DialogoPermisos({
           <DialogTitle>Permisos de {nombre}</DialogTitle>
           <DialogDescription>
             Aplica de inmediato a todas las cuentas con este rol.
-            {PROHIBIDOS[base] && ' Los permisos en gris no van con esta base (separación de funciones).'}
             {rol === 'ADM' && ' El administrador conserva la administración de usuarios.'}
           </DialogDescription>
         </DialogHeader>
@@ -83,24 +83,20 @@ export function DialogoPermisos({
           {grupos.map(([nombreRecurso, permisos]) => (
             <fieldset key={nombreRecurso} className="flex flex-col gap-2">
               <legend className="mb-1 font-semibold capitalize">{nombreRecurso}</legend>
-              {permisos.map(({ permiso, descripcion }) => {
-                const bloqueado = !!PROHIBIDOS[base]?.test(permiso) || (rol === 'ADM' && FIJOS_ADM.includes(permiso))
-                return (
-                  <label key={permiso} className="flex items-start gap-3 has-disabled:opacity-60">
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-5 shrink-0 accent-primary"
-                      checked={marcados.has(permiso)}
-                      disabled={bloqueado}
-                      onChange={(e) => alternar(permiso, e.target.checked)}
-                    />
-                    <span className="flex flex-col">
-                      <code className="font-mono text-sd text-primary">{permiso}</code>
-                      <span className="text-sd text-muted-foreground">{descripcion}</span>
-                    </span>
-                  </label>
-                )
-              })}
+              {permisos.map(({ permiso, descripcion }) => (
+                <label key={permiso} className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-5 shrink-0 accent-primary"
+                    checked={marcados.has(permiso)}
+                    onChange={(e) => alternar(permiso, e.target.checked)}
+                  />
+                  <span className="flex flex-col">
+                    <code className="font-mono text-sd text-primary">{permiso}</code>
+                    <span className="text-sd text-muted-foreground">{descripcion}</span>
+                  </span>
+                </label>
+              ))}
             </fieldset>
           ))}
         </div>

@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { formatoClave, formatoDireccion } from '@/lib/formato'
+import { PERMISOS_MIS_PREDIOS } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { Contenedor } from '@/components/marco/Contenedor'
 
@@ -21,7 +22,7 @@ export const Route = createFileRoute('/_publico/recibos')({
     predio: z.uuid().optional().catch(undefined),
     anio: z.coerce.number().int().min(1900).max(2999).optional().catch(undefined),
   }),
-  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
+  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Recibos del predial · Catastro Coatzacoalcos' }] }),
   component: Recibos,
 })
@@ -41,11 +42,10 @@ function Recibos() {
         <BannerMunicipal foto={faro} />
         <h1 className="font-serif text-h1">Recibos del predial</h1>
         <p className="text-b1">
-          Aún no tienes predios vinculados.{' '}
-          <Link to="/mis-predios" search={{}} className="font-semibold text-primary underline">
-            Vincula uno
-          </Link>{' '}
-          para ver aquí su predial.
+          Aún no tienes predios vinculados.
+          {sesion.permisos.includes('predio:vincular:propios') && (
+            <> <Link to="/mis-predios" search={{}} className="font-semibold text-primary underline">Vincula uno</Link> para ver aquí su predial.</>
+          )}
         </p>
       </Contenedor>
     )

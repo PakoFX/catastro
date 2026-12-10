@@ -1,11 +1,23 @@
 // Reglas de navegación por rol. Sin dependencias del API: se prueban con `bun test` sin cargar el entorno de Vite.
 
+import type { TipoServicio } from './fichas-servicios'
+
 /** Mismo criterio que `Rol::es_personal` en catastro-core. */
 export const esPersonal = (rol: string) => rol !== 'CIU' && rol !== 'MOR'
 
 /** Si la sesión tiene al menos uno de los permisos pedidos. */
 export const tieneAlgunPermiso = (sesion: { permisos: readonly string[] }, permisos: readonly string[]) =>
   permisos.some((p) => sesion.permisos.includes(p))
+
+export const PERMISOS_MIS_PREDIOS = ['predio:ver:propios', 'predio:ver:instrumento']
+export const PERMISOS_MIS_TRAMITES = ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']
+
+export function puedeAbrirServicio(sesion: { permisos: readonly string[] }, tipo: TipoServicio) {
+  if (!tieneAlgunPermiso(sesion, PERMISOS_MIS_PREDIOS)) return false
+  if (tipo === 'recibos') return true
+  if (tipo === 'cedula' || tipo === 'no_adeudo') return tieneAlgunPermiso(sesion, PERMISOS_MIS_TRAMITES)
+  return sesion.permisos.includes('tramite:solicitar:propios')
+}
 
 /**
  * A dónde lleva «Iniciar trámite»: sin sesión, al ingreso (y de ahí a sus predios); ciudadano o persona moral, a sus

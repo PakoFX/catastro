@@ -13,6 +13,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
+import { PERMISOS_MIS_TRAMITES } from '@/lib/roles'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 import { Contenedor } from '@/components/marco/Contenedor'
 
@@ -21,7 +22,7 @@ const POR_PAGINA = 20
 export const Route = createFileRoute('/_publico/mis-tramites/')({
   validateSearch: z.object({ pagina: z.coerce.number().int().min(1).catch(1) }),
   beforeLoad: ({ context, location }) =>
-    exigirSesion(context.queryClient, location.href, ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']),
+    exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES),
   head: () => ({ meta: [{ title: 'Mis trámites · Catastro Coatzacoalcos' }] }),
   component: MisTramites,
 })

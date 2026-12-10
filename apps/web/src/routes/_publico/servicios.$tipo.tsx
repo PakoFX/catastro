@@ -7,6 +7,8 @@ import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
 import { formatoPesos } from '@/lib/formato'
+import { puedeAbrirServicio } from '@/lib/roles'
+import { consultaSesion } from '@/lib/sesion'
 
 export const Route = createFileRoute('/_publico/servicios/$tipo')({
   params: {
@@ -25,6 +27,9 @@ function DetalleServicio() {
   const { tipo } = Route.useParams()
   const ficha = FICHAS_SERVICIOS[tipo]
   const consulta = tipo === 'recibos'
+  const cuenta = useQuery(consultaSesion())
+  const sesion = cuenta.data?.data
+  const puedeIniciar = !cuenta.isPending && (!sesion || puedeAbrirServicio(sesion, tipo))
   const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: !consulta })
   const monto = tarifas.data?.data.elementos.find((tarifa) => tarifa.tipo_tramite === tipo)?.monto
 
@@ -72,11 +77,13 @@ function DetalleServicio() {
               </div>
             )}
           </dl>
-          <Button asChild className="w-full">
-            <Link to="/mis-predios" search={{ tipo }}>
-              {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
-            </Link>
-          </Button>
+          {puedeIniciar && (
+            <Button asChild className="w-full">
+              <Link to="/mis-predios" search={{ tipo }}>
+                {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
         </aside>
       </div>
     </div>

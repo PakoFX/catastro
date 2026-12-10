@@ -15,11 +15,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { getReporteConciliacionQueryOptions, useConciliarAhora, useProponerResolucion, useResolverDiscrepancia } from '@/lib/api/endpoints/pagos/pagos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
-import { consultaSesion } from '@/lib/sesion'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const METODOS: Record<string, string> = { card: 'Tarjeta', bank_account: 'SPEI', store: 'Tienda' }
 
 export const Route = createFileRoute('/personal/conciliacion')({
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['pago:conciliar:todos']),
   head: () => ({ meta: [{ title: 'Conciliación de pagos · Backoffice Catastro' }] }),
   component: Conciliacion,
 })
@@ -31,8 +32,11 @@ function Conciliacion() {
   const proponer = useProponerResolucion()
   const resolver = useResolverDiscrepancia()
   const r = reporte.data?.data
-  const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
+  const { sesion: { permisos } } = Route.useRouteContext()
   const decide = permisos.includes('pago:resolver:todos')
+  const propone = permisos.includes('pago:proponer:todos')
+  const tieneAcciones = decide || propone
+  const columnas = tieneAcciones ? 8 : 7
   const puedeCancelar = permisos.includes('recibo:cancelar:todos')
   const puedePedir = permisos.includes('recibo:pedir_cancelacion:todos')
 
@@ -75,18 +79,18 @@ function Conciliacion() {
               <TableHead className="text-right">Orden</TableHead>
               <TableHead>Pagado</TableHead>
               <TableHead>Motivo</TableHead>
-              <TableHead>
+              {tieneAcciones && <TableHead>
                 <span className="sr-only">Acciones</span>
-              </TableHead>
+              </TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {reporte.isPending ? (
-              <FilasCargando columnas={8} />
+              <FilasCargando columnas={columnas} />
             ) : reporte.isError ? (
-              <FilaMensaje columnas={8} error>{interpretarError(reporte.error).message}</FilaMensaje>
+              <FilaMensaje columnas={columnas} error>{interpretarError(reporte.error).message}</FilaMensaje>
             ) : r?.discrepancias.length === 0 ? (
-              <FilaMensaje columnas={8}>Todo cuadra: no hay cobros por resolver.</FilaMensaje>
+              <FilaMensaje columnas={columnas}>Todo cuadra: no hay cobros por resolver.</FilaMensaje>
             ) : (
               r?.discrepancias.map((d) => (
                 <TableRow key={d.pago_id}>
@@ -99,8 +103,9 @@ function Conciliacion() {
                   <TableCell className="max-w-72">
                     {d.motivo}
                     {d.propuesta && <span className="block text-sd text-muted-foreground">Propuesta: {d.propuesta}</span>}
+                    {decide && !d.propuesta && <span className="block text-sd text-muted-foreground">En espera de la propuesta del Gestor.</span>}
                   </TableCell>
-                  <TableCell>
+                  {tieneAcciones && <TableCell>
                     {decide ? (
                       <div className="flex gap-2">
                         {([true, false] as const).map((acepta) => (
@@ -124,7 +129,7 @@ function Conciliacion() {
                           />
                         ))}
                       </div>
-                    ) : (
+                    ) : propone && (
                       <DialogoMotivo
                         disparador={<Button variant="outline">Proponer solución</Button>}
                         titulo={`Proponer solución para ${d.folio}`}
@@ -139,7 +144,7 @@ function Conciliacion() {
                         }}
                       />
                     )}
-                  </TableCell>
+                  </TableCell>}
                 </TableRow>
               ))
             )}
