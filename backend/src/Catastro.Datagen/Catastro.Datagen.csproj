@@ -19,5 +19,8 @@
     <EmbeddedResource Include="..\..\..\db\inegi\ageb.geojson" LogicalName="ageb.geojson" />
     <EmbeddedResource Include="..\..\..\db\inegi\frentes.geojson" LogicalName="frentes.geojson" />
     <EmbeddedResource Include="..\..\..\db\inegi\vialidades.geojson" LogicalName="vialidades.geojson" />
+    <EmbeddedResource Include="..\..\..\db\colonias\osm_poligonos.geojson" LogicalName="colonias_poligonos.geojson" />
+    <EmbeddedResource Include="..\..\..\db\colonias\osm_puntos.geojson" LogicalName="colonias_puntos.geojson" />
+    <EmbeddedResource Include="..\..\..\db\colonias\sepomex.csv" LogicalName="sepomex.csv" />
   </ItemGroup>
 </Project>
