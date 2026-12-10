@@ -3,6 +3,12 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
 
+// #484: en teléfono el mapa se dibuja por software; con la máquina cargada, el recorrido de una prueba del editor pasa
+// de los 30 s por defecto.
+test.beforeEach(({ browserName: _ }, info) => {
+  if (info.project.name === 'telefono') test.slow()
+})
+
 const anillo = [
   [-94.4587, 18.1451],
   [-94.4586, 18.1451],
@@ -189,8 +195,6 @@ test('#490 · el rechazo del servidor se ve en el diálogo de la propuesta', asy
 })
 
 test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el lote', async ({ page }) => {
-  // En teléfono el mapa se dibuja por software y el recorrido completo pasa de los 30 s por defecto.
-  test.slow()
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
