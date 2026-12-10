@@ -13,6 +13,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
 import type { DatosCapturaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
+import { etiquetaTerreno } from '@/lib/terreno'
 
 const USOS = { habitacional: 'Habitacional', comercial: 'Comercial', industrial: 'Industrial', indefinido: 'Sin definir' }
 const FISICOS = { baldio: 'Baldío', construido: 'Construido', en_construccion: 'En construcción', precaria: 'Precario' }
@@ -54,11 +55,15 @@ function Lista({
 /**
  * RF-TRA-11: el Gestor captura la cédula y ve el avalúo; se aplica al predio cuando el Director firma.
  * BPMN G7: con la captura guardada, el Gestor la envía a firma (la API dice cuándo con `enviable`).
+ * MIG-12 (#311): en el alta es la captura de la visita; va con el trazo y se aplica cuando el Director autoriza el plano.
  */
 export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edita: boolean; onEnviada?: (d: DetalleTramiteOutput) => Promise<void> }) {
   const queryClient = useQueryClient()
   const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
-  const estado = useQuery(getDetalleQueryOptions(folio)).data?.data.estado
+  const tramite = useQuery(getDetalleQueryOptions(folio)).data?.data
+  const estado = tramite?.estado
+  const alta = tramite?.tipo === 'alta'
+  const titulo = alta ? 'Uso y construcciones del predio' : 'Cédula'
   const guardar = useGuardarCaptura()
   const enviarAFirma = useEnviarAFirma()
   const c = consulta.data?.data
@@ -68,7 +73,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
 
   if (consulta.isError)
     return (
-      <Panel titulo="Cédula">
+      <Panel titulo={titulo}>
         <p role="alert" className="text-destructive">
           {interpretarError(consulta.error).message}
         </p>
@@ -107,7 +112,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
   const sinGuardar = d !== c.datos
 
   return (
-    <Panel titulo="Cédula">
+    <Panel titulo={titulo}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -115,7 +120,12 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
           void enviar()
         }}
       >
-        {fijo && <SoloLectura estado={estado} edita={edita} />}
+        {fijo && <SoloLectura estado={estado} edita={edita} alta={alta} />}
+        {alta && (
+          <p className="text-sd text-muted-foreground">
+            El ciudadano declaró: {etiquetaTerreno(c.declarado) ?? 'nada'}. Solo vale lo que captures en la visita.
+          </p>
+        )}
         <Lista id="uso" etiqueta="Destino" valor={d.uso} opciones={USOS} disabled={fijo} onCambiar={(v) => setD({ ...d, uso: v ?? 'indefinido' })} />
         {c.tipo_predio === 'rural' ? (
           <Lista id="suelo" etiqueta="Tipo de suelo" valor={d.tipo_suelo ?? ''} opciones={SUELOS} vacio disabled={fijo} onCambiar={(v) => setD({ ...d, tipo_suelo: v })} />
@@ -226,12 +236,14 @@ function Texto({ id, etiqueta, valor, tipo, onCambiar }: { id: string; etiqueta:
 }
 
 /** Por qué la captura no se puede editar; sin esto, los campos solo se ven apagados. */
-function SoloLectura({ estado, edita }: { estado?: string; edita: boolean }) {
+function SoloLectura({ estado, edita, alta }: { estado?: string; edita: boolean; alta: boolean }) {
   const [titulo, detalle] =
     estado === 'emitido'
-      ? ['Cédula emitida: solo lectura', 'Estos datos ya se aplicaron al predio.']
+      ? [alta ? 'Alta autorizada: solo lectura' : 'Cédula emitida: solo lectura', 'Estos datos ya se aplicaron al predio.']
       : estado === 'por_autorizar'
-        ? ['En firma: solo lectura', 'El Director revisa esta captura; si la devuelve, se puede corregir.']
+        ? alta
+          ? ['Plano con el Director: solo lectura', 'Se aplica al predio cuando autorice el alta; si devuelve el plano, se puede corregir.']
+          : ['En firma: solo lectura', 'El Director revisa esta captura; si la devuelve, se puede corregir.']
         : ['Solo lectura', edita ? 'El trámite ya no admite cambios en la captura.' : 'Solo el Gestor de casos edita la captura.']
   return (
     <div role="status" className="flex items-start gap-3 rounded-md border bg-muted p-3">
