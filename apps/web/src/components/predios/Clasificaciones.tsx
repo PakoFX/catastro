@@ -88,19 +88,18 @@ export function TablaClasificaciones({ decide }: { decide: boolean }) {
               <TableHead>Cambio</TableHead>
               <TableHead>Motivo</TableHead>
               <TableHead>Estado</TableHead>
-              <TableHead>Propuesta</TableHead>
               <TableHead>Decisión</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {lista.isPending ? (
-              <FilasCargando columnas={6} />
+              <FilasCargando columnas={5} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6} error>
+              <FilaMensaje columnas={5} error>
                 {interpretarError(lista.error).message}
               </FilaMensaje>
             ) : propuestas?.length === 0 ? (
-              <FilaMensaje columnas={6}>No hay cambios de clasificación.</FilaMensaje>
+              <FilaMensaje columnas={5}>No hay cambios de clasificación.</FilaMensaje>
             ) : (
               propuestas?.map((p) => {
                 const e = ESTADOS[p.estado] ?? { etiqueta: p.estado, tono: 'aviso' as const }
@@ -109,10 +108,10 @@ export function TablaClasificaciones({ decide }: { decide: boolean }) {
                     <TableCell etiquetaMovil="Predio" className="font-mono">
                       {formatoClave(p.clave)}
                     </TableCell>
-                    <TableCell etiquetaMovil="Cambio">
+                    <TableCell etiquetaMovil="Cambio" className="whitespace-normal">
                       {CLASIFICACIONES[p.anterior] ?? p.anterior} → {CLASIFICACIONES[p.nueva] ?? p.nueva}
                     </TableCell>
-                    <TableCell etiquetaMovil="Motivo">
+                    <TableCell etiquetaMovil="Motivo" className="min-w-48 whitespace-normal">
                       {p.motivo}
                       {p.motivo_decision && <span className="block text-sd text-muted-foreground">Director: {p.motivo_decision}</span>}
                     </TableCell>
@@ -120,11 +119,11 @@ export function TablaClasificaciones({ decide }: { decide: boolean }) {
                       <Chip tono={e.tono} tamano="chico">
                         {e.etiqueta}
                       </Chip>
+                      <span className="block text-sd text-muted-foreground">Propuesta el {formatoFecha(p.propuesta_en)}</span>
                     </TableCell>
-                    <TableCell etiquetaMovil="Propuesta">{formatoFecha(p.propuesta_en)}</TableCell>
                     <TableCell etiquetaMovil="Decisión">
                       {decide && p.estado === 'por_autorizar' && !p.mia ? (
-                        <div className="flex gap-2">
+                        <div className="flex flex-col items-stretch gap-2">
                           <DialogoMotivo
                             disparador={<Button size="sm">Aprobar</Button>}
                             titulo="Aprobar el cambio de clasificación"

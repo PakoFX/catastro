@@ -17,8 +17,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** la lista `tipos_documento` del caso (y lo que acepta `POST /documentos-solicitados`) son ahora los requisitos de ese tipo de trámite según el catálogo `requisito_tramite` y el tipo de persona que lo pidió, sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el expediente. Con la orden devuelta (MIG-3) sí aparecen los aprobados, para reabrirlos. Un documento que no aplica responde 422 en `clave`; uno ya entregado sigue respondiendo 409. Sin cambios de pantalla.
 - **Por qué:** issue #309. La lista traía todo el catálogo, incluido el recibo predial y documentos ya aprobados.
 - **Toca archivos de otros:** `TramitesPruebas.cs` (DIO-13, Diony): la cédula ya no ofrece el croquis, así que la prueba espera la carta poder.
-- **Commit:** `pendiente` (3 commits)
+- **Commit:** `5f3a959` (3 commits, desde `d0f8a45`) (3 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
+
+## 2026-12-10 · Las tablas de clasificación y vinculaciones por nombre caben sin desplazarse
+
+- **Qué cambió:** en Personal → Órdenes, «Cambios de clasificación» y «Vinculaciones por nombre» pasan de 6 a 5 columnas. La fecha («Propuesta el…», «Pedida el…») va debajo del estado, los textos largos (motivo, cuenta, dueño, cambio) bajan de renglón y «Aprobar» y «Rechazar» quedan uno encima del otro. En teléfono siguen como fichas.
+- **Por qué:** en el recorrido a mano contra el sistema real (área 4), a 1280 px las dos tablas se pasaban 70 a 85 px a la derecha cuando había algo por decidir, y los botones de la decisión quedaban fuera de la vista. Con datos simulados no se notaba.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-10 · La CURP del registro se confirma con RENAPO (CES-1, #212)
 
@@ -35,7 +42,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Pruebas: el adaptador con respuestas de `tests/fixtures/didit/` (armadas con la documentación; se graban del sandbox cuando haya llave), el doble, y la integración (registro encola, cada resultado, proveedor caído, candado en la base). Web: `identidad.test.ts`.
 - **Por qué:** issue #212 (CES-1, RF-CTA-05). Una CURP inventada con formato y dígito correctos pasaba sin que nada confirmara que existe.
 - **Qué falta:** la llave de sandbox de Didit (la da Pako, solo en `.env`) y grabar con ella las respuestas reales. La parte de la INE es de Diony (#232).
-- **Commit:** `pendiente`
+- **Commit:** `ff0daca`
 - **Cómo revertirlo:** `git revert <hash>` y una migración que vuelva a la `probar_identidad` de 0039 y quite `seguridad.consulta_curp`. Los trabajos `consultar_curp` pendientes se quedan en la cola sin manejador.
 
 ## 2026-12-09 · Bandeja de trabajo en Inicio del personal (KAT-24, #304)
@@ -50,7 +57,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** `apps/web/e2e/accesibilidad-movimientos.spec.ts` corre axe (WCAG 2.1 A y AA), en tema claro y oscuro, en escritorio y teléfono, sobre lo que se agregó después de #123: Mis predios con el aviso de oposición y la superficie del plano; el diálogo «Vincular un predio» con sugerencias y la revisión por nombre; y Personal → Órdenes con las tablas de cambios de clasificación (Gestor y Director) y de vinculaciones por nombre.
 - **Por qué:** EQ-3 pide que cada área cubra sus pantallas antes de marcar la casilla de accesibilidad del `PLAN.md`. No apareció ninguna falla: no hubo que cambiar pantallas.
 - **Pruebas:** 16/16 en local.
-- **Commit:** `pendiente`
+- **Commit:** `5191855`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Si el predio solo coincide por nombre, lo decide un Gestor (EVE-8 parte 2, #220)

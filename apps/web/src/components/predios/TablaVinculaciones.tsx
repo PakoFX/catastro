@@ -48,19 +48,18 @@ export function TablaVinculaciones() {
               <TableHead>Cuenta</TableHead>
               <TableHead>Dueño en el padrón</TableHead>
               <TableHead>Estado</TableHead>
-              <TableHead>Pedida</TableHead>
               <TableHead>Decisión</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {lista.isPending ? (
-              <FilasCargando columnas={6} />
+              <FilasCargando columnas={5} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6} error>
+              <FilaMensaje columnas={5} error>
                 {interpretarError(lista.error).message}
               </FilaMensaje>
             ) : solicitudes?.length === 0 ? (
-              <FilaMensaje columnas={6}>No hay solicitudes de vinculación por nombre.</FilaMensaje>
+              <FilaMensaje columnas={5}>No hay solicitudes de vinculación por nombre.</FilaMensaje>
             ) : (
               solicitudes?.map((s) => {
                 const e = ESTADOS[s.estado] ?? { etiqueta: s.estado, tono: 'aviso' as const }
@@ -70,25 +69,25 @@ export function TablaVinculaciones() {
                       <span className="font-mono">{formatoClave(s.clave)}</span>
                       <span className="block text-sd text-muted-foreground">{s.colonia ?? 'Colonia sin registrar'}</span>
                     </TableCell>
-                    <TableCell etiquetaMovil="Cuenta">
+                    <TableCell etiquetaMovil="Cuenta" className="whitespace-normal break-words">
                       {s.cuenta_nombre}
                       <span className="block font-mono text-sd text-muted-foreground">{s.cuenta_curp}</span>
                       <span className="block text-sd text-muted-foreground">{s.cuenta_correo}</span>
                     </TableCell>
-                    <TableCell etiquetaMovil="Dueño en el padrón">
+                    <TableCell etiquetaMovil="Dueño en el padrón" className="whitespace-normal break-words">
                       {s.dueno_nombre}
                       <span className="block font-mono text-sd text-muted-foreground">{s.dueno_curp}</span>
                     </TableCell>
-                    <TableCell etiquetaMovil="Estado">
+                    <TableCell etiquetaMovil="Estado" className="whitespace-normal">
                       <Chip tono={e.tono} tamano="chico">
                         {e.etiqueta}
                       </Chip>
+                      <span className="block text-sd text-muted-foreground">Pedida el {formatoFecha(s.creada_en)}</span>
                       {s.motivo && <span className="block text-sd text-muted-foreground">{s.motivo}</span>}
                     </TableCell>
-                    <TableCell etiquetaMovil="Pedida">{formatoFecha(s.creada_en)}</TableCell>
                     <TableCell etiquetaMovil="Decisión">
                       {s.estado === 'pendiente' ? (
-                        <div className="flex gap-2">
+                        <div className="flex flex-col items-stretch gap-2">
                           <DialogoMotivo
                             disparador={<Button size="sm">Aprobar</Button>}
                             titulo="Aprobar la vinculación"
