@@ -89,6 +89,12 @@ public sealed class ManejadorVencerObservaciones(PgSistema pg, IReloj reloj) : I
         {
             throw new Conflicto("El trámite cambió mientras vencía el plazo; se reintenta");
         }
+        // RF-CAS-04 (#236): la orden que el Director devolvió al Gestor no se queda abierta.
+        if (await tx.OrdenDevuelta(t.Id, ct) is { } otId && await tx.OrdenTrabajoParaActualizar(otId, ct) is { } ot)
+        {
+            ot.CancelarPorVencimiento(cambio.Motivo!);
+            await tx.GuardarOrdenTrabajo(ot, ct);
+        }
         await tx.Confirmar(ct);
     }
 }
