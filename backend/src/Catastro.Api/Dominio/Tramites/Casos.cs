@@ -20,7 +20,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="MotivoCambio"><c>compra</c>, <c>herencia</c> o <c>sentencia</c> (cambio de propietario).</param>
 /// <param name="CausaBaja"><c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
 /// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
-/// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
+/// <param name="TiposDocumento">Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10).</param>
 /// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
 /// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 public sealed record CasoTramite(
@@ -413,9 +413,10 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
                 }
                 corregir = true;
             }
-            else if (!await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
+            // MIG-10 (#309): solo lo que tiene sentido en este trámite (la misma lista que ve el Gestor).
+            else if ((await tx.DocumentosPedibles(t.Id, ct)).All(x => x.Clave != c) || !await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
             {
-                throw new Validacion("clave", "Ese documento no existe, lo consulta el sistema o ya lo pediste");
+                throw new Validacion("clave", "Ese documento no aplica a este trámite, lo consulta el sistema o ya lo pediste");
             }
             if (t.Estado is EstadoTramite.EnRevision or EstadoTramite.Pagado)
             {

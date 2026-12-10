@@ -16106,7 +16106,7 @@
             "items": {
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
-            "description": "Lo que el Gestor puede pedir."
+            "description": "Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10)."
           },
           "movimientos": {
             "type": [
