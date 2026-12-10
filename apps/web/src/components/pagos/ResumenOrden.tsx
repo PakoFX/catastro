@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 import type { DesglosePredialPagoOutput, PagoTramiteOutput } from '@/lib/api/modelos'
 import { formatoFecha, formatoPesos } from '@/lib/formato'
 
+import { ExplicacionCobro } from './ExplicacionCobro'
+
 function DetallePredial({ desglose }: { desglose: DesglosePredialPagoOutput }) {
   const ajustes: [string, string][] = [
     ['Recargos', desglose.recargos],
@@ -29,6 +31,7 @@ export function ResumenOrden({ folio, pago: p, children }: { folio: string; pago
   return (
     <aside className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm">
       <h2 className="text-sh1">Orden de pago</h2>
+      <ExplicacionCobro texto={p.explicacion} />
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sd">
         <dt className="text-muted-foreground">Trámite</dt>
         <dd className="font-mono font-semibold">{folio}</dd>

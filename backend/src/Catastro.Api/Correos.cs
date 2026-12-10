@@ -212,11 +212,16 @@ public static class Correos
     /// Aviso al solicitante: su trámite cambió de estado. Solo folio y tipo; el detalle (motivos, montos, predio)
     /// se ve dentro del sistema. <c>null</c> si el estado no se avisa.
     /// </summary>
-    public static EnviarCorreo? AvisoTramite(Correo para, string folio, TipoTramite tipo, EstadoTramite estado, string enlace)
+    /// <param name="diferencia">La orden por pagar es la diferencia de un alta que midió más (RF-MOV-08, #490). Sin cifras:
+    /// las superficies se ven en la orden de pago, dentro del sistema.</param>
+    public static EnviarCorreo? AvisoTramite(Correo para, string folio, TipoTramite tipo, EstadoTramite estado, string enlace, bool diferencia = false)
     {
         var documento = tipo is TipoTramite.Cedula or TipoTramite.NoAdeudo;
         (string Asunto, string Titulo, string Detalle)? t = estado switch
         {
+            EstadoTramite.PorPagar when diferencia => ("Falta pagar una diferencia", "Falta pagar una diferencia",
+                "Al medir tu terreno, Catastro encontró que es más grande de lo que dice tu escritura, así que se suma un cobro por la diferencia. "
+                + "Entra para ver el detalle y pagarlo; cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta."),
             EstadoTramite.Recibido => ("Recibimos tu trámite", "Recibimos tu trámite",
                 "Te avisaremos por este medio cada vez que cambie de estado."),
             EstadoTramite.Observaciones => ("Tu trámite tiene observaciones", "Tu trámite tiene observaciones",

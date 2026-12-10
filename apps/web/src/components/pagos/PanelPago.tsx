@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { formatoPesos } from '@/lib/formato'
 
+import { ExplicacionCobro } from './ExplicacionCobro'
 import { PagoConfirmado } from './PagoConfirmado'
 import { usePagoTramite } from './usePagoTramite'
 
@@ -39,6 +40,7 @@ export function PanelPago({ folio, tipoTramite, puedePagar, foliosListados }: {
   const pagada = p.orden?.estado === 'pagada'
   return (
     <Panel titulo="Pago">
+      {!pagada && <ExplicacionCobro texto={p.explicacion} />}
       <p className="flex justify-between gap-4 font-semibold">
         <span>Total</span>
         <span className="text-sh1">{formatoPesos(p.monto)}</span>

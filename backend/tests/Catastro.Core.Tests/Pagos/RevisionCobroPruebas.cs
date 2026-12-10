@@ -30,6 +30,20 @@ public class RevisionCobroPruebas
     }
 
     [Fact]
+    public void Pak_24_ExplicaAlCiudadanoPorQueSeLeCobraLaDiferencia()
+    {
+        Assert.Equal(
+            "Catastro midió tu terreno y tiene 1,208.33 m²; tu escritura dice 123 m². El plano catastral incluye hasta 1,000 m² "
+            + "y cada 100 m² de más se cobran aparte: por eso se cobran 3 bloques más, que no estaban en tu primer pago. "
+            + "Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta.",
+            RevisionCobro.Explicacion(new DiferenciaSuperficie(123m, 1208.33m, 1000m, 100m, 3)));
+        Assert.Contains("tiene 1,100 m². El plano", RevisionCobro.Explicacion(new DiferenciaSuperficie(null, 1100m, 1000m, 100m, 1)), StringComparison.Ordinal);
+        Assert.Contains("se cobra 1 bloque más, que no estaba", RevisionCobro.Explicacion(new DiferenciaSuperficie(null, 1100m, 1000m, 100m, 1)), StringComparison.Ordinal);
+        Assert.Null(RevisionCobro.Explicacion(new DiferenciaSuperficie(123m, 900m, 1000m, 100m, 0)));
+        Assert.Null(RevisionCobro.Explicacion(null));
+    }
+
+    [Fact]
     public void Pak_24_AvisaSiLosBloquesNoSonLosDelTrazoActual()
     {
         var a = Assert.Single(RevisionCobro.Avisos(1000m, 1100m, 3, 1));
