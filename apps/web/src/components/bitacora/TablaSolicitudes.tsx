@@ -19,7 +19,7 @@ export function TablaSolicitudes({ filtros, onPagina }: { filtros: ListarSolicit
   const datos = lista.data?.data
   return (
     <MarcoTabla>
-      <Table>
+      <Table aria-label="Solicitudes HTTP">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>Fecha</TableHead>
@@ -35,7 +35,7 @@ export function TablaSolicitudes({ filtros, onPagina }: { filtros: ListarSolicit
           {lista.isPending ? (
             <FilasCargando columnas={7} />
           ) : lista.isError ? (
-            <FilaMensaje columnas={7}>{interpretarError(lista.error).message}</FilaMensaje>
+            <FilaMensaje columnas={7} error>{interpretarError(lista.error).message}</FilaMensaje>
           ) : datos?.elementos.length === 0 ? (
             <FilaMensaje columnas={7}>Sin solicitudes con estos filtros.</FilaMensaje>
           ) : (

@@ -110,7 +110,7 @@ function Servicios() {
           Calles con menos servicios
         </h2>
         <MarcoTabla>
-          <Table>
+          <Table aria-label="Predios por filtro">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">#</TableHead>

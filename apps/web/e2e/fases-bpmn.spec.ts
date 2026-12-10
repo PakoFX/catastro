@@ -412,6 +412,13 @@ test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles q
   await page.goto('/personal')
   await page.getByRole('link', { name: 'Firma de cédulas' }).click()
   await expect(page.getByRole('columnheader', { name: 'Lo lleva' })).toBeVisible()
+  if (test.info().project.name === 'telefono') {
+    await page.setViewportSize({ width: 375, height: 800 })
+    const tabla = page.getByRole('table', { name: 'Bandeja de trámites' })
+    await expect(tabla.getByRole('row', { name: /000901/ }).getByText('Lo lleva', { exact: true })).toBeVisible()
+    const contenedor = page.getByRole('region', { name: 'Bandeja de trámites', exact: true })
+    expect(await contenedor.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
+  }
   expect(consulta).toContain('estado=por_autorizar')
   expect(consulta).toContain('tipo=cedula')
   await expect(page.getByRole('row', { name: /000901/ })).toContainText('Gema Gestora')

@@ -38,7 +38,7 @@ export function ReporteAdeudo() {
             </TableHeader>
             <TableBody>
               {consulta.isPending ? <FilasCargando columnas={4} /> : null}
-              {consulta.isError ? <FilaMensaje columnas={4}><span role="alert">No se pudo cargar el adeudo.</span></FilaMensaje> : null}
+              {consulta.isError ? <FilaMensaje columnas={4} error>No se pudo cargar el adeudo.</FilaMensaje> : null}
               {reporte?.colonias.length === 0 ? <FilaMensaje columnas={4}>No hay predios para mostrar.</FilaMensaje> : null}
               {reporte?.colonias.map((c) => (
                 <TableRow key={c.colonia_id ?? 'sin-colonia'}>

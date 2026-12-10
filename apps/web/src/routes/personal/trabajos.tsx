@@ -96,7 +96,7 @@ function Trabajos() {
       </Tabs>
 
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Trabajos en cola">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-20">#</TableHead>
@@ -112,7 +112,7 @@ function Trabajos() {
             {lista.isPending ? (
               <FilasCargando columnas={7} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={7}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={7} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={7}>No hay trabajos {ESTADOS.find((e) => e.valor === estado)?.etiqueta.toLowerCase()}.</FilaMensaje>
             ) : (

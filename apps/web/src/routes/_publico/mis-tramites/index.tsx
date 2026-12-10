@@ -45,7 +45,7 @@ function MisTramites() {
         </p>
       </header>
       <MarcoTabla>
-        <Table>
+        <Table movil="filas" aria-label="Mis trámites">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Folio</TableHead>
@@ -60,7 +60,7 @@ function MisTramites() {
             {lista.isPending ? (
               <FilasCargando columnas={6} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={6}>Aún no has solicitado trámites.</FilaMensaje>
             ) : (
@@ -68,21 +68,21 @@ function MisTramites() {
                 const e = estadoTramite(t.estado)
                 return (
                   <TableRow key={t.folio}>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Folio">
                       <Link to="/mis-tramites/$folio" params={{ folio: t.folio }} className="font-mono font-semibold text-primary underline">
                         {t.folio}
                       </Link>
                     </TableCell>
-                    <TableCell>{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Trámite">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</TableCell>
+                    <TableCell etiquetaMovil="Predio">
                       <span className="block">{t.direccion ?? '—'}</span>
                       <span className="font-mono text-sd text-muted-foreground">{formatoClave(t.clave)}</span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Estado">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                     </TableCell>
-                    <TableCell>{formatoFecha(t.fecha_solicitud)}</TableCell>
-                    <TableCell>{formatoDia(t.fecha_limite)}</TableCell>
+                    <TableCell etiquetaMovil="Solicitado">{formatoFecha(t.fecha_solicitud)}</TableCell>
+                    <TableCell etiquetaMovil="Fecha límite">{formatoDia(t.fecha_limite)}</TableCell>
                   </TableRow>
                 )
               })

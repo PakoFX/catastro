@@ -66,7 +66,7 @@ function Valores() {
         />
       </BarraFiltros>
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Propuestas de valores">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Cambio</TableHead>
@@ -82,7 +82,7 @@ function Valores() {
             {lista.isPending ? (
               <FilasCargando columnas={5} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={5}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={5} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : filas?.length === 0 ? (
               <FilaMensaje columnas={5}>No hay propuestas.</FilaMensaje>
             ) : (

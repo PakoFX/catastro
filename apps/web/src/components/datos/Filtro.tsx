@@ -1,10 +1,9 @@
 import { Search } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
-import { cn } from '@/lib/utils'
 
 /** Barra de filtros en una fila sobre la tabla. */
 export function BarraFiltros({ children }: { children: ReactNode }) {
@@ -13,20 +12,21 @@ export function BarraFiltros({ children }: { children: ReactNode }) {
 
 /** Búsqueda de texto: se aplica al dar Enter (no en cada tecla, para no saturar la API). */
 export function FiltroTexto({ etiqueta, valor, onCambiar, placeholder }: { etiqueta: string; valor?: string; onCambiar: (v?: string) => void; placeholder?: string }) {
+  const id = useId()
   const [texto, setTexto] = useState(valor ?? '')
   return (
     <form
       role="search"
-      className="grid min-w-64 flex-1 gap-1.5"
+      className="grid w-full min-w-0 flex-1 sm:min-w-64 gap-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         onCambiar(texto.trim() || undefined)
       }}
     >
-      <Label htmlFor="filtro-texto">{etiqueta}</Label>
+      <Label htmlFor={id}>{etiqueta}</Label>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input id="filtro-texto" type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={placeholder} className="pl-10" />
+        <Input id={id} type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={placeholder} className="pl-10" />
       </div>
     </form>
   )
@@ -56,7 +56,7 @@ export function FiltroOpciones({
       opciones={opciones}
       onCambiar={onCambiar}
       todos="Todos"
-      className={cn('w-48', className)}
+      className={className ?? 'w-full sm:w-48'}
     />
   )
 }
