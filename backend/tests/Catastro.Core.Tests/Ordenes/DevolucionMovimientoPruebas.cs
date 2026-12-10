@@ -80,4 +80,16 @@ public class DevolucionMovimientoPruebas
         Assert.Equal(EstadoTramite.PorAutorizar, T(EstadoTramite.EnRevision, TipoTramite.CambioPropietario).Transicionar(EventoTramite.EnviarAFirma, Gestor, null).A);
         Assert.Equal(EstadoTramite.PorAutorizar, T(EstadoTramite.EnRevision, TipoTramite.Baja).Transicionar(EventoTramite.EnviarAFirma, Gestor, null).A);
     }
+
+    [Fact]
+    public void SiElTramiteVenceLaOrdenDevueltaSeCancela()
+    {
+        var o = Ot(TipoTramite.Baja);
+        Assert.Throws<TransicionInvalida>(() => o.CancelarPorVencimiento("Venció el plazo")); // solo la devuelta
+        o.Aplicar(new EventoOt.Devolver("La identificación no coincide"), Director, false);
+        Assert.Throws<Validacion>(() => o.CancelarPorVencimiento(" "));
+        o.CancelarPorVencimiento("Venció el plazo de 15 días hábiles para corregir las observaciones");
+        Assert.Equal((EstadoOt.Cancelada, "Venció el plazo de 15 días hábiles para corregir las observaciones"), (o.Estado, o.Observaciones));
+        Assert.Throws<TransicionInvalida>(() => o.Aplicar(new EventoOt.Reenviar(), Gestor, false));
+    }
 }

@@ -118,6 +118,19 @@ public sealed class OrdenTrabajo
         return EstadoOt.EnTrazo;
     }
 
+    /// <summary>
+    /// RF-CAS-04 (#236): si el trámite vence mientras la orden está devuelta al Gestor, la orden se cancela con el motivo
+    /// del vencimiento. Lo hace el sistema; no hay Director que decida.
+    /// </summary>
+    public void CancelarPorVencimiento(string motivo)
+    {
+        if (Estado != EstadoOt.Devuelta)
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "vencer");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
+    }
+
     private EstadoOt ConMotivo(string motivo, EstadoOt a)
     {
         var m = motivo.Trim();
