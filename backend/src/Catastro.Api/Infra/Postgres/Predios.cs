@@ -301,6 +301,22 @@ public sealed partial class PgTx : IRepoPredios
     public async Task<long> VersionMapa(CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM cartografia.cambio_mapa", null, ct));
 
+    /// <summary>#506: las calles con algún tramo a 400 m o menos del punto, de la más cercana a la más lejana.</summary>
+    public async Task<IReadOnlyList<Dominio.Predios.CalleCercana>> CallesCercanas(double lng, double lat, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<Dominio.Predios.CalleCercana>(Cmd(
+            """
+            WITH p AS (SELECT ST_SetSRID(ST_MakePoint(@lng, @lat), 4326) AS g),
+                 t AS (SELECT t.calle_id, min(ST_Distance(t.geom::geography, p.g::geography)) AS metros
+                         FROM cartografia.tramo_calle t, p
+                        WHERE ST_DWithin(t.geom::geography, p.g::geography, 400)
+                        GROUP BY t.calle_id)
+            SELECT c.calle_id AS id, c.nombre, c.tipo_vialidad, round(t.metros)::int AS distancia_m
+              FROM t JOIN cartografia.calle c USING (calle_id)
+             ORDER BY t.metros, c.nombre LIMIT 12
+            """,
+            new { lng, lat },
+            ct))];
+
     public async Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default)
     {
         var filas = await Conexion.QueryAsync<FilaPredioColonia>(Cmd(

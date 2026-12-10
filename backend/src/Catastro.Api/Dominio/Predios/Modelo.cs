@@ -191,6 +191,10 @@ public sealed record ColeccionPredios(
     }
 }
 
+/// <summary>#506: una calle del catálogo del mapa cerca de un punto, para elegirla en la solicitud del alta.</summary>
+/// <param name="DistanciaM">Metros del punto a su tramo más cercano.</param>
+public sealed record CalleCercana(long Id, string Nombre, string TipoVialidad, int DistanciaM);
+
 /// <param name="Bbox"><c>[oeste, sur, este, norte]</c> (WGS84).</param>
 public sealed record ColoniaMapa(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox)
 {

@@ -18,6 +18,12 @@ export const DetalleOrden = zod.object({
   "tramite_folio": zod.string()
 }).and(zod.object({
   "abierta_por": zod.int(),
+  "calle_declarada": zod.union([zod.null(),zod.object({
+  "calle": zod.string().nullish().describe('Calle del catálogo; null si la escribió como referencia (va en el domicilio).'),
+  "calle_del_trazo": zod.string().nullish().describe('Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse.'),
+  "coincide": zod.boolean().nullish().describe('Si la calle declarada es la del trazo; null sin calle declarada o sin trazo.'),
+  "entre_calles": zod.array(zod.string())
+}).describe('Alta: la calle y las «entre calles» que declaró el solicitante, y si coincide con la del trazo (#506).')]).optional(),
   "caja_colonia": zod.array(zod.number()).nullish().describe('`[oeste, sur, este, norte]` de la colonia declarada, para centrar el mapa.'),
   "domicilio": zod.string().nullish(),
   "editor_id": zod.int().nullish(),

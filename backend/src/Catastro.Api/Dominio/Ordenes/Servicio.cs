@@ -14,7 +14,9 @@ using Catastro.Core.Valores;
 namespace Catastro.Api.Dominio.Ordenes;
 
 /// <summary>Lo que declara el ciudadano al dar de alta su predio.</summary>
-public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null);
+/// <param name="CalleId">#506: calle del catálogo del mapa; sin ella, el domicilio queda como referencia.</param>
+/// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
+public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null);
 
 /// <summary>
 /// Casos de uso del editor cartográfico (RF-EDI-01..04), del alta en línea (RF-MOV-01), de los movimientos
@@ -58,7 +60,12 @@ public static class ServicioOrdenes
             throw new Validacion("colonia_id", "Elige la colonia");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), s.Punto, s.Terreno, ct);
+        if ((s.CalleId is not null || s.EntreCalles is { Length: > 0 })
+            && await tx.ValidarCalles(s.CalleId, s.EntreCalles ?? [], s.Punto, ct) is { } malo)
+        {
+            throw new Validacion(malo.Campo, malo.Mensaje);
+        }
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), s.Punto, s.Terreno, s.CalleId, s.EntreCalles, ct);
         var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
         await tx.Confirmar(ct);
         return d;
@@ -67,6 +74,10 @@ public static class ServicioOrdenes
     public static void ValidarAlta(DatosAlta s)
     {
         ArgumentNullException.ThrowIfNull(s);
+        if (s.EntreCalles is { } entre && (entre.Length > 2 || entre.Distinct().Count() != entre.Length || (s.CalleId is { } c && entre.Contains(c))))
+        {
+            throw new Validacion("entre_calles", "Elige hasta dos calles distintas de la tuya");
+        }
         if (s.TipoPredio is not ("urbano" or "suburbano" or "rural"))
         {
             throw new Validacion("tipo_predio", "Elige urbano, suburbano o rural");

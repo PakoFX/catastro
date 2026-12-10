@@ -100,6 +100,17 @@ test('RF-MOV-01 · el Gestor ve el terreno declarado y la referencia en el mapa'
   await expect(page.getByText('El ciudadano marcó su terreno en el mapa')).toBeVisible()
 })
 
+test('#506 · el Gestor ve la calle que eligió el ciudadano y si el trazo da a otra', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await simularApi(page, editor, orden('en_trazo', {
+    calle_declarada: { calle: 'Miguel Hidalgo', entre_calles: ['Ignacio Zaragoza', 'Benito Juárez'], calle_del_trazo: 'Francisco I. Madero', coincide: false },
+  }))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByText('Calle según el mapa: Miguel Hidalgo')).toBeVisible()
+  await expect(page.getByText('Entre Ignacio Zaragoza y Benito Juárez')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'El lote trazado da a Francisco I. Madero, no a Miguel Hidalgo.' })).toBeVisible()
+})
+
 test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ page }) => {
   let soltar = () => {}
   await simularApi(page, editor, orden('en_trazo'), new Promise<void>((r) => (soltar = r)))

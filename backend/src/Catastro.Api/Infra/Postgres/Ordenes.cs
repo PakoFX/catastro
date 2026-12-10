@@ -66,16 +66,37 @@ public sealed partial class PgTx : IRepoOrdenes
             new { predio = predio.Valor, tramite = tramite.Valor, causa },
             ct));
 
-    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, CancellationToken ct = default) =>
+    public async Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default)
+    {
+        var todas = calle is { } c ? [c, .. entreCalles] : entreCalles;
+        var lejos = await Conexion.QueryAsync<long>(Cmd(
+            """
+            SELECT id FROM unnest(@todas) AS id
+             WHERE NOT EXISTS (SELECT 1 FROM cartografia.tramo_calle t WHERE t.calle_id = id
+                                 AND (@lng::float8 IS NULL OR ST_DWithin(t.geom::geography, ST_SetSRID(ST_MakePoint(@lng, @lat), 4326)::geography, 500)))
+            """,
+            new { todas, lng = punto?[0], lat = punto?[1] },
+            ct));
+        if (lejos.ToHashSet() is { Count: > 0 } malas)
+        {
+            return calle is { } k && malas.Contains(k)
+                ? ("calle_id", "Esa calle no está cerca del punto que marcaste; elige otra o escríbela como referencia")
+                : ("entre_calles", "Una de las calles no está cerca del punto que marcaste");
+        }
+        return null;
+    }
+
+    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default) =>
         // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
         new(await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
-            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado, punto_referencia, terreno_declarado)
+            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado, punto_referencia, terreno_declarado,
+                                            calle_declarada_id, entre_calles_declaradas)
             VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio,
                     CASE WHEN @lng::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(@lng::float8, @lat::float8), 4326) END,
-                    @terreno) RETURNING predio_id
+                    @terreno, @calle, @entre) RETURNING predio_id
             """,
-            new { tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1], terreno },
+            new { tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1], terreno, calle, entre = entreCalles is { Length: > 0 } ? entreCalles : null },
             ct)));
 
     private sealed record FilaOrdenResumen(
@@ -233,6 +254,30 @@ public sealed partial class PgTx : IRepoOrdenes
             """,
             new { id },
             ct));
+        // #506: lo que declaró el solicitante y la calle del tramo más cercano al lote trazado (la que tendrá al activarse).
+        var calle = await Conexion.QuerySingleOrDefaultAsync<FilaCalleDeclarada>(Cmd(
+            """
+            SELECT p.calle_declarada_id, c.nombre AS calle,
+                   coalesce((SELECT array_agg(e.nombre ORDER BY array_position(p.entre_calles_declaradas, e.calle_id))
+                               FROM cartografia.calle e WHERE e.calle_id = ANY (p.entre_calles_declaradas)), '{}') AS entre,
+                   f.calle_id AS trazo_id, f.nombre AS trazo
+              FROM tramites.orden_trabajo o
+              JOIN tramites.tramite_predio tp ON tp.tramite_id = o.tramite_id
+              JOIN cartografia.predio p ON p.predio_id = tp.predio_id
+              LEFT JOIN cartografia.calle c ON c.calle_id = p.calle_declarada_id
+              LEFT JOIN LATERAL (
+                  SELECT k.calle_id, k.nombre
+                    FROM tramites.ot_predio op
+                    CROSS JOIN LATERAL (SELECT t.calle_id FROM cartografia.tramo_calle t
+                                         ORDER BY t.geom <-> ST_PointOnSurface(op.lotes[1]) LIMIT 1) n
+                    JOIN cartografia.calle k ON k.calle_id = n.calle_id
+                   WHERE op.ot_id = o.ot_id AND cardinality(op.lotes) > 0
+                   ORDER BY op.rol DESC LIMIT 1) f ON true
+             WHERE o.ot_id = @id AND (p.calle_declarada_id IS NOT NULL OR cardinality(p.entre_calles_declaradas) > 0)
+             LIMIT 1
+            """,
+            new { id },
+            ct));
         double[]? caja = (r.X0, r.Y0, r.X1, r.Y1) is (double a, double b, double c, double d) ? [a, b, c, d] : null;
         double[]? punto = (r.Px, r.Py) is (double x, double y) ? [x, y] : null;
         var zona = (r.ZonaPropuesta, r.MotivoZona) is (string z, string motivo)
@@ -254,7 +299,18 @@ public sealed partial class PgTx : IRepoOrdenes
             (r.CercanaId, r.CercanaNumero, r.CercanaDistancia) is (long mid, string num, int dist)
                 ? new ManzanaCercana(mid, num, dist)
                 : null,
-            propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)));
+            propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)),
+            calle is null ? null : new CalleDeclarada(calle.Calle, calle.Entre, calle.Trazo,
+                calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null));
+    }
+
+    private sealed class FilaCalleDeclarada
+    {
+        public long? CalleDeclaradaId { get; init; }
+        public string? Calle { get; init; }
+        public string[] Entre { get; init; } = [];
+        public long? TrazoId { get; init; }
+        public string? Trazo { get; init; }
     }
 
     private sealed record FilaPropuestaManzanaOt(long Id, string Descripcion, DateTime PropuestaEn);

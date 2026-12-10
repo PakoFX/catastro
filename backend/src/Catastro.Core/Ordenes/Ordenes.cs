@@ -238,12 +238,19 @@ public sealed record RegionManzana(long Id, string Nombre, int DistanciaM, int? 
 
 public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Motivo);
 
+/// <summary>#506: la calle y las «entre calles» que declaró quien pidió el alta, del catálogo del mapa.</summary>
+/// <param name="Calle">Null si la escribió como referencia (va en el domicilio).</param>
+/// <param name="CalleDelTrazo">La calle del tramo más cercano al lote trazado; la que tendrá el predio al activarse.</param>
+/// <param name="Coincide">Si la calle declarada es la del trazo; null sin calle declarada o sin trazo.</param>
+public sealed record CalleDeclarada(string? Calle, IReadOnlyList<string> EntreCalles, string? CalleDelTrazo, bool? Coincide);
+
 /// <summary>Lo que el editor necesita para trazar.</summary>
 /// <param name="CajaColonia">[oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.</param>
 /// <param name="Oposicion">Cambio de propietario: plazo y oposición (RF-MOV-02).</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio y la propuesta.</param>
 /// <param name="Cercana">Alta sin manzana: la más cercana al punto del ciudadano, para empezar a trazar.</param>
 /// <param name="PropuestaManzana">Propuesta de manzana pendiente de la orden (#490).</param>
+/// <param name="CalleDeclarada">Alta: la calle que declaró el solicitante (#506).</param>
 public sealed record DetalleOt(
     ResumenOt Resumen,
     TipoTramite TipoTramite,
@@ -258,7 +265,8 @@ public sealed record DetalleOt(
     double[]? Punto = null,
     string? Terreno = null,
     ManzanaCercana? Cercana = null,
-    PropuestaManzanaOt? PropuestaManzana = null)
+    PropuestaManzanaOt? PropuestaManzana = null,
+    CalleDeclarada? CalleDeclarada = null)
 {
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()
@@ -386,7 +394,10 @@ public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, 
 public interface IRepoOrdenes
 {
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
-    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, CancellationToken ct = default);
+    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default);
+
+    /// <summary>#506: el campo y el mensaje si una calle declarada no existe o no pasa a 500 m o menos del punto.</summary>
+    Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default);
 
     /// <summary>
     /// RF-MOV-03/04/05, RF-MOR-03/05: si quien consulta es dueño vigente del predio (con identidad probada). Ver el predio

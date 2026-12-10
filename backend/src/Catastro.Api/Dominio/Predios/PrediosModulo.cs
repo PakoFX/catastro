@@ -74,6 +74,9 @@ public sealed class PrediosModulo : IModulo
             .Produces<byte[]>(200, Mvt).Produces(304).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         mapa.MapGet("/colonias", Colonias).WithName("colonias")
             .WithSummary("Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.");
+        mapa.MapGet("/calles/cercanas", CallesCercanas).WithName("calles_cercanas")
+            .WithSummary("#506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.")
+            .ProducesProblem(422);
     }
 
     /// <summary>Exige el primero de los permisos que tenga la sesión (con TOTP si es personal).</summary>
@@ -189,6 +192,19 @@ public sealed class PrediosModulo : IModulo
             return Results.StatusCode(304);
         }
         return Results.Bytes(entrada.Mvt, Mvt);
+    }
+
+    private static async Task<Ok<CalleCercana[]>> CallesCercanas(double lng, double lat, Anonimo a, Pg pg, CancellationToken ct)
+    {
+        // Coatzacoalcos y alrededores: fuera de esta caja no hay calles en el catálogo.
+        if (lng is < -95.5 or > -93.5 || lat is < 17 or > 19)
+        {
+            throw new Validacion("lng", "El punto está fuera del municipio");
+        }
+        await using var tx = await pg.Iniciar(a.Ctx, ct);
+        var calles = await tx.CallesCercanas(lng, lat, ct);
+        await tx.Confirmar(ct);
+        return TypedResults.Ok(calles.ToArray());
     }
 
     private static async Task<Ok<ColoniaMapa[]>> Colonias(Anonimo a, Pg pg, HttpResponse res, CancellationToken ct)
