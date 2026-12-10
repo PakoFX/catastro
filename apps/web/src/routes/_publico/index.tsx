@@ -13,11 +13,11 @@ function Inicio() {
     <>
       <FechaPortada />
       <Portada />
-      <section aria-labelledby="tramites">
-        <h2 id="tramites" className="sr-only">Trámites en línea</h2>
-        <ServiciosDelPredio />
-      </section>
       <Contenedor className="flex flex-col gap-16 py-16 lg:gap-24 lg:py-24">
+        <section aria-labelledby="tramites" className="flex flex-col gap-6 lg:gap-8">
+          <h2 id="tramites" className="text-sh1">Trámites en línea</h2>
+          <ServiciosDelPredio />
+        </section>
         <PasosTramite />
         <VerificarFolio />
       </Contenedor>

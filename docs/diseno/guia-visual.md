@@ -23,7 +23,7 @@ Los componentes usan los tokens de `apps/web/src/styles/theme.css`. Se mantiene 
 - En el personal, el ancho lo da `AnchoPagina`: `datos` (1800 px) para listas, tablas y tableros; `detalle` (`max-w-6xl`) para un solo registro. El visor y el editor cartográfico usan todo el ancho.
 - En el portal (encabezado, pie y pantallas públicas), el ancho y los márgenes laterales los da `Contenedor` (`components/marco/Contenedor.tsx`): hasta 1800 px, con el mismo margen en cada tamaño.
 - En acceso, reservar un panel guinda compacto y un formulario de ancho mayor. Apilar a una columna en móvil y omitir el panel lateral cuando el espacio no permita leer ambos.
-- Preferir `grid` de una columna en móvil y dos columnas desde `lg` en los servicios; no crear botones por tarjeta.
+- Preferir `grid` de una columna en móvil, dos en tableta (`sm`) y tres desde `lg` en los servicios de la portada: tarjetas blancas con icono, título, descripción y su enlace; no crear botones por tarjeta.
 
 ## Interacción
 
