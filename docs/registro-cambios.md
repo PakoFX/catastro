@@ -12,11 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Formatos PDF al estilo de las constancias de gob.mx: Montserrat, franja guinda y secciones grises
+
+- **Qué cambió:**
+  - `Plantillas/comun.typ` (la base de todos los PDF), con las constancias del IMSS y el ISSSTE como referencia: letra Montserrat regular en todo el documento (OFL, en `fuentes/` con su licencia), también en cifras y folios, que ya no usan letra monoespaciada; franja guinda con el logotipo, barra gris con la dependencia, título centrado sin mayúsculas forzadas, secciones con título centrado en barra gris dentro de un recuadro fino y etiquetas en gris con dos puntos. La marca «SIN VALIDEZ OFICIAL» pasa a gris y más discreta, y se conserva la leyenda del pie. Nueva pieza `tabla` (encabezado gris claro y renglones con línea fina).
+  - Cédula, constancia de no adeudo y acuse usan la base nueva. En lugar de los espacios de firma y sello a mano queda la firma electrónica del Director con su QR; la cédula conserva el renglón del acta de notificación (DGCV-015). La tabla de construcciones de la cédula lleva títulos completos (Estado, Terminación, Año, Demérito) y ya no se encima; con dos construcciones cabe en una hoja.
+  - Los nombres y parámetros de las piezas de `comun.typ` no cambian: la orden de pago y el recibo (Jessica) y los reportes de estadísticas (Pako) toman el diseño nuevo sin tocar sus plantillas; los cinco siguen cabiendo en una hoja.
+- **Por qué:** que los documentos se vean como formatos oficiales y no como un borrador; la sombra roja de la marca de agua y los recuadros de firma estorbaban.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración; los PDF ya emitidos no cambian.
+
 ## 2026-12-09 · Bandeja de trabajo en Inicio del personal (KAT-24, #304)
 
 - **Qué cambió:** Inicio muestra casos y órdenes del Gestor, devoluciones con motivo y vencimientos. Dirección ve cobros, trazos y documentos pendientes, además de los casos vencidos. Los enlaces llevan al expediente o al editor.
 - **Por qué:** ubicar el trabajo pendiente desde Inicio. Se usa la primera página de la bandeja y se verifican hasta ocho candidatos recientes para cobros, porque la bandeja no incluye el estado de sus propuestas.
-- **Commit:** `pendiente`
+- **Commit:** `6f05201`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · La ficha del predio muestra la superficie del plano y, si difiere, la de la escritura (EVE-14, #316)
@@ -56,7 +66,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
 - **Por qué:** informar el siguiente paso del trámite y detectar fechas inválidas antes de contactar a la pasarela.
-- **Commit:** `pendiente`
+- **Commit:** `6a3035c`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Formato de tarjeta y avance del alta (KAT-25, #305)
