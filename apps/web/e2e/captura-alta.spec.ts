@@ -32,10 +32,18 @@ const captura = (editable: boolean) => ({
   declarado: 'casa_2',
 })
 
-async function abrir(page: Page, estado: string, editable: boolean) {
+const cobros = {
+  listo: true,
+  tarifas: [{ tarifa_id: 3, concepto: 'Plano catastral (hasta 1,000 m²)', monto: '500.00' }],
+  propuesta: null,
+  sugerencia: { superficie_declarada_m2: '120.00', renglones: [{ tarifa_id: 3, cantidad: 1, importe: '500.00' }], total: '500.00' },
+}
+
+async function abrir(page: Page, estado: string, editable: boolean, extra: string[] = []) {
   await page.route('**/api/v1/sesiones/actual', (r) =>
-    r.fulfill({ json: { rol: 'GES', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'cedula:editar:todos'] } }),
+    r.fulfill({ json: { rol: 'GES', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'cedula:editar:todos', ...extra] } }),
   )
+  await page.route(`**/api/v1/tramites/${FOLIO}/cobros`, (r) => r.fulfill({ json: cobros }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(estado) }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
@@ -55,4 +63,19 @@ test('MIG-12 · con el plano en manos del Director, la captura del alta es de so
   await abrir(page, 'por_autorizar', false)
   await expect(page.getByRole('status').filter({ hasText: 'Plano con el Director: solo lectura' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Guardar captura' })).toHaveCount(0)
+})
+
+test('MIG-12 · la captura y los cobros del alta no se duplican al refrescar la página', async ({ page }) => {
+  const claves: string[] = []
+  page.on('console', (m) => {
+    if (m.text().includes('same key')) claves.push(m.text())
+  })
+  await abrir(page, 'por_autorizar', true, ['cobro:proponer:todos'])
+  await expect(page.getByRole('heading', { name: 'Cobros', exact: true })).toBeVisible()
+  // Al volver a la ventana, React Query refresca el trámite: con claves repetidas, React duplicaba los paneles.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForTimeout(500)
+  await expect(page.getByText('Uso y construcciones del predio', { exact: true })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Cobros', exact: true })).toHaveCount(1)
+  expect(claves).toEqual([])
 })
