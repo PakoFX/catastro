@@ -61,8 +61,8 @@ export function FichaTramite({
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
       </p>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="@container flex min-w-0 flex-col gap-6">
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-[min-content_1fr]">
+        <div className="min-w-0">
           {t.tipo === 'predial' ? (
             <Panel titulo="Predial">
               <p>{audiencia === 'personal'
@@ -76,9 +76,8 @@ export function FichaTramite({
               <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
             </Panel>
           )}
-          {trabajo}
         </div>
-        <div className="@container flex min-w-0 flex-col gap-6">
+        <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2 md:row-span-2 md:row-start-1">
           <Panel titulo="Historial">
             <Historial eventos={t.eventos} />
           </Panel>
@@ -100,6 +99,7 @@ export function FichaTramite({
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
           {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}
         </div>
+        {trabajo && <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1">{trabajo}</div>}
       </div>
     </>
   )
