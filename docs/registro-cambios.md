@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
+
+- **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
+- **Por qué:** poder leer y recorrer los resultados a 375 px y distinguir una consulta fallida de una tabla vacía.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Cada devolución del Director queda en el historial del caso (MIG-9, #308)
 
 - **Qué cambió:** migración `0077_devoluciones_en_el_caso.sql`. `tramites.caso_movimiento` acepta `devolver` (el Director, con motivo) y `reenviar` (el caso vuelve a esperarlo). La API registra la devolución en los cuatro caminos: cobros devueltos, trazo regresado, cédula o constancia regresada, y baja o cambio de propietario devuelto (MIG-3). El reenvío lo registran disparadores, venga de donde venga: el trámite vuelve a «por autorizar», la orden de trabajo vuelve a «por autorizar» o hay cobros nuevos. `devolucion` en la lista, en el detalle y en el caso ahora es el motivo de la última devolución sin reenviar (`tramites.devolucion_pendiente`), y la bandeja tiene el filtro `caso=devueltos` («Devueltos por el Director»). El historial del caso dice quién lo devolvió, a quién, por qué y cuándo volvió al Director. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.

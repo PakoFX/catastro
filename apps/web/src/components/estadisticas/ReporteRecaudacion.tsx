@@ -50,7 +50,7 @@ export function ReporteRecaudacion() {
             </TableHeader>
             <TableBody>
               {consulta.isPending ? <FilasCargando columnas={4} /> : null}
-              {consulta.isError ? <FilaMensaje columnas={4}><span role="alert">No se pudo cargar la recaudación.</span></FilaMensaje> : null}
+              {consulta.isError ? <FilaMensaje columnas={4} error>No se pudo cargar la recaudación.</FilaMensaje> : null}
               {reporte?.meses.length === 0 ? <FilaMensaje columnas={4}>No hay pagos confirmados en el periodo.</FilaMensaje> : null}
               {reporte?.meses.map((mes) => (
                 <Fragment key={mes.mes}>

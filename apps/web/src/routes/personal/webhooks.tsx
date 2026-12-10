@@ -33,7 +33,7 @@ function Webhooks() {
         descripcion="Avisos recibidos. El estado de cada cargo se vuelve a consultar en Openpay antes de aplicarse; un aviso repetido no se procesa dos veces."
       />
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Webhooks de Openpay">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Evento</TableHead>
@@ -47,7 +47,7 @@ function Webhooks() {
             {lista.isPending ? (
               <FilasCargando columnas={5} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={5}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={5} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={5}>Aún no llega ningún aviso de Openpay.</FilaMensaje>
             ) : (

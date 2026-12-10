@@ -64,7 +64,7 @@ function Conciliacion() {
       </div>
 
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Cobros por conciliar">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Trámite</TableHead>
@@ -83,7 +83,7 @@ function Conciliacion() {
             {reporte.isPending ? (
               <FilasCargando columnas={8} />
             ) : reporte.isError ? (
-              <FilaMensaje columnas={8}>{interpretarError(reporte.error).message}</FilaMensaje>
+              <FilaMensaje columnas={8} error>{interpretarError(reporte.error).message}</FilaMensaje>
             ) : r?.discrepancias.length === 0 ? (
               <FilaMensaje columnas={8}>Todo cuadra: no hay cobros por resolver.</FilaMensaje>
             ) : (

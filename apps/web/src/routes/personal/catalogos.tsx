@@ -74,7 +74,7 @@ function Catalogos() {
           </div>
         )}
         <MarcoTabla>
-          <Table>
+          <Table aria-label="Elementos del catálogo">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 {columnas.map((c) => (
@@ -87,7 +87,7 @@ function Catalogos() {
               {tabla.isPending ? (
                 <FilasCargando columnas={t ? nCols : 4} />
               ) : tabla.isError ? (
-                <FilaMensaje columnas={1}>{interpretarError(tabla.error).message}</FilaMensaje>
+                <FilaMensaje columnas={1} error>{interpretarError(tabla.error).message}</FilaMensaje>
               ) : t?.elementos.length === 0 ? (
                 <FilaMensaje columnas={nCols}>Catálogo vacío.</FilaMensaje>
               ) : (

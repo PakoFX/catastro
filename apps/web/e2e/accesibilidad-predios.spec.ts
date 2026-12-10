@@ -162,3 +162,21 @@ test('KAT-5: una persona moral puede abrir Seguimiento en una pantalla angosta',
   await expect(seguimiento).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tabpanel', { name: 'Seguimiento' })).toBeVisible()
 })
+
+test('KAT-14: el contenedor de recibos recibe foco y se desplaza con las flechas', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await simularApi(page)
+  await page.goto('/recibos')
+  const contenedor = page.getByRole('region', { name: 'Recibos del predial', exact: true })
+  await expect(contenedor.getByRole('table', { name: 'Recibos del predial' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Vivienda o lote' }).focus()
+  const enlaces = await page.locator('main').locator('button, a[href], [tabindex="0"]').count()
+  for (let i = 0; i < enlaces; i++) {
+    await page.keyboard.press('Tab')
+    if (await contenedor.evaluate((nodo) => nodo === document.activeElement)) break
+  }
+  await expect(contenedor).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => contenedor.evaluate((nodo) => nodo.scrollLeft)).toBeGreaterThan(0)
+  expect((await new AxeBuilder({ page }).include('[data-slot="table-container"]').withRules(['scrollable-region-focusable']).analyze()).violations).toEqual([])
+})
