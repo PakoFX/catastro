@@ -1259,6 +1259,54 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(mor, "POST", "/api/v1/seguimientos", Pedido(clave))).Estado);
     }
 
+    /// <summary>EVE-6 (RF-MOR-03): si el predio cambia de dueño, el permiso de seguirlo se retira y se puede pedir otra vez.</summary>
+    [Fact]
+    public async Task Eve_6_SeguirUnPredioQueCambiaDeDueno()
+    {
+        var (anterior, _, duenoAnterior) = await Con(api, Rol.Ciudadano);
+        var (nuevo, _, duenoNuevo) = await Con(api, Rol.Ciudadano);
+        var (mor, _, _) = await Con(api, Rol.Moral);
+        var (predio, uuid) = await Escenario.Predio(duenoAnterior);
+        await Escenario.AsignarClave(predio);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
+        var pedido = new { clave, motivo = "Trámite notarial 456" };
+        async Task<long> Solicitud(HttpClient dueno) =>
+            Assert.Single((await Pedir(dueno, "GET", "/api/v1/predios/mios/seguimientos")).Cuerpo.EnumerateArray()).GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir(mor, "POST", "/api/v1/seguimientos", pedido)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(anterior, "POST", $"/api/v1/seguimientos/{await Solicitud(anterior)}/decision", new { decision = "acepta" })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
+
+        // Se transmite el predio completo, como lo hace la autorización del cambio de propietario.
+        await Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date) WHERE predio_id = @predio AND upper_inf(vigencia);
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@nuevo, @predio, 'propietario', 100);
+            SELECT padron.quitar_vinculos_de_exduenos(@predio);
+            """,
+            new { predio, nuevo = duenoNuevo.Valor });
+        Assert.Equal("retirado", await Escalar<string>("SELECT estado FROM padron.seguimiento WHERE predio_id = @predio", new { predio }));
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Empty((await Pedir(nuevo, "GET", "/api/v1/predios/mios/seguimientos")).Cuerpo.EnumerateArray());
+
+        // Ya no se traba: se pide de nuevo y el acceso vuelve solo cuando acepta el dueño nuevo.
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir(mor, "POST", "/api/v1/seguimientos", pedido)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Empty((await Pedir(anterior, "GET", "/api/v1/predios/mios/seguimientos")).Cuerpo.EnumerateArray());
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(nuevo, "POST", $"/api/v1/seguimientos/{await Solicitud(nuevo)}/decision", new { decision = "acepta" })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
+
+        // Si el dueño cambió por otro camino (sin pasar por la transmisión), volver a pedir también destraba.
+        await Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio SET vigencia = daterange(lower(vigencia), current_date) WHERE predio_id = @predio AND upper_inf(vigencia);
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@otro, @predio, 'propietario', 100);
+            """,
+            new { predio, otro = duenoAnterior.Valor });
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir(mor, "POST", "/api/v1/seguimientos", pedido)).Estado);
+        Assert.Equal(2L, await Escalar<long>("SELECT count(*) FROM padron.seguimiento WHERE predio_id = @predio AND estado = 'retirado'", new { predio }));
+    }
+
     /// <summary>RF-VAL-01: nada cambia hasta que el Director aprueba; un valor rechazado no mueve ningún avalúo.</summary>
     [Fact]
     public async Task Rf_Val_01_ProponeElGestorYApruebaElDirector()
