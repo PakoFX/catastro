@@ -2,13 +2,16 @@
 
 Las usa `backend/tests/Catastro.Api.Tests/Cuentas/RenapoPruebas.cs` para probar `RenapoDidit.Interpretar`.
 
-**Todavía no están grabadas del sandbox.** Se armaron con la forma que documenta Didit
-(`POST /v3/database-validation/`: `database_validation.match_type` y `validations[].outcome_code`,
-https://docs.didit.me/standalone-apis/database-validation). La ERS §9.3 pide respuestas grabadas: cuando
-haya `DIDIT_API_KEY` de sandbox, se reemplazan con las reales y se ajusta `Interpretar` si algo cambia.
+**`sandbox.json` es real:** se grabó del sandbox de Didit el 2026-12-10 con una llave `sk_test_` y una CURP
+ficticia (`PEPJ900101HVZRRN00`, nombre «JUAN PEREZ PEREZ»). La llave de sandbox siempre responde `full_match`.
 
-Ojo: la llave de sandbox (`sk_test_…`) siempre responde `full_match` (`sandbox.json`), así que los demás
-casos solo se pueden grabar con una llave de producción y CURP de prueba que dé el proveedor, nunca de personas reales.
+Lo que enseñó la respuesta real: `validations` llega como **objeto** por campo
+(`{"identification_number": "full_match", "full_name": "full_match", …}`), no como la lista con `outcome_code`
+de la documentación. `Interpretar` ya lo resuelve: sin códigos, decide por `database_validation.match_type`.
+
+**Las demás siguen armadas con la documentación**
+(https://docs.didit.me/standalone-apis/database-validation), porque el sandbox no da otros casos. Solo se pueden
+grabar con una llave de producción y CURP de prueba que dé el proveedor, nunca de personas reales.
 
 | Archivo | `outcome_code` | Resultado |
 | --- | --- | --- |
@@ -17,4 +20,4 @@ casos solo se pueden grabar con una llave de producción y CURP de prueba que d�
 | `no_encontrada.json` | `DOCUMENT_NOT_FOUND` | `no_encontrada` |
 | `dada_de_baja.json` | `DECEASED` | `dada_de_baja` |
 | `registro_caido.json` | `REGISTRY_UNAVAILABLE` | excepción: la cola reintenta |
-| `sandbox.json` | (sin `validations`, `match_type: full_match`) | `coincide` |
+| `sandbox.json` (grabada) | (`validations` por campo, `match_type: full_match`) | `coincide` |
