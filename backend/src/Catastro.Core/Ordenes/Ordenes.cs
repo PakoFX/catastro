@@ -131,6 +131,19 @@ public sealed class OrdenTrabajo
         Estado = ConMotivo(motivo, EstadoOt.Cancelada);
     }
 
+    /// <summary>
+    /// #490 (RF-MOV-08): el alta venció sin pagar la diferencia; su orden, enviada a autorizar, se cancela con ese motivo.
+    /// Lo hace el sistema.
+    /// </summary>
+    public void CancelarPorFaltaDePago(string motivo)
+    {
+        if (Estado != EstadoOt.PorAutorizar)
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "vencer por falta de pago");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
+    }
+
     private EstadoOt ConMotivo(string motivo, EstadoOt a)
     {
         var m = motivo.Trim();

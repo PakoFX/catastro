@@ -248,7 +248,11 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
             throw new Conflicto("Devuelve la diferencia o rechaza el plano desde su orden de trabajo");
         }
         p.Orden.Aplicar(decision == DecisionCobro.Autoriza ? new EventoOrden.Autorizar() : new EventoOrden.Cancelar(m!), actor);
-        await tx.DecidirOrden(p.Orden, actor.UsuarioId, reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), m, ct);
+        // #490: la diferencia se paga en 15 días hábiles (hasta el fin del último); si no, el alta vence sin devolución.
+        var limite = diferencia && decision == DecisionCobro.Autoriza
+            ? PlazosExpediente.InicioDelDia((await tx.Vencimiento(reloj.Hoy(), PlazosExpediente.PlazoDiferencia, ct)).AddDays(1))
+            : reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras);
+        await tx.DecidirOrden(p.Orden, actor.UsuarioId, limite, m, ct);
         if (decision == DecisionCobro.Devuelve)
         {
             await tx.RegistrarDevolucion(folio, m!, ct); // MIG-9 (#308): queda en el historial del caso
@@ -256,6 +260,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         if (diferencia && decision == DecisionCobro.Autoriza)
         {
             await tx.Encolar(new AvisarTramite(t.Id, EstadoTramite.PorPagar), null, ct);
+            await tx.Encolar(new VencerDiferencia(t.Id), limite, ct);
         }
         if (!diferencia && decision != DecisionCobro.Devuelve)
         {
