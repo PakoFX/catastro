@@ -12,11 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La calle del alta sale del mapa, con sus «entre calles», y el Gestor ve si coincide con el trazo (#506)
+
+- **Qué cambió:**
+  - **API:** `GET /calles/cercanas?lng&lat` (público) da las calles del catálogo (`cartografia.calle` y `tramo_calle`, las mismas con las que se asigna `tramo_frente_id` al activar el predio) a 400 m o menos del punto. `POST /tramites/alta` acepta `calle_id` y `entre_calles` (hasta dos, distintas de la propia). El servidor rechaza con 422 una calle a más de 500 m del punto marcado.
+  - **Migración 0093:** `cartografia.predio.calle_declarada_id` y `entre_calles_declaradas`. Se guardan en el mismo INSERT del predio en trámite porque la RLS no deja al ciudadano actualizarlo.
+  - **Orden de trabajo:** el detalle trae `calle_declarada` (calle, entre calles, la calle del trazo y si coinciden).
+  - **Web:** en «Dar de alta un predio», con el punto marcado se elige la calle (con su distancia) o «No aparece: uso la que escribí», y las dos «entre calles». En la orden, el Gestor ve la calle declarada y un aviso si el lote trazado da a otra; el aviso no bloquea.
+- **Por qué:** issue #506. La calle del alta era texto libre; el mapa ya tiene las calles y se le asigna una al predio al activarlo. Lo tomamos nosotros a petición de Pako.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. Las columnas de la 0093 se quedan (una migración aplicada no se edita); si estorban, una migración nueva las quita.
+
 ## 2026-12-10 · El tablero del Director avisa de las propuestas de zonas y valores por autorizar (#496)
 
 - **Qué cambió:** en `TableroTramites.tsx`, quien tiene `valor:autorizar:todos` ve el bloque «Zonas y valores por autorizar» con las propuestas pendientes (`GET /valores/propuestas?estado=por_autorizar`, sin las que propuso él mismo porque no las puede decidir; hasta 5 y cuántas más) y el enlace «Revisar las N propuestas» a `/personal/valores` filtrado. Sin pendientes dice «No hay propuestas por autorizar».
 - **Por qué:** issue #496. Las propuestas de manzana del Gestor (#490) se quedaban esperando porque el Director no tenía aviso al entrar. Lo tomamos nosotros a petición de Pako.
-- **Commit:** `pendiente`.
+- **Commit:** `eb92324` (2 commits)
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambio de contrato.
 
 ## 2026-12-10 · Consulta de cobros y recibos para el Administrador (#502)

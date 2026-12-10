@@ -16,7 +16,7 @@ import { TablaVertices } from '@/components/editor/TablaVertices'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
-import type { DetalleOrdenOutput } from '@/lib/api/modelos'
+import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
@@ -125,6 +125,7 @@ function Orden() {
               </Link>
             </p>
             {o.domicilio && <p className="text-sd">Domicilio declarado: {o.domicilio}</p>}
+            {o.calle_declarada && <CalleDeclarada calle={o.calle_declarada} />}
             {terreno && <p className="text-sd">Declaró: {terreno}</p>}
             {o.punto?.length === 2 && <p className="text-sd">El ciudadano marcó su terreno en el mapa</p>}
           </div>
@@ -238,4 +239,20 @@ function primerVertice(punto?: number[] | null, vista?: Vertice, caja?: number[]
   if (vista) return vista
   if (caja?.length === 4) return [(caja[0]! + caja[2]!) / 2, (caja[1]! + caja[3]!) / 2]
   return undefined
+}
+
+/** #506: la calle que eligió el solicitante del catálogo, sus «entre calles» y si da a la misma calle que el trazo. */
+function CalleDeclarada({ calle }: { calle: CalleDeclaradaOutput }) {
+  const { calle: nombre, entre_calles: entre, calle_del_trazo: delTrazo, coincide } = calle
+  return (
+    <>
+      {nombre && <p className="text-sd">Calle según el mapa: {nombre}</p>}
+      {entre.length > 0 && <p className="text-sd">Entre {entre.join(' y ')}</p>}
+      {coincide === false && delTrazo && (
+        <p role="status" className="mt-1 rounded-md border border-warning-fg/30 bg-warning-bg p-2 text-sd text-warning-fg">
+          El lote trazado da a {delTrazo}, no a {nombre}. Revisa el trazo o confírmalo en la visita.
+        </p>
+      )}
+    </>
+  )
 }

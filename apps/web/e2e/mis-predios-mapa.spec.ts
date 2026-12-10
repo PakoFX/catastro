@@ -117,7 +117,7 @@ test('EVE-14 · la ficha muestra la superficie del plano y, si difiere, también
   await expect(ficha2.getByText('Escritura 123.00 m² · diferencia −32.00 m²')).toBeVisible()
 })
 
-test('RF-MOV-01 · el alta envía la colonia, el punto y la declaración del terreno', async ({ page }) => {
+test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la declaración del terreno', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/colonias', (r) => r.fulfill({
     json: [
@@ -131,6 +131,13 @@ test('RF-MOV-01 · el alta envía la colonia, el punto y la declaración del ter
   }
   await page.route('**/api/v1/tramites/alta', (r) => r.fulfill({ status: 201, json: tramite }))
   await page.route(`**/api/v1/tramites/${tramite.folio}`, (r) => r.fulfill({ json: tramite }))
+  await page.route('**/api/v1/calles/cercanas?**', (r) => r.fulfill({
+    json: [
+      { id: 7, nombre: 'Miguel Hidalgo', tipo_vialidad: 'Calle', distancia_m: 8 },
+      { id: 9, nombre: 'Ignacio Zaragoza', tipo_vialidad: 'Calle', distancia_m: 45 },
+      { id: 11, nombre: 'Benito Juárez', tipo_vialidad: 'Avenida', distancia_m: 60 },
+    ],
+  }))
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
@@ -160,13 +167,27 @@ test('RF-MOV-01 · el alta envía la colonia, el punto y la declaración del ter
   await expect(marcador).toHaveCount(0)
   await canvas.click({ position: { x: 130, y: 110 } })
   await expect(marcador).toHaveCount(1)
+  // #506: con el punto, la calle sale del catálogo del mapa (o queda como referencia) y se eligen las «entre calles».
+  const calle = dialogo.getByRole('combobox', { name: 'Tu calle, según el mapa' })
+  await expect(calle).toHaveText('No aparece: uso la que escribí')
+  await calle.click()
+  await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
+  await dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' }).click()
+  await page.getByRole('option', { name: 'Miguel Hidalgo · a 8 m' }).click()
+  await dialogo.getByRole('combobox', { name: 'Y la calle (opcional)' }).click()
+  await page.getByRole('option', { name: 'Benito Juárez · a 60 m' }).click()
+  await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
+  await expect(dialogo.getByText('Elige calles distintas')).toBeVisible()
+  await dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' }).click()
+  await page.getByRole('option', { name: 'Ignacio Zaragoza · a 45 m' }).click()
   await dialogo.getByRole('combobox', { name: '¿Qué hay en el terreno? (opcional)' }).click()
   await page.getByRole('option', { name: 'Casa de 2 pisos', exact: true }).click()
 
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
   const cuerpo = (await solicitud).postDataJSON()
-  expect(cuerpo).toMatchObject({ colonia_id: 12, terreno: 'casa_2', punto: [expect.any(Number), expect.any(Number)] })
+  expect(cuerpo).toMatchObject({ colonia_id: 12, terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
+  expect(cuerpo).not.toHaveProperty('entre_1')
   expect(cuerpo.punto[0]).toBeCloseTo(-94.46, 1)
   expect(cuerpo.punto[1]).toBeCloseTo(18.14, 1)
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)

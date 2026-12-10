@@ -8,8 +8,10 @@
 import * as zod from 'zod';
 
 export const SolicitarAltaBody = zod.object({
+  "calle_id": zod.int().nullish().describe('Calle del catálogo del mapa (`GET /calles/cercanas`). Sin ella, la calle del domicilio queda como referencia (#506).'),
   "colonia_id": zod.int().nullish(),
   "domicilio": zod.string(),
+  "entre_calles": zod.array(zod.int()).nullish().describe('Hasta dos calles del catálogo entre las que está el terreno (#506).'),
   "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional).'),
   "superficie_m2": zod.string().describe('Superficie según la escritura.'),
   "terreno": zod.string().nullish().describe('Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor.'),

@@ -1377,11 +1377,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
-    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano", string superficie = "64")
+    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano", string superficie = "64", long? calleId = null, long[]? entreCalles = null)
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var colonia = await Colonia();
-        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = superficie, colonia_id = colonia, domicilio = "Calle Prueba 7" });
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = superficie, colonia_id = colonia, domicilio = "Calle Prueba 7", calle_id = calleId, entre_calles = entreCalles });
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(cc, ges, t);
         var ruta = $"/api/v1/tramites/{folio}/cobros";
@@ -1736,6 +1736,63 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Sin devolución: el pago del plano sigue completado y nadie pidió devolverlo.
         Assert.Equal(0L, await Escalar<long>(
             "SELECT count(*) FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id) WHERE o.tramite_id = @tramiteId AND (p.estado <> 'completed' OR p.devolucion_pedida_en IS NOT NULL)", new { tramiteId }));
+    }
+
+    /// <summary>Calle del catálogo con un tramo recto entre dos puntos UTM 15N.</summary>
+    private static async Task<long> Calle(string nombre, double x0, double y0, double x1, double y1) => await Escalar<long>(
+        """
+        WITH c AS (INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre)
+                   VALUES (@codigo, 'Calle', @nombre) RETURNING calle_id)
+        INSERT INTO cartografia.tramo_calle (calle_id, geom)
+        SELECT calle_id, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(@x0, @y0), ST_MakePoint(@x1, @y1)), 32615), 4326) FROM c
+        RETURNING calle_id
+        """,
+        new { codigo = $"P{Guid.CreateVersion7():N}", nombre, x0, y0, x1, y1 });
+
+    /// <summary>#506: la calle del alta sale del catálogo cercano y el Gestor ve si coincide con la del trazo.</summary>
+    [Fact]
+    public async Task Pak_506_LaCalleDelAltaSaleDelCatalogoYElGestorVeSiCoincide()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (_, mx, my) = await Manzana();
+        var sufijo = Guid.CreateVersion7().ToString("N")[^6..];
+        // Una calle sobre el frente sur del lote, otra a 30 m al norte y otra a varios kilómetros.
+        var frente = await Calle($"Frente {sufijo}", mx - 10, my + 2, mx + 60, my + 2);
+        var fondo = await Calle($"Fondo {sufijo}", mx - 10, my + 75, mx + 60, my + 75);
+        var lejana = await Calle($"Lejana {sufijo}", mx - 3000, my + 3000, mx - 2900, my + 3000);
+        var punto = (await Rect(mx + 20, my + 20, mx + 21, my + 21))[0];
+
+        using var anonimo = api.CreateClient();
+        var (consulta, calles) = await Pedir(anonimo, "GET", string.Create(CultureInfo.InvariantCulture, $"/api/v1/calles/cercanas?lng={punto[0]}&lat={punto[1]}"));
+        Assert.Equal(HttpStatusCode.OK, consulta);
+        var ids = calles.EnumerateArray().Select(c => c.GetProperty("id").GetInt64()).ToList();
+        Assert.True(ids.IndexOf(frente) is >= 0 and var i && i < ids.IndexOf(fondo), calles.ToString());
+        Assert.DoesNotContain(lejana, ids);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(anonimo, "GET", "/api/v1/calles/cercanas?lng=0&lat=0")).Estado);
+
+        // La calle tiene que estar cerca del punto; las «entre calles», dos como máximo y distintas de la propia.
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var colonia = await Colonia();
+        var (lejos, error) = await Pedir(cc, "POST", "/api/v1/tramites/alta",
+            new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", punto, calle_id = lejana });
+        Assert.True(lejos == HttpStatusCode.UnprocessableEntity && error.ToString().Contains("calle_id", StringComparison.Ordinal), error.ToString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(cc, "POST", "/api/v1/tramites/alta",
+            new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", calle_id = frente, entre_calles = new[] { frente } })).Estado);
+
+        // Declara la calle del fondo; el trazo da a la del frente: el Gestor ve que no coinciden.
+        var (_, _, ot) = await AltaPagada(ges, dir, calleId: fondo, entreCalles: [frente]);
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{ot}{s}";
+        var (_, sinTrazo) = await Pedir(ges, "GET", Ruta(""));
+        var declarada = sinTrazo.GetProperty("calle_declarada");
+        Assert.Equal($"Fondo {sufijo}", Texto(declarada, "calle"));
+        Assert.Equal([$"Frente {sufijo}"], declarada.GetProperty("entre_calles").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(JsonValueKind.Null, declarada.GetProperty("coincide").ValueKind);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 42, my + 42) } })).Estado);
+        var (_, conTrazo) = await Pedir(ges, "GET", Ruta(""));
+        declarada = conTrazo.GetProperty("calle_declarada");
+        Assert.Equal($"Frente {sufijo}", Texto(declarada, "calle_del_trazo"));
+        Assert.False(declarada.GetProperty("coincide").GetBoolean());
     }
 
     /// <summary>RF-CAS-04 / RF-MOV-08: rechazado sin plano se devuelve (la tarjeta, sola); con plano, no.</summary>

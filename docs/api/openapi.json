@@ -701,6 +701,62 @@
         }
       }
     },
+    "/api/v1/calles/cercanas": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "#506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.",
+        "operationId": "calles_cercanas",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": -94.4358
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 18.1401
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalleCercana"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/colonias": {
       "get": {
         "tags": [
@@ -11984,6 +12040,71 @@
           }
         }
       },
+      "CalleCercana": {
+        "type": "object",
+        "description": "Calle del catálogo del mapa cerca de un punto, para elegirla en la solicitud del alta (#506).",
+        "required": [
+          "id",
+          "nombre",
+          "tipo_vialidad",
+          "distancia_m"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Metros del punto a su tramo más cercano."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ignacio Zaragoza"
+          },
+          "tipo_vialidad": {
+            "type": "string",
+            "example": "Calle"
+          }
+        }
+      },
+      "CalleDeclarada": {
+        "type": "object",
+        "description": "Calle y «entre calles» que declaró quien pidió el alta, y si coincide con la del trazo (#506).",
+        "required": [
+          "entre_calles"
+        ],
+        "properties": {
+          "calle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calle del catálogo; null si la escribió como referencia (va en el domicilio)."
+          },
+          "calle_del_trazo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse."
+          },
+          "coincide": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si la calle declarada es la del trazo; null sin calle declarada o sin trazo."
+          },
+          "entre_calles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ColoniaMapa": {
         "type": "object",
         "required": [
@@ -12518,6 +12639,17 @@
               "abierta_por": {
                 "type": "integer",
                 "format": "int64"
+              },
+              "calle_declarada": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CalleDeclarada",
+                    "description": "Alta: la calle y las «entre calles» que declaró el solicitante, y si coincide con la del trazo (#506)."
+                  }
+                ]
               },
               "caja_colonia": {
                 "type": [
@@ -15086,6 +15218,14 @@
           "domicilio"
         ],
         "properties": {
+          "calle_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Calle del catálogo del mapa (`GET /calles/cercanas`). Sin ella, la calle del domicilio queda como referencia (#506)."
+          },
           "colonia_id": {
             "type": [
               "integer",
@@ -15096,6 +15236,17 @@
           "domicilio": {
             "type": "string",
             "example": "Av. Universidad 1200"
+          },
+          "entre_calles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Hasta dos calles del catálogo entre las que está el terreno (#506)."
           },
           "punto": {
             "type": [
