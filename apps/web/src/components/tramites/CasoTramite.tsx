@@ -112,7 +112,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   return (
     <Panel titulo="Caso">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="text-b1">{gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Lo lleva ${c.asignado}.` : 'Está libre.'}</p>
+        <p className="wrap-anywhere text-b1">{gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
         {gestor && (c.mio ? (
           <DialogoMotivo
             disparador={<Button variant="outline">Soltar caso</Button>}
@@ -141,7 +141,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3 empty:hidden">
         {trabajable && devuelto && ['en_revision', 'pagado'].includes(t.estado) && (
           <Button disabled={reenviar.isPending} onClick={() => directo(reenviar.mutateAsync({ folio }), 'Reenviado al Director')}>
             Reenviar a autorización
