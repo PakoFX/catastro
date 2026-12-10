@@ -37,6 +37,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Accesibilidad de lo nuevo en predios y movimientos (EQ-3, #254, área 4)
+
+- **Qué cambió:** `apps/web/e2e/accesibilidad-movimientos.spec.ts` corre axe (WCAG 2.1 A y AA), en tema claro y oscuro, en escritorio y teléfono, sobre lo que se agregó después de #123: Mis predios con el aviso de oposición y la superficie del plano; el diálogo «Vincular un predio» con sugerencias y la revisión por nombre; y Personal → Órdenes con las tablas de cambios de clasificación (Gestor y Director) y de vinculaciones por nombre.
+- **Por qué:** EQ-3 pide que cada área cubra sus pantallas antes de marcar la casilla de accesibilidad del `PLAN.md`. No apareció ninguna falla: no hubo que cambiar pantallas.
+- **Pruebas:** 16/16 en local.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Si el predio solo coincide por nombre, lo decide un Gestor (EVE-8 parte 2, #220)
 
 - **Qué cambió:**
@@ -45,7 +53,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Web: en «Vincular un predio», la sección «¿Está a tu nombre, pero con otra CURP o RFC?» pide la revisión con el folio escrito y muestra el estado de la última solicitud. En Personal → Órdenes, la tabla «Vinculaciones por nombre» compara a la persona de la cuenta con el dueño del padrón.
 - **Por qué:** RF-VIN-05 (G10): las coincidencias solo por nombre las decide un Gestor. Antes la cuenta solo veía «Los datos no coinciden».
 - **Pruebas:** integración `Eve_8_CoincidenciaPorNombreLaDecideUnGestor` (folio ajeno y nombre distinto dan 422; la solicitud no da acceso ni datos de personas al ciudadano; no se duplica; solo el Gestor decide; rechazar pide motivo y el ciudadano lo ve; aprobar vincula con medio «gestor»; bitácora). e2e en `mis-predios-mapa.spec.ts` y `vinculacion-por-nombre.spec.ts`, escritorio y teléfono, sin brincos. Integración 305/305; Core 265/265; web 93 unitarias y build.
-- **Commit:** `pendiente`
+- **Commit:** `f5b20b9`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que borre las tres funciones y la tabla, y regrese `predio_vinculado_medio_check` a `('curp', 'rfc')` (antes, quitar los vínculos con medio `gestor`).
 
 ## 2026-12-10 · La ficha del predio muestra la superficie del plano y, si difiere, la de la escritura (EVE-14, #316)
