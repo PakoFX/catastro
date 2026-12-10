@@ -97,6 +97,25 @@ test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el pa
   })
 })
 
+test('EVE-14 · la ficha muestra la superficie del plano y, si difiere, también la de la escritura', async ({ page }) => {
+  await simularApi(page)
+  await page.route(`**/api/v1/predios/${B}`, (r) =>
+    r.fulfill({ json: { ...ficha(B, 'Juárez'), superficie_m2: '123.00', superficie_calc_m2: '91.00' } }),
+  )
+  await page.goto('/mis-predios')
+  const ficha1 = page.getByRole('region', { name: 'Hidalgo 12' })
+  await expect(ficha1.getByText('Superficie', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(ficha1.getByText('100.00 m²', { exact: true })).toBeVisible()
+  await expect(ficha1.getByText(/Escritura/)).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+  await page.getByRole('option', { name: /Juárez 12/ }).click()
+  const ficha2 = page.getByRole('region', { name: 'Juárez 12' })
+  await expect(ficha2.getByText('Superficie del plano')).toBeVisible()
+  await expect(ficha2.getByRole('definition').filter({ hasText: /^91\.00 m²/ })).toBeVisible()
+  await expect(ficha2.getByText('Escritura 123.00 m² · diferencia −32.00 m²')).toBeVisible()
+})
+
 test('RF-MOV-01 · el alta envía la colonia, el punto y la declaración del terreno', async ({ page }) => {
   await simularApi(page)
   await page.route('**/api/v1/colonias', (r) => r.fulfill({

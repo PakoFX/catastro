@@ -4,11 +4,13 @@ import { Chip } from '@/components/datos/Chip'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { FichaPredioOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoDireccion, formatoPesos, formatoSuperficie, hoyLocal } from '@/lib/formato'
+import { superficies } from '@/lib/superficie'
 
 /** Ficha del predio seleccionado (RF-MAP-04). `children` = acciones (trámites). */
 export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; children?: ReactNode }) {
   if (!ficha) return <Skeleton className="h-72 w-full" />
   const vencida = ficha.cedula_vence && ficha.cedula_vence < hoyLocal()
+  const superficie = superficies(ficha.superficie_m2, ficha.superficie_calc_m2)
 
   return (
     <section aria-labelledby="ficha-titulo" className="flex flex-col gap-4 rounded-md border border-border bg-background p-5">
@@ -34,7 +36,14 @@ export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; ch
         <Dato termino="Tipo y uso">
           <span className="capitalize">{ficha.tipo_predio} · {ficha.uso}</span>
         </Dato>
-        <Dato termino="Superficie">{formatoSuperficie(ficha.superficie_m2)}</Dato>
+        <Dato termino={superficie.difiere ? 'Superficie del plano' : 'Superficie'}>
+          {formatoSuperficie(superficie.principal)}
+          {superficie.difiere && (
+            <span className="block text-xs font-normal text-muted-foreground">
+              Escritura {formatoSuperficie(superficie.escritura)} · diferencia {superficie.diferencia} m²
+            </span>
+          )}
+        </Dato>
         <Dato termino="Valor de suelo">{ficha.valor_suelo_m2 ? `${formatoPesos(ficha.valor_suelo_m2)} / m²` : '—'}</Dato>
         <Dato termino="Predial">
           {ficha.exento ? 'Exento' : ficha.al_corriente ? 'Al corriente' : `Adeudo ${formatoPesos(ficha.saldo_predial)}`}

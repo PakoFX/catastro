@@ -19,6 +19,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · La ficha del predio muestra la superficie del plano y, si difiere, la de la escritura (EVE-14, #316)
+
+- **Qué cambió:** la ficha del predio (Mis predios y visor) muestra la superficie del plano autorizado (`superficie_calc_m2`, calculada del polígono). Si difiere de la escritura más que la tolerancia de los trazos (0.5 % o 1 m², lo que sea mayor), dice «Superficie del plano» y debajo «Escritura … · diferencia …». Sin plano, sigue la de la escritura. Regla en `lib/superficie.ts`. Sin cambios en la API, el contrato ni la base.
+- **Por qué:** un alta declaró 123 m² y el plano autorizado mide 91 m²; la ficha decía 123 m² sin avisar.
+- **Valuación:** la cédula valúa con la superficie de la escritura (`Infra/Postgres/Emision.cs`). No se cambia aquí: es de Trámites (RF-TRA-06) y movería los importes; queda en un issue para su dueña.
+- **Pruebas:** unitarias de `superficies` (sin plano, con diferencia en los dos sentidos y dentro de la tolerancia); e2e en `mis-predios-mapa.spec.ts`, escritorio y teléfono: 100 m² sin aviso, y 91 m² del plano con «Escritura 123.00 m² · diferencia −32.00 m²».
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Recorte del adorno del menú de Personal
 
 - **Qué cambió:** el motivo decorativo se recorta dentro de su propia capa para que solo el contenido del menú determine si necesita desplazamiento.
@@ -40,7 +49,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Al pagar el cambio de propietario y abrir el plazo de oposición, se encola en la misma transacción un correo para cada uno (`Correos.AvisoOposicion`). Dice que pidieron un cambio de propietario sobre su predio o uno colindante, la clave, la fecha límite y el enlace a Mis predios; sin el folio ni el nombre del comprador.
 - **Por qué:** el dueño solo se enteraba si entraba a Mis predios dentro de los 15 días hábiles (RF-MOV-02, RF-MOV-11).
 - **Pruebas:** integración `Eve_12_AvisoDeOposicionPorCorreo`: correo para el dueño («sobre tu predio») y para el vecino con su predio vinculado («junto a tu predio»); nada para el comprador, para un vecino que no ve sus predios en la web ni para un copropietario sin cuenta; el texto lleva el enlace y no el folio. Falla sin el cambio en el pago. Toda la integración: 304/304; Core: 265/265.
-- **Commit:** `pendiente`
+- **Commit:** `25f4ab9`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva con `DROP FUNCTION tramites.correos_aviso_oposicion(bigint)`.
 
 ## 2026-12-09 · Confirmación de pago del alta y vencimiento de tarjeta (#314)
