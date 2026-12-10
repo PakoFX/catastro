@@ -8476,6 +8476,77 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/caso/reenviar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió.",
+        "operationId": "reenviar_a_autorizacion",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/caso/soltar": {
       "post": {
         "tags": [
@@ -9091,6 +9162,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OposicionVentanilla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/devolver": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir.",
+        "operationId": "devolver_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
               }
             }
           },
@@ -13528,6 +13685,13 @@
             ],
             "example": "Benito Juárez 100"
           },
+          "devolucion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal."
+          },
           "dias_habiles": {
             "type": [
               "integer",
@@ -15350,6 +15514,13 @@
               "$ref": "#/components/schemas/MovimientoCaso"
             },
             "description": "Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás."
+          },
+          "devolucion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CAS-04 (#236): motivo con el que el Director devolvió la orden de trabajo al Gestor, mientras siga devuelta. Solo para el personal."
           }
         }
       },

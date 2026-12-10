@@ -12,6 +12,7 @@ public sealed record SolicitudTramite(string Tipo, Guid Predio);
 
 /// <param name="Asignado">Gestor que lleva el caso (solo para el personal; <c>null</c> si está libre).</param>
 /// <param name="DiasHabiles">Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; <c>null</c> si el trámite terminó.</param>
+/// <param name="Devolucion">RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.</param>
 public sealed record ResumenTramiteDto(
     string Folio,
     string Tipo,
@@ -23,12 +24,13 @@ public sealed record ResumenTramiteDto(
     string? Clave,
     string? Direccion,
     string? Asignado,
-    int? DiasHabiles)
+    int? DiasHabiles,
+    string? Devolucion)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion);
     }
 }
 
@@ -90,7 +92,8 @@ public sealed record DetalleTramiteDto(
     string? Asignado,
     int? DiasHabiles,
     CancelacionTramite? Cancelacion,
-    string? Predial)
+    string? Predial,
+    string? Devolucion)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -109,7 +112,8 @@ public sealed record DetalleTramiteDto(
             r.Asignado,
             r.DiasHabiles,
             d.Cancelacion is { } c ? new CancelacionTramite(c.Puede, c.Hasta, c.Motivo) : null,
-            d.Predial is { } p ? EnumBd.Texto(p) : null);
+            d.Predial is { } p ? EnumBd.Texto(p) : null,
+            r.Devolucion);
     }
 }
 

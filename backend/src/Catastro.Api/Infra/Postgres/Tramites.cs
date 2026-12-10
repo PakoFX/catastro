@@ -22,7 +22,8 @@ public sealed partial class PgTx : IRepoTramites
         string? Clave,
         string? Direccion,
         string? Asignado,
-        int? DiasHabiles);
+        int? DiasHabiles,
+        string? Devolucion);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
         f.Folio,
@@ -35,7 +36,8 @@ public sealed partial class PgTx : IRepoTramites
         f.Clave,
         string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion,
         f.Asignado,
-        f.DiasHabiles);
+        f.DiasHabiles,
+        f.Devolucion);
 
     private const string ColumnasResumen =
         """
@@ -43,7 +45,18 @@ public sealed partial class PgTx : IRepoTramites
         coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
         concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-        """ + AsignadoYPlazo;
+        """ + AsignadoYPlazo + ", " + Devolucion;
+
+    /// <summary>
+    /// RF-CAS-04 (#236): motivo con el que el Director devolvió al Gestor la orden de trabajo, mientras siga devuelta.
+    /// Solo para GES y DIR.
+    /// </summary>
+    private const string Devolucion =
+        """
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN (
+            SELECT w.observaciones FROM tramites.orden_trabajo w
+             WHERE w.tramite_id = t.tramite_id AND w.estado = 'devuelta' ORDER BY w.ot_id DESC LIMIT 1) END AS devolucion
+        """;
 
     /// <summary>Quién lleva el caso (solo para GES y DIR) y los días hábiles que le quedan si sigue abierto.</summary>
     private const string AsignadoYPlazo =
@@ -316,6 +329,7 @@ public sealed partial class PgTx : IRepoTramites
         string? Direccion,
         string? Asignado,
         int? DiasHabiles,
+        string? Devolucion,
         bool EsMio,
         bool Tomado,
         bool ConCobros,
@@ -335,7 +349,7 @@ public sealed partial class PgTx : IRepoTramites
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
                    concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-                   {AsignadoYPlazo},
+                   {AsignadoYPlazo}, {Devolucion},
                    coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
                    EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora,
                    -- DIO-13: predio lleva RLS; si quien consulta no ve alguno (el comprador, por ejemplo), no se dice si debe.
@@ -377,7 +391,7 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
