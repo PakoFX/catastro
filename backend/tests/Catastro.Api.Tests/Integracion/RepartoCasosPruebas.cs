@@ -195,6 +195,61 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             t => t.GetProperty("folio").GetString() == folio && t.GetProperty("asignado").ValueKind == JsonValueKind.String);
     }
 
+    /// <summary>
+    /// RF-CAS-01 y RF-CAS-06: dos Gestores, cada uno con su caso. Ninguno toma, trabaja, rechaza ni suelta el del otro;
+    /// cuando el Administrador reasigna, el caso cambia de manos y el Gestor anterior ya no lo toca.
+    /// </summary>
+    [Fact]
+    public async Task CadaGestorTieneSusCasosYNadieTocaLosDelOtro()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (cG1, g1) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cG2, g2) = await Escenario.ClienteCon(api, Rol.Gestor);
+        await Activos(g1, g2);
+        var (deG1, id1) = await Cedula(cCiu, ciu);
+        var (deG2, id2) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = ANY(@ids)", new { ids = new[] { id1, id2 } });
+        Assert.Equal(HttpStatusCode.OK, (await Post(cG1, $"/api/v1/tramites/{deG1}/caso/tomar")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Post(cG2, $"/api/v1/tramites/{deG2}/caso/tomar")).Estado);
+
+        // Lo que el intruso intente sobre el caso ajeno: 409 y el caso sigue con su dueño.
+        async Task NoLoToca(HttpClient intruso, string folio, long id, UsuarioId dueno)
+        {
+            var visita = DateTimeOffset.UtcNow.AddDays(3);
+            foreach (var (ruta, cuerpo) in new (string, object?)[]
+            {
+                ("caso/tomar", null),
+                ("documentos-solicitados", new { clave = "CARTA_PODER", motivo = "Falta la carta poder firmada" }),
+                ("visitas", new { fecha = visita, nota = "Revisar linderos" }),
+                ("rechazar", new { motivo = "No corresponde al predio" }),
+            })
+            {
+                var (e, p) = await Post(intruso, $"/api/v1/tramites/{folio}/{ruta}", cuerpo);
+                Assert.True(e == HttpStatusCode.Conflict, $"{ruta}: {e} {p}");
+                Assert.Contains("lo lleva otro Gestor", p.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            }
+            var (es, ps) = await Post(intruso, $"/api/v1/tramites/{folio}/caso/soltar", new { motivo = "Me lo quiero quedar yo" });
+            Assert.True(es == HttpStatusCode.Conflict, ps.ToString());
+            Assert.Equal(dueno.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+            Assert.Equal("en_revision", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+        }
+        await NoLoToca(cG2, deG1, id1, g1);
+        await NoLoToca(cG1, deG2, id2, g2);
+
+        // La bandeja dice de quién es cada uno.
+        var (_, bandeja) = await Leer(await cG1.GetAsync(U($"/api/v1/tramites?gestor={g1.Valor}&por_pagina=100")));
+        var folios = bandeja.GetProperty("elementos").EnumerateArray().Select(t => t.GetProperty("folio").GetString()).ToList();
+        Assert.Contains(deG1, folios);
+        Assert.DoesNotContain(deG2, folios);
+
+        // El Administrador le pasa a g2 el caso de g1: ahora g2 lo trabaja y g1 ya no lo toca.
+        var (er, pr) = await Post(cAdm, $"/api/v1/tramites/{deG1}/caso/reasignar", new { gestor = g2.Valor, motivo = "g1 tiene demasiada carga" });
+        Assert.True(er == HttpStatusCode.OK, pr.ToString());
+        await NoLoToca(cG1, deG1, id1, g2);
+        Assert.Equal(HttpStatusCode.OK, (await Post(cG2, $"/api/v1/tramites/{deG1}/caso/soltar", new { motivo = "Lo regreso al reparto" })).Estado);
+    }
+
     [Fact]
     public async Task SiElGestorDejaDeEstarActivoSusCasosVuelvenAlReparto()
     {
