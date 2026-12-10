@@ -163,9 +163,16 @@ function Orden() {
               <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
               {proponeManzana && !dibujandoManzana && (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={!faltaManzana} onClick={() => setManzanaPropuesta(lote ?? [])}>
-                    Proponer manzana nueva
-                  </Button>
+                  {o.propuesta_manzana ? (
+                    // #490: ya hay una propuesta esperando al Director; no se propone otra.
+                    <p role="status" className="w-full rounded-md border border-border bg-muted px-4 py-3 text-b1">
+                      Propuesta enviada: {o.propuesta_manzana.descripcion}. Espera la decisión del Director en Zonas y valores.
+                    </p>
+                  ) : (
+                    <Button variant="outline" disabled={!faltaManzana} onClick={() => setManzanaPropuesta(lote ?? [])}>
+                      Proponer manzana nueva
+                    </Button>
+                  )}
                   <Button variant="ghost" disabled={!lote || lote.length < 3 || enVivo.isFetching} onClick={() => void enVivo.refetch()}>
                     Revalidar lote
                   </Button>

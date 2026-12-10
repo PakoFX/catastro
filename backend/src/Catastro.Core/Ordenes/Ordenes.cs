@@ -212,6 +212,9 @@ public sealed record PredioOt(
 /// <summary>Manzana más cercana al punto declarado; <paramref name="Id"/> es el de las teselas del mapa.</summary>
 public sealed record ManzanaCercana(long Id, string Numero, int DistanciaM);
 
+/// <summary>#490: propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.</summary>
+public sealed record PropuestaManzanaOt(long Id, string Descripcion, DateTimeOffset PropuestaEn);
+
 /// <summary>
 /// #490: región donde puede ir la manzana que propone el Gestor. <paramref name="DistanciaM"/> es 0 si el punto cae dentro;
 /// <paramref name="SiguienteNumero"/> es el que sigue al más alto de la región (contando las propuestas pendientes), o el
@@ -227,6 +230,7 @@ public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Mot
 /// <param name="Oposicion">Cambio de propietario: plazo y oposición (RF-MOV-02).</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio y la propuesta.</param>
 /// <param name="Cercana">Alta sin manzana: la más cercana al punto del ciudadano, para empezar a trazar.</param>
+/// <param name="PropuestaManzana">Propuesta de manzana pendiente de la orden (#490).</param>
 public sealed record DetalleOt(
     ResumenOt Resumen,
     TipoTramite TipoTramite,
@@ -240,7 +244,8 @@ public sealed record DetalleOt(
     CambioZona? Zona,
     double[]? Punto = null,
     string? Terreno = null,
-    ManzanaCercana? Cercana = null)
+    ManzanaCercana? Cercana = null,
+    PropuestaManzanaOt? PropuestaManzana = null)
 {
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()
