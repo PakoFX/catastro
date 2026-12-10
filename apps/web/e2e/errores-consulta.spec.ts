@@ -13,7 +13,7 @@ for (const [ruta, endpoint] of rutas) {
     await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
       json: {
         rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false,
-        permisos: ['predio:ver:propios', 'tramite:solicitar:propios'],
+        permisos: ['predio:ver:propios', 'tramite:solicitar:propios', 'pago:pagar:propios'],
       },
     }))
     await page.route('**/api/v1/tarifas/vigentes', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
