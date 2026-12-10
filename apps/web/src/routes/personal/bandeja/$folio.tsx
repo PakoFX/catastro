@@ -95,7 +95,7 @@ function TramiteBandeja() {
             <>
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <ReasignarCaso folio={folio} onCambio={() => detalle.refetch()} />}
-              {(edita || puedeFirmar) && ['cedula', 'alta'].includes(t.tipo) && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
+              {(edita || puedeFirmar) && (t.tipo === 'cedula' ? !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) : t.tipo === 'alta' && ['por_autorizar', 'emitido'].includes(t.estado)) && (
                 <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />
               )}
               {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
