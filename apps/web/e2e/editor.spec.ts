@@ -164,12 +164,13 @@ test('#524 · los vértices escritos en la tabla llevan el mapa a su trazo', asy
   await page.goto('/personal/ordenes/42')
   const mapa = page.getByRole('region', { name: /Mapa del trazo/ })
   const marcador = page.getByLabel('Punto declarado por el ciudadano')
-  await expect(marcador).toBeVisible()
+  // El marcador se pone cuando el mapa termina de cargar; en el CI eso pasa de los 5 s (#484).
+  await expect(marcador).toBeVisible({ timeout: 15_000 })
   const dentro = async () => {
     const [m, c] = [await mapa.boundingBox(), await marcador.boundingBox()]
     return !!m && !!c && c.x >= m.x && c.x <= m.x + m.width && c.y >= m.y && c.y <= m.y + m.height
   }
-  await expect.poll(dentro).toBe(true)
+  await expect.poll(dentro, { timeout: 15_000 }).toBe(true)
 
   // Otro terreno, a unos 5 km del punto del ciudadano.
   const lejos = [[-94.41, 18.1], [-94.4099, 18.1], [-94.4099, 18.0999]]
@@ -180,7 +181,7 @@ test('#524 · los vértices escritos en la tabla llevan el mapa a su trazo', asy
     await page.getByLabel(`Latitud del vértice ${i + 1}`).fill(String(lat))
     await page.getByLabel(`Latitud del vértice ${i + 1}`).press('Tab')
   }
-  await expect.poll(dentro).toBe(false)
+  await expect.poll(dentro, { timeout: 15_000 }).toBe(false)
 })
 
 test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {
