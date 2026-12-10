@@ -1038,6 +1038,23 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("demasiadas-solicitudes", bloqueado.Json.GetProperty("type").GetString());
     }
 
+    /// <summary>EVE-10 (RF-VIN-02): con 20 intentos fallidos al mismo tiempo solo cuentan 5; los demás reciben 429.</summary>
+    [Fact]
+    public async Task Eve_10_IntentosSimultaneosNoPasanDelMaximo()
+    {
+        var (sc, persona) = await Con(Rol.Ciudadano);
+        var (curp, _, _) = await PredioVinculable();
+        var respuestas = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ =>
+            Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = "TES-0000-0000001" })));
+        Assert.Equal(5, respuestas.Count(r => r.Estado == HttpStatusCode.UnprocessableEntity));
+        Assert.Equal(15, respuestas.Count(r => r.Estado == HttpStatusCode.TooManyRequests));
+        Assert.Equal(5, await Escenario.Escalar<long>(
+            """
+            SELECT count(*) FROM seguridad.intento_vinculacion i JOIN seguridad.usuario u USING (usuario_id)
+             WHERE u.persona_id = @persona AND NOT i.exito
+            """, new { persona = persona.Valor }));
+    }
+
     /// <summary>
     /// Autorización por rol en cada ruta, con los permisos de la BD: ver propios (CIU, MOR), instrumento (MOR),
     /// todos (GES y DIR); ADM no ve predios. La ficha de un predio ajeno es 404 para CIU y MOR.

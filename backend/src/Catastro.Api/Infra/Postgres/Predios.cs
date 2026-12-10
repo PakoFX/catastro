@@ -368,14 +368,23 @@ public sealed partial class PgTx : IRepoPredios
     public Task<string?> ProbarIdentidad(UsuarioId usuario, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT seguridad.probar_identidad(@u)", new { u = usuario.Valor }, ct));
 
-    public Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<long>(Cmd(
+    /// <summary>
+    /// EVE-10: antes de contar, toma un candado por cuenta que dura hasta el fin de la transacción. Así dos intentos
+    /// simultáneos de la misma cuenta se forman: el segundo cuenta después de que el primero registró el suyo y no
+    /// se pasa del máximo. El candado va en su propia sentencia para que el conteo vea lo ya confirmado.
+    /// </summary>
+    public async Task<long> IntentosFallidosVinculacion(UsuarioId usuarioId, DateTimeOffset desde, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            "SELECT pg_advisory_xact_lock(hashtextextended('vincular:' || @u, 0))", new { u = usuarioId.Valor.ToString() }, ct));
+        return await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
             SELECT count(*) FROM seguridad.intento_vinculacion
              WHERE usuario_id = @u AND NOT exito AND creado_en >= @desde
             """,
             new { u = usuarioId.Valor, desde },
             ct));
+    }
 
     public Task RegistrarIntentoVinculacion(UsuarioId usuarioId, bool exito, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
