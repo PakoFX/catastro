@@ -11,20 +11,25 @@ import { EnlaceRecibo } from './EnlaceRecibo'
  */
 export function PagoConfirmado({
   folio,
+  tipoTramite,
   recibo,
   esperaAgotada,
   onVolverAConsultar,
 }: {
   folio: string
+  tipoTramite: string
   recibo: PagoTramiteOutput['recibo']
   esperaAgotada: boolean
   onVolverAConsultar: () => void
 }) {
   const tarda = esperaAgotada && !recibo
+  let mensaje = 'Pago confirmado.'
+  if (tipoTramite === 'alta') mensaje = 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.'
+  if (tipoTramite === 'cedula' || tipoTramite === 'no_adeudo') mensaje = 'Pago confirmado. Tu trámite pasa a firma.'
   return (
     <>
       <p role="status" className="min-h-20 rounded-md bg-success-bg p-4 text-success-fg">
-        {tarda ? 'Tu pago ya quedó. El recibo está tardando.' : 'Pago confirmado. Tu trámite pasa a firma.'}
+        {tarda ? 'Tu pago ya quedó. El recibo está tardando.' : mensaje}
       </p>
       {tarda ? (
         <Button variant="outline" className="self-start" onClick={onVolverAConsultar}>

@@ -11,7 +11,7 @@ import { PagoConfirmado } from './PagoConfirmado'
 import { usePagoTramite } from './usePagoTramite'
 
 /** Resumen del pago en el expediente: cuánto, si ya se pagó (con su recibo) y el acceso a la página de pago. */
-export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: boolean }) {
+export function PanelPago({ folio, tipoTramite, puedePagar }: { folio: string; tipoTramite: string; puedePagar: boolean }) {
   const { pago, esperaAgotada, volverAConsultar } = usePagoTramite(folio)
   const p = pago.data?.data
 
@@ -42,7 +42,7 @@ export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: bo
         <span className="text-sh1">{formatoPesos(p.monto)}</span>
       </p>
       {pagada ? (
-        <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+        <PagoConfirmado folio={folio} tipoTramite={tipoTramite} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
       ) : (
         puedePagar && (
           <Button asChild className="self-start">

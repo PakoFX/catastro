@@ -69,7 +69,7 @@ function MiTramite() {
           }}
         >
           {cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
-            <PanelPago folio={folio} puedePagar={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')} />
+            <PanelPago folio={folio} tipoTramite={t.tipo} puedePagar={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')} />
           )}
           <DatosCaso folio={folio} />
           {t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
