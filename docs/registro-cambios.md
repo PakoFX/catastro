@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor ya no espera a todas las teselas para dejar trazar (#577)
+
+- **Qué cambió:** `MapaEditor` arranca TerraDraw, el marcador y las herramientas con `style.load` en vez de `load`. `load` espera además todas las teselas a la vista; en el CI (y con conexión lenta) tardaba más de 15 s y la prueba #524 (`editor.spec.ts:162`) fallaba en develop y en los PR de todos.
+- **Por qué:** la prueba tumbaba el CI del equipo; el editor no necesita las teselas para dibujar.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
+
 ## 2026-12-10 · Desglose de impuestos al pagar (#247)
 
 - **Qué cambió:** la API, la pantalla de pago, la orden y los recibos recién emitidos muestran subtotal, impuestos y total. El IVA figura como no aplicable en los derechos municipales y en el predial del prototipo. El predial conserva su detalle por bimestre. Las tablas extensas de los PDF se dividen entre páginas.

@@ -112,7 +112,9 @@ export function MapaEditor({
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     let d: TerraDraw | undefined
-    m.on('load', () => {
+    // Con el estilo listo basta: «load» espera además a todas las teselas a la vista, y si Martin o el servidor
+    // tardan (el CI, una conexión lenta), el editor se quedaba sin herramientas ni marcador.
+    m.once('style.load', () => {
       const c = caja.current
       if (c?.length === 4) m.fitBounds(c as LngLatBoundsLike, { padding: 40, duration: 0 })
       const centro = () => {
