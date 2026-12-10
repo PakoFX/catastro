@@ -8,6 +8,7 @@ import { CampoOpciones } from '@/components/acceso/CampoOpciones'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LIMITES } from '@/components/mapa/estilo'
 import { SelectorPunto } from '@/components/mapa/SelectorPunto'
+import { OpcionesTerreno } from '@/components/predios/OpcionesTerreno'
 import { SelectorColonia } from '@/components/predios/SelectorColonia'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -145,20 +146,7 @@ export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramite
               name="terreno"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>¿Qué hay en el terreno? (opcional)</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value={SIN_DECLARAR}>Sin especificar</SelectItem>
-                      {OPCIONES_TERRENO.map(({ valor, etiqueta }) => (
-                        <SelectItem key={valor} value={valor}>{etiqueta}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <OpcionesTerreno ref={field.ref} valor={field.value} onCambiar={field.onChange} sinDeclarar={SIN_DECLARAR} />
                   <FormMessage />
                 </FormItem>
               )}
