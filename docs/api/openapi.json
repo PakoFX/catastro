@@ -17558,6 +17558,42 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "poligono": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Manzana: su contorno `[lng, lat]`, para verla en el mapa antes de decidir."
+          },
+          "lote": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Manzana propuesta desde una orden de alta: el lote que la originó."
+          },
+          "region_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Manzana: la región (id de las teselas) donde quedaría."
           }
         }
       },
