@@ -58,6 +58,7 @@ export const DetalleOrden = zod.object({
   "manzana": zod.string().nullish().describe('Manzana del primer lote.'),
   "problema": zod.string().nullish().describe('Primer problema en lenguaje llano; `null` si el trazo se puede guardar.'),
   "referencia_m2": zod.string().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).'),
+  "sector_rural": zod.string().nullish().describe('Número previsto para un alta rural sin manzana. Se asigna al autorizar.'),
   "traslape": zod.string().nullish().describe('Primer predio con el que algún lote se encima.'),
   "valida": zod.boolean().describe('Sin problema: se puede guardar y enviar.')
 }).describe('Cómo valida hoy el borrador (solo con la orden abierta).')]).optional(),

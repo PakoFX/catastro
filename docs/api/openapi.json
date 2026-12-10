@@ -2201,6 +2201,98 @@
         }
       }
     },
+    "/api/v1/ordenes-trabajo/{id}/propuestas-manzana": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Guarda el lote y propone una manzana desde una orden de alta. Permisos `predio:trazar:ot` y `valor:proponer:todos`.",
+        "operationId": "proponer_manzana_ot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudManzanaOt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ordenes-trabajo/{id}/regresar": {
       "post": {
         "tags": [
@@ -14451,6 +14543,13 @@
             "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).",
             "example": "250.00"
           },
+          "sector_rural": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Número previsto para un alta rural sin manzana. Se asigna al autorizar."
+          },
           "traslape": {
             "type": [
               "string",
@@ -15582,6 +15681,49 @@
             "format": "date-time"
           }
         }
+      },
+      "SolicitudManzanaOt": {
+        "type": "object",
+        "properties": {
+          "objetivo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lote": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "poligono": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "motivo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objetivo",
+          "numero",
+          "lote",
+          "poligono",
+          "motivo"
+        ]
       },
       "SolicitudValor": {
         "required": [

@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 
 import type { Chip } from '@/components/datos/Chip'
+import type { ValidacionTrazoOutput } from '@/lib/api/modelos'
 
 type Tono = ComponentProps<typeof Chip>['tono']
 
@@ -18,6 +19,11 @@ export const estadoOt = (e: string) => ESTADOS_OT[e] ?? { etiqueta: e, tono: 'ne
 export const folioOt = (id: number, abierta: string) => `OT-${abierta.slice(0, 4)}-${String(id).padStart(4, '0')}`
 
 export type Vertice = [number, number]
+
+export function faltaManzanaParaProponer(v?: ValidacionTrazoOutput | null) {
+  return v?.lotes.length === 1 && v.lotes[0]?.valida === true && v.dentro_municipio &&
+    !v.manzana && !v.sector_rural && !v.traslape
+}
 
 /** Con qué se compara el área trazada, según el movimiento. */
 export const ROTULO_REFERENCIA: Record<string, string> = {

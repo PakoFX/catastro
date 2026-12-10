@@ -834,10 +834,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
-    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null)
+    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano")
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
-        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", domicilio = "Calle Prueba 7" });
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = "64", domicilio = "Calle Prueba 7" });
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(cc, ges, t);
         var ruta = $"/api/v1/tramites/{folio}/cobros";
@@ -861,6 +861,118 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         await Visita(ges, folio, procede: true); // RF-MOV-08: el Gestor visita antes de trazar
         return (cc, folio, await OtDe(ges, folio));
+    }
+
+    [Fact]
+    public async Task Pak_19_AltaRuralAsignaSectorYClaveAlAutorizar()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (_, folio, ot) = await AltaPagada(ges, dir, tipoPredio: "rural");
+        var (_, mx, my) = await Manzana();
+        var ruta = $"/api/v1/ordenes-trabajo/{ot}";
+        var enRegionUrbana = new { poligonos = new[] { await Rect(mx + 45, my + 10, mx + 55, my + 18) } };
+        var (_, urbano) = await Pedir(ges, "POST", $"{ruta}/validar", enRegionUrbana);
+        Assert.False(urbano.GetProperty("valida").GetBoolean(), urbano.ToString());
+
+        var (x, y) = await BuscarClaroRural();
+        var trazo = new { poligonos = new[] { await Rect(x, y, x + 8, y + 8) } };
+        var (estado, validacion) = await Pedir(ges, "POST", $"{ruta}/validar", trazo);
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.True(validacion.GetProperty("valida").GetBoolean(), validacion.ToString());
+        Assert.Null(validacion.GetProperty("manzana").GetString());
+        var sector = Texto(validacion, "sector_rural");
+        Assert.Matches("^9[0-9]{2}$", sector);
+        const string consulta = """
+            SELECT count(*) FROM cartografia.manzana z
+            WHERE ST_Covers(z.geom, ST_Transform(ST_SetSRID(ST_MakePoint(@px, @py), 32615), 4326))
+            """;
+        var punto = new { px = x + 4, py = y + 4 };
+        Assert.Equal(0L, await Escalar<long>(consulta, punto));
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"{ruta}/trazo", trazo)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"{ruta}/enviar")).Estado);
+        Assert.Equal(0L, await Escalar<long>(consulta, punto));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{ruta}/autorizar")).Estado);
+        var (autorizada, detalle) = await Pedir(dir, "POST", $"{ruta}/autorizar");
+        Assert.True(autorizada == HttpStatusCode.OK, detalle.ToString());
+        Assert.Equal(1L, await Escalar<long>(consulta, punto));
+        var clave = await Escalar<string>(
+            """
+            SELECT p.clave_catastral::text
+              FROM tramites.tramite t JOIN tramites.tramite_predio USING (tramite_id)
+              JOIN cartografia.predio p USING (predio_id) JOIN cartografia.manzana z USING (manzana_id)
+              JOIN cartografia.region r ON r.region_id = z.region_id
+             WHERE t.folio = @folio AND p.estado = 'activo' AND r.tipo_zona = 'rural'
+               AND z.numero = @sector
+               -- El mismo centímetro de margen que el trigger (0067): el exacto falla por redondeo.
+               AND ST_CoveredBy(p.geom, ST_Buffer(z.geom::geography, 0.01)::geometry)
+            """, new { folio, sector });
+        Assert.Equal(sector, ClaveCatastral.Nueva(clave).Valor.Substring(11, 3));
+    }
+
+    private static async Task<(double X, double Y)> BuscarClaroRural()
+    {
+        await using var c = Dueno();
+        return await c.QuerySingleAsync<(double, double)>(
+            """
+            SELECT x::float8, y::float8
+              FROM generate_series(329100, 331900, 10) s(x), generate_series(1999100, 2003900, 50) f(y),
+                   LATERAL (SELECT ST_Transform(ST_MakeEnvelope(x, y, x + 8, y + 8, 32615), 4326) AS g) e
+             WHERE EXISTS (SELECT 1 FROM cartografia.candidato_sector_rural(e.g))
+               AND NOT EXISTS (SELECT 1 FROM cartografia.predio p WHERE p.geom && e.g AND ST_Intersects(p.geom, e.g))
+             ORDER BY x, y LIMIT 1
+            """);
+    }
+
+    [Fact]
+    public async Task Pak_19_ElGestorProponeManzanaYRetomaElLoteDespuesDeLaAprobacion()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (cc, _, ot) = await AltaPagada(ges, dir);
+        var (manzana, mx, my) = await Manzana();
+        var objetivo = await Escalar<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var numero = await Escalar<int>(
+            """
+            SELECT min(n) FROM generate_series(800, 899) n WHERE NOT EXISTS (
+                SELECT 1 FROM cartografia.manzana WHERE region_id = @objetivo AND numero = n::text)
+            """, new { objetivo });
+        var y = await Escalar<double>(
+            """
+            SELECT y
+              FROM generate_series(0, 299) k,
+                   LATERAL (SELECT @my + 8 + k * 13 AS y) f,
+                   LATERAL (SELECT ST_Transform(ST_MakeEnvelope(@mx + 50.5, y, @mx + 59.5, y + 12, 32615), 4326) AS g) e
+             WHERE EXISTS (SELECT 1 FROM cartografia.region r WHERE r.region_id = @objetivo AND ST_CoveredBy(e.g, r.geom))
+               AND NOT EXISTS (SELECT 1 FROM cartografia.manzana z WHERE z.geom && e.g AND ST_Intersects(z.geom, e.g))
+               AND NOT EXISTS (SELECT 1 FROM cartografia.predio p WHERE p.geom && e.g AND ST_Intersects(p.geom, e.g))
+             ORDER BY k LIMIT 1
+            """, new { mx, my, objetivo });
+        var lote = await Rect(mx + 51, y + 2, mx + 59, y + 10);
+        var poligono = await Rect(mx + 50.5, y, mx + 59.5, y + 12);
+        var propuesta = new { objetivo, numero, lote, poligono, motivo = "El croquis muestra una manzana por incorporar" };
+        var ruta = $"/api/v1/ordenes-trabajo/{ot}";
+        var trazo = new { poligonos = new[] { lote } };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "PUT", $"{ruta}/trazo", trazo)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "POST", $"{ruta}/propuestas-manzana", propuesta)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", $"{ruta}/propuestas-manzana", propuesta)).Estado);
+        var menor = await Rect(mx + 52, y + 2, mx + 58, y + 10);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Pedir(ges, "POST", $"{ruta}/propuestas-manzana", propuesta with { poligono = menor })).Estado);
+        var (creada, detalle) = await Pedir(ges, "POST", $"{ruta}/propuestas-manzana", propuesta);
+        Assert.True(creada == HttpStatusCode.OK, detalle.ToString());
+        Assert.Equal("en_trazo", Texto(detalle, "estado"));
+        Assert.Single(detalle.GetProperty("lotes").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"{ruta}/propuestas-manzana", propuesta)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"{ruta}/enviar")).Estado);
+        var id = await Escalar<long>(
+            "SELECT propuesta_id FROM catalogo.propuesta_valor WHERE datos ->> 'ot_id' = @ot::text", new { ot });
+        var (aprobada, valor) = await Pedir(dir, "POST", $"/api/v1/valores/propuestas/{id}/decision", new { decision = "aprueba" });
+        Assert.True(aprobada == HttpStatusCode.OK, valor.ToString());
+        var (_, actual) = await Pedir(ges, "GET", ruta);
+        Assert.True(actual.GetProperty("validacion").GetProperty("valida").GetBoolean(), actual.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"{ruta}/enviar")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/autorizar")).Estado);
     }
 
     /// <summary>RF-MOV-08: si mide más de lo pagado, la diferencia se propone, se autoriza y se paga antes de activar.</summary>

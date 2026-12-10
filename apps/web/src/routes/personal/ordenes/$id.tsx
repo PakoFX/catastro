@@ -10,14 +10,16 @@ import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
+import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
 import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
 import { TablaVertices } from '@/components/editor/TablaVertices'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
-import { ROTULO_REFERENCIA, estadoOt, folioOt, zona, type Vertice } from '@/lib/ordenes'
+import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
@@ -33,7 +35,10 @@ function Orden() {
   const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
   const o = detalle.data?.data
   const [lotes, setLotes] = useState<Vertice[][]>([])
+  const [manzanaPropuesta, setManzanaPropuesta] = useState<Vertice[] | null>(null)
+  const dibujandoManzana = manzanaPropuesta !== null
   useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
+  useEffect(() => setManzanaPropuesta(null), [id])
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
   const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
@@ -47,6 +52,10 @@ function Orden() {
     staleTime: Infinity,
   })
   const validacion = editable ? (lotes.length ? enVivo.data?.data : null) : o?.validacion
+  const validacionActual = pendientes === lotes && !enVivo.isFetching && !enVivo.isPlaceholderData && !enVivo.isError
+  const lote = lotes.length === 1 ? lotes[0] : undefined
+  const proponeManzana = editable && o?.tipo === 'alta' && permisos.includes('valor:proponer:todos')
+  const faltaManzana = !!lote && validacionActual && faltaManzanaParaProponer(validacion)
 
   async function actualizar(nuevo: DetalleOrdenOutput) {
     queryClient.setQueryData(getDetalleOrdenQueryKey(id), { ...detalle.data!, data: nuevo })
@@ -70,17 +79,25 @@ function Orden() {
         <ArrowLeft className="size-4" aria-hidden /> Órdenes de trabajo
       </Link>
       <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
-        <MapaEditor lotes={lotes} onCambiar={setLotes} maximo={subdivision ? 50 : 1} referencia={referencia} editable={editable} caja={o.caja_colonia} manzana={validacion?.manzana}>
+        <MapaEditor
+          lotes={manzanaPropuesta ? [manzanaPropuesta] : lotes}
+          onCambiar={dibujandoManzana ? (poligonos) => setManzanaPropuesta(poligonos[0] ?? []) : setLotes}
+          maximo={subdivision ? 50 : 1}
+          referencia={dibujandoManzana ? [...referencia, ...lotes] : referencia}
+          editable={editable}
+          caja={o.caja_colonia}
+          manzana={dibujandoManzana ? null : validacion?.manzana}
+        >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
             <span className="text-sd">
-              {baja
+              {dibujandoManzana ? 'Trazando la manzana propuesta' : baja
                 ? 'Sin trazo'
                 : o.estado === 'cerrada' && claves.length
                 ? `Clave ${claves.join(', ')}`
                 : validacion?.manzana
                   ? `Trazando en la manzana ${validacion.manzana}`
-                  : 'Sin manzana todavía'}
+                  : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}` : 'Sin manzana todavía'}
             </span>
           </div>
         </MapaEditor>
@@ -120,17 +137,40 @@ function Orden() {
             </dl>
           ) : (
             <>
-              {(lotes.length ? lotes : [[]]).map((l, i) => (
+              {(manzanaPropuesta ? [manzanaPropuesta] : lotes.length ? lotes : [[]]).map((l, i) => (
                 <TablaVertices
                   key={i}
-                  titulo={subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
+                  titulo={dibujandoManzana ? 'Vértices de la manzana (WGS84)' : subdivision ? `Lote ${i + 1} · vértices (WGS84)` : 'Vértices (WGS84)'}
                   vertices={l}
-                  onCambiar={lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
+                  onCambiar={dibujandoManzana ? setManzanaPropuesta : lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
                   onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
                   editable={editable}
                 />
               ))}
               <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+              {proponeManzana && !dibujandoManzana && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={!faltaManzana} onClick={() => setManzanaPropuesta(lote ?? [])}>
+                    Proponer manzana nueva
+                  </Button>
+                  <Button variant="ghost" disabled={!lote || lote.length < 3 || enVivo.isFetching} onClick={() => void enVivo.refetch()}>
+                    Revalidar lote
+                  </Button>
+                </div>
+              )}
+              {manzanaPropuesta && lote && (
+                <PropuestaManzana
+                  id={id}
+                  lote={lote}
+                  poligono={manzanaPropuesta}
+                  onCancelar={() => setManzanaPropuesta(null)}
+                  onEnviada={async (nuevo) => {
+                    setManzanaPropuesta(null)
+                    await actualizar(nuevo)
+                    await queryClient.invalidateQueries({ queryKey: ['validar-trazo', id] })
+                  }}
+                />
+              )}
             </>
           )}
           {o.zona && (
@@ -148,16 +188,16 @@ function Orden() {
             </p>
           )}
           {o.oposicion && <PanelOposicion orden={o} oposicion={o.oposicion} resuelve={autoriza} onCambio={actualizar} />}
-          {editable && (
+          {editable && !dibujandoManzana && (
             <div>
               <DialogoImportarTrazo ordenId={o.id} {...(subdivision ? { minLotes: 2, maxLotes: 50 } : { lotesEsperados: 1 })} onAplicar={setLotes} />
             </div>
           )}
-          {editable && (
+          {editable && !dibujandoManzana && (
             <AccionesEditor
               orden={o}
               lotes={lotes}
-              listo={!!validacion?.valida && !enVivo.isFetching}
+              listo={!!validacion?.valida && validacionActual}
               onCambio={actualizar}
               onDescartar={() => setLotes([])}
             />

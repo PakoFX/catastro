@@ -44,6 +44,7 @@ import type {
   ResumenOrdenOutput,
   SolicitudAlta,
   SolicitudCambioPropietario,
+  SolicitudManzanaOt,
   SolicitudMovimiento,
   Trazo,
   ValidacionTrazoOutput
@@ -763,6 +764,144 @@ export const useEnviarOrden = <TError = globalThis.Error & { info?: Problema; st
         TContext
       > => {
       return useMutation(getEnviarOrdenMutationOptions(options), queryClient);
+    }
+    export type proponerManzanaOtResponse200 = {
+  data: DetalleOrdenOutput
+  status: 200
+}
+
+export type proponerManzanaOtResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerManzanaOtResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerManzanaOtResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type proponerManzanaOtResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerManzanaOtResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerManzanaOtResponseSuccess = (proponerManzanaOtResponse200) & {
+  headers: Headers;
+};
+export type proponerManzanaOtResponseError = (proponerManzanaOtResponse401 | proponerManzanaOtResponse403 | proponerManzanaOtResponse404 | proponerManzanaOtResponse409 | proponerManzanaOtResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerManzanaOtUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/propuestas-manzana`
+}
+
+/**
+ * @summary Guarda el lote y propone una manzana desde una orden de alta. Permisos `predio:trazar:ot` y `valor:proponer:todos`.
+ */
+export const proponerManzanaOt = async (id: number,
+    solicitudManzanaOt: SolicitudManzanaOt, options?: RequestInit): Promise<proponerManzanaOtResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerManzanaOtUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudManzanaOt)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerManzanaOtResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerManzanaOtResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleOrden.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerManzanaOtResponseSuccess
+}
+
+
+
+
+
+export const getProponerManzanaOtMutationKey = () => ['proponerManzanaOt'] as const;
+
+export const getProponerManzanaOtMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerManzanaOt>>, TError,ProponerManzanaOtMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerManzanaOt>>, TError,ProponerManzanaOtMutationVariables, TContext> => {
+
+const mutationKey = getProponerManzanaOtMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerManzanaOt>>, ProponerManzanaOtMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  proponerManzanaOt(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerManzanaOtMutationResult = NonNullable<Awaited<ReturnType<typeof proponerManzanaOt>>>
+    export type ProponerManzanaOtMutationBody = SolicitudManzanaOt
+    export type ProponerManzanaOtMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerManzanaOtMutationVariables = {id: number;data: SolicitudManzanaOt}
+
+    /** @summary Guarda el lote y propone una manzana desde una orden de alta. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export const useProponerManzanaOt = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerManzanaOt>>, TError,ProponerManzanaOtMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerManzanaOt>>,
+        TError,
+        ProponerManzanaOtMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerManzanaOtMutationOptions(options), queryClient);
     }
     export type regresarOrdenResponse200 = {
   data: DetalleOrdenOutput
