@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Los trámites de la portada, en tarjetas de tres columnas
+
+- **Qué cambió:**
+  - Las seis fichas de «Trámites en línea» ya no son bloques de pantalla completa con foto y fondo de color. Ahora son tarjetas blancas con su icono en un círculo guinda, título, descripción y «ver más...».
+  - **Acomodo:** una columna en el teléfono, dos en tableta y tres en escritorio.
+  - **Título visible:** la sección muestra «Trámites en línea», que antes solo leían los lectores de pantalla.
+  - **Lo que no cambia:** los textos, los iconos y los enlaces de cada ficha.
+  - **Imágenes:** se quitan las nueve que solo usaban las fichas, y la guía visual dice ahora tres columnas desde `lg` para estos servicios.
+- **Por qué:** el profe pidió que la portada se viera más ordenada y clara, sin tanto espacio por trámite. Lo toma Eve con el acuerdo de Kat (portal).
+- **Pruebas:** `portada.spec.ts` (la de los colores dorado y guinda ahora comprueba las tres columnas y el contraste en claro y oscuro), `iniciar-tramite.spec.ts` y `accesibilidad-publico.spec.ts`, en escritorio y teléfono; `tsc -b`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; regresan las fotos y los fondos.
+
 ## 2026-12-10 · Una cuenta dada de baja se puede reactivar: la persona la pide y el Administrador decide (#592)
 
 - **Qué cambió:**
@@ -32,7 +45,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `ReactivacionPruebas` (3, de punta a punta contra PostGIS), `Reactivacion` en Core, el contrato y las de baja y registro.
   - e2e `reactivar-cuenta.spec.ts` (5, con axe), más `usuario-baja` y `acceso`.
-- **Commit:** `pendiente`.
+- **Commit:** `6880d92`.
 - **Cómo revertirlo:** `git revert <hash>`. La migración `0097` se queda (no se editan las aplicadas); sin el código, la tabla no se usa.
 
 ## 2026-12-10 · La imagen de la API vuelve a compilar: copia las colonias que embebe el Datagen
@@ -63,7 +76,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en el tema oscuro, `--chart-1` y `--chart-2` se intercambian. La serie 1 queda guinda y la 2 verde, igual que en claro, en su versión clara.
 - **Por qué:** el #197 (KAT-15) lo pedía (`--chart-2` era guinda en oscuro y verde en claro). El #585 cerró el resto del issue.
 - **Pruebas:** `tsc` y unitarias de la web. Contraste: pguinda-300 y pverde-300 ya se usaban en oscuro.
-- **Commit:** `pendiente`.
+- **Commit:** `33f4f94`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Encabezado, pie y márgenes del portal con tokens y un contenedor compartido (KAT-15, #197)
@@ -75,7 +88,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - El pie usa `<Link>` y lleva a `/servicios/cedula` y `/servicios/no_adeudo`.
   - Tamaños reales del logo y del banner; `Panel` y `MarcoTabla` con `rounded-2xl` (radio de 16 px, como pide la guía). El padding de `Panel` se queda en `p-5`: con `p-6` el texto de «Tu cédula» pasaba a dos renglones y los botones brincaban al terminar (`emision.spec.ts`).
 - **Por qué:** issue #197. `--chart-2` en oscuro se deja: es la paleta invertida y separa las series. Lo tomó Eve con el acuerdo de Kat.
-- **Commit:** `pendiente`.
+- **Commit:** `b58b077` (2 commits, desde `688da2f`).
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
 
 ## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
