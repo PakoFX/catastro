@@ -1,16 +1,33 @@
 {
-  "request_id": "7b0e2a0c-0006-4c1e-9f00-000000000006",
+  "request_id": "d2093d80-ffb8-41c9-9b5b-443c32e6e7c4",
   "database_validation": {
     "status": "Approved",
     "issuing_state": "MEX",
     "validation_type": "one_by_one",
+    "screened_data": {
+      "issuing_state": "MEX",
+      "consent": true,
+      "electoral_roll_only": false,
+      "full_name": "JUAN PEREZ PEREZ",
+      "partial_match_action": "NO_ACTION",
+      "no_match_action": "DECLINE",
+      "save_api_request": true,
+      "_explicit_services_requested": false,
+      "personal_number": "PEPJ900101HVZRRN00"
+    },
     "match_type": "full_match",
-    "match_score": 100,
-    "services_used": [],
+    "validations": {
+      "identification_number": "full_match",
+      "full_name": "full_match",
+      "date_of_birth": "full_match"
+    },
     "warnings": [],
-    "errors": []
+    "services_used": [
+      "mex_curp"
+    ],
+    "match_score": 100
   },
   "vendor_data": null,
   "metadata": null,
-  "created_at": "2026-12-10T10:00:00Z"
+  "created_at": "2026-12-10T08:33:41.554837+00:00"
 }
