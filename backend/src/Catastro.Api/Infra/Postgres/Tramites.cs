@@ -57,20 +57,20 @@ public sealed partial class PgTx : IRepoTramites
     private const string OrdenYMio =
         """
         ow.ot_id AS orden_id, ow.estado AS orden_estado,
-        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN coalesce(t.asignado_a = seguridad.usuario_actual(), false) END AS mio
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN coalesce(t.asignado_a = seguridad.usuario_actual(), false) END AS mio
         """;
 
     /// <summary>
     /// RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o
-    /// movimiento) mientras el caso no vuelva a esperarlo (0077). Solo para GES y DIR.
+    /// movimiento) mientras el caso no vuelva a esperarlo (0077). Para GES, DIR y ADM.
     /// </summary>
     private const string Devolucion =
-        "CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN tramites.devolucion_pendiente(t.tramite_id) END AS devolucion";
+        "CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN tramites.devolucion_pendiente(t.tramite_id) END AS devolucion";
 
-    /// <summary>Quién lleva el caso (solo para GES y DIR) y los días hábiles que le quedan si sigue abierto.</summary>
+    /// <summary>Quién lleva el caso (para GES, DIR y, desde MIG-17, el ADM) y los días hábiles que le quedan si sigue abierto.</summary>
     private const string AsignadoYPlazo =
         """
-        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN (
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN (
             SELECT nullif(coalesce(pa.razon_social, concat_ws(' ', pa.nombres, pa.apellido_paterno, pa.apellido_materno)), '')
               FROM seguridad.usuario ua JOIN padron.persona pa ON pa.persona_id = ua.persona_id
              WHERE ua.usuario_id = t.asignado_a) END AS asignado,
@@ -87,7 +87,7 @@ public sealed partial class PgTx : IRepoTramites
         LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
         LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado FROM tramites.orden_trabajo w
                             WHERE w.tramite_id = t.tramite_id ORDER BY w.ot_id DESC LIMIT 1) ow
-               ON seguridad.rol_actual() IN ('GES', 'DIR')
+               ON seguridad.rol_actual() IN ('GES', 'DIR', 'ADM')
         """;
 
     public async Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default)

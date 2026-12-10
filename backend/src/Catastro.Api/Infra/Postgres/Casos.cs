@@ -91,7 +91,7 @@ public sealed partial class PgTx : IRepoDevolucion
             $"""
             SELECT t.tramite_id, {NombreDe("p")} AS asignado_nombre, t.asignado_a, t.motivo_cambio, t.porcentaje,
                    {NombreDe("tr")} AS transmite, t.clave_solicitada, t.causa_baja,
-                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal,
+                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR', 'ADM'), false) AS datos_de_personal,
                    t.tipo = 'no_adeudo' AND t.estado = 'recibido' AND NOT EXISTS (
                        SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar,
                    tramites.devolucion_pendiente(t.tramite_id) AS devolucion
