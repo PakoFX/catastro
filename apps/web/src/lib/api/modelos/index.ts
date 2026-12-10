@@ -189,6 +189,7 @@ export * from './proponerValorBody.zod';
 export * from './propuestaClasificacion.zod';
 export * from './propuestaCobroDto.zod';
 export * from './propuestaDiscrepancia.zod';
+export * from './propuestaManzanaOt.zod';
 export * from './propuestaValor.zod';
 export * from './propuestasClasificacionParams.zod';
 export * from './propuestasValorParams.zod';
