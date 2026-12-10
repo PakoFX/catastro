@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Las e2e del editor en teléfono ya no fallan por lentitud del mapa (#484)
+
+- **Qué cambió:**
+  - **`e2e/sinBrincos.ts`:** ya no usa `expect.poll`. En teléfono, con el mapa dibujado por software, una sola medición tardaba unos 7 s justo cuando el mapa se redibuja, y `expect.poll` cuenta sus 5 s con la medición adentro. Fallaba con «Timeout … waiting on the predicate» aunque nada se moviera. Ahora el plazo corre entre mediciones, y si algo se mueve, el error dice qué elemento fue y de dónde a dónde.
+  - **`playwright.config.ts`:** en el proyecto `telefono`, las aserciones esperan hasta 15 s en vez de 5.
+  - **`editor.spec.ts`:** en teléfono, cada prueba del editor tiene el triple de tiempo (`test.slow()`). Con varios navegadores en paralelo, como en el CI, el mapa por software tarda en dibujar y en validar.
+- **Por qué:** issue #484. RF-EDI-03 fallaba 6 de 8 en teléfono, y PAK-19 y otras del editor fallaban de vez en cuando en el CI.
+  - Ahora `editor.spec.ts` en teléfono pasa 60 de 60 con 2 navegadores (como el CI) y RF-EDI-03 pasa 24 de 24.
+  - La suite completa pasa (528).
+  - Una prueba temporal con un brinco real comprobó que `sinBrincos` lo sigue detectando.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca pruebas.
+
 ## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
 
 - **Qué cambió:** la migración `0094_administrador_ve_el_mapa.sql` le da `predio:ver:todos` al ADM. La RLS de `cartografia.predio` ya lo incluía (0086).
@@ -33,7 +46,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Cada manzana queda en una sola colonia, y `Planes.Colonias` (los 30 nombres inventados) se quitó.
   - **Web:** la fuente `colonias` del mapa lleva «Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX».
 - **Por qué:** issue #495. Las colonias eran ficticias, con CP `96400 + 5·n`. No hay migración ni cambio de esquema.
-- **Commit:** `f47c4347`.
+- **Commit:** `f47c434` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las colonias de una base ya cargada no cambian solas: para volver a las de antes, o para ver las nuevas, hay que rehacer la base (`make borrar` y `make all`, que borra los datos locales).
 
 ## 2026-12-10 · Prueba: cada Gestor tiene sus casos y nadie toca los del otro

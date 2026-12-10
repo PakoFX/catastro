@@ -22,5 +22,17 @@ export async function sinBrincos(page: Page, elementos: Record<string, Locator>,
   })
   const antes = await medir()
   await transicion()
-  await expect.poll(medir, { message: 'el layout se movió' }).toEqual(antes)
+  // #484: no se usa expect.poll. En teléfono, con el mapa dibujado por software, una sola medición puede tardar ~7 s
+  // justo cuando el mapa se redibuja, y expect.poll cuenta sus 5 s con la medición adentro: fallaba sin que nada se
+  // moviera («Timeout … waiting on the predicate»). Aquí el plazo corre entre mediciones, y si algo no regresa a su
+  // lugar, el error dice qué elemento fue y de dónde a dónde.
+  let ultima = await medir()
+  for (const fin = Date.now() + 5_000; JSON.stringify(ultima) !== JSON.stringify(antes) && Date.now() < fin;) {
+    await page.waitForTimeout(100)
+    ultima = await medir()
+  }
+  const movidos = Object.keys(antes)
+    .filter((nombre) => JSON.stringify(ultima[nombre]) !== JSON.stringify(antes[nombre]))
+    .map((nombre) => `${nombre}: ${JSON.stringify(antes[nombre])} → ${JSON.stringify(ultima[nombre])}`)
+  expect(movidos, 'el layout se movió').toEqual([])
 }
