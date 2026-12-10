@@ -575,7 +575,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [Theory]
     [InlineData("MOR", "documento:subir:propios pago:pagar:propios predio:ver:instrumento predio:ver:propios predio:vincular:propios tramite:solicitar:instrumento tramite:solicitar:propios")]
     [InlineData("GES", "cedula:editar:todos cobro:proponer:todos documento:revisar:todos documento:subir:todos identidad:validar:todos movimiento:abrir:exento ot:abrir:todos pago:conciliar:todos pago:proponer:todos predio:trazar:ot predio:ver:todos recibo:pedir_cancelacion:todos tramite:solicitar:a_nombre tramite:ver:todos valor:proponer:todos")]
-    [InlineData("DIR", "bitacora:leer:todos caso:reasignar:todos cedula:firmar:todos cobro:autorizar:todos controversia:resolver:todos estadistica:ver:todos movimiento:autorizar:alta movimiento:autorizar:todos pago:conciliar:todos pago:resolver:todos predio:ver:todos recibo:cancelar:todos tramite:ver:todos valor:autorizar:todos")]
+    [InlineData("DIR", "bitacora:leer:todos caso:reasignar:todos cedula:firmar:todos cobro:autorizar:todos controversia:resolver:todos estadistica:ver:todos movimiento:autorizar:alta movimiento:autorizar:exento movimiento:autorizar:todos pago:conciliar:todos pago:resolver:todos predio:ver:todos recibo:cancelar:todos tramite:ver:todos valor:autorizar:todos")]
     public async Task Rf_Rol_01_PermisosDeLaMatriz(string clave, string esperados)
     {
         await using var d = Dueno();

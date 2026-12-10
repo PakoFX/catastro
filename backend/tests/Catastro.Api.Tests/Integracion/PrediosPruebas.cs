@@ -1038,6 +1038,60 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("demasiadas-solicitudes", bloqueado.Json.GetProperty("type").GetString());
     }
 
+    /// <summary>EVE-11 (RF-MOV-06): el Gestor propone cambiar la clasificación de un predio y solo el Director la autoriza.</summary>
+    [Fact]
+    public async Task Eve_11_CambioDeClasificacion()
+    {
+        var (id, uuid) = await PredioActivo(null);
+        var (ges, _) = await Con(Rol.Gestor);
+        var (dir, _) = await Con(Rol.Director);
+        var (ciu, _) = await Con(Rol.Ciudadano);
+        var ruta = $"/api/v1/predios/{uuid}/clasificacion";
+        Task<string> Registro() => Escenario.Escalar<string>("SELECT tipo_registro::text FROM cartografia.predio WHERE predio_id = @id", new { id });
+        static object Decision(string decision, string? motivo = null) => new { decision, motivo };
+
+        // Solo el Gestor propone; la clasificación debe cambiar y ser válida.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ciu, ruta, new { tipo_registro = "institucion", motivo = "Es una escuela" })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(dir, ruta, new { tipo_registro = "institucion", motivo = "Es una escuela" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, ruta, new { tipo_registro = "privado", motivo = "Sigue igual" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, ruta, new { tipo_registro = "parque", motivo = "Es un parque" })).Estado);
+        var r = await Post(ges, ruta, new { tipo_registro = "institucion", motivo = "Es la primaria federal de la colonia" });
+        Assert.True(r.Estado == HttpStatusCode.Created, r.Json.ToString());
+        var propuesta = r.Json.GetProperty("id").GetInt64();
+        Assert.Equal(("privado", "institucion", "por_autorizar", true),
+            (r.Json.GetProperty("anterior").GetString(), r.Json.GetProperty("nueva").GetString(), r.Json.GetProperty("estado").GetString(), r.Json.GetProperty("mia").GetBoolean()));
+        Assert.Equal("privado", await Registro()); // no cambia hasta que el Director decide
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, ruta, new { tipo_registro = "ejido", motivo = "Mejor ejido" })).Estado); // una pendiente por predio
+
+        // La lista la ven Gestor y Director; el ciudadano no.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ciu, "/api/v1/predios/clasificaciones")).Estado);
+        var l = await Get(dir, "/api/v1/predios/clasificaciones?estado=por_autorizar");
+        Assert.Contains(l.Json.EnumerateArray(), x => x.GetProperty("id").GetInt64() == propuesta && !x.GetProperty("mia").GetBoolean());
+
+        // Solo el Director decide; rechazar pide motivo; aprobar cambia el predio y queda en la bitácora.
+        var decidir = $"/api/v1/predios/clasificaciones/{propuesta}/decision";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, decidir, Decision("aprueba"))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(dir, decidir, Decision("rechaza"))).Estado);
+        r = await Post(dir, decidir, Decision("aprueba"));
+        Assert.True(r.Estado == HttpStatusCode.OK, r.Json.ToString());
+        Assert.Equal("aprobada", r.Json.GetProperty("estado").GetString());
+        Assert.Equal("institucion", await Registro());
+        Assert.True(await Escenario.Escalar<bool>("SELECT exento FROM cartografia.predio WHERE predio_id = @id", new { id }));
+        Assert.True(await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'cartografia.predio' AND entidad_id = @id::text AND valor_nuevo ->> 'tipo_registro' = 'institucion'",
+            new { id }) >= 1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(dir, decidir, Decision("aprueba"))).Estado); // ya se decidió
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(dir, "/api/v1/predios/clasificaciones/999999999/decision", Decision("aprueba"))).Estado);
+
+        // Rechazada: el predio se queda como estaba.
+        r = await Post(ges, ruta, new { tipo_registro = "privado", motivo = "La escuela se mudó y el terreno se vendió" });
+        var otra = r.Json.GetProperty("id").GetInt64();
+        r = await Post(dir, $"/api/v1/predios/clasificaciones/{otra}/decision", Decision("rechaza", "Falta la escritura de la venta"));
+        Assert.True(r.Estado == HttpStatusCode.OK, r.Json.ToString());
+        Assert.Equal(("rechazada", "Falta la escritura de la venta"), (r.Json.GetProperty("estado").GetString(), r.Json.GetProperty("motivo_decision").GetString()));
+        Assert.Equal("institucion", await Registro());
+    }
+
     /// <summary>EVE-10 (RF-VIN-02): con 20 intentos fallidos al mismo tiempo solo cuentan 5; los demás reciben 429.</summary>
     [Fact]
     public async Task Eve_10_IntentosSimultaneosNoPasanDelMaximo()

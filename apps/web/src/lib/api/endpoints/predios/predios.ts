@@ -30,11 +30,13 @@ import {
   HistorialPredio,
   MiPredio,
   PaginaPredios,
+  PropuestaClasificacion,
   Seguimiento,
   SugerenciasVinculacion
 } from '../../modelos';
 import type {
   BuscarParams,
+  DecisionClasificacion,
   DecisionSeguimiento,
   DetalleTramiteOutput,
   FichaPredioOutput,
@@ -42,8 +44,11 @@ import type {
   MiPredioOutput,
   PaginaPrediosOutput,
   Problema,
+  PropuestaClasificacionOutput,
+  PropuestasClasificacionParams,
   SeguimientoOutput,
   SolicitudAltaDeOtro,
+  SolicitudClasificacion,
   SolicitudSeguimiento,
   SolicitudVinculacion,
   SugerenciasVinculacionOutput
@@ -679,7 +684,453 @@ export function useSugerenciasVinculacion<TData = Awaited<ReturnType<typeof suge
 
 
 
-export type fichaResponse200 = {
+export type proponerClasificacionResponse201 = {
+  data: PropuestaClasificacionOutput
+  status: 201
+}
+
+export type proponerClasificacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerClasificacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerClasificacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type proponerClasificacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerClasificacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerClasificacionResponseSuccess = (proponerClasificacionResponse201) & {
+  headers: Headers;
+};
+export type proponerClasificacionResponseError = (proponerClasificacionResponse401 | proponerClasificacionResponse403 | proponerClasificacionResponse404 | proponerClasificacionResponse409 | proponerClasificacionResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerClasificacionUrl = (uuid: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/${uuid}/clasificacion`
+}
+
+/**
+ * @summary RF-MOV-06: el Gestor propone cambiar la clasificación del predio. No cambia hasta que el Director la autoriza.
+Permiso `movimiento:abrir:exento`.
+ */
+export const proponerClasificacion = async (uuid: string,
+    solicitudClasificacion: SolicitudClasificacion, options?: RequestInit): Promise<proponerClasificacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerClasificacionUrl(uuid),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudClasificacion)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerClasificacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerClasificacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PropuestaClasificacion.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerClasificacionResponseSuccess
+}
+
+
+
+
+
+export const getProponerClasificacionMutationKey = () => ['proponerClasificacion'] as const;
+
+export const getProponerClasificacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerClasificacion>>, TError,ProponerClasificacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerClasificacion>>, TError,ProponerClasificacionMutationVariables, TContext> => {
+
+const mutationKey = getProponerClasificacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerClasificacion>>, ProponerClasificacionMutationVariables> = (props) => {
+          const {uuid,data} = props ?? {};
+
+          return  proponerClasificacion(uuid,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerClasificacionMutationResult = NonNullable<Awaited<ReturnType<typeof proponerClasificacion>>>
+    export type ProponerClasificacionMutationBody = SolicitudClasificacion
+    export type ProponerClasificacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerClasificacionMutationVariables = {uuid: string;data: SolicitudClasificacion}
+
+    /**
+ * @summary RF-MOV-06: el Gestor propone cambiar la clasificación del predio. No cambia hasta que el Director la autoriza.
+Permiso `movimiento:abrir:exento`.
+ */
+export const useProponerClasificacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerClasificacion>>, TError,ProponerClasificacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerClasificacion>>,
+        TError,
+        ProponerClasificacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerClasificacionMutationOptions(options), queryClient);
+    }
+    export type propuestasClasificacionResponse200 = {
+  data: PropuestaClasificacionOutput[]
+  status: 200
+}
+
+export type propuestasClasificacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type propuestasClasificacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type propuestasClasificacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type propuestasClasificacionResponseSuccess = (propuestasClasificacionResponse200) & {
+  headers: Headers;
+};
+export type propuestasClasificacionResponseError = (propuestasClasificacionResponse401 | propuestasClasificacionResponse403 | propuestasClasificacionResponse422) & {
+  headers: Headers;
+};
+
+export const getPropuestasClasificacionUrl = (params?: PropuestasClasificacionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/predios/clasificaciones?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/predios/clasificaciones`
+}
+
+/**
+ * @summary Propuestas de cambio de clasificación, de la más reciente a la más vieja.
+Permiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.
+ */
+export const propuestasClasificacion = async (params?: PropuestasClasificacionParams, options?: RequestInit): Promise<propuestasClasificacionResponseSuccess> => {
+
+  const res = await fetch(getPropuestasClasificacionUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: propuestasClasificacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : propuestasClasificacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(PropuestaClasificacion).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as propuestasClasificacionResponseSuccess
+}
+
+
+
+
+
+export const getPropuestasClasificacionQueryKey = (params?: PropuestasClasificacionParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/clasificaciones`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPropuestasClasificacionQueryOptions = <TData = Awaited<ReturnType<typeof propuestasClasificacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: PropuestasClasificacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasClasificacion>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPropuestasClasificacionQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof propuestasClasificacion>>> = ({ signal }) => propuestasClasificacion(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof propuestasClasificacion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PropuestasClasificacionQueryResult = NonNullable<Awaited<ReturnType<typeof propuestasClasificacion>>>
+export type PropuestasClasificacionQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Propuestas de cambio de clasificación, de la más reciente a la más vieja.
+Permiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.
+ */
+export function usePropuestasClasificacion<TData = Awaited<ReturnType<typeof propuestasClasificacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  PropuestasClasificacionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasClasificacion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof propuestasClasificacion>>,
+          TError,
+          Awaited<ReturnType<typeof propuestasClasificacion>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Propuestas de cambio de clasificación, de la más reciente a la más vieja.
+Permiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.
+ */
+export function usePropuestasClasificacion<TData = Awaited<ReturnType<typeof propuestasClasificacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: PropuestasClasificacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasClasificacion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof propuestasClasificacion>>,
+          TError,
+          Awaited<ReturnType<typeof propuestasClasificacion>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Propuestas de cambio de clasificación, de la más reciente a la más vieja.
+Permiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.
+ */
+export function usePropuestasClasificacion<TData = Awaited<ReturnType<typeof propuestasClasificacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: PropuestasClasificacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasClasificacion>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Propuestas de cambio de clasificación, de la más reciente a la más vieja.
+Permiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.
+ */
+export function usePropuestasClasificacion<TData = Awaited<ReturnType<typeof propuestasClasificacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: PropuestasClasificacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof propuestasClasificacion>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPropuestasClasificacionQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type decidirClasificacionResponse200 = {
+  data: PropuestaClasificacionOutput
+  status: 200
+}
+
+export type decidirClasificacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirClasificacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirClasificacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirClasificacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirClasificacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirClasificacionResponseSuccess = (decidirClasificacionResponse200) & {
+  headers: Headers;
+};
+export type decidirClasificacionResponseError = (decidirClasificacionResponse401 | decidirClasificacionResponse403 | decidirClasificacionResponse404 | decidirClasificacionResponse409 | decidirClasificacionResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirClasificacionUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/clasificaciones/${id}/decision`
+}
+
+/**
+ * @summary El Director aprueba (el predio cambia) o rechaza con motivo. Pide segundo factor reciente.
+Permiso `movimiento:autorizar:exento`.
+ */
+export const decidirClasificacion = async (id: number,
+    decisionClasificacion: DecisionClasificacion, options?: RequestInit): Promise<decidirClasificacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirClasificacionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionClasificacion)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirClasificacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirClasificacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? PropuestaClasificacion.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirClasificacionResponseSuccess
+}
+
+
+
+
+
+export const getDecidirClasificacionMutationKey = () => ['decidirClasificacion'] as const;
+
+export const getDecidirClasificacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirClasificacion>>, TError,DecidirClasificacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirClasificacion>>, TError,DecidirClasificacionMutationVariables, TContext> => {
+
+const mutationKey = getDecidirClasificacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirClasificacion>>, DecidirClasificacionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirClasificacion(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirClasificacionMutationResult = NonNullable<Awaited<ReturnType<typeof decidirClasificacion>>>
+    export type DecidirClasificacionMutationBody = DecisionClasificacion
+    export type DecidirClasificacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirClasificacionMutationVariables = {id: number;data: DecisionClasificacion}
+
+    /**
+ * @summary El Director aprueba (el predio cambia) o rechaza con motivo. Pide segundo factor reciente.
+Permiso `movimiento:autorizar:exento`.
+ */
+export const useDecidirClasificacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirClasificacion>>, TError,DecidirClasificacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirClasificacion>>,
+        TError,
+        DecidirClasificacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirClasificacionMutationOptions(options), queryClient);
+    }
+    export type fichaResponse200 = {
   data: FichaPredioOutput
   status: 200
 }
