@@ -28,7 +28,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en `personal/bandeja/$folio.tsx`, `CapturaCedula` y `CobrosMovimiento` llevaban la misma clave (`key={t.estado}`). Desde MIG-12 los dos se muestran juntos en un alta pagada, y React repetía los paneles en cada refresco: en local llegaron a verse más de 50 «Uso y construcciones del predio». Ahora cada uno tiene su clave (`captura-…` y `cobros-…`).
   - La e2e `captura-alta.spec.ts` suma una prueba con los dos paneles: falla sin la corrección (57 paneles) y pasa con ella.
 - **Por qué:** lo encontré al revisar en el navegador un alta real (CAT-2026-000013) después de fusionar MIG-12.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `36a3d1d5` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
