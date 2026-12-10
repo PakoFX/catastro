@@ -1028,6 +1028,47 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Oponer(HttpClient http, string folio, string motivo) =>
         Pedir(http, "POST", $"/api/v1/tramites/{folio}/oposicion", new { motivo });
 
+    /// <summary>EVE-9 (RF-MOV-02): la oposición es vecinal. Se opone el dueño de un predio colindante, dentro del plazo; un tercero no.</summary>
+    [Fact]
+    public async Task Eve_9_OposicionDeUnVecino()
+    {
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var k = await CasoCambio(ven);
+        var (manzana, mx, my) = await Manzana();
+        await Escenario.Sql(
+            "UPDATE cartografia.predio SET manzana_id = @manzana, geom = ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x1, @y1, 32615), 4326)) WHERE predio_id = @predio",
+            new { predio = k.Predio, manzana, x0 = mx + 5, y0 = my + 5, x1 = mx + 15, y1 = my + 15 });
+        var (vecino, _, vecinoId) = await Con(api, Rol.Ciudadano);
+        await PredioEn(manzana, vecinoId, mx + 15, my + 5, mx + 25, my + 15); // comparte el borde este
+        var (tercero, _, terceroId) = await Con(api, Rol.Ciudadano);
+        await PredioEn(manzana, terceroId, mx + 40, my + 40, mx + 50, my + 50); // en la misma manzana, sin tocarlo
+        async Task<bool> VeElAviso(HttpClient http) =>
+            (await Pedir(http, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo.EnumerateArray().Any(o => Texto(o, "folio") == k.Folio);
+        Task Plazo(int dias) => Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = current_date + @dias WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
+            new { dias, folio = k.Folio });
+
+        // Un tercero no ve el aviso ni se puede oponer; el comprador tampoco.
+        Assert.False(await VeElAviso(tercero));
+        Assert.Equal(HttpStatusCode.NotFound, (await Oponer(tercero, k.Folio, "No me gusta el comprador")).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Oponer(k.CompradorHttp, k.Folio, "Me opongo a mi propia compra")).Estado);
+
+        // El vecino ve el aviso; fuera de plazo no se opone.
+        Assert.True(await VeElAviso(vecino));
+        await Plazo(-1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
+        Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+
+        // Dentro del plazo sí, y el predio pasa a controversia. Después ya no cabe otra oposición, ni la del dueño.
+        await Plazo(5);
+        var (e, p) = await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este");
+        Assert.True(e == HttpStatusCode.NoContent, p.ToString());
+        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(vecinoId.Valor, await Escalar<long>(
+            "SELECT persona_id FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+    }
+
     /// <summary>RF-MOV-02 (cambio_propietario.rs): con oposición resuelta a favor de cada parte y sin oposición.</summary>
     [Fact]
     public async Task Rf_Mov_02_CambioDePropietarioConOposicion()

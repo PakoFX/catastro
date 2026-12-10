@@ -84,11 +84,11 @@ public sealed class OrdenesModulo : IModulo
                 + "tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/predios/mios/oposiciones", MisOposiciones).WithName("mis_oposiciones")
-            .WithSummary("RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.")
+            .WithSummary("RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo para oponerte.")
             .WithDescription("Permiso `predio:ver:propios`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/tramites/{folio}/oposicion", Oponerse).WithName("oponerse")
-            .WithSummary("RF-MOV-02: el propietario vigente se opone dentro del plazo; el predio pasa a controversia.")
+            .WithSummary("RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo; el predio pasa a controversia.")
             .WithDescription("El Director la resuelve. Permiso `predio:ver:propios`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }

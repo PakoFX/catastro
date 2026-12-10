@@ -51,7 +51,7 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
   expect(enviada).toBe('0104000010100100700001')
 })
 
-test('RF-MOV-02 · el propietario ve el cambio pedido sobre su predio y se opone', async ({ page }) => {
+test('RF-MOV-02 · EVE-9 · el dueño o un vecino ve el cambio pedido y se opone', async ({ page }) => {
   let opuesta = false
   await sinPredios(page)
   await page.route('**/api/v1/predios/mios/oposiciones', (r) =>
@@ -69,6 +69,6 @@ test('RF-MOV-02 · el propietario ve el cambio pedido sobre su predio y se opone
   await dialogo.getByLabel('Motivo').fill('Nunca vendí este predio')
   await dialogo.getByRole('button', { name: 'Oponerme' }).click()
   await expect(dialogo).toBeHidden()
-  await expect(page.getByText('Ya te opusiste; el Director resolverá.')).toBeVisible()
+  await expect(page.getByText('Ya hay una oposición registrada; el Director resolverá.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Oponerme' })).toHaveCount(0)
 })
