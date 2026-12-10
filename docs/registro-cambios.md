@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
+
+- **Qué cambió:** `GET /tramites` (bandeja) acepta `gestor` (los casos que lleva ese usuario) y `persona` (CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`). En la web, el Director tiene el filtro «Gestor» (la lista de `/casos/gestores` es suya; el Gestor ya tiene «Míos») y los dos roles tienen «CURP o RFC», validado con Zod; los dos viajan en la URL. Con `EXPLAIN` sobre el padrón completo, la búsqueda usa los índices únicos de CURP y RFC. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #239. No se podían ver todos los trámites de un ciudadano ni los que lleva un Gestor.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
+
 ## 2026-12-10 · El Administrador ve la actividad de un usuario en la bitácora (MIG-7, #240)
 
 - **Qué cambió:** solo la web. La bitácora acepta `?usuario=<id>` y lo manda a `GET /bitacora` y `GET /solicitudes`; el filtro se conserva al cambiar de pestaña. Arriba de la tabla, un renglón reservado (sin brincos) dice «Actividad de …» con «Quitar filtro». Hay un buscador de usuario (`GET /usuarios?q=`, desde 3 letras), el correo de cada renglón lleva a su actividad, y la ficha del usuario tiene «Ver su actividad». Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
@@ -22,7 +29,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** migración `0084_bitacora_sin_ramas.sql`. El disparador `fn_bitacora_hash` enlazaba cada fila con la de id más alto, pero el id se asigna antes del candado: con transacciones concurrentes dos filas quedaban enlazadas a la misma (una rama en la operación normal). Ahora la nueva tabla `auditoria.bitacora_cabeza` guarda el hash de la última fila insertada y el disparador la mueve bajo el mismo candado. `verificar_bitacora()` marca rota toda fila posterior a la migración que no sea el primer sucesor de su hash anterior; las filas viejas se encadenaron con la regla anterior y sus ramas no cuentan.
 - **Por qué:** issue #238. Una rama insertada a mano pasaba como válida.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `441a173` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_bitacora_hash` de la 0001 (con `SET TimeZone = 'UTC'`) y `verificar_bitacora` de la 0032, y borre `auditoria.bitacora_cabeza`. Las filas escritas mientras tanto siguen siendo válidas.
 
 ## 2026-12-10 · «Pedir documento» ofrece solo lo que aplica al trámite (MIG-10, #309)
