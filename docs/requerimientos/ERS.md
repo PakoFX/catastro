@@ -185,7 +185,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-TRA-03 | Folio y acuse de recibido con sello digital | M |
 | RF-TRA-04 | Fecha límite a 15 días hábiles (calendario de inhábiles configurable) | M |
 | RF-TRA-05 | Cédula generada en el orden exacto del formato DGCV-015 | M |
-| RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional | M |
+| RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional. La superficie es la del plano autorizado (`superficie_calc_m2`); sin plano, o en un departamento (nivel distinto de `00`, que comparte el polígono del terreno), la de la escritura. La cédula y la constancia de no adeudo imprimen esa misma superficie | M |
 | RF-TRA-07 | Cédula inmutable al emitirse; corregir = reexpedir y sustituir | M |
 | RF-TRA-08 | Vigencia: cédula 90 días, no adeudo 60 días; aviso antes de descargar | M |
 | RF-TRA-09 | Emisión solo con pago confirmado y expediente aprobado | M |

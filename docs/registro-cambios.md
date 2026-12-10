@@ -39,6 +39,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `925e02e` (5 commits, con el hash de los PDF)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_permiso_prohibido` de la 0075, `reasignar_caso` y `gestores_activos` de la 0052, las políticas de la 0086 sin `'ADM'`, y borre de `seguridad.rol_permiso` los dos permisos del ADM.
 
+## 2026-12-10 · La cédula valúa con la superficie del plano autorizado (#430)
+
+- **Qué cambió:** la cédula valúa el terreno con la superficie del plano autorizado (`superficie_calc_m2`) y es la que imprime; la captura del Gestor calcula el avalúo con la misma, y la constancia de no adeudo también la muestra. Sin plano sigue la de la escritura. En un departamento (nivel distinto de `00`) también: comparte el polígono del terreno, y el plano mediría el lote completo.
+- **Cambian importes:** las cédulas nuevas de predios cuyo plano no mide lo mismo que la escritura salen con otro valor. Las ya emitidas no cambian.
+- **Por qué:** issue #430, RF-TRA-06. Desde EVE-14 (#316) la ficha muestra la superficie del plano, y la cédula seguía con la de la escritura: 123 m² contra 91 m².
+- **Pruebas:** `Rf_Tra_06_LaCedulaValuaConLaSuperficieDelPlano`: con plano, departamento y sin plano; compara la captura, la superficie impresa y el valor guardado.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · Formatos PDF al estilo de las constancias de gob.mx: Montserrat, franja guinda y secciones grises
 
 - **Qué cambió:**
