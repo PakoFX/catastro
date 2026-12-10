@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Orden de pago para un expediente sin cuenta (#245)
+
+- **Qué cambió:** el detalle de la bandeja permite al Gestor generar una referencia SPEI o Paynet en expedientes de ventanilla sin cuenta solicitante. Los casos disponibles se toman al generar la referencia. El PDF conserva la referencia vigente y el vencimiento. La confirmación y la emisión del recibo usan la conciliación y la cola existentes.
+- **Toca archivos de otros (una línea):** `backend/tests/Catastro.Api.Tests/Integracion/AdministracionPruebas.cs` agrega `pago:referencia:todos` a la matriz esperada de permisos del `GES`.
+- **Por qué:** RF-PAG-10 permite que una persona sin cuenta pague con una orden impresa. El titular permanece en el padrón. El correo capturado es el contacto del cargo de Openpay.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La migración `0095_orden_sin_cuenta.sql` admite expedientes sin usuario solicitante. Si se requiere volver a exigir una cuenta en base, prepara una migración posterior tras resolver los expedientes registrados sin ella.
+
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
 
 - **Qué cambió:** e2e nueva `apps/web/e2e/encabezado-tramite.spec.ts` con la API simulada. Revisa que bajo el título de un alta sin dirección ni clave no salgan «·» ni «—», como ciudadano y como personal; que un alta con solo la dirección muestre la dirección sin el punto; y que un trámite con predio siga mostrando dirección y clave.

@@ -12,7 +12,7 @@ namespace Catastro.Api.Dominio.Pagos;
 /// <summary>
 /// <c>catastro-api pagar FOLIO</c> (<c>make pagar FOLIO=…</c>): solo local y test, con <c>PERMITIR_DEMO=1</c>. Sin las
 /// llaves de Openpay ningún SPEI ni pago en tienda se completa (docs/pendientes.md, tarea 10). Esto hace como si el
-/// banco o la tienda confirmaran el cargo que el ciudadano ya pidió: la conciliación de siempre
+/// banco o la tienda confirmaran el cargo que ya tiene el expediente: la conciliación de siempre
 /// (<see cref="ServicioPagos.ConciliarCargo"/>) avanza el pago, la orden y el trámite, y el worker de la API emite el
 /// recibo. Nunca llama a Openpay: usa una <see cref="PasarelaFalsa"/> propia.
 /// </summary>
@@ -46,7 +46,7 @@ public static class PagoSimulado
         if (cargo is null)
         {
             await salida.WriteLineAsync(
-                $"{folio}: no tiene un pago SPEI o en tienda esperando. Primero el ciudadano entra a «Pagar» y elige SPEI o tienda.");
+                $"{folio}: no tiene una referencia SPEI o de tienda pendiente. Si falta, genérala en «Pagar» o, para un expediente sin cuenta, desde la bandeja.");
             return null;
         }
 

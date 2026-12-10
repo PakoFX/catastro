@@ -256,6 +256,94 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Null(await PagoSimulado.Confirmar(api.Fuente, config, folio, salida)); // ya no hay nada por pagar
     }
 
+    [Theory]
+    [InlineData("bank_account", "clabe")]
+    [InlineData("store", "paynet")]
+    public async Task Rf_Pag_10_GestorImprimeOrdenSinCuentaYElPagoEmiteUnRecibo(string metodo, string campoPdf)
+    {
+        var (cliente, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        using var ges = cliente;
+        var (otroCliente, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        using var otro = otroCliente;
+        var (director, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var dir = director;
+        await using var bd = Dueno();
+        var titular = await bd.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp)
+            VALUES ('fisica', 'Solicitante', 'Ficticio', @curp) RETURNING persona_id
+            """, new { curp = Escenario.CurpUnica().Valor });
+        var (predio, _) = await Escenario.Predio(new PersonaId(titular));
+        await Escenario.AsignarClave(predio);
+        var (tramite, folio) = await bd.QuerySingleAsync<(long, string)>(
+            """
+            INSERT INTO tramites.tramite (tipo, estado, titular_id, fecha_limite)
+            VALUES ('cedula', 'por_pagar', @titular, current_date + 15)
+            RETURNING tramite_id, folio
+            """, new { titular });
+        await bd.ExecuteAsync("INSERT INTO tramites.tramite_predio VALUES (@tramite, @predio)", new { tramite, predio });
+        Assert.False(await bd.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.usuario WHERE persona_id = @titular)", new { titular }));
+
+        var ruta = $"/api/v1/tramites/{folio}";
+        var detalle = await Get(ges, ruta);
+        Assert.Equal(HttpStatusCode.OK, detalle.Item1);
+        Assert.True(detalle.Item2.GetProperty("sin_cuenta").GetBoolean());
+        var cuerpo = new { metodo, correo = "solicitante@example.com" };
+        var referencias = $"{ruta}/referencias-pago";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pagar(dir, referencias, Nueva(), cuerpo)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pagar(ges, $"{ruta}/pagos", Nueva(), new { metodo })).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Pagar(ges, referencias, Nueva(), new { metodo = "card", cuerpo.correo })).Item1);
+
+        var (clienteCiudadano, conCuenta, _) = await TramitePorPagar();
+        using var ciudadano = clienteCiudadano;
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Pagar(ges, $"/api/v1/tramites/{conCuenta}/referencias-pago", Nueva(), cuerpo)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Pagar(ciudadano, $"/api/v1/tramites/{conCuenta}/referencias-pago", Nueva(), cuerpo)).Item1);
+
+        var (creado, cargo) = await Pagar(ges, referencias, Nueva(), cuerpo);
+        Assert.Equal(HttpStatusCode.Created, creado);
+        var referencia = cargo.GetProperty("referencia").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(referencia));
+        var openpayId = cargo.GetProperty("openpay_id").GetString();
+        Assert.Equal(HttpStatusCode.Conflict, (await Pagar(otro, referencias, Nueva(), cuerpo)).Item1);
+        var (reusado, segundoCargo) = await Pagar(ges, referencias, Nueva(), cuerpo);
+        Assert.Equal(HttpStatusCode.Created, reusado);
+        Assert.Equal(openpayId, segundoCargo.GetProperty("openpay_id").GetString());
+
+        var contexto = new Contexto(new Actor(gestor, await Escenario.PersonaDe(gestor), Rol.Gestor), Guid.CreateVersion7());
+        var (_, datos) = await Pagos.DatosOrdenPdf(contexto, folio, CancellationToken.None);
+        Assert.Equal(referencia, datos[campoPdf]?.GetValue<string>());
+        var orden = (await Get(ges, $"{ruta}/pago")).Item2.GetProperty("orden");
+        var limite = orden.GetProperty("fecha_limite").GetDateTimeOffset();
+        Assert.Equal(limite.ToOffset(TimeSpan.FromHours(-6)).ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            datos["limite"]?.GetValue<string>());
+        using var pdf = await ges.GetAsync(U($"{ruta}/orden-pago"));
+        using var reimpresion = await ges.GetAsync(U($"{ruta}/orden-pago"));
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, reimpresion.StatusCode);
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(datos[campoPdf]?.GetValue<string>(),
+            (await Pagos.DatosOrdenPdf(contexto, folio, CancellationToken.None)).Datos[campoPdf]?.GetValue<string>());
+
+        var config = api.Services.GetRequiredService<Configuracion>();
+        using var salida = new StringWriter();
+        Assert.Equal(new Conciliacion.Avanzo(EstadoCargo.Completed), await PagoSimulado.Confirmar(api.Fuente, config, folio, salida));
+        Assert.Null(await PagoSimulado.Confirmar(api.Fuente, config, folio, salida));
+        Assert.Equal("pagado", (await Get(ges, ruta)).Item2.GetProperty("estado").GetString());
+        Assert.Equal(1, await RecibosEncolados(folio));
+        var pagoId = Assert.Single(await bd.QueryAsync<long>(
+            "SELECT pago_id FROM pagos.pago JOIN pagos.orden_pago USING (orden_pago_id) WHERE tramite_id = @tramite", new { tramite }));
+        var (emisor, _) = await EmisorDePrueba();
+        var recibo = await emisor.Emitir(new PagoId(pagoId));
+        Assert.Equal(recibo, await emisor.Emitir(new PagoId(pagoId)));
+        Assert.Equal(1, await bd.ExecuteScalarAsync<long>("SELECT count(*) FROM pagos.recibo_oficial WHERE pago_id = @pagoId", new { pagoId }));
+        using var pdfRecibo = await ges.GetAsync(U($"{ruta}/recibo"));
+        Assert.Equal(HttpStatusCode.OK, pdfRecibo.StatusCode);
+    }
+
     private static async Task<long> RecibosEncolados(string folio)
     {
         await using var c = Dueno();
