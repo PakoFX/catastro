@@ -16,6 +16,7 @@ test('MIG-8 · la reasignación pide los Gestores del caso y un motivo con senti
         fecha_solicitud: '2026-12-09T09:00:00Z',
         fecha_limite: '2026-12-31',
         titular: 'DEMO CIU',
+        asignado: 'Gema Gestora',
         clave: null,
         direccion: 'Calle Prueba 12',
         eventos: [],
@@ -84,12 +85,12 @@ for (const rol of ['GES', 'DIR'] as const) {
     await expect(page.getByRole('main')).not.toContainText(/·\s*—|tu expediente/i)
     if (!director) await expect(page.getByText('Calle Prueba 12', { exact: true })).toBeVisible()
     if (director) {
-      const reasignar = tarjeta('Reasignar caso')
-      await reasignar.getByRole('combobox').click()
+      const asignar = tarjeta('Asignar caso')
+      await asignar.getByRole('combobox').click()
       await page.getByRole('option', { name: /Rosa Relevo/ }).click()
-      const boton = reasignar.getByRole('button', { name: 'Reasignar', exact: true })
+      const boton = asignar.getByRole('button', { name: 'Asignar', exact: true })
       await expect(boton).toBeEnabled()
-      const tarjetaBox = (await reasignar.boundingBox())!
+      const tarjetaBox = (await asignar.boundingBox())!
       const botonBox = (await boton.boundingBox())!
       expect(botonBox.x + botonBox.width).toBeLessThan(tarjetaBox.x + tarjetaBox.width)
       expect(botonBox.y + botonBox.height).toBeLessThan(tarjetaBox.y + tarjetaBox.height)
