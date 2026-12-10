@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
-import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
+import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getCasoTramiteQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
 import type { DatosCapturaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
 import { etiquetaTerreno } from '@/lib/terreno'
@@ -61,6 +61,9 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
   const queryClient = useQueryClient()
   const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
   const tramite = useQuery(getDetalleQueryOptions(folio)).data?.data
+  // MIG-20 (#534): si el caso lo lleva otro Gestor, la API la marca no editable y aquí se dice quién la lleva.
+  const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
+  const deOtro = caso?.asignado && !caso.mio ? caso.asignado : undefined
   const estado = tramite?.estado
   const alta = tramite?.tipo === 'alta'
   const titulo = alta ? 'Uso y construcciones del predio' : 'Cédula'
@@ -120,7 +123,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
           void enviar()
         }}
       >
-        {fijo && <SoloLectura estado={estado} edita={edita} alta={alta} />}
+        {fijo && <SoloLectura estado={estado} edita={edita} alta={alta} deOtro={deOtro} />}
         {alta && (
           <p className="text-sd text-muted-foreground">
             El ciudadano declaró: {etiquetaTerreno(c.declarado) ?? 'nada'}. Solo vale lo que captures en la visita.
@@ -236,15 +239,17 @@ function Texto({ id, etiqueta, valor, tipo, onCambiar }: { id: string; etiqueta:
 }
 
 /** Por qué la captura no se puede editar; sin esto, los campos solo se ven apagados. */
-function SoloLectura({ estado, edita, alta }: { estado?: string; edita: boolean; alta: boolean }) {
+function SoloLectura({ estado, edita, alta, deOtro }: { estado?: string; edita: boolean; alta: boolean; deOtro?: string }) {
   const [titulo, detalle] =
     estado === 'emitido'
       ? [alta ? 'Alta autorizada: solo lectura' : 'Cédula emitida: solo lectura', 'Estos datos ya se aplicaron al predio.']
-      : estado === 'por_autorizar'
-        ? alta
-          ? ['Plano con el Director: solo lectura', 'Se aplica al predio cuando autorice el alta; si devuelve el plano, se puede corregir.']
-          : ['En firma: solo lectura', 'El Director revisa esta captura; si la devuelve, se puede corregir.']
-        : ['Solo lectura', edita ? 'El trámite ya no admite cambios en la captura.' : 'Solo el Gestor de casos edita la captura.']
+      : estado === 'por_autorizar' && !alta
+        ? ['En firma: solo lectura', 'El Director revisa esta captura; si la devuelve, se puede corregir.']
+        : edita && deOtro
+          ? ['Lo lleva otro Gestor: solo lectura', `La captura la edita ${deOtro}, que lleva el caso.`]
+          : estado === 'por_autorizar'
+            ? ['Plano con el Director: solo lectura', 'Se aplica al predio cuando autorice el alta; si devuelve el plano, se puede corregir.']
+            : ['Solo lectura', edita ? 'El trámite ya no admite cambios en la captura.' : 'Solo el Gestor de casos edita la captura.']
   return (
     <div role="status" className="flex items-start gap-3 rounded-md border bg-muted p-3">
       <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
