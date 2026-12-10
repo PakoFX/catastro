@@ -12,11 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
+
+- **Qué cambió:** el alta usa la misma captura de la cédula (`tramites.captura_cedula`).
+  - `GET` y `PUT /tramites/{folio}/captura` aceptan el alta. La primera vez se precarga con lo que declaró el ciudadano (`terreno_declarado`, 0079): solo el destino y el estado físico, porque las construcciones las mide el Gestor. La respuesta trae `declarado`.
+  - Se edita mientras la orden está abierta o en trazo; con el plano en manos del Director, ya no.
+  - **Reglas del alta (módulo de Eve, `Dominio/Ordenes/Servicio.cs`):** el trazo de un alta con visita no se envía sin captura ni con el destino «Indefinido»; el alta de oficio no lleva visita y queda igual. Al autorizar el alta, el Director aplica la captura al predio nuevo con `tramites.aplicar_captura`, que la migración `0091_captura_del_alta.sql` amplía de la cédula al alta.
+  - **Web:** el caso del alta muestra «Uso y construcciones del predio» con lo declarado.
+- **Por qué:** issue #311. Un alta terminaba en uso «Indefinido» y sin construcciones. Decisión de Pako (2026-12-09): solo vale lo que captura el Gestor.
+- **Commit:** `pendiente` (5 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. En la base, una migración nueva que devuelva `aplicar_captura` al texto de la 0043; la 0091 aplicada no se edita.
+
 ## 2026-12-10 · La propuesta de manzana elige sola la región y el número (#490)
 
 - **Qué cambió:** en el editor de la orden de alta, «Agregar vértice» pone el primero en el punto que marcó el ciudadano o, si no marcó, en el centro de lo que se ve en el mapa (antes iba al centro de la ciudad). La propuesta de manzana usa la operación nueva `GET /ordenes-trabajo/{id}/regiones-manzana`, que devuelve las regiones de la más cercana al lote a la más lejana, con su distancia y el siguiente número libre. El diálogo llega con la región del lote elegida y ese número, tiene buscador de regiones y deja escribir el número a mano. `aplicarErrorApi` manda a la parte de arriba del formulario los errores de campos que el formulario no tiene (como `poligono`), así que «La manzana sale de su región» ya se ve.
 - **Por qué:** al probar el alta, el Gestor no podía terminar la propuesta: había que buscar la región entre todas y adivinar el número, y cuando el servidor la rechazaba el diálogo no decía por qué.
-- **Commit:** `pendiente`.
+- **Commit:** `ae126c57`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No hay migración.
 
 ## 2026-12-10 · Recuperación de cargos y devoluciones de Openpay (#242)
@@ -104,7 +115,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** la migración `0087_administrador_ve_responsables.sql` reemplaza `tramites.actores_eventos` y `tramites.responsables_tramite` (de la 0051) para que den nombres también al `ADM`, no solo a GES y DIR. El ciudadano sigue viendo solo el rol. `ElPersonalVeNombresYElCiudadanoSoloRoles` ahora incluye al ADM.
 - **Por qué:** issue #467. Al recorrer en local, el detalle de un trámite le salía al ADM con «Gestor —», «Autorizó —» y un historial sin nombres.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `2a5b5689` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y, en la base, una migración nueva que devuelva las dos funciones al texto de la 0051. La 0087 aplicada no se edita.
 
 ## 2026-12-10 · El Administrador ve quién lleva el caso y su historial (MIG-17, #463)
