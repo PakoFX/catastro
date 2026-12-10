@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Fragment, useDeferredValue, useEffect, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
@@ -40,6 +40,8 @@ function Orden() {
   const dibujandoManzana = manzanaPropuesta !== null
   useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
   useEffect(() => setManzanaPropuesta(null), [id])
+  // #490: centro de lo que se ve en el mapa, para el primer vértice si el ciudadano no marcó punto.
+  const centroVista = useRef<Vertice | undefined>(undefined)
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
   const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
@@ -89,6 +91,7 @@ function Orden() {
           punto={o.punto}
           manzana={dibujandoManzana ? null : validacion?.manzana}
           cercana={dibujandoManzana || validacion?.manzana || validacion?.sector_rural ? null : o.manzana_cercana?.id}
+          onCentro={(c) => (centroVista.current = c)}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
@@ -151,6 +154,7 @@ function Orden() {
                   onCambiar={dibujandoManzana ? setManzanaPropuesta : lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
                   onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
                   editable={editable}
+                  inicio={() => primerVertice(o.punto, centroVista.current, o.caja_colonia)}
                 />
               ))}
               <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
@@ -215,4 +219,12 @@ function Orden() {
       </div>
     </div>
   )
+}
+
+/** #490: el primer vértice va al punto del ciudadano; si no marcó, al centro de lo que se ve (o de su colonia). */
+function primerVertice(punto?: number[] | null, vista?: Vertice, caja?: number[] | null): Vertice | undefined {
+  if (punto?.length === 2) return [punto[0]!, punto[1]!]
+  if (vista) return vista
+  if (caja?.length === 4) return [(caja[0]! + caja[2]!) / 2, (caja[1]! + caja[3]!) / 2]
+  return undefined
 }

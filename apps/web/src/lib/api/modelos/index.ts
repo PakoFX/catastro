@@ -205,6 +205,8 @@ export * from './reciboTramite.zod';
 export * from './recibosPredio.zod';
 export * from './recibosPredioParams.zod';
 export * from './reenviarVerificacionBody.zod';
+export * from './regionManzana.zod';
+export * from './regionesManzanaOtParams.zod';
 export * from './registrarBody.zod';
 export * from './registrarVisitaBody.zod';
 export * from './regresarBody.zod';

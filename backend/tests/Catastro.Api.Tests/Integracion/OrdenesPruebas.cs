@@ -1531,6 +1531,41 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/autorizar")).Estado);
     }
 
+    /// <summary>#490: la región de la manzana propuesta se sugiere sola: primero la que contiene el punto, con su siguiente número libre.</summary>
+    [Fact]
+    public async Task Pak_24_LasRegionesDeLaManzanaVanDeLaMasCercanaYTraenElSiguienteNumero()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (cc, _, ot) = await AltaPagada(ges, dir);
+        var (manzana, mx, my) = await Manzana();
+        var region = await Escalar<long>("SELECT region_id FROM cartografia.manzana WHERE manzana_id = @manzana", new { manzana });
+        var lon = await Escalar<double>("SELECT ST_X(ST_Transform(ST_SetSRID(ST_MakePoint(@mx + 1, @my + 1), 32615), 4326))", new { mx, my });
+        var lat = await Escalar<double>("SELECT ST_Y(ST_Transform(ST_SetSRID(ST_MakePoint(@mx + 1, @my + 1), 32615), 4326))", new { mx, my });
+        var maximo = await Escalar<int>(
+            "SELECT coalesce(max(numero::int), 0) FROM cartografia.manzana WHERE region_id = @region AND numero ~ '^[0-9]{1,3}$'", new { region });
+        var ruta = string.Create(CultureInfo.InvariantCulture, $"/api/v1/ordenes-trabajo/{ot}/regiones-manzana?lon={lon}&lat={lat}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", ruta)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "GET", ruta)).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Pedir(ges, "GET", $"/api/v1/ordenes-trabajo/{ot}/regiones-manzana?lon=-94.5&lat=91")).Estado);
+        var (estado, cuerpo) = await Pedir(ges, "GET", ruta);
+        Assert.True(estado == HttpStatusCode.OK, cuerpo.ToString());
+        var regiones = cuerpo.EnumerateArray().ToList();
+        Assert.Equal(await Escalar<int>("SELECT count(*)::int FROM cartografia.region"), regiones.Count);
+        var primera = regiones[0];
+        Assert.Equal(region, primera.GetProperty("id").GetInt64());
+        Assert.Equal(0, primera.GetProperty("distancia_m").GetInt32());
+        Assert.StartsWith("Región ", Texto(primera, "nombre"), StringComparison.Ordinal);
+        if (maximo < 999)
+        {
+            Assert.Equal(maximo + 1, primera.GetProperty("siguiente_numero").GetInt32());
+        }
+        var distancias = regiones.Select(r => r.GetProperty("distancia_m").GetInt32()).ToList();
+        Assert.Equal(distancias.Order(), distancias);
+    }
+
     /// <summary>RF-MOV-08: si mide más de lo pagado, la diferencia se propone, se autoriza y se paga antes de activar.</summary>
     [Theory]
     [InlineData("64", "300.00", "400.00")]

@@ -2201,6 +2201,111 @@
         }
       }
     },
+    "/api/v1/ordenes-trabajo/{id}/regiones-manzana": {
+      "get": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`.",
+        "operationId": "regiones_manzana_ot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Longitud del lote o del punto que marcó el ciudadano (WGS84)."
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Latitud del lote o del punto que marcó el ciudadano (WGS84)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegionManzana"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ordenes-trabajo/{id}/propuestas-manzana": {
       "post": {
         "tags": [
@@ -14407,6 +14512,37 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "RegionManzana": {
+        "type": "object",
+        "description": "Región donde puede ir la manzana que propone el Gestor (#490). `distancia_m` es 0 si el punto cae dentro; `siguiente_numero` es el que sigue al más alto de la región (con las propuestas pendientes), o el primero libre si ya se llegó a 999; `null` si no queda ninguno.",
+        "required": [
+          "id",
+          "nombre",
+          "distancia_m"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Región 02-28 · AGEB 182-2"
+          },
+          "siguiente_numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 19
           }
         }
       },
