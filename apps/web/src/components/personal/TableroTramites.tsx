@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Panel } from '@/components/datos/Panel'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getCobrosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
@@ -25,6 +26,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permiso
   const puedeAutorizarTrazo = !gestor && permisos.includes('movimiento:autorizar:todos')
   const puedeFirmar = !gestor && permisos.includes('cedula:firmar:todos')
   const puedeAutorizarCobro = !gestor && permisos.includes('cobro:autorizar:todos')
+  const puedeAutorizarValores = !gestor && permisos.includes('valor:autorizar:todos')
   const bandeja = useQuery(getBandejaQueryOptions({
     caso: gestor ? 'mios' : undefined,
     abiertos: true,
@@ -86,6 +88,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permiso
             <Link to="/personal/ordenes" search={{ estado: 'por_autorizar' }} className={enlace}>Ver trazos por autorizar</Link>
           </Bloque>
         )}
+        {puedeAutorizarValores && <PropuestasPorAutorizar />}
         {puedeFirmar && (
           <Bloque titulo="Documentos por firmar" casos={casos.filter((t) => t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))}
             vacio="No hay documentos por firmar.">
@@ -100,6 +103,30 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permiso
           search={{ caso: gestor ? 'mios' : undefined, pagina: 1 }} className={enlace}>Consultar la bandeja completa</Link>.</p>
       )}
     </section>
+  )
+}
+
+/** #496: el Director ve aquí las propuestas de zonas, valores y manzanas que esperan su decisión. */
+function PropuestasPorAutorizar() {
+  const propuestas = useQuery(getPropuestasValorQueryOptions({ estado: 'por_autorizar' }))
+  // Las que propuso él mismo no las puede decidir (`mia`): no son pendientes suyas.
+  const lista = (propuestas.data?.data ?? []).filter((p) => !p.mia)
+  return (
+    <Panel titulo="Zonas y valores por autorizar" className="min-w-0">
+      {propuestas.isError ? <ErrorConsulta consulta={propuestas} />
+        : propuestas.isPending ? <p role="status" className="text-sd text-muted-foreground">Consultando propuestas…</p>
+          : lista.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {lista.slice(0, CASOS_VISIBLES).map((p) => (
+                <li key={p.id} className="wrap-anywhere py-2 text-sd">{p.descripcion}</li>
+              ))}
+            </ul>
+          ) : <p className="text-sd text-muted-foreground">No hay propuestas por autorizar.</p>}
+      {lista.length > CASOS_VISIBLES && <p className="text-sd text-muted-foreground">Y {lista.length - CASOS_VISIBLES} más.</p>}
+      <Link to="/personal/valores" search={{ estado: 'por_autorizar' }} className={enlace}>
+        {lista.length > 0 ? `Revisar ${lista.length === 1 ? 'la propuesta' : `las ${lista.length} propuestas`}` : 'Zonas y valores'}
+      </Link>
+    </Panel>
   )
 }
 

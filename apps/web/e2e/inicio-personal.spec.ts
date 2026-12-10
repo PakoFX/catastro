@@ -147,3 +147,30 @@ for (const rol of ['GES', 'DIR'] as const) {
     }
   })
 }
+
+test('#496: el Director ve las propuestas de zonas y valores por autorizar', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 360 : 1280, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+    json: { rol: 'DIR', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', 'valor:autorizar:todos'] },
+  }))
+  await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
+  const propuesta = (id: number, descripcion: string, mia = false) => ({
+    id, tipo: 'manzana', descripcion, motivo: 'Alta sin manzana', desde: '2026-12-10', afectados: 1, estado: 'por_autorizar', motivo_decision: null, mia,
+  })
+  // La que propuso el mismo Director no cuenta: no la puede decidir.
+  let lista = [propuesta(1, 'Manzana 027 en Región 02-12 · orden 1'), propuesta(2, 'Zona habitacional media en Centro'), propuesta(3, 'Propia', true)]
+  await page.route('**/api/v1/valores/propuestas?**', (peticion) => {
+    expect(new URL(peticion.request().url()).searchParams.get('estado')).toBe('por_autorizar')
+    return peticion.fulfill({ json: lista })
+  })
+  await page.goto('/personal')
+  const bloque = page.getByRole('region', { name: 'Bandeja de trabajo' }).getByRole('heading', { name: 'Zonas y valores por autorizar' }).locator('..')
+  await expect(bloque.getByRole('listitem')).toHaveText(['Manzana 027 en Región 02-12 · orden 1', 'Zona habitacional media en Centro'])
+  await expect(bloque.getByRole('link', { name: 'Revisar las 2 propuestas' })).toHaveAttribute('href', '/personal/valores?estado=por_autorizar')
+
+  lista = [propuesta(3, 'Propia', true)]
+  await page.reload()
+  await expect(bloque.getByText('No hay propuestas por autorizar.')).toBeVisible()
+  await expect(bloque.getByRole('link', { name: 'Zonas y valores' })).toBeVisible()
+})

@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El tablero del Director avisa de las propuestas de zonas y valores por autorizar (#496)
+
+- **Qué cambió:** en `TableroTramites.tsx`, quien tiene `valor:autorizar:todos` ve el bloque «Zonas y valores por autorizar» con las propuestas pendientes (`GET /valores/propuestas?estado=por_autorizar`, sin las que propuso él mismo porque no las puede decidir; hasta 5 y cuántas más) y el enlace «Revisar las N propuestas» a `/personal/valores` filtrado. Sin pendientes dice «No hay propuestas por autorizar».
+- **Por qué:** issue #496. Las propuestas de manzana del Gestor (#490) se quedaban esperando porque el Director no tenía aviso al entrar. Lo tomamos nosotros a petición de Pako.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambio de contrato.
+
 ## 2026-12-10 · Propuesta de manzana: «Otra región» y «Otra manzana» con buscador, y contorno de la región (#490)
 
 - **Qué cambió:** el diálogo de la propuesta muestra arriba la región y el número que sugiere el sistema; «Otra región» y «Otra manzana» despliegan una lista con buscador integrado (`ListaBuscable`). La de manzanas ofrece solo los números libres, porque `regiones-manzana` ahora devuelve `ocupados`. Mientras se traza la manzana, el mapa dibuja con línea punteada el contorno de la región elegida. El detalle de la orden trae `propuesta_manzana` (la pendiente): el editor la muestra en lugar de «Proponer manzana nueva» y ya no deja proponer otra. En «Zonas y valores», cada propuesta de manzana trae `poligono`, `lote` y `region_id`, y el Director tiene «Ver en el mapa» para ver la manzana, el lote de la orden y el límite de la región antes de decidir. Martin corre sin caché de teselas (`cache_size_mb: 0`): con caché, la manzana aprobada no se veía en el mapa hasta reiniciarlo. En la tarjeta «Cobros» del caso, el Director tiene «Ver el trazo en el mapa» y un detector de discrepancias (`RevisionCobro` en Core; `ot_id` y `avisos` en `GET /tramites/{folio}/cobros`): avisa si el lote trazado se aleja más de 25 % de la escritura o si los bloques del cobro no son los del trazo actual. Solo sugiere; no impide autorizar. Al ciudadano, la orden de la diferencia le explica por qué se le cobra («Por qué se te cobra»: superficie medida, la de la escritura y los bloques; `explicacion` en `GET /tramites/{folio}/pago`, armada por `RevisionCobro.Explicacion`), y el correo de «por pagar» de esa diferencia dice «Falta pagar una diferencia», sin cifras como los demás avisos. Pago con tarjeta: el CVV acepta solo 3 dígitos (Visa y Mastercard; Openpay rechazaba 4) y lo que rechaza Openpay.js se muestra en español (`ErrorTarjeta`, `mensajeRechazo`) en vez de «No hay conexión con el servidor». El número de tarjeta se limita a 16 dígitos y se valida antes de tokenizar (Visa o Mastercard y dígito verificador de Luhn, `problemaNumero`). El vencimiento solo admite 4 dígitos (MM/AA) y pone la diagonal solo. Plazo de la diferencia: 15 días hábiles (`PlazoDiferencia`); el trabajo `vencer_diferencia` vence el alta sin pagarla (`por_autorizar` → `vencido`, ERS §8.1), cancela la orden de pago, la de trabajo y el borrador del predio, sin devolución. La migración 0092 deja al sistema pasar un predio de «en_tramite» a «baja». Para revertir: quitar el trabajo y la transición, y `DROP POLICY predio_sistema_cierra_borrador ON cartografia.predio` en una migración nueva.
 - **Por qué:** en la prueba del alta, Pako pidió que la lista no estuviera en la vista principal sino detrás de «Otra…», y no se veía dónde terminaba la región; por eso el servidor la rechazaba («La manzana sale de su región»).
-- **Commit:** `pendiente`.
+- **Commit:** `007112d` (10 commits, desde `f56a231`).
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No hay migración.
 
 ## 2026-12-10 · La captura y los cobros del alta ya no se duplican en la bandeja (MIG-12)
@@ -24,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en `personal/bandeja/$folio.tsx`, `CapturaCedula` y `CobrosMovimiento` llevaban la misma clave (`key={t.estado}`). Desde MIG-12 los dos se muestran juntos en un alta pagada, y React repetía los paneles en cada refresco: en local llegaron a verse más de 50 «Uso y construcciones del predio». Ahora cada uno tiene su clave (`captura-…` y `cobros-…`).
   - La e2e `captura-alta.spec.ts` suma una prueba con los dos paneles: falla sin la corrección (57 paneles) y pasa con ella.
 - **Por qué:** lo encontré al revisar en el navegador un alta real (CAT-2026-000013) después de fusionar MIG-12.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `36a3d1d` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
