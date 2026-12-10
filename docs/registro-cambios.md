@@ -26,21 +26,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** en `SelectorPunto.tsx` (el mapa para marcar el terreno en «Dar de alta un predio»), los créditos de INEGI y OpenStreetMap arrancan plegados: solo se ve la «i», y con un clic se despliegan. Siguen ahí; solo cambia que no abren solos. Nueva e2e en `mis-predios-mapa.spec.ts`.
 - **Por qué:** issue #523 (Eve). MapLibre despliega los créditos compactos al llenarlos y, en un mapa de 224 px de alto, tapaban cerca de la mitad. La e2e falla sin el cambio.
-- **Commit:** `pendiente`.
+- **Commit:** `57606909`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Tablero de trámites para el Administrador (KAT-29, #503)
 
 - **Qué cambió:** la portada del Administrador muestra los casos abiertos más recientes y los vencidos con las tarjetas del tablero del personal. Desde ahí puede consultar los expedientes y la bandeja general. Los paneles de firma y autorización siguen reservados al Director con el permiso correspondiente.
 - **Por qué:** el Administrador necesita consultar el trabajo de todos los Gestores desde la portada.
-- **Commit:** `pendiente`.
+- **Commit:** `33bc173e`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · La prueba del reparto ya no falla con otras pruebas en paralelo (#522)
 
 - **Qué cambió:** `RepartoCasosPruebas` corre en una colección de xUnit con `DisableParallelization = true` (`RepartoSinParalelo`): ninguna otra clase corre mientras tanto. No cambia el código del reparto.
 - **Por qué:** `LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos` da de baja a los demás Gestores en su transacción y luego llama a `tramites.repartir_casos()`. Con READ COMMITTED, si otra clase activaba un Gestor entre esas dos sentencias, ese Gestor (con 0 casos) se llevaba el caso que se esperaba para g1. Falló así en el CI de #521.
-- **Commit:** `pendiente`.
+- **Commit:** `8bbab3b7`.
 - **Cómo revertirlo:** `git revert <commit>`.
 
 ## 2026-12-10 · Las tarifas ya no se publican en UMA (JES-4, #244)
