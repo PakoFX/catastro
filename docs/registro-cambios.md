@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Asignación de casos desde el tablero del Administrador (KAT-27, #456)
+
+- **Qué cambió:** el tablero enlaza a los casos sin asignar y la Bandeja muestra la carga de cada Gestor en el filtro. La ficha usa «Asignar» cuando el caso está libre y «Reasignar» cuando ya tiene Gestor. Al confirmar con motivo, se actualizan la Bandeja, la carga por Gestor y el historial del caso.
+- **Por qué:** el Administrador puede localizar un caso libre y asignarlo con la acción que corresponde al estado del caso. Las pruebas de RF-CAS-06 verifican la asignación desde la portada y la reasignación de casos ocupados.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · El trazo importado de Google Earth ya se dibuja en el editor (RF-EDI-02, #558)
 
 - **Qué cambió:** `MapaEditor` redondea cada vértice a 8 decimales (`redondearVertice` en `lib/ordenes.ts`, ~1 mm) antes de dárselo a TerraDraw. Nueva prueba en `ordenes.test.ts`.
