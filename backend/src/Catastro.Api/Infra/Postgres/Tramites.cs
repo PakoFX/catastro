@@ -137,13 +137,19 @@ public sealed partial class PgTx : IRepoTramites
         DateOnly FechaLimite,
         int Version);
 
-    public async Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default)
+    public Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default) =>
+        LeerTramite(folio, bloquear: true, ct);
+
+    public Task<Tramite?> TramiteParaConsultar(string folio, CancellationToken ct = default) =>
+        LeerTramite(folio, bloquear: false, ct);
+
+    private async Task<Tramite?> LeerTramite(string folio, bool bloquear, CancellationToken ct)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaTramite>(Cmd(
-            """
+            $"""
             SELECT tramite_id, folio, tipo::text AS tipo, estado::text AS estado, solicitante_id, titular_id,
                    atendido_por, autorizado_por, fecha_limite, version
-              FROM tramites.tramite WHERE folio = @folio FOR UPDATE
+              FROM tramites.tramite WHERE folio = @folio{(bloquear ? " FOR UPDATE" : "")}
             """,
             new { folio },
             ct));

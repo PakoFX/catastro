@@ -2347,6 +2347,7 @@ export const getCobrosTramiteUrl = (folio: string,) => {
 }
 
 /**
+ * Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.
  * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
  */
 export const cobrosTramite = async (folio: string, options?: RequestInit): Promise<cobrosTramiteResponseSuccess> => {
@@ -2408,7 +2409,10 @@ export type CobrosTramiteQueryResult = NonNullable<Awaited<ReturnType<typeof cob
 export type CobrosTramiteQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+/**
+ * Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.
+ * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
+ */
 export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2419,7 +2423,10 @@ export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+/**
+ * Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.
+ * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
+ */
 export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2430,12 +2437,18 @@ export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+/**
+ * Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.
+ * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
+ */
 export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento. */
+/**
+ * Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.
+ * @summary RF-COB-01: tarifas y propuesta de cobros de un movimiento.
+ */
 export function useCobrosTramite<TData = Awaited<ReturnType<typeof cobrosTramite>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof cobrosTramite>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

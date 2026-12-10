@@ -316,7 +316,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         ReciboEmitido recibo;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
-            var t = await TramiteVisible(tx, folio, ct);
+            var t = await tx.TramiteParaConsultar(folio, ct) ?? throw new NoEncontrado("trámite");
             recibo = await tx.ReciboDelTramite(t.Id, folioRecibo, ct) ?? throw new NoEncontrado("recibo");
             await tx.Confirmar(ct);
         }
@@ -335,7 +335,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         IEnumerable<PgTx.FilaReciboDelTramite> recibos;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
-            var t = await TramiteVisible(tx, folio, ct);
+            var t = await tx.TramiteParaConsultar(folio, ct) ?? throw new NoEncontrado("trámite");
             recibos = await tx.RecibosDelTramite(t.Id, ct);
             await tx.Confirmar(ct);
         }
