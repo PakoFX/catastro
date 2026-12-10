@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Colonias reales de Coatzacoalcos en el mapa: OSM y SEPOMEX (#495)
+
+- **Qué cambió:** `make datos` ya no inventa colonias. El paso nuevo `Catastro.Datagen/ColoniasReales.cs` las arma con los datos de `db/colonias/`, que van dentro del binario:
+  - **Con polígono de OSM:** la colonia es ese contorno, recortado al municipio, con su nombre. Si dos se enciman, el más chico se queda el área común. No se cargan los polígonos sin manzanas.
+  - **El resto de la mancha urbana:** las manzanas se agrupan por zona, unas 35 por grupo. Cada grupo toma un nombre y un CP reales de SEPOMEX: primero los puntos de OSM de la mancha y luego el asentamiento cuyo CP está ubicado más cerca. Su dibujo es aproximado.
+  - **Limpieza de SEPOMEX:** sin repetidos de mismo nombre y CP, y sin los tipos que no son colonias. El CP de cada colonia de OSM sale de SEPOMEX comparando nombres sin acentos ni prefijos. Si el nombre no está en SEPOMEX, toma el CP ubicado más cerca.
+  - Cada manzana queda en una sola colonia, y `Planes.Colonias` (los 30 nombres inventados) se quitó.
+  - **Web:** la fuente `colonias` del mapa lleva «Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX».
+- **Por qué:** issue #495. Las colonias eran ficticias, con CP `96400 + 5·n`. No hay migración ni cambio de esquema.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las colonias de una base ya cargada no cambian solas: para volver a las de antes, o para ver las nuevas, hay que rehacer la base (`make borrar` y `make all`, que borra los datos locales).
+
 ## 2026-12-10 · Prueba: cada Gestor tiene sus casos y nadie toca los del otro
 
 - **Qué cambió:** nueva prueba de integración `CadaGestorTieneSusCasosYNadieTocaLosDelOtro` en `RepartoCasosPruebas.cs`. Dos Gestores toman un caso cada uno. Ninguno puede tomar, pedir documentos, programar visita, rechazar ni soltar el del otro (409 «Este caso lo lleva otro Gestor»), y el caso sigue con su dueño y en su estado. Después, el Administrador reasigna un caso: el nuevo Gestor lo trabaja y el anterior ya no lo toca. No cambia código de la API.

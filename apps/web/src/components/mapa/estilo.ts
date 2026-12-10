@@ -53,7 +53,14 @@ export const ESTILO: StyleSpecification = {
     satelite: esri('World_Imagery'),
     municipio: { type: 'vector', tiles: [martin('municipio')], minzoom: 10, maxzoom: 13 },
     regiones: { type: 'vector', tiles: [martin('regiones')], minzoom: 12, maxzoom: 20 },
-    colonias: { type: 'vector', tiles: [martin('colonias')], minzoom: 10, maxzoom: 20 },
+    colonias: {
+      type: 'vector',
+      tiles: [martin('colonias')],
+      minzoom: 10,
+      maxzoom: 20,
+      // #495: contornos y nombres de OpenStreetMap (ODbL); los demás nombres y los CP, del catálogo de SEPOMEX.
+      attribution: 'Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX',
+    },
     etiquetas: { type: 'vector', tiles: [martin('etiquetas')], minzoom: 10, maxzoom: 20 },
     manzanas: {
       type: 'vector',

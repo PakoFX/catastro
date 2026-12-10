@@ -18,7 +18,7 @@ namespace Catastro.Datagen;
 /// - Los terrenos INDEFINIDO se registran como baldíos de uso indefinido.
 /// - Donde el levantamiento cubre la mayor parte de una manzana, la manzana se arma con sus lotes (INEGI la dibuja
 ///   más grande, hasta media calle); en las demás, la de INEGI crece lo justo para cubrir los lotes.
-/// - INEGI no publica colonias: son k-means de las manzanas, con nombres ficticios.
+/// - INEGI no publica colonias de Coatzacoalcos: salen de OSM y SEPOMEX (<c>db/colonias/</c>, <see cref="ColoniasReales"/>).
 /// </summary>
 internal static class Reales
 {
@@ -180,24 +180,8 @@ internal static class Reales
             Recurso("ageb.geojson"),
             Planes.Municipio);
 
-        // Colonias: k-means de las manzanas; cada una es la unión de sus manzanas "cerrada" (+25 m, -20 m)
-        // para que incluya sus calles y sea una zona continua. Cada una cede lo que ya tomó la anterior.
-        await c.Ejecutar(
-            $"""
-            WITH km AS (SELECT manzana_id, ST_ClusterKMeans(ST_Centroid(geom), {Planes.Colonias.Length}) OVER () AS col FROM real_mz),
-                 g AS (SELECT col, ST_Buffer(ST_Buffer(ST_Union(z.geom)::geography, 25)::geometry::geography, -20)::geometry AS geom
-                         FROM real_mz z JOIN km USING (manzana_id) GROUP BY col),
-                 ins AS (INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-                         SELECT ($1::text[])[col + 1], 'Colonia', (96400 + 5 * col)::text,
-                                ST_Multi(ST_CollectionExtract(ST_MakeValid(coalesce(
-                                  ST_Difference(geom, (SELECT ST_Union(h.geom) FROM g h WHERE h.col < g.col)), geom)), 3))
-                           FROM g ORDER BY col
-                         RETURNING colonia_id, codigo_postal)
-            UPDATE real_mz z SET colonia_id = ins.colonia_id
-              FROM km JOIN ins ON ins.codigo_postal = (96400 + 5 * km.col)::text
-             WHERE km.manzana_id = z.manzana_id
-            """,
-            (object)Planes.Colonias); // un arreglo solo se tomaría como la lista de parámetros completa
+        // Colonias reales (#495): los polígonos de OSM y, en lo demás, grupos de manzanas con nombre y CP de SEPOMEX.
+        await ColoniasReales.Cargar(c);
 
         // Calles de INEGI: una calle por vialidad de cada localidad, un tramo por segmento dentro del
         // municipio. El tramo toma la colonia más cercana (a menos de ~30 m).
