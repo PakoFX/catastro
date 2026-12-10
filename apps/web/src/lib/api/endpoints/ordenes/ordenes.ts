@@ -2137,6 +2137,143 @@ export const useOponerse = <TError = globalThis.Error & { info?: Problema; statu
       > => {
       return useMutation(getOponerseMutationOptions(options), queryClient);
     }
+    export type devolverOrdenResponse204 = {
+  data: void
+  status: 204
+}
+
+export type devolverOrdenResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type devolverOrdenResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type devolverOrdenResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type devolverOrdenResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type devolverOrdenResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type devolverOrdenResponseSuccess = (devolverOrdenResponse204) & {
+  headers: Headers;
+};
+export type devolverOrdenResponseError = (devolverOrdenResponse401 | devolverOrdenResponse403 | devolverOrdenResponse404 | devolverOrdenResponse409 | devolverOrdenResponse422) & {
+  headers: Headers;
+};
+
+export const getDevolverOrdenUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/devolver`
+}
+
+/**
+ * @summary RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir.
+ */
+export const devolverOrden = async (id: number,
+    regreso: Regreso, options?: RequestInit): Promise<devolverOrdenResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDevolverOrdenUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(regreso)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: devolverOrdenResponseError['data'], status?: number} = new globalThis.Error();
+    const data : devolverOrdenResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: devolverOrdenResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as devolverOrdenResponseSuccess
+}
+
+
+
+
+
+export const getDevolverOrdenMutationKey = () => ['devolverOrden'] as const;
+
+export const getDevolverOrdenMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof devolverOrden>>, TError,DevolverOrdenMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof devolverOrden>>, TError,DevolverOrdenMutationVariables, TContext> => {
+
+const mutationKey = getDevolverOrdenMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof devolverOrden>>, DevolverOrdenMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  devolverOrden(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DevolverOrdenMutationResult = NonNullable<Awaited<ReturnType<typeof devolverOrden>>>
+    export type DevolverOrdenMutationBody = Regreso
+    export type DevolverOrdenMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DevolverOrdenMutationVariables = {id: number;data: Regreso}
+
+    /** @summary RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir. */
+export const useDevolverOrden = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof devolverOrden>>, TError,DevolverOrdenMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof devolverOrden>>,
+        TError,
+        DevolverOrdenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDevolverOrdenMutationOptions(options), queryClient);
+    }
     export type rechazarOrdenResponse204 = {
   data: void
   status: 204
