@@ -12,12 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve los trámites cancelados en la bandeja (#607)
+
+- **Qué cambió:** en la bandeja, al filtrar por un estado (por ejemplo «Cancelado») ya no se ocultan los trámites cerrados; antes la API seguía aplicando «solo abiertos» y el filtro salía vacío. Sin filtro de estado, la bandeja sigue mostrando solo los abiertos.
+- **Por qué:** lo pidió el profe: si el ciudadano cancela, el Administrador lo debe ver, con quién y cuándo lo canceló (RF-TRA-07, RF-ADM-01, ADR-0011). El permiso `tramite:ver:todos` y la lectura (RLS) del ADM ya existían desde la 0086 y la 0087; no hace falta migración.
+- **Pruebas:** `AdministradorVeTramitesPruebas`: un ciudadano pide y cancela, y el Administrador ve los dos estados en la bandeja y en el detalle el evento de cancelación con nombre y fecha.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Accesos y acciones según los permisos de la sesión (#604)
 
 - **Qué cambió:** los menús, las fichas de servicio y las acciones en predios, expedientes y conciliación muestran los controles permitidos. Al editar un rol solo se ofrecen los permisos que se pueden cambiar. Las acciones que esperan un requisito o un paso del trámite conservan su explicación.
 - **Por qué:** el menú del Administrador mostraba secciones con candado y algunas pantallas ofrecían acciones que la API rechazaría por falta de permiso.
 - **Pruebas:** `e2e/permisos-ui.spec.ts` cubre los cinco roles y distingue las restricciones de permisos de las del estado del trámite. `e2e/fases-bpmn.spec.ts` verifica envío a firma, devolución, reasignación y trabajo sobre casos.
-- **Commit:** `pendiente`.
+- **Commit:** `45c6210`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Regreso a la misma posición del listado (#605)
