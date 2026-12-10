@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Pago de demostración desde la web (#246)
+
+- **Qué cambió:** `PASARELA_COMPLETAR=1` completa cargos nuevos de SPEI y tienda al crearlos, solo con la pasarela ficticia en `Development` o `Test`. El pago, el avance del trámite y la emisión del recibo siguen el flujo habitual.
+- **Por qué:** completar una demostración desde «Mis trámites» sin llaves de Openpay.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** reiniciar la API con `PASARELA_COMPLETAR=0`. Los pagos y recibos ya registrados en la base ficticia se conservan.
+
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
 
 - **Qué cambió:** `GET /tramites` (bandeja) acepta `gestor` (los casos que lleva ese usuario) y `persona` (CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`). En la web, el Director tiene el filtro «Gestor» (la lista de `/casos/gestores` es suya; el Gestor ya tiene «Míos») y los dos roles tienen «CURP o RFC», validado con Zod; los dos viajan en la URL. Con `EXPLAIN` sobre el padrón completo, la búsqueda usa los índices únicos de CURP y RFC. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.

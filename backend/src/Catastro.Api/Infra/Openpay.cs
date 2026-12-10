@@ -247,6 +247,8 @@ public sealed class PasarelaFalsa : IPasarelaPago
 
     public bool CompletarTarjetasAlCrear { get; set; }
 
+    public bool CompletarReferenciasAlCrear { get; init; }
+
     public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
     {
         FijarEstado(openpayId, EstadoCargo.Refunded);
@@ -300,6 +302,8 @@ public sealed class PasarelaFalsa : IPasarelaPago
                 MetodoCargo.Tarjeta when CompletarTarjetasAlCrear => new CargoPasarela(openpayId, EstadoCargo.Completed, s.Monto, Autorizacion: "801585"),
                 MetodoCargo.Tarjeta => new CargoPasarela(openpayId, EstadoCargo.ChargePending, s.Monto,
                     Url3ds: $"https://{Openpay.HostSandbox}/falso/{openpayId}/redirect"),
+                MetodoCargo.Spei or MetodoCargo.Tienda when CompletarReferenciasAlCrear =>
+                    new CargoPasarela(openpayId, EstadoCargo.Completed, s.Monto, Autorizacion: "801585"),
                 MetodoCargo.Spei => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
                     Referencia: n.ToString("D18", CultureInfo.InvariantCulture)),
                 _ => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
