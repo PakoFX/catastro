@@ -33,6 +33,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Seguir un predio ajeno ya no se traba cuando cambia de dueño (EVE-6, #218)
+
+- **Qué cambió:**
+  - Migración **0069**: `padron.retirar_seguimientos_de_exduenos` pasa a «retirado» la aceptación de quien ya no es dueño.
+  - Se llama al transmitir el predio, desde `quitar_vinculos_de_exduenos`, y también al volver a pedir el seguimiento, por si el dueño cambió por otro camino.
+  - Antes, la aceptación seguía en «aceptado»: ya no daba acceso, pero tampoco dejaba pedirlo otra vez («Ya pediste seguir ese predio»).
+  - Las solicitudes pendientes se quedan; el dueño nuevo las ve y decide.
+- **Por qué:** RF-MOR-03: se sigue un predio ajeno solo con permiso de su dueño, y el dueño de ahora es quien decide.
+- **Pruebas:** `Eve_6_SeguirUnPredioQueCambiaDeDueno` falla sin la migración y pasa con ella. Revisa que, tras el cambio de dueño, la notaría pierde el acceso y puede pedirlo otra vez, que el acceso vuelve solo cuando acepta el dueño nuevo, y que un cambio de dueño por otro camino también se destraba al volver a pedir. Toda la integración: 272/272.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese `pedir_seguimiento` y `quitar_vinculos_de_exduenos` a como estaban en la 0042 y la 0068. No borra datos.
+
 ## 2026-12-09 · Quien vende su parte pierde también el acceso que tenía por vínculo (EVE-5, #217)
 
 - **Qué cambió:**
@@ -43,7 +55,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Antes, un cotitular que vendía y se había vinculado con los datos de otro cotitular que se quedaba seguía viendo el predio. Y un dueño que se quedaba, vinculado con los datos de quien vendió, perdía su vínculo.
 - **Por qué:** RF-MOV-11: al transmitir, quien deja de ser dueño pierde el acceso.
 - **Pruebas:** `Rf_Mov_11_TransmiteSoloUnaParteYQuitaAccesos` agrega los dos vínculos cruzados. Falla sin la migración (Ana sigue viendo el predio) y pasa con ella. Toda la integración: 266/266.
-- **Commit:** `pendiente`
+- **Commit:** `34edb3d`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese la función a la versión de la 0036. No borra datos al aplicarse; solo cambia qué vínculos se quitan en las transferencias siguientes.
 
 ## 2026-12-09 · El plano del alta no va al Director sin una visita procedente (EVE-4, #216)
@@ -58,7 +70,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Core: `Eve_4_ElPlanoDelAltaEsperaLaVisita`, con los cuatro casos;
   - integración `Rf_Edi_AltaDePuntaAPunta`: sin visita, pendiente e improcedente dan 409; con otra visita procedente se envía. `AltaPagada` ahora registra su visita;
   - toda la integración: 266/266.
-- **Commit:** `pendiente`
+- **Commit:** `cc124d1`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
 
 ## 2026-12-09 · Controles y errores de Mis predios (KAT-5, #187)
