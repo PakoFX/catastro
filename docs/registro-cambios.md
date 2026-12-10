@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Las gráficas usan los mismos colores por serie en claro y en oscuro (#197)
+
+- **Qué cambió:** en el tema oscuro, `--chart-1` y `--chart-2` se intercambian. La serie 1 queda guinda y la 2 verde, igual que en claro, en su versión clara.
+- **Por qué:** el #197 (KAT-15) lo pedía (`--chart-2` era guinda en oscuro y verde en claro). El #585 cerró el resto del issue.
+- **Pruebas:** `tsc` y unitarias de la web. Contraste: pguinda-300 y pverde-300 ya se usaban en oscuro.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Encabezado, pie y márgenes del portal con tokens y un contenedor compartido (KAT-15, #197)
 
 - **Qué cambió:**
