@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Navegación y apariencia del personal (KAT-8, #190)
+
+- **Qué cambió:** la barra del personal incorpora los controles de accesibilidad. El menú usa la paleta oscura del tema, recibe foco visible y distingue la bandeja de sus accesos filtrados.
+- **Por qué:** mantener visible el foco al navegar con teclado e identificar una sola sección activa.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Consultas con reintento en trámites, pago, recibos e identidad (KAT-6, #188)
 
 - **Qué cambió:** las pantallas muestran un error con reintento cuando falla la consulta. Identidad y trámites comparten el selector de archivos de hasta 15 MB. Se ajustaron las superficies del pago, el nombre accesible del pago confirmado y el espacio del pago predial.
