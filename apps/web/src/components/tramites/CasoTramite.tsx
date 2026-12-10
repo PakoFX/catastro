@@ -104,7 +104,8 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const pendiente = c.visitas.find((v) => v.procede == null)
   const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
   // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
-  const devuelto = !!c.devolucion
+  // Las demás devoluciones (cobros, trazo, cédula, constancia; MIG-9) solo muestran el motivo.
+  const devuelto = t.orden?.estado === 'devuelta'
   const rechaza =
     (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
   return (
@@ -129,7 +130,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           )
         ))}
       </div>
-      {devuelto && (
+      {c.devolucion && (
         <p className="text-b1">
           <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
         </p>
