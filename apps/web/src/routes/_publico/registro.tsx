@@ -1,8 +1,9 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Building2, MailCheck, ShieldCheck, User } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { Building2, CircleCheck, CircleX, MailCheck, ShieldCheck, User } from 'lucide-react'
+import { useId } from 'react'
+import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
@@ -17,6 +18,7 @@ import { useRegistrar } from '@/lib/api/endpoints/cuentas/cuentas'
 import { celular, correo, curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { saltarSiHaySesion } from '@/lib/sesion-guardia'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_publico/registro')({
   // Con sesión abierta no se crea otra cuenta: se va al inicio del rol.
@@ -63,14 +65,50 @@ const esquemaMoral = z.object({
   ...baseCampos,
 })
 
+const NO_COINCIDEN = 'Las contraseñas no coinciden'
+
 const esquema = z
   .discriminatedUnion('tipo_persona', [esquemaFisica, esquemaMoral])
   .refine((data) => data.contrasena === data.confirmar_contrasena, {
-    message: 'Las contraseñas no coinciden',
+    message: NO_COINCIDEN,
     path: ['confirmar_contrasena'],
   })
 
 type Datos = z.input<typeof esquema>
+
+function ConfirmacionContrasena({ control }: { control: Control<Datos> }) {
+  const contrasena = useWatch({ control, name: 'contrasena' })
+  const avisoId = useId()
+
+  return (
+    <FormField
+      control={control}
+      name="confirmar_contrasena"
+      render={({ field, fieldState }) => {
+        const coinciden = Boolean(contrasena && contrasena === field.value)
+        const distintas = Boolean(contrasena && field.value && !coinciden)
+        const error = fieldState.error?.message
+        const errorVigente = coinciden && error === NO_COINCIDEN ? undefined : error
+        const aviso = errorVigente ?? (distintas ? NO_COINCIDEN : undefined)
+        const exito = coinciden && !aviso
+        const Icono = exito ? CircleCheck : CircleX
+
+        return (
+          <FormItem>
+            <FormLabel>Confirmar contraseña</FormLabel>
+            <FormControl aria-describedby={avisoId} aria-invalid={!!aviso}>
+              <CampoContrasena {...field} placeholder="Repite tu contraseña" autoComplete="new-password" />
+            </FormControl>
+            <p id={avisoId} role="status" className={cn('flex min-h-[19px] items-center gap-1.5 text-sd', exito ? 'text-success-fg' : 'text-destructive')}>
+              {(exito || aviso) && <Icono className="size-4 shrink-0" aria-hidden />}
+              {exito ? 'Las contraseñas coinciden' : aviso}
+            </p>
+          </FormItem>
+        )
+      }}
+    />
+  )
+}
 
 export function Registro() {
   const registrar = useRegistrar()
@@ -297,15 +335,7 @@ export function Registro() {
                 {(p) => <CampoContrasena {...p} />}
               </Campo>
 
-              <Campo
-                control={c}
-                name="confirmar_contrasena"
-                etiqueta="Confirmar contraseña"
-                placeholder="Repite tu contraseña"
-                autoComplete="new-password"
-              >
-                {(p) => <CampoContrasena {...p} />}
-              </Campo>
+              <ConfirmacionContrasena control={c} />
 
               <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
                 <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />

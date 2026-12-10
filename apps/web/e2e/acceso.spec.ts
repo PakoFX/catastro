@@ -36,6 +36,34 @@ for (const [ruta, etiqueta, confirmar] of [
   })
 }
 
+test('RF-CTA-01 · el registro indica con una X o una marca si las contraseñas coinciden al escribir', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.goto('/registro')
+  const contrasena = page.getByLabel('Contraseña (Mínimo 12 caracteres)', { exact: true })
+  const confirmacion = page.getByLabel('Confirmar contraseña', { exact: true })
+  const aviso = page.getByRole('status').filter({ hasText: /Las contraseñas/ })
+  const completar = page.getByRole('button', { name: 'Completar Registro Catastral' })
+  await contrasena.fill('Catastro2026!')
+  await expect(aviso).toHaveCount(0)
+
+  await sinBrincos(page, { contrasena, confirmacion, completar }, async () => {
+    await confirmacion.fill('Catastro2026?')
+    await expect(confirmacion).toBeFocused()
+    await expect(confirmacion).toHaveAttribute('aria-invalid', 'true')
+    await expect(confirmacion).toHaveAccessibleDescription('Las contraseñas no coinciden')
+    await expect(aviso.locator('svg.lucide-circle-x')).toBeVisible()
+  })
+  await sinBrincos(page, { contrasena, confirmacion, completar }, async () => {
+    await contrasena.fill('Catastro2026?')
+    await expect(confirmacion).toHaveAttribute('aria-invalid', 'false')
+    await expect(confirmacion).toHaveAccessibleDescription('Las contraseñas coinciden')
+    await expect(aviso.locator('svg.lucide-circle-check')).toBeVisible()
+  })
+  await confirmacion.fill('Catastro2026!')
+  await expect(confirmacion).toHaveAccessibleDescription('Las contraseñas no coinciden')
+  await expect(aviso.locator('svg.lucide-circle-x')).toBeVisible()
+})
+
 for (const status of [422, 500]) {
   test(`KAT-3: el error ${status} de recuperacion conserva la posicion del formulario`, async ({ page }) => {
     await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
