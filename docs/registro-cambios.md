@@ -19,13 +19,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Si el predio solo coincide por nombre, lo decide un Gestor (EVE-8 parte 2, #220)
+
+- **Qué cambió:**
+  - Migración **0082**: tabla `padron.solicitud_vinculacion` (RLS: la cuenta ve las suyas, el Gestor todas; bitácora por trigger), `padron.duenos_por_folio`, `padron.solicitudes_vinculacion` (el ciudadano solo recibe colonia, tipo y los últimos 4 dígitos; los datos de las personas, solo el Gestor) y `padron.decidir_vinculacion`. El vínculo aprobado lleva `medio = 'gestor'`.
+  - API: `POST /predios/vinculaciones` (el ciudadano da el folio del último recibo de un predio cuyo dueño en el padrón tiene su mismo nombre, pero otra CURP o RFC; cuenta para el límite de intentos si no hay coincidencia), `GET /predios/vinculaciones` y `POST /predios/vinculaciones/{id}/decision` (el Gestor aprueba o rechaza con motivo; permiso `identidad:validar:todos`). Al aprobar se vincula solo si esa persona sigue siendo dueña. Contrato y cliente regenerado.
+  - Web: en «Vincular un predio», la sección «¿Está a tu nombre, pero con otra CURP o RFC?» pide la revisión con el folio escrito y muestra el estado de la última solicitud. En Personal → Órdenes, la tabla «Vinculaciones por nombre» compara a la persona de la cuenta con el dueño del padrón.
+- **Por qué:** RF-VIN-05 (G10): las coincidencias solo por nombre las decide un Gestor. Antes la cuenta solo veía «Los datos no coinciden».
+- **Pruebas:** integración `Eve_8_CoincidenciaPorNombreLaDecideUnGestor` (folio ajeno y nombre distinto dan 422; la solicitud no da acceso ni datos de personas al ciudadano; no se duplica; solo el Gestor decide; rechazar pide motivo y el ciudadano lo ve; aprobar vincula con medio «gestor»; bitácora). e2e en `mis-predios-mapa.spec.ts` y `vinculacion-por-nombre.spec.ts`, escritorio y teléfono, sin brincos. Integración 305/305; Core 265/265; web 93 unitarias y build.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que borre las tres funciones y la tabla, y regrese `predio_vinculado_medio_check` a `('curp', 'rfc')` (antes, quitar los vínculos con medio `gestor`).
+
 ## 2026-12-10 · La ficha del predio muestra la superficie del plano y, si difiere, la de la escritura (EVE-14, #316)
 
 - **Qué cambió:** la ficha del predio (Mis predios y visor) muestra la superficie del plano autorizado (`superficie_calc_m2`, calculada del polígono). Si difiere de la escritura más que la tolerancia de los trazos (0.5 % o 1 m², lo que sea mayor), dice «Superficie del plano» y debajo «Escritura … · diferencia …». Sin plano, sigue la de la escritura. Regla en `lib/superficie.ts`. Sin cambios en la API, el contrato ni la base.
 - **Por qué:** un alta declaró 123 m² y el plano autorizado mide 91 m²; la ficha decía 123 m² sin avisar.
 - **Valuación:** la cédula valúa con la superficie de la escritura (`Infra/Postgres/Emision.cs`). No se cambia aquí: es de Trámites (RF-TRA-06) y movería los importes; queda en un issue para su dueña.
 - **Pruebas:** unitarias de `superficies` (sin plano, con diferencia en los dos sentidos y dentro de la tolerancia); e2e en `mis-predios-mapa.spec.ts`, escritorio y teléfono: 100 m² sin aviso, y 91 m² del plano con «Escritura 123.00 m² · diferencia −32.00 m²».
-- **Commit:** `pendiente`
+- **Commit:** `c7f9dfa`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Recorte del adorno del menú de Personal

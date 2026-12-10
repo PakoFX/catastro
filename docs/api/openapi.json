@@ -3201,6 +3201,241 @@
         }
       }
     },
+    "/api/v1/predios/vinculaciones": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.\nPermiso `identidad:validar:todos` o `predio:vincular:propios`.",
+        "operationId": "solicitudes_vinculacion",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Solicitudes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SolicitudPorNombre"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-VIN-05: pide que un Gestor revise un predio que coincide con tu nombre pero no con tu CURP o RFC. No da acceso hasta que lo aprueba.\nPermiso `predio:vincular:propios`. Cuenta para el límite de intentos si el folio no corresponde a un predio a tu nombre.",
+        "operationId": "pedir_vinculacion_por_nombre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionVinculacionPorNombre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitud pendiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudPorNombre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una solicitud pendiente para ese predio",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vinculaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "El Gestor aprueba (se vincula el predio) o rechaza con motivo.\nPermiso `identidad:validar:todos`.",
+        "operationId": "decidir_vinculacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionVinculacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudPorNombre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios/vincular/sugerencias": {
       "get": {
         "tags": [
@@ -11401,6 +11636,25 @@
           }
         }
       },
+      "DecisionVinculacion": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; lo lee el ciudadano."
+          }
+        }
+      },
       "DesglosePredialPago": {
         "type": "object",
         "description": "Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.",
@@ -13290,6 +13544,18 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PeticionVinculacionPorNombre": {
+        "required": [
+          "folio_recibo"
+        ],
+        "type": "object",
+        "properties": {
+          "folio_recibo": {
+            "type": "string",
+            "description": "Folio del último recibo predial del predio."
           }
         }
       },
@@ -16022,6 +16288,108 @@
             "minLength": 5,
             "maxLength": 2000,
             "description": "Por qué lo suelta; queda en el historial del caso."
+          }
+        }
+      },
+      "SolicitudPorNombre": {
+        "type": "object",
+        "description": "RF-VIN-05 (EVE-8): solicitud para vincular un predio que solo coincide por nombre. La cuenta ve la suya con datos mínimos; los campos de las personas y la clave solo llegan al Gestor (`null` para el ciudadano).",
+        "required": [
+          "id",
+          "estado",
+          "colonia",
+          "tipo_predio",
+          "termina_en",
+          "creada_en",
+          "motivo",
+          "predio",
+          "clave",
+          "cuenta_nombre",
+          "cuenta_curp",
+          "cuenta_correo",
+          "dueno_nombre",
+          "dueno_curp"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `aprobada` o `rechazada`."
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_predio": {
+            "type": "string"
+          },
+          "termina_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos de la clave catastral."
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo del rechazo, si lo hubo."
+          },
+          "predio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cuenta_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cuenta_curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC que declaró la cuenta."
+          },
+          "cuenta_correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueno_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueno_curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC del dueño en el padrón."
           }
         }
       },

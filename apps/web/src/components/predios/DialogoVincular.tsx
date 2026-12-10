@@ -8,6 +8,7 @@ import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
+import { RevisionPorNombre } from '@/components/predios/RevisionPorNombre'
 import { Form } from '@/components/ui/form'
 import { useSugerenciasVinculacion, useVincular } from '@/lib/api/endpoints/predios/predios'
 import type { MiPredioOutput } from '@/lib/api/modelos'
@@ -25,7 +26,8 @@ const esquema = z.object({
 
 /**
  * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial.
- * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato.
+ * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato. Si el predio
+ * solo coincide por nombre, con el mismo folio se pide que lo revise un Gestor.
  */
 export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredioOutput) => void }) {
   const [abierto, setAbierto] = useState(false)
@@ -78,6 +80,7 @@ export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredi
             </DialogFooter>
           </form>
         </Form>
+        <RevisionPorNombre folio={form.watch('folio_recibo')} abierto={abierto} />
         <PrediosSugeridos
           sugerencias={sugerencias.data?.data}
           cargando={sugerencias.isPending}

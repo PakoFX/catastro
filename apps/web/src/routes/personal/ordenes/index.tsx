@@ -7,6 +7,7 @@ import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { DialogoProponerClasificacion, TablaClasificaciones } from '@/components/predios/Clasificaciones'
+import { TablaVinculaciones } from '@/components/predios/TablaVinculaciones'
 import { DialogoAltaExenta } from '@/components/predios/PrediosAjenos'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -32,6 +33,7 @@ function Ordenes() {
   const permisos = useQuery(consultaSesion()).data?.data.permisos
   const abre = permisos?.includes('movimiento:abrir:exento')
   const autoriza = permisos?.includes('movimiento:autorizar:exento')
+  const validaIdentidad = permisos?.includes('identidad:validar:todos')
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -93,6 +95,7 @@ function Ordenes() {
         </Table>
       </MarcoTabla>
       {(abre || autoriza) && <TablaClasificaciones decide={Boolean(autoriza)} />}
+      {validaIdentidad && <TablaVinculaciones />}
     </div>
   )
 }

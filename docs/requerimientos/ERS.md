@@ -907,7 +907,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
 | RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad | S2 | 12 |
-| RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre las decide un Gestor | S2, G10 | 12 |
+| RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre (mismo nombre del dueño en el padrón, otra CURP o RFC, con el folio del último recibo) las decide un Gestor, que aprueba o rechaza con motivo | S2, G10 | 12 |
 | RF-MOR-01 | Registro con acta constitutiva, identificación y poder del representante, y constancia del RFC | S2 | 12 |
 | RF-MOR-02 | Sin validar, la persona moral entra, ve su estado y corrige documentos, pero no tramita ni ve predios | P1, G6 | 12 |
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
