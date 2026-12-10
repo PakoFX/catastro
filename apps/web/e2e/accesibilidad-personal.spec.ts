@@ -149,6 +149,7 @@ const tarifasCobro = [
 const cobrosGestor = {
   listo: true,
   tarifas: tarifasCobro,
+  avisos: [],
   propuesta: null,
   sugerencia: {
     superficie_declarada_m2: '1250.00',
@@ -162,6 +163,8 @@ const cobrosGestor = {
 const cobrosDirector = {
   listo: false,
   tarifas: tarifasCobro,
+  ot_id: 1,
+  avisos: [{ clave: 'superficie', mensaje: 'El lote trazado mide 1,208.33 m², 9.8 veces los 123.00 m² de la escritura. Revisa el trazo antes de autorizar.' }],
   propuesta: {
     estado: 'por_autorizar',
     monto: '650.00',

@@ -1646,8 +1646,15 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { grande } })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
         var cobros = $"/api/v1/tramites/{folio}/cobros";
-        var p = (await Pedir(dir, "GET", cobros)).Cuerpo.GetProperty("propuesta");
+        var vista = (await Pedir(dir, "GET", cobros)).Cuerpo;
+        var p = vista.GetProperty("propuesta");
         Assert.Equal(("por_autorizar", primeraDiferencia), (Texto(p, "estado"), Texto(p, "monto")));
+        // #490: el Director tiene a la mano el trazo, y el detector avisa (sin bloquear) que el lote no mide lo de la escritura.
+        // Los bloques sí cuadran con el trazo, así que de eso no avisa.
+        Assert.Equal(ot.ToString(), vista.GetProperty("ot_id").GetRawText());
+        var aviso = Assert.Single(vista.GetProperty("avisos").EnumerateArray());
+        Assert.Equal("superficie", Texto(aviso, "clave"));
+        Assert.Contains("1,600.00 m²", Texto(aviso, "mensaje"), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "rechaza", motivo = "no procede" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
