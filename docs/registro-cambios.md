@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador edita los datos de una cuenta y la da de baja (MIG-5, #237)
+
+- **Qué cambió:** `PATCH /usuarios/{id}` (`editar_usuario`) cambia el nombre de una persona física y el celular, que vuelve a quedar sin verificar; queda en la bitácora como `EDITAR_DATOS`. `POST /usuarios/{id}/baja` (`dar_de_baja`, con segundo factor reciente) es una baja lógica con motivo: `estado = 'baja'`, cierra sus sesiones, queda en la bitácora como `BAJA` y, si es Gestor, el disparador `liberar_casos` (0052) devuelve sus casos al reparto. Nadie se da de baja a sí mismo; una baja no se repite, no se edita y un desbloqueo ya no la deshace. En la web, la ficha del usuario tiene «Editar datos» y «Dar de baja»; dada de baja, la ficha ya no ofrece acciones. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat. Sin migración.
+- **Por qué:** issue #237. Solo se podía cambiar el rol, bloquear y reiniciar factores.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas dadas de baja mientras tanto se reactivan a mano con `UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = …`.
+
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
 
 - **Qué cambió:** `GET /tramites` (bandeja) acepta `gestor` (los casos que lleva ese usuario) y `persona` (CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`). En la web, el Director tiene el filtro «Gestor» (la lista de `/casos/gestores` es suya; el Gestor ya tiene «Míos») y los dos roles tienen «CURP o RFC», validado con Zod; los dos viajan en la URL. Con `EXPLAIN` sobre el padrón completo, la búsqueda usa los índices únicos de CURP y RFC. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #239. No se podían ver todos los trámites de un ciudadano ni los que lleva un Gestor.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `cc7a822` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
 ## 2026-12-10 · El Administrador ve la actividad de un usuario en la bitácora (MIG-7, #240)
