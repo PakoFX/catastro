@@ -58,6 +58,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** el issue #271 se revisó contra ADR-0009 y se decidió conservar el comportamiento medido.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-09 · Vincular sugiere los predios que están a tu CURP o RFC (EVE-8, parte 1 de #220)
+
+- **Qué cambió:**
+  - Nuevo `GET /api/v1/predios/vincular/sugerencias`, con la migración **0073** (`padron.predios_sugeridos`). Devuelve los predios cuyo dueño vigente tiene la CURP o el RFC que declaró la cuenta.
+  - Solo da datos mínimos: colonia, tipo y los últimos 4 dígitos de la clave. No da acceso: para ver el predio hay que vincularlo con el folio del último recibo (RF-VIN-02).
+  - No sugiere lo que la cuenta ya ve, ni los predios de un dueño que ya probó su identidad con otra cuenta.
+  - El diálogo «Vincular un predio» muestra debajo «Predios a tu nombre». Al elegir uno se llena la CURP o el RFC y el cursor pasa al folio.
+  - La sección mide lo mismo cargando, vacía o con datos, así que el diálogo no se mueve.
+  - El contrato (`openapi.json`) agrega la operación `sugerencias_vinculacion` y los esquemas `SugerenciasVinculacion` y `PredioSugerido`.
+- **Por qué:** RF-VIN-05: «los predios se sugieren por CURP o RFC y se vinculan con el folio».
+- **Falta (parte 2 de #220):** que las coincidencias solo por nombre las decida un Gestor (G10).
+- **Pruebas:**
+  - Integración `Eve_8_SugerenciasPorCurpYRfc`: por CURP y por RFC; sin acceso al predio sugerido; deja de sugerirse al vincularlo; nada si el dueño ya probó su identidad; 403 para el personal. También pasa la prueba del contrato.
+  - e2e en `mis-predios-mapa.spec.ts`: lista, elegir llena el dato, sin brincos al cargar y aviso sin sugerencias, en escritorio y teléfono.
+  - Toda la integración: 277/277. Web: typecheck, 83 unitarias y build.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva con `DROP FUNCTION padron.predios_sugeridos()`. No toca datos.
+
 ## 2026-12-09 · Presentación del repositorio: insignias, equipo, plantilla de PR y política de seguridad
 
 - **Qué cambió:** el README lleva insignias (CI, versión, sitio en línea y stack), un enlace a todas las versiones y la sección «Equipo» con el dueño de cada módulo. Nuevos `.github/pull_request_template.md` (lo que se revisa antes de fusionar) y `SECURITY.md` (las fallas se reportan en privado). En GitHub, fuera del repo: descripción, sitio y temas del «About», y los releases de la v0.5.0 a la v0.11.1 con sus notas de `docs/versiones/`.
@@ -92,7 +111,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La misma prueba revisa que, sin ella, «enviar a revisión» responda 409 y el trámite se quede en «recibido», y que una carta simple se rechace.
   - Toda la integración: 276/276.
 - **Pendiente de otra área:** los textos públicos de la Ayuda y de las fichas de trámites todavía dicen «carta poder simple» (#368, Kat).
-- **Commit:** `pendiente`
+- **Commit:** `9493216`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese el nombre y las condiciones. No borra datos.
 
 ## 2026-12-09 · Proporciones de las pantallas de acceso

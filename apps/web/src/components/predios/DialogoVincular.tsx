@@ -7,8 +7,9 @@ import { Campo } from '@/components/acceso/Campo'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { PrediosSugeridos } from '@/components/predios/PrediosSugeridos'
 import { Form } from '@/components/ui/form'
-import { useVincular } from '@/lib/api/endpoints/predios/predios'
+import { useSugerenciasVinculacion, useVincular } from '@/lib/api/endpoints/predios/predios'
 import type { MiPredioOutput } from '@/lib/api/modelos'
 import { curp, rfc } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
@@ -22,10 +23,14 @@ const esquema = z.object({
   folio_recibo: z.string().trim().toUpperCase().min(5, 'Escribe el folio tal como aparece en el recibo'),
 })
 
-/** RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial. */
+/**
+ * RF-VIN-01/02: vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial.
+ * RF-VIN-05: debajo sugiere los predios que están a la CURP o RFC de la cuenta; elegir uno llena el dato.
+ */
 export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredioOutput) => void }) {
   const [abierto, setAbierto] = useState(false)
   const vincular = useVincular()
+  const sugerencias = useSugerenciasVinculacion({ query: { enabled: abierto } })
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { identificador: '', folio_recibo: '' } })
 
   async function enviar({ identificador, folio_recibo }: z.output<typeof esquema>) {
@@ -73,6 +78,14 @@ export function DialogoVincular({ onVinculado }: { onVinculado: (predio: MiPredi
             </DialogFooter>
           </form>
         </Form>
+        <PrediosSugeridos
+          sugerencias={sugerencias.data?.data}
+          cargando={sugerencias.isPending}
+          onElegir={(identificador) => {
+            form.setValue('identificador', identificador, { shouldValidate: true })
+            form.setFocus('folio_recibo')
+          }}
+        />
       </DialogContent>
     </Dialog>
   )

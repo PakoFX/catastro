@@ -3201,6 +3201,47 @@
         }
       }
     },
+    "/api/v1/predios/vincular/sugerencias": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.\nSe vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.",
+        "operationId": "sugerencias_vinculacion",
+        "responses": {
+          "200": {
+            "description": "Predios sugeridos (puede ir vacía)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SugerenciasVinculacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios/{uuid}": {
       "get": {
         "tags": [
@@ -12897,6 +12938,36 @@
           }
         }
       },
+      "PredioSugerido": {
+        "type": "object",
+        "description": "RF-VIN-05: predio que se sugiere por la CURP o el RFC de la cuenta. Datos mínimos: no da acceso.",
+        "required": [
+          "colonia",
+          "tipo_predio",
+          "termina_en"
+        ],
+        "properties": {
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Centro Histórico"
+          },
+          "termina_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos de la clave catastral.",
+            "example": "0008"
+          },
+          "tipo_predio": {
+            "type": "string",
+            "example": "urbano"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -14072,6 +14143,30 @@
             "type": "string",
             "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
             "example": "INE"
+          }
+        }
+      },
+      "SugerenciasVinculacion": {
+        "type": "object",
+        "description": "RF-VIN-05: predios que se sugieren para vincular. Se vinculan con el folio del último recibo predial.",
+        "required": [
+          "identificador",
+          "predios"
+        ],
+        "properties": {
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC de la cuenta con que coinciden; null si no hay sugerencias.",
+            "example": "LOOA531113HTCPBN07"
+          },
+          "predios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioSugerido"
+            }
           }
         }
       },
