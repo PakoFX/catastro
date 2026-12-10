@@ -4,6 +4,7 @@ using Catastro.Core.Pagos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
+using Npgsql;
 
 namespace Catastro.Api.Infra.Postgres;
 
@@ -140,6 +141,45 @@ public sealed partial class PgTx
             """,
             new { id = tramite.Valor },
             ct));
+
+    private sealed record FilaDiferencia(decimal? DeclaradaM2, decimal? MedidaM2, decimal? BaseM2, decimal? BloqueM2, int Bloques);
+
+    /// <summary>
+    /// #490: con qué se explica la orden de la diferencia de un alta (RF-MOV-08). Null si la orden más reciente no es una
+    /// diferencia: no es alta, no hay un pago anterior o no trae bloques adicionales. Sin transacción la usa el worker del correo.
+    /// </summary>
+    public static async Task<DiferenciaSuperficie?> DiferenciaDelAlta(NpgsqlConnection c, NpgsqlTransaction? tx, long tramite, CancellationToken ct)
+    {
+        var f = await c.QuerySingleOrDefaultAsync<FilaDiferencia>(new CommandDefinition(
+            """
+            WITH o AS (SELECT o.orden_pago_id FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
+                        WHERE o.tramite_id = @id AND t.tipo = 'alta' ORDER BY o.orden_pago_id DESC LIMIT 1),
+                 v AS (SELECT * FROM catalogo.tarifa WHERE tipo_tramite = 'alta'
+                          AND vigencia @> (now() AT TIME ZONE 'America/Mexico_City')::date)
+            SELECT (SELECT CASE WHEN count(*) = 1 THEN max(p.superficie_m2) END
+                      FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id) WHERE tp.tramite_id = @id) AS declarada_m2,
+                   (SELECT round(ST_Area(ST_Transform(op.lotes[1], 32615))::numeric, 2)
+                      FROM tramites.orden_trabajo ot JOIN tramites.ot_predio op USING (ot_id)
+                     WHERE ot.tramite_id = @id AND cardinality(op.lotes) > 0 ORDER BY ot.ot_id DESC, op.rol DESC LIMIT 1) AS medida_m2,
+                   (SELECT max(base_m2) FROM v) AS base_m2,
+                   (SELECT max(bloque_m2) FROM v) AS bloque_m2,
+                   (SELECT coalesce(sum(round(oc.monto / nullif(ta.monto, 0))), 0)::int
+                      FROM pagos.orden_pago_concepto oc JOIN catalogo.tarifa ta ON ta.tarifa_id = oc.tarifa_id AND ta.bloque_m2 IS NOT NULL
+                     WHERE oc.orden_pago_id = o.orden_pago_id) AS bloques
+              FROM o
+             WHERE EXISTS (SELECT 1 FROM pagos.orden_pago x
+                            WHERE x.tramite_id = @id AND x.estado = 'pagada' AND x.orden_pago_id < o.orden_pago_id)
+            """,
+            new { id = tramite },
+            tx,
+            cancellationToken: ct));
+        return f is { MedidaM2: { } medida, BaseM2: { } baseM2, BloqueM2: { } bloque, Bloques: > 0 }
+            ? new DiferenciaSuperficie(f.DeclaradaM2, medida, baseM2, bloque, f.Bloques)
+            : null;
+    }
+
+    public Task<DiferenciaSuperficie?> DiferenciaDelAlta(TramiteId tramite, CancellationToken ct = default) =>
+        DiferenciaDelAlta(Conexion, Tx, tramite.Valor, ct);
 
     private sealed record FilaTrazoCobro(long OtId, decimal? AreaM2, int? BloquesPropuestos);
 

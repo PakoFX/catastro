@@ -1659,6 +1659,18 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "rechaza", motivo = "no procede" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
+        // #490: el solicitante ve por qué se le cobra la diferencia, y el correo se lo dice sin cifras.
+        var explicacion = Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/pago")).Cuerpo, "explicacion");
+        Assert.Contains($"tiene 1,600 m²; tu escritura dice {(declarada == "64" ? "64" : "1,250")} m²", explicacion, StringComparison.Ordinal);
+        Assert.Contains($"se cobran {(declarada == "64" ? 6 : 3)} bloques más", explicacion, StringComparison.Ordinal);
+        await Escalar<int>("UPDATE seguridad.usuario SET correo_verificado_en = now() WHERE usuario_id = (SELECT solicitante_id FROM tramites.tramite WHERE folio = @folio) RETURNING 1", new { folio });
+        var correos = new CorreosEnMemoria();
+        var tramiteId = await Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
+        await new ManejadorAvisarTramite(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>())
+            .Ejecutar(new AvisarTramite(new TramiteId(tramiteId), Core.Tramites.EstadoTramite.PorPagar), CancellationToken.None);
+        var correo = Assert.Single(correos.Enviados);
+        Assert.Equal($"Falta pagar una diferencia · {folio}", correo.Asunto);
+        Assert.DoesNotContain("1,600", correo.Texto, StringComparison.Ordinal);
         // Regresado y corregido: la diferencia sin pagar se sustituye por la del trazo nuevo.
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Ajusta el fondo" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 46, my + 42) } })).Estado);
@@ -2366,4 +2378,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(p3.GetProperty("campos").TryGetProperty("colonia_id", out _), p3.ToString());
     }
 
+    private sealed class CorreosEnMemoria : ICorreos
+    {
+        public List<EnviarCorreo> Enviados { get; } = [];
+
+        public Task Enviar(EnviarCorreo mensaje, CancellationToken ct = default)
+        {
+            Enviados.Add(mensaje);
+            return Task.CompletedTask;
+        }
+    }
 }
