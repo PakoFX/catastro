@@ -20,7 +20,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Por eso el despliegue de la 1.0.0 falló en «Imágenes a GHCR» (`CS1566 … /src/db/colonias/osm_poligonos.geojson`) y no llegó a la VPS: producción siguió en la 0.11.1.
   - El CI no lo detectó porque compila sin Docker.
 - **Pruebas:** `docker build` de `backend/Dockerfile` y de `infra/web/Dockerfile` en local, los dos sin errores.
-- **Commit:** `pendiente`.
+- **Commit:** `9dcab6c` (merge del #590). Desplegado en producción el 10 dic 2026, etiqueta `v1.0.0`.
 - **Cómo revertirlo:** `git revert <hash>`, aunque sin este cambio la imagen no compila.
 
 ## 2026-12-10 · Versión 1.0.0 a producción
