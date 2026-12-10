@@ -41,6 +41,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `eade724`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; los PDF ya emitidos no cambian.
 
+## 2026-12-10 · El aviso de cambio de propietario ya no se corta en el panel de Mis predios
+
+- **Qué cambió:** los títulos del aviso quedan en «Cambio de propietario de tu predio» (dueño) y «Cambio de propietario junto a tu predio» (vecino).
+- **Por qué:** `AlertTitle` es de un renglón (`line-clamp-1`) y en el panel de Mis predios el título largo salía cortado («…sobre un pred…»). Se vio al revisar contra el sistema real el cambio de EVE-9.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · El Administrador edita los datos de una cuenta y la da de baja (MIG-5, #237)
 
 - **Qué cambió:** `PATCH /usuarios/{id}` (`editar_usuario`) cambia el nombre de una persona física y el celular, que vuelve a quedar sin verificar; queda en la bitácora como `EDITAR_DATOS`. `POST /usuarios/{id}/baja` (`dar_de_baja`, con segundo factor reciente) es una baja lógica con motivo: `estado = 'baja'`, cierra sus sesiones, queda en la bitácora como `BAJA` y, si es Gestor, el disparador `liberar_casos` (0052) devuelve sus casos al reparto. Nadie se da de baja a sí mismo; una baja no se repite, no se edita y un desbloqueo ya no la deshace. En la web, la ficha del usuario tiene «Editar datos» y «Dar de baja»; dada de baja, la ficha ya no ofrece acciones. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat. Sin migración.
@@ -53,10 +60,10 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:**
   - Migración `0085_aviso_de_vecino_sin_comprador.sql`: `tramites.oposiciones_pendientes()` devuelve `vecino` y deja `comprador` en `NULL` cuando quien pregunta no es dueño del predio, sino de uno colindante.
   - Contrato: `OposicionAbierta.comprador` puede ser `null` y se agrega `vecino`. Cliente regenerado.
-  - Mis predios: al dueño le sigue saliendo «Fulano pidió poner a su nombre el predio … (trámite CAT-…)»; al vecino, «Cambio de propietario pedido sobre un predio colindante: pidieron poner a otro nombre el predio …, junto al tuyo», con el plazo y el botón «Oponerme». Sin nombre ni folio.
+  - Mis predios: al dueño le sigue saliendo «Fulano pidió poner a su nombre el predio … (trámite CAT-…)»; al vecino, «Cambio de propietario junto a tu predio: pidieron poner a otro nombre el predio …, junto al tuyo», con el plazo y el botón «Oponerme». Sin nombre ni folio.
   - El folio sigue en la respuesta porque es con lo que se opone (`POST /tramites/{folio}/oposicion`); no le abre el trámite.
 - **Por qué:** en el recorrido a mano del área 4 se vio que el vecino colindante recibía el nombre completo de quien compra y el folio. Evelyn decidió que el vecino solo vea la clave y el plazo; el correo (EVE-12) ya los omitía.
-- **Commit:** `pendiente`
+- **Commit:** `081d917`
 - **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `oposiciones_pendientes()` a la de 0078 (sin `vecino`). No escribe en la base.
 
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)

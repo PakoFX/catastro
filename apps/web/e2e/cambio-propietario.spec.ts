@@ -116,7 +116,7 @@ test('RF-MOV-02 · EVE-9 · el vecino solo ve la clave del predio colindante y e
     return r.fulfill({ status: 204 })
   })
   await page.goto('/mis-predios')
-  const aviso = page.getByRole('alert').filter({ hasText: 'predio colindante' })
+  const aviso = page.getByRole('alert').filter({ hasText: 'Cambio de propietario junto a tu predio' })
   await expect(aviso).toContainText('Pidieron poner a otro nombre el predio 01 040 0001 01 001 007 00 00 1, junto al tuyo.')
   await expect(aviso).toContainText('Si el cambio te afecta, oponte a más tardar el 20 de noviembre de 2026.')
   await expect(aviso).not.toContainText('CAT-2026-000321')

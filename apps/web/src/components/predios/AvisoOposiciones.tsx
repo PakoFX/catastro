@@ -20,7 +20,7 @@ export function AvisoOposiciones() {
         <Alert key={o.folio} variant={o.opuesta ? 'default' : 'destructive'}>
           <TriangleAlert aria-hidden />
           <AlertTitle>
-            {o.vecino ? 'Cambio de propietario pedido sobre un predio colindante' : 'Cambio de propietario pedido sobre tu predio'}
+            {o.vecino ? 'Cambio de propietario junto a tu predio' : 'Cambio de propietario de tu predio'}
           </AlertTitle>
           <AlertDescription className="flex flex-col gap-2">
             {/* EVE-9: al vecino solo le toca saber qué predio y hasta cuándo; quién compra lo ve el dueño. */}
