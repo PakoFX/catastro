@@ -14031,6 +14031,13 @@
                 "description": "Recibo oficial firmado; llega unos segundos después de que el pago se completa."
               }
             ]
+          },
+          "explicacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490)."
           }
         }
       },

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 // El recuadro «Pago» del expediente solo aparece en los trámites que se cobran: los que tienen tarifa vigente
@@ -75,4 +76,29 @@ test('si se canceló el recibo oficial, el ciudadano lo ve en el botón del reci
   await simularApi(page, folio, 'cedula', 'por_autorizar', { status: 200, json: pagado })
   await page.goto(`/mis-tramites/${folio}`)
   await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000451 · cancelado/ })).toBeVisible()
+})
+
+test('#490 · la diferencia de un alta le explica al ciudadano por qué se le cobra', async ({ page }) => {
+  const folio = 'CAT-2026-000404'
+  const explicacion = 'Catastro midió tu terreno y tiene 1,208.33 m²; tu escritura dice 123 m². El plano catastral incluye hasta 1,000 m² '
+    + 'y cada 100 m² de más se cobran aparte: por eso se cobran 3 bloques más, que no estaban en tu primer pago. '
+    + 'Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta.'
+  const diferencia = {
+    exento: false, monto: '150.00', conceptos: [{ descripcion: 'Plano: cada 100 m² adicionales × 3', monto: '150.00' }],
+    orden: { estado: 'pendiente', fecha_limite: '2026-12-13T12:00:00Z' }, cargos: [], recibo: null, explicacion,
+  }
+  await simularApi(page, folio, 'alta', 'por_autorizar', { status: 200, json: diferencia })
+  // El alta se cobra: aquí sí tiene tarifa vigente (la ruta registrada al final es la que responde).
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: {
+    elementos: [...tarifas.elementos, { tipo_tramite: 'alta', concepto: 'Plano catastral', monto: '500.00', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }],
+    total: 3,
+  } }))
+  await page.goto(`/mis-tramites/${folio}`)
+  const porQue = page.getByRole('region', { name: 'Por qué se te cobra' })
+  await expect(porQue).toContainText(explicacion)
+  const auditoria = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
+  expect(auditoria.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+
+  await page.getByRole('link', { name: /Pagar \$150\.00/ }).click()
+  await expect(page.getByRole('region', { name: 'Por qué se te cobra' })).toContainText('se cobran 3 bloques más')
 })
