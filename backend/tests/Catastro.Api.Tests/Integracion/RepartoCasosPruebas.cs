@@ -12,7 +12,12 @@ namespace Catastro.Api.Tests.Integracion;
 /// RF-CAS-05 y RF-CAS-06 (ADR-0010): el reparto de lo que nadie toma, la reasignación del Director y los casos
 /// que vuelven al reparto cuando un Gestor deja de estar activo. El ADM nunca toca casos (BPMN M2).
 /// </summary>
+/// <remarks>
+/// Corre sola (#522): el reparto mira a todos los Gestores activos de la base, y con otras clases en paralelo
+/// un Gestor que otra prueba activa a media prueba se llevaba el caso que se esperaba para el de esta.
+/// </remarks>
 [Trait("Category", "Integracion")]
+[Collection(RepartoSinParalelo.Nombre)]
 public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
     private static Uri U(string r) => new(r, UriKind.Relative);
@@ -272,4 +277,11 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal("liberar", await Escenario.Escalar<string>(
             "SELECT tipo FROM tramites.caso_movimiento WHERE tramite_id = @abierto AND de = @ges", new { abierto, ges = ges.Valor }));
     }
+}
+
+/// <summary>Colección que xUnit corre sin otras clases al mismo tiempo (#522).</summary>
+[CollectionDefinition(Nombre, DisableParallelization = true)]
+public sealed class RepartoSinParalelo
+{
+    public const string Nombre = "Reparto de casos, sin paralelo";
 }
