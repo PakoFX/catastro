@@ -96,10 +96,10 @@ function TramiteBandeja() {
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <ReasignarCaso folio={folio} onCambio={() => detalle.refetch()} />}
               {(edita || puedeFirmar) && (t.tipo === 'cedula' ? !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) : t.tipo === 'alta' && ['por_autorizar', 'emitido'].includes(t.estado)) && (
-                <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />
+                <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />
               )}
               {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
-                <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
+                <CobrosMovimiento key={`cobros-${t.estado}`} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
               )}
               {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
               <DatosCaso folio={folio} />
