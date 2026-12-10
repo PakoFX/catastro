@@ -4136,7 +4136,7 @@ export const getCapturaCedulaUrl = (folio: string,) => {
 }
 
 /**
- * @summary Destino, suelo, méritos, construcciones y avalúo de la cédula.
+ * @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta.
  */
 export const capturaCedula = async (folio: string, options?: RequestInit): Promise<capturaCedulaResponseSuccess> => {
 
@@ -4197,7 +4197,7 @@ export type CapturaCedulaQueryResult = NonNullable<Awaited<ReturnType<typeof cap
 export type CapturaCedulaQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -4208,7 +4208,7 @@ export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -4219,12 +4219,12 @@ export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
