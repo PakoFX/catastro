@@ -8,6 +8,9 @@ public static class PlazosExpediente
     /// <summary>Días hábiles que tiene el solicitante para corregir las observaciones.</summary>
     public const int PlazoObservaciones = 15;
 
+    /// <summary>#490 (RF-MOV-08): días hábiles para pagar la diferencia de un alta. Si no, vence sin devolución.</summary>
+    public const int PlazoDiferencia = 15;
+
     /// <summary>Hora legal de Coatzacoalcos (UTC−6 fijo desde 2022), como <c>IReloj.Hoy</c>.</summary>
     public static readonly TimeSpan HoraLocal = TimeSpan.FromHours(-6);
 

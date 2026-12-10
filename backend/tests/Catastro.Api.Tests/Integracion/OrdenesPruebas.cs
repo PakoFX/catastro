@@ -1684,6 +1684,51 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "cerrada"), d.ToString());
     }
 
+    /// <summary>#490 (RF-MOV-08): la diferencia se paga en 15 días hábiles; si no, el alta vence sin devolución.</summary>
+    [Fact]
+    public async Task Pak_24_SiNoPagaLaDiferenciaEnSuPlazoElAltaVence()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (cc, folio, ot) = await AltaPagada(ges, dir, superficie: "64");
+        var (_, mx, my) = await Manzana();
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{ot}{s}";
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 42, my + 42) } })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/cobros/decision", new { decision = "autoriza" })).Estado);
+
+        // El plazo es de 15 días hábiles (más de 14 días naturales), no las 72 h de una orden normal, y queda programado.
+        var limite = await Escalar<DateTime>(
+            "SELECT o.fecha_limite FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio ORDER BY o.orden_pago_id DESC LIMIT 1", new { folio });
+        Assert.True(limite > DateTime.UtcNow.AddDays(14), limite.ToString("O", CultureInfo.InvariantCulture));
+        var tramiteId = await Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
+        Assert.Equal(1L, await Escalar<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'vencer_diferencia' AND (payload ->> 'tramite_id')::bigint = @tramiteId", new { tramiteId }));
+        var vencer = new ManejadorVencerDiferencia(api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<IReloj>());
+
+        // Antes del límite no hace nada.
+        await vencer.Ejecutar(new VencerDiferencia(new TramiteId(tramiteId)), CancellationToken.None);
+        Assert.Equal("por_autorizar", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
+
+        // Pasado el límite sin pagar: vence, no se puede pagar y se cancelan la orden de trabajo y el borrador.
+        await Escalar<int>(
+            "UPDATE pagos.orden_pago SET fecha_limite = now() - interval '1 minute' WHERE tramite_id = @tramiteId AND estado = 'pendiente' RETURNING 1", new { tramiteId });
+        using (var req = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos")) { Content = JsonContent.Create(new { metodo = "bank_account" }) })
+        {
+            req.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            var (e, c) = await Leer(await cc.SendAsync(req));
+            Assert.True(e == HttpStatusCode.Conflict && c.ToString().Contains("Venció el plazo de 15 días hábiles", StringComparison.Ordinal), c.ToString());
+        }
+        await vencer.Ejecutar(new VencerDiferencia(new TramiteId(tramiteId)), CancellationToken.None);
+        Assert.Equal("vencido", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
+        Assert.Equal("cancelada", await Escalar<string>("SELECT estado::text FROM tramites.orden_trabajo WHERE ot_id = @ot", new { ot }));
+        Assert.Equal(0L, await Escalar<long>(
+            "SELECT count(*) FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id) WHERE tp.tramite_id = @tramiteId AND p.estado = 'en_tramite'", new { tramiteId }));
+        // Sin devolución: el pago del plano sigue completado y nadie pidió devolverlo.
+        Assert.Equal(0L, await Escalar<long>(
+            "SELECT count(*) FROM pagos.pago p JOIN pagos.orden_pago o USING (orden_pago_id) WHERE o.tramite_id = @tramiteId AND (p.estado <> 'completed' OR p.devolucion_pedida_en IS NOT NULL)", new { tramiteId }));
+    }
+
     /// <summary>RF-CAS-04 / RF-MOV-08: rechazado sin plano se devuelve (la tarjeta, sola); con plano, no.</summary>
     [Fact]
     public async Task Rf_Cas_04_RechazarSinPlanoDevuelveElPago()

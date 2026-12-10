@@ -66,7 +66,8 @@ public static class RevisionCobro
               + (d.Bloques == 1
                 ? "por eso se cobra 1 bloque más, que no estaba en tu primer pago. "
                 : $"por eso se cobran {d.Bloques} bloques más, que no estaban en tu primer pago. ")
-              + "Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta."
+              + "Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta. "
+              + $"Tienes {Tramites.PlazosExpediente.PlazoDiferencia} días hábiles para pagarlo; si no, tu trámite vence y lo que ya pagaste no se devuelve."
             : null;
 }
 

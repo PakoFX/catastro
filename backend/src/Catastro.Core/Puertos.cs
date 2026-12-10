@@ -54,6 +54,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(EmitirAcuse), "emitir_acuse")]
 [JsonDerivedType(typeof(VencerDocumento), "vencer_documento")]
 [JsonDerivedType(typeof(VencerObservaciones), "vencer_observaciones")]
+[JsonDerivedType(typeof(VencerDiferencia), "vencer_diferencia")]
 [JsonDerivedType(typeof(Vencimientos), "vencimientos")]
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
@@ -93,6 +94,9 @@ public sealed record VencerDocumento(DocumentoId DocumentoId) : Trabajo;
 /// observaciones; si todavía no toca, se vuelve a programar para el día siguiente al límite.
 /// </summary>
 public sealed record VencerObservaciones(TramiteId TramiteId) : Trabajo;
+
+/// <summary>#490 (RF-MOV-08): revisa si el alta pagó la diferencia en sus 15 días hábiles; si no, vence.</summary>
+public sealed record VencerDiferencia(TramiteId TramiteId) : Trabajo;
 
 /// <summary>Vencimientos diarios: órdenes, documentos, plazos de observaciones.</summary>
 public sealed record Vencimientos : Trabajo;
