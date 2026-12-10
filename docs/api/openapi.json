@@ -4928,6 +4928,7 @@
           {
             "name": "caso",
             "in": "query",
+            "description": "`libres`, `mios` o `devueltos` (MIG-9: los que el Director devolvió y siguen sin reenviarse).",
             "schema": {
               "type": "string"
             },
@@ -13708,7 +13709,7 @@
               "string",
               "null"
             ],
-            "description": "RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal."
+            "description": "RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal."
           },
           "mio": {
             "type": [
@@ -15556,7 +15557,7 @@
               "string",
               "null"
             ],
-            "description": "RF-CAS-04 (#236): motivo con el que el Director devolvió la orden de trabajo al Gestor, mientras siga devuelta. Solo para el personal."
+            "description": "RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal."
           }
         }
       },
@@ -15682,7 +15683,7 @@
         "properties": {
           "tipo": {
             "type": "string",
-            "description": "`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`."
+            "description": "`tomar`, `soltar`, `reparto`, `reasignar`, `liberar`, `devolver` (el Director devuelve el caso, con motivo) o `reenviar` (vuelve a esperar al Director)."
           },
           "de": {
             "type": [

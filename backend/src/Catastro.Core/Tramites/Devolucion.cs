@@ -36,4 +36,10 @@ public interface IRepoDevolucion
     /// (0066). <c>false</c> si ya no se cumple alguna de esas condiciones.
     /// </summary>
     Task<bool> ReabrirDocumento(DocumentoId documento, string motivo, CancellationToken ct = default);
+
+    /// <summary>
+    /// MIG-9 (#308): deja en el historial del caso que el Director lo devolvió, con su motivo (0077). El caso se ve
+    /// «devuelto» hasta que vuelve a esperar al Director.
+    /// </summary>
+    Task RegistrarDevolucion(string folio, string motivo, CancellationToken ct = default);
 }
