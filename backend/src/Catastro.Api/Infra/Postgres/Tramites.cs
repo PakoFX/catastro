@@ -1,6 +1,7 @@
 using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Dapper;
 
 namespace Catastro.Api.Infra.Postgres;
@@ -474,4 +475,12 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
     public Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@tramite, @plazo)", new { tramite = tramite.Valor, plazo }, ct));
+
+    private sealed record FilaAvisoOposicion(string Correo, string Clave, DateOnly Plazo, bool Vecino);
+
+    /// <summary>EVE-12: quién se puede oponer y tiene cuenta (0081). Cada uno con la clave, el plazo y si es vecino.</summary>
+    public async Task<IReadOnlyList<(Correo Correo, string Clave, DateOnly Plazo, bool Vecino)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAvisoOposicion>(Cmd(
+            "SELECT correo, clave, plazo, vecino FROM tramites.correos_aviso_oposicion(@tramite)", new { tramite = tramite.Valor }, ct)))
+            .Select(f => (Correo.Desde(f.Correo), f.Clave, f.Plazo, f.Vecino))];
 }
