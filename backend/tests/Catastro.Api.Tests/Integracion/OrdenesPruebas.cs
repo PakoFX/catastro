@@ -1574,6 +1574,13 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"{ruta}/enviar")).Estado);
         var id = await Escalar<long>(
             "SELECT propuesta_id FROM catalogo.propuesta_valor WHERE datos ->> 'ot_id' = @ot::text", new { ot });
+        // #490: el Director ve en el mapa la manzana, el lote y la región antes de decidir.
+        var (listada, lista) = await Pedir(dir, "GET", "/api/v1/valores/propuestas?estado=por_autorizar");
+        Assert.True(listada == HttpStatusCode.OK, lista.ToString());
+        var vista = lista.EnumerateArray().Single(p => p.GetProperty("id").GetInt64() == id);
+        Assert.True(vista.GetProperty("poligono").GetArrayLength() >= 4);
+        Assert.True(vista.GetProperty("lote").GetArrayLength() >= 4);
+        Assert.Equal(objetivo, vista.GetProperty("region_id").GetInt64());
         var (aprobada, valor) = await Pedir(dir, "POST", $"/api/v1/valores/propuestas/{id}/decision", new { decision = "aprueba" });
         Assert.True(aprobada == HttpStatusCode.OK, valor.ToString());
         var (_, actual) = await Pedir(ges, "GET", ruta);
