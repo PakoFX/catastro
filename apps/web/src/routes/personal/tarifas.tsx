@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { DialogoTarifa } from '@/components/catalogos/DialogoTarifa'
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -42,7 +43,7 @@ function Tarifas() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Tarifas" descripcion="Cada cambio es una versión nueva con su vigencia; el historial no se edita ni se borra.">
         <Button asChild variant="outline">
           <Link to="/personal/catalogos" search={{}}>Otros catálogos</Link>
@@ -99,6 +100,6 @@ function Tarifas() {
         </Table>
         <Paginacion pagina={b.pagina} porPagina={POR_PAGINA} total={datos?.total ?? 0} nombre="tarifas" onCambiar={(pagina) => navegar({ search: (s) => ({ ...s, pagina }) })} />
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }

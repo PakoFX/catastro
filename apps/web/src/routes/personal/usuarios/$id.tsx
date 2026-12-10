@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
@@ -52,7 +53,7 @@ function DetalleUsuario() {
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
-  if (detalle.isPending) return <Skeleton className="mx-auto h-96 max-w-4xl" />
+  if (detalle.isPending) return <Skeleton className="mx-auto h-96 max-w-6xl" />
   if (detalle.isError) throw detalle.error
   const d = detalle.data.data
   const u = d.usuario
@@ -63,7 +64,7 @@ function DetalleUsuario() {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <AnchoPagina tipo="detalle">
       <EnlaceRegreso to="/personal/usuarios" search={{ pagina: 1 }}>Usuarios</EnlaceRegreso>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
@@ -151,7 +152,7 @@ function DetalleUsuario() {
               <DialogoMotivo
                 disparador={<Button variant="outline">Reiniciar TOTP</Button>}
                 titulo="Reiniciar el segundo factor (TOTP)"
-                descripcion="Se cierran sus sesiones; la proxima vez que entre dara de alta su app autenticadora de nuevo."
+                descripcion="Se cierran sus sesiones; la próxima vez que entre dará de alta su app autenticadora de nuevo."
                 confirmar="Reiniciar"
                 accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor TOTP reiniciado'))}
               />
@@ -160,7 +161,7 @@ function DetalleUsuario() {
               <DialogoMotivo
                 disparador={<Button variant="outline">Reiniciar e.firma</Button>}
                 titulo="Reiniciar la e.firma"
-                descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona debera confirmarla de nuevo al entrar."
+                descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona deberá confirmarla de nuevo al entrar."
                 confirmar="Reiniciar"
                 accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
               />
@@ -191,7 +192,7 @@ function DetalleUsuario() {
           ))}
         </ul>
       </Panel>
-    </div>
+    </AnchoPagina>
   )
 }
 

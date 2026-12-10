@@ -20,6 +20,7 @@ Los componentes usan los tokens de `apps/web/src/styles/theme.css`. Se mantiene 
 - Hero mínimo de una pantalla visible menos la cabecera, fotografía a tamaño completo, capa guinda gradual y texto blanco legible.
 - Lienzo gris con tarjetas blancas. Espacio entre tarjetas de 20–32 px, padding interior de 24–32 px, radio de 16 px.
 - Contenedor fluido con límite de 1800 px y laterales de 20 px en móvil, 32 px en tablet, 48 px en escritorio y 64 px en pantallas grandes. Mantener los párrafos en torno a 60–75 caracteres por línea.
+- En el personal, el ancho lo da `AnchoPagina`: `datos` (1800 px) para listas, tablas y tableros; `detalle` (`max-w-6xl`) para un solo registro. El visor y el editor cartográfico usan todo el ancho.
 - En acceso, reservar un panel guinda compacto y un formulario de ancho mayor. Apilar a una columna en móvil y omitir el panel lateral cuando el espacio no permita leer ambos.
 - Preferir `grid` de una columna en móvil y dos columnas desde `lg` en los servicios; no crear botones por tarjeta.
 

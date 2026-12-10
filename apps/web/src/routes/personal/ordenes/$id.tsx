@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
@@ -68,6 +69,13 @@ function Orden() {
     await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(getListarOrdenesQueryKey()[0]) })
   }
 
+  if (detalle.isError && !o)
+    return (
+      <div className="flex flex-col gap-4">
+        <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
+        <ErrorConsulta consulta={detalle} />
+      </div>
+    )
   if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
   const e = estadoOt(o.estado)
   const terreno = etiquetaTerreno(o.terreno)

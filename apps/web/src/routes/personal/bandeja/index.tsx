@@ -3,6 +3,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -67,7 +68,7 @@ function Bandeja() {
   const datos = lista.data?.data
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Bandeja de trámites" descripcion="Trámites abiertos, del más reciente al más viejo. Con filtro de estado se incluyen los cerrados." />
       <BarraFiltros>
         <FiltroOpciones
@@ -182,6 +183,6 @@ function Bandeja() {
           onCambiar={(p) => navegar({ search: (s) => ({ ...s, pagina: p }) })}
         />
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }

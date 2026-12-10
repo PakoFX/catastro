@@ -2,7 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Panel } from '@/components/datos/Panel'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { DialogoNuevoRol } from '@/components/usuarios/DialogoNuevoRol'
@@ -29,13 +31,14 @@ function Roles() {
   const refrescar = () => qc.invalidateQueries({ queryKey: getListarRolesQueryKey() })
   const nombreBase = (base: string) => roles.data?.data.elementos.find((r) => r.clave === base)?.nombre ?? base
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina
         titulo="Roles y permisos"
         descripcion="Cada permiso es recurso:acción:alcance y aplica de inmediato. Un rol nuevo parte de uno del personal y hereda lo que ese rol ve. El administrador no recibe permisos de trámites (separación de funciones)."
       >
         {roles.data && <DialogoNuevoRol roles={roles.data.data.elementos} onCreado={(n) => (toast.success(`Rol ${n} creado`), refrescar())} />}
       </EncabezadoPagina>
+      {roles.isError && <ErrorConsulta consulta={roles} />}
       <div className="grid gap-4 lg:grid-cols-2">
         {roles.isPending
           ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-48" />)
@@ -83,6 +86,8 @@ function Roles() {
               </Panel>
             ))}
       </div>
-    </div>
+      {/* Sin el catálogo de permisos no hay botones para editar los roles. */}
+      {roles.data && catalogo.isError && <ErrorConsulta consulta={catalogo} />}
+    </AnchoPagina>
   )
 }
