@@ -346,6 +346,26 @@ public sealed record SolicitudReactivacionFila(long Id, long Usuario, string Nom
         new(s.Id, s.Usuario.Valor, s.Nombre, s.Correo, s.Rol, s.Motivo, s.PedidaEn);
 }
 
+/// <summary>#598: lo que se le mandó a una cuenta por correo y sus enlaces de un solo uso.</summary>
+public sealed record CorreosCuenta(IReadOnlyList<CorreoCuentaFila> Correos, IReadOnlyList<EnlaceCuentaFila> Enlaces);
+
+/// <param name="Asunto">Asunto del correo; el cuerpo no se muestra porque lleva enlaces y códigos.</param>
+/// <param name="Tipo">verificacion, intento_registro (alguien quiso registrarse con su correo), acceso, reactivacion, invitacion o tramite.</param>
+/// <param name="Estado">Envío en la cola: pendiente, en_curso, terminado, fallido o descartado.</param>
+public sealed record CorreoCuentaFila(long Id, string Asunto, string Tipo, DateTimeOffset EnviadoEn, string Estado, DateTimeOffset? TerminadoEn, string? Error)
+{
+    public static CorreoCuentaFila De(CorreoEnviado c) =>
+        new(c.Id, c.Asunto, Correos.Tipo(c.Asunto), c.EnviadoEn, c.Estado, c.TerminadoEn, c.Error);
+}
+
+/// <param name="Proposito">verificar_correo, recuperar_password o reactivar_cuenta.</param>
+/// <param name="Estado">usado, vencido o vigente.</param>
+public sealed record EnlaceCuentaFila(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn, string Estado)
+{
+    public static EnlaceCuentaFila De(EnlaceCuenta e) =>
+        new(e.Proposito, e.Expira, e.UsadoEn, e.UsadoEn is not null ? "usado" : e.Expira <= DateTimeOffset.UtcNow ? "vencido" : "vigente");
+}
+
 /// <param name="Aprobar"><c>true</c> reactiva la cuenta; <c>false</c> rechaza la solicitud.</param>
 /// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
 public sealed record DecisionReactivacion(bool Aprobar, string Motivo);

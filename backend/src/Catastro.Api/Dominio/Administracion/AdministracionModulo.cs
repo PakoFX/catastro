@@ -50,6 +50,9 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/usuarios/{id:long}/baja", DarDeBaja).WithName("dar_de_baja")
             .WithSummary("MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/usuarios/{id:long}/correos", CorreosDeCuenta).WithName("correos_de_usuario")
+            .WithSummary("#598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/usuarios/{id:long}/reactivar", Reactivar).WithName("reactivar_usuario")
             .WithSummary("#592: reactiva una cuenta dada de baja, con motivo y segundo factor reciente; le avisa por correo y cierra su solicitud pendiente.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -204,6 +207,13 @@ public sealed class AdministracionModulo : IModulo
         var motivo = Motivo.Nuevo(b.Motivo);
         await ServicioAdministracion.Reactivar(pg, config.UrlPublica, s.Ctx, new UsuarioId(id), motivo, ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<CorreosCuenta>> CorreosDeCuenta(long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        var (correos, enlaces) = await ServicioAdministracion.CorreosDeCuenta(pg, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.Ok(new CorreosCuenta([.. correos.Select(CorreoCuentaFila.De)], [.. enlaces.Select(EnlaceCuentaFila.De)]));
     }
 
     private static async Task<Ok<Lista<SolicitudReactivacionFila>>> Reactivaciones(Sesion s, Pg pg, CancellationToken ct)

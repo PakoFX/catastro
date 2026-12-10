@@ -242,6 +242,50 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             SelectReactivacion + " WHERE s.estado = 'pendiente' ORDER BY s.pedida_en, s.solicitud_id", null, ct)))
             .Select(f => f.Dominio())];
 
+    // #598: se lee de la cola solo el asunto (el cuerpo lleva enlaces y códigos). El correo se busca por la dirección
+    // actual de la cuenta; si la cambió, los correos a la anterior no salen aquí.
+    public async Task<IReadOnlyList<CorreoEnviado>> CorreosDeUsuario(UsuarioId id, int limite, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaCorreo>(Cmd(
+            """
+            SELECT c.trabajo_id AS id, c.payload->>'asunto' AS asunto, c.ejecutar_en AS enviado_en, v.estado,
+                   c.terminado_en, c.ultimo_error AS error
+              FROM auditoria.cola_trabajo c
+              JOIN auditoria.v_trabajo v USING (trabajo_id)
+             WHERE c.tipo = 'enviar_correo'
+               AND lower(c.payload->>'para') = (SELECT lower(u.correo::text) FROM seguridad.usuario u WHERE u.usuario_id = @id)
+             ORDER BY c.trabajo_id DESC
+             LIMIT @limite
+            """,
+            new { id = id.Valor, limite },
+            ct))).Select(f => f.Dominio())];
+
+    public async Task<IReadOnlyList<EnlaceCuenta>> EnlacesDeUsuario(UsuarioId id, int limite, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaEnlace>(Cmd(
+            "SELECT proposito, expira, usado_en FROM seguridad.token_un_uso WHERE usuario_id = @id ORDER BY expira DESC LIMIT @limite",
+            new { id = id.Valor, limite },
+            ct))).Select(f => f.Dominio())];
+
+    private sealed class FilaCorreo
+    {
+        public long Id { get; init; }
+        public string Asunto { get; init; } = "";
+        public DateTime EnviadoEn { get; init; }
+        public string Estado { get; init; } = "";
+        public DateTime? TerminadoEn { get; init; }
+        public string? Error { get; init; }
+
+        public CorreoEnviado Dominio() => new(Id, Asunto, Utc(EnviadoEn), Estado, TerminadoEn is { } t ? Utc(t) : null, Error);
+    }
+
+    private sealed class FilaEnlace
+    {
+        public string Proposito { get; init; } = "";
+        public DateTime Expira { get; init; }
+        public DateTime? UsadoEn { get; init; }
+
+        public EnlaceCuenta Dominio() => new(Proposito, Utc(Expira), UsadoEn is { } u ? Utc(u) : null);
+    }
+
     public async Task<SolicitudReactivacion?> ReactivacionPendiente(long id, CancellationToken ct = default)
     {
         // Primero se bloquea la solicitud (la vista no admite FOR UPDATE) y luego se lee con sus datos.
