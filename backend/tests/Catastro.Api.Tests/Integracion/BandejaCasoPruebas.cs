@@ -55,7 +55,7 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
 
         Assert.Equal(HttpStatusCode.OK, (await Post(cGes, R("/caso/tomar"))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cGes, R("/caso/soltar"), new { motivo = "no" })).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cOtro, R("/caso/soltar"), new { motivo = "No es mío" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cOtro, R("/caso/soltar"), new { motivo = "No es mi caso" })).Estado);
 
         var (e, caso) = await Post(cGes, R("/caso/soltar"), new { motivo = "Me toca ventanilla" });
         Assert.Equal(HttpStatusCode.OK, e);
@@ -66,7 +66,7 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         Assert.Equal("Me toca ventanilla", movimientos[1].GetProperty("motivo").GetString());
 
         // Ya libre: soltarlo otra vez no se puede.
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, R("/caso/soltar"), new { motivo = "Otra vez" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, R("/caso/soltar"), new { motivo = "Lo suelto otra vez" })).Estado);
         // El ciudadano no ve el historial del caso.
         Assert.Equal(JsonValueKind.Null, (await Get(cCiu, R("/caso"))).GetProperty("movimientos").ValueKind);
     }

@@ -99,7 +99,7 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         api.MapGet("/casos/gestores", Gestores).WithName("gestores_activos").WithTags("tramites")
-            .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.")
+            .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
             .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.")
@@ -152,10 +152,10 @@ public sealed class CasosModulo : IModulo
         return TypedResults.Ok(await casos.Reasignar(s.Ctx, folio, c.Gestor, c.Motivo, ct));
     }
 
-    private static async Task<Ok<IReadOnlyList<GestorCaso>>> Gestores(Sesion s, ServicioCasos casos, CancellationToken ct)
+    private static async Task<Ok<IReadOnlyList<GestorCaso>>> Gestores(string? folio, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir(Reasignar);
-        return TypedResults.Ok(await casos.Gestores(s.Ctx, ct));
+        return TypedResults.Ok(await casos.Gestores(s.Ctx, folio, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Soltar(string folio, SolicitudSoltar c, Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -322,7 +322,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task<CasoTramite> Reasignar(Contexto ctx, string folio, long gestor, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirRol(Rol.Director);
         await using var tx = await pg.Iniciar(ctx, ct);
         var t = await Tramite(tx, folio, ct);
@@ -337,7 +337,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             case "propio":
                 throw new Validacion("gestor", "Ese Gestor pidió el trámite; no puede llevarlo");
             case "mismo":
-                throw new Conflicto("El caso ya lo lleva ese Gestor");
+                throw new Validacion("gestor", "El caso ya lo lleva ese Gestor; elige otro"); // MIG-8 (#307)
             default:
                 throw new Prohibido("solo el Director reasigna casos");
         }
@@ -346,12 +346,13 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         return v;
     }
 
-    public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, CancellationToken ct)
+    /// <summary>RF-CAS-06. Con <paramref name="folio"/>, sin quien ya lleva ese caso ni quien lo pidió (MIG-8, #307).</summary>
+    public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, string? folio, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ctx.ExigirRol(Rol.Director);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var g = await tx.GestoresActivos(ct);
+        var g = await tx.GestoresActivos(folio, ct);
         await tx.Confirmar(ct);
         return g;
     }
@@ -363,7 +364,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task<CasoTramite> Soltar(Contexto ctx, string folio, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirRol(Rol.Gestor);
         await using var tx = await pg.Iniciar(ctx, ct);
         var t = await Tramite(tx, folio, ct);
@@ -479,7 +480,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task Rechazar(Contexto ctx, string folio, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
         var t = await Tramite(tx, folio, ct);
@@ -525,7 +526,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(exigir);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
@@ -568,7 +569,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task DevolverOrden(Contexto ctx, long id, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirRol(Rol.Director);
         await using var tx = await pg.Iniciar(ctx, ct);
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");

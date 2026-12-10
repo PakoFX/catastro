@@ -8735,8 +8735,18 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.",
+        "summary": "RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.",
         "operationId": "gestores_activos",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",

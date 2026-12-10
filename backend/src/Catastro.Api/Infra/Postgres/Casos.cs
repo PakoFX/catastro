@@ -58,8 +58,15 @@ public sealed partial class PgTx : IRepoDevolucion
             "SELECT tramites.reasignar_caso(@id, @gestor, @motivo)", new { id = tramite.Valor, gestor = gestor.Valor, motivo }, ct)) ?? "prohibido";
 
     /// <summary>Gestores activos y cuántos casos abiertos lleva cada uno (solo para el Director).</summary>
-    public async Task<IReadOnlyList<GestorCaso>> GestoresActivos(CancellationToken ct = default) =>
-        [.. await Conexion.QueryAsync<GestorCaso>(Cmd("SELECT usuario_id AS id, nombre, abiertos FROM tramites.gestores_activos()", null, ct))];
+    public async Task<IReadOnlyList<GestorCaso>> GestoresActivos(string? folio = null, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<GestorCaso>(Cmd(
+            """
+            SELECT g.usuario_id AS id, g.nombre, g.abiertos FROM tramites.gestores_activos() g
+             WHERE NOT EXISTS (SELECT 1 FROM tramites.tramite t
+                                WHERE t.folio = @folio AND g.usuario_id IN (t.asignado_a, t.solicitante_id))
+            """,
+            new { folio },
+            ct))];
 
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
