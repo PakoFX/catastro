@@ -840,6 +840,39 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
     }
 
+    /// <summary>EVE-15 (#472, ADR-0011): el Administrador ve la lista y el detalle de las órdenes, pero no las traza ni las autoriza.</summary>
+    [Fact]
+    public async Task Eve_15_ElAdministradorVeLasOrdenesSinTocarlas()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (adm, _, _) = await Con(api, Rol.Administrador);
+        var (predioId, uuid) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(predioId);
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { uuid }, causa = "duplicado" });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        var folio = Texto(t, "folio");
+        await ExpedienteAprobado(cc, ges, t);
+
+        var (e2, l) = await Pedir(adm, "GET", "/api/v1/ordenes-trabajo");
+        Assert.True(e2 == HttpStatusCode.OK, l.ToString());
+        var ot = l.EnumerateArray().First(o => Texto(o, "tramite_folio") == folio);
+        var id = ot.GetProperty("id").GetInt64();
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{id}{s}";
+        var (e3, d) = await Pedir(adm, "GET", Ruta(""));
+        Assert.True(e3 == HttpStatusCode.OK, d.ToString());
+        Assert.Equal(("por_autorizar", folio), (Texto(d, "estado"), Texto(d, "tramite_folio")));
+
+        // Solo lectura: ni traza, ni descarta, ni autoriza, ni regresa.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "PUT", Ruta("/trazo"), new { poligonos = Array.Empty<object>() })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "DELETE", Ruta("/trazo"))).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", Ruta("/autorizar"))).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", Ruta("/regresar"), new { motivo = "no debería poder" })).Estado);
+        var (e4, d2) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e4 == HttpStatusCode.OK, d2.ToString()); // la orden sigue intacta para el Director
+    }
+
     // --- MIG-9 (#308): cada devolución del Director queda en el historial del caso ------------------------------------
 
     /// <summary>El motivo pendiente del caso y sus devoluciones y reenvíos, en orden.</summary>

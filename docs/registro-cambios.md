@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve las órdenes de trabajo, solo lectura (EVE-15, #472)
+
+- **Qué cambió:** `GET /ordenes-trabajo` y `GET /ordenes-trabajo/{id}` aceptan también `tramite:ver:todos` (`Ver` en `OrdenesModulo.cs`), así que el Administrador ve la lista y el detalle de las órdenes (con su trazo). Trazar, descartar, enviar, autorizar y regresar siguen pidiendo sus permisos de siempre: el ADM recibe 403. Las tablas que leen esas consultas no tienen RLS que lo impida (`tramite_ver` ya incluye al ADM) y no se bloquea ninguna fila. Nueva prueba `Eve_15_ElAdministradorVeLasOrdenesSinTocarlas`. Solo cambia el texto del permiso en el contrato.
+- **Por qué:** con `adm@`, la baja `CAT-2026-000011` se veía en la bandeja, pero su orden daba 403 (ADR-0011: el Administrador ve todo, no autoriza).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No hay migración.
+
 ## 2026-12-10 · La calle del alta sale del mapa, con sus «entre calles», y el Gestor ve si coincide con el trazo (#506)
 
 - **Qué cambió:**
@@ -20,7 +27,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Orden de trabajo:** el detalle trae `calle_declarada` (calle, entre calles, la calle del trazo y si coinciden).
   - **Web:** en «Dar de alta un predio», con el punto marcado se elige la calle (con su distancia) o «No aparece: uso la que escribí», y las dos «entre calles». En la orden, el Gestor ve la calle declarada y un aviso si el lote trazado da a otra; el aviso no bloquea.
 - **Por qué:** issue #506. La calle del alta era texto libre; el mapa ya tiene las calles y se le asigna una al predio al activarlo. Lo tomamos nosotros a petición de Pako.
-- **Commit:** `pendiente`.
+- **Commit:** `927a651`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. Las columnas de la 0093 se quedan (una migración aplicada no se edita); si estorban, una migración nueva las quita.
 
 ## 2026-12-10 · El tablero del Director avisa de las propuestas de zonas y valores por autorizar (#496)
