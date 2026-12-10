@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { sinBrincos } from './sinBrincos'
+
 for (const [rol, nombre] of [
   ['GES', 'Ana Pérez'],
   ['DIR', 'Luis García'],
@@ -18,6 +20,7 @@ for (const [rol, nombre] of [
 
     const saludo = page.getByRole('heading', { name: `Bienvenido, ${nombre}`, level: 1 })
     await expect(saludo).toBeVisible()
+    if (rol === 'ADM') await expect(page.getByRole('region', { name: 'Bandeja de trabajo' })).toHaveCount(0)
 
     if (rol === 'DIR') {
       const fecha = page.getByRole('region', { name: 'Fecha' })
@@ -147,6 +150,68 @@ for (const rol of ['GES', 'DIR'] as const) {
     }
   })
 }
+
+test('KAT-29: el Administrador consulta casos recientes y vencidos desde la portada', async ({ page }) => {
+  const errores: string[] = []
+  page.on('pageerror', (error) => errores.push(error.message))
+  page.on('console', (mensaje) => {
+    if (mensaje.type() === 'error') errores.push(mensaje.text())
+  })
+
+  await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+    json: {
+      rol: 'ADM', nombre: 'María Flores', elevada: true, segundo_factor: true, tiene_efirma: false,
+      permisos: ['tramite:ver:todos', 'caso:reasignar:todos', 'usuario:administrar:todos'],
+    },
+  }))
+  await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({
+    json: { usuarios: { por_rol_estado: [], altas_30_dias: [] } },
+  }))
+  await page.route('https://api.open-meteo.com/v1/forecast?**', (peticion) =>
+    peticion.fulfill({ json: { current: { temperature_2m: 27.4, weather_code: 3, is_day: 1 } } }))
+
+  const elementos = [
+    { folio: 'CAT-2026-000052', tipo: 'cedula', estado: 'por_autorizar', titular: 'Titular reciente', fecha_solicitud: '2026-12-09T12:00:00Z', fecha_limite: '2026-12-15', dias_habiles: 3 },
+    { folio: 'CAT-2026-000051', tipo: 'alta', estado: 'en_revision', titular: 'Titular del caso vencido', fecha_solicitud: '2026-12-01T12:00:00Z', fecha_limite: '2026-12-09', dias_habiles: -1, orden: { id: 51, estado: 'por_autorizar' } },
+  ]
+  let responder = () => {}
+  const espera = new Promise<void>((resolver) => { responder = resolver })
+  await page.route('**/api/v1/tramites?**', async (peticion) => {
+    const parametros = new URL(peticion.request().url()).searchParams
+    expect(parametros.get('caso')).toBeNull()
+    expect(parametros.get('abiertos')).toBe('true')
+    await espera
+    return peticion.fulfill({ json: { elementos, total: elementos.length } })
+  })
+  const consultasDeAutorizacion: string[] = []
+  await page.route(/\/api\/v1\/(?:tramites\/[^/]+\/cobros|valores\/propuestas)(?:\?|$)/, (peticion) => {
+    consultasDeAutorizacion.push(new URL(peticion.request().url()).pathname)
+    return peticion.fulfill({ status: 403 })
+  })
+
+  await page.goto('/personal')
+  await expect(page.getByRole('region', { name: 'Cargando bandeja de trabajo' })).toHaveAttribute('aria-busy', 'true')
+  const tablero = page.getByRole('region', { name: 'Bandeja de trabajo' })
+  await sinBrincos(page, {
+    saludo: page.getByRole('heading', { name: 'Bienvenido, María Flores' }),
+    fecha: page.getByRole('region', { name: 'Fecha' }),
+  }, async () => {
+    responder()
+    await expect(tablero).toBeVisible()
+  })
+
+  const recientes = tablero.getByRole('heading', { name: 'Casos recientes' }).locator('..')
+  const vencidos = tablero.getByRole('heading', { name: 'Casos vencidos' }).locator('..')
+  await expect(recientes.getByRole('list').getByRole('link')).toHaveText(['CAT-2026-000052', 'CAT-2026-000051'])
+  await expect(recientes.getByRole('link', { name: 'Ver bandeja de trámites' })).toHaveAttribute('href', '/personal/bandeja?pagina=1')
+  await expect(vencidos.getByRole('link', { name: 'CAT-2026-000051' })).toHaveAttribute('href', '/personal/bandeja/CAT-2026-000051')
+  await expect(vencidos.getByRole('listitem')).toHaveCount(1)
+  await expect(tablero.getByRole('heading')).toHaveText(['Casos recientes', 'Casos vencidos'])
+  await expect(tablero.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Indicadores del personal' })).toBeVisible()
+  expect(consultasDeAutorizacion).toEqual([])
+  expect(errores).toEqual([])
+})
 
 test('#496: el Director ve las propuestas de zonas y valores por autorizar', async ({ page }, info) => {
   await page.setViewportSize({ width: info.project.name === 'telefono' ? 360 : 1280, height: 800 })
