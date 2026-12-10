@@ -94,6 +94,8 @@ export function MapaEditor({
   const avisarCentro = useRef(onCentro)
   avisarCentro.current = onCentro
   const encuadrado = useRef(false)
+  /** #524: los lotes cambiaron por fuera del dibujo (la tabla, descartar o el servidor), no con el ratón. */
+  const cambioDeFuera = useRef(false)
 
   useEffect(() => {
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
@@ -160,6 +162,7 @@ export function MapaEditor({
   useEffect(() => {
     if (!dibujo) return
     if (JSON.stringify(poligonosDe(dibujo).map(anilloDe)) === JSON.stringify(lotes)) return
+    cambioDeFuera.current = true
     dibujo.clear()
     const completos = lotes.filter((l) => l.length >= 3)
     if (completos.length)
@@ -171,11 +174,32 @@ export function MapaEditor({
     if (!mapa) return
     const features = referencia.filter((a) => a.length >= 3).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: cerrado(a) } }))
     ;(mapa.getSource('referencia') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
+    const encuadrar = (puntos: Vertice[]) =>
+      mapa.fitBounds(
+        puntos.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(puntos[0], puntos[0])),
+        { padding: 120, maxZoom: 19, duration: 0 },
+      )
     const puntos = [...lotes, ...referencia].flat()
-    if (encuadrado.current || !puntos.length) return
-    encuadrado.current = true
-    const b = puntos.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(puntos[0], puntos[0]))
-    mapa.fitBounds(b, { padding: 120, maxZoom: 19, duration: 0 })
+    if (!encuadrado.current) {
+      if (!puntos.length) return
+      encuadrado.current = true
+      cambioDeFuera.current = false
+      encuadrar(puntos)
+      return
+    }
+    // #524: si los vértices llegaron de la tabla y el trazo quedó fuera de la vista o tan chico que no se ve, se encuadra.
+    // Lo que se dibuja con el ratón ya está a la vista, así que dibujar no mueve el mapa.
+    if (!cambioDeFuera.current) return
+    cambioDeFuera.current = false
+    const trazo = lotes.filter((l) => l.length >= 3).flat()
+    if (!trazo.length) return
+    const vista = mapa.getBounds()
+    const enPantalla = trazo.map((v) => mapa.project(v))
+    const lado = Math.max(
+      Math.max(...enPantalla.map((p) => p.x)) - Math.min(...enPantalla.map((p) => p.x)),
+      Math.max(...enPantalla.map((p) => p.y)) - Math.min(...enPantalla.map((p) => p.y)),
+    )
+    if (trazo.some((v) => !vista.contains(v)) || lado < 24) encuadrar(trazo)
   }, [mapa, lotes, referencia])
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])

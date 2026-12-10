@@ -1,6 +1,8 @@
 import { CircleCheck, CircleDashed, CircleX, Info } from 'lucide-react'
+import { Fragment } from 'react'
 
-import type { ValidacionTrazoOutput } from '@/lib/api/modelos'
+import type { PredioOrdenOutput, ValidacionTrazoOutput } from '@/lib/api/modelos'
+import { formatoClave } from '@/lib/formato'
 
 const m2 = (v: string | number) => `${Number(v).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`
 
@@ -56,6 +58,32 @@ export function ResumenTrazo({
       <p role="status" className="flex min-h-[calc(2lh+1.5rem)] gap-2 rounded-md border border-info-fg/30 bg-info-bg p-3 text-sd text-info-fg">
         <Info className="size-5 shrink-0" aria-hidden />
         {v?.problema ?? 'El trazo queda en borrador hasta que el Director lo autorice. No puedes autorizar tus propios trazos.'}
+      </p>
+    </>
+  )
+}
+
+/**
+ * #524: la orden ya autorizada no tiene borrador que validar (la API solo valida con la orden abierta). En vez de las
+ * revisiones vacías, lo que quedó en el padrón: cada predio resultante con su clave y la superficie autorizada.
+ */
+export function TrazoAutorizado({ predios }: { predios: PredioOrdenOutput[] }) {
+  return (
+    <>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-b1">
+        {predios.map((p, i) => (
+          <Fragment key={p.uuid}>
+            <dt className="text-muted-foreground">{predios.length > 1 ? `Predio ${i + 1}` : 'Predio'}</dt>
+            <dd className="text-right font-mono">{p.clave ? formatoClave(p.clave) : 'sin clave'}</dd>
+            <dt className="text-muted-foreground">Superficie autorizada</dt>
+            <dd className="text-right font-mono">{m2(p.superficie_m2)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <p role="status" className="flex gap-2 rounded-md border border-success-fg/30 bg-success-bg p-3 text-sd text-success-fg">
+        <CircleCheck className="size-5 shrink-0" aria-hidden />
+        El Director autorizó este trazo. Al autorizar se revisó otra vez que estuviera dentro del municipio y de su manzana, y
+        sin traslape con otros predios.
       </p>
     </>
   )

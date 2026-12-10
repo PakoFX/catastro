@@ -12,11 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
+
+- **Qué cambió:**
+  - `MapaEditor.tsx`: si los vértices cambian desde la tabla (o al descartar, o los manda el servidor) y el trazo queda fuera de la vista o tan chico que no se ve, el mapa lo encuadra. Lo que se dibuja con el ratón no mueve el mapa.
+  - `ResumenTrazo.tsx` (`TrazoAutorizado`) y `personal/ordenes/$id.tsx`: con la orden cerrada, el panel muestra cada predio resultante con su clave y la superficie autorizada, y avisa que el trazo pasó las revisiones al autorizarse.
+  - `e2e/editor.spec.ts`: prueba nueva del encuadre con vértices escritos, y la de RF-EDI-04 revisa el panel tras autorizar.
+- **Por qué:** issue #524 (Eve, al probar un alta completa en el navegador). El mapa encuadraba una sola vez, así que los vértices escritos en la tabla no lo movían. Tras autorizar, la API ya no manda validación (solo valida con la orden abierta), y el panel salía con «Área calculada —», las revisiones vacías y la superficie trazada rotulada como «Área en escritura». Autorizar vuelve a validar el trazo (`ServicioOrdenes.Autorizar`), así que el aviso es cierto. Lo tomó Eve con el acuerdo de Pako.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · El trazo importado de Google Earth ya se dibuja en el editor (RF-EDI-02, #558)
 
 - **Qué cambió:** `MapaEditor` redondea cada vértice a 8 decimales (`redondearVertice` en `lib/ordenes.ts`, ~1 mm) antes de dárselo a TerraDraw. Nueva prueba en `ordenes.test.ts`.
 - **Por qué:** Google Earth exporta KML con ~15 decimales y TerraDraw rechaza en silencio los polígonos con más de 9: la tabla mostraba los vértices y el servidor validaba el trazo, pero el mapa no pintaba nada.
-- **Commit:** `pendiente`.
+- **Commit:** `57a1a48`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
 
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
