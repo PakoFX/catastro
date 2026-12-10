@@ -20,6 +20,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
+## 2026-12-10 · Aviso de derechos: sin licencia de uso y el logotipo es del Ayuntamiento
+
+- **Qué cambió:** `LICENSE` con «Todos los derechos reservados» y sección «Derechos» en el README. El repositorio es público solo para consulta; el nombre, escudo, logotipo e identidad del H. Ayuntamiento de Coatzacoalcos son de sus titulares y se usan solo con fines académicos.
+- **Por qué:** decisión de Pako: que nadie reutilice el proyecto y que quede claro qué no es del equipo.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`.
+
 ## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
 
 - **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
