@@ -141,7 +141,10 @@ public sealed partial class PgTx : IRepoOrdenes
         double? Y1,
         double? Px,
         double? Py,
-        string? TerrenoDeclarado);
+        string? TerrenoDeclarado,
+        long? CercanaId,
+        string? CercanaNumero,
+        int? CercanaDistancia);
 
     private sealed record FilaOrdenPredio(
         long PredioId,
@@ -167,7 +170,8 @@ public sealed partial class PgTx : IRepoOrdenes
                    coalesce(ST_YMin(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMin(c.geom::box2d)) AS y0,
                    coalesce(ST_XMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMax(c.geom::box2d)) AS x1,
                    coalesce(ST_YMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMax(c.geom::box2d)) AS y1,
-                   ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado
+                   ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado,
+                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -181,6 +185,17 @@ public sealed partial class PgTx : IRepoOrdenes
                     WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
                     THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) ELSE o.editor_id END
               LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
+              -- Alta sin manzana: la más cercana al punto del ciudadano, a 100 m o menos. La caja usa el índice
+              -- GiST y cabe en la que encuadra el mapa (0.0012°); la distancia se mide en metros (UTM 15N).
+              LEFT JOIN LATERAL (
+                    SELECT m.manzana_id, m.numero::text AS numero, round(d.metros)::int AS distancia
+                      FROM cartografia.manzana m,
+                           LATERAL (SELECT ST_Distance(ST_Transform(m.geom, 32615), ST_Transform(p.punto_referencia, 32615)) AS metros) d
+                     WHERE t.tipo = 'alta' AND p.manzana_id IS NULL AND p.punto_referencia IS NOT NULL
+                       AND m.geom && ST_Expand(p.punto_referencia, 0.0012)
+                       AND d.metros <= 100
+                     ORDER BY d.metros, m.manzana_id
+                     LIMIT 1) mc ON true
              WHERE o.ot_id = @id
             """,
             new { id },
@@ -225,7 +240,10 @@ public sealed partial class PgTx : IRepoOrdenes
             oposicion,
             zona,
             punto,
-            r.TerrenoDeclarado);
+            r.TerrenoDeclarado,
+            (r.CercanaId, r.CercanaNumero, r.CercanaDistancia) is (long mid, string num, int dist)
+                ? new ManzanaCercana(mid, num, dist)
+                : null);
     }
 
     private sealed record FilaOrdenTrabajo(

@@ -1444,6 +1444,35 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     [Fact]
+    public async Task Pak_18_ElEditorProponeLaManzanaMasCercanaAlPuntoDelCiudadano()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (_, _, ot) = await AltaPagada(ges, dir);
+        var (manzana, mx, my) = await Manzana();
+        var ruta = $"/api/v1/ordenes-trabajo/{ot}";
+
+        var (_, sinPunto) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(JsonValueKind.Null, sinPunto.GetProperty("manzana_cercana").ValueKind);
+
+        await using (var c = Dueno())
+        {
+            await c.ExecuteAsync(
+                """
+                UPDATE cartografia.predio SET punto_referencia = ST_Transform(ST_SetSRID(ST_MakePoint(@x, @y), 32615), 4326)
+                 WHERE predio_id = (SELECT predio_id FROM tramites.ot_predio WHERE ot_id = @ot)
+                """,
+                new { x = mx + 25, y = my + 53, ot }); // 3 m al norte; la vecina del norte, si existe, queda a 7 m
+        }
+        var (estado, conPunto) = await Pedir(ges, "GET", ruta);
+        Assert.True(estado == HttpStatusCode.OK, conPunto.ToString());
+        var cercana = conPunto.GetProperty("manzana_cercana");
+        Assert.Equal(manzana, cercana.GetProperty("id").GetInt64());
+        Assert.Equal(3, cercana.GetProperty("distancia_m").GetInt32());
+        Assert.Matches("^[0-9]{3}$", Texto(cercana, "numero"));
+    }
+
+    [Fact]
     public async Task Pak_19_ElGestorProponeManzanaYRetomaElLoteDespuesDeLaAprobacion()
     {
         var (ges, _, _) = await Con(api, Rol.Gestor);

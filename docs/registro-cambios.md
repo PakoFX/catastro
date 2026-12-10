@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor propone la manzana más cercana al punto del ciudadano (PAK-18, #299)
+
+- **Qué cambió:** `GET /ordenes-trabajo/{id}` agrega `manzana_cercana` (`id` de las teselas, `numero` y `distancia_m`): en un alta sin manzana, la más cercana al punto que marcó el ciudadano, si está a 100 m o menos. El editor la ilumina mientras la validación no da otra y escribe «Manzana más cercana al punto: 012 (a 8 m)» en lugar de «Sin manzana todavía».
+- **Por qué:** issue #299. El Gestor abría la orden sin saber en qué manzana trazar. Lo demás del issue (punto, expediente en el editor, ayuda y ejemplos de importación, contorno de manzanas) ya había entrado el 9 de diciembre.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`. No escribe en la base.
+
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
 
 - **Qué cambió:** `GET /tramites` (bandeja) acepta `gestor` (los casos que lleva ese usuario) y `persona` (CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`). En la web, el Director tiene el filtro «Gestor» (la lista de `/casos/gestores` es suya; el Gestor ya tiene «Míos») y los dos roles tienen «CURP o RFC», validado con Zod; los dos viajan en la URL. Con `EXPLAIN` sobre el padrón completo, la búsqueda usa los índices únicos de CURP y RFC. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.

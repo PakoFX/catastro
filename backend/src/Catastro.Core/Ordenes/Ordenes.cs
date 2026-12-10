@@ -209,12 +209,16 @@ public sealed record PredioOt(
     IReadOnlyList<double[][]> Contorno,
     IReadOnlyList<double[][]> Lotes);
 
+/// <summary>Manzana más cercana al punto declarado; <paramref name="Id"/> es el de las teselas del mapa.</summary>
+public sealed record ManzanaCercana(long Id, string Numero, int DistanciaM);
+
 public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Motivo);
 
 /// <summary>Lo que el editor necesita para trazar.</summary>
 /// <param name="CajaColonia">[oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.</param>
 /// <param name="Oposicion">Cambio de propietario: plazo y oposición (RF-MOV-02).</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio y la propuesta.</param>
+/// <param name="Cercana">Alta sin manzana: la más cercana al punto del ciudadano, para empezar a trazar.</param>
 public sealed record DetalleOt(
     ResumenOt Resumen,
     TipoTramite TipoTramite,
@@ -227,7 +231,8 @@ public sealed record DetalleOt(
     Oposicion? Oposicion,
     CambioZona? Zona,
     double[]? Punto = null,
-    string? Terreno = null)
+    string? Terreno = null,
+    ManzanaCercana? Cercana = null)
 {
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()
