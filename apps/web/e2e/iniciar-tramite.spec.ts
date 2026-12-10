@@ -79,7 +79,7 @@ test('con sesión · la portada ofrece «Ir a mis predios» en lugar de «Crear 
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
 })
 
-test('al iniciar sesión desde Inicio · lleva a «Mis predios» y la portada saluda con el nombre de la cuenta', async ({ page }) => {
+test('al iniciar sesión desde Inicio · se queda en la portada y saluda con el nombre de la cuenta', async ({ page }) => {
   await simularApi(page, { conSesion: false })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
@@ -87,30 +87,28 @@ test('al iniciar sesión desde Inicio · lleva a «Mis predios» y la portada sa
   await page.getByLabel('Correo, CURP o RFC').fill('ana@correo.mx')
   await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
-  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-  await seQuedaEn(page, '/mis-predios')
-  await page.getByRole('link', { name: 'Inicio', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/')
   const encabezado = page.getByRole('banner')
   await expect(encabezado.getByText('Ana Pérez', { exact: true })).toBeVisible()
   await encabezado.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
 })
 
-test('con sesión · /ingreso y /registro no muestran el formulario: van a «volver» o a «Mis predios»', async ({ page }) => {
+test('con sesión · /ingreso y /registro no muestran el formulario: van a «volver» o a la portada', async ({ page }) => {
   await simularApi(page, { conSesion: true })
   await page.goto('/ingreso?volver=%2F')
   await seQuedaEn(page, '/')
   await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
 
-  await page.goto('/ingreso')
+  await page.goto('/ingreso?volver=%2Fmis-predios')
   await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
   await seQuedaEn(page, '/mis-predios')
   await expect(page.getByRole('heading', { name: 'Te damos la bienvenida' })).toHaveCount(0)
 
   await page.goto('/registro')
-  await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-  await seQuedaEn(page, '/mis-predios')
+  await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible({ timeout: 15_000 })
+  await seQuedaEn(page, '/')
   await expect(page.getByRole('heading', { name: 'Registro de Contribuyente' })).toHaveCount(0)
 })
 
@@ -179,7 +177,7 @@ for (const [rol, nombre, permisos] of [
   ['CIU', 'Ana Pérez', ['predio:ver:propios', 'tramite:solicitar:propios']],
   ['MOR', 'Notaría 4', ['predio:ver:propios', 'predio:ver:instrumento', 'tramite:solicitar:propios']],
 ] as const) {
-  test(`PAK-14 · ${rol} tras iniciar sesión sin volver llega a «Mis predios»`, async ({ page }) => {
+  test(`${rol} tras iniciar sesión sin volver se queda en la portada`, async ({ page }) => {
     await simularApi(page, {
       conSesion: false,
       cuenta: { rol, nombre, elevada: false, segundo_factor: false, tiene_efirma: false, permisos: [...permisos] },
@@ -188,8 +186,8 @@ for (const [rol, nombre, permisos] of [
     await page.getByLabel('Correo, CURP o RFC').fill('cuenta@correo.mx')
     await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
     await page.getByRole('button', { name: 'Iniciar sesión' }).click()
-    await expect(misPredios(page)).toBeVisible({ timeout: 15_000 })
-    await seQuedaEn(page, '/mis-predios')
+    await expect(page.getByRole('heading', { name: `BIENVENIDO, ${nombre}`, level: 1 })).toBeVisible({ timeout: 15_000 })
+    await seQuedaEn(page, '/')
   })
 }
 
