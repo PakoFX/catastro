@@ -1,3 +1,4 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
@@ -36,7 +37,9 @@ function Pago() {
         <p className="min-h-6 text-muted-foreground">{t && `${TIPOS_TRAMITE[t.tipo] ?? t.tipo} · ${folio}`}</p>
       </div>
       <PasosTramite actual={emitido ? 'Emisión' : 'Pago'} />
-      {!t ? (
+      {detalle.isError ? (
+        <ErrorConsulta consulta={detalle} />
+      ) : !t ? (
         <EsqueletoPago />
       ) : t.estado === 'por_pagar' || emitido ? (
         <PaginaPago folio={folio} cargoRetorno={id} onPagado={() => detalle.refetch()} />
