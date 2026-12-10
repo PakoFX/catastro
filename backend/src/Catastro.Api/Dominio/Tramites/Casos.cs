@@ -318,15 +318,15 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         return v;
     }
 
-    /// <summary>RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo (ADR-0010).</summary>
+    /// <summary>RF-CAS-06: el Director o el Administrador asigna un caso libre o lo pasa a otro Gestor activo, con motivo (ADR-0011). Queda en el historial y en la bitácora.</summary>
     public async Task<CasoTramite> Reasignar(Contexto ctx, string folio, long gestor, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var m = MotivoCaso.Exigir(motivo);
-        var actor = ctx.ExigirRol(Rol.Director);
+        var actor = ctx.ExigirRol(Rol.Director, Rol.Administrador);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var t = await Tramite(tx, folio, ct);
-        switch (await tx.ReasignarCaso(t.Id, new UsuarioId(gestor), m, ct))
+        var id = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        switch (await tx.ReasignarCaso(id, new UsuarioId(gestor), m, ct))
         {
             case "ok":
                 break;
@@ -339,7 +339,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             case "mismo":
                 throw new Validacion("gestor", "El caso ya lo lleva ese Gestor; elige otro"); // MIG-8 (#307)
             default:
-                throw new Prohibido("solo el Director reasigna casos");
+                throw new Prohibido("solo el Director o el Administrador reasignan casos");
         }
         var v = await Vista(tx, folio, actor, ct);
         await tx.Confirmar(ct);
@@ -350,7 +350,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, string? folio, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ctx.ExigirRol(Rol.Director);
+        ctx.ExigirRol(Rol.Director, Rol.Administrador);
         await using var tx = await pg.Iniciar(ctx, ct);
         var g = await tx.GestoresActivos(folio, ct);
         await tx.Confirmar(ct);

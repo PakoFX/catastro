@@ -19,9 +19,9 @@ public class AdministracionPruebas
     [Fact]
     public void CambioDePermisosRespetaSeparacionDeFunciones()
     {
-        string[] existentes = ["usuario:administrar:todos", "bitacora:leer:todos", "tramite:ver:todos"];
+        string[] existentes = ["usuario:administrar:todos", "bitacora:leer:todos", "tramite:ver:todos", "cedula:firmar:todos"];
         string[] actuales = ["usuario:administrar:todos", "bitacora:leer:todos"];
-        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["usuario:administrar:todos", "tramite:ver:todos"], actuales, existentes));
+        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["usuario:administrar:todos", "cedula:firmar:todos"], actuales, existentes));
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["bitacora:leer:todos"], actuales, existentes));
         // Un rol creado con base ADM sí puede quedarse sin usuario:administrar.
         _ = ReglasAdministracion.CambioPermisos(Rol.Administrador, false, ["bitacora:leer:todos"], actuales, existentes);
@@ -42,6 +42,9 @@ public class AdministracionPruebas
     [InlineData(Rol.Administrador, "controversia:resolver:todos")]
     [InlineData(Rol.Administrador, "pago:conciliar:todos")]
     [InlineData(Rol.Administrador, "recibo:cancelar:todos")]
+    [InlineData(Rol.Administrador, "cedula:firmar:todos")] // MIG-13 (#451): firmar y autorizar siguen siendo del Director
+    [InlineData(Rol.Administrador, "valor:autorizar:todos")]
+    [InlineData(Rol.Administrador, "tramite:solicitar:a_nombre")]
     [InlineData(Rol.Director, "predio:trazar:ot")]
     [InlineData(Rol.Director, "pago:proponer:todos")]
     [InlineData(Rol.Director, "cedula:editar:todos")]
@@ -57,8 +60,10 @@ public class AdministracionPruebas
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
     }
 
-    /// <summary>#204: un rol con base ADM sí recibe los permisos de administrar.</summary>
+    /// <summary>#204: un rol con base ADM sí recibe los permisos de administrar. MIG-13 (#451): también ve trámites y reasigna casos.</summary>
     [Theory]
+    [InlineData("tramite:ver:todos")]
+    [InlineData("caso:reasignar:todos")]
     [InlineData("usuario:administrar:todos")]
     [InlineData("catalogo:administrar:todos")]
     [InlineData("trabajo:administrar:todos")]
