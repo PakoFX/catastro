@@ -53,7 +53,7 @@ public sealed partial class PgTx : IRepoDevolucion
 
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
-        bool DatosDePersonal, bool FaltaAceptar);
+        bool DatosDePersonal, bool FaltaAceptar, string? Devolucion);
 
     private sealed record FilaMovimientoCaso(string Tipo, string? De, string? A, string? Por, string? Motivo, DateTime CreadoEn);
 
@@ -67,7 +67,9 @@ public sealed partial class PgTx : IRepoDevolucion
                    {NombreDe("tr")} AS transmite, t.clave_solicitada, t.causa_baja,
                    coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal,
                    t.tipo = 'no_adeudo' AND t.estado = 'recibido' AND NOT EXISTS (
-                       SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar
+                       SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar,
+                   (SELECT w.observaciones FROM tramites.orden_trabajo w
+                     WHERE w.tramite_id = t.tramite_id AND w.estado = 'devuelta' ORDER BY w.ot_id DESC LIMIT 1) AS devolucion
               FROM tramites.tramite t
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
@@ -117,7 +119,8 @@ public sealed partial class PgTx : IRepoDevolucion
             f.FaltaAceptar,
             visitas,
             tipos,
-            movimientos);
+            movimientos,
+            f.DatosDePersonal ? f.Devolucion : null);
     }
 
     /// <summary><c>false</c> si el tipo no existe, lo consulta el sistema (DIO-13) o ya se había pedido.</summary>
