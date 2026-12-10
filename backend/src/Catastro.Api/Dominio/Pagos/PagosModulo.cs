@@ -157,7 +157,10 @@ public sealed class PagosModulo : IModulo
     {
         // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves). Program.cs la resuelve al
         // arrancar para que su línea en el log salga de inmediato.
-        servicios.AddSingleton(sp => ElegirPasarela.Desde(Environment.GetEnvironmentVariable, sp.GetRequiredService<ILoggerFactory>()));
+        servicios.AddSingleton(sp => ElegirPasarela.Desde(
+            n => sp.GetRequiredService<IConfiguration>()[n],
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetRequiredService<IHostEnvironment>().EnvironmentName));
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();

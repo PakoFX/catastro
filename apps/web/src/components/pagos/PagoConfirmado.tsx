@@ -27,7 +27,8 @@ export function PagoConfirmado({
   const tarda = esperaAgotada && !recibo
   let mensaje = 'Pago confirmado.'
   if (tipoTramite === 'alta') mensaje = 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.'
-  if (tipoTramite === 'cedula' || tipoTramite === 'no_adeudo') mensaje = 'Pago confirmado. Tu trámite pasa a firma.'
+  if (tipoTramite === 'cedula') mensaje = 'Pago confirmado. El Gestor continúa con la captura de tu cédula.'
+  if (tipoTramite === 'no_adeudo') mensaje = 'Pago confirmado. Tu trámite pasa a firma.'
   return (
     <>
       <p role="status" className="min-h-20 rounded-md bg-success-bg p-4 text-success-fg">
