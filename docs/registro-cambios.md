@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Bandeja de trabajo en Inicio del personal (KAT-24, #304)
+
+- **Qué cambió:** Inicio muestra casos y órdenes del Gestor, devoluciones con motivo y vencimientos. Dirección ve cobros, trazos y documentos pendientes, además de los casos vencidos. Los enlaces llevan al expediente o al editor.
+- **Por qué:** ubicar el trabajo pendiente desde Inicio. Se usa la primera página de la bandeja y se verifican hasta ocho candidatos recientes para cobros, porque la bandeja no incluye el estado de sus propuestas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Confirmación de pago del alta y vencimiento de tarjeta (#314)
 
 - **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
