@@ -66,6 +66,8 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
 /// <param name="Metodo"><c>card</c>, <c>bank_account</c> (SPEI) o <c>store</c> (tienda).</param>
 public sealed record SolicitudPago(string Metodo, string? SourceId, string? DeviceSessionId);
 
+public sealed record SolicitudReferenciaPago(string Metodo, Correo Correo);
+
 public sealed record CargoCreado(
     string OpenpayId,
     string Metodo,
@@ -148,6 +150,7 @@ public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? 
 public sealed class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
+    private const string GenerarReferenciaPermiso = "pago:referencia:todos";
     private const string ConciliarPermiso = "pago:conciliar:todos";
     private const string ProponerPermiso = "pago:proponer:todos";
     private const string ResolverPermiso = "pago:resolver:todos";
@@ -204,6 +207,10 @@ public sealed class PagosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/tramites/{folio}/pagos", PagarTramite).WithName("pagar_tramite")
             .WithSummary("Paga un trámite «por pagar» con tarjeta (3D Secure), SPEI o tienda. Exige Idempotency-Key.")
+            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/tramites/{folio}/referencias-pago", GenerarReferencia).WithName("generar_referencia_pago")
+            .WithSummary("Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.")
+            .WithDescription("Requiere pago:referencia:todos, rol Gestor, acceso al caso e Idempotency-Key. El correo se usa en el cargo de Openpay.")
             .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/tramites/{folio}/pagos/{openpay_id}/verificar", VerificarPago).WithName("verificar_pago")
             .WithSummary("«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).")
@@ -367,9 +374,29 @@ public sealed class PagosModulo : IModulo
                 _ => throw new Validacion("metodo", "card, bank_account o store"),
             };
             var (cargo, tipo) = await pagos.Pagar(s.Ctx, folio, metodo, ct);
-            return (201, new CargoCreado(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante, cargo.Url3ds));
+            return (201, RespuestaCargo(cargo, tipo));
         }, ct);
     }
+
+    private static async Task<IResult> GenerarReferencia(
+        string folio, SolicitudReferenciaPago p, Sesion s, ClaveIdempotencia clave, Pg pg, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(GenerarReferenciaPermiso);
+        return await Idempotencia.UnaVez(pg, s.Ctx, clave, $"POST /tramites/{folio}/referencias-pago", p, async () =>
+        {
+            MetodoCargo metodo = p.Metodo switch
+            {
+                "bank_account" => new MetodoCargo.Spei(),
+                "store" => new MetodoCargo.Tienda(DateTimeOffset.MinValue),
+                _ => throw new Validacion("metodo", "Elige SPEI o tienda"),
+            };
+            var (cargo, tipo) = await pagos.GenerarReferencia(s.Ctx, folio, metodo, p.Correo, ct);
+            return (201, RespuestaCargo(cargo, tipo));
+        }, ct);
+    }
+
+    private static CargoCreado RespuestaCargo(CargoPasarela cargo, MetodoPago tipo) =>
+        new(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante, cargo.Url3ds);
 
     private static async Task<Ok<PagoTramite>> VerificarPago(string folio, [FromRoute(Name = "openpay_id")] string openpayId, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {

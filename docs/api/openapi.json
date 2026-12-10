@@ -7348,6 +7348,108 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/referencias-pago": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.",
+        "operationId": "generar_referencia_pago",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "8 a 128 de [A-Za-z0-9_-]; un reintento con la misma clave recibe la misma respuesta sin volver a cobrar",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReferenciaPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Referencia creada o reutilizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargoCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Falta permiso o el expediente ya tiene cuenta de solicitante",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El caso pertenece a otro Gestor, el expediente no es pagable o existe un intento en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "M?todo o correo inv?lido, o clave reutilizada con otra solicitud",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requiere el permiso `pago:referencia:todos`, rol Gestor y un caso propio o disponible. El correo del solicitante se usa para el cargo de Openpay."
+      }
+    },
     "/api/v1/tramites/{folio}/pagos/{openpay_id}/verificar": {
       "post": {
         "tags": [
@@ -12820,6 +12922,10 @@
               "requisitos"
             ],
             "properties": {
+              "sin_cuenta": {
+                "type": "boolean",
+                "description": "El expediente de ventanilla no tiene una cuenta solicitante asociada."
+              },
               "eventos": {
                 "type": "array",
                 "items": {
@@ -15501,6 +15607,27 @@
               "null"
             ],
             "description": "Solo en la baja: `duplicado`, `error_registro`, `via_publica` o `sentencia`."
+          }
+        }
+      },
+      "SolicitudReferenciaPago": {
+        "type": "object",
+        "required": [
+          "metodo",
+          "correo"
+        ],
+        "properties": {
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "bank_account",
+              "store"
+            ]
+          },
+          "correo": {
+            "type": "string",
+            "format": "email",
+            "description": "Correo de contacto para el cargo. No crea una cuenta."
           }
         }
       },
