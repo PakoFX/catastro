@@ -990,6 +990,86 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ges, Ruta)).Estado);
     }
 
+    /// <summary>
+    /// EVE-8, parte 2 (RF-VIN-05, G10): un predio que coincide con el nombre de la cuenta pero no con su CURP no se
+    /// vincula solo: queda una solicitud que decide el Gestor. Hasta entonces la cuenta no ve el predio.
+    /// </summary>
+    [Fact]
+    public async Task Eve_8_CoincidenciaPorNombreLaDecideUnGestor()
+    {
+        const string Ruta = "/api/v1/predios/vinculaciones";
+        var (curp, folio, uuid) = await PredioVinculable();
+        // Cuenta con el mismo nombre que el dueño del padrón y otra CURP (o un homónimo).
+        async Task<(HttpClient Http, PersonaId Persona)> Cuenta(bool mismoNombre)
+        {
+            var (http, persona) = await Con(Rol.Ciudadano);
+            await Escenario.Sql(
+                """
+                UPDATE padron.persona c SET provisional = true, curp = NULL, curp_declarada = @otra,
+                       nombres = CASE WHEN @mismo THEN lower(d.nombres) ELSE 'Otro' END,
+                       apellido_paterno = d.apellido_paterno, apellido_materno = d.apellido_materno
+                  FROM padron.persona d WHERE d.curp = @curp AND c.persona_id = @p;
+                UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p;
+                """,
+                new { p = persona.Valor, curp, otra = Escenario.CurpUnica().Valor, mismo = mismoNombre });
+            return (http, persona);
+        }
+        var (sc, cuenta) = await Cuenta(true);
+        var (homonimo, _) = await Cuenta(true);
+        var (otroNombre, _) = await Cuenta(false);
+        var (ges, _) = await Con(Rol.Gestor);
+
+        // Folio que no es de un predio a su nombre: 422 y cuenta como intento fallido.
+        var mal = await Post(sc, Ruta, new { folio_recibo = "TES-1999-0000000" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
+        Assert.Equal(JsonValueKind.String, mal.Json.GetProperty("campos").GetProperty("folio_recibo").ValueKind);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(otroNombre, Ruta, new { folio_recibo = folio })).Estado);
+
+        // Con su nombre: solicitud pendiente, con datos mínimos para el ciudadano. El predio sigue sin verse.
+        var r = await Post(sc, Ruta, new { folio_recibo = $" {folio} " });
+        Assert.Equal(HttpStatusCode.Created, r.Estado);
+        var id = r.Json.GetProperty("id").GetInt64();
+        Assert.Equal("pendiente", r.Json.GetProperty("estado").GetString());
+        foreach (var campo in new[] { "predio", "clave", "cuenta_nombre", "cuenta_curp", "cuenta_correo", "dueno_nombre", "dueno_curp" })
+        {
+            Assert.Equal(JsonValueKind.Null, r.Json.GetProperty(campo).ValueKind);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(sc, Ruta, new { folio_recibo = folio })).Estado);
+        Assert.Equal(id, Assert.Single((await Get(sc, Ruta)).Json.EnumerateArray()).GetProperty("id").GetInt64());
+        Assert.Empty((await Get(otroNombre, Ruta)).Json.EnumerateArray());
+        var rechazable = (await Post(homonimo, Ruta, new { folio_recibo = folio })).Json.GetProperty("id").GetInt64();
+
+        // El Gestor ve a las dos personas completas.
+        var lista = await Get(ges, $"{Ruta}?estado=pendiente");
+        Assert.Equal(HttpStatusCode.OK, lista.Estado);
+        var vista = lista.Json.EnumerateArray().Single(e => e.GetProperty("id").GetInt64() == id);
+        Assert.Equal(curp, vista.GetProperty("dueno_curp").GetString());
+        Assert.Equal(uuid, vista.GetProperty("predio").GetGuid());
+        Assert.NotEqual(JsonValueKind.Null, vista.GetProperty("cuenta_correo").ValueKind);
+
+        // Solo el Gestor decide; rechazar pide motivo.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(sc, $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, $"{Ruta}/{rechazable}/decision", new { decision = "rechaza" })).Estado);
+        var rechazo = await Post(ges, $"{Ruta}/{rechazable}/decision", new { decision = "rechaza", motivo = "La INE no corresponde al dueño" });
+        Assert.Equal(("rechazada", "La INE no corresponde al dueño"), (rechazo.Json.GetProperty("estado").GetString(), rechazo.Json.GetProperty("motivo").GetString()));
+        Assert.Equal("La INE no corresponde al dueño", Assert.Single((await Get(homonimo, Ruta)).Json.EnumerateArray()).GetProperty("motivo").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(homonimo, $"/api/v1/predios/{uuid}")).Estado);
+
+        // Al aprobar se vincula (medio «gestor») y ya se ve; no se decide dos veces.
+        var ok = await Post(ges, $"{Ruta}/{id}/decision", new { decision = "aprueba" });
+        Assert.Equal(HttpStatusCode.OK, ok.Estado);
+        Assert.Equal("aprobada", ok.Json.GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal("gestor", await Uno<string>(
+            "SELECT medio FROM padron.predio_vinculado v JOIN cartografia.predio p USING (predio_id) WHERE v.persona_id = @c AND p.uuid_publico = @uuid",
+            new { c = cuenta.Valor, uuid }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(ges, $"{Ruta}/999999999/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(1L, await Uno<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'padron.solicitud_vinculacion' AND entidad_id = @id::text AND accion = 'UPDATE'", new { id }));
+    }
+
     /// <summary>RF-VIN-01/02: vincular exige CURP/RFC del propietario + folio; repetir no duplica.</summary>
     [Fact]
     public async Task Rf_Vin_02_VincularConCurpYFolio()
