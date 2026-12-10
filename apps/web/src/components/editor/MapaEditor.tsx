@@ -59,6 +59,7 @@ export function MapaEditor({
   punto,
   manzana,
   cercana,
+  onCentro,
   children,
 }: {
   lotes: Vertice[][]
@@ -72,6 +73,8 @@ export function MapaEditor({
   manzana?: string | null
   /** Id (de las teselas) de la manzana más cercana al punto del ciudadano; se ilumina mientras la validación no dé otra. */
   cercana?: number | null
+  /** #490: centro de lo que se ve, al cargar y cada vez que el mapa termina de moverse. */
+  onCentro?: (centro: Vertice) => void
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -83,6 +86,8 @@ export function MapaEditor({
   avisar.current = onCambiar
   const caja = useRef(cajaColonia)
   const tope = useRef(maximo)
+  const avisarCentro = useRef(onCentro)
+  avisarCentro.current = onCentro
   const encuadrado = useRef(false)
 
   useEffect(() => {
@@ -92,6 +97,12 @@ export function MapaEditor({
     m.on('load', () => {
       const c = caja.current
       if (c?.length === 4) m.fitBounds(c as LngLatBoundsLike, { padding: 40, duration: 0 })
+      const centro = () => {
+        const { lng, lat } = m.getCenter()
+        avisarCentro.current?.([lng, lat])
+      }
+      centro()
+      m.on('moveend', centro)
       const color = hexDeToken('--primary')
       let bajoCursor: string | number | undefined
       m.on('mousemove', (e) => {

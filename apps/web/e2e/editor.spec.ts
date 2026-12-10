@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 import { sinBrincos } from './sinBrincos'
@@ -127,6 +128,55 @@ test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ pa
   await expect(page.getByText('0.8 %')).toBeVisible()
 })
 
+const regiones = [
+  { id: 133, nombre: 'Región 02-28 · AGEB 182-2', distancia_m: 0, siguiente_numero: 19 },
+  { id: 6, nombre: 'Región 01-06', distancia_m: 640, siguiente_numero: 4 },
+  { id: 108, nombre: 'Región 02-58', distancia_m: 1250, siguiente_numero: 7 },
+]
+
+test('#490 · el primer vértice va al punto que marcó el ciudadano', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], punto: [-94.5591382, 18.1551357] }))
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Agregar vértice' }).click()
+  await expect(page.getByLabel(/Longitud del vértice 1/)).toHaveValue('-94.5591382')
+  await expect(page.getByLabel(/Latitud del vértice 1/)).toHaveValue('18.1551357')
+})
+
+test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('region', { name: /Mapa del trazo/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Agregar vértice' }).click()
+  const lon = Number(await page.getByLabel(/Longitud del vértice 1/).inputValue())
+  const lat = Number(await page.getByLabel(/Latitud del vértice 1/).inputValue())
+  expect(Math.abs(lon + 94.4587)).toBeLessThan(0.001)
+  expect(Math.abs(lat - 18.1451)).toBeLessThan(0.001)
+})
+
+test('#490 · el rechazo del servidor se ve en el diálogo de la propuesta', async ({ page }) => {
+  const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
+  await simularApi(page, gestor, orden('abierta'))
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) =>
+    r.fulfill({ json: { ...valida, valida: false, manzana: null, problema: 'El trazo no cae dentro de una manzana', lotes: [{ ...lote, manzana: null }] } }))
+  await page.route(/\/api\/v1\/ordenes-trabajo\/42\/regiones-manzana\?/, (r) => r.fulfill({ json: regiones }))
+  await page.route('**/api/v1/ordenes-trabajo/42/propuestas-manzana', (r) =>
+    r.fulfill({
+      status: 422,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'Datos inválidos', status: 422, campos: { poligono: 'La manzana sale de su región' } },
+    }))
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Proponer manzana nueva' }).click()
+  await page.getByRole('button', { name: 'Enviar propuesta' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
+  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toHaveValue('19')
+  await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
+  await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
+  await expect(dialogo.getByText('La manzana sale de su región')).toBeVisible()
+  const axe = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+})
+
 test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el lote', async ({ page }) => {
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
@@ -141,9 +191,7 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await simularApi(page, gestor, actual)
   await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
   await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({ json: aprobada ? valida : sinManzana }))
-  await page.route('**/api/v1/valores/catalogo', (r) => r.fulfill({
-    json: { colonias: [], tipologias: [], servicios: [], regiones: [{ id: 6, nombre: 'Región 01-06', detalle: 'urbana' }] },
-  }))
+  await page.route(/\/api\/v1\/ordenes-trabajo\/42\/regiones-manzana\?/, (r) => r.fulfill({ json: regiones }))
   await page.route('**/api/v1/ordenes-trabajo/42/propuestas-manzana', (r) => {
     expect(r.request().postDataJSON()).toEqual({
       objetivo: 6,
@@ -164,9 +212,17 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await longitud.press('Tab')
   await page.getByRole('button', { name: 'Enviar propuesta' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
+  // #490: llega elegida la región del lote y el siguiente número libre.
+  await expect(dialogo.getByRole('combobox', { name: 'Región' })).toHaveText('Región 02-28 · AGEB 182-2 · aquí está el lote')
+  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toHaveValue('19')
+  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toBeDisabled()
+  await dialogo.getByLabel('Buscar otra región').fill('01-06')
   await dialogo.getByRole('combobox', { name: 'Región' }).click()
-  await page.getByRole('option', { name: 'Región 01-06' }).click()
-  await dialogo.getByLabel('Número de manzana').fill('87')
+  await expect(page.getByRole('option')).toHaveCount(2)
+  await page.getByRole('option', { name: /Región 01-06/ }).click()
+  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toHaveValue('4')
+  await dialogo.getByRole('radio', { name: 'Escribir a mano' }).check()
+  await dialogo.getByRole('spinbutton', { name: 'Número' }).fill('87')
   await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
   await expect(page.getByText('Manzana propuesta al Director')).toBeVisible()

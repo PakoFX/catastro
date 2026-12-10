@@ -352,6 +352,31 @@ public sealed partial class PgTx : IRepoOrdenes
     public Task CrearSectorRural(long ot, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("SELECT cartografia.crear_sector_rural(@ot)", new { ot }, ct));
 
+    /// <summary>#490: regiones de la más cercana al punto a la más lejana, con el siguiente número de manzana libre.</summary>
+    public async Task<IReadOnlyList<RegionManzana>> RegionesParaManzana(double lon, double lat, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<RegionManzana>(Cmd(
+            """
+            WITH punto AS (SELECT ST_SetSRID(ST_MakePoint(@lon, @lat), 4326)::geography AS g),
+            usados AS (
+                SELECT region_id, numero::int AS n FROM cartografia.manzana WHERE numero ~ '^[0-9]{1,3}$'
+                UNION
+                SELECT (datos ->> 'region_id')::bigint, (datos ->> 'numero')::int
+                  FROM catalogo.propuesta_valor
+                 WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'numero' ~ '^[0-9]{1,3}$'
+            )
+            SELECT r.region_id AS id,
+                   'Región ' || r.zona || '-' || r.numero || coalesce(' · ' || r.nombre, '') AS nombre,
+                   round(ST_Distance(r.geom::geography, punto.g))::int AS distancia_m,
+                   (SELECT CASE WHEN coalesce(max(u.n), 0) < 999 THEN coalesce(max(u.n), 0) + 1
+                                ELSE (SELECT min(c) FROM generate_series(1, 999) c
+                                       WHERE NOT EXISTS (SELECT 1 FROM usados x WHERE x.region_id = r.region_id AND x.n = c)) END
+                      FROM usados u WHERE u.region_id = r.region_id) AS siguiente_numero
+              FROM cartografia.region r, punto
+             ORDER BY distancia_m, r.zona, r.numero
+            """,
+            new { lon, lat },
+            ct))];
+
     public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             $"""

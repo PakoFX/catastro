@@ -49,6 +49,11 @@ public sealed class OrdenesModulo : IModulo
             .WithSummary("Validación en vivo de un trazo (RF-EDI-03): área, municipio, manzana y traslapes. No guarda nada.")
             .WithDescription("Permiso `predio:trazar:ot`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422);
+        g.MapGet("/ordenes-trabajo/{id:long}/regiones-manzana", RegionesManzana).WithName("regiones_manzana_ot")
+            .WithSummary("Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana.")
+            .WithDescription("Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. "
+                + "Permisos `predio:trazar:ot` y `valor:proponer:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/ordenes-trabajo/{id:long}/propuestas-manzana", ProponerManzana).WithName("proponer_manzana_ot")
             .WithSummary("Guarda el lote y propone una manzana desde una orden de alta.")
             .WithDescription("Permisos `predio:trazar:ot` y `valor:proponer:todos`.")
@@ -139,6 +144,13 @@ public sealed class OrdenesModulo : IModulo
         await ServicioOrdenes.Trazar(pg, s.Ctx, id, t.Poligonos, ct);
         var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
         return TypedResults.Ok(DetalleOrden.De(d, v));
+    }
+
+    private static async Task<Ok<IReadOnlyList<RegionManzana>>> RegionesManzana(long id, double lon, double lat, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(TrazarPermiso);
+        s.Exigir("valor:proponer:todos");
+        return TypedResults.Ok(await ServicioOrdenes.RegionesManzana(pg, s.Ctx, id, lon, lat, ct));
     }
 
     private static async Task<Ok<DetalleOrden>> ProponerManzana(long id, SolicitudManzanaOt solicitud, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)

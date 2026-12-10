@@ -28,6 +28,7 @@ import {
   DetalleOrden,
   DetalleTramite,
   OposicionAbierta,
+  RegionManzana,
   ResumenOrden,
   ValidacionTrazo
 } from '../../modelos';
@@ -40,6 +41,8 @@ import type {
   ListarOrdenesParams,
   OposicionAbiertaOutput,
   Problema,
+  RegionManzanaOutput,
+  RegionesManzanaOtParams,
   Regreso,
   ResumenOrdenOutput,
   SolicitudAlta,
@@ -765,7 +768,174 @@ export const useEnviarOrden = <TError = globalThis.Error & { info?: Problema; st
       > => {
       return useMutation(getEnviarOrdenMutationOptions(options), queryClient);
     }
-    export type proponerManzanaOtResponse200 = {
+    export type regionesManzanaOtResponse200 = {
+  data: RegionManzanaOutput[]
+  status: 200
+}
+
+export type regionesManzanaOtResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type regionesManzanaOtResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type regionesManzanaOtResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type regionesManzanaOtResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type regionesManzanaOtResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type regionesManzanaOtResponseSuccess = (regionesManzanaOtResponse200) & {
+  headers: Headers;
+};
+export type regionesManzanaOtResponseError = (regionesManzanaOtResponse401 | regionesManzanaOtResponse403 | regionesManzanaOtResponse404 | regionesManzanaOtResponse409 | regionesManzanaOtResponse422) & {
+  headers: Headers;
+};
+
+export const getRegionesManzanaOtUrl = (id: number,
+    params: RegionesManzanaOtParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/regiones-manzana?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/regiones-manzana`
+}
+
+/**
+ * @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`.
+ */
+export const regionesManzanaOt = async (id: number,
+    params: RegionesManzanaOtParams, options?: RequestInit): Promise<regionesManzanaOtResponseSuccess> => {
+
+  const res = await fetch(getRegionesManzanaOtUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: regionesManzanaOtResponseError['data'], status?: number} = new globalThis.Error();
+    const data : regionesManzanaOtResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(RegionManzana).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as regionesManzanaOtResponseSuccess
+}
+
+
+
+
+
+export const getRegionesManzanaOtQueryKey = (id: number,
+    params?: RegionesManzanaOtParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/regiones-manzana`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getRegionesManzanaOtQueryOptions = <TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRegionesManzanaOtQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof regionesManzanaOt>>> = ({ signal }) => regionesManzanaOt(id,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RegionesManzanaOtQueryResult = NonNullable<Awaited<ReturnType<typeof regionesManzanaOt>>>
+export type RegionesManzanaOtQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regionesManzanaOt>>,
+          TError,
+          Awaited<ReturnType<typeof regionesManzanaOt>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regionesManzanaOt>>,
+          TError,
+          Awaited<ReturnType<typeof regionesManzanaOt>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRegionesManzanaOtQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type proponerManzanaOtResponse200 = {
   data: DetalleOrdenOutput
   status: 200
 }
