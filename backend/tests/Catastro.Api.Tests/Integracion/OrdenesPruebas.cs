@@ -213,6 +213,164 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     private static string Texto(JsonElement e, string p) => e.GetProperty(p).GetString()!;
 
+    [Fact]
+    public async Task Rf_Cob_01_ConsultarCobrosDeAltaNoTomaElCasoNiCreaOrden()
+    {
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        using var anonimo = api.CreateClient();
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", domicilio = "Calle Prueba 12" });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        var folio = Texto(alta, "folio");
+        var ruta = $"/api/v1/tramites/{folio}";
+        foreach (var requisito in alta.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()))
+        {
+            await Subir(cc, folio, Texto(requisito, "clave"));
+        }
+        var enviado = await Escenario.EnviarARevision(cc, folio);
+        Assert.Equal("en_revision", Texto(enviado, "estado"));
+        Assert.True(enviado.GetProperty("cancelacion").GetProperty("puede").GetBoolean());
+
+        await using var db = Dueno();
+        const string consulta = """
+            SELECT t.estado::text, t.asignado_a, t.asignado_en,
+                   (SELECT count(*) FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id),
+                   (SELECT count(*) FROM tramites.caso_movimiento m WHERE m.tramite_id = t.tramite_id),
+                   (SELECT count(*) FROM tramites.tramite_evento e WHERE e.tramite_id = t.tramite_id)
+              FROM tramites.tramite t WHERE t.folio = @folio
+            """;
+        var datos = new { folio };
+        var antes = await db.QuerySingleAsync<(string Estado, long? AsignadoA, DateTimeOffset? AsignadoEn, long Ordenes, long Movimientos, long Eventos)>(consulta, datos);
+        Assert.Null(antes.AsignadoA);
+        Assert.Equal(0L, antes.Ordenes);
+
+        var cobros = $"{ruta}/cobros";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir(anonimo, "GET", cobros)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", cobros)).Estado);
+        foreach (var lector in new[] { ges, ges, dir })
+        {
+            var (estado, vista) = await Pedir(lector, "GET", cobros);
+            Assert.Equal(HttpStatusCode.OK, estado);
+            Assert.NotEmpty(vista.GetProperty("tarifas").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, vista.GetProperty("propuesta").ValueKind);
+            Assert.Equal(antes, await db.QuerySingleAsync<(string, long?, DateTimeOffset?, long, long, long)>(consulta, datos));
+        }
+        var (consultado, detalle) = await Pedir(cc, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, consultado);
+        Assert.True(detalle.GetProperty("cancelacion").GetProperty("puede").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Rf_Cob_01_ConsultarCobrosDeAltaDevueltosConservaElMotivoYLaPropuesta()
+    {
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", domicilio = "Calle Prueba 12" });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        await ExpedienteAprobado(cc, ges, alta);
+        var folio = Texto(alta, "folio");
+        var ruta = $"/api/v1/tramites/{folio}/cobros";
+        var (consultada, inicial) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, consultada);
+        Assert.True(inicial.GetProperty("listo").GetBoolean());
+        var tarifa = inicial.GetProperty("tarifas").EnumerateArray()
+            .First(x => Texto(x, "concepto").StartsWith("Plano catastral", StringComparison.Ordinal));
+        var solicitud = new { renglones = new[] { new { tarifa_id = tarifa.GetProperty("tarifa_id").GetInt64(), cantidad = 1 } } };
+        var (propuesta, primera) = await Pedir(ges, "POST", ruta, solicitud);
+        Assert.Equal(HttpStatusCode.OK, propuesta);
+        Assert.Equal("por_autorizar", Texto(primera.GetProperty("propuesta"), "estado"));
+
+        const string motivo = "Corrige el concepto del plano";
+        var (decision, _) = await Pedir(dir, "POST", $"{ruta}/decision", new { decision = "devuelve", motivo });
+        Assert.Equal(HttpStatusCode.OK, decision);
+        var (recargada, devuelta) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, recargada);
+        Assert.True(devuelta.GetProperty("listo").GetBoolean());
+        var anterior = devuelta.GetProperty("propuesta");
+        Assert.Equal(("cancelada", motivo), (Texto(anterior, "estado"), Texto(anterior, "observaciones")));
+
+        await using var db = Dueno();
+        const string historial = """
+            SELECT o.orden_pago_id, o.estado::text, o.observaciones, o.monto, c.descripcion, c.monto
+              FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
+              JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+             WHERE t.folio = @folio ORDER BY o.orden_pago_id, c.renglon
+            """;
+        var datos = new { folio };
+        var original = await db.QuerySingleAsync<(long Id, string Estado, string? Motivo, decimal Total, string Concepto, decimal Importe)>(historial, datos);
+        Assert.Equal(("cancelada", motivo), (original.Estado, original.Motivo));
+
+        var (reenviada, vigente) = await Pedir(ges, "POST", ruta, solicitud);
+        Assert.Equal(HttpStatusCode.OK, reenviada);
+        Assert.Equal("por_autorizar", Texto(vigente.GetProperty("propuesta"), "estado"));
+        var ordenes = (await db.QueryAsync<(long Id, string Estado, string? Motivo, decimal Total, string Concepto, decimal Importe)>(historial, datos)).AsList();
+        Assert.Equal(2, ordenes.Count);
+        Assert.Equal(original, ordenes[0]);
+        Assert.NotEqual(original.Id, ordenes[1].Id);
+        Assert.Equal("por_autorizar", ordenes[1].Estado);
+        Assert.Null(ordenes[1].Motivo);
+    }
+
+    [Theory]
+    [InlineData("123", 0)]
+    [InlineData("1000", 0)]
+    [InlineData("1000.01", 1)]
+    [InlineData("1250", 3)]
+    public async Task Rf_Cob_01_SugerirCobrosDeAltaUsaSuperficieDeclaradaSinCrearOrden(string superficie, int bloques)
+    {
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = superficie, domicilio = "Calle Prueba 12" });
+        Assert.Equal(HttpStatusCode.Created, creada);
+        await ExpedienteAprobado(cc, ges, alta);
+        var folio = Texto(alta, "folio");
+        var ruta = $"/api/v1/tramites/{folio}/cobros";
+        var (consultada, vista) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, consultada);
+        var sugerencia = vista.GetProperty("sugerencia");
+        var tarifas = vista.GetProperty("tarifas").EnumerateArray().ToDictionary(t => Texto(t, "concepto"));
+        var plano = tarifas["Plano catastral (hasta 1,000 m²)"].GetProperty("tarifa_id").GetInt64();
+        var adicional = tarifas["Plano: cada 100 m² adicionales"].GetProperty("tarifa_id").GetInt64();
+        var renglones = sugerencia.GetProperty("renglones").EnumerateArray().ToArray();
+        Assert.Equal(decimal.Parse(superficie, CultureInfo.InvariantCulture), decimal.Parse(Texto(sugerencia, "superficie_declarada_m2"), CultureInfo.InvariantCulture));
+        void Renglon(JsonElement r, string concepto, int cantidad)
+        {
+            var tarifa = tarifas[concepto];
+            Assert.Equal(tarifa.GetProperty("tarifa_id").GetInt64(), r.GetProperty("tarifa_id").GetInt64());
+            Assert.Equal(cantidad, r.GetProperty("cantidad").GetInt32());
+            Assert.Equal(Dinero.Parse(Texto(tarifa, "monto")).Multiplicar(cantidad), Dinero.Parse(Texto(r, "importe")));
+        }
+        Assert.Equal(bloques == 0 ? 1 : 2, renglones.Length);
+        Renglon(renglones[0], "Plano catastral (hasta 1,000 m²)", 1);
+        if (bloques > 0)
+        {
+            Renglon(renglones[1], "Plano: cada 100 m² adicionales", bloques);
+        }
+        Assert.Equal(Dinero.Sumar(renglones.Select(r => Dinero.Parse(Texto(r, "importe")))), Dinero.Parse(Texto(sugerencia, "total")));
+        var (_, repetida) = await Pedir(ges, "GET", ruta);
+        Assert.True(JsonElement.DeepEquals(sugerencia, repetida.GetProperty("sugerencia")));
+        var (excesoPlano, problemaPlano) = await Pedir(ges, "POST", ruta, new { renglones = new[] { new { tarifa_id = plano, cantidad = 500 } } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excesoPlano);
+        Assert.Contains("un plano catastral base", Texto(problemaPlano.GetProperty("campos"), "renglones"), StringComparison.Ordinal);
+        var (excesoBloques, problemaBloques) = await Pedir(ges, "POST", ruta, new
+        {
+            renglones = new[] { new { tarifa_id = plano, cantidad = 1 }, new { tarifa_id = adicional, cantidad = bloques + 1 } },
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, excesoBloques);
+        var mensaje = Texto(problemaBloques.GetProperty("campos"), "renglones");
+        Assert.Contains(bloques == 0 ? "no admite bloques" : $"{bloques} bloques adicionales", mensaje, StringComparison.Ordinal);
+        Assert.Equal(0L, await Escalar<long>(
+            "SELECT count(*) FROM pagos.orden_pago JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
+
+        var solicitud = new { renglones = renglones.Select(r => new { tarifa_id = r.GetProperty("tarifa_id").GetInt64(), cantidad = r.GetProperty("cantidad").GetInt32() }) };
+        var (propuesta, guardada) = await Pedir(ges, "POST", ruta, solicitud);
+        Assert.Equal(HttpStatusCode.OK, propuesta);
+        Assert.Equal(Texto(sugerencia, "total"), Texto(guardada.GetProperty("propuesta"), "monto"));
+        Assert.Equal(JsonValueKind.Null, guardada.GetProperty("sugerencia").ValueKind);
+    }
+
     /// <summary>RF-MOV-01 / RF-EDI-01..04 (editor.rs): alta de punta a punta, con validación en vivo, dueño de la OT y regreso.</summary>
     [Fact]
     public async Task Rf_Edi_AltaDePuntaAPunta()
@@ -263,18 +421,18 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", cobros, Propuesta())).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", cobros, Propuesta((-1, 1)))).Estado);
         // Devuelta: el Gestor corrige y vuelve a proponer.
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 9)))).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1)))).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1)))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "devuelve" })).Estado);
         var (_, devuelta) = await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "devuelve", motivo = "Es un solo plano" });
         Assert.Equal(("cancelada", "Es un solo plano"), (Texto(devuelta.GetProperty("propuesta"), "estado"), Texto(devuelta.GetProperty("propuesta"), "observaciones")));
-        var (_, propuesta) = await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1), (tarifas[1], 3)));
-        Assert.Equal("650.00", Texto(propuesta.GetProperty("propuesta"), "monto"));
+        var (_, propuesta) = await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1)));
+        Assert.Equal("500.00", Texto(propuesta.GetProperty("propuesta"), "monto"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
         Assert.True(Texto(t, "estado") == "por_pagar", t.ToString());
         var (_, porPagar) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/pago");
-        Assert.Equal("650.00", Texto(porPagar, "monto"));
+        Assert.Equal("500.00", Texto(porPagar, "monto"));
         Assert.Equal(0L, await Ordenes());
         await Pagar(cc, folio);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
@@ -833,16 +991,18 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
     }
 
-    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano")
+    private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano", string superficie = "64")
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
-        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = "64", domicilio = "Calle Prueba 7" });
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = superficie, domicilio = "Calle Prueba 7" });
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(cc, ges, t);
         var ruta = $"/api/v1/tramites/{folio}/cobros";
-        var tarifa = (await Pedir(ges, "GET", ruta)).Cuerpo.GetProperty("tarifas").EnumerateArray()
-            .First(x => Texto(x, "concepto").StartsWith("Plano catastral", StringComparison.Ordinal)).GetProperty("tarifa_id").GetInt64();
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", ruta, new { renglones = new[] { new { tarifa_id = tarifa, cantidad = 1 } } })).Estado);
+        var (consulta, vista) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, consulta);
+        var renglones = vista.GetProperty("sugerencia").GetProperty("renglones").EnumerateArray()
+            .Select(r => new { tarifa_id = r.GetProperty("tarifa_id").GetInt64(), cantidad = r.GetProperty("cantidad").GetInt32() });
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", ruta, new { renglones })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/decision", new { decision = "autoriza" })).Estado);
         if (metodo is null)
         {
@@ -1011,12 +1171,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>RF-MOV-08: si mide más de lo pagado, la diferencia se propone, se autoriza y se paga antes de activar.</summary>
-    [Fact]
-    public async Task Rf_Mov_08_SeCobraLaDiferenciaSiMideMas()
+    [Theory]
+    [InlineData("64", "300.00", "400.00")]
+    [InlineData("1250", "150.00", "250.00")]
+    public async Task Rf_Mov_08_SeCobraLaDiferenciaSiMideMas(string declarada, string primeraDiferencia, string diferenciaCorregida)
     {
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
-        var (cc, folio, ot) = await AltaPagada(ges, dir);
+        var (cc, folio, ot) = await AltaPagada(ges, dir, superficie: declarada);
         var (_, mx, my) = await Manzana();
         var grande = await Rect(mx + 2, my + 2, mx + 42, my + 42); // 1,600 m²: 6 bloques de 100 sobre los 1,000
         string Ruta(string s) => $"/api/v1/ordenes-trabajo/{ot}{s}";
@@ -1024,7 +1186,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
         var cobros = $"/api/v1/tramites/{folio}/cobros";
         var p = (await Pedir(dir, "GET", cobros)).Cuerpo.GetProperty("propuesta");
-        Assert.Equal(("por_autorizar", "300.00"), (Texto(p, "estado"), Texto(p, "monto")));
+        Assert.Equal(("por_autorizar", primeraDiferencia), (Texto(p, "estado"), Texto(p, "monto")));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "rechaza", motivo = "no procede" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
@@ -1033,7 +1195,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Ajusta el fondo" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 46, my + 42) } })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
-        Assert.Equal("400.00", Texto((await Pedir(dir, "GET", cobros)).Cuerpo.GetProperty("propuesta"), "monto"));
+        Assert.Equal(diferenciaCorregida, Texto((await Pedir(dir, "GET", cobros)).Cuerpo.GetProperty("propuesta"), "monto"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         await Pagar(cc, folio);
         Assert.Equal("por_autorizar", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));

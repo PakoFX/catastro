@@ -151,6 +151,8 @@ public sealed record CargoPasarela(
 public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null)
 {
     public DesglosePredial? DesglosePredial { get; init; }
+    public decimal? BaseM2 { get; init; }
+    public decimal? BloqueM2 { get; init; }
 }
 
 /// <summary>Componentes monetarios del padrón en el momento en que se seleccionó el bimestre.</summary>
@@ -172,6 +174,8 @@ public enum DecisionCobro
 
 public static class Cobro
 {
+    public const int CantidadMaximaRenglon = 1000;
+
     /// <summary>Movimientos cuyos cobros propone el Gestor y autoriza el Director antes de trabajar.</summary>
     public static bool SeProponen(TipoTramite t) => t is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision;
 
@@ -190,8 +194,8 @@ public static class Cobro
         return [.. pedidos.Select(p =>
         {
             var t = tarifas.FirstOrDefault(x => x.TarifaId == p.TarifaId) ?? throw new Validacion("renglones", "Hay un concepto que no es de este trámite");
-            return p.Cantidad is < 1 or > 1000
-                ? throw new Validacion("renglones", "La cantidad va de 1 a 1000")
+            return p.Cantidad is < 1 or > CantidadMaximaRenglon
+                ? throw new Validacion("renglones", $"La cantidad va de 1 a {CantidadMaximaRenglon}")
                 : t with { Monto = t.Monto.Multiplicar(p.Cantidad), Descripcion = p.Cantidad == 1 ? t.Descripcion : $"{t.Descripcion} × {p.Cantidad}" };
         })];
     }

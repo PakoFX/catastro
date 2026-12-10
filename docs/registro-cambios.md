@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Sugerencia de cobros del alta por superficie declarada (#313)
+
+- **Qué cambió:** el Gestor puede consultar el plano base y los bloques adicionales sugeridos a partir de la superficie declarada y las tarifas vigentes. Puede cargar esas cantidades en el formulario y revisarlas antes del envío. El panel explica que una fracción de bloque cuenta como un bloque completo. El servidor admite hasta un plano base y valida el máximo de bloques que resulta de la superficie declarada. La consulta preserva el estado, la asignación y la posibilidad de cancelación. Al volver a proponer, la orden devuelta conserva su motivo y sus conceptos.
+- **Por qué:** facilitar la propuesta inicial de cobros del prototipo y conservar su trazabilidad.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Dos migraciones 0074: la de los permisos de administrar pasa a 0075
 
 - **Qué cambió:**
