@@ -12,11 +12,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
+
+- **Qué cambió:** la migración `0094_administrador_ve_el_mapa.sql` le da `predio:ver:todos` al ADM. La RLS de `cartografia.predio` ya lo incluía (0086).
+  - Ve la búsqueda de predios, las fichas y geometrías ajenas, las teselas, el «Visor cartográfico» (sin candado) y el historial de recibos del predial.
+  - Solo lectura: sin predios propios, y no vincula, traza, autoriza ni cobra.
+  - Prueba nueva: `AdministradorVePruebas`. ADR-0011, ERS (matriz y §4.2) y guía actualizados.
+  - Lo de otros módulos: los cobros y recibos ya entraron con #513 (Jessica, #502); faltan las pruebas del mapa (Pako, #501) y la portada con tablero (Kat, #503).
+- **Por qué:** Miguel pidió que el Administrador vea todo igual que el Director (solo ver).
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0094 aplicada no se edita.
+
 ## 2026-12-10 · Consulta de cobros y recibos para el Administrador (#502)
 
 - **Qué cambió:** el Administrador puede consultar las tarifas y la propuesta de un trámite por su permiso `tramite:ver:todos`. Las consultas de cobros y de recibos del trámite leen las filas sin bloquearlas para escritura. La prueba de recibos del predio cubre al Administrador con `predio:ver:todos`, permiso de MIG-19 (#499).
 - **Por qué:** el tablero necesita leer los cobros de los casos recientes. La separación de funciones conserva la propuesta y la autorización en sus permisos respectivos.
-- **Commit:** `pendiente`.
+- **Commit:** `857183fb`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
 
 ## 2026-12-10 · Propuesta de manzana: «Otra región» y «Otra manzana» con buscador, y contorno de la región (#490)
@@ -31,7 +42,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en `personal/bandeja/$folio.tsx`, `CapturaCedula` y `CobrosMovimiento` llevaban la misma clave (`key={t.estado}`). Desde MIG-12 los dos se muestran juntos en un alta pagada, y React repetía los paneles en cada refresco: en local llegaron a verse más de 50 «Uso y construcciones del predio». Ahora cada uno tiene su clave (`captura-…` y `cobros-…`).
   - La e2e `captura-alta.spec.ts` suma una prueba con los dos paneles: falla sin la corrección (57 paneles) y pasa con ella.
 - **Por qué:** lo encontré al revisar en el navegador un alta real (CAT-2026-000013) después de fusionar MIG-12.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `36a3d1d5` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
