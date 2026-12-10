@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Catastro.Api.Dominio.Pagos;
+using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
@@ -727,6 +728,43 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, p) = await Pedir(dir, "POST", Ruta("/devolver"), new { motivo = "Otra vez la escritura" });
         Assert.True(e == HttpStatusCode.Conflict, p.ToString());
         Assert.Contains("controversia", p.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class RelojFijo(DateTimeOffset ahora) : IReloj
+    {
+        public DateTimeOffset Ahora() => ahora;
+    }
+
+    [Fact]
+    public async Task Rf_Cas_04_SiElTramiteDevueltoVenceLaOrdenSeCancela()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (predioId, uuid) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(predioId);
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { uuid }, causa = "duplicado" });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        var folio = Texto(t, "folio");
+        await ExpedienteAprobado(cc, ges, t);
+        var ot = await Escalar<long>(
+            "SELECT o.ot_id FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/devolver", new { motivo = "La identificación no coincide" })).Estado);
+        var (e2, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "INE", motivo = "La copia no se lee; súbela otra vez" });
+        Assert.True(e2 == HttpStatusCode.OK, c.ToString());
+
+        // El solicitante no responde: a los 60 días naturales ya pasaron los 15 hábiles.
+        var tramite = new TramiteId(await Escalar<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        var pg = api.Services.GetRequiredService<PgSistema>();
+        await new ManejadorVencerObservaciones(pg, new RelojFijo(DateTimeOffset.UtcNow.AddDays(60))).Ejecutar(new VencerObservaciones(tramite), CancellationToken.None);
+        var (_, d) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}");
+        Assert.True(Texto(d, "estado") == "vencido", d.ToString());
+        Assert.Equal("cancelada", await EstadoOt(ot));
+        Assert.Contains("Venció el plazo", await Escalar<string>("SELECT observaciones FROM tramites.orden_trabajo WHERE ot_id = @ot", new { ot }), StringComparison.Ordinal);
+        Assert.Equal(1L, await OrdenesDe(folio));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/caso/reenviar")).Estado);
+        // El predio no se dio de baja.
+        Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @predioId", new { predioId }));
     }
 
     private sealed record Caso(long Predio, string Folio, long Ot, PersonaId Vendedor, HttpClient VendedorHttp, PersonaId Comprador, HttpClient CompradorHttp);
