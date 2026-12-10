@@ -71,6 +71,38 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         Assert.Equal(JsonValueKind.Null, (await Get(cCiu, R("/caso"))).GetProperty("movimientos").ValueKind);
     }
 
+    /// <summary>MIG-4 (#239): el personal filtra la bandeja por el Gestor que lleva el caso y por la CURP o RFC de la persona.</summary>
+    [Fact]
+    public async Task LaBandejaFiltraPorGestorYPorPersona()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cOtro, otro) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (suyo, id) = await Cedula(cCiu, ciu);
+        var (ajeno, _) = await Cedula(cOtro, otro);
+        await Escenario.Sql("UPDATE tramites.tramite SET asignado_a = @ges, asignado_en = now() WHERE tramite_id = @id", new { ges = ges.Valor, id });
+        var curp = await Escenario.Escalar<string>(
+            "SELECT p.curp FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u", new { u = ciu.Valor });
+        async Task<List<string>> Folios(HttpClient h, string q) =>
+            [.. (await Get(h, $"/api/v1/tramites?{q}&abiertos=false&por_pagina=100")).GetProperty("elementos").EnumerateArray().Select(x => x.GetProperty("folio").GetString()!)];
+
+        foreach (var personal in new[] { cGes, cDir })
+        {
+            var dePersona = await Folios(personal, $"persona={curp.ToLowerInvariant()}");
+            Assert.Contains(suyo, dePersona);
+            Assert.DoesNotContain(ajeno, dePersona);
+            var delGestor = await Folios(personal, $"gestor={ges.Valor}");
+            Assert.Contains(suyo, delGestor);
+            Assert.DoesNotContain(ajeno, delGestor);
+        }
+        var (e, p) = await Leer(await cDir.GetAsync(U("/api/v1/tramites?persona=XYZ123")));
+        Assert.True(e == HttpStatusCode.UnprocessableEntity && p.GetProperty("campos").TryGetProperty("persona", out _), p.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U($"/api/v1/tramites?persona={curp}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cAdm.GetAsync(U($"/api/v1/tramites?persona={curp}"))).StatusCode);
+    }
+
     [Fact]
     public async Task TrabajarUnCasoLibreLoTomaYQuedaEnElHistorial()
     {
