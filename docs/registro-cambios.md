@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor se arma con el estilo del mapa, sin esperar a que se dibuje (#572)
+
+- **Qué cambió:** `MapaEditor.tsx` monta el punto del ciudadano, el dibujo (Terra Draw) y el encuadre en `style.load`, como `SelectorPunto`, y ya no en `load`.
+- **Por qué:** issue #572. `load` de MapLibre sale hasta que se dibujan todas las teselas.
+  - En el CI, con el WebGL por software, a veces el mapa no llegaba a dibujar nada (la traza del job muestra el lienzo negro) y la e2e «#524» no veía el marcador en 15 s.
+  - En una red lenta pasaba lo mismo: el editor quedaba sin punto ni herramientas hasta que cargaban todas las teselas.
+  - Marcadores y `fitBounds` no necesitan que el mapa ya esté dibujado.
+- **Pruebas:**
+  - En `develop`, «#524» en teléfono falló en una corrida local del editor. Con el cambio pasa 8 de 8 con el comando del issue.
+  - `editor.spec.ts` en teléfono pasa 60 de 60 con `--repeat-each 4 --workers 4`.
+  - Editor y accesibilidad pasan 76. KAT-13 falla igual en `develop` en esta máquina, sin relación con este cambio.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Desglose de impuestos al pagar (#247)
 
 - **Qué cambió:** la API, la pantalla de pago, la orden y los recibos recién emitidos muestran subtotal, impuestos y total. El IVA figura como no aplicable en los derechos municipales y en el predial del prototipo. El predial conserva su detalle por bimestre. Las tablas extensas de los PDF se dividen entre páginas.
