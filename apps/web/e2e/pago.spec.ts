@@ -67,6 +67,7 @@ async function simularApi(
     await esperar
     await r.fulfill({ json: pago })
   })
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, async (r) => {
     pago = conCargo
     await r.fulfill({ status: 201, json: { ...cargo, url_3ds: null } })

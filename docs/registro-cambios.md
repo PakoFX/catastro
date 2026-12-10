@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Recibos oficiales en el expediente del ciudadano
+
+- **Qué cambió:** el detalle del trámite muestra folio, tipo, fecha de emisión y estado de los recibos oficiales. Cada recibo con archivo disponible permite descargar su PDF original. La lista se refresca al detectar un recibo nuevo en la confirmación de pago.
+- **Por qué:** permitir consultar y descargar todos los recibos del trámite desde el portal con los permisos existentes.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Formatos PDF al estilo de las constancias de gob.mx: Montserrat, franja guinda y secciones grises
 
 - **Qué cambió:**

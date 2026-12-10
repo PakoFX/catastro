@@ -39,6 +39,7 @@ async function simularApi(page: Page, folio: string, tipo: string, estado: strin
     pedidos.pago++
     return r.fulfill({ status: pago.status, contentType: pago.status >= 400 ? 'application/problem+json' : 'application/json', json: pago.json })
   })
+  await page.route(`**/api/v1/tramites/${folio}/recibos`, (r) => r.fulfill({ json: [] }))
   return pedidos
 }
 
