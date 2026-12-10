@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · «Agregar solicitud de predio» en lugar de «Agregar predio» (#594)
+
+- **Qué cambió:** en Mis predios, la opción que abre la solicitud de alta ahora dice «Agregar solicitud de predio». El menú «Agregar predios» no cambia, porque también tiene «Vincular» y «Compré un predio».
+- **Por qué:** lo pidió el profe. El ciudadano no da de alta el predio: lo solicita, y el Director lo autoriza después de la visita y el trazo. Es solo el nombre; el flujo no cambia.
+- **Pruebas:** `mis-predios-mapa`, `cambio-propietario` y `accesibilidad-movimientos` (44) y `tsc -b`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Los trámites de la portada, en tarjetas de tres columnas
 
 - **Qué cambió:**
@@ -22,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Imágenes:** se quitan las nueve que solo usaban las fichas, y la guía visual dice ahora tres columnas desde `lg` para estos servicios.
 - **Por qué:** el profe pidió que la portada se viera más ordenada y clara, sin tanto espacio por trámite. Lo toma Eve con el acuerdo de Kat (portal).
 - **Pruebas:** `portada.spec.ts` (la de los colores dorado y guinda ahora comprueba las tres columnas y el contraste en claro y oscuro), `iniciar-tramite.spec.ts` y `accesibilidad-publico.spec.ts`, en escritorio y teléfono; `tsc -b`.
-- **Commit:** `pendiente`.
+- **Commit:** `94e17bb`.
 - **Cómo revertirlo:** `git revert <hash>`; regresan las fotos y los fondos.
 
 ## 2026-12-10 · Una cuenta dada de baja se puede reactivar: la persona la pide y el Administrador decide (#592)
