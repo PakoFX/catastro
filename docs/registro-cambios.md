@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Cantidades y total de cobros propuestos (KAT-23, #303)
+
+- **Qué cambió:** las cantidades empiezan vacías y cada concepto muestra su subtotal. El formulario muestra el total estimado, pide confirmación desde $10,000 MXN y presenta el motivo cuando la API lo devuelve en una propuesta cancelada que admite corrección.
+- **Por qué:** detectar cantidades accidentales antes de enviar la propuesta. El importe definitivo y los topes del trámite los aplica la API.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Reasignar sin el mismo Gestor y motivos con sentido (MIG-8, #307)
 
 - **Qué cambió:** `GET /casos/gestores` acepta `folio` y entonces no lista a quien ya lleva ese caso ni a quien lo pidió; reasignar al mismo Gestor responde 422 con `campos.gestor` (antes 409). El motivo de reasignar, soltar, rechazar el trámite o la orden y devolver una orden pide al menos 10 caracteres y dos palabras (`MotivoCaso` en Core; la web usa la misma regla en `lib/motivo.ts` y `DialogoMotivo` acepta una `regla`). Pedir documento, el resultado de la visita, la oposición y la espera siguen igual. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
