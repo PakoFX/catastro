@@ -218,8 +218,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     public async Task Rf_Edi_AltaDePuntaAPunta()
     {
         var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
-        var (ven, _, _) = await Con(api, Rol.Gestor);
-        var (edi, editor, _) = await Con(api, Rol.Gestor);
+        var (ges, gestor, _) = await Con(api, Rol.Gestor);
         var (otroEdi, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
         var (manzana, mx, my) = await Manzana();
@@ -244,14 +243,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var claves = t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean())
             .Select(r => Texto(r, "clave")).ToList();
         Assert.Contains("CROQUIS", claves);
-        t = await ExpedienteAprobado(cc, ven, t);
+        t = await ExpedienteAprobado(cc, ges, t);
         // RF-COB-01: con el expediente completo nadie traza hasta que se autoriza y se paga.
         Assert.True(Texto(t, "estado") == "en_revision", t.ToString());
         async Task<long> Ordenes() => await Escalar<long>(
             "SELECT count(*) FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
         Assert.Equal(0L, await Ordenes());
         var cobros = $"/api/v1/tramites/{folio}/cobros";
-        var (_, vista) = await Pedir(ven, "GET", cobros);
+        var (_, vista) = await Pedir(ges, "GET", cobros);
         // Otras pruebas publican tarifas del alta: aquí cuentan las de la migración.
         var tarifas = vista.GetProperty("tarifas").EnumerateArray().Where(x => Texto(x, "concepto").StartsWith("Plano", StringComparison.Ordinal))
             .Select(x => x.GetProperty("tarifa_id").GetInt64()).ToArray();
@@ -259,17 +258,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         object Propuesta(params (long Id, int N)[] r) => new { renglones = r.Select(x => new { tarifa_id = x.Id, cantidad = x.N }) };
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", cobros)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", cobros, Propuesta((tarifas[0], 1)))).Estado);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ven, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ven, "POST", cobros, Propuesta())).Estado);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ven, "POST", cobros, Propuesta((-1, 1)))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", cobros, Propuesta())).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", cobros, Propuesta((-1, 1)))).Estado);
         // Devuelta: el Gestor corrige y vuelve a proponer.
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ven, "POST", cobros, Propuesta((tarifas[0], 9)))).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ven, "POST", cobros, Propuesta((tarifas[0], 1)))).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 9)))).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1)))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "devuelve" })).Estado);
         var (_, devuelta) = await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "devuelve", motivo = "Es un solo plano" });
         Assert.Equal(("cancelada", "Es un solo plano"), (Texto(devuelta.GetProperty("propuesta"), "estado"), Texto(devuelta.GetProperty("propuesta"), "observaciones")));
-        var (_, propuesta) = await Pedir(ven, "POST", cobros, Propuesta((tarifas[0], 1), (tarifas[1], 3)));
+        var (_, propuesta) = await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1), (tarifas[1], 3)));
         Assert.Equal("650.00", Texto(propuesta.GetProperty("propuesta"), "monto"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
@@ -283,7 +282,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(1L, await Ordenes());
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/firmar")).Estado); // el alta se autoriza desde su OT
 
-        var (e3, l) = await Pedir(edi, "GET", "/api/v1/ordenes-trabajo");
+        var (e3, l) = await Pedir(ges, "GET", "/api/v1/ordenes-trabajo");
         Assert.True(e3 == HttpStatusCode.OK, l.ToString());
         var ot = l.EnumerateArray().First(o => Texto(o, "tramite_folio") == folio);
         Assert.Equal(("abierta", "alta"), (Texto(ot, "estado"), Texto(ot, "tipo")));
@@ -294,7 +293,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // --- Validación en vivo ---------------------------------------------------------
         async Task<JsonElement> Validar(double[][] v)
         {
-            var (ev, r) = await Pedir(edi, "POST", Ruta("/validar"), new { poligonos = new[] { v } });
+            var (ev, r) = await Pedir(ges, "POST", Ruta("/validar"), new { poligonos = new[] { v } });
             Assert.True(ev == HttpStatusCode.OK, r.ToString());
             return r;
         }
@@ -327,39 +326,39 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
 
         // --- Trazo, dueño de la OT, envío -------------------------------------------------
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado); // sin borrador no se envía
-        (e, p) = await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = new[] { encima } });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado); // sin borrador no se envía
+        (e, p) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { encima } });
         Assert.True(e == HttpStatusCode.UnprocessableEntity, p.ToString());
-        var (e4, d) = await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } });
+        var (e4, d) = await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } });
         Assert.True(e4 == HttpStatusCode.OK, d.ToString());
-        Assert.Equal(("en_trazo", editor.Valor), (Texto(d, "estado"), d.GetProperty("editor_id").GetInt64()));
+        Assert.Equal(("en_trazo", gestor.Valor), (Texto(d, "estado"), d.GetProperty("editor_id").GetInt64()));
         Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
         // Además de Rust: descartar el borrador regresa la OT a «abierta» sin lotes; se vuelve a trazar.
-        (e, d) = await Pedir(edi, "DELETE", Ruta("/trazo"));
+        (e, d) = await Pedir(ges, "DELETE", Ruta("/trazo"));
         Assert.Equal((HttpStatusCode.OK, "abierta", 0), (e, Texto(d, "estado"), d.GetProperty("lotes").GetArrayLength()));
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otroEdi, "PUT", Ruta("/trazo"), new { poligonos = new[] { libre } })).Estado); // la OT ya es de otro editor
 
         // EVE-4 (RF-MOV-08): sin visita, con la visita pendiente o improcedente, el plano no va al Director.
         async Task<string> EnviarSinVisita()
         {
-            var (ev, r) = await Pedir(edi, "POST", Ruta("/enviar"));
+            var (ev, r) = await Pedir(ges, "POST", Ruta("/enviar"));
             Assert.True(ev == HttpStatusCode.Conflict, r.ToString());
             return r.GetProperty("detail").GetString()!;
         }
         Assert.StartsWith("Falta la visita al predio", await EnviarSinVisita(), StringComparison.Ordinal);
-        await Visita(ven, folio, procede: null);
+        await Visita(ges, folio, procede: null);
         Assert.Equal("La visita al predio aún no tiene resultado", await EnviarSinVisita());
-        var pendiente = (await Pedir(ven, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ven, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
+        var pendiente = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
         Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
-        await Visita(ven, folio, procede: true); // otra visita, ahora procedente
-        Assert.Equal("en_trazo", Texto((await Pedir(edi, "GET", Ruta(""))).Cuerpo, "estado"));
-        (e, d) = await Pedir(edi, "POST", Ruta("/enviar"));
+        await Visita(ges, folio, procede: true); // otra visita, ahora procedente
+        Assert.Equal("en_trazo", Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "estado"));
+        (e, d) = await Pedir(ges, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
 
         // --- El Director regresa y luego autoriza (RF-ROL-02) --------------------
-        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(edi, "POST", Ruta("/autorizar"))).Estado); // el editor no autoriza
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", Ruta("/autorizar"))).Estado); // el editor no autoriza
         // La base tampoco deja escribir al Administrador como autorizador.
         await using (var c = Dueno())
         {
@@ -370,7 +369,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Ajusta el frente" });
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_trazo"), d.ToString());
         Assert.Equal("Ajusta el frente", Texto(d, "observaciones"));
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(edi, "POST", Ruta("/enviar"))).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal("cerrada", Texto(d, "estado"));
@@ -861,6 +860,42 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         await Visita(ges, folio, procede: true); // RF-MOV-08: el Gestor visita antes de trazar
         return (cc, folio, await OtDe(ges, folio));
+    }
+
+    [Fact]
+    public async Task Rf_Edi_01_OtDeAltaSigueAlResponsableDelCaso()
+    {
+        var (ges, responsable, _) = await Con(api, Rol.Gestor);
+        var (relevo, nuevo, persona) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        await Escenario.Sql(
+            """
+            UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = @nuevo;
+            UPDATE padron.persona SET nombres = 'Relevo' WHERE persona_id = @persona;
+            """, new { nuevo = nuevo.Valor, persona = persona.Valor });
+        var (_, folio, ot) = await AltaPagada(ges, dir);
+        var ruta = $"/api/v1/ordenes-trabajo/{ot}";
+
+        var (estado, abierta) = await Pedir(ges, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(responsable.Valor, abierta.GetProperty("editor_id").GetInt64());
+        Assert.False(string.IsNullOrWhiteSpace(Texto(abierta, "editor")));
+        var (_, x, y) = await Manzana();
+        var trazo = new { poligonos = new[] { await Rect(x + 5, y + 5, x + 13, y + 13) } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(relevo, "PUT", $"{ruta}/trazo", trazo)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"{ruta}/trazo", trazo)).Estado);
+
+        var reasignacion = new { gestor = nuevo.Valor, motivo = "Cambio de responsable del caso" };
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/caso/reasignar", reasignacion)).Estado);
+        var (_, reasignada) = await Pedir(relevo, "GET", ruta);
+        Assert.Equal(nuevo.Valor, reasignada.GetProperty("editor_id").GetInt64());
+        Assert.Single(reasignada.GetProperty("lotes").EnumerateArray());
+        var (_, ordenes) = await Pedir(relevo, "GET", "/api/v1/ordenes-trabajo");
+        var orden = Assert.Single(ordenes.EnumerateArray(), o => o.GetProperty("id").GetInt64() == ot);
+        Assert.StartsWith("Relevo", Texto(orden, "editor"), StringComparison.Ordinal);
+        Assert.Equal(responsable.Valor, await Escalar<long>("SELECT editor_id FROM tramites.orden_trabajo WHERE ot_id = @ot", new { ot }));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "PUT", $"{ruta}/trazo", trazo)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(relevo, "PUT", $"{ruta}/trazo", trazo)).Estado);
     }
 
     [Fact]

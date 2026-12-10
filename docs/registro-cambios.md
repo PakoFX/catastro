@@ -19,6 +19,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Responsable de la orden de alta y lotes vacíos en 3D (PAK-20, #317)
+
+- **Qué cambió:** las órdenes de alta activas muestran al responsable del caso y permiten que continúe el trazo tras una reasignación. La migración 0071 muestra como lote vacío los predios sin construcciones vigentes y actualiza sus piezas 3D al cambiar la captura.
+- **Por qué:** el Gestor necesita identificar la orden que le corresponde desde que se abre, y la vista 3D debe basarse en las construcciones registradas en el padrón.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Si ya se aplicó la migración 0071, restaurar las funciones y reconstruir la caché de piezas 3D en una migración posterior.
 ## 2026-12-09 · Presentación del repositorio: insignias, equipo, plantilla de PR y política de seguridad
 
 - **Qué cambió:** el README lleva insignias (CI, versión, sitio en línea y stack), un enlace a todas las versiones y la sección «Equipo» con el dueño de cada módulo. Nuevos `.github/pull_request_template.md` (lo que se revisa antes de fusionar) y `SECURITY.md` (las fallas se reportan en privado). En GitHub, fuera del repo: descripción, sitio y temas del «About», y los releases de la v0.5.0 a la v0.11.1 con sus notas de `docs/versiones/`.
