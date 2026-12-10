@@ -29,6 +29,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `f142dd2` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas dadas de baja mientras tanto se reactivan a mano con `UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = …`.
 
+## 2026-12-10 · Al vecino, el aviso del cambio de propietario solo le dice qué predio y el plazo (EVE-9, área 4)
+
+- **Qué cambió:**
+  - Migración `0085_aviso_de_vecino_sin_comprador.sql`: `tramites.oposiciones_pendientes()` devuelve `vecino` y deja `comprador` en `NULL` cuando quien pregunta no es dueño del predio, sino de uno colindante.
+  - Contrato: `OposicionAbierta.comprador` puede ser `null` y se agrega `vecino`. Cliente regenerado.
+  - Mis predios: al dueño le sigue saliendo «Fulano pidió poner a su nombre el predio … (trámite CAT-…)»; al vecino, «Cambio de propietario pedido sobre un predio colindante: pidieron poner a otro nombre el predio …, junto al tuyo», con el plazo y el botón «Oponerme». Sin nombre ni folio.
+  - El folio sigue en la respuesta porque es con lo que se opone (`POST /tramites/{folio}/oposicion`); no le abre el trámite.
+- **Por qué:** en el recorrido a mano del área 4 se vio que el vecino colindante recibía el nombre completo de quien compra y el folio. Evelyn decidió que el vecino solo vea la clave y el plazo; el correo (EVE-12) ya los omitía.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `oposiciones_pendientes()` a la de 0078 (sin `vecino`). No escribe en la base.
+
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
 
 - **Qué cambió:** `GET /tramites` (bandeja) acepta `gestor` (los casos que lleva ese usuario) y `persona` (CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`). En la web, el Director tiene el filtro «Gestor» (la lista de `/casos/gestores` es suya; el Gestor ya tiene «Míos») y los dos roles tienen «CURP o RFC», validado con Zod; los dos viajan en la URL. Con `EXPLAIN` sobre el padrón completo, la búsqueda usa los índices únicos de CURP y RFC. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
@@ -54,16 +65,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** la lista `tipos_documento` del caso (y lo que acepta `POST /documentos-solicitados`) son ahora los requisitos de ese tipo de trámite según el catálogo `requisito_tramite` y el tipo de persona que lo pidió, sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el expediente. Con la orden devuelta (MIG-3) sí aparecen los aprobados, para reabrirlos. Un documento que no aplica responde 422 en `clave`; uno ya entregado sigue respondiendo 409. Sin cambios de pantalla.
 - **Por qué:** issue #309. La lista traía todo el catálogo, incluido el recibo predial y documentos ya aprobados.
 - **Toca archivos de otros:** `TramitesPruebas.cs` (DIO-13, Diony): la cédula ya no ofrece el croquis, así que la prueba espera la carta poder.
-- **Commit:** `5f3a959` (3 commits)
-
-- **Commit:** `5f3a959` (3 commits, desde `d0f8a45`) (3 commits)
+- **Commit:** `5f3a959` (3 commits, desde `d0f8a45`)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
 ## 2026-12-10 · Las tablas de clasificación y vinculaciones por nombre caben sin desplazarse
 
 - **Qué cambió:** en Personal → Órdenes, «Cambios de clasificación» y «Vinculaciones por nombre» pasan de 6 a 5 columnas. La fecha («Propuesta el…», «Pedida el…») va debajo del estado, los textos largos (motivo, cuenta, dueño, cambio) bajan de renglón y «Aprobar» y «Rechazar» quedan uno encima del otro. En teléfono siguen como fichas.
 - **Por qué:** en el recorrido a mano contra el sistema real (área 4), a 1280 px las dos tablas se pasaban 70 a 85 px a la derecha cuando había algo por decidir, y los botones de la decisión quedaban fuera de la vista. Con datos simulados no se notaba.
-- **Commit:** `pendiente`
+- **Commit:** `9c0ee12`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-10 · La CURP del registro se confirma con RENAPO (CES-1, #212)

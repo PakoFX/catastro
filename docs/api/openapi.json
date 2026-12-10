@@ -13390,21 +13390,25 @@
       },
       "OposicionAbierta": {
         "type": "object",
-        "description": "Cambio de propietario pedido sobre un predio tuyo.",
+        "description": "Cambio de propietario pedido sobre un predio tuyo o uno colindante.",
         "required": [
           "folio",
           "clave",
           "comprador",
           "plazo",
-          "opuesta"
+          "opuesta",
+          "vecino"
         ],
         "properties": {
           "clave": {
             "type": "string"
           },
           "comprador": {
-            "type": "string",
-            "description": "Quien dice haber comprado."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío."
           },
           "folio": {
             "type": "string",
@@ -13418,6 +13422,10 @@
             "type": "string",
             "format": "date",
             "description": "Último día para oponerte."
+          },
+          "vecino": {
+            "type": "boolean",
+            "description": "Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño."
           }
         }
       },

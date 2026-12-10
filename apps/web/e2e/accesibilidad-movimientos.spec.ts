@@ -75,7 +75,12 @@ async function simularMisPredios(page: Page) {
   await page.route('**/api/v1/predios/mios', (r) => r.fulfill({ json: [mio] }))
   await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
   await page.route('**/api/v1/predios/mios/oposiciones', (r) =>
-    r.fulfill({ json: [{ clave: '0104000010100100700002', comprador: 'Juan P. L.', folio: 'CAT-2026-000045', opuesta: false, plazo: '2026-12-30' }] }),
+    r.fulfill({
+      json: [
+        { clave: '0104000010100100700002', comprador: 'Juan P. L.', folio: 'CAT-2026-000045', opuesta: false, plazo: '2026-12-30', vecino: false },
+        { clave: '0104000010100100700003', comprador: null, folio: 'CAT-2026-000046', opuesta: false, plazo: '2026-12-30', vecino: true },
+      ],
+    }),
   )
   await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha }))
   await page.route('**/api/v1/predios/vincular/sugerencias', (r) =>
@@ -129,7 +134,8 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await simularMisPredios(page)
     await page.goto('/mis-predios')
     await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText(/Cambio de propietario pedido sobre tu predio o uno colindante/)).toBeVisible()
+    await expect(page.getByText('Cambio de propietario pedido sobre tu predio', { exact: true })).toBeVisible()
+    await expect(page.getByText('Cambio de propietario pedido sobre un predio colindante', { exact: true })).toBeVisible()
     await expect(page.getByText('Superficie del plano')).toBeVisible()
     await revisar(page)
   })
