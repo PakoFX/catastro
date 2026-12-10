@@ -28,6 +28,9 @@ public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Ca
 /// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
 public sealed record Trazo(double[][][] Poligonos);
 
+/// <summary>Manzana propuesta para un lote que aún no tiene cobertura, con ambos trazos en WGS84.</summary>
+public sealed record SolicitudManzanaOt(long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo);
+
 /// <param name="Clave">Clave catastral de 22 dígitos (los espacios se ignoran).</param>
 /// <param name="Motivo"><c>compra</c> (o donación), <c>herencia</c> o <c>sentencia</c>; por omisión <c>compra</c>.</param>
 /// <param name="Porcentaje">Parte que se transmite, de 0.01 a 100; por omisión 100.</param>
@@ -67,6 +70,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 /// <param name="ReferenciaM2">Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).</param>
 /// <param name="DentroMunicipio">Todos los lotes dentro del municipio.</param>
 /// <param name="Manzana">Manzana del primer lote.</param>
+/// <param name="SectorRural">Número previsto para un alta rural sin manzana. Se asigna al autorizar.</param>
 /// <param name="Traslape">Primer predio con el que algún lote se encima.</param>
 /// <param name="DentroOrigen">Subdivisión: los lotes quedan dentro de la madre.</param>
 /// <param name="Cuadra">Subdivisión: la suma de los lotes cuadra con la madre.</param>
@@ -77,6 +81,7 @@ public sealed record ValidacionTrazoDto(
     string ReferenciaM2,
     bool DentroMunicipio,
     string? Manzana,
+    string? SectorRural,
     string? Traslape,
     bool? DentroOrigen,
     bool? Cuadra,
@@ -92,6 +97,7 @@ public sealed record ValidacionTrazoDto(
             TextoOrden.Decimal(v.ReferenciaM2),
             v.Lotes.Count > 0 && v.Lotes.All(l => l.DentroMunicipio),
             v.Lotes.Select(l => l.Manzana).FirstOrDefault(m => m is not null),
+            v.Lotes.Select(l => l.SectorRural).FirstOrDefault(m => m is not null),
             v.Lotes.Select(l => l.Traslape).FirstOrDefault(t => t is not null),
             v.DentroOrigen,
             v.Cuadra,

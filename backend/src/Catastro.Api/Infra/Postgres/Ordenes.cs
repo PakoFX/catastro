@@ -287,9 +287,9 @@ public sealed partial class PgTx : IRepoOrdenes
             ct));
     }
 
-    private sealed record FilaOrdenValidacion(decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape);
+    private sealed record FilaOrdenValidacion(decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape, string? SectorRural);
 
-    public async Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, CancellationToken ct = default)
+    public async Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, PredioId? alta, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(excluir);
         var valida = await Conexion.ExecuteScalarAsync<bool>(Cmd($"SELECT ST_IsValid({GeomOrden})", new { geojson }, ct));
@@ -298,11 +298,31 @@ public sealed partial class PgTx : IRepoOrdenes
             return new ValidacionTrazo(false, 0m, false, null, null);
         }
         var f = await Conexion.QuerySingleAsync<FilaOrdenValidacion>(Cmd(
-            $"SELECT area_m2, dentro_municipio, manzana, traslape FROM cartografia.validar_trazo({GeomOrden}, @ids)",
-            new { geojson, ids = excluir.Select(p => p.Valor).ToArray() },
+            $"""
+            SELECT v.area_m2, v.dentro_municipio, v.manzana, v.traslape,
+                   CASE WHEN v.manzana IS NULL AND v.dentro_municipio AND v.traslape IS NULL AND EXISTS (
+                       SELECT 1 FROM cartografia.predio p WHERE p.predio_id = @alta AND p.tipo_predio = 'rural'
+                   ) THEN (SELECT s.numero FROM cartografia.candidato_sector_rural({GeomOrden}) s) END AS sector_rural
+              FROM cartografia.validar_trazo({GeomOrden}, @ids) v
+            """,
+            new { geojson, ids = excluir.Select(p => p.Valor).ToArray(), alta = alta?.Valor },
             ct));
-        return new ValidacionTrazo(true, f.AreaM2, f.DentroMunicipio, f.Manzana, f.Traslape);
+        return new ValidacionTrazo(true, f.AreaM2, f.DentroMunicipio, f.Manzana, f.Traslape, f.SectorRural);
     }
+
+    public Task CrearSectorRural(long ot, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT cartografia.crear_sector_rural(@ot)", new { ot }, ct));
+
+    public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            $"""
+            SELECT EXISTS (
+                SELECT 1 FROM cartografia.municipio m
+                 WHERE m.municipio_id = '040' AND ST_CoveredBy({GeomOrden}, m.geom)
+                   AND ST_CoveredBy(ST_SetSRID(ST_GeomFromGeoJSON(@lote), 4326), ST_Buffer(({GeomOrden})::geography, 0.01)::geometry))
+            """,
+            new { geojson, lote },
+            ct));
 
     private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro);
 

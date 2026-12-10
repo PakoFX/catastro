@@ -221,7 +221,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | --- | --- | --- | --- |
 | RF-EDI-01 | Trazo por coordenadas y a mano con Terra Draw, solo con orden de trabajo (OT) abierta | M | Implementado |
 | RF-EDI-02 | Coordenadas en WGS84 (SRID 4326); cálculo geométrico de área y distancias en UTM 15N (SRID 32615) | M | Implementado |
-| RF-EDI-03 | Validación espacial en vivo (`cartografia.validar_trazo`): polígono cerrado sin auto-intersección, dentro del límite municipal, 100 % cubierto dentro de una manzana (`ST_CoveredBy`) y sin traslape con predios activos (`ST_Relate`) salvo los excluidos por la propia OT (la madre en subdivisión o los fusionados) | M | Implementado |
+| RF-EDI-03 | Validación espacial en vivo: polígono cerrado sin auto-intersección, dentro del límite municipal, 100 % cubierto por una manzana (`ST_CoveredBy`) y sin traslape con predios activos (`ST_Relate`), salvo los excluidos por la OT. En un alta rural fuera de la mancha urbana, puede validarse con un sector 900–999 previsto para la autorización | M | Implementado |
 | RF-EDI-04 | Trazo en borrador hasta autorización del Director y asignación formal de clave | M | Implementado |
 | RF-EDI-05 | Numeración automática de lotes en espiral horaria dentro de la manzana a partir del centroide para subdivisiones | S | Implementado |
 
@@ -229,7 +229,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad | Estado |
 | --- | --- | --- | --- |
-| RF-MOV-01 | Alta: validación documental, validación espacial de no traslape en manzana, predio en estado `en_tramite` hasta autorización del Director con clave asignada | M | Implementado |
+| RF-MOV-01 | Alta: validación documental y espacial, predio en estado `en_tramite` hasta autorización del Director con clave asignada. Si falta una manzana, el Gestor puede guardar el lote y proponer su manzana desde el editor (RF-VAL-01) | M | Implementado |
 | RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles; ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
 | RF-MOV-03 | Fusión: dos o más predios colindantes, mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
 | RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
@@ -496,6 +496,8 @@ sequenceDiagram
 ```
 
 Fusión y subdivisión reutilizan este flujo: la OT lleva varios predios en `ot_predio` con rol origen o resultado, y la autorización del Director aplica todos los cambios en una sola transacción.
+
+Cuando falta una manzana, el Gestor puede dibujar su perímetro y proponerla desde la OT. El lote queda en borrador hasta que el Director apruebe la manzana en Zonas y valores. Para un alta rural fuera de la mancha urbana, el Director registra el sector 900–999 al autorizar la OT, en la misma transacción que activa el predio y asigna su clave.
 
 ## 8. Máquinas de estado
 

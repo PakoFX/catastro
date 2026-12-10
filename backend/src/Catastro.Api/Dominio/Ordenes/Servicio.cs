@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Catastro.Api.Dominio.Catalogos;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Estadisticas;
@@ -201,10 +202,11 @@ public static class ServicioOrdenes
         where TTx : IRepoOrdenes
     {
         var excluir = d.Excluir();
+        var alta = d.TipoTramite == TipoTramite.Alta ? d.Trazo()?.PredioId : null;
         var cada = new List<ValidacionTrazo>(lotes.Count);
         foreach (var g in lotes)
         {
-            cada.Add(await tx.ValidarTrazo(excluir, g, ct));
+            cada.Add(await tx.ValidarTrazo(excluir, g, alta, ct));
         }
         var origen = d.TipoTramite == TipoTramite.Subdivision ? d.Trazo()?.PredioId : null;
         // Un polígono que se cruza consigo mismo no se compara con nada más (GEOS truena).
@@ -298,10 +300,50 @@ public static class ServicioOrdenes
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.Descartar(), (tx, d, _) => tx.GuardarLotes(id, RenglonTrazo(d), [], ct), ct);
 
+    /// <summary>PAK-19: guarda el lote y propone su manzana sin publicarla en cartografía.</summary>
+    public static Task<DetalleOt> ProponerManzana(Pg almacen, Contexto ctx, IReloj reloj, long id, SolicitudManzanaOt solicitud, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(solicitud);
+        var motivo = ServicioValores.MotivoPropuesta(solicitud.Motivo);
+        var lote = Poligono(solicitud.Lote ?? []);
+        var poligono = Poligono(solicitud.Poligono ?? []);
+        return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, actor) =>
+        {
+            if (d.TipoTramite != TipoTramite.Alta)
+            {
+                throw new Conflicto("Solo se puede proponer una manzana desde una orden de alta");
+            }
+            var v = (await ValidarEn(tx, d, [lote], ct)).Lotes[0];
+            if (!v.Valida || !v.DentroMunicipio || v.Traslape is not null || v.Manzana is not null || v.SectorRural is not null)
+            {
+                throw new Validacion("lote", "El lote debe estar dentro del municipio, sin manzana ni traslapes");
+            }
+            if (await tx.PropuestaManzanaPendiente(id, ct))
+            {
+                throw new Conflicto("Esta orden ya tiene una propuesta de manzana pendiente");
+            }
+            var nombre = await tx.NombreObjetivoValor("manzana", solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
+            var (datos, descripcion) = await ServicioValores.DatosManzana(tx, solicitud.Objetivo, nombre, solicitud.Numero, poligono, ct);
+            if (!await tx.ManzanaCubreLote(poligono, lote, ct))
+            {
+                throw new Validacion("poligono", "La manzana debe quedar dentro del municipio y cubrir el lote completo");
+            }
+            datos["ot_id"] = id;
+            await tx.CrearPropuestaValor("manzana", datos.ToJsonString(), $"{descripcion} · orden {id}", motivo, reloj.Hoy(), actor.UsuarioId, ct);
+            await tx.GuardarLotes(id, RenglonTrazo(d), [lote], ct);
+        }, ct);
+    }
+
     public static Task<DetalleOt> Enviar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.EnviarAAutorizacion(), async (tx, d, actor) =>
         {
+            var v = await ValidarEn(tx, d, Poligonos(d.Lotes()), ct);
+            if (v.Problema is { } problema)
+            {
+                throw new Conflicto(problema);
+            }
             if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
             {
                 return;
@@ -317,8 +359,7 @@ public static class ServicioOrdenes
             {
                 return;
             }
-            var area = (await ValidarEn(tx, d, Poligonos(d.Lotes()), ct)).AreaM2;
-            if (tx is PgTx pg && await pg.DiferenciaPorSuperficie(t.Id, area, soloPagado: false, ct) is { } falta)
+            if (tx is PgTx pg && await pg.DiferenciaPorSuperficie(t.Id, v.AreaM2, soloPagado: false, ct) is { } falta)
             {
                 var conceptos = Cobro.Renglones(await pg.ConceptosVigentes(t.Tipo, ct), [falta]);
                 await pg.ProponerOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), actor.UsuarioId, DateTimeOffset.UtcNow.AddHours(Pagos.ServicioPagos.VigenciaOrdenHoras), ct);
@@ -426,7 +467,8 @@ public static class ServicioOrdenes
                 return;
             }
             var lotes = Poligonos(d.Lotes());
-            if ((await ValidarEn(tx, d, lotes, ct)).Problema is { } problema)
+            var validacion = await ValidarEn(tx, d, lotes, ct);
+            if (validacion.Problema is { } problema)
             {
                 throw new Conflicto(problema);
             }
@@ -438,9 +480,13 @@ public static class ServicioOrdenes
                 case TipoTramite.Alta:
                     {
                         if (tx is PgTx pg && !await tx.TramiteExento(t.Id, ct)
-                            && await pg.DiferenciaPorSuperficie(t.Id, lotes.Count == 0 ? 0 : (await ValidarEn(tx, d, lotes, ct)).AreaM2, soloPagado: true, ct) is not null)
+                            && await pg.DiferenciaPorSuperficie(t.Id, validacion.AreaM2, soloPagado: true, ct) is not null)
                         {
                             throw new Conflicto("El predio mide más de lo que se pagó: falta que se pague la diferencia");
+                        }
+                        if (validacion.Lotes[0].SectorRural is not null)
+                        {
+                            await tx.CrearSectorRural(id, ct);
                         }
                         var (u, dv) = await ClavePara(tx, lotes[0], ct);
                         rechazo = await tx.ActivarPredio(id, t.Id, trazo.PredioId, lotes[0], u, dv, null, $"Alta de predio por el trámite {folio}", ct);

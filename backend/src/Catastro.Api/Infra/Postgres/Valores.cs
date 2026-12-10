@@ -42,6 +42,12 @@ public sealed partial class PgTx
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             "SELECT cartografia.motivo_no_manzana(@region, @numero, ST_SetSRID(ST_GeomFromGeoJSON(@geojson), 4326))", new { region, numero, geojson }, ct));
 
+    public Task<bool> PropuestaManzanaPendiente(long ot, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM catalogo.propuesta_valor WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'ot_id' = @ot::text)",
+            new { ot },
+            ct));
+
     public Task<long> CrearPropuestaValor(string tipo, string datos, string descripcion, string motivo, DateOnly desde, UsuarioId por, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
             """
