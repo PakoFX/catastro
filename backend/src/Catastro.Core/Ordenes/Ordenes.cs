@@ -215,9 +215,10 @@ public sealed record ManzanaCercana(long Id, string Numero, int DistanciaM);
 /// <summary>
 /// #490: región donde puede ir la manzana que propone el Gestor. <paramref name="DistanciaM"/> es 0 si el punto cae dentro;
 /// <paramref name="SiguienteNumero"/> es el que sigue al más alto de la región (contando las propuestas pendientes), o el
-/// primero libre si ya se llegó a 999; <c>null</c> si no queda ninguno.
+/// primero libre si ya se llegó a 999; <c>null</c> si no queda ninguno. <paramref name="Ocupados"/> son los números que
+/// ya tienen una manzana o una propuesta pendiente, para ofrecer a mano solo los libres.
 /// </summary>
-public sealed record RegionManzana(long Id, string Nombre, int DistanciaM, int? SiguienteNumero);
+public sealed record RegionManzana(long Id, string Nombre, int DistanciaM, int? SiguienteNumero, IReadOnlyList<int> Ocupados);
 
 public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Motivo);
 

@@ -11,7 +11,8 @@ export const RegionManzana = zod.object({
   "distancia_m": zod.int(),
   "id": zod.int(),
   "nombre": zod.string(),
-  "siguiente_numero": zod.int().nullish()
+  "siguiente_numero": zod.int().nullish(),
+  "ocupados": zod.array(zod.int()).describe('Números que ya tienen manzana o propuesta pendiente en la región.')
 }).describe('Región donde puede ir la manzana que propone el Gestor (#490). `distancia_m` es 0 si el punto cae dentro; `siguiente_numero` es el que sigue al más alto de la región (con las propuestas pendientes), o el primero libre si ya se llegó a 999; `null` si no queda ninguno.')
 
 export type RegionManzana = zod.input<typeof RegionManzana>;

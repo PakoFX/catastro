@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Propuesta de manzana: «Otra región» y «Otra manzana» con buscador, y contorno de la región (#490)
+
+- **Qué cambió:** el diálogo de la propuesta muestra arriba la región y el número que sugiere el sistema; «Otra región» y «Otra manzana» despliegan una lista con buscador integrado (`ListaBuscable`). La de manzanas ofrece solo los números libres, porque `regiones-manzana` ahora devuelve `ocupados`. Mientras se traza la manzana, el mapa dibuja con línea punteada el contorno de la región elegida.
+- **Por qué:** en la prueba del alta, Pako pidió que la lista no estuviera en la vista principal sino detrás de «Otra…», y no se veía dónde terminaba la región; por eso el servidor la rechazaba («La manzana sale de su región»).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No hay migración.
+
 ## 2026-12-10 · La propuesta de manzana elige sola la región y el número (#490)
 
 - **Qué cambió:** en el editor de la orden de alta, «Agregar vértice» pone el primero en el punto que marcó el ciudadano o, si no marcó, en el centro de lo que se ve en el mapa (antes iba al centro de la ciudad). La propuesta de manzana usa la operación nueva `GET /ordenes-trabajo/{id}/regiones-manzana`, que devuelve las regiones de la más cercana al lote a la más lejana, con su distancia y el siguiente número libre. El diálogo llega con la región del lote elegida y ese número, tiene buscador de regiones y deja escribir el número a mano. `aplicarErrorApi` manda a la parte de arriba del formulario los errores de campos que el formulario no tiene (como `poligono`), así que «La manzana sale de su región» ya se ve.

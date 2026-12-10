@@ -1562,6 +1562,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             Assert.Equal(maximo + 1, primera.GetProperty("siguiente_numero").GetInt32());
         }
+        var ocupados = primera.GetProperty("ocupados").EnumerateArray().Select(n => n.GetInt32()).ToList();
+        Assert.Equal(ocupados.Order(), ocupados);
+        if (maximo > 0)
+        {
+            Assert.Contains(maximo, ocupados);
+        }
         var distancias = regiones.Select(r => r.GetProperty("distancia_m").GetInt32()).ToList();
         Assert.Equal(distancias.Order(), distancias);
     }
