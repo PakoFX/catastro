@@ -19,6 +19,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · La sesión ya no se escribe en cada request
+
+- **Qué cambió:** `TocarSesion` renueva `seguridad.sesion.ultimo_uso` a lo más una vez por minuto (`AND ultimo_uso < @ahora - interval '1 minute'`). La inactividad de 30 minutos puede cumplirse hasta un minuto antes.
+- **Por qué:** primer arreglo del #265 (PAK-8). Cada GET con sesión actualizaba la misma fila; las cuatro teselas que pide el mapa a la vez, y cualquier ráfaga de una misma sesión, se formaban en el candado de esa fila con la conexión del pool ocupada. Falta medir en staging con k6 el resto de sospechas (pool, conteo de `cambio_mapa` por tesela, RLS de la bandeja), anotadas en el issue.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`.
+
 ## 2026-12-09 · Componentes compartidos de interfaz (KAT-16, #198)
 
 - **Qué cambió:** se unificaron el regreso entre pantallas, el selector de archivos, las secciones informativas, los selectores con etiqueta y el formato de direcciones. Se eliminó la implementación duplicada de cada caso.

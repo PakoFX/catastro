@@ -46,8 +46,15 @@ public sealed partial class PgTx : IRepoSesiones
             new Actor(usuario, new PersonaId(f.PersonaId), EnumBd.Parse<Rol>(f.Rol)));
     }
 
+    /// <summary>
+    /// Renueva la inactividad a lo más una vez por minuto (PAK-8, #265). Antes cada request escribía la fila de la sesión:
+    /// con muchas peticiones simultáneas de la misma sesión (teselas del mapa) se formaban en el candado de esa fila.
+    /// Si la condición no se cumple, el UPDATE no toca ni bloquea la fila. La sesión puede vencer hasta un minuto antes.
+    /// </summary>
     public Task TocarSesion(Guid id, DateTimeOffset ahora, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd("UPDATE seguridad.sesion SET ultimo_uso = @ahora WHERE sesion_id = @id", new { id, ahora }, ct));
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.sesion SET ultimo_uso = @ahora WHERE sesion_id = @id AND ultimo_uso < @ahora - interval '1 minute'",
+            new { id, ahora }, ct));
 
     public Task ElevarSesion(Guid id, DateTimeOffset ahora, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("UPDATE seguridad.sesion SET mfa_en = @ahora WHERE sesion_id = @id", new { id, ahora }, ct));
