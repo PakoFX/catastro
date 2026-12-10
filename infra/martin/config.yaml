@@ -1,5 +1,8 @@
 # Martin publica SOLO capas públicas. auto_publish apagado: si se prendiera,
 # publicaría cartografia.predio sin RLS. Los predios salen por la API.
+# Sin caché de teselas: las manzanas, zonas y regiones cambian cuando el Director aprueba una propuesta (#490) y
+# con caché se seguían viendo las viejas hasta reiniciar Martin.
+cache_size_mb: 0
 postgres:
   connection_string: ${MARTIN_DATABASE_URL}
   auto_publish: false
