@@ -15,7 +15,7 @@ const buttonVariants = cva(
           "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20",
         // SND: secundario = contorno del color principal.
         outline:
-          "border-2 border-primary bg-background text-primary hover:bg-secondary active:bg-primary-active",
+          "border-2 border-primary bg-background text-primary hover:bg-secondary hover:text-secondary-foreground active:bg-primary-active",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:

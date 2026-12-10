@@ -48,7 +48,7 @@ export function OpcionPago({
           <span className="text-sd text-muted-foreground">{descripcion}</span>
         </span>
       </label>
-      {children && <div className={cn('px-4 pb-4 transition-opacity sm:pl-11', !elegido && 'opacity-60')}>{children}</div>}
+      {children && <div className={cn('px-4 pb-4 transition-opacity sm:pl-11', !elegido && '[&_input]:opacity-60')}>{children}</div>}
     </div>
   )
 }
