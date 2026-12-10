@@ -46,15 +46,23 @@ const conCargo = { ...sinCargo, orden: { estado: 'pendiente', fecha_limite: '202
 /** API simulado. `esperar` retiene las respuestas del trámite y del pago hasta que se suelte. */
 async function simularApi(
   page: Page,
-  { esperar, pagoInicial = sinCargo, tipo = 'cedula' }: { esperar?: Promise<void>; pagoInicial?: object; tipo?: 'cedula' | 'predial' } = {},
+  { esperar, pagoInicial = sinCargo, tipo = 'cedula', estado = detalle.estado }: {
+    esperar?: Promise<void>; pagoInicial?: object; tipo?: 'cedula' | 'predial' | 'alta'; estado?: string
+  } = {},
 ) {
   let pago = pagoInicial
   await page.route('https://js.openpay.mx/**', (r) => r.abort())
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, async (r) => {
     await esperar
-    await r.fulfill({ json: { ...detalle, tipo } })
+    await r.fulfill({ json: { ...detalle, tipo, estado } })
   })
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
+    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
+  )
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({
+    json: { elementos: [{ tipo_tramite: tipo, concepto: 'Derechos catastrales', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }], total: 1 },
+  }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, async (r) => {
     await esperar
     await r.fulfill({ json: pago })
@@ -137,6 +145,69 @@ test('RF-PAG-02 · los errores de la tarjeta no empujan nada', async ({ page }) 
       await expect(page.getByText('Número de tarjeta incompleto')).toBeVisible()
     },
   )
+})
+
+for (const caso of [
+  { tipo: 'alta', estado: 'por_autorizar', mensaje: 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.' },
+  { tipo: 'cedula', estado: 'pagado', mensaje: 'Pago confirmado. Tu trámite pasa a firma.' },
+] as const) {
+  test(`JES-9 · confirma el pago de ${caso.tipo} en la página y el expediente`, async ({ page }) => {
+    await simularApi(page, {
+      tipo: caso.tipo,
+      estado: caso.estado,
+      pagoInicial: {
+        ...conCargo,
+        orden: { ...conCargo.orden, estado: 'pagada' },
+        recibo: { folio: 'REC-2026-0000005', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0060d', cancelado: false },
+      },
+    })
+    for (const ruta of [RUTA, `/mis-tramites/${FOLIO}`]) {
+      await page.goto(ruta)
+      await expect(page.getByText(caso.mensaje, { exact: true })).toBeVisible()
+      await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000005/ })).toBeVisible()
+    }
+  })
+}
+
+test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
+  await simularApi(page)
+  let cargaSdk = 0
+  await page.route('https://js.openpay.mx/**', (r) => {
+    cargaSdk++
+    return r.fulfill({ contentType: 'application/javascript', body: `
+      window.OpenPay = {
+        setId() {}, setApiKey() {}, setSandboxMode() {},
+        deviceData: { setup() { return 'sesion-demo' } },
+        token: { create(datos, listo) {
+          document.body.dataset.vencimientoPrueba = datos.expiration_month + '/' + datos.expiration_year
+          listo({ data: { id: 'token-demo' } })
+        } }
+      }
+    ` })
+  })
+  await page.goto(RUTA)
+  await page.getByLabel('Número de tarjeta').fill('4111111111111111')
+  await page.getByLabel('Nombre como aparece en la tarjeta').fill('Usuario Demo')
+  await page.getByLabel('CVV').fill('123')
+  const vencimiento = page.getByLabel('Vencimiento')
+  const pagar = page.getByRole('button', { name: /Pagar \$969\.98/ })
+  for (const invalido of ['12/2', '13/27', '12/2027']) {
+    await vencimiento.fill(invalido)
+    await pagar.click()
+    await expect(page.getByText('Usa MM/AA con un mes del 01 al 12')).toBeVisible()
+  }
+  await vencimiento.fill('11/26')
+  await pagar.click()
+  await expect(page.getByText('La tarjeta está vencida')).toBeVisible()
+  expect(cargaSdk).toBe(0)
+
+  await vencimiento.fill('1226')
+  await expect(vencimiento).toHaveValue('12/26')
+  const solicitud = page.waitForRequest((r) => r.url().endsWith(`/tramites/${FOLIO}/pagos`) && r.method() === 'POST')
+  await pagar.click()
+  expect((await solicitud).postDataJSON()).toEqual({ metodo: 'card', source_id: 'token-demo', device_session_id: 'sesion-demo' })
+  await expect(page.locator('body')).toHaveAttribute('data-vencimiento-prueba', '12/26')
 })
 
 test('RF-PAG-03 · generar el cargo SPEI no mueve lo que ya estaba', async ({ page }) => {

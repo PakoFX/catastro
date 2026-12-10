@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // El recuadro «Pago» del expediente solo aparece en los trámites que se cobran: los que tienen tarifa vigente
-// según GET /tarifas/vigentes (hoy cédula y no adeudo). El alta no tiene tarifa.
+// según GET /tarifas/vigentes. Este fixture publica cédula y constancia, sin tarifa para el alta.
 
 const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
 const tarifas = {
@@ -32,6 +32,9 @@ async function simularApi(page: Page, folio: string, tipo: string, estado: strin
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
   await page.route(`**/api/v1/tramites/${folio}`, (r) => r.fulfill({ json: detalle(folio, tipo, estado) }))
+  await page.route(`**/api/v1/tramites/${folio}/caso`, (r) =>
+    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
+  )
   await page.route(`**/api/v1/tramites/${folio}/pago`, (r) => {
     pedidos.pago++
     return r.fulfill({ status: pago.status, contentType: pago.status >= 400 ? 'application/problem+json' : 'application/json', json: pago.json })

@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
 import { Form } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { tokenizar } from '@/lib/openpay'
 
@@ -18,7 +19,13 @@ const esquema = z.object({
     .transform(digitos)
     .refine((n) => n.length >= 13 && n.length <= 19, 'Número de tarjeta incompleto'),
   titular: z.string().trim().min(3, 'Escribe el nombre como aparece en la tarjeta').max(80),
-  vencimiento: z.string().regex(/^(0[1-9]|1[0-2])\/?\d{2}$/, 'MM/AA, p. ej. 08/29'),
+  vencimiento: z.string()
+    .regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Usa MM/AA con un mes del 01 al 12')
+    .refine((v) => {
+      const hoy = new Date()
+      const anio = 2000 + Number(v.slice(3))
+      return anio > hoy.getFullYear() || (anio === hoy.getFullYear() && Number(v.slice(0, 2)) >= hoy.getMonth() + 1)
+    }, 'La tarjeta está vencida'),
   cvv: z.string().regex(/^\d{3,4}$/, '3 o 4 dígitos'),
 })
 
@@ -37,13 +44,12 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
 
   async function enviar(t: z.output<typeof esquema>) {
     onEnviando(true)
-    const v = digitos(t.vencimiento)
     try {
       const token = await tokenizar({
         holder_name: t.titular,
         card_number: t.numero,
-        expiration_month: v.slice(0, 2),
-        expiration_year: v.slice(2),
+        expiration_month: t.vencimiento.slice(0, 2),
+        expiration_year: t.vencimiento.slice(3),
         cvv2: t.cvv,
       })
       const r = await pagar.mutateAsync({ metodo: 'card', ...token })
@@ -68,7 +74,14 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
         <Campo control={form.control} name="numero" etiqueta="Número de tarjeta" inputMode="numeric" autoComplete="cc-number" />
         <Campo control={form.control} name="titular" etiqueta="Nombre como aparece en la tarjeta" autoComplete="cc-name" />
         <div className="grid items-start gap-3 sm:grid-cols-2">
-          <Campo control={form.control} name="vencimiento" etiqueta="Vencimiento" placeholder="MM/AA" inputMode="numeric" maxLength={5} autoComplete="cc-exp" />
+          <Campo control={form.control} name="vencimiento" etiqueta="Vencimiento">
+            {(campo) => (
+              <Input {...campo} placeholder="MM/AA" inputMode="numeric" autoComplete="cc-exp" onChange={(e) => {
+                e.currentTarget.value = e.currentTarget.value.replace(/^(\d{2})(\d{1,2})$/, '$1/$2')
+                campo.onChange?.(e)
+              }} />
+            )}
+          </Campo>
           <Campo control={form.control} name="cvv" etiqueta="CVV" ayuda="3 dígitos al reverso" inputMode="numeric" maxLength={4} autoComplete="cc-csc" type="password" />
         </div>
         {/* Espacio reservado (1 renglón) para el error de Openpay o de la API: no empuja nada. */}

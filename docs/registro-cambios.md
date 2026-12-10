@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Confirmación de pago del alta y vencimiento de tarjeta (#314)
+
+- **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
+- **Por qué:** informar el siguiente paso del trámite y detectar fechas inválidas antes de contactar a la pasarela.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
 
 - **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
