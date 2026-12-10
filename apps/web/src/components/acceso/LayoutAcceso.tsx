@@ -5,21 +5,21 @@ import fondoGuindaAcceso from '@/assets/fondo-guinda-acceso.webp'
 
 export function LayoutAcceso({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto grid w-full max-w-6xl items-start px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
-      <aside className="relative isolate hidden min-h-96 flex-col justify-between gap-10 overflow-hidden rounded-2xl bg-brand-wine px-9 py-12 text-white dark:bg-secondary dark:text-secondary-foreground lg:flex">
-        <img src={fondoGuindaAcceso} alt="" className="absolute inset-0 -z-10 size-full object-cover opacity-30 dark:hidden" />
+    <div className="mx-auto grid w-full max-w-[1300px] items-stretch px-5 py-10 sm:px-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-8 lg:py-11">
+      <aside className="relative isolate hidden min-h-[36rem] flex-col justify-between gap-10 overflow-hidden rounded-xl bg-brand-wine p-10 text-white dark:bg-secondary dark:text-secondary-foreground lg:flex">
+        <img src={fondoGuindaAcceso} alt="" className="absolute inset-0 -z-10 size-full scale-135 object-cover dark:opacity-45 dark:mix-blend-luminosity" />
         <div className="flex flex-col gap-5">
           <span className="w-fit border-b border-progress pb-2 text-sd font-bold uppercase tracking-widest">Ventanilla digital</span>
-          <p className="font-serif text-h2 leading-tight">Catastro Municipal de Coatzacoalcos</p>
-          <p>Consulta tus predios, recibos y documentos desde un solo lugar.</p>
+          <p className="max-w-lg font-serif text-[2.5rem] leading-snug font-bold">Catastro Municipal de Coatzacoalcos</p>
+          <p className="max-w-xl text-xl leading-snug font-semibold">Consulta tus predios, los recibos de tu vivienda y solicita documentos con validez verificable por QR.</p>
         </div>
-        <ul className="flex flex-col gap-4 text-sd [&_svg]:size-5 [&_svg]:shrink-0">
-          <li className="flex items-center gap-3"><Map aria-hidden /> Tus predios en el mapa</li>
-          <li className="flex items-center gap-3"><ReceiptText aria-hidden /> Recibos de tu vivienda</li>
-          <li className="flex items-center gap-3"><FileCheck2 aria-hidden /> Documentos verificables por QR</li>
+        <ul className="flex flex-col gap-4 text-base [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-progress">
+          <li className="flex items-center gap-3"><Map aria-hidden /> Tus predios en el mapa, vinculados por CURP o RFC</li>
+          <li className="flex items-center gap-3"><ReceiptText aria-hidden /> Recibos del predial por vivienda</li>
+          <li className="flex items-center gap-3"><FileCheck2 aria-hidden /> Documentos firmados con vigencia y QR</li>
         </ul>
       </aside>
-      <div className="flex min-w-0 flex-col gap-6 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm sm:p-9">{children}</div>
+      <div data-slot="formulario-acceso" className="flex min-w-0 flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">{children}</div>
     </div>
   )
 }

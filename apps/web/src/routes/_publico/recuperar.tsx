@@ -52,7 +52,6 @@ function Recuperar() {
               noValidate
               className="flex flex-col gap-2"
             >
-              <ErrorFormulario mensaje={form.formState.errors.root?.message} />
               <Campo control={form.control} name="correo" etiqueta="Correo, CURP o RFC" autoComplete="username" />
               <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
                 Enviar enlace
@@ -62,6 +61,7 @@ function Recuperar() {
           <Link to="/ingreso" className="text-center text-sd font-semibold text-primary underline-offset-4 hover:underline">
             Volver a iniciar sesión
           </Link>
+          <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
         </>
       )}
     </LayoutAcceso>

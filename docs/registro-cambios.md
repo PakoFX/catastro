@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Proporciones de las pantallas de acceso
+
+- **Qué cambió:** se recuperaron el panel institucional más ancho, el fondo con patrón y las columnas de igual altura. Los errores generales aparecen al final del formulario para mantener los campos cerca del encabezado.
+- **Por qué:** recuperar la composición anterior del acceso sin perder la navegación por teclado ni desplazar los campos al mostrar un error.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Consultas con reintento en trámites, pago, recibos e identidad (KAT-6, #188)
 
 - **Qué cambió:** las pantallas muestran un error con reintento cuando falla la consulta. Identidad y trámites comparten el selector de archivos de hasta 15 MB. Se ajustaron las superficies del pago, el nombre accesible del pago confirmado y el espacio del pago predial.

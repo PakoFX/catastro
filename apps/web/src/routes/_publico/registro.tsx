@@ -149,7 +149,6 @@ export function Registro() {
         <TabsContent value={tipoPersona}>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-3">
-              <ErrorFormulario mensaje={form.formState.errors.root?.message} />
 
               {tipoPersona === 'moral' ? (
                 <>
@@ -339,6 +338,7 @@ export function Registro() {
               <Button type="submit" className="mt-2 w-full h-12 text-cta font-semibold" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? 'Completando registro…' : 'Completar Registro Catastral'}
               </Button>
+              <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
             </form>
           </Form>
         </TabsContent>
