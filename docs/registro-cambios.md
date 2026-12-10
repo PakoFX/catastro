@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Se cierra la Fase 10 (estrés y cierre)
+
+- **Qué cambió:** se marca «10. Estrés y cierre» en `PLAN.md` y se anota la decisión en `docs/pruebas-de-carga.md`. Todas sus subtareas ya estaban hechas (k6, corrida de carga documentada, accesibilidad con axe en #483, README).
+- **Por qué:** decisión de Pako: la corrida en un staging aparte, con hardware parecido al de la VPS, no urge. Con 200 usuarios o más los umbrales de la ERS §10.2 siguen sin cumplirse en la máquina donde se midió.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo es documentación.
+
 ## 2026-12-10 · La respuesta del sandbox de Didit ya es real (CES-1, #212)
 
 - **Qué cambió:** `tests/fixtures/didit/sandbox.json` se grabó del sandbox de Didit con una llave `sk_test_` y una CURP ficticia (HTTP 200 en ~1 s, `full_match`). La respuesta real trae `validations` como objeto por campo, no la lista con `outcome_code` de la documentación; `RenapoDidit.Interpretar` ya la resolvía por `match_type`, así que no cambia código. La prueba del adaptador ya no exige un `request_id` inventado, solo que sea un UUID. `LEEME.md` dice cuál está grabada y cuáles siguen armadas con la documentación.
