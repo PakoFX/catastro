@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
+
+- **Qué cambió:** al verificar su correo, el ciudadano recibe «Tu cuenta está activa»: qué ya puede hacer (pedir, pagar y seguir trámites) y que, para ver sus predios, falta ligar su CURP con el padrón (folio de un recibo o un Gestor), con el botón a `/identidad`. La persona moral recibe otra versión que le pide sus documentos, porque no tramita hasta que la validen. `MarcarCorreoVerificado` ahora devuelve la cuenta solo si con eso se activó (estaba `pendiente`) y es `CIU` o `MOR`: la bienvenida sale una sola vez y nunca al personal ni a las cuentas demo. Nueva plantilla `Correos.Bienvenida`; la prueba `Rf_Cta_01` comprueba que llega. No cambia el contrato.
+- **Por qué:** Pako pidió que el ciudadano sepa qué sigue después de crear su cuenta.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No requiere migración.
+
 ## 2026-12-10 · El Administrador ve las consultas de la INE del expediente (DIO-16, #538)
 
 - **Qué cambió:** migración `0095_administrador_ve_consulta_ine.sql`: la política `consulta_ine_ver` de `tramites.consulta_ine` admite también al `ADM`. Consultar sigue siendo solo del Gestor (`consulta_ine_alta` no cambia). `ConsultaInePruebas` revisa que el Administrador vea el historial y que no pueda consultar (403).
