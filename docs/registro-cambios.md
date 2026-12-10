@@ -446,10 +446,10 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ## 2026-12-10 · Distribución del expediente del personal (KAT-22, #302)
 
-- **Qué cambió:** Expediente y Caso quedan juntos, con columnas de altura independiente. Reasignar se ajusta al ancho de su tarjeta, el encabezado omite datos ausentes y Caso indica si hay un Gestor asignado.
+- **Qué cambió:** Desde 768 px, Expediente y Caso quedan juntos en una columna, con el Historial en la otra. En teléfono, el Historial aparece antes de las tarjetas de trabajo y conserva su posición al confirmar la firma. Reasignar se ajusta al ancho de su tarjeta, el encabezado omite datos ausentes y Caso indica si hay un Gestor asignado.
 - **Por qué:** mantener visibles los controles y el contexto del alta en las vistas de Gestor y Dirección.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>`.
+- **Commit:** `pendiente` (2 commits).
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
 
