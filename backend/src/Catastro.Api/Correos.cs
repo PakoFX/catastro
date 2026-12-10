@@ -131,6 +131,25 @@ public static class Correos
         [$"Visitaremos el predio de tu trámite {folio} el {cuando} (hora de Coatzacoalcos)."],
         ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
+    /// <summary>
+    /// RF-MOV-02 (EVE-12): pidieron un cambio de propietario sobre tu predio o uno colindante. Sin el nombre del
+    /// comprador ni el folio: solo la clave, la fecha límite y el enlace a Mis predios.
+    /// </summary>
+    public static EnviarCorreo AvisoOposicion(Correo para, string clave, DateOnly plazo, bool vecino, string enlace)
+    {
+        var predio = vecino ? $"el predio {clave}, colindante con el tuyo" : $"tu predio {clave}";
+        var fecha = plazo.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        return new Plantilla(
+            vecino ? "Pidieron un cambio de propietario junto a tu predio" : "Pidieron un cambio de propietario sobre tu predio",
+            "Pidieron un cambio de propietario",
+            [$"Alguien pidió poner a su nombre {predio}.",
+             vecino
+                ? $"Si el cambio te afecta, puedes oponerte desde Mis predios a más tardar el {fecha}."
+                : $"Si no lo vendiste, puedes oponerte desde Mis predios a más tardar el {fecha}."],
+            ("Ir a Mis predios", enlace),
+            "Recibes este aviso porque tienes un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+    }
+
     /// <summary>RF-MOV-09: la controversia sigue abierta.</summary>
     public static EnviarCorreo Controversia(Correo para, string folio, DateOnly? hasta, string enlace) => new Plantilla(
         $"Tu trámite está en controversia · {folio}", "Tu trámite está en controversia",
