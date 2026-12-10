@@ -33,6 +33,7 @@ public sealed class TramitesModulo : IModulo
             _ => new ArchivosEnMemoria(),
         });
         servicios.AddSingleton<Typst>();
+        servicios.AddSingleton<IVerificadorIne, VerificadorIneSimulado>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
         // #235: el Director firma y el worker emite con la misma llave, la suya (Llavero.De).
         servicios.AddSingleton(_ => Llavero.DesdeEntorno());
@@ -82,6 +83,12 @@ public sealed class TramitesModulo : IModulo
         g.MapGet("/{folio}/documentos/revisiones", RevisionesDocumentos).WithName("revisiones_documentos")
             .WithSummary("Historial de aprobaciones y rechazos manuales de los documentos del trámite.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapGet("/{folio}/documentos/consultas-ine", ConsultasIne).WithName("consultas_ine")
+            .WithSummary("Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03).")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/{folio}/documentos/{id:long}/consulta-ine", ConsultarIne).WithName("consultar_ine")
+            .WithSummary("El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta. No aprueba ni rechaza, y los datos de la credencial no se guardan.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(503);
         g.MapGet("/{folio}/documentos/{id:long}/archivo", ArchivoDocumento).WithName("archivo_documento")
             .WithSummary("El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.")
             .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(404);
@@ -184,6 +191,20 @@ public sealed class TramitesModulo : IModulo
         s.Exigir("tramite:ver:todos");
         var revisiones = await ServicioTramites.HistorialRevisiones(pg, s.Ctx, folio, ct);
         return TypedResults.Ok<IReadOnlyList<DocumentoRevisionDto>>([.. revisiones.Select(DocumentoRevisionDto.De)]);
+    }
+
+    private static async Task<Ok<ConsultasIneDto>> ConsultasIne(string folio, Sesion s, Pg pg, IVerificadorIne verificador, CancellationToken ct)
+    {
+        s.Exigir("tramite:ver:todos");
+        var consultas = await ServicioConsultasIne.Historial(pg, s.Ctx, folio, ct);
+        return TypedResults.Ok(new ConsultasIneDto(verificador.Simulado, [.. consultas.Select(ConsultaIneDto.De)]));
+    }
+
+    private static async Task<Ok<ConsultaIneDto>> ConsultarIne(string folio, long id, SolicitudConsultaIne c, Sesion s, Pg pg, IVerificadorIne verificador, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(ConsultaIneDto.De(await ServicioConsultasIne.Consultar(
+            pg, verificador, s.Ctx, folio, new DocumentoId(id), NumerosIne.Nuevos(c.Cic, c.IdentificadorCiudadano), FrenteIne.Nuevo(c.Curp, c.Nombre), ct)));
     }
 
     private static async Task<IResult> ArchivoDocumento(string folio, long id, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)

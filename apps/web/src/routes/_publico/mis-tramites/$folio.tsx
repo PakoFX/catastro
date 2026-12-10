@@ -12,6 +12,7 @@ import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
+import { SubirIne } from '@/components/tramites/SubirIne'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
@@ -76,7 +77,8 @@ function MiTramite() {
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             if (!recibeDocumentos || (estado && estado !== 'rechazado' && estado !== 'vencido')) return null
-            return <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+            const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
+            return <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
           }}
         >
           {cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (

@@ -1,8 +1,5 @@
-import { toast } from 'sonner'
-
 import { SelectorArchivo } from './SelectorArchivo'
-import { interpretarError } from '@/lib/api/cliente'
-import { useSubirDocumento } from '@/lib/api/endpoints/tramites/tramites'
+import { useSubirArchivo } from './useSubirArchivo'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 
 /** Botón que abre el selector de archivo y sube el documento (PDF, JPG o PNG hasta 15 MB). */
@@ -19,19 +16,6 @@ export function SubirDocumento({
   reemplazo?: boolean
   onSubido: (t: DetalleTramiteOutput) => void
 }) {
-  const subir = useSubirDocumento()
-
-  async function alElegir(archivo: File) {
-    try {
-      const r = await subir.mutateAsync({ folio, data: { tipo: clave, archivo } })
-      toast.success(`${nombre}: recibido`)
-      onSubido(r.data)
-    } catch (e) {
-      // DIO-10: el título es genérico («Hay datos por corregir»); el motivo viene en `campos` (422) o en el detalle (409).
-      const error = interpretarError(e)
-      toast.error(error.campos.archivo ?? Object.values(error.campos)[0] ?? error.detalle ?? error.message)
-    }
-  }
-
-  return <SelectorArchivo nombre={nombre} reemplazo={reemplazo} ocupado={subir.isPending} onElegir={(archivo) => void alElegir(archivo)} />
+  const { subir, ocupado } = useSubirArchivo({ folio, clave, nombre, onSubido })
+  return <SelectorArchivo nombre={nombre} reemplazo={reemplazo} ocupado={ocupado} onElegir={(archivo) => void subir(archivo)} />
 }
