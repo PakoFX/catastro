@@ -17,6 +17,7 @@ COPY backend/src backend/src
 # datagen embebe la cartografía del repo (db/*.geojson).
 COPY db/predios_coatza_poligonos.geojson db/
 COPY db/inegi/*.geojson db/inegi/
+COPY db/colonias/osm_poligonos.geojson db/colonias/osm_puntos.geojson db/colonias/sepomex.csv db/colonias/
 RUN dotnet publish backend/src/Catastro.Api/Catastro.Api.csproj -c Release --no-restore -o /app/api \
     && dotnet publish backend/src/Catastro.Datagen/Catastro.Datagen.csproj -c Release --no-restore -o /app/datagen
 

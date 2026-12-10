@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La imagen de la API vuelve a compilar: copia las colonias que embebe el Datagen
+
+- **Qué cambió:** `backend/Dockerfile` copia `db/colonias/` (`osm_poligonos.geojson`, `osm_puntos.geojson` y `sepomex.csv`) antes de compilar.
+- **Por qué:**
+  - Desde el #521, `Catastro.Datagen.csproj` embebe esos archivos, pero la imagen no los copiaba.
+  - Por eso el despliegue de la 1.0.0 falló en «Imágenes a GHCR» (`CS1566 … /src/db/colonias/osm_poligonos.geojson`) y no llegó a la VPS: producción siguió en la 0.11.1.
+  - El CI no lo detectó porque compila sin Docker.
+- **Pruebas:** `docker build` de `backend/Dockerfile` y de `infra/web/Dockerfile` en local, los dos sin errores.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`, aunque sin este cambio la imagen no compila.
+
 ## 2026-12-10 · Versión 1.0.0 a producción
 
 - **Qué cambió:**
