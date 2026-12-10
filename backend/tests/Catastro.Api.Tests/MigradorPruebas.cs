@@ -18,4 +18,16 @@ public sealed class MigradorPruebas
         Assert.False(Migrador.Coincide(m, Huella("SELECT 1;\nSELECT 3;\n")));
         Assert.False(Migrador.Coincide(m, Huella("SELECT 1; \r\nSELECT 2;\r\n")));
     }
+
+    /// <summary>
+    /// El migrador identifica cada migración por su número: dos archivos con el mismo número rompen
+    /// <c>migrar</c> en una base nueva. Pasa cuando dos PR toman el mismo número y se fusionan casi a la vez.
+    /// </summary>
+    [Fact]
+    public void NingunNumeroDeMigracionSeRepite()
+    {
+        var repetidos = Migrador.Leer(Migrador.Carpeta()).GroupBy(m => m.Version).Where(g => g.Count() > 1)
+            .Select(g => $"{g.Key:0000}: {string.Join(", ", g.Select(m => m.Descripcion))}");
+        Assert.Empty(repetidos);
+    }
 }
