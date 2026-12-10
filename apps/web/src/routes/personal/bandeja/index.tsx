@@ -21,7 +21,7 @@ export const Route = createFileRoute('/personal/bandeja/')({
     pagina: z.coerce.number().int().min(1).optional().catch(undefined),
     estado: z.string().optional().catch(undefined),
     tipo: z.string().optional().catch(undefined),
-    caso: z.enum(['libres', 'mios']).optional().catch(undefined),
+    caso: z.enum(['libres', 'mios', 'devueltos']).optional().catch(undefined),
   }),
   head: () => ({ meta: [{ title: 'Bandeja de trámites · Backoffice Catastro' }] }),
   component: Bandeja,
@@ -81,8 +81,9 @@ function Bandeja() {
           opciones={[
             { valor: 'libres', etiqueta: 'Sin asignar' },
             { valor: 'mios', etiqueta: 'Míos' },
+            { valor: 'devueltos', etiqueta: 'Devueltos por el Director' },
           ]}
-          onCambiar={(v) => navegar({ search: (s) => ({ ...s, caso: v as 'libres' | 'mios' | undefined, pagina: 1 }) })}
+          onCambiar={(v) => navegar({ search: (s) => ({ ...s, caso: v as 'libres' | 'mios' | 'devueltos' | undefined, pagina: 1 }) })}
         />
       </BarraFiltros>
       <MarcoTabla>
