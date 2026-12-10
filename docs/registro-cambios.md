@@ -38,7 +38,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Cédula, constancia de no adeudo y acuse usan la base nueva. En lugar de los espacios de firma y sello a mano queda la firma electrónica del Director con su QR; la cédula conserva el renglón del acta de notificación (DGCV-015). La tabla de construcciones de la cédula lleva títulos completos (Estado, Terminación, Año, Demérito) y ya no se encima; con dos construcciones cabe en una hoja.
   - Los nombres y parámetros de las piezas de `comun.typ` no cambian: la orden de pago y el recibo (Jessica) y los reportes de estadísticas (Pako) toman el diseño nuevo sin tocar sus plantillas; los cinco siguen cabiendo en una hoja.
 - **Por qué:** que los documentos se vean como formatos oficiales y no como un borrador; la sombra roja de la marca de agua y los recuadros de firma estorbaban.
-- **Commit:** `pendiente`
+- **Commit:** `eade724`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; los PDF ya emitidos no cambian.
 
 ## 2026-12-10 · El Administrador edita los datos de una cuenta y la da de baja (MIG-5, #237)
