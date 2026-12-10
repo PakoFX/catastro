@@ -193,6 +193,20 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)
 })
 
+test('#523 · el mapa del alta abre con los créditos plegados y se ven con la «i»', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  const selector = page.getByRole('dialog', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' })
+  const creditos = selector.locator('.maplibregl-ctrl-attrib')
+  await expect(creditos).toHaveClass(/maplibregl-compact/)
+  await expect(creditos).not.toHaveClass(/maplibregl-compact-show/)
+  await expect(creditos.getByText(/INEGI/)).toBeHidden()
+  await creditos.locator('summary').click()
+  await expect(creditos.getByText(/INEGI/)).toBeVisible()
+})
+
 test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
   await simularApi(page)
   const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })

@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El mapa del alta abre con los créditos plegados (#523)
+
+- **Qué cambió:** en `SelectorPunto.tsx` (el mapa para marcar el terreno en «Dar de alta un predio»), los créditos de INEGI y OpenStreetMap arrancan plegados: solo se ve la «i», y con un clic se despliegan. Siguen ahí; solo cambia que no abren solos. Nueva e2e en `mis-predios-mapa.spec.ts`.
+- **Por qué:** issue #523 (Eve). MapLibre despliega los créditos compactos al llenarlos y, en un mapa de 224 px de alto, tapaban cerca de la mitad. La e2e falla sin el cambio.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Las e2e del editor en teléfono ya no fallan por lentitud del mapa (#484)
 
 - **Qué cambió:**
@@ -22,7 +29,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Ahora `editor.spec.ts` en teléfono pasa 60 de 60 con 2 navegadores (como el CI) y RF-EDI-03 pasa 24 de 24.
   - La suite completa pasa (528).
   - Una prueba temporal con un brinco real comprobó que `sinBrincos` lo sigue detectando.
-- **Commit:** `pendiente`.
+- **Commit:** `8b81dee`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca pruebas.
 
 ## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
