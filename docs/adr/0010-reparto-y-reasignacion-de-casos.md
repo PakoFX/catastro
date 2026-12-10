@@ -1,6 +1,6 @@
 # ADR-0010 · Reparto de casos que nadie toma y reasignación del Director
 
-**Estado:** aceptada · 6 dic 2026 (Miguel, área 6). Agrega [RF-CAS-05 y RF-CAS-06](../requerimientos/ERS.md) sin cambiar RF-CAS-01.
+**Estado:** reemplazada por [ADR-0011](0011-el-administrador-administra.md) · 10 dic 2026, en lo que toca al Administrador (que ahora ve y reasigna casos). El reparto automático y la liberación siguen igual. Aceptada el 6 dic 2026 (Miguel, área 6). Agrega [RF-CAS-05 y RF-CAS-06](../requerimientos/ERS.md) sin cambiar RF-CAS-01.
 
 ## Contexto
 

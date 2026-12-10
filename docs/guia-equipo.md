@@ -79,9 +79,10 @@ Cada quien genera sus propios `TOTP_LLAVE` y `SESION_SECRETO` con `openssl rand 
 | Persona moral o notaría | MOR | Notaría y empresas |
 | Gestor de casos | GES | Ventanilla y Editor |
 | Director | DIR | Autoriza, firma y decide; no traza ni captura |
-| Administrador | ADM | Igual |
+| Administrador | ADM | Igual, y desde la 0086 ve trámites y casos y los asigna o reasigna (ADR-0011) |
 
 - **Altas, baja, fusión, subdivisión, cambio de propietario y de zona:** solo el Director, que además firma cédulas y constancias.
+- **El Administrador administra (ADR-0011, desde la 0086):** ve la Bandeja, todos los trámites y casos, la bitácora y la actividad de cada usuario; asigna y reasigna casos con motivo, y queda en la bitácora. No pide, firma ni autoriza trámites, ni toca dinero, identidades o valores.
 - Nadie autoriza lo que capturó o trazó. Cada rol tiene permisos prohibidos (`seguridad.fn_permiso_prohibido` y `ReglasAdministracion`, que deben coincidir).
 
 **Acceso.** Se entra y se recupera la contraseña con correo, CURP o RFC. El enlace de recuperación pide además un código de 6 dígitos del correo (3 envíos, 5 intentos). Las personas físicas y morales usan cuentas separadas, cada una con su correo.

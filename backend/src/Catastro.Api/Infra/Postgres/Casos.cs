@@ -52,6 +52,15 @@ public sealed partial class PgTx : IRepoDevolucion
     public Task<int> RepartirCasos(CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<int>(Cmd("SELECT tramites.repartir_casos()", null, ct));
 
+    /// <summary>
+    /// MIG-14 (#452): el trámite visible por RLS, sin candado. El Administrador solo lee trámites (no tiene la política de UPDATE);
+    /// <c>reasignar_caso</c> bloquea la fila por dentro.
+    /// </summary>
+    public async Task<TramiteId?> TramiteVisible(string folio, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }, ct)) is { } id
+            ? new TramiteId(id)
+            : null;
+
     /// <summary>RF-CAS-06: <c>ok</c>, o por qué no: <c>prohibido</c>, <c>cerrado</c>, <c>gestor</c>, <c>propio</c> o <c>mismo</c>.</summary>
     public async Task<string> ReasignarCaso(TramiteId tramite, UsuarioId gestor, string motivo, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<string>(Cmd(

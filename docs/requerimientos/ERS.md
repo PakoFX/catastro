@@ -124,7 +124,7 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 - Quien captura un movimiento no lo autoriza: `autorizado_por <> capturado_por`.
 - El editor no autoriza sus propios trazos.
-- El administrador no autoriza trámites: el rol ADM no tiene ningún permiso `tramite:*`.
+- El administrador no autoriza trámites: ve trámites y reasigna casos (`tramite:ver:todos`, `caso:reasignar:todos`, ADR-0011), pero no pide, firma ni autoriza, y cada asignación queda en la bitácora.
 - El cajero no puede cancelar un recibo que él mismo emitió sin justificación registrada.
 
 ### 4.3 Implementación
@@ -230,7 +230,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | ID | Requerimiento | Prioridad | Estado |
 | --- | --- | --- | --- |
 | RF-MOV-01 | Alta: validación documental y espacial, predio en estado `en_tramite` hasta autorización del Director con clave asignada. El ciudadano debe indicar la colonia y puede marcar un punto en el mapa y declarar qué hay en el terreno. El Gestor captura los datos oficiales. Si falta una manzana, el Gestor puede guardar el lote y proponer su manzana desde el editor (RF-VAL-01) | M | Implementado |
-| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos); ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
+| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos; al vecino solo se le muestran la clave del predio y el plazo, no quién compra); ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
 | RF-MOV-03 | Fusión: dos o más predios colindantes, mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
 | RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
 | RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
@@ -863,7 +863,7 @@ Aprobado el 28 nov 2026 (ADR-0006) y corregido el 1 dic 2026 (ADR-0007). Entre p
 | MOR | Persona moral / notaría | Sus predios, los que el dueño autoriza y los de sus instrumentos | NOT y las cuentas CIU de persona moral |
 | GES | Gestor de casos | Atiende casos, revisa documentos, traza, propone cobros, captura cédulas, valida personas morales, propone resolver discrepancias y cancelar recibos | VEN y EDI |
 | DIR | Director | Autoriza planos, altas, precios, baja, fusión, subdivisión, cambio de propietario, zonas y valores; firma cédulas y constancias; resuelve controversias; decide discrepancias y cancelaciones; consulta estadísticas | DIR y AUT |
-| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora | ADM |
+| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora; ve todos los trámites y casos y los asigna o reasigna con motivo (ADR-0011) | ADM |
 
 Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Administrador puede darles otro rol. Los roles personalizados cambian de base igual: VEN y EDI a GES; los de base ANA se desactivan.
 
@@ -873,7 +873,8 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
 | Pagar en línea | ✔ | ✔ | — | — | — |
 | Revisar documentos y tomar casos | — | — | ✔ | — | — |
-| Reasignar casos a otro Gestor | — | — | — | ✔ | — |
+| Ver la bandeja, todos los trámites y casos | — | — | ✔ | ✔ | ✔ |
+| Asignar o reasignar casos a un Gestor, con motivo | — | — | — | ✔ | ✔ |
 | Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — |
 | Trazar | — | — | Con OT abierta | — | — |
 | Proponer cobros | — | — | ✔ | — | — |
@@ -895,7 +896,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 - Nadie autoriza lo que capturó, propuso o trazó.
 - Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
-- ADM no recibe permisos de trámites, casos, cédulas, movimientos, pagos ni recibos. GES no reasigna casos.
+- ADM no pide, firma ni autoriza trámites, ni recibe permisos de cédulas, movimientos, controversias, pagos, recibos, cobros, identidades ni valores. Ve trámites y reasigna casos; el control es la bitácora (ADR-0011). GES no reasigna casos.
 
 ### 14.2 Requerimientos
 
@@ -918,7 +919,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S7, C2, C4, C5 | 13 |
 | RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
-| RF-CAS-06 | El Director reasigna un caso abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera); el Administrador no recibe permisos de casos (ADR-0010) | G1, M2 | 13 |
+| RF-CAS-06 | El Director o el Administrador asigna un caso libre o reasigna uno abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno; cada asignación queda en el historial del caso y en la bitácora. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera) (ADR-0010, ADR-0011) | G1, M2 | 13 |
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | D6 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |

@@ -69,8 +69,8 @@ public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opues
     }
 }
 
-/// <summary>Lo que ve el propietario vigente: un cambio pedido sobre su predio.</summary>
-public sealed record OposicionPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
+/// <summary>Lo que ve quien se puede oponer: un cambio pedido sobre su predio o uno colindante. Al vecino no le llega quién compra.</summary>
+public sealed record OposicionPendiente(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
 
 /// <summary>Qué se sabe del predio pedido. Nunca se le dice al solicitante si existe.</summary>
 public abstract record PredioCompra

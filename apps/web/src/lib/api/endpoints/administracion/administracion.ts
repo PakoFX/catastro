@@ -53,6 +53,7 @@ import type {
   CuerpoRequisito,
   CuerpoTipoDocumento,
   DecisionValor,
+  EdicionUsuario,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
@@ -3420,7 +3421,289 @@ export function useDetalleUsuario<TData = Awaited<ReturnType<typeof detalleUsuar
 
 
 
-export type bloquearResponse204 = {
+export type editarUsuarioResponse204 = {
+  data: void
+  status: 204
+}
+
+export type editarUsuarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type editarUsuarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type editarUsuarioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type editarUsuarioResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type editarUsuarioResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type editarUsuarioResponseSuccess = (editarUsuarioResponse204) & {
+  headers: Headers;
+};
+export type editarUsuarioResponseError = (editarUsuarioResponse401 | editarUsuarioResponse403 | editarUsuarioResponse404 | editarUsuarioResponse409 | editarUsuarioResponse422) & {
+  headers: Headers;
+};
+
+export const getEditarUsuarioUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}`
+}
+
+/**
+ * @summary MIG-5: cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar. Queda en la bitácora.
+Permiso `usuario:administrar:todos`.
+ */
+export const editarUsuario = async (id: number,
+    edicionUsuario: EdicionUsuario, options?: RequestInit): Promise<editarUsuarioResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEditarUsuarioUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(edicionUsuario)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: editarUsuarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : editarUsuarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: editarUsuarioResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as editarUsuarioResponseSuccess
+}
+
+
+
+
+
+export const getEditarUsuarioMutationKey = () => ['editarUsuario'] as const;
+
+export const getEditarUsuarioMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarUsuario>>, TError,EditarUsuarioMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof editarUsuario>>, TError,EditarUsuarioMutationVariables, TContext> => {
+
+const mutationKey = getEditarUsuarioMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editarUsuario>>, EditarUsuarioMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editarUsuario(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditarUsuarioMutationResult = NonNullable<Awaited<ReturnType<typeof editarUsuario>>>
+    export type EditarUsuarioMutationBody = EdicionUsuario
+    export type EditarUsuarioMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EditarUsuarioMutationVariables = {id: number;data: EdicionUsuario}
+
+    /**
+ * @summary MIG-5: cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar. Queda en la bitácora.
+Permiso `usuario:administrar:todos`.
+ */
+export const useEditarUsuario = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarUsuario>>, TError,EditarUsuarioMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editarUsuario>>,
+        TError,
+        EditarUsuarioMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditarUsuarioMutationOptions(options), queryClient);
+    }
+    export type darDeBajaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type darDeBajaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type darDeBajaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type darDeBajaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type darDeBajaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type darDeBajaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type darDeBajaResponseSuccess = (darDeBajaResponse204) & {
+  headers: Headers;
+};
+export type darDeBajaResponseError = (darDeBajaResponse401 | darDeBajaResponse403 | darDeBajaResponse404 | darDeBajaResponse409 | darDeBajaResponse422) & {
+  headers: Headers;
+};
+
+export const getDarDeBajaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/baja`
+}
+
+/**
+ * @summary MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const darDeBaja = async (id: number,
+    solicitudBloqueo: SolicitudBloqueo, options?: RequestInit): Promise<darDeBajaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDarDeBajaUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudBloqueo)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: darDeBajaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : darDeBajaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: darDeBajaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as darDeBajaResponseSuccess
+}
+
+
+
+
+
+export const getDarDeBajaMutationKey = () => ['darDeBaja'] as const;
+
+export const getDarDeBajaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof darDeBaja>>, TError,DarDeBajaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof darDeBaja>>, TError,DarDeBajaMutationVariables, TContext> => {
+
+const mutationKey = getDarDeBajaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof darDeBaja>>, DarDeBajaMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  darDeBaja(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DarDeBajaMutationResult = NonNullable<Awaited<ReturnType<typeof darDeBaja>>>
+    export type DarDeBajaMutationBody = SolicitudBloqueo
+    export type DarDeBajaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DarDeBajaMutationVariables = {id: number;data: SolicitudBloqueo}
+
+    /**
+ * @summary MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const useDarDeBaja = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof darDeBaja>>, TError,DarDeBajaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof darDeBaja>>,
+        TError,
+        DarDeBajaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDarDeBajaMutationOptions(options), queryClient);
+    }
+    export type bloquearResponse204 = {
   data: void
   status: 204
 }

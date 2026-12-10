@@ -19,11 +19,73 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <commit>`. No escribe en la base.
 
+## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
+
+- **Qué cambió:** `0085_administrador_administra.sql` se renombra a `0086_administrador_administra.sql`, sin cambiar su contenido. La 0085 de EVE-9 (`0085_aviso_de_vecino_sin_comprador.sql`) entró a `develop` minutos antes. Cada PR pasó su CI por separado, pero juntos una base nueva fallaba al migrar (dos versiones 85: `_bt_check_unique` o «la migración 85 cambió después de aplicarse»), y `NingunNumeroDeMigracionSeRepite` fallaba. ADR-0011, la guía y la entrada de MIG-13 ya dicen 0086.
+- **Si ya aplicaste la del Administrador como 85** (solo quien migró entre las 02:20 y este cambio): `make psql` y luego `UPDATE _sqlx_migrations SET version = 86 WHERE version = 85 AND description = 'administrador administra';`, y después `make migrar`, que aplica la 0085 de Eve.
+- **Por qué:** `develop` no migraba desde cero.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** no se revierte: volvería a haber dos 0085. Si hiciera falta, se renombra otra vez a un número libre.
+
+## 2026-12-10 · El Administrador administra: ve trámites y casos y los asigna o reasigna (MIG-13 a MIG-16, #451 a #454)
+
+- **Qué cambió:** lo pidió el profe y lo acordó el equipo; el rol se sigue llamando «Administrador».
+  - **Migración `0086_administrador_administra.sql`:**
+    - el ADM recibe `tramite:ver:todos` y `caso:reasignar:todos`;
+    - `fn_permiso_prohibido` y su espejo en Core (`ReglasAdministracion.Prohibidos`) ya no se los niegan, pero le siguen negando `tramite:solicitar`, `cedula`, `movimiento`, `controversia`, `pago`, `recibo`, `cobro`, `identidad` y `valor`;
+    - la RLS de lectura de trámites, predios, movimientos del caso, capturas y revisiones lo incluye;
+    - `reasignar_caso` y `gestores_activos` aceptan DIR y ADM.
+  - **API:** `Reasignar` y `Gestores` aceptan al ADM, con motivo obligatorio. Cada asignación queda en el historial y en la bitácora (`aud_caso_movimiento`).
+  - **Web:**
+    - la Bandeja aparece en el menú del Administrador, con «Reasignar»;
+    - el historial dice «se lo asignó» cuando el caso estaba libre;
+    - pantalla temporal, sin cambios de estilo (Kat decide).
+  - **Documentos:** ADR-0011 (reemplaza al ADR-0010 en lo del Administrador), ERS, BPMN M2 y guía del equipo.
+  - **Al Director no se le quita nada.**
+- **Por qué:** que el Administrador administre de verdad, con la bitácora como control en lugar de prohibírselo.
+- **Commit:** `925e02e` (5 commits, con el hash de los PDF)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_permiso_prohibido` de la 0075, `reasignar_caso` y `gestores_activos` de la 0052, las políticas de la 0086 sin `'ADM'`, y borre de `seguridad.rol_permiso` los dos permisos del ADM.
+
+## 2026-12-10 · Formatos PDF al estilo de las constancias de gob.mx: Montserrat, franja guinda y secciones grises
+
+- **Qué cambió:**
+  - `Plantillas/comun.typ` (la base de todos los PDF), con las constancias del IMSS y el ISSSTE como referencia: letra Montserrat regular en todo el documento (OFL, en `fuentes/` con su licencia), también en cifras y folios, que ya no usan letra monoespaciada; franja guinda con el logotipo, barra gris con la dependencia, título centrado sin mayúsculas forzadas, secciones con título centrado en barra gris dentro de un recuadro fino y etiquetas en gris con dos puntos. La marca «SIN VALIDEZ OFICIAL» pasa a gris y más discreta, y se conserva la leyenda del pie. Nueva pieza `tabla` (encabezado gris claro y renglones con línea fina).
+  - Cédula, constancia de no adeudo y acuse usan la base nueva. En lugar de los espacios de firma y sello a mano queda la firma electrónica del Director con su QR; la cédula conserva el renglón del acta de notificación (DGCV-015). La tabla de construcciones de la cédula lleva títulos completos (Estado, Terminación, Año, Demérito) y ya no se encima; con dos construcciones cabe en una hoja.
+  - Los nombres y parámetros de las piezas de `comun.typ` no cambian: la orden de pago y el recibo (Jessica) y los reportes de estadísticas (Pako) toman el diseño nuevo sin tocar sus plantillas; los cinco siguen cabiendo en una hoja.
+- **Por qué:** que los documentos se vean como formatos oficiales y no como un borrador; la sombra roja de la marca de agua y los recuadros de firma estorbaban.
+- **Commit:** `eade724`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración; los PDF ya emitidos no cambian.
+
+## 2026-12-10 · El aviso de cambio de propietario ya no se corta en el panel de Mis predios
+
+- **Qué cambió:** los títulos del aviso quedan en «Cambio de propietario de tu predio» (dueño) y «Cambio de propietario junto a tu predio» (vecino).
+- **Por qué:** `AlertTitle` es de un renglón (`line-clamp-1`) y en el panel de Mis predios el título largo salía cortado («…sobre un pred…»). Se vio al revisar contra el sistema real el cambio de EVE-9.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
+## 2026-12-10 · El Administrador edita los datos de una cuenta y la da de baja (MIG-5, #237)
+
+- **Qué cambió:** `PATCH /usuarios/{id}` (`editar_usuario`) cambia el nombre de una persona física y el celular, que vuelve a quedar sin verificar; queda en la bitácora como `EDITAR_DATOS`. `POST /usuarios/{id}/baja` (`dar_de_baja`, con segundo factor reciente) es una baja lógica con motivo: `estado = 'baja'`, cierra sus sesiones, queda en la bitácora como `BAJA` y, si es Gestor, el disparador `liberar_casos` (0052) devuelve sus casos al reparto. Nadie se da de baja a sí mismo; una baja no se repite, no se edita y un desbloqueo ya no la deshace. En la web, la ficha del usuario tiene «Editar datos» y «Dar de baja»; dada de baja, la ficha ya no ofrece acciones. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat. Sin migración.
+- **Por qué:** issue #237. Solo se podía cambiar el rol, bloquear y reiniciar factores.
+- **Commit:** `f142dd2` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas dadas de baja mientras tanto se reactivan a mano con `UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = …`.
+
+## 2026-12-10 · Al vecino, el aviso del cambio de propietario solo le dice qué predio y el plazo (EVE-9, área 4)
+
+- **Qué cambió:**
+  - Migración `0085_aviso_de_vecino_sin_comprador.sql`: `tramites.oposiciones_pendientes()` devuelve `vecino` y deja `comprador` en `NULL` cuando quien pregunta no es dueño del predio, sino de uno colindante.
+  - Contrato: `OposicionAbierta.comprador` puede ser `null` y se agrega `vecino`. Cliente regenerado.
+  - Mis predios: al dueño le sigue saliendo «Fulano pidió poner a su nombre el predio … (trámite CAT-…)»; al vecino, «Cambio de propietario junto a tu predio: pidieron poner a otro nombre el predio …, junto al tuyo», con el plazo y el botón «Oponerme». Sin nombre ni folio.
+  - El folio sigue en la respuesta porque es con lo que se opone (`POST /tramites/{folio}/oposicion`); no le abre el trámite.
+- **Por qué:** en el recorrido a mano del área 4 se vio que el vecino colindante recibía el nombre completo de quien compra y el folio. Evelyn decidió que el vecino solo vea la clave y el plazo; el correo (EVE-12) ya los omitía.
+- **Commit:** `081d917`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `oposiciones_pendientes()` a la de 0078 (sin `vecino`). No escribe en la base.
+
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
 
 - **Qué cambió:** `GET /tramites` (bandeja) acepta `gestor` (los casos que lleva ese usuario) y `persona` (CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`). En la web, el Director tiene el filtro «Gestor» (la lista de `/casos/gestores` es suya; el Gestor ya tiene «Míos») y los dos roles tienen «CURP o RFC», validado con Zod; los dos viajan en la URL. Con `EXPLAIN` sobre el padrón completo, la búsqueda usa los índices únicos de CURP y RFC. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #239. No se podían ver todos los trámites de un ciudadano ni los que lleva un Gestor.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `cc7a822` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
 ## 2026-12-10 · El Administrador ve la actividad de un usuario en la bitácora (MIG-7, #240)
@@ -44,16 +106,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** la lista `tipos_documento` del caso (y lo que acepta `POST /documentos-solicitados`) son ahora los requisitos de ese tipo de trámite según el catálogo `requisito_tramite` y el tipo de persona que lo pidió, sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el expediente. Con la orden devuelta (MIG-3) sí aparecen los aprobados, para reabrirlos. Un documento que no aplica responde 422 en `clave`; uno ya entregado sigue respondiendo 409. Sin cambios de pantalla.
 - **Por qué:** issue #309. La lista traía todo el catálogo, incluido el recibo predial y documentos ya aprobados.
 - **Toca archivos de otros:** `TramitesPruebas.cs` (DIO-13, Diony): la cédula ya no ofrece el croquis, así que la prueba espera la carta poder.
-- **Commit:** `5f3a959` (3 commits)
-
-- **Commit:** `5f3a959` (3 commits, desde `d0f8a45`) (3 commits)
+- **Commit:** `5f3a959` (3 commits, desde `d0f8a45`)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
 ## 2026-12-10 · Las tablas de clasificación y vinculaciones por nombre caben sin desplazarse
 
 - **Qué cambió:** en Personal → Órdenes, «Cambios de clasificación» y «Vinculaciones por nombre» pasan de 6 a 5 columnas. La fecha («Propuesta el…», «Pedida el…») va debajo del estado, los textos largos (motivo, cuenta, dueño, cambio) bajan de renglón y «Aprobar» y «Rechazar» quedan uno encima del otro. En teléfono siguen como fichas.
 - **Por qué:** en el recorrido a mano contra el sistema real (área 4), a 1280 px las dos tablas se pasaban 70 a 85 px a la derecha cuando había algo por decidir, y los botones de la decisión quedaban fuera de la vista. Con datos simulados no se notaba.
-- **Commit:** `pendiente`
+- **Commit:** `9c0ee12`
 - **Cómo revertirlo:** `git revert <hash>`. No toca datos.
 
 ## 2026-12-10 · La CURP del registro se confirma con RENAPO (CES-1, #212)
@@ -78,7 +138,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** Inicio muestra casos y órdenes del Gestor, devoluciones con motivo y vencimientos. Dirección ve cobros, trazos y documentos pendientes, además de los casos vencidos. Los enlaces llevan al expediente o al editor.
 - **Por qué:** ubicar el trabajo pendiente desde Inicio. Se usa la primera página de la bandeja y se verifican hasta ocho candidatos recientes para cobros, porque la bandeja no incluye el estado de sus propuestas.
-- **Commit:** `pendiente`
+- **Commit:** `6f05201`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Accesibilidad de lo nuevo en predios y movimientos (EQ-3, #254, área 4)
@@ -137,7 +197,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
 - **Por qué:** informar el siguiente paso del trámite y detectar fechas inválidas antes de contactar a la pasarela.
-- **Commit:** `pendiente`
+- **Commit:** `6a3035c`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Formato de tarjeta y avance del alta (KAT-25, #305)
