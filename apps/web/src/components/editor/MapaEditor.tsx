@@ -112,7 +112,10 @@ export function MapaEditor({
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     let d: TerraDraw | undefined
-    m.on('load', () => {
+    // #572: el editor se arma con el estilo, no con «load». «load» espera a que se dibujen todas las teselas; con una red
+    // lenta, o con el WebGL por software del CI atorado, no llegaba, y faltaban el punto del ciudadano, el dibujo y el
+    // encuadre. Los marcadores y fitBounds no necesitan que el mapa ya se haya dibujado.
+    m.once('style.load', () => {
       const c = caja.current
       if (c?.length === 4) m.fitBounds(c as LngLatBoundsLike, { padding: 40, duration: 0 })
       const centro = () => {
