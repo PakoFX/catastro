@@ -12,6 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La CURP del registro se confirma con RENAPO (CES-1, #212)
+
+- **Qué cambió:**
+  - Al registrarse, la cuenta encola `consultar_curp`. El worker consulta la CURP declarada (la de la persona o la del representante de la moral) en RENAPO vía Didit (ERS §9.1), sin transacción abierta y fuera de la petición (ERS §9.2). Timeout de 5 s.
+  - Resultados, en `seguridad.consulta_curp` (lo último de cada CURP) y en `tramites.validacion_externa` (cada llamada):
+    - `coincide`: queda `padron.persona.curp_verificada_en`.
+    - `nombre_distinto`: no bloquea; el Gestor decide con la identificación.
+    - `no_encontrada` o `dada_de_baja`: la identidad **no se puede validar**. Lo revisa `seguridad.probar_identidad`, así que vale para el Gestor y para el ciudadano que se prueba con su recibo. El Gestor sí puede pedir corrección.
+    - Proveedor caído: `sin_respuesta` y la cola reintenta con backoff. Nunca pisa una respuesta real ni bloquea.
+  - Migración `0082_consulta_curp.sql`: tabla con RLS (escribe el worker, lee el Gestor), resultados nuevos en `validacion_externa` y el candado en `probar_identidad`.
+  - `DIDIT_API_KEY` en `.env.example` (vacía). Sin llave, `RenapoFalso`: toda CURP coincide, salvo las de prueba de `Infra/Renapo.cs` (`NEXI…`, `BAJA…`, `NOMB…`, `TIEM…`), que reproducen cada caso.
+  - API y web: `GET /identidades/{id}` trae `renapo`. La pantalla «Validar identidades» lo muestra, avisa y oculta «Validar» cuando RENAPO niega la CURP.
+  - Pruebas: el adaptador con respuestas de `tests/fixtures/didit/` (armadas con la documentación; se graban del sandbox cuando haya llave), el doble, y la integración (registro encola, cada resultado, proveedor caído, candado en la base). Web: `identidad.test.ts`.
+- **Por qué:** issue #212 (CES-1, RF-CTA-05). Una CURP inventada con formato y dígito correctos pasaba sin que nada confirmara que existe.
+- **Qué falta:** la llave de sandbox de Didit (la da Pako, solo en `.env`) y grabar con ella las respuestas reales. La parte de la INE es de Diony (#232).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que vuelva a la `probar_identidad` de 0039 y quite `seguridad.consulta_curp`. Los trabajos `consultar_curp` pendientes se quedan en la cola sin manejador.
+
 ## 2026-12-09 · Bandeja de trabajo en Inicio del personal (KAT-24, #304)
 
 - **Qué cambió:** Inicio muestra casos y órdenes del Gestor, devoluciones con motivo y vencimientos. Dirección ve cobros, trazos y documentos pendientes, además de los casos vencidos. Los enlaces llevan al expediente o al editor.
@@ -187,7 +205,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Prueba unitaria `MigradorPruebas.NingunNumeroDeMigracionSeRepite`: el CI falla si dos archivos de `db/migrations` llevan el mismo número.
 - **Por qué:** #390 y #389 (DIO-13, `0074_documentos_que_consulta_el_sistema.sql`) se fusionaron con un minuto de diferencia y los dos tomaron la 0074. El migrador identifica cada migración por su número: en una base nueva la segunda 0074 choca con la primera, y en una base que ya tenía una de las dos, la otra sale como «cambió después de aplicarse». Se renumeró la de #204 porque es nuestra y es idempotente (`CREATE OR REPLACE` y un `DELETE`): volver a correrla no cambia nada.
 - **Si tu base local ya aplicó la 0074 de los permisos** (`migrar` dice «la migración 74 cambió después de aplicarse»): `DELETE FROM _sqlx_migrations WHERE version = 74;` con el usuario dueño (`make psql`) y otra vez `migrar`. Aplica la 0074 de Diony y la 0075, sin perder datos. Si aplicaste la de Diony, no hay que hacer nada.
-- **Commit:** `pendiente`
+- **Commit:** `73d803d`
 - **Cómo revertirlo:** `git revert <hash>`. No lo reviertas solo: vuelve a dejar dos 0074.
 
 ## 2026-12-10 · Colonia, punto y terreno declarado en el alta (RF-MOV-01, #315)

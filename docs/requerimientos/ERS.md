@@ -149,7 +149,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-CTA-02 | Registro de persona moral (razón social, RFC de 12, representante con CURP) | M |
 | RF-CTA-03 | Contraseña de al menos 12 caracteres, hash Argon2id | M |
 | RF-CTA-04 | Verificación de correo con enlace de 24 h y de celular con código de 6 dígitos | M |
-| RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor | M |
+| RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor (Didit). La consulta corre en la cola después del registro; si RENAPO no tiene la CURP o está dada de baja, la identidad no se puede validar; si el nombre no coincide o el proveedor no responde, decide el Gestor | M |
 | RF-CTA-06 | Bloqueo tras 5 intentos fallidos | M |
 | RF-CTA-07 | Recuperación con enlace de un solo uso de 30 min + código por celular | M |
 | RF-CTA-08 | Segundo factor TOTP para personal y acciones sensibles | M |
@@ -625,7 +625,7 @@ Cada integración va detrás de un *trait* de Rust con un adaptador contra el sa
 | Integración | Proveedor propuesto | Ambiente de pruebas | Qué se prueba |
 | --- | --- | --- | --- |
 | Pagos | [Openpay](https://site.openpay.mx/en/docs/api) | Sandbox `sandbox-api.openpay.mx` con dashboard propio y [tarjetas de prueba](https://documents.openpay.mx/en/docs/testing.html) | Tarjeta con 3D Secure, SPEI, efectivo en tienda, webhooks, reembolsos |
-| CURP contra RENAPO | Proveedor de verificación (por elegir: [Didit](https://didit.me/pt-BR/blog/mexico-curp-database-validation/), [Argos](https://developers.argosidentity.com/es/verify/curp_verifier/overview)) | Didit incluye 500 verificaciones gratis al mes; Argos expone API con llave | Coincide, no coincide, CURP dada de baja, timeout |
+| CURP contra RENAPO | [Didit](https://docs.didit.me/standalone-apis/database-validation) (elegido en #212; [Argos](https://developers.argosidentity.com/es/verify/curp_verifier/overview) no tiene sandbox: su prueba son 10 consultas reales al mes) | Llave de sandbox `sk_test_…`: no consulta el registro ni cobra y siempre responde coincidencia; sin llave, un doble con CURP de prueba | Coincide, nombre distinto, no existe, dada de baja, timeout |
 | INE contra Lista Nominal | [Verifik](https://docs.verifik.co/identity/mexico-ine/) o [Incode](https://developer.incode.com/api-reference/api-validate-ine/) | Verifik publica *fixtures* de sandbox; Incode tiene ambiente demo | Vigente, no vigente, datos que no coinciden |
 | Acta de nacimiento | Sin proveedor con sandbox público encontrado | — | Se lee el QR o el folio, se valida el CURP del acta contra RENAPO y el resto va a revisión manual |
 | SMS (código de 6 dígitos) | [Twilio](https://www.twilio.com/docs/iam/test-credentials) | Credenciales de prueba + números mágicos: no envían ni cobran | Envío exitoso, número inválido, no enrutable |

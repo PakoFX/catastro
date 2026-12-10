@@ -41,6 +41,8 @@ public static class ServicioCuentas
         var proposito = PropositoToken.VerificarCorreo;
         await tx.CrearToken(id, proposito, Hash.Sha256(token), p.Reloj.Ahora() + proposito.Vigencia(), ct);
         await tx.Encolar(Correos.Verificacion(r.Correo, $"{p.UrlPublica}/verificar-correo?token={token}"), null, ct);
+        // RF-CTA-05: la CURP declarada (la de la persona o la del representante) se confirma con RENAPO desde la cola.
+        await tx.Encolar(new ConsultarCurp(id.Valor), null, ct);
         await tx.Confirmar(ct);
     }
 
