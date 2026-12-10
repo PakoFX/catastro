@@ -9,11 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getCasoTramiteQueryKey, useGestoresActivos, useReasignarCaso } from '@/lib/api/endpoints/tramites/tramites'
+import { motivoCaso } from '@/lib/motivo'
 
 /** RF-CAS-06 (ADR-0010): el Director pasa el caso a otro Gestor activo, con motivo; ve cuántos casos lleva cada uno. */
 export function ReasignarCaso({ folio, onCambio }: { folio: string; onCambio: () => Promise<unknown> }) {
   const queryClient = useQueryClient()
-  const gestores = useGestoresActivos()
+  const gestores = useGestoresActivos({ folio }) // MIG-8: sin quien ya lo lleva ni quien lo pidió
   const reasignar = useReasignarCaso()
   const [gestor, setGestor] = useState('')
   const lista = gestores.data?.data ?? []
@@ -47,7 +48,7 @@ export function ReasignarCaso({ folio, onCambio }: { folio: string; onCambio: ()
           descripcion={elegido ? `El caso pasa a ${elegido.nombre}. El motivo queda en el historial del caso.` : ''}
           confirmar="Reasignar"
           variante="default"
-          minimo={5}
+          regla={motivoCaso}
           accion={async (motivo) => {
             await reasignar.mutateAsync({ folio, data: { gestor: Number(gestor), motivo } })
             await Promise.all([queryClient.invalidateQueries({ queryKey: getCasoTramiteQueryKey(folio) }), gestores.refetch(), onCambio()])
