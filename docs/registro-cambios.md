@@ -149,6 +149,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `aa37cbf`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
+## 2026-12-10 · Enter en un campo deja abierto el formulario (#595)
+
+- **Qué cambió:** el campo compartido evita el envío implícito con Enter. Los botones se activan con el teclado, las áreas de texto mantienen el salto de línea y los filtros de búsqueda conservan su atajo. Las e2e verifican el alta de predio, la captura del Gestor y el diálogo para soltar un caso.
+- **Por qué:** una pulsación sobre un campo podía mandar una captura o cerrar un diálogo antes de terminar.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Señal de coincidencia de contraseñas al crear la cuenta (RF-CTA-01, RF-CTA-02)
 
 - **Qué cambió:** la confirmación de contraseña muestra una marca cuando coinciden y una X cuando son distintas, con un mensaje accesible que se actualiza al editar cualquiera de los campos.

@@ -186,8 +186,15 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await terreno.getByRole('radio', { name: /^Casa de 2 pisos/ }).check()
   await expect(terreno.getByRole('radio', { name: /^Casa de 2 pisos/ })).toBeChecked()
 
+  // #595: la solicitud ya es válida, pero Enter en un campo no dispara el envío.
+  const formulario = dialogo.locator('form')
+  await formulario.evaluate((elemento) => elemento.addEventListener('submit', () => elemento.setAttribute('data-envio', 'si')))
+  await dialogo.getByLabel('Calle y número').press('Enter')
+  await expect(formulario).not.toHaveAttribute('data-envio', 'si')
+  await expect(dialogo).toBeVisible()
+
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
-  await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
+  await dialogo.getByRole('button', { name: 'Solicitar alta' }).press('Enter')
   const cuerpo = (await solicitud).postDataJSON()
   expect(cuerpo).toMatchObject({ colonia_id: 12, terreno: 'casa_2', calle_id: 7, entre_calles: [9, 11], punto: [expect.any(Number), expect.any(Number)] })
   expect(cuerpo).not.toHaveProperty('entre_1')
