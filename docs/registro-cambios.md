@@ -12,11 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Solo el ADM recibe permisos de administrar (CES-3, #204)
+
+- **Qué cambió:**
+  - `usuario:administrar`, `catalogo:administrar` y `trabajo:administrar` solo van en roles con base ADM. Un rol con base GES o DIR (de sistema o personalizado) que los pida recibe 422 al crearse o al cambiar sus permisos (`ReglasAdministracion.Prohibidos`).
+  - Migración `0074_administrar_solo_adm.sql`: `seguridad.fn_permiso_prohibido` también los rechaza para cualquier base distinta de ADM, así que el disparador `adm_sin_tramites` no los deja entrar aunque alguien escriba directo en la base. Lo que ya estuviera asignado así se quita.
+  - Pruebas: Core por base, la base de datos (GES y DIR con cada permiso) y la API (crear rol y fijar permisos dan 422).
+- **Por qué:** issue #204 (CES-3, RF-ROL-02, ERS §14.1). Las rutas revisaban el permiso, pero un GES o DIR podía tenerlo y administrar usuarios, roles, catálogos o trabajos.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que vuelva a la `fn_permiso_prohibido` de 0052. Los permisos que la 0074 quitó (si había) no regresan solos.
+
 ## 2026-12-09 · Las pruebas de TOTP ya no dependen de la hora (CES, #330)
 
 - **Qué cambió:** las cuatro pruebas `Rf_Cta_08_*` que usan códigos TOTP corren contra la API con un `IReloj` fijo (`FijarReloj` en `CuentasPruebas`), y arman sus códigos con esa misma hora. Solo cambian las pruebas; la API no.
 - **Por qué:** issue #330. Con la hora real, si la ventana de 30 s cambiaba a media prueba, el código «del paso anterior» ya no era el usado y la API lo aceptaba: `Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez` fallaba a veces en el CI de PR ajenos. Comprobado: pasan 15 de 15 corridas seguidas, y también con la hora de la API atrasada 10 minutos (prueba de que la API usa el reloj fijo).
-- **Commit:** `pendiente`
+- **Commit:** `6566f19`
 - **Cómo revertirlo:** `git revert <hash>`. No toca la base.
 
 ## 2026-12-09 · Optimiza fotos de las fichas de servicios (KAT-21, #203)

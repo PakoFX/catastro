@@ -318,13 +318,19 @@ public static class ReglasAdministracion
 
     public const string Oculto = "[protegido]";
 
+    /// <summary>
+    /// Usuarios, roles, catálogos y trabajos solo los administra el ADM (ERS §14.1, #204): ninguna otra base
+    /// recibe estos permisos, aunque las rutas también los revisen.
+    /// </summary>
+    private static readonly string[] SoloAdm = ["usuario:administrar:", "catalogo:administrar:", "trabajo:administrar:"];
+
     /// <summary>Permisos que una base nunca recibe (RF-ROL-02). Espejo de <c>seguridad.fn_permiso_prohibido</c>.</summary>
     private static string[] Prohibidos(Rol @base) => @base switch
     {
         Rol.Administrador => ["tramite:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:", "identidad:", "valor:", "caso:"],
-        Rol.Gestor => ["pago:resolver:", "recibo:cancelar:", "cobro:autorizar:", "valor:autorizar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:", "caso:reasignar:"],
-        Rol.Director => ["pago:proponer:", "recibo:pedir_cancelacion:", "cobro:proponer:", "valor:proponer:", "movimiento:abrir:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
-        _ => [],
+        Rol.Gestor => [.. SoloAdm, "pago:resolver:", "recibo:cancelar:", "cobro:autorizar:", "valor:autorizar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:", "caso:reasignar:"],
+        Rol.Director => [.. SoloAdm, "pago:proponer:", "recibo:pedir_cancelacion:", "cobro:proponer:", "valor:proponer:", "movimiento:abrir:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
+        _ => SoloAdm,
     };
 
     private static readonly string[] Sensibles = ["hash", "secret", "token", "totp", "contrasena", "password", "llave_privada"];

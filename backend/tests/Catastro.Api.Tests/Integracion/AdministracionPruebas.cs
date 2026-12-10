@@ -473,6 +473,9 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("tramite:ver:todos") })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = new[] { "bitacora:leer:todos" } })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = new[] { "no:existe:nada" } })).Estado);
+        // #204: ni el GES ni el DIR de sistema reciben permisos de administrar.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("usuario:administrar:todos") })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/DIR/permisos", c, new { permisos = PermisosDe(roles, "DIR").Append("trabajo:administrar:todos") })).Estado);
         // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen GES.
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("bitacora:leer:todos") })).Estado);
         Assert.Contains("bitacora:leer:todos", PermisosDe((await Get("/api/v1/roles", c)).Cuerpo, "GES"));
@@ -495,6 +498,8 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         object Cuerpo(string @base, string[] permisos) => new { clave = clave.ToLowerInvariant(), @base, nombre = "Supervisor de prueba", permisos };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("CIU", []))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["tramite:ver:todos"]))).Estado); // separación de funciones
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["usuario:administrar:todos"]))).Estado); // #204
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("DIR", ["catalogo:administrar:todos"]))).Estado);
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["predio:ver:todos"]))).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", []))).Estado);
         var r = Elementos((await Get("/api/v1/roles", c)).Cuerpo).First(x => x.GetProperty("clave").GetString() == clave);
@@ -595,6 +600,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [InlineData("ADM", "controversia:resolver:todos")]
     [InlineData("DIR", "predio:trazar:ot")]
     [InlineData("DIR", "cedula:editar:todos")]
+    [InlineData("GES", "usuario:administrar:todos")] // #204: administrar solo el ADM
+    [InlineData("GES", "catalogo:administrar:todos")]
+    [InlineData("GES", "trabajo:administrar:todos")]
+    [InlineData("DIR", "usuario:administrar:todos")]
+    [InlineData("DIR", "catalogo:administrar:todos")]
+    [InlineData("DIR", "trabajo:administrar:todos")]
     public async Task Rf_Rol_02_LaBaseNoRecibePermisosProhibidos(string clave, string permiso)
     {
         await using var d = Dueno();

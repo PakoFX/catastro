@@ -46,9 +46,26 @@ public class AdministracionPruebas
     [InlineData(Rol.Director, "pago:proponer:todos")]
     [InlineData(Rol.Director, "cedula:editar:todos")]
     [InlineData(Rol.Director, "recibo:pedir_cancelacion:todos")]
+    [InlineData(Rol.Gestor, "usuario:administrar:todos")] // #204: administrar solo el ADM
+    [InlineData(Rol.Gestor, "catalogo:administrar:todos")]
+    [InlineData(Rol.Gestor, "trabajo:administrar:todos")]
+    [InlineData(Rol.Director, "usuario:administrar:todos")]
+    [InlineData(Rol.Director, "catalogo:administrar:todos")]
+    [InlineData(Rol.Director, "trabajo:administrar:todos")]
     public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
     {
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
+    }
+
+    /// <summary>#204: un rol con base ADM sí recibe los permisos de administrar.</summary>
+    [Theory]
+    [InlineData("usuario:administrar:todos")]
+    [InlineData("catalogo:administrar:todos")]
+    [InlineData("trabajo:administrar:todos")]
+    public void Rf_Rol_02_AdministrarEsDelAdm(string permiso)
+    {
+        var (agregar, _) = ReglasAdministracion.CambioPermisos(Rol.Administrador, false, [permiso], [], [permiso]);
+        Assert.Equal([permiso], agregar);
     }
 
     [Fact]
