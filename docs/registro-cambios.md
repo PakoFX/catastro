@@ -12,25 +12,33 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Cada devolución del Director queda en el historial del caso (MIG-9, #308)
+
+- **Qué cambió:** migración `0077_devoluciones_en_el_caso.sql`. `tramites.caso_movimiento` acepta `devolver` (el Director, con motivo) y `reenviar` (el caso vuelve a esperarlo). La API registra la devolución en los cuatro caminos: cobros devueltos, trazo regresado, cédula o constancia regresada, y baja o cambio de propietario devuelto (MIG-3). El reenvío lo registran disparadores, venga de donde venga: el trámite vuelve a «por autorizar», la orden de trabajo vuelve a «por autorizar» o hay cobros nuevos. `devolucion` en la lista, en el detalle y en el caso ahora es el motivo de la última devolución sin reenviar (`tramites.devolucion_pendiente`), y la bandeja tiene el filtro `caso=devueltos` («Devueltos por el Director»). El historial del caso dice quién lo devolvió, a quién, por qué y cuándo volvió al Director. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #308. Un caso devuelto no se distinguía en la bandeja ni guardaba el motivo en su historial; MIG-3 (#236) solo cubría la orden devuelta de una baja o un cambio de propietario.
+- **Toca archivos de otros (una línea cada uno, para registrar la devolución):** `Dominio/Pagos/CobrosModulo.cs` (Jessica), `Dominio/Ordenes/Servicio.cs` (Eve y Pako) y `Dominio/Tramites/Servicio.cs` (Diony).
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que quite los disparadores `reenvio_*`, las funciones de 0077 y los tipos `devolver`/`reenviar` (antes, borrar esas filas de `caso_movimiento`). Las devoluciones anteriores a 0077 no aparecen en el historial.
+
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
 
 - **Qué cambió:** se movieron las acciones del caso, la reasignación, la captura y la firma a la columna ancha. El detalle tiene reintento, los datos de la solicitud tienen una tarjeta y los avisos usan texto para el personal.
 - **Por qué:** dar espacio a los formularios del expediente, conservar las acciones y evitar una carga permanente cuando falla la consulta.
-- **Commit:** `pendiente`
+- **Commit:** `b258fea`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · La Bandeja dice el paso real de un movimiento con plano (MIG-11, #310)
 
 - **Qué cambió:** el resumen del trámite (lista y detalle) trae para el personal `orden` (`id` y `estado` de su orden de trabajo más reciente) y `mio` (el caso lo lleva quien consulta); para el ciudadano los dos son `null`. Con eso la Bandeja muestra «Por trazar» en un alta, fusión o subdivisión pagada cuya orden está abierta o en trazo, y «Plano por autorizar» cuando el Gestor ya la envió; baja, cambio de propietario y de zona siguen en «Por autorizar». Son los datos que pide el tablero de KAT-24 (mis casos, órdenes por trazar con enlace al editor). Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #310. El alta pagada decía «Por autorizar» y el Gestor creía que alguien más tenía que autorizar, cuando le tocaba trazar.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `8870473` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
 ## 2026-12-09 · Búsqueda y controles del visor catastral (KAT-10, #192)
 
 - **Qué cambió:** el visor muestra estados de carga, resultados vacíos y errores con reintento. Se centró el ícono de búsqueda y las capas se pueden plegar en móvil sin tapar el panel.
 - **Por qué:** aclarar el resultado de la búsqueda y dejar accesibles los controles del mapa. Se comprobó que la ficha usa la cédula que ya devuelve la API.
-- **Commit:** `pendiente`
+- **Commit:** `57985d6`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-09 · El Director devuelve al Gestor la baja o el cambio de propietario (MIG-3, #236)
