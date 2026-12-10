@@ -193,18 +193,42 @@ public sealed class RecibosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """);
     }
 
-    /// <summary>Ver recibos es de quien ve el predio: CIU y MOR los suyos; GES y DIR todos. ADM no entra.</summary>
+    /// <summary>Quien tiene acceso a un predio puede leer sus recibos, incluido el ADM con el permiso de MIG-19.</summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 404)]
     [InlineData(Rol.Moral, 404)]
     [InlineData(Rol.Gestor, 200)]
     [InlineData(Rol.Director, 200)]
-    [InlineData(Rol.Administrador, 403)]
+    [InlineData(Rol.Administrador, 200)]
     public async Task Rf_40_PermisosPorRol(Rol rol, int ver)
     {
         var (id, uuid) = await Escenario.Predio(null);
         await Escenario.AsignarClave(id);
-        var (http, _) = await Escenario.ClienteCon(api, rol);
+        var (cliente, usuario) = await Escenario.ClienteCon(api, rol);
+        using var http = cliente;
+        if (rol == Rol.Administrador)
+        {
+            // Antes de MIG-19, se concede el permiso a un rol de prueba vinculado solo a este usuario.
+            // Con la migración aplicada se prueba el rol ADM de sistema sin cambios.
+            await Escenario.Sql(
+                """
+                WITH rol_prueba AS (
+                    INSERT INTO seguridad.rol (clave, base, nombre)
+                    SELECT 'JRP', 'ADM', 'Administrador de prueba RF-40'
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM seguridad.rol r JOIN seguridad.rol_permiso p USING (rol_id)
+                        WHERE r.clave = 'ADM' AND p.permiso = 'predio:ver:todos'
+                    )
+                    ON CONFLICT (clave) DO UPDATE SET nombre = EXCLUDED.nombre
+                    RETURNING rol_id
+                ), permiso_prueba AS (
+                    INSERT INTO seguridad.rol_permiso (rol_id, permiso)
+                    SELECT rol_id, 'predio:ver:todos' FROM rol_prueba ON CONFLICT DO NOTHING
+                )
+                UPDATE seguridad.usuario SET rol_id = rol_prueba.rol_id
+                  FROM rol_prueba WHERE usuario_id = @usuarioId
+                """, new { usuarioId = usuario.Valor });
+        }
         Assert.Equal((HttpStatusCode)ver, (await Get(http, $"/api/v1/predios/{uuid}/recibos")).Estado);
     }
 }

@@ -775,6 +775,14 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, estado);
         var unico = Assert.Single(lista.EnumerateArray());
         Assert.Equal(primero.Folio, unico.GetProperty("folio").GetString());
+        var (administrador, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        using var adm = administrador;
+        var (estadoAdm, recibosAdm) = await Get(adm, ruta);
+        Assert.Equal(HttpStatusCode.OK, estadoAdm);
+        Assert.Equal(primero.Folio, Assert.Single(recibosAdm.EnumerateArray()).GetProperty("folio").GetString());
+        using var pdfAdm = await adm.GetAsync(U($"{ruta}/{primero.Folio}/pdf"));
+        Assert.Equal(HttpStatusCode.OK, pdfAdm.StatusCode);
+        Assert.Equal(original, await pdfAdm.Content.ReadAsByteArrayAsync());
         Assert.Equal("vigente", unico.GetProperty("estado").GetString());
         Assert.Equal("Derechos catastrales", unico.GetProperty("tipo_recibo").GetString());
         Assert.True(unico.GetProperty("pdf_disponible").GetBoolean());

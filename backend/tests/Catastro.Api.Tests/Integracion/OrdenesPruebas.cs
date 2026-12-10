@@ -228,6 +228,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
+        var (administrador, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        using var adm = administrador;
         using var anonimo = api.CreateClient();
         var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" });
         Assert.Equal(HttpStatusCode.Created, creada);
@@ -257,7 +259,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var cobros = $"{ruta}/cobros";
         Assert.Equal(HttpStatusCode.Unauthorized, (await Pedir(anonimo, "GET", cobros)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", cobros)).Estado);
-        foreach (var lector in new[] { ges, ges, dir })
+        foreach (var lector in new[] { ges, ges, dir, adm })
         {
             var (estado, vista) = await Pedir(lector, "GET", cobros);
             Assert.Equal(HttpStatusCode.OK, estado);
@@ -276,6 +278,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
+        var (administrador, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        using var adm = administrador;
         var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" });
         Assert.Equal(HttpStatusCode.Created, creada);
         await ExpedienteAprobado(cc, ges, alta);
@@ -290,6 +294,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (propuesta, primera) = await Pedir(ges, "POST", ruta, solicitud);
         Assert.Equal(HttpStatusCode.OK, propuesta);
         Assert.Equal("por_autorizar", Texto(primera.GetProperty("propuesta"), "estado"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", ruta, solicitud)).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(adm, "POST", $"{ruta}/decision", new { decision = "autoriza" })).Estado);
+        var (estadoAdm, cobrosAdm) = await Pedir(adm, "GET", ruta);
+        Assert.Equal(HttpStatusCode.OK, estadoAdm);
+        Assert.Equal(primera.GetProperty("propuesta").GetRawText(), cobrosAdm.GetProperty("propuesta").GetRawText());
 
         const string motivo = "Corrige el concepto del plano";
         var (decision, _) = await Pedir(dir, "POST", $"{ruta}/decision", new { decision = "devuelve", motivo });

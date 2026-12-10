@@ -8634,6 +8634,7 @@
           "pagos"
         ],
         "summary": "RF-COB-01: tarifas y propuesta de cobros de un movimiento.",
+        "description": "Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.",
         "operationId": "cobros_tramite",
         "parameters": [
           {

@@ -39,6 +39,7 @@ public sealed class CobrosModulo : IModulo
 {
     private const string Proponer = "cobro:proponer:todos";
     private const string Autorizar = "cobro:autorizar:todos";
+    private static readonly string[] VerCobros = [Proponer, Autorizar, "tramite:ver:todos"];
 
     public static void Registrar(IServiceCollection servicios) => servicios.AddSingleton<ServicioCobros>();
 
@@ -48,6 +49,7 @@ public sealed class CobrosModulo : IModulo
         var g = api.MapGroup("/tramites/{folio}/cobros").WithTags("pagos");
         g.MapGet("", Consultar).WithName("cobros_tramite")
             .WithSummary("RF-COB-01: tarifas y propuesta de cobros de un movimiento.")
+            .WithDescription("Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("", ProponerCobros).WithName("proponer_cobros")
             .WithSummary("El Gestor propone los cobros con el expediente completo. Permiso `cobro:proponer:todos`.")
@@ -59,7 +61,7 @@ public sealed class CobrosModulo : IModulo
 
     private static async Task<Ok<CobrosTramite>> Consultar(string folio, Sesion s, ServicioCobros cobros, CancellationToken ct)
     {
-        s.Exigir(s.Tiene(Autorizar) ? Autorizar : Proponer);
+        s.Exigir(VerCobros.FirstOrDefault(s.Tiene) ?? Proponer);
         return TypedResults.Ok(await cobros.Consultar(s.Ctx, folio, ct));
     }
 
@@ -79,11 +81,8 @@ public sealed class CobrosModulo : IModulo
 
 public sealed class ServicioCobros(Pg pg, IReloj reloj)
 {
-    private static async Task<Tramite> Movimiento(PgTx tx, string folio, CancellationToken ct)
-    {
-        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-        return Cobro.SeProponen(t.Tipo) ? t : throw new NoEncontrado("trámite");
-    }
+    private static Tramite Movimiento(Tramite? t) =>
+        t is not null && Cobro.SeProponen(t.Tipo) ? t : throw new NoEncontrado("trámite");
 
     private static async Task<bool> Listo(PgTx tx, Tramite t, PropuestaCobro? p, CancellationToken ct)
     {
@@ -97,7 +96,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
 
     private static async Task<CobrosTramite> Vista(PgTx tx, Tramite t, CancellationToken ct)
     {
-        var p = await tx.PropuestaCobro(t.Id, ct);
+        var p = await tx.PropuestaCobro(t.Id, bloquear: false, ct);
         var tarifas = await tx.ConceptosVigentes(t.Tipo, ct);
         var listo = await Listo(tx, t, p, ct);
         var sugerencia = listo && t.Tipo == TipoTramite.Alta && await tx.SuperficieDeclaradaAlta(t.Id, ct) is > 0 and { } superficie
@@ -190,7 +189,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
     public async Task<CobrosTramite> Consultar(Contexto ctx, string folio, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var v = await Vista(tx, await Movimiento(tx, folio, ct), ct);
+        var v = await Vista(tx, Movimiento(await tx.TramiteParaConsultar(folio, ct)), ct);
         await tx.Confirmar(ct);
         return v;
     }
@@ -200,7 +199,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
-        var t = await Movimiento(tx, folio, ct);
+        var t = Movimiento(await tx.TramiteParaActualizar(folio, ct));
         if (t.SolicitanteId == actor.UsuarioId)
         {
             throw new SeparacionFunciones("nadie propone los cobros de su propio trámite");
@@ -232,7 +231,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
             throw new Validacion("motivo", "Explica el motivo en al menos 5 caracteres");
         }
         await using var tx = await pg.Iniciar(ctx, ct);
-        var t = await Movimiento(tx, folio, ct);
+        var t = Movimiento(await tx.TramiteParaActualizar(folio, ct));
         if (await tx.PropuestaCobro(t.Id, ct) is not { Orden.Estado: EstadoOrdenPago.PorAutorizar } p)
         {
             throw new Conflicto("No hay cobros por autorizar");

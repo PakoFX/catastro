@@ -82,12 +82,15 @@ public sealed partial class PgTx
 
     private sealed record FilaOrden(long OrdenPagoId, long TramiteId, string OrderId, decimal Monto, DateTime FechaLimite, string Estado);
 
-    public async Task<OrdenPago?> OrdenParaActualizar(OrdenPagoId id, CancellationToken ct = default)
+    public Task<OrdenPago?> OrdenParaActualizar(OrdenPagoId id, CancellationToken ct = default) =>
+        LeerOrden(id, bloquear: true, ct);
+
+    private async Task<OrdenPago?> LeerOrden(OrdenPagoId id, bool bloquear, CancellationToken ct)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaOrden>(Cmd(
-            """
+            $"""
             SELECT orden_pago_id, tramite_id, order_id, monto, fecha_limite, estado::text AS estado
-              FROM pagos.orden_pago WHERE orden_pago_id = @id FOR UPDATE
+              FROM pagos.orden_pago WHERE orden_pago_id = @id{(bloquear ? " FOR UPDATE" : "")}
             """,
             new { id = id.Valor },
             ct));
@@ -248,7 +251,10 @@ public sealed partial class PgTx
             })];
 
     /// <summary>La orden más reciente del trámite con su autor y sus conceptos (RF-COB-01).</summary>
-    public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default)
+    public Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, CancellationToken ct = default) =>
+        PropuestaCobro(tramite, bloquear: true, ct);
+
+    public async Task<PropuestaCobro?> PropuestaCobro(TramiteId tramite, bool bloquear, CancellationToken ct)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaPropuesta>(Cmd(
             """
@@ -259,7 +265,7 @@ public sealed partial class PgTx
             """,
             new { id = tramite.Valor },
             ct));
-        if (f is null || await OrdenParaActualizar(new OrdenPagoId(f.OrdenPagoId), ct) is not { } orden)
+        if (f is null || await LeerOrden(new OrdenPagoId(f.OrdenPagoId), bloquear, ct) is not { } orden)
         {
             return null;
         }
