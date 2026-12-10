@@ -7,12 +7,15 @@ import { z } from 'zod'
 import { EsqueletoPago, PaginaPago } from '@/components/pagos/PaginaPago'
 import { PasosTramite } from '@/components/tramites/PasosTramite'
 import { getDetalleQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
-import { exigirSesion } from '@/lib/sesion-guardia'
+import { PERMISOS_MIS_TRAMITES } from '@/lib/roles'
+import { exigirPermiso, exigirSesion } from '@/lib/sesion-guardia'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/_publico/mis-tramites/$folio_/pago')({
-  beforeLoad: ({ context, location }) =>
-    exigirSesion(context.queryClient, location.href, ['tramite:solicitar:propios', 'tramite:solicitar:instrumento']),
+  beforeLoad: async ({ context, location }) => {
+    const { sesion } = await exigirSesion(context.queryClient, location.href, PERMISOS_MIS_TRAMITES)
+    exigirPermiso(sesion, ['pago:pagar:propios'])
+  },
   // `?id=` con el que Openpay regresa del 3D Secure: se verifica una vez al llegar.
   validateSearch: z.object({ id: z.string().regex(/^[a-z0-9]{1,40}$/).optional().catch(undefined) }),
   head: ({ params }) => ({ meta: [{ title: `Pago ${params.folio} · Catastro Coatzacoalcos` }] }),

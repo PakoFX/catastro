@@ -7,6 +7,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import { useSolicitar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { FICHAS_SERVICIOS, type TipoServicio } from '@/lib/fichas-servicios'
+import { PERMISOS_MIS_TRAMITES, tieneAlgunPermiso } from '@/lib/roles'
 
 /** Trámites y movimientos que se pueden iniciar sobre el predio elegido. */
 export function TramitesDelPredio({
@@ -23,11 +24,14 @@ export function TramitesDelPredio({
   elegido?: TipoServicio
 }) {
   const solicitar = useSolicitar()
-  const puedeAlta = permisos.includes('tramite:solicitar:propios')
+  const puedeMover = permisos.includes('tramite:solicitar:propios')
   // EVE-1: solo el dueño vigente mueve el predio; quien lo sigue o lo tiene por instrumento solo pide documentos.
   const propio = predios.find((p) => p.uuid === predio)?.propio ?? false
-  const documentos = (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
-  const movimientos = (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo)
+  const documentos = tieneAlgunPermiso({ permisos }, PERMISOS_MIS_TRAMITES)
+    ? (['cedula', 'no_adeudo'] as const).filter((tipo) => !elegido || elegido === tipo)
+    : []
+  const movimientos = puedeMover ? (['fusion', 'subdivision', 'baja'] as const).filter((tipo) => !elegido || elegido === tipo) : []
+  const recibos = !elegido || elegido === 'recibos'
 
   async function pedir(tipo: 'cedula' | 'no_adeudo') {
     try {
@@ -37,6 +41,8 @@ export function TramitesDelPredio({
       toast.error(interpretarError(e).detalle ?? 'No se pudo iniciar el trámite')
     }
   }
+
+  if (!documentos.length && !movimientos.length && !recibos) return null
 
   return (
     <section aria-label="Acciones del predio seleccionado" className="grid gap-4">
@@ -48,13 +54,13 @@ export function TramitesDelPredio({
           </Button>
         ))}
       </div>}
-      {(!elegido || elegido === 'recibos') && <div className="grid gap-2 border-t pt-3">
+      {recibos && <div className="grid gap-2 border-t pt-3">
         {!elegido && <h3 className="text-sm font-semibold">Impuesto predial</h3>}
         <Button asChild variant={elegido === 'recibos' ? 'default' : 'outline'} className="justify-start">
           <Link to="/recibos" search={{ predio }}>Recibos del predial</Link>
         </Button>
       </div>}
-      {puedeAlta && propio && movimientos.length > 0 && (
+      {propio && movimientos.length > 0 && (
         <div className="grid gap-2 border-t pt-3 [&>button]:justify-start">
           {!elegido && <h3 className="text-sm font-semibold">Movimientos del predio</h3>}
           {movimientos.map((tipo) => (
@@ -62,11 +68,8 @@ export function TramitesDelPredio({
           ))}
         </div>
       )}
-      {puedeAlta && !propio && movimientos.length > 0 && (
+      {!propio && movimientos.length > 0 && (
         <p className="border-t pt-3 text-sd text-muted-foreground">Solo el dueño del predio puede pedir fusión, subdivisión o baja.</p>
-      )}
-      {!puedeAlta && movimientos.length > 0 && elegido && (
-        <p className="text-sd text-muted-foreground">Tu cuenta no tiene permiso para solicitar este movimiento.</p>
       )}
     </section>
   )

@@ -12,12 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Accesos y acciones según los permisos de la sesión (#604)
+
+- **Qué cambió:** los menús, las fichas de servicio y las acciones en predios, expedientes y conciliación muestran los controles permitidos. Al editar un rol solo se ofrecen los permisos que se pueden cambiar. Las acciones que esperan un requisito o un paso del trámite conservan su explicación.
+- **Por qué:** el menú del Administrador mostraba secciones con candado y algunas pantallas ofrecían acciones que la API rechazaría por falta de permiso.
+- **Pruebas:** `e2e/permisos-ui.spec.ts` cubre los cinco roles y distingue las restricciones de permisos de las del estado del trámite. `e2e/fases-bpmn.spec.ts` verifica envío a firma, devolución, reasignación y trabajo sobre casos.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Regreso a la misma posición del listado (#605)
 
 - **Qué cambió:** el enlace compartido de regreso usa el historial interno y el enrutador restaura el desplazamiento. Los filtros y la página se recuperan de la URL. Una entrada por enlace directo conserva un destino de regreso dentro de la aplicación.
 - **Por qué:** al volver de un detalle, la ruta fija perdía los filtros, la página y la posición del listado.
 - **Pruebas:** `e2e/regresar.spec.ts` verifica un regreso a la bandeja filtrada y el destino alterno al entrar desde un enlace externo.
-- **Commit:** `pendiente`.
+- **Commit:** `eaba4cd`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · «Agregar solicitud de predio» en lugar de «Agregar predio» (#594)

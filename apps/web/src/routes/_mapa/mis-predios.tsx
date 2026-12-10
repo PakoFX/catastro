@@ -22,6 +22,7 @@ import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions 
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { tipoServicio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
+import { PERMISOS_MIS_PREDIOS, puedeAbrirServicio } from '@/lib/roles'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
@@ -36,24 +37,28 @@ export const Route = createFileRoute('/_mapa/mis-predios')({
     tipo: tipoServicio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
   }),
-  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
+  beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, PERMISOS_MIS_PREDIOS),
   head: () => ({ meta: [{ title: 'Mis predios · Catastro Coatzacoalcos' }] }),
   component: MisPredios,
 })
 
 function MisPredios() {
-  const { predio, tipo, vista } = Route.useSearch()
+  const { predio, tipo: servicio, vista } = Route.useSearch()
   const navegar = Route.useNavigate()
   const queryClient = useQueryClient()
   const { sesion } = Route.useRouteContext()
+  const tipo = servicio && puedeAbrirServicio(sesion, servicio) ? servicio : undefined
   const [panelVisible, mostrarPanel] = useState(true)
   const ancho = useConsultaMedios('(min-width: 64rem)')
   const lista = useQuery(getMisPrediosQueryOptions())
   const geometrias = useQuery(getMisGeometriasQueryOptions())
   const predios = lista.data?.data
+  const vePrediosPropios = sesion.permisos.includes('predio:ver:propios')
+  // La API de seguimientos exige ver predios propios y reserva la solicitud a personas morales.
+  const puedeSeguir = vePrediosPropios && sesion.rol === 'MOR'
   // Al llegar desde una ficha pública se espera que la persona elija el predio.
   const seleccionado = predio ?? (tipo ? undefined : predios?.[0]?.uuid)
-  const vistaActual = vista === 'seguimiento' && sesion.rol !== 'MOR' ? 'ficha' : vista ?? 'ficha'
+  const vistaActual = vista === 'seguimiento' && !puedeSeguir ? 'ficha' : vista ?? 'ficha'
   const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado && !tipo })
   const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
 
@@ -107,8 +112,10 @@ function MisPredios() {
           <div id="contenido-mis-predios" className={panelVisible ? 'mt-4 flex flex-col gap-4' : 'hidden'}>
           {tipo && <AvisoTramiteElegido tipo={tipo} />}
           <AvisoIdentidad />
-          <AvisoOposiciones />
-          <PermisosDeMisPredios />
+          {vePrediosPropios && <>
+            <AvisoOposiciones />
+            <PermisosDeMisPredios />
+          </>}
 
           <div className="flex flex-col gap-2">
             {geometrias.isError && (
@@ -117,19 +124,20 @@ function MisPredios() {
             {lista.isError ? (
               <ErrorPredios mensaje="No se pudo cargar la lista de predios." consulta={lista} />
             ) : (
-              <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
+              <ListaMisPredios predios={predios} seleccionado={seleccionado}
+                puedeVincular={sesion.permisos.includes('predio:vincular:propios')} onSeleccionar={seleccionar} />
             )}
           </div>
           {tipo && seleccionado && (
             <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
           )}
-          {!tipo && (seleccionado || sesion.rol === 'MOR') && (
+          {!tipo && (seleccionado || puedeSeguir) && (
             <Tabs value={vistaActual} onValueChange={(v) => navegar({ search: (s) => ({ ...s, vista: vistaPredio.parse(v) }) })}>
               <TabsList aria-label="Vistas de Mis predios" className="w-full justify-start overflow-x-auto [&_[role=tab]]:shrink-0 [&_[role=tab]]:text-foreground">
                 <TabsTrigger value="ficha" disabled={!seleccionado}>Ficha</TabsTrigger>
                 <TabsTrigger value="tramites" disabled={!seleccionado}>Trámites</TabsTrigger>
                 <TabsTrigger value="historial" disabled={!seleccionado}>Historial</TabsTrigger>
-                {sesion.rol === 'MOR' && <TabsTrigger value="seguimiento">Seguimiento</TabsTrigger>}
+                {puedeSeguir && <TabsTrigger value="seguimiento">Seguimiento</TabsTrigger>}
               </TabsList>
               {seleccionado && (
                 <>
@@ -149,7 +157,7 @@ function MisPredios() {
                   </TabsContent>
                 </>
               )}
-              {sesion.rol === 'MOR' && <TabsContent value="seguimiento"><SeguirPredio /></TabsContent>}
+              {puedeSeguir && <TabsContent value="seguimiento"><SeguirPredio /></TabsContent>}
             </Tabs>
           )}
           </div>

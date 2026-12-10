@@ -861,6 +861,7 @@ Ninguno ofrece API pública ni sandbox. Los recibos entran por cuatro vías: arc
 - **Formularios sin saltos:** cada campo reserva su fila de ayuda o error (mínimo 19 px). El error cambia el color del borde con una sombra interior, sin cambiar el grosor. Mostrar u ocultar un error no mueve el diseño (medido: 0 px).
 - En los formularios de captura y confirmación, Enter en un campo deja el formulario abierto. El envío se activa con un clic en el botón principal o con Enter o Espacio cuando ese botón tiene el foco. En las áreas de texto, Enter inserta un salto de línea. Los filtros de búsqueda se pueden aplicar con Enter.
 - Al usar el enlace de regreso, se vuelve a la pantalla anterior del sistema con la misma posición de desplazamiento, filtros y página del listado. Si se abrió la pantalla por un enlace directo, se navega al destino de regreso que indica el enlace.
+- Los accesos, secciones y acciones disponibles se muestran según los permisos efectivos de la sesión (RF-ROL-01). Si una acción permitida depende del estado del trámite, puede aparecer deshabilitada con la indicación de qué falta para usarla.
 
 ## 14. Roles y flujos de los BPMN
 
