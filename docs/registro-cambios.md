@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La prueba del reparto de casos ya no falla por correr en paralelo (#522)
+
+- **Qué cambió:** `RepartoCasosPruebas` va en la colección nueva `SinParalelo` (`backend/tests/.../Integracion/SinParalelo.cs`, con `DisableParallelization = true`). xUnit la corre sola, después de las clases que van en paralelo. Solo toca pruebas.
+- **Por qué:** issue #522. `LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos` da de baja a los demás Gestores dentro de su transacción, pero `tramites.repartir_casos()` ve a todo Gestor activo de la base. Si otra clase activaba uno a la mitad, con 0 casos se llevaba el caso que la prueba esperaba para g1 (falló en el CI del #521). Lo tomó Eve con el acuerdo de Miguel.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca pruebas.
+
 ## 2026-12-10 · Las tarifas ya no se publican en UMA (JES-4, #244)
 
 - **Qué cambió:** `POST /tarifas` responde 422 en `unidad_cobro` si la tarifa viene en UMA: la regla está en `NuevaTarifa.Nueva` (`Catastro.Core/Administracion`). Las tarifas en pesos siguen igual. En el contrato y en el cliente de la web solo cambia la descripción de `unidad_cobro`. Pruebas: `Jes_4_TarifaEnUmaNoSePublica` (Core) y un caso más en `Rf_Adm_01_TarifaNuevaConservaHistorial` (integración).
 - **Por qué:** issue #244. El Administrador podía publicar una tarifa en UMA, pero el cobro en línea solo suma pesos (`Cobro.MontoOrden` la rechaza) y no hay un valor vigente de la UMA para convertir; el trámite de esa tarifa se quedaba sin forma de pagar. De las dos salidas del issue se eligió no dejar publicarla, que no inventa un catálogo nuevo. Si un día se cobra en UMA, se agrega el valor vigente y se quita esta regla. Lo tomó Eve con el acuerdo de Jessica y Miguel.
-- **Commit:** `pendiente`.
+- **Commit:** `a68ad8e`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; las tarifas ya publicadas no cambian.
 
 ## 2026-12-10 · Las e2e del editor en teléfono ya no fallan por lentitud del mapa (#484)

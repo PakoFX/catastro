@@ -11,8 +11,11 @@ namespace Catastro.Api.Tests.Integracion;
 /// <summary>
 /// RF-CAS-05 y RF-CAS-06 (ADR-0010): el reparto de lo que nadie toma, la reasignación del Director y los casos
 /// que vuelven al reparto cuando un Gestor deja de estar activo. El ADM nunca toca casos (BPMN M2).
+/// <para>Va en <see cref="SinParalelo"/>: el reparto ve a todos los Gestores activos de la base, y otra clase que
+/// activara uno a la mitad se llevaría el caso que la prueba espera para g1 (#522).</para>
 /// </summary>
 [Trait("Category", "Integracion")]
+[Collection(SinParalelo.Nombre)]
 public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
     private static Uri U(string r) => new(r, UriKind.Relative);
