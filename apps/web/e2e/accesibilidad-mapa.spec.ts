@@ -183,3 +183,39 @@ for (const tema of ['claro', 'oscuro'] as const) {
     await revisar(page)
   })
 }
+
+test('KAT-10: el visor muestra carga, error, reintento y una ficha con cedula', async ({ page }, info) => {
+  const telefono = info.project.name === 'telefono'
+  await page.setViewportSize({ width: telefono ? 360 : 1280, height: 800 })
+  await simularApi(page, director)
+  await page.route(`**/api/v1/predios/${A}`, (peticion) => peticion.fulfill({
+    json: { ...ficha, cedula_folio: 'CED-2026-000123', cedula_vence: '2099-01-01' },
+  }))
+  let responder = () => {}
+  const espera = new Promise<void>((resolve) => { responder = resolve })
+  let recuperado = false
+  await page.route('**/api/v1/predios?**', async (peticion) => {
+    await espera
+    return recuperado ? peticion.fulfill({ json: { elementos: [], total: 0 } }) : peticion.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      json: { type: 'error-prueba', title: 'Error al buscar predios', status: 500 },
+    })
+  })
+  await page.goto(`/personal/visor-catastral?predio=${A}`)
+  await expect(page.getByText(/CED-2026-000123/)).toBeVisible()
+  await expect(page.getByText(/este predio a.n no tiene c.dula/i)).toHaveCount(0)
+  if (telefono) {
+    await page.getByText('Capas visuales', { exact: true }).first().click()
+    await page.getByRole('checkbox', { name: 'Colonias' }).click({ trial: true })
+    await page.getByText('Capas visuales', { exact: true }).first().click()
+  }
+  await page.getByRole('searchbox').fill('Hidalgo')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByText(/Buscando predios/)).toBeVisible()
+  responder()
+  await expect(page.getByRole('alert').filter({ hasText: 'Error al buscar predios' })).toBeVisible()
+  recuperado = true
+  await page.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'No se encontraron predios' })).toBeVisible()
+})

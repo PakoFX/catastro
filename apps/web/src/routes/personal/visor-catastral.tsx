@@ -4,12 +4,14 @@ import { MapPin, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { FiltroOpciones } from '@/components/datos/Filtro'
 import { MapaMunicipalDirector } from '@/components/mapa/MapaMunicipalDirector'
 import { FichaPredio } from '@/components/predios/FichaPredio'
 import { HistorialDelPredio } from '@/components/predios/HistorialDelPredio'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { getBuscarQueryOptions, getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { BuscarParams } from '@/lib/api/modelos/buscarParams.zod'
 import { ZONAS } from '@/lib/ordenes'
@@ -104,7 +106,7 @@ function VisorCatastral() {
               type="button"
               size="sm"
               variant="ghost"
-              className={abierto ? undefined : 'bg-gold text-white hover:bg-gold/90 hover:text-white'}
+              className={abierto ? undefined : 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'}
               aria-label={abierto ? 'Ocultar panel del visor' : 'Mostrar panel del visor'}
               aria-expanded={abierto}
               aria-controls="cuerpo-visor"
@@ -118,7 +120,7 @@ function VisorCatastral() {
           <div id="cuerpo-visor" hidden={!abierto} className="flex flex-col gap-4">
             <form onSubmit={ejecutarBusqueda} role="search" className="flex gap-2">
               <div className="relative min-w-0 flex-1">
-                <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input
                   type="search"
                   aria-label="Buscar predio por clave, titular, calle o colonia"
@@ -148,33 +150,48 @@ function VisorCatastral() {
               />
             </div>
 
-            {hayBusqueda && resultadosBusqueda.data?.data && (
-              <div className="rounded-md border border-border bg-card p-3 shadow-xs">
-                <p className="text-xs font-semibold text-muted-foreground mb-2">
-                  Resultados ({resultadosBusqueda.data.data.total}):
-                </p>
-                <ul className="flex flex-col gap-1.5">
-                  {resultadosBusqueda.data.data.elementos.map((item) => (
-                    <li key={item.uuid}>
-                      <button
-                        type="button"
-                        onClick={() => seleccionar(item.uuid)}
-                        className="w-full text-left rounded-sm p-2 text-xs hover:bg-secondary/70 transition-colors flex flex-col gap-0.5 border border-transparent hover:border-border"
-                      >
-                        <span className="font-semibold text-foreground">{item.clave}</span>
-                        <span className="text-muted-foreground truncate">
-                          {formatoDireccion(item, { separador: ' · ' })}
-                        </span>
-                        {item.titular && (
-                          <span className="text-primary font-medium text-[11px] truncate">
-                            Propietario: {item.titular}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {hayBusqueda && (
+              resultadosBusqueda.isError ? (
+                <ErrorConsulta consulta={resultadosBusqueda} />
+              ) : (
+                <div aria-busy={resultadosBusqueda.isPending} className="min-h-28 rounded-md border border-border bg-card p-3 shadow-xs">
+                  {resultadosBusqueda.isPending ? (
+                    <div role="status" className="grid gap-2">
+                      <span className="text-sd text-muted-foreground">Buscando predios…</span>
+                      <Skeleton className="h-12 w-full" />
+                    </div>
+                  ) : resultadosBusqueda.data?.data.elementos.length === 0 ? (
+                    <p role="status" className="text-sd text-muted-foreground">No se encontraron predios con esa búsqueda.</p>
+                  ) : resultadosBusqueda.data?.data && (
+                    <>
+                      <p className="mb-2 text-sd font-semibold text-muted-foreground">
+                        Resultados ({resultadosBusqueda.data.data.total}):
+                      </p>
+                      <ul className="flex flex-col gap-1.5">
+                        {resultadosBusqueda.data.data.elementos.map((item) => (
+                          <li key={item.uuid}>
+                            <button
+                              type="button"
+                              onClick={() => seleccionar(item.uuid)}
+                              className="flex w-full flex-col gap-0.5 rounded-sm border border-transparent p-2 text-left text-sd transition-colors hover:border-border hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                              <span className="font-semibold text-foreground">{item.clave}</span>
+                              <span className="text-muted-foreground truncate">
+                                {formatoDireccion(item, { separador: ' · ' })}
+                              </span>
+                              {item.titular && (
+                                <span className="truncate text-sd font-medium text-primary">
+                                  Propietario: {item.titular}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )
             )}
 
             {predio ? (
@@ -187,12 +204,11 @@ function VisorCatastral() {
                     variant="ghost"
                     size="sm"
                     onClick={() => navegar({ search: (s) => ({ ...s, predio: undefined }), replace: true })}
-                    className="h-7 text-xs"
                   >
                     Deseleccionar
                   </Button>
                 </div>
-                <FichaPredio ficha={ficha.data?.data} />
+                {ficha.isError ? <ErrorConsulta consulta={ficha} /> : <FichaPredio ficha={ficha.data?.data} />}
                 <HistorialDelPredio predio={predio} />
               </div>
             ) : (
