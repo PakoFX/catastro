@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La prueba del reparto ya no falla con otras pruebas en paralelo (#522)
+
+- **Qué cambió:** `RepartoCasosPruebas` corre en una colección de xUnit con `DisableParallelization = true` (`RepartoSinParalelo`): ninguna otra clase corre mientras tanto. No cambia el código del reparto.
+- **Por qué:** `LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos` da de baja a los demás Gestores en su transacción y luego llama a `tramites.repartir_casos()`. Con READ COMMITTED, si otra clase activaba un Gestor entre esas dos sentencias, ese Gestor (con 0 casos) se llevaba el caso que se esperaba para g1. Falló así en el CI de #521.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <commit>`.
+
 ## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
 
 - **Qué cambió:** la migración `0094_administrador_ve_el_mapa.sql` le da `predio:ver:todos` al ADM. La RLS de `cartografia.predio` ya lo incluía (0086).
@@ -20,7 +27,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Prueba nueva: `AdministradorVePruebas`. ADR-0011, ERS (matriz y §4.2) y guía actualizados.
   - Lo de otros módulos: los cobros y recibos ya entraron con #513 (Jessica, #502); Pako ajustó las pruebas del mapa en esta misma rama (#501), y queda pendiente la portada con tablero (Kat, #503).
 - **Por qué:** Miguel pidió que el Administrador vea todo igual que el Director (solo ver).
-- **Commit:** `pendiente` (4 commits; uno de Pako)
+- **Commit:** `985e7725` (4 commits; uno de Pako)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0094 aplicada no se edita.
 
 
