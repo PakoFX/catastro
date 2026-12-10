@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La e2e de la persona moral corrige un documento observado (CES-12, #211)
+
+- **Qué cambió:** prueba nueva en `apps/web/e2e/fases-bpmn.spec.ts`: con la identidad observada («El poder no se lee»), la persona moral vuelve a subir el poder y la pantalla pasa a «En revisión», sin el motivo y con la fecha de recibido. También revisa que el envío lleve `tipo=PODER` y el archivo. Corre en escritorio y en teléfono. La de antes solo revisaba que aparecieran los botones.
+- **Por qué:** issue #211 (CES-12, RF-MOR-02). La regla del servidor (observada → subir → `por_revisar`) ya la cubre `CuentasPruebas`; faltaba la pantalla.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo es una prueba.
+
 ## 2026-12-10 · El Administrador ve quién atendió y quién firmó el trámite (MIG-18, #467)
 
 - **Qué cambió:** la migración `0087_administrador_ve_responsables.sql` reemplaza `tramites.actores_eventos` y `tramites.responsables_tramite` (de la 0051) para que den nombres también al `ADM`, no solo a GES y DIR. El ciudadano sigue viendo solo el rol. `ElPersonalVeNombresYElCiudadanoSoloRoles` ahora incluye al ADM.
@@ -152,7 +159,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - API y web: `GET /identidades/{id}` trae `renapo`. La pantalla «Validar identidades» lo muestra, avisa y oculta «Validar» cuando RENAPO niega la CURP.
   - Pruebas: el adaptador con respuestas de `tests/fixtures/didit/` (armadas con la documentación; se graban del sandbox cuando haya llave), el doble, y la integración (registro encola, cada resultado, proveedor caído, candado en la base). Web: `identidad.test.ts`.
 - **Por qué:** issue #212 (CES-1, RF-CTA-05). Una CURP inventada con formato y dígito correctos pasaba sin que nada confirmara que existe.
-- **Qué falta:** la llave de sandbox de Didit (la da Pako, solo en `.env`) y grabar con ella las respuestas reales. La parte de la INE es de Diony (#232).
+- **Qué falta:** la llave de sandbox de Didit (la crea César en la consola de Didit, solo en `.env`) y grabar con ella las respuestas reales. La parte de la INE es de Diony (#232).
 - **Commit:** `ff0daca`
 - **Cómo revertirlo:** `git revert <hash>` y una migración que vuelva a la `probar_identidad` de 0039 y quite `seguridad.consulta_curp`. Los trabajos `consultar_curp` pendientes se quedan en la cola sin manejador.
 
