@@ -97,6 +97,61 @@ test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el pa
   })
 })
 
+test('RF-MOV-01 · el alta envía la colonia, el punto y la declaración del terreno', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({
+    json: [
+      { id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] },
+      { id: 34, nombre: 'María de la Piedad', codigo_postal: '96410', bbox: [-94.49, 18.13, -94.47, 18.15] },
+    ],
+  }))
+  const tramite = {
+    folio: 'CAT-2026-000315', tipo: 'alta', estado: 'recibido', titular: 'DEMO CIU',
+    fecha_limite: '2026-12-31', fecha_solicitud: '2026-12-10T10:00:00-06:00', eventos: [], requisitos: [],
+  }
+  await page.route('**/api/v1/tramites/alta', (r) => r.fulfill({ status: 201, json: tramite }))
+  await page.route(`**/api/v1/tramites/${tramite.folio}`, (r) => r.fulfill({ json: tramite }))
+
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
+  await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
+  await dialogo.getByLabel('Calle y número').fill('Hidalgo 12')
+  const colonia = dialogo.getByRole('textbox', { name: 'Colonia' })
+  const selector = dialogo.getByRole('region', { name: 'Mapa para marcar tu terreno' })
+  await colonia.fill('MARIA')
+  await expect(dialogo.getByRole('button', { name: 'Centro', exact: true })).toHaveCount(0)
+  const resultado = dialogo.getByRole('button', { name: 'María de la Piedad' })
+  await resultado.scrollIntoViewIfNeeded()
+  await sinBrincos(page, { colonia, selector }, async () => {
+    await resultado.click()
+    await expect(colonia).toHaveValue('María de la Piedad')
+  })
+  await dialogo.getByRole('button', { name: 'Cambiar colonia' }).click()
+  await dialogo.getByRole('button', { name: 'Centro', exact: true }).click()
+  await expect(colonia).toHaveValue('Centro')
+
+  const canvas = selector.locator('canvas')
+  const marcador = selector.locator('[aria-label="Punto de tu terreno"]')
+  await canvas.click({ position: { x: 100, y: 100 } })
+  await expect(marcador).toHaveCount(1)
+  await dialogo.getByRole('button', { name: 'Quitar punto' }).click()
+  await expect(marcador).toHaveCount(0)
+  await canvas.click({ position: { x: 130, y: 110 } })
+  await expect(marcador).toHaveCount(1)
+  await dialogo.getByRole('combobox', { name: '¿Qué hay en el terreno? (opcional)' }).click()
+  await page.getByRole('option', { name: 'Casa de 2 pisos', exact: true }).click()
+
+  const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
+  await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
+  const cuerpo = (await solicitud).postDataJSON()
+  expect(cuerpo).toMatchObject({ colonia_id: 12, terreno: 'casa_2', punto: [expect.any(Number), expect.any(Number)] })
+  expect(cuerpo.punto[0]).toBeCloseTo(-94.46, 1)
+  expect(cuerpo.punto[1]).toBeCloseTo(18.14, 1)
+  await expect(page).toHaveURL(/mis-tramites\/CAT-2026-000315$/)
+})
+
 test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al cambiar de predio', async ({ page }) => {
   await simularApi(page)
   const cedula = page.getByRole('button', { name: 'Solicitar cédula catastral' })

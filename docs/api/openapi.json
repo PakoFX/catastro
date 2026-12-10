@@ -11547,6 +11547,24 @@
                 },
                 "description": "Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos."
               },
+              "punto": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+              },
+              "terreno": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor."
+              },
               "validacion": {
                 "oneOf": [
                   {
@@ -13931,10 +13949,28 @@
             "type": "string",
             "example": "Av. Universidad 1200"
           },
+          "punto": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+          },
           "superficie_m2": {
             "type": "string",
             "description": "Superficie según la escritura.",
             "example": "250.00"
+          },
+          "terreno": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor."
           },
           "tipo_predio": {
             "type": "string",

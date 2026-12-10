@@ -56,6 +56,7 @@ export function MapaEditor({
   referencia,
   editable,
   caja: cajaColonia,
+  punto,
   manzana,
   children,
 }: {
@@ -65,6 +66,7 @@ export function MapaEditor({
   referencia: Vertice[][]
   editable: boolean
   caja?: number[] | null
+  punto?: number[] | null
   /** Número de la manzana que dio la validación; se ilumina en el mapa. */
   manzana?: string | null
   children?: ReactNode
@@ -123,6 +125,17 @@ export function MapaEditor({
       m.remove()
     }
   }, [])
+
+  useEffect(() => {
+    if (!mapa || punto?.length !== 2) return
+    const [lng, lat] = punto
+    if (lng === undefined || lat === undefined) return
+    const marcador = new maplibregl.Marker({ color: colorDeToken('--progress') }).setLngLat([lng, lat]).addTo(mapa)
+    marcador.getElement().setAttribute('aria-label', 'Punto declarado por el ciudadano')
+    return () => {
+      marcador.remove()
+    }
+  }, [mapa, punto])
 
   // Lo que digan `lotes` (tabla, descartar, servidor) se refleja en el dibujo.
   useEffect(() => {

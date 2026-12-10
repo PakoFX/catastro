@@ -66,14 +66,16 @@ public sealed partial class PgTx : IRepoOrdenes
             new { predio = predio.Valor, tramite = tramite.Valor, causa },
             ct));
 
-    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, CancellationToken ct = default) =>
+    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, CancellationToken ct = default) =>
         // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
         new(await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
-            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado)
-            VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio) RETURNING predio_id
+            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado, punto_referencia, terreno_declarado)
+            VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio,
+                    CASE WHEN @lng::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(@lng::float8, @lat::float8), 4326) END,
+                    @terreno) RETURNING predio_id
             """,
-            new { tipoPredio, superficieM2, colonia, domicilio },
+            new { tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1], terreno },
             ct)));
 
     private sealed record FilaOrdenResumen(
@@ -136,7 +138,10 @@ public sealed partial class PgTx : IRepoOrdenes
         double? X0,
         double? Y0,
         double? X1,
-        double? Y1);
+        double? Y1,
+        double? Px,
+        double? Py,
+        string? TerrenoDeclarado);
 
     private sealed record FilaOrdenPredio(
         long PredioId,
@@ -158,8 +163,11 @@ public sealed partial class PgTx : IRepoOrdenes
                    coalesce(nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), ''), eu.correo::text) AS editor,
                    p.domicilio_declarado, o.tipo_zona::text AS zona_propuesta, o.motivo_zona,
                    coalesce(p.tipo_zona, r.tipo_zona)::text AS zona_actual,
-                   ST_XMin(c.geom::box2d) AS x0, ST_YMin(c.geom::box2d) AS y0,
-                   ST_XMax(c.geom::box2d) AS x1, ST_YMax(c.geom::box2d) AS y1
+                   coalesce(ST_XMin(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMin(c.geom::box2d)) AS x0,
+                   coalesce(ST_YMin(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMin(c.geom::box2d)) AS y0,
+                   coalesce(ST_XMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMax(c.geom::box2d)) AS x1,
+                   coalesce(ST_YMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMax(c.geom::box2d)) AS y1,
+                   ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -201,6 +209,7 @@ public sealed partial class PgTx : IRepoOrdenes
             .ToList();
         var oposicion = await OposicionDeTramite(new TramiteId(r.TramiteId), ct);
         double[]? caja = (r.X0, r.Y0, r.X1, r.Y1) is (double a, double b, double c, double d) ? [a, b, c, d] : null;
+        double[]? punto = (r.Px, r.Py) is (double x, double y) ? [x, y] : null;
         var zona = (r.ZonaPropuesta, r.MotivoZona) is (string z, string motivo)
             ? new CambioZona(r.ZonaActual is null ? null : EnumBd.Parse<TipoZona>(r.ZonaActual), EnumBd.Parse<TipoZona>(z), motivo)
             : null;
@@ -214,7 +223,9 @@ public sealed partial class PgTx : IRepoOrdenes
             r.DomicilioDeclarado,
             caja,
             oposicion,
-            zona);
+            zona,
+            punto,
+            r.TerrenoDeclarado);
     }
 
     private sealed record FilaOrdenTrabajo(

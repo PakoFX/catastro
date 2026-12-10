@@ -114,6 +114,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. No lo reviertas solo: vuelve a dejar dos 0074.
 
+## 2026-12-10 · Colonia, punto y terreno declarado en el alta (RF-MOV-01, #315)
+
+- **Qué cambió:**
+  - El ciudadano busca y elige la colonia. También puede marcar un punto en el mapa y declarar qué hay en el terreno. El Gestor captura los datos oficiales.
+  - La orden de trabajo muestra la declaración y el marcador. El editor abre centrado en el punto cuando existe (parte 1 de #299).
+  - La migración `0079_alta_punto_y_terreno.sql` agrega `punto_referencia` y `terreno_declarado` al predio para conservar lo que indicó el ciudadano.
+- **Por qué:** #315. El alta podía dejar el predio en borrador sin colonia. La declaración y el punto de referencia ayudan al Gestor a preparar la captura oficial.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Los datos guardados por la migración 0079 quedan en la base.
+
 ## 2026-12-09 · Solo el ADM recibe permisos de administrar (CES-3, #204)
 
 - **Qué cambió:**

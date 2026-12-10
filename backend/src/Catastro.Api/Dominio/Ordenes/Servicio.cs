@@ -14,7 +14,7 @@ using Catastro.Core.Valores;
 namespace Catastro.Api.Dominio.Ordenes;
 
 /// <summary>Lo que declara el ciudadano al dar de alta su predio.</summary>
-public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio);
+public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null);
 
 /// <summary>
 /// Casos de uso del editor cartográfico (RF-EDI-01..04), del alta en línea (RF-MOV-01), de los movimientos
@@ -53,8 +53,12 @@ public static class ServicioOrdenes
         ArgumentNullException.ThrowIfNull(s);
         var actor = ctx.ExigirActor();
         ValidarAlta(s);
+        if (s.Colonia is null)
+        {
+            throw new Validacion("colonia_id", "Elige la colonia");
+        }
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), ct);
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), s.Punto, s.Terreno, ct);
         var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
         await tx.Confirmar(ct);
         return d;
@@ -76,6 +80,17 @@ public static class ServicioOrdenes
         if (Encoding.UTF8.GetByteCount(domicilio) < 5)
         {
             throw new Validacion("domicilio", "Escribe la calle y el número");
+        }
+        if (s.Punto is { } punto && (punto is not [var lng, var lat]
+            || !double.IsFinite(lng) || !double.IsFinite(lat)
+            || lng < -94.63 || lng > -94.23
+            || lat < 18.05 || lat > 18.22))
+        {
+            throw new Validacion("punto", "Marca el terreno dentro del municipio");
+        }
+        if (s.Terreno is not null and not ("baldio" or "casa_1" or "casa_2" or "casa_3" or "local" or "casa_con_local" or "en_construccion" or "bodega_taller" or "otro"))
+        {
+            throw new Validacion("terreno", "Elige una de las opciones");
         }
     }
 

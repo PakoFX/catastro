@@ -225,7 +225,9 @@ public sealed record DetalleOt(
     string? Domicilio,
     double[]? CajaColonia,
     Oposicion? Oposicion,
-    CambioZona? Zona)
+    CambioZona? Zona,
+    double[]? Punto = null,
+    string? Terreno = null)
 {
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()
@@ -353,7 +355,7 @@ public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, 
 public interface IRepoOrdenes
 {
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
-    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, CancellationToken ct = default);
+    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, CancellationToken ct = default);
 
     /// <summary>
     /// RF-MOV-03/04/05, RF-MOR-03/05: si quien consulta es dueño vigente del predio (con identidad probada). Ver el predio
