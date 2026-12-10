@@ -39,15 +39,19 @@ export function FichaTramite({
 }) {
   const delEstado = estadoTramite(t.estado)
   const estado = ayuda ? { ...delEstado, ayuda } : delEstado
+  const direccion = t.direccion?.trim()
+  const clave = t.clave?.trim()
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="font-mono text-sd text-muted-foreground">{t.folio}</p>
           <h1 className="font-serif text-h1">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</h1>
-          <p className="text-b1 text-muted-foreground">
-            {t.direccion} · <span className="font-mono">{formatoClave(t.clave)}</span>
-          </p>
+          {(direccion || clave) && (
+            <p className="wrap-anywhere text-b1 text-muted-foreground">
+              {direccion}{direccion && clave && ' · '}{clave && <span className="font-mono">{formatoClave(clave)}</span>}
+            </p>
+          )}
         </div>
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
@@ -57,19 +61,24 @@ export function FichaTramite({
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
       </p>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-        {t.tipo === 'predial' ? (
-          <Panel titulo="Predial">
-            <p>Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.</p>
-          </Panel>
-        ) : (
-          <Panel titulo="Expediente">
-            <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
-            <PredialConsultado predial={t.predial} />
-            <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
-          </Panel>
-        )}
-        <div className="@container flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="@container flex min-w-0 flex-col gap-6">
+          {t.tipo === 'predial' ? (
+            <Panel titulo="Predial">
+              <p>{audiencia === 'personal'
+                ? 'Este pago no requiere documentos. Al confirmarse, se abonan los bimestres y se genera el recibo.'
+                : 'Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.'}</p>
+            </Panel>
+          ) : (
+            <Panel titulo="Expediente">
+              <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+              <PredialConsultado predial={t.predial} />
+              <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+            </Panel>
+          )}
+          {trabajo}
+        </div>
+        <div className="@container flex min-w-0 flex-col gap-6">
           <Panel titulo="Historial">
             <Historial eventos={t.eventos} />
           </Panel>
@@ -91,7 +100,6 @@ export function FichaTramite({
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
           {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}
         </div>
-        {trabajo && <div className="@container flex min-w-0 flex-col gap-6 lg:col-start-1">{trabajo}</div>}
       </div>
     </>
   )

@@ -444,6 +444,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `d20bc4f`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que restaure las tres funciones de 0076 y borre `tramites.puede_oponerse`.
 
+## 2026-12-10 · Distribución del expediente del personal (KAT-22, #302)
+
+- **Qué cambió:** Expediente y Caso quedan juntos, con columnas de altura independiente. Reasignar se ajusta al ancho de su tarjeta, el encabezado omite datos ausentes y Caso indica si hay un Gestor asignado.
+- **Por qué:** mantener visibles los controles y el contexto del alta en las vistas de Gestor y Dirección.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
 
 - **Qué cambió:** se movieron las acciones del caso, la reasignación, la captura y la firma a la columna ancha. El detalle tiene reintento, los datos de la solicitud tienen una tarjeta y los avisos usan texto para el personal.
