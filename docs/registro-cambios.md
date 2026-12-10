@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El ciudadano entra a la portada al iniciar sesión
+
+- **Qué cambió:** al iniciar sesión sin un destino previo, el ciudadano y la persona moral se quedan en la portada (que los saluda por su nombre) en vez de ir directo a Mis predios. Con `volver` (por ejemplo, al elegir un trámite) siguen llegando a donde iban; el personal sigue entrando a su tablero.
+- **Por qué:** decisión de Pako; revierte la parte del ciudadano de PAK-14 (#272).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`. No escribe en la base.
+
 ## 2026-12-10 · La e2e de la persona moral corrige un documento observado (CES-12, #211)
 
 - **Qué cambió:** prueba nueva en `apps/web/e2e/fases-bpmn.spec.ts`: con la identidad observada («El poder no se lee»), la persona moral vuelve a subir el poder y la pantalla pasa a «En revisión», sin el motivo y con la fecha de recibido. También revisa que el envío lleve `tipo=PODER` y el archivo. Corre en escritorio y en teléfono. La de antes solo revisaba que aparecieran los botones.
