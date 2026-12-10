@@ -27,6 +27,22 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · El alta recibe el plano topográfico con cuadro de construcción (DIO-15, #471)
+
+- **Qué cambió:** requisito nuevo `PLANO_TOPOGRAFICO` en el alta, con la migración **0089**. Es **opcional** y su condición dice qué debe traer (vértices UTM, rumbos, distancias y colindancias) y que, sin plano, las medidas se toman en la visita. El ciudadano lo sube en su expediente; el Gestor lo ve en el caso, lo revisa y lo puede pedir. El croquis no cambia: también lo pide la fusión.
+- **Por qué:** issue #471. El editor ya importa el cuadro de construcción (RF-EDI-06), pero el ciudadano no tenía dónde subirlo.
+- **Pruebas:** `Dio_15_ElAltaRecibeElPlanoTopograficoSinExigirlo` (no bloquea el envío, se pide, se sube y se aprueba; la fusión conserva su croquis) y e2e del expediente.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y, si la 0089 ya se aplicó, una migración que borre el renglón de `requisito_tramite`. El tipo de documento se queda si algún expediente ya lo usa.
+
+## 2026-12-10 · El Administrador ve el documento emitido y el acuse (DIO-14, #466)
+
+- **Qué cambió:** `documento-emitido`, su PDF y el PDF del acuse buscan el trámite con `TramiteVisible`, sin `FOR UPDATE`. RLS sigue decidiendo quién lo ve: una cuenta ajena recibe 404.
+- **Por qué:** issue #466. Desde el ADR-0011 el Administrador lee todos los trámites, pero `FOR UPDATE` también exige la política de UPDATE: recibía 404 y la pantalla se quedaba en «Generando y firmando el documento…».
+- **Pruebas:** el Administrador obtiene 200 en las tres rutas (`EmisionPruebas` y `AcusePruebas`) y un ciudadano ajeno, 404.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · El Administrador ve quién atendió y quién firmó el trámite (MIG-18, #467)
 
 - **Qué cambió:** la migración `0087_administrador_ve_responsables.sql` reemplaza `tramites.actores_eventos` y `tramites.responsables_tramite` (de la 0051) para que den nombres también al `ADM`, no solo a GES y DIR. El ciudadano sigue viendo solo el rol. `ElPersonalVeNombresYElCiudadanoSoloRoles` ahora incluye al ADM.
@@ -89,7 +105,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Cambian importes:** las cédulas nuevas de predios cuyo plano no mide lo mismo que la escritura salen con otro valor. Las ya emitidas no cambian.
 - **Por qué:** issue #430, RF-TRA-06. Desde EVE-14 (#316) la ficha muestra la superficie del plano, y la cédula seguía con la de la escritura: 123 m² contra 91 m².
 - **Pruebas:** `Rf_Tra_06_LaCedulaValuaConLaSuperficieDelPlano`: con plano, departamento y sin plano; compara la captura, la superficie impresa y el valor guardado.
-- **Commit:** `pendiente`
+- **Commit:** `51ec91d`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Formatos PDF al estilo de las constancias de gob.mx: Montserrat, franja guinda y secciones grises

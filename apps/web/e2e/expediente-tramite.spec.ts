@@ -186,3 +186,22 @@ test('DIO-13 · RF-DOC-04 · el expediente dice si el predio está al corriente,
   await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible()
   await expect(page.getByText('Predial', { exact: true })).toHaveCount(0)
 })
+
+test('DIO-15 · RF-DOC-01 · el alta ofrece el plano topográfico como opcional, con lo que debe traer', async ({ page }) => {
+  const condicion = 'Con vértices en coordenadas UTM, rumbos, distancias y colindancias. PDF, JPG o PNG. Si no lo tienes, las medidas se toman en la visita.'
+  const plano = { ...requisito('PLANO_TOPOGRAFICO', 'Plano topográfico con cuadro de construcción', false), condicion }
+  let tipo: string | undefined
+  await simularApi(page, () => ({ ...alta, requisitos: [...alta.requisitos, plano] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) => {
+    tipo = /name="tipo"\s+([A-Z_]+)/.exec(r.request().postDataBuffer()?.toString('latin1') ?? '')?.[1]
+    return r.fulfill({ json: { ...alta, requisitos: [...alta.requisitos, plano] } })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Plano topográfico con cuadro de construcción (opcional)')).toBeVisible()
+  await expect(page.getByText(condicion)).toBeVisible()
+  const elegir = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Subir Plano topográfico con cuadro de construcción' }).click()
+  await (await elegir).setFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await expect(page.getByText('Plano topográfico con cuadro de construcción: recibido')).toBeVisible()
+  expect(tipo).toBe('PLANO_TOPOGRAFICO')
+})
