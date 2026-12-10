@@ -12,12 +12,27 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve los correos de cada cuenta y los intentos de registro con su correo (#598)
+
+- **Qué cambió:**
+  - **Ficha de cada usuario:** nueva sección «Correos de la cuenta» con los últimos 50 correos que le mandó el sistema (fecha, asunto, tipo y si se envió) y sus enlaces de un solo uso (verificar el correo, restablecer la contraseña, pedir la reactivación), con si se usaron o vencieron.
+  - **Intentos de registro:** se marcan los correos de «Ya tienes una cuenta» y un aviso dice cuántas veces alguien intentó crear otra cuenta con ese correo.
+  - **Qué no se muestra:** el cuerpo de los correos ni los enlaces y códigos, solo el asunto. El registro público sigue respondiendo igual exista o no el correo; eso lo cambia #606.
+  - **API:** `GET /usuarios/{id}/correos` (permiso `usuario:administrar:todos`).
+  - **Migración `0098`:** índice para buscar en la cola los correos por destinatario.
+- **Por qué:** lo pidió el profe: que el Administrador vea lo que pasa con las cuentas, desde los correos de verificación hasta quien intenta registrarse con un correo que ya tiene cuenta. Lo toma Eve con el acuerdo de Miguel y de César.
+- **Pruebas:**
+  - `CorreosCuentaPruebas` (2, contra PostGIS): tipos, estados de enlaces, que no salga el token ni el html, 403 a otros roles y 404.
+  - e2e `correos-cuenta.spec.ts` con axe, más `usuario-baja`, `reactivar-cuenta` y `bitacora-usuario`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. El índice de la `0098` se queda; no estorba.
+
 ## 2026-12-10 · El Administrador ve los trámites cancelados en la bandeja (#607)
 
 - **Qué cambió:** en la bandeja, al filtrar por un estado (por ejemplo «Cancelado») ya no se ocultan los trámites cerrados; antes la API seguía aplicando «solo abiertos» y el filtro salía vacío. Sin filtro de estado, la bandeja sigue mostrando solo los abiertos.
 - **Por qué:** lo pidió el profe: si el ciudadano cancela, el Administrador lo debe ver, con quién y cuándo lo canceló (RF-TRA-07, RF-ADM-01, ADR-0011). El permiso `tramite:ver:todos` y la lectura (RLS) del ADM ya existían desde la 0086 y la 0087; no hace falta migración.
 - **Pruebas:** `AdministradorVeTramitesPruebas`: un ciudadano pide y cancela, y el Administrador ve los dos estados en la bandeja y en el detalle el evento de cancelación con nombre y fecha.
-- **Commit:** `pendiente`.
+- **Commit:** `428d88f`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Accesos y acciones según los permisos de la sesión (#604)

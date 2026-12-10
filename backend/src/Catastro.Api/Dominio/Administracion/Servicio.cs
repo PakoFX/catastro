@@ -158,6 +158,20 @@ public static class ServicioAdministracion
     }
 
     /// <summary>#592: solicitudes de reactivación por decidir.</summary>
+    /// <summary>#598: los correos y enlaces de una cuenta, para que el Administrador vea qué se le mandó y si los usó.</summary>
+    public static async Task<(IReadOnlyList<CorreoEnviado> Correos, IReadOnlyList<EnlaceCuenta> Enlaces)> CorreosDeCuenta<TTx>(
+        IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        _ = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        var correos = await tx.CorreosDeUsuario(id, 50, ct);
+        var enlaces = await tx.EnlacesDeUsuario(id, 20, ct);
+        await tx.Confirmar(ct);
+        return (correos, enlaces);
+    }
+
     public static async Task<IReadOnlyList<SolicitudReactivacion>> Reactivaciones<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoAdministracion
     {

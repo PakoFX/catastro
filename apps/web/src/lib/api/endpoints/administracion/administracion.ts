@@ -26,6 +26,7 @@ import type {
 
 import {
   CatalogoValores,
+  CorreosCuenta,
   ListaBitacora,
   ListaCatalogos,
   ListaEntidades,
@@ -48,6 +49,7 @@ import type {
   AltaPersonal,
   CambioRol,
   CatalogoValoresOutput,
+  CorreosCuentaOutput,
   CuerpoDiaInhabil,
   CuerpoNuevoRol,
   CuerpoPermisosRol,
@@ -3847,7 +3849,149 @@ export const useBloquear = <TError = globalThis.Error & { info?: Problema; statu
       > => {
       return useMutation(getBloquearMutationOptions(options), queryClient);
     }
-    export type reactivarUsuarioResponse204 = {
+    export type correosDeUsuarioResponse200 = {
+  data: CorreosCuentaOutput
+  status: 200
+}
+
+export type correosDeUsuarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type correosDeUsuarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type correosDeUsuarioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type correosDeUsuarioResponseSuccess = (correosDeUsuarioResponse200) & {
+  headers: Headers;
+};
+export type correosDeUsuarioResponseError = (correosDeUsuarioResponse401 | correosDeUsuarioResponse403 | correosDeUsuarioResponse404) & {
+  headers: Headers;
+};
+
+export const getCorreosDeUsuarioUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/correos`
+}
+
+/**
+ * @summary #598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`.
+ */
+export const correosDeUsuario = async (id: number, options?: RequestInit): Promise<correosDeUsuarioResponseSuccess> => {
+
+  const res = await fetch(getCorreosDeUsuarioUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: correosDeUsuarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : correosDeUsuarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CorreosCuenta.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as correosDeUsuarioResponseSuccess
+}
+
+
+
+
+
+export const getCorreosDeUsuarioQueryKey = (id: number,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/correos`
+    ] as const;
+    }
+
+
+export const getCorreosDeUsuarioQueryOptions = <TData = Awaited<ReturnType<typeof correosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof correosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCorreosDeUsuarioQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof correosDeUsuario>>> = ({ signal }) => correosDeUsuario(id, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof correosDeUsuario>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CorreosDeUsuarioQueryResult = NonNullable<Awaited<ReturnType<typeof correosDeUsuario>>>
+export type CorreosDeUsuarioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`. */
+export function useCorreosDeUsuario<TData = Awaited<ReturnType<typeof correosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof correosDeUsuario>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof correosDeUsuario>>,
+          TError,
+          Awaited<ReturnType<typeof correosDeUsuario>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`. */
+export function useCorreosDeUsuario<TData = Awaited<ReturnType<typeof correosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof correosDeUsuario>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof correosDeUsuario>>,
+          TError,
+          Awaited<ReturnType<typeof correosDeUsuario>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`. */
+export function useCorreosDeUsuario<TData = Awaited<ReturnType<typeof correosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof correosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`. */
+export function useCorreosDeUsuario<TData = Awaited<ReturnType<typeof correosDeUsuario>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof correosDeUsuario>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCorreosDeUsuarioQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type reactivarUsuarioResponse204 = {
   data: void
   status: 204
 }
