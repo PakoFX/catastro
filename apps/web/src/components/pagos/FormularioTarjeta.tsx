@@ -7,6 +7,7 @@ import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { aplicarErrorApi } from '@/lib/formulario'
 import { ErrorTarjeta, tokenizar } from '@/lib/openpay'
+import { problemaNumero } from '@/lib/rechazoTarjeta'
 
 import { TarjetasAceptadas } from './LogosPago'
 import { usePagar } from './usePagar'
@@ -17,7 +18,10 @@ const esquema = z.object({
   numero: z
     .string()
     .transform(digitos)
-    .refine((n) => n.length >= 13 && n.length <= 19, 'Número de tarjeta incompleto'),
+    .superRefine((n, ctx) => {
+      const problema = problemaNumero(n)
+      if (problema) ctx.addIssue({ code: 'custom', message: problema })
+    }),
   titular: z.string().trim().min(3, 'Escribe el nombre como aparece en la tarjeta').max(80),
   vencimiento: z.string()
     .regex(/^(0[1-9]|1[0-2])\/\d{2}$/, 'Usa MM/AA con un mes del 01 al 12')
@@ -77,7 +81,7 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
         <Campo control={form.control} name="numero" etiqueta="Número de tarjeta">
           {(campo) => (
             <Input {...campo} inputMode="numeric" autoComplete="cc-number" onChange={(e) => {
-              e.currentTarget.value = digitos(e.currentTarget.value).slice(0, 19).match(/.{1,4}/g)?.join(' ') ?? ''
+              e.currentTarget.value = digitos(e.currentTarget.value).slice(0, 16).match(/.{1,4}/g)?.join(' ') ?? ''
               campo.onChange?.(e)
             }} />
           )}
