@@ -15,6 +15,16 @@ public sealed partial class PgTx : IRepoDevolucion
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             "SELECT tramites.reabrir_documento(@documento, @motivo)", new { documento = documento.Valor, motivo }, ct));
 
+    /// <summary>MIG-9 (#308): la devolución del Director queda en el historial del caso (0077).</summary>
+    public async Task RegistrarDevolucion(string folio, string motivo, CancellationToken ct = default)
+    {
+        if (!await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT tramites.registrar_devolucion(@folio, @motivo)", new { folio, motivo }, ct)))
+        {
+            throw new Conflicto("Solo el Director devuelve un caso, y con motivo");
+        }
+    }
+
     public async Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<long?>(Cmd(
             "SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct)) is { } u ? new UsuarioId(u) : null;
@@ -68,8 +78,7 @@ public sealed partial class PgTx : IRepoDevolucion
                    coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal,
                    t.tipo = 'no_adeudo' AND t.estado = 'recibido' AND NOT EXISTS (
                        SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar,
-                   (SELECT w.observaciones FROM tramites.orden_trabajo w
-                     WHERE w.tramite_id = t.tramite_id AND w.estado = 'devuelta' ORDER BY w.ot_id DESC LIMIT 1) AS devolucion
+                   tramites.devolucion_pendiente(t.tramite_id) AS devolucion
               FROM tramites.tramite t
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id

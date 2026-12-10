@@ -427,7 +427,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "devuelve" })).Estado);
         var (_, devuelta) = await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "devuelve", motivo = "Es un solo plano" });
         Assert.Equal(("cancelada", "Es un solo plano"), (Texto(devuelta.GetProperty("propuesta"), "estado"), Texto(devuelta.GetProperty("propuesta"), "observaciones")));
+        // MIG-9 (#308): la devolución queda en el historial del caso y la bandeja la distingue.
+        Assert.Equal(("Es un solo plano", "devolver: Es un solo plano"), await Devuelto(ges, folio));
+        Assert.True(await EnDevueltos(dir, folio));
         var (_, propuesta) = await Pedir(ges, "POST", cobros, Propuesta((tarifas[0], 1)));
+        Assert.Equal(((string?)null, "devolver: Es un solo plano | reenviar"), await Devuelto(ges, folio));
+        Assert.False(await EnDevueltos(dir, folio));
         Assert.Equal("500.00", Texto(propuesta.GetProperty("propuesta"), "monto"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{cobros}/decision", new { decision = "autoriza" })).Estado);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
@@ -540,7 +545,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Ajusta el frente" });
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_trazo"), d.ToString());
         Assert.Equal("Ajusta el frente", Texto(d, "observaciones"));
+        Assert.Equal("Ajusta el frente", (await Devuelto(ges, folio)).Devolucion); // MIG-9 (#308)
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
+        Assert.Equal(((string?)null, "devolver: Es un solo plano | reenviar | devolver: Ajusta el frente | reenviar"), await Devuelto(ges, folio));
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         Assert.Equal("cerrada", Texto(d, "estado"));
@@ -780,6 +787,25 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
     }
 
+    // --- MIG-9 (#308): cada devolución del Director queda en el historial del caso ------------------------------------
+
+    /// <summary>El motivo pendiente del caso y sus devoluciones y reenvíos, en orden.</summary>
+    private static async Task<(string? Devolucion, string Movimientos)> Devuelto(HttpClient personal, string folio)
+    {
+        var (_, caso) = await Pedir(personal, "GET", $"/api/v1/tramites/{folio}/caso");
+        var devolucion = caso.GetProperty("devolucion").ValueKind == JsonValueKind.Null ? null : Texto(caso, "devolucion");
+        return (devolucion, string.Join(" | ", caso.GetProperty("movimientos").EnumerateArray()
+            .Where(m => Texto(m, "tipo") is "devolver" or "reenviar")
+            .Select(m => Texto(m, "tipo") == "devolver" ? $"devolver: {Texto(m, "motivo")}" : "reenviar")));
+    }
+
+    private static async Task<bool> EnDevueltos(HttpClient personal, string folio)
+    {
+        var (e, pagina) = await Pedir(personal, "GET", "/api/v1/tramites?caso=devueltos&por_pagina=100");
+        Assert.Equal(HttpStatusCode.OK, e);
+        return pagina.GetProperty("elementos").EnumerateArray().Any(x => Texto(x, "folio") == folio);
+    }
+
     // --- RF-CAS-04 (#236, MIG-3): el Director devuelve al Gestor la baja o el cambio de propietario -----------------
 
     private static Task<long> OrdenesDe(string folio) => Escalar<long>(
@@ -858,6 +884,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e3, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/caso/reenviar");
         Assert.True(e3 == HttpStatusCode.OK, c.ToString());
         Assert.Equal(JsonValueKind.Null, c.GetProperty("devolucion").ValueKind);
+        Assert.Equal(((string?)null, $"devolver: {motivo} | reenviar"), await Devuelto(ges, folio)); // MIG-9 (#308)
         Assert.Equal("por_autorizar", await EstadoOt(ot));
         (_, d) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}");
         Assert.True(Texto(d, "estado") == "por_autorizar", d.ToString());

@@ -230,6 +230,10 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         }
         p.Orden.Aplicar(decision == DecisionCobro.Autoriza ? new EventoOrden.Autorizar() : new EventoOrden.Cancelar(m!), actor);
         await tx.DecidirOrden(p.Orden, actor.UsuarioId, reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), m, ct);
+        if (decision == DecisionCobro.Devuelve)
+        {
+            await tx.RegistrarDevolucion(folio, m!, ct); // MIG-9 (#308): queda en el historial del caso
+        }
         if (diferencia && decision == DecisionCobro.Autoriza)
         {
             await tx.Encolar(new AvisarTramite(t.Id, EstadoTramite.PorPagar), null, ct);

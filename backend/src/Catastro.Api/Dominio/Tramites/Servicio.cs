@@ -460,6 +460,7 @@ public static class ServicioTramites
         {
             throw CambioMientras();
         }
+        await tx.RegistrarDevolucion(folio, cambio.Motivo ?? motivo, ct); // MIG-9 (#308): historial del caso
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return d;
