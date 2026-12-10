@@ -6,7 +6,7 @@ import { Campo } from '@/components/acceso/Campo'
 import { Form } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { aplicarErrorApi } from '@/lib/formulario'
-import { tokenizar } from '@/lib/openpay'
+import { ErrorTarjeta, tokenizar } from '@/lib/openpay'
 
 import { TarjetasAceptadas } from './LogosPago'
 import { usePagar } from './usePagar'
@@ -26,7 +26,8 @@ const esquema = z.object({
       const anio = 2000 + Number(v.slice(3))
       return anio > hoy.getFullYear() || (anio === hoy.getFullYear() && Number(v.slice(0, 2)) >= hoy.getMonth() + 1)
     }, 'La tarjeta está vencida'),
-  cvv: z.string().regex(/^\d{3,4}$/, '3 o 4 dígitos'),
+  // Solo Visa y Mastercard (TarjetasAceptadas): su CVV es de 3 dígitos. Openpay rechaza 4 (#490).
+  cvv: z.string().regex(/^\d{3}$/, 'Son 3 dígitos'),
 })
 
 const VACIO = { numero: '', titular: '', vencimiento: '', cvv: '' }
@@ -61,7 +62,9 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
       onCargo()
     } catch (e) {
       form.reset({ ...t, numero: '', cvv: '' }, { keepErrors: false })
-      aplicarErrorApi(form, e)
+      // Lo que rechaza Openpay.js no es un error de la API: se muestra tal cual, no como «sin conexión».
+      if (e instanceof ErrorTarjeta) form.setError('root', { message: e.message })
+      else aplicarErrorApi(form, e)
     } finally {
       onEnviando(false)
     }
@@ -89,7 +92,7 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
               }} />
             )}
           </Campo>
-          <Campo control={form.control} name="cvv" etiqueta="CVV" ayuda="3 dígitos al reverso" inputMode="numeric" maxLength={4} autoComplete="cc-csc" type="password" />
+          <Campo control={form.control} name="cvv" etiqueta="CVV" ayuda="3 dígitos al reverso" inputMode="numeric" maxLength={3} autoComplete="cc-csc" type="password" />
         </div>
         {/* Espacio reservado (1 renglón) para el error de Openpay o de la API: no empuja nada. */}
         <p role="alert" className="min-h-5 text-sd text-destructive">
