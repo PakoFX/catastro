@@ -417,6 +417,10 @@ public sealed partial class PgTx
             ? new ClienteCargo(f.Nombre, Correo.Nuevo(f.Correo))
             : null;
 
+    /// <summary>Folio de un trámite por su id (los trabajos de la cola solo guardan ids).</summary>
+    public Task<string?> FolioDeTramite(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd("SELECT folio FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+
     /// <summary>Folio del trámite de la orden (para avanzarlo al confirmarse el pago).</summary>
     public Task<string?> FolioDeOrden(OrdenPagoId orden, CancellationToken ct = default) =>
         Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(

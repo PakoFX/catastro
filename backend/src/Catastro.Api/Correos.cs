@@ -221,7 +221,8 @@ public static class Correos
         {
             EstadoTramite.PorPagar when diferencia => ("Falta pagar una diferencia", "Falta pagar una diferencia",
                 "Al medir tu terreno, Catastro encontró que es más grande de lo que dice tu escritura, así que se suma un cobro por la diferencia. "
-                + "Entra para ver el detalle y pagarlo; cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta."),
+                + "Entra para ver el detalle y pagarlo; cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta. "
+                + $"Tienes {PlazosExpediente.PlazoDiferencia} días hábiles para pagarlo; si no, tu trámite vence y lo que ya pagaste no se devuelve."),
             EstadoTramite.Recibido => ("Recibimos tu trámite", "Recibimos tu trámite",
                 "Te avisaremos por este medio cada vez que cambie de estado."),
             EstadoTramite.Observaciones => ("Tu trámite tiene observaciones", "Tu trámite tiene observaciones",

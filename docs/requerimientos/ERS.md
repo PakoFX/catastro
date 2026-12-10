@@ -522,6 +522,7 @@ stateDiagram-v2
     por_autorizar --> observaciones : Director regresa
     por_autorizar --> pagado : Director devuelve al Gestor la cédula o el cambio de propietario
     por_autorizar --> en_revision : Director devuelve la baja o lo exento
+    por_autorizar --> vencido : alta sin pagar la diferencia en 15 días hábiles
     pagado --> observaciones : Gestor pide un documento del movimiento devuelto
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
@@ -534,6 +535,11 @@ stateDiagram-v2
 ```
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
+
+**Diferencia del alta sin pagar (#490; acordado con Pako el 10 dic 2026).**
+- Si el lote medido es más grande que lo pagado (RF-MOV-08), el Director autoriza el cobro de la diferencia y el solicitante tiene 15 días hábiles para pagarla, hasta el fin del último día.
+- Si no la paga, el trámite pasa de `por_autorizar` a `vencido`: se cancelan la orden de pago, la orden de trabajo y el borrador del predio. Lo pagado no se devuelve, porque el levantamiento ya se hizo.
+- La orden de pago y el correo le explican por qué se le cobra y el plazo.
 
 **Envío a revisión (DIO-11; cambio del 9 dic 2026).**
 - Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, la carta poder) o cancelar.
