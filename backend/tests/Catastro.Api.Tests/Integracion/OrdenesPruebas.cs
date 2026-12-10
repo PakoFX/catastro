@@ -767,6 +767,126 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
     }
 
+    // --- RF-CAS-04 (#236, MIG-3): el Director devuelve al Gestor la baja o el cambio de propietario -----------------
+
+    private static Task<long> OrdenesDe(string folio) => Escalar<long>(
+        "SELECT count(*) FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
+
+    private static Task<string> EstadoOt(long ot) =>
+        Escalar<string>("SELECT estado::text FROM tramites.orden_trabajo WHERE ot_id = @ot", new { ot });
+
+    private static long DocumentoDe(JsonElement t, string clave) =>
+        t.GetProperty("requisitos").EnumerateArray().First(r => Texto(r, "clave") == clave).GetProperty("documento").GetProperty("id").GetInt64();
+
+    /// <summary>
+    /// El Gestor pide al solicitante que corrija <paramref name="clave"/> (ya aprobado), el solicitante lo vuelve a subir
+    /// y el Gestor lo aprueba: el trámite se queda con el Gestor y no se abre otra orden.
+    /// </summary>
+    private static async Task CorregirDocumento(HttpClient solicitante, HttpClient gestor, string folio, string clave, long ot)
+    {
+        var (e, c) = await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave, motivo = "La copia no se lee; súbela otra vez" });
+        Assert.True(e == HttpStatusCode.OK, c.ToString());
+        var (_, t) = await Pedir(solicitante, "GET", $"/api/v1/tramites/{folio}");
+        Assert.True(Texto(t, "estado") == "observaciones", t.ToString());
+        var doc = t.GetProperty("requisitos").EnumerateArray().First(r => Texto(r, "clave") == clave).GetProperty("documento");
+        Assert.Equal("rechazado", Texto(doc, "estado"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/caso/reenviar")).Estado); // espera al solicitante
+
+        t = await Subir(solicitante, folio, clave);
+        Assert.True(Texto(t, "estado") == "en_revision", t.ToString());
+        (e, t) = await Pedir(gestor, "POST", $"/api/v1/tramites/{folio}/documentos/{DocumentoDe(t, clave)}/revision", new { aprobar = true });
+        Assert.True(e == HttpStatusCode.OK, t.ToString());
+        Assert.True(Texto(t, "estado") == "en_revision", $"espera el reenvío del Gestor: {t}");
+        Assert.Equal(1L, await OrdenesDe(folio));
+        Assert.Equal("devuelta", await EstadoOt(ot));
+    }
+
+    [Fact]
+    public async Task Rf_Cas_04_LaBajaDevueltaSeCorrigeYSeReenvia()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (predioId, uuid) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(predioId);
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { uuid }, causa = "duplicado" });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        var folio = Texto(t, "folio");
+        t = await ExpedienteAprobado(cc, ges, t);
+        var clave = t.GetProperty("requisitos").EnumerateArray().First(r => r.GetProperty("documento").ValueKind == JsonValueKind.Object).GetProperty("clave").GetString()!;
+        var ot = await Escalar<long>(
+            "SELECT o.ot_id FROM tramites.orden_trabajo o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio });
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{ot}{s}";
+        const string motivo = "La identificación no coincide con el propietario";
+
+        // Sin trazo no se regresa al editor; solo el Director devuelve, y con motivo.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/regresar"), new { motivo })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", Ruta("/devolver"), new { motivo })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", Ruta("/devolver"), new { motivo = " " })).Estado);
+        var (e2, p) = await Pedir(dir, "POST", Ruta("/devolver"), new { motivo });
+        Assert.True(e2 == HttpStatusCode.NoContent, p.ToString());
+        Assert.Equal("devuelta", await EstadoOt(ot));
+
+        // Vuelve con el Gestor y el motivo se ve en su bandeja y en el caso.
+        var (_, d) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}");
+        Assert.True(Texto(d, "estado") == "en_revision", d.ToString());
+        var (_, caso) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso");
+        Assert.Equal(motivo, Texto(caso, "devolucion"));
+        var (_, bandeja) = await Pedir(ges, "GET", "/api/v1/tramites?caso=mios");
+        var renglon = bandeja.GetProperty("elementos").EnumerateArray().Single(x => Texto(x, "folio") == folio);
+        Assert.Equal(motivo, Texto(renglon, "devolucion"));
+        var (_, suyo) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/caso");
+        Assert.Equal(JsonValueKind.Null, suyo.GetProperty("devolucion").ValueKind); // el solicitante no ve el motivo interno
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/rechazar", new { motivo = "No procede" })).Estado);
+
+        await CorregirDocumento(cc, ges, folio, clave, ot);
+        var (e3, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/caso/reenviar");
+        Assert.True(e3 == HttpStatusCode.OK, c.ToString());
+        Assert.Equal(JsonValueKind.Null, c.GetProperty("devolucion").ValueKind);
+        Assert.Equal("por_autorizar", await EstadoOt(ot));
+        (_, d) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}");
+        Assert.True(Texto(d, "estado") == "por_autorizar", d.ToString());
+        Assert.Equal(1L, await OrdenesDe(folio));
+
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "cerrada"), d.ToString());
+    }
+
+    [Fact]
+    public async Task Rf_Cas_04_ElCambioDePropietarioDevueltoNoSeCobraOtraVez()
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var k = await CasoCambio(ges);
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{k.Ot}{s}";
+        var cobros = await Escalar<long>(
+            "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { k.Folio });
+
+        var (e, p) = await Pedir(dir, "POST", Ruta("/devolver"), new { motivo = "La escritura no trae el sello del registro" });
+        Assert.True(e == HttpStatusCode.NoContent, p.ToString());
+        var (_, d) = await Pedir(ges, "GET", $"/api/v1/tramites/{k.Folio}");
+        Assert.True(Texto(d, "estado") == "pagado", d.ToString());
+        // El plazo de oposición sigue corriendo: el dueño todavía ve el cambio y se puede oponer.
+        var (_, l) = await Pedir(k.VendedorHttp, "GET", "/api/v1/predios/mios/oposiciones");
+        Assert.Contains(l.EnumerateArray(), x => Texto(x, "folio") == k.Folio);
+
+        await CorregirDocumento(k.CompradorHttp, ges, k.Folio, "ESCRITURA", k.Ot);
+        var (e2, c) = await Pedir(ges, "POST", $"/api/v1/tramites/{k.Folio}/caso/reenviar");
+        Assert.True(e2 == HttpStatusCode.OK, c.ToString());
+        (_, d) = await Pedir(ges, "GET", $"/api/v1/tramites/{k.Folio}");
+        Assert.True(Texto(d, "estado") == "por_autorizar", d.ToString());
+        Assert.Equal(cobros, await Escalar<long>(
+            "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { k.Folio }));
+        Assert.Equal(1L, await OrdenesDe(k.Folio));
+
+        // Con una oposición sin resolver no se devuelve.
+        (e, p) = await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie");
+        Assert.True(e == HttpStatusCode.NoContent, p.ToString());
+        (e, p) = await Pedir(dir, "POST", Ruta("/devolver"), new { motivo = "Otra vez la escritura" });
+        Assert.True(e == HttpStatusCode.Conflict, p.ToString());
+        Assert.Contains("controversia", p.ToString(), StringComparison.Ordinal);
+    }
+
     private sealed record Caso(long Predio, string Folio, long Ot, PersonaId Vendedor, HttpClient VendedorHttp, PersonaId Comprador, HttpClient CompradorHttp);
 
     /// <summary>Predio con clave del vendedor; el comprador pide el cambio y ventanilla aprueba (cambio_propietario.rs::caso).</summary>
