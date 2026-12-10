@@ -13,6 +13,8 @@ public sealed record SolicitudTramite(string Tipo, Guid Predio);
 /// <param name="Asignado">Gestor que lleva el caso (solo para el personal; <c>null</c> si está libre).</param>
 /// <param name="DiasHabiles">Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; <c>null</c> si el trámite terminó.</param>
 /// <param name="Devolucion">RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.</param>
+/// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
+/// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
 public sealed record ResumenTramiteDto(
     string Folio,
     string Tipo,
@@ -25,12 +27,14 @@ public sealed record ResumenTramiteDto(
     string? Direccion,
     string? Asignado,
     int? DiasHabiles,
-    string? Devolucion)
+    string? Devolucion,
+    OrdenDelTramite? Orden,
+    bool? Mio)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio);
     }
 }
 
@@ -93,7 +97,9 @@ public sealed record DetalleTramiteDto(
     int? DiasHabiles,
     CancelacionTramite? Cancelacion,
     string? Predial,
-    string? Devolucion)
+    string? Devolucion,
+    OrdenDelTramite? Orden,
+    bool? Mio)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -113,7 +119,9 @@ public sealed record DetalleTramiteDto(
             r.DiasHabiles,
             d.Cancelacion is { } c ? new CancelacionTramite(c.Puede, c.Hasta, c.Motivo) : null,
             d.Predial is { } p ? EnumBd.Texto(p) : null,
-            r.Devolucion);
+            r.Devolucion,
+            r.Orden,
+            r.Mio);
     }
 }
 

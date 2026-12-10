@@ -448,6 +448,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var id = ot.GetProperty("id").GetInt64();
         string Ruta(string s) => $"/api/v1/ordenes-trabajo/{id}{s}";
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(cc, "GET", "/api/v1/ordenes-trabajo")).Estado);
+        // MIG-11 (#310): la bandeja sabe que el alta pagada espera el trazo; el ciudadano no ve la orden.
+        async Task<JsonElement> OrdenEnBandeja()
+        {
+            var (eb, b) = await Pedir(ges, "GET", "/api/v1/tramites?tipo=alta");
+            Assert.True(eb == HttpStatusCode.OK, b.ToString());
+            var o = b.GetProperty("elementos").EnumerateArray().Single(x => Texto(x, "folio") == folio).GetProperty("orden");
+            Assert.Equal(id, o.GetProperty("id").GetInt64());
+            return o;
+        }
+        Assert.Equal("abierta", Texto(await OrdenEnBandeja(), "estado"));
+        Assert.Equal(JsonValueKind.Null, (await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo.GetProperty("orden").ValueKind);
 
         // --- Validación en vivo ---------------------------------------------------------
         async Task<JsonElement> Validar(double[][] v)
@@ -515,6 +526,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("en_trazo", Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "estado"));
         (e, d) = await Pedir(ges, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
+        Assert.Equal("por_autorizar", Texto(await OrdenEnBandeja(), "estado")); // plano por autorizar
 
         // --- El Director regresa y luego autoriza (RF-ROL-02) --------------------
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", Ruta("/autorizar"))).Estado); // el editor no autoriza
@@ -836,6 +848,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, bandeja) = await Pedir(ges, "GET", "/api/v1/tramites?caso=mios");
         var renglon = bandeja.GetProperty("elementos").EnumerateArray().Single(x => Texto(x, "folio") == folio);
         Assert.Equal(motivo, Texto(renglon, "devolucion"));
+        Assert.True(renglon.GetProperty("mio").GetBoolean()); // MIG-11 (#310)
+        Assert.Equal("devuelta", Texto(renglon.GetProperty("orden"), "estado"));
         var (_, suyo) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}/caso");
         Assert.Equal(JsonValueKind.Null, suyo.GetProperty("devolucion").ValueKind); // el solicitante no ve el motivo interno
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/rechazar", new { motivo = "No procede" })).Estado);

@@ -324,6 +324,8 @@ public sealed record Requisito(string Clave, string Nombre, bool Obligatorio, st
 
 /// <summary>Renglón de «mis trámites» y de la bandeja.</summary>
 /// <param name="Devolucion">RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.</param>
+/// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
+/// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
 public sealed record ResumenTramite(
     string Folio,
     TipoTramite Tipo,
@@ -336,7 +338,13 @@ public sealed record ResumenTramite(
     string? Direccion,
     string? Asignado = null,
     int? DiasHabiles = null,
-    string? Devolucion = null);
+    string? Devolucion = null,
+    OrdenDelTramite? Orden = null,
+    bool? Mio = null);
+
+/// <summary>MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).</summary>
+/// <param name="Estado"><c>abierta</c>, <c>en_trazo</c>, <c>por_autorizar</c>, <c>devuelta</c>, <c>cerrada</c> o <c>cancelada</c>.</param>
+public sealed record OrdenDelTramite(long Id, string Estado);
 
 /// <summary>Un cambio de estado tal como lo ve el historial.</summary>
 /// <param name="Actor">Quién lo hizo (<see cref="ReglasActores.Quien"/>); <c>null</c> si no se consultó.</param>
