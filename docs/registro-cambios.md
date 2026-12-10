@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Optimiza fotos de las fichas de servicios (KAT-21, #203)
+
+- **Qué cambió:** las fotos de playa, letras de Coatzacoalcos y festival se convirtieron a WebP, con un máximo de 1500 px y menos de 250 KB cada una. Se actualizaron sus importaciones y se quitaron los originales.
+- **Por qué:** aligerar las fichas que aparecen en la portada, especialmente en teléfonos.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Requisitos de representación en textos públicos (KAT-23, #368)
 
 - **Qué cambió:** fichas de servicios, Ayuda y aviso de privacidad especifican instrumento público o carta poder notariada para trámites de predios ajenos.
@@ -663,29 +670,29 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** Ayuda aparece en un botón flotante en el portal y junto a los controles en el mapa de Mis predios. El buscador y las categorías se alinean con las preguntas. El contacto usa un fondo dorado tenue y dos botones del mismo ancho.
 - **Por qué:** mantener el acceso a la ayuda sin ocupar espacio en la navegación principal.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Bienvenida y tarjetas alineadas en el inicio del personal
 
 - **Qué cambió:** el inicio del personal saluda con el nombre de la cuenta y presenta la fecha y el clima juntos, arriba a la derecha, en dos fichas compactas separadas por una línea dorada. Las tarjetas del panel tienen la misma altura y el pie se une al contenido sin una línea clara.
 - **Por qué:** identificar la cuenta activa y alinear el panel de indicadores.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Selector de método de verificación alineado
 
 - **Qué cambió:** el panel de segundo factor muestra el título junto al escudo y usa dos opciones del mismo ancho. La opción e.firma explica cómo hacer el primer registro y la de TOTP indica cuándo la app ya está configurada. El encabezado permite cancelar el ingreso y cerrar la sesión pendiente.
 - **Por qué:** facilitar la elección de TOTP o e.firma en escritorio y teléfono.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Bienvenida en la portada al iniciar sesión
 
 - **Qué cambió:** la sesión devuelve el nombre o la razón social de la propia cuenta y la portada lo muestra sobre la fotografía.
 - **Por qué:** identificar la cuenta activa desde Inicio.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Seis fichas de servicios en la portada
 
