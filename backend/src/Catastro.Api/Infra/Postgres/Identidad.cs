@@ -6,7 +6,7 @@ namespace Catastro.Api.Infra.Postgres;
 
 public sealed record FilaIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, string Correo);
 
-public sealed record FilaIdentidadDetalle(string? Representante, string? EnPadron, bool CuentaPrevia, string? Motivo);
+public sealed record FilaIdentidadDetalle(string? Representante, string? EnPadron, bool CuentaPrevia, string? Motivo, string? Renapo);
 
 /// <summary>Validación de identidad (0039). RLS: cada quien ve lo suyo; el Gestor, todo.</summary>
 public sealed partial class PgTx
@@ -102,7 +102,9 @@ public sealed partial class PgTx
             $"""
             SELECT {NombreDe("rep")} AS representante, {NombreDe("pad")} AS en_padron,
                    EXISTS (SELECT 1 FROM seguridad.usuario o WHERE o.persona_id = pad.persona_id AND o.usuario_id <> u.usuario_id) AS cuenta_previa,
-                   v.motivo
+                   v.motivo,
+                   (SELECT c.resultado FROM seguridad.consulta_curp c
+                     WHERE c.curp = coalesce(coalesce(rep.curp, rep.curp_declarada), p.curp, p.curp_declarada)) AS renapo
               FROM seguridad.usuario u
               JOIN padron.persona p USING (persona_id)
               LEFT JOIN padron.persona rep ON rep.persona_id = p.representante_id

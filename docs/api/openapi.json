@@ -15886,6 +15886,13 @@
             ],
             "description": "Nombre de la persona del padrón con esa CURP o RFC; `null` si no está."
           },
+          "renapo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): `coincide`, `nombre_distinto`, `no_encontrada`, `dada_de_baja` o `sin_respuesta`; `null` si aún no se consulta. Con `no_encontrada` o `dada_de_baja` no se puede validar."
+          },
           "cuenta_previa": {
             "type": "boolean",
             "description": "Esa persona ya tiene una cuenta: esta no se puede validar."
