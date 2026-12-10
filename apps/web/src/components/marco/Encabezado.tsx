@@ -9,6 +9,7 @@ import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
 
 import { BarraAccesibilidad } from './BarraAccesibilidad'
+import { CuentaEncabezado } from './CuentaEncabezado'
 
 const enlace = 'rounded-md px-2.5 py-1.5 text-sd font-semibold text-ink transition-colors hover:bg-app-surface hover:text-brand-wine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine [&.active]:bg-app-surface [&.active]:text-brand-wine dark:text-card-foreground dark:hover:bg-secondary dark:hover:text-foreground dark:focus-visible:outline-ring dark:[&.active]:bg-secondary dark:[&.active]:text-foreground'
 const destacado = 'rounded-lg bg-brand-wine px-4 py-2 text-cta text-white transition-colors hover:bg-brand-wine/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary-hover dark:focus-visible:outline-ring'
@@ -53,10 +54,12 @@ export function Encabezado() {
             )}
             {personal && !verificando ? (
               <Link to="/personal" className={destacado}>Ir al backoffice</Link>
-            ) : sesion ? (
+            ) : sesion && verificando ? (
               <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
-                {verificando ? 'Cancelar inicio de sesión' : 'Cerrar sesión'}
+                Cancelar inicio de sesión
               </button>
+            ) : sesion ? (
+              <CuentaEncabezado nombre={sesion.nombre?.trim() || 'Mi cuenta'} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
             ) : <Link to="/ingreso" className={destacado}>Iniciar sesión</Link>}
           </nav>
         </div>

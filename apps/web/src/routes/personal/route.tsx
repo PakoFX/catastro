@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router'
 
+import { BotonAyuda } from '@/components/marco/BotonAyuda'
 import { BarraPersonal } from '@/components/personal/BarraPersonal'
 import { MenuPersonal } from '@/components/personal/MenuPersonal'
 import { exigirPersonal } from '@/lib/sesion-guardia'
@@ -30,6 +31,7 @@ function Personal() {
       <footer className="bg-footer-surface px-4 py-2 text-center text-sd font-semibold text-white">
         <p>PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
       </footer>
+      <BotonAyuda flotante />
     </div>
   )
 }

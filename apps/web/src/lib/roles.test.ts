@@ -51,3 +51,10 @@ describe('destinoConSesion', () => {
     })
   })
 })
+
+test('la sesión del personal descarta destinos exclusivos del portal ciudadano', () => {
+  for (const volver of ['/mis-predios?tipo=cedula', '/mis-tramites/CAT-2026-1/pago', '/recibos']) {
+    expect(destinoConSesion({ rol: 'DIR', segundo_factor: false }, volver)).toEqual({ tipo: 'segundo-factor', volver: undefined })
+    expect(destinoConSesion({ rol: 'DIR', segundo_factor: true }, volver)).toEqual({ tipo: 'ir', href: '/personal' })
+  }
+})

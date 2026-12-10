@@ -47,19 +47,21 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
   })
 }
 
-test('#323: Ayuda abre desde la barra del personal con el teclado', async ({ page }) => {
+test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
     json: { rol: 'ADM', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol.ADM },
   }))
   await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
   await page.goto('/personal')
   const barra = page.getByRole('banner')
-  const ayuda = barra.getByRole('link', { name: 'Ayuda', exact: true })
+  const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
+  await expect(barra.getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
   await expect(ayuda).toHaveAttribute('href', '/ayuda')
-  await expect(ayuda).toHaveCSS('width', '44px')
-  await expect(ayuda).toHaveCSS('height', '44px')
-  await barra.getByRole('button', { name: /Cerrar sesi.n/ }).focus()
-  await page.keyboard.press('Shift+Tab')
+  await expect(ayuda).toHaveCSS('position', 'fixed')
+  const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
+  await expect(ayuda).toHaveCSS('right', margen)
+  await expect(ayuda).toHaveCSS('bottom', margen)
+  await ayuda.focus()
   await expect(ayuda).toBeFocused()
   await expect(ayuda).toHaveCSS('outline-width', '2px')
   await page.keyboard.press('Enter')
