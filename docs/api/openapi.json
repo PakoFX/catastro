@@ -12771,6 +12771,24 @@
           }
         }
       },
+      "OrdenDelTramite": {
+        "type": "object",
+        "description": "MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).",
+        "required": [
+          "id",
+          "estado"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`."
+          }
+        }
+      },
       "OrdenTramite": {
         "type": "object",
         "required": [
@@ -13691,6 +13709,24 @@
               "null"
             ],
             "description": "RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal."
+          },
+          "mio": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal."
+          },
+          "orden": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrdenDelTramite",
+                "description": "MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal."
+              }
+            ]
           },
           "dias_habiles": {
             "type": [
