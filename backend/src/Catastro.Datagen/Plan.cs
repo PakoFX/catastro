@@ -48,15 +48,6 @@ internal static class Planes
     /// <summary>Ejercicios del historial predial: 12 bimestres.</summary>
     private static readonly short[] Ejercicios = [2025, 2026];
 
-    public static readonly string[] Colonias =
-    [
-        "Centro Histórico", "Brisas del Golfo", "Las Gaviotas", "Puerto Esperanza", "Lomas del Malecón", "El Palmar",
-        "Santa Isabel", "Los Manglares", "Petrolera", "Rincón del Río", "Nuevo Coatza", "Las Dunas", "Jardines del Puerto",
-        "Villa Marina", "El Tesoro", "Benito Juárez Norte", "Benito Juárez Sur", "Insurgentes", "La Ceiba", "Los Almendros",
-        "Playa Azul", "Costa Verde", "Unidad Pescadores", "Industrial Pajaritos", "El Faro", "Las Palmas", "Revolución",
-        "San Martín", "Los Laureles", "Prolongación Malecón",
-    ];
-
     /// <summary>Lotes sin dueño sintético: los recibe el ciudadano demo (región 01, manzana 001, lotes 001-003).</summary>
     public const int ReservadosDemo = 3;
 
