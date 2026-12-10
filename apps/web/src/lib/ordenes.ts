@@ -9,6 +9,7 @@ export const ESTADOS_OT: Record<string, { etiqueta: string; tono: Tono }> = {
   abierta: { etiqueta: 'Abierta', tono: 'info' },
   en_trazo: { etiqueta: 'Borrador', tono: 'aviso' },
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info' },
+  devuelta: { etiqueta: 'Devuelta al Gestor', tono: 'aviso' },
   cerrada: { etiqueta: 'Autorizada', tono: 'exito' },
   cancelada: { etiqueta: 'Cancelada', tono: 'neutro' },
 }

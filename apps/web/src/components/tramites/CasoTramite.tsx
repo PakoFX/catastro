@@ -14,6 +14,7 @@ import {
   useProgramarVisita,
   useRechazarTramite,
   useRegistrarVisita,
+  useReenviarAAutorizacion,
   useSoltarCaso,
   useTomarCaso,
 } from '@/lib/api/endpoints/tramites/tramites'
@@ -70,7 +71,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const { folio } = t
   const queryClient = useQueryClient()
   const consulta = useQuery(getCasoTramiteQueryOptions(folio))
-  const [tomar, soltar, pedir, programar, registrar, rechazar, oponerse] = [
+  const [tomar, soltar, pedir, programar, registrar, rechazar, oponerse, reenviar] = [
     useTomarCaso(),
     useSoltarCaso(),
     usePedirDocumento(),
@@ -78,6 +79,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
     useRegistrarVisita(),
     useRechazarTramite(),
     useOponerseEnVentanilla(),
+    useReenviarAAutorizacion(),
   ]
   const c = consulta.data?.data
   if (!c || CERRADOS.includes(t.estado)) return null
@@ -97,8 +99,10 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
   const pendiente = c.visitas.find((v) => v.procede == null)
   const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
+  // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
+  const devuelto = !!c.devolucion
   const rechaza =
-    (trabajable && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+    (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
   return (
     <Panel titulo="Caso">
       {gestor && (
@@ -123,17 +127,31 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           )}
         </div>
       )}
+      {devuelto && (
+        <p className="text-b1">
+          <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
+        </p>
+      )}
       {gestor && !c.mio && c.asignado && (
         <p className="text-sd text-muted-foreground">
           Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
         </p>
       )}
       <div className="flex flex-wrap gap-3">
-        {trabajable && ['en_revision', 'observaciones'].includes(t.estado) && (
+        {trabajable && devuelto && ['en_revision', 'pagado'].includes(t.estado) && (
+          <Button disabled={reenviar.isPending} onClick={() => directo(reenviar.mutateAsync({ folio }), 'Reenviado al Director')}>
+            Reenviar a autorización
+          </Button>
+        )}
+        {trabajable && (['en_revision', 'observaciones'].includes(t.estado) || (devuelto && t.estado === 'pagado')) && (
           <DialogoFormulario
             disparador={<Button variant="outline">Pedir documento</Button>}
             titulo="Pedir un documento"
-            descripcion="El solicitante recibe un aviso y lo ve en su expediente."
+            descripcion={
+              devuelto
+                ? 'El solicitante recibe un aviso y lo ve en su expediente. Si el documento ya estaba aprobado, lo vuelve a subir.'
+                : 'El solicitante recibe un aviso y lo ve en su expediente.'
+            }
             confirmar="Pedir"
             campos={[
               { nombre: 'clave', etiqueta: 'Documento', tipo: 'opciones', opciones: c.tipos_documento.map((d) => ({ valor: d.clave, etiqueta: d.nombre })) },
@@ -180,7 +198,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             }
           />
         )}
-        {gestor && t.tipo === 'cambio_propietario' && t.estado === 'por_autorizar' && (
+        {gestor && t.tipo === 'cambio_propietario' && (t.estado === 'por_autorizar' || devuelto) && (
           <DialogoFormulario
             disparador={<Button variant="outline">Registrar oposición</Button>}
             titulo="Oposición en ventanilla"

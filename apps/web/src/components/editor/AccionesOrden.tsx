@@ -8,6 +8,7 @@ import { interpretarError } from '@/lib/api/cliente'
 import {
   useAutorizarOrden,
   useDescartarTrazo,
+  useDevolverOrden,
   useEnviarOrden,
   useRechazarOrden,
   useRegresarOrden,
@@ -65,6 +66,7 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
   const autorizar = useAutorizarOrden()
   const regresar = useRegresarOrden()
   const rechazar = useRechazarOrden()
+  const devolver = useDevolverOrden()
   const queryClient = useQueryClient()
   const ot = `la orden ${orden.id}`
   return (
@@ -86,6 +88,23 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           toast.success(claves.length ? `Movimiento autorizado: ${claves.join(', ')}` : orden.tipo === 'baja' ? 'Baja autorizada' : `${TIPOS_TRAMITE[orden.tipo] ?? 'Movimiento'} autorizado`)
         }}
       />
+      {/* RF-CAS-04 (#236): baja y cambio de propietario no tienen trazo; se devuelven al Gestor. */}
+      {['baja', 'cambio_propietario'].includes(orden.tipo) && <DialogoMotivo
+        disparador={
+          <Button variant="outline">
+            <Undo2 aria-hidden /> Devolver al Gestor
+          </Button>
+        }
+        titulo="Devolver al Gestor"
+        descripcion={`El Gestor verá el motivo, pedirá al solicitante lo que haga falta y reenviará ${ot}.`}
+        confirmar="Devolver"
+        minimo={10}
+        accion={async (motivo) => {
+          await devolver.mutateAsync({ id: orden.id, data: { motivo } })
+          toast.success('Devuelto al Gestor')
+          await queryClient.invalidateQueries()
+        }}
+      />}
       {/* Baja y cambio de propietario no tienen trazo que regresar. */}
       {!['baja', 'cambio_propietario', 'cambio_zona'].includes(orden.tipo) && <DialogoMotivo
         disparador={
