@@ -129,9 +129,9 @@ test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ pa
 })
 
 const regiones = [
-  { id: 133, nombre: 'Región 02-28 · AGEB 182-2', distancia_m: 0, siguiente_numero: 19 },
-  { id: 6, nombre: 'Región 01-06', distancia_m: 640, siguiente_numero: 4 },
-  { id: 108, nombre: 'Región 02-58', distancia_m: 1250, siguiente_numero: 7 },
+  { id: 133, nombre: 'Región 02-28 · AGEB 182-2', distancia_m: 0, siguiente_numero: 19, ocupados: [1, 2, 18] },
+  { id: 6, nombre: 'Región 01-06', distancia_m: 640, siguiente_numero: 4, ocupados: [1, 2, 3] },
+  { id: 108, nombre: 'Región 02-58', distancia_m: 1250, siguiente_numero: 7, ocupados: [] },
 ]
 
 test('#490 · el primer vértice va al punto que marcó el ciudadano', async ({ page }) => {
@@ -169,7 +169,7 @@ test('#490 · el rechazo del servidor se ve en el diálogo de la propuesta', asy
   await page.getByRole('button', { name: 'Proponer manzana nueva' }).click()
   await page.getByRole('button', { name: 'Enviar propuesta' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
-  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toHaveValue('19')
+  await expect(dialogo.getByRole('radio', { name: '019 · siguiente libre' })).toBeChecked()
   await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
   await expect(dialogo.getByText('La manzana sale de su región')).toBeVisible()
@@ -178,6 +178,7 @@ test('#490 · el rechazo del servidor se ve en el diálogo de la propuesta', asy
 })
 
 test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el lote', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
     ...valida,
@@ -212,17 +213,23 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await longitud.press('Tab')
   await page.getByRole('button', { name: 'Enviar propuesta' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
-  // #490: llega elegida la región del lote y el siguiente número libre.
-  await expect(dialogo.getByRole('combobox', { name: 'Región' })).toHaveText('Región 02-28 · AGEB 182-2 · aquí está el lote')
-  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toHaveValue('19')
-  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toBeDisabled()
-  await dialogo.getByLabel('Buscar otra región').fill('01-06')
-  await dialogo.getByRole('combobox', { name: 'Región' }).click()
-  await expect(page.getByRole('option')).toHaveCount(2)
-  await page.getByRole('option', { name: /Región 01-06/ }).click()
-  await expect(dialogo.getByRole('spinbutton', { name: 'Número' })).toHaveValue('4')
-  await dialogo.getByRole('radio', { name: 'Escribir a mano' }).check()
-  await dialogo.getByRole('spinbutton', { name: 'Número' }).fill('87')
+  // #490: llega elegida la región del lote y el siguiente número libre; «Otra…» abre la lista con buscador.
+  await expect(dialogo.getByRole('radio', { name: 'Región 02-28 · AGEB 182-2 · aquí está el lote' })).toBeChecked()
+  await expect(dialogo.getByRole('radio', { name: '019 · siguiente libre' })).toBeChecked()
+  await expect(dialogo.getByRole('combobox')).toHaveCount(0)
+  await dialogo.getByRole('radio', { name: 'Otra región' }).check()
+  await dialogo.getByRole('combobox').click()
+  await page.getByRole('searchbox', { name: /Buscar región/ }).fill('01-06')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  const axe = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+  await page.getByRole('searchbox', { name: /Buscar región/ }).press('Enter')
+  await expect(dialogo.getByRole('combobox')).toHaveText(/Región 01-06/)
+  await expect(dialogo.getByRole('radio', { name: '004 · siguiente libre' })).toBeChecked()
+  await dialogo.getByRole('radio', { name: 'Otra manzana' }).check()
+  await dialogo.getByRole('combobox').nth(1).click()
+  await page.getByRole('searchbox', { name: /Buscar número/ }).fill('87')
+  await page.getByRole('option', { name: '087' }).click()
   await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
   await expect(page.getByText('Manzana propuesta al Director')).toBeVisible()

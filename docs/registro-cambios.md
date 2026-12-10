@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Propuesta de manzana: «Otra región» y «Otra manzana» con buscador, y contorno de la región (#490)
+
+- **Qué cambió:** el diálogo de la propuesta muestra arriba la región y el número que sugiere el sistema; «Otra región» y «Otra manzana» despliegan una lista con buscador integrado (`ListaBuscable`). La de manzanas ofrece solo los números libres, porque `regiones-manzana` ahora devuelve `ocupados`. Mientras se traza la manzana, el mapa dibuja con línea punteada el contorno de la región elegida.
+- **Por qué:** en la prueba del alta, Pako pidió que la lista no estuviera en la vista principal sino detrás de «Otra…», y no se veía dónde terminaba la región; por eso el servidor la rechazaba («La manzana sale de su región»).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No hay migración.
+
 ## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
 
 - **Qué cambió:** el alta usa la misma captura de la cédula (`tramites.captura_cedula`).

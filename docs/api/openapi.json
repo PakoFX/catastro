@@ -14521,7 +14521,8 @@
         "required": [
           "id",
           "nombre",
-          "distancia_m"
+          "distancia_m",
+          "ocupados"
         ],
         "properties": {
           "distancia_m": {
@@ -14543,6 +14544,15 @@
             ],
             "format": "int32",
             "example": 19
+          },
+          "ocupados": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Números que ya tienen manzana o propuesta pendiente en la región.",
+            "example": [1, 2, 3]
           }
         }
       },
