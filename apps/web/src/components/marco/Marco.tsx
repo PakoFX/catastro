@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { BotonAyuda } from './BotonAyuda'
 import { Encabezado } from './Encabezado'
 import { PiePagina } from './PiePagina'
 import { SaltarAlContenido } from './SaltarAlContenido'
@@ -14,6 +15,7 @@ export function Marco({ children }: { children: ReactNode }) {
         {children}
       </main>
       <PiePagina />
+      <BotonAyuda flotante />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desgloseDerechos } from './desglose-pago'
 
 import { sinBrincos } from './sinBrincos'
 
@@ -31,7 +32,7 @@ const detalle = (quien: (string | null)[], responsables: { gestor: string | null
 })
 const pago = {
   exento: false,
-  monto: '350.00',
+  ...desgloseDerechos('350.00'),
   conceptos: [{ descripcion: 'Constancia de no adeudo', monto: '350.00' }],
   orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
   cargos: [],
@@ -68,6 +69,7 @@ async function simularApi(page: Page, sesion: object, respuesta: () => object) {
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: respuesta() }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) => r.fulfill({ json: documento }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))

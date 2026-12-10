@@ -6,7 +6,11 @@ namespace Catastro.Core.Tramites;
 /// <summary>Lo que le pasa a un trámite. Cada evento dice quién puede dispararlo.</summary>
 public enum EventoTramite
 {
+    /// <summary>Solo lo que abre el Gestor de oficio (RF-MOV-10): con su documento avanza solo.</summary>
     DocumentosCompletos,
+
+    /// <summary>DIO-11 (RF-DOC-01): el solicitante, con lo obligatorio completo, manda su expediente a revisión.</summary>
+    EnviarARevision,
     Observar,
     Corregir,
     AprobarExpediente,
@@ -19,6 +23,9 @@ public enum EventoTramite
     Rechazar,
     Cancelar,
     VencerPlazo,
+
+    /// <summary>#490 (RF-MOV-08): el alta no pagó la diferencia por superficie en su plazo; vence sin devolución.</summary>
+    VencerDiferencia,
 
     /// <summary>RF-MOV-02: el Director resuelve la controversia a favor del propietario.</summary>
     Denegar,
@@ -37,6 +44,9 @@ public enum EventoTramite
 
     /// <summary>RF-MOV-10: con su documento, el bien exento pasa directo a trazo y autorización.</summary>
     AbrirExento,
+
+    /// <summary>DIO-5: venció un documento aprobado mientras se revisaba; el solicitante tiene que reemplazarlo.</summary>
+    VencerDocumento,
 
     /// <summary>BPMN G7: el Gestor revisa su captura de la cédula y la envía a firma (pagada, o exenta con el expediente aprobado).</summary>
     EnviarAFirma,
@@ -68,6 +78,7 @@ public static class Eventos
     public static string Nombre(this EventoTramite e) => e switch
     {
         EventoTramite.DocumentosCompletos => "documentos completos",
+        EventoTramite.EnviarARevision => "enviar a revisión",
         EventoTramite.Observar => "observar",
         EventoTramite.Corregir => "corregir",
         EventoTramite.AprobarExpediente => "aprobar expediente",
@@ -80,6 +91,7 @@ public static class Eventos
         EventoTramite.Rechazar => "rechazar",
         EventoTramite.Cancelar => "cancelar",
         EventoTramite.VencerPlazo => "vencer plazo",
+        EventoTramite.VencerDiferencia => "vencer el pago de la diferencia",
         EventoTramite.Denegar => "denegar",
         EventoTramite.AutorizarCobros => "autorizar cobros",
         EventoTramite.AbrirPago => "abrir pago",
@@ -88,6 +100,7 @@ public static class Eventos
         EventoTramite.EnviarAFirma => "enviar a firma",
         EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento => "devolver al gestor",
         EventoTramite.AprobarPagado => "aprobar ya pagado",
+        EventoTramite.VencerDocumento => "venció un documento",
         _ => "de oficio",
     };
 
@@ -95,9 +108,9 @@ public static class Eventos
     public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
-            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.AbrirPago
-            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento => new Quien.Sistema(),
-        EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
+            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.VencerDiferencia or EventoTramite.AbrirPago
+            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento => new Quien.Sistema(),
+        EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio or EventoTramite.EnviarAFirma
             or EventoTramite.AprobarPagado => new Quien.DelRol(Rol.Gestor),
@@ -115,7 +128,10 @@ public static class MaquinaTramite
     public static EstadoTramite Aplicar(EstadoTramite estado, EventoTramite evento) => (estado, evento) switch
     {
         (EstadoTramite.Recibido, EventoTramite.DocumentosCompletos) => EstadoTramite.EnRevision,
+        (EstadoTramite.Recibido, EventoTramite.EnviarARevision) => EstadoTramite.EnRevision,
         (EstadoTramite.Recibido, EventoTramite.Cancelar) => EstadoTramite.Cancelado,
+        // DIO-12: solo mientras lo permita Cancelacion.Evaluar; lo comprueba el servicio.
+        (EstadoTramite.EnRevision, EventoTramite.Cancelar) => EstadoTramite.Cancelado,
         (EstadoTramite.EnRevision, EventoTramite.Observar) => EstadoTramite.Observaciones,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExpediente) => EstadoTramite.PorPagar,
         (EstadoTramite.EnRevision, EventoTramite.AprobarExento) => EstadoTramite.PorAutorizar,
@@ -124,12 +140,15 @@ public static class MaquinaTramite
         (EstadoTramite.EnRevision, EventoTramite.Denegar) => EstadoTramite.Rechazado,
         (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
         (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
+        (EstadoTramite.EnRevision, EventoTramite.VencerDocumento) => EstadoTramite.Observaciones,
         (EstadoTramite.PorPagar, EventoTramite.ConfirmarPago) => EstadoTramite.Pagado,
         (EstadoTramite.PorPagar, EventoTramite.ExpirarOrden) => EstadoTramite.Vencido,
         (EstadoTramite.Pagado, EventoTramite.PasarAAutorizacion) => EstadoTramite.PorAutorizar,
         (EstadoTramite.PorAutorizar, EventoTramite.Firmar) => EstadoTramite.Emitido,
         (EstadoTramite.PorAutorizar, EventoTramite.Regresar) => EstadoTramite.Observaciones,
         (EstadoTramite.PorAutorizar, EventoTramite.Denegar) => EstadoTramite.Rechazado,
+        // #490: solo el alta con una diferencia autorizada y sin pagar; lo comprueba el trabajo vencer_diferencia.
+        (EstadoTramite.PorAutorizar, EventoTramite.VencerDiferencia) => EstadoTramite.Vencido,
         (EstadoTramite.Recibido, EventoTramite.DeOficio) => EstadoTramite.PorAutorizar,
         (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
         (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,
@@ -139,6 +158,8 @@ public static class MaquinaTramite
         (EstadoTramite.PorAutorizar, EventoTramite.DevolverAlGestor) => EstadoTramite.Pagado,
         (EstadoTramite.PorAutorizar, EventoTramite.DevolverAlGestorExento) => EstadoTramite.EnRevision,
         (EstadoTramite.EnRevision, EventoTramite.AprobarPagado) => EstadoTramite.PorAutorizar,
+        // RF-CAS-04 (#236): con un cambio de propietario pagado y devuelto, el Gestor pide al solicitante un documento.
+        (EstadoTramite.Pagado, EventoTramite.Observar) => EstadoTramite.Observaciones,
         _ => throw new TransicionInvalida("trámite", estado.Texto(), evento.Nombre()),
     };
 }
@@ -152,7 +173,7 @@ public sealed class Tramite
     public required string Folio { get; init; }
     public required TipoTramite Tipo { get; set; }
     public required EstadoTramite Estado { get; set; }
-    public required UsuarioId SolicitanteId { get; set; }
+    public required UsuarioId? SolicitanteId { get; set; }
     public required PersonaId TitularId { get; init; }
     public UsuarioId? AtendidoPor { get; set; }
     public UsuarioId? AutorizadoPor { get; set; }
@@ -183,10 +204,11 @@ public sealed class Tramite
         {
             throw new Conflicto("Solo el cambio de zona se abre de oficio");
         }
+        // La cédula (BPMN G7) y, desde RF-CAS-04 (#236), la baja y el cambio de propietario que el Director devuelve.
         if (evento is EventoTramite.EnviarAFirma or EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento
-            && Tipo != TipoTramite.Cedula)
+            && Tipo is not (TipoTramite.Cedula or TipoTramite.Baja or TipoTramite.CambioPropietario))
         {
-            throw new Conflicto("Solo la cédula pasa por la captura del Gestor antes de la firma");
+            throw new Conflicto("Solo la cédula, la baja y el cambio de propietario vuelven con el Gestor antes de autorizarse");
         }
         motivo = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
         if (evento.ExigeMotivo() && motivo is null)
@@ -250,6 +272,52 @@ public static class DiasHabiles
         }
         return fecha;
     }
+
+    /// <summary>Días naturales que se piden al calendario de una vez.</summary>
+    public const int Tramo = 45;
+
+    /// <summary>Más de esto sin un día hábil es un calendario mal capturado, no un plazo.</summary>
+    public const int MaximoNaturales = 3 * 366;
+
+    /// <summary>
+    /// DIO-7: como <see cref="Sumar"/>, pero pide los días inhábiles al calendario por tramos de <see cref="Tramo"/>
+    /// días hasta completar el plazo. Antes se pedía una sola ventana de 45 días naturales y, con un periodo
+    /// vacacional largo, los inhábiles que caían después de esa ventana se contaban como hábiles.
+    /// </summary>
+    /// <param name="inhabilesEntre">Días inhábiles entre dos fechas, ambas incluidas (<c>catalogo.dia_inhabil</c>).</param>
+    public static async Task<DateOnly> SumarPorTramos(
+        DateOnly desde, int dias, Func<DateOnly, DateOnly, CancellationToken, Task<IReadOnlySet<DateOnly>>> inhabilesEntre, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(inhabilesEntre);
+        var inhabiles = new HashSet<DateOnly>();
+        var consultadoHasta = desde;
+        var fecha = desde;
+        while (dias > 0)
+        {
+            fecha = fecha.AddDays(1);
+            if (fecha.DayNumber - desde.DayNumber > MaximoNaturales)
+            {
+                throw new Conflicto("El calendario de días inhábiles no deja días hábiles suficientes para el plazo");
+            }
+            if (fecha > consultadoHasta)
+            {
+                consultadoHasta = fecha.AddDays(Tramo - 1);
+                inhabiles.UnionWith(await inhabilesEntre(fecha, consultadoHasta, ct));
+            }
+            if (fecha.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !inhabiles.Contains(fecha))
+            {
+                dias--;
+            }
+        }
+        return fecha;
+    }
+
+    /// <summary>DIO-7: fecha límite contando <paramref name="dias"/> hábiles con el calendario del repositorio.</summary>
+    public static Task<DateOnly> Vencimiento(this IRepoTramites repo, DateOnly desde, int dias, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        return SumarPorTramos(desde, dias, repo.DiasInhabiles, ct);
+    }
 }
 
 public sealed record NuevoTramite(TipoTramite Tipo, UsuarioId SolicitanteId, PersonaId TitularId, IReadOnlyList<PredioId> Predios, DateOnly FechaLimite);
@@ -261,6 +329,9 @@ public sealed record PredioParaTramite(PredioId PredioId, PersonaId TitularId);
 public sealed record Requisito(string Clave, string Nombre, bool Obligatorio, string? Condicion);
 
 /// <summary>Renglón de «mis trámites» y de la bandeja.</summary>
+/// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
+/// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
+/// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
 public sealed record ResumenTramite(
     string Folio,
     TipoTramite Tipo,
@@ -272,7 +343,14 @@ public sealed record ResumenTramite(
     string? Clave,
     string? Direccion,
     string? Asignado = null,
-    int? DiasHabiles = null);
+    int? DiasHabiles = null,
+    string? Devolucion = null,
+    OrdenDelTramite? Orden = null,
+    bool? Mio = null);
+
+/// <summary>MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).</summary>
+/// <param name="Estado"><c>abierta</c>, <c>en_trazo</c>, <c>por_autorizar</c>, <c>devuelta</c>, <c>cerrada</c> o <c>cancelada</c>.</param>
+public sealed record OrdenDelTramite(long Id, string Estado);
 
 /// <summary>Un cambio de estado tal como lo ve el historial.</summary>
 /// <param name="Actor">Quién lo hizo (<see cref="ReglasActores.Quien"/>); <c>null</c> si no se consultó.</param>
@@ -280,6 +358,8 @@ public sealed record EventoHistorial(EstadoTramite? De, EstadoTramite A, string?
 
 /// <param name="Gestor">Nombre del Gestor del caso; solo para el personal.</param>
 /// <param name="Director">Nombre del Director que firmó; solo para el personal.</param>
+/// <param name="Cancelacion">Si quien consulta puede cancelarlo; <c>null</c> si no es quien lo solicitó.</param>
+/// <param name="Predial">DIO-13: el predial de sus predios, hoy; <c>null</c> si no aplica o quien consulta no puede ver el predio.</param>
 public sealed record DetalleTramite(
     ResumenTramite Resumen,
     string? Observaciones,
@@ -287,11 +367,26 @@ public sealed record DetalleTramite(
     IReadOnlyList<Requisito> Requisitos,
     IReadOnlyList<DocumentoExpediente> Documentos,
     string? Gestor = null,
-    string? Director = null);
+    string? Director = null,
+    Cancelacion? Cancelacion = null,
+    SituacionPredial? Predial = null,
+    bool SinCuenta = false);
+
+/// <summary>DIO-13 (RF-DOC-04): lo que antes probaba el recibo predial y ahora consulta el sistema.</summary>
+public enum SituacionPredial
+{
+    AlCorriente,
+
+    /// <summary>Algún bimestre sin pagar que no ha prescrito (RF-PAG-09).</summary>
+    ConAdeudo,
+    Exento,
+}
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
-/// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; <c>null</c> = todos.</param>
-public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null);
+/// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; MIG-9 (#308): <c>devueltos</c>, los que el Director devolvió y siguen sin reenviarse; <c>null</c> = todos.</param>
+/// <param name="Gestor">MIG-4 (#239): solo los casos que lleva ese usuario.</param>
+/// <param name="Persona">MIG-4 (#239): CURP o RFC (ya validados) del titular o de quien lo pidió.</param>
+public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null, long? Gestor = null, string? Persona = null);
 
 /// <summary>Persistencia de trámites. La implementa la transacción.</summary>
 public interface IRepoTramites
@@ -301,6 +396,12 @@ public interface IRepoTramites
 
     /// <summary><c>SELECT … FOR UPDATE</c> por folio: nadie más lo cambia hasta el commit.</summary>
     Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default);
+
+    /// <summary>El trámite que RLS deja ver, sin candado: para leer. <c>FOR UPDATE</c> también exige la política de UPDATE, y el Administrador solo lee.</summary>
+    Task<TramiteId?> TramiteVisible(string folio, CancellationToken ct = default);
+
+    /// <summary>DIO-5: folio y cuándo entró el trámite a observaciones la última vez; <c>null</c> si nunca entró.</summary>
+    Task<(string Folio, DateTimeOffset Desde)?> UltimasObservaciones(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>UPDATE con <c>version</c> + INSERT en <c>tramite_evento</c>. <c>false</c> si otro lo cambió antes.</summary>
     Task<bool> GuardarEstadoTramite(Tramite tramite, CambioEstado cambio, CancellationToken ct = default);
@@ -338,6 +439,12 @@ public interface IRepoTramites
     /// <summary>Folio de un trámite abierto del mismo tipo sobre el predio.</summary>
     Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default);
 
+    /// <summary>RF-TRA-02: el predio tiene algún bimestre con saldo pendiente que aún no prescribe (30 bimestres).</summary>
+    Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default);
+
+    /// <summary>RF-TRA-02: alguno de los predios del trámite tiene adeudo predial no prescrito (30 bimestres).</summary>
+    Task<bool> TramiteTieneAdeudo(TramiteId tramite, CancellationToken ct = default);
+
     Task<Pagina<ResumenTramite>> ListarTramites(FiltroTramites filtro, CancellationToken ct = default);
 
     /// <summary><c>null</c> si no existe o el actor no lo ve.</summary>
@@ -359,4 +466,10 @@ public interface IRepoAperturaMovimientos
 
     /// <summary>Por qué un cambio de propietario no puede seguir; <c>null</c> si puede.</summary>
     Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CAS-04 (#236): la orden del trámite que el Director devolvió al Gestor, si la hay. Mientras exista, aprobar
+    /// el expediente no abre otra orden: el Gestor la reenvía.
+    /// </summary>
+    Task<long?> OrdenDevuelta(TramiteId tramite, CancellationToken ct = default);
 }

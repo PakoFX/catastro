@@ -12,8 +12,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 /**
- * Confirmación de una acción sensible. Con `minimo` pide un motivo (queda en la bitácora);
- * sin él, solo confirma. `accion` lanza; si truena, el error se pinta en el diálogo.
+ * Confirmación de una acción sensible. Con `minimo` (o una `regla` propia) pide un motivo (queda en la bitácora);
+ * sin ellos, solo confirma. `accion` lanza; si truena, el error se pinta en el diálogo.
  */
 export function DialogoMotivo({
   disparador,
@@ -21,6 +21,8 @@ export function DialogoMotivo({
   descripcion,
   confirmar,
   minimo,
+  regla,
+  etiqueta = 'Motivo',
   variante = 'destructive',
   accion,
 }: {
@@ -29,12 +31,16 @@ export function DialogoMotivo({
   descripcion: string
   confirmar: string
   minimo?: number
+  /** Regla propia del motivo, la misma que aplica la API (p. ej. `motivoCaso`, MIG-8); en lugar de `minimo`. */
+  regla?: z.ZodType<string>
+  /** Nombre del campo de texto, si no es un motivo. */
+  etiqueta?: string
   variante?: ComponentProps<typeof Button>['variant']
   accion: (motivo: string) => Promise<unknown>
 }) {
   const [abierto, setAbierto] = useState(false)
   const esquema = z.object({
-    motivo: minimo ? z.string().trim().min(minimo, `Explica el motivo en al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string(),
+    motivo: regla ?? (minimo ? z.string().trim().min(minimo, etiqueta === 'Motivo' ? `Explica el motivo en al menos ${minimo} caracteres` : `Escribe al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string()),
   })
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { motivo: '' } })
 
@@ -42,7 +48,9 @@ export function DialogoMotivo({
     try {
       await accion(motivo)
     } catch (e) {
-      aplicarErrorApi(form, e)
+      // Un error de otro campo (p. ej. el cotejo del titular) no tiene dónde pintarse: va arriba del formulario.
+      const otros = Object.entries(aplicarErrorApi(form, e).campos).filter(([c]) => c !== 'motivo')
+      if (otros.length > 0) form.setError('root', { message: otros.map(([, m]) => m).join(' ') })
       return
     }
     setAbierto(false)
@@ -60,8 +68,8 @@ export function DialogoMotivo({
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-            {minimo && (
-              <Campo control={form.control} name="motivo" etiqueta="Motivo">
+            {(minimo || regla) && (
+              <Campo control={form.control} name="motivo" etiqueta={etiqueta}>
                 {(p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} />}
               </Campo>
             )}

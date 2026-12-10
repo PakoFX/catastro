@@ -17,9 +17,14 @@ function frase(m: MovimientoCasoOutput) {
     case 'reparto':
       return `Reparto automático: nadie lo tomó en un día hábil y pasó a ${m.a ?? nadie}.`
     case 'reasignar':
-      return `${m.por ?? 'El Director'} lo reasignó${m.de ? ` de ${m.de}` : ''} a ${m.a ?? nadie}.`
+      // MIG-14 (#452): sin Gestor anterior es una asignación (Director o Administrador).
+      return m.de ? `${m.por ?? 'El Director'} lo reasignó de ${m.de} a ${m.a ?? nadie}.` : `${m.por ?? 'El Director'} se lo asignó a ${m.a ?? nadie}.`
     case 'liberar':
       return `Volvió al reparto: ${m.de ?? 'su Gestor'} dejó de estar activo.`
+    case 'devolver':
+      return `${m.por ?? 'El Director'} lo devolvió${m.a ? ` a ${m.a}` : ''}.`
+    case 'reenviar':
+      return 'Volvió a esperar la autorización del Director.'
     default:
       return m.tipo
   }
@@ -27,6 +32,7 @@ function frase(m: MovimientoCasoOutput) {
 
 /**
  * RF-CAS-01, RF-CAS-05 y RF-CAS-06 (ADR-0010): quién tomó, soltó, recibió o reasignó el caso, y por qué.
+ * MIG-9 (#308): también cuándo el Director lo devolvió (con su motivo) y cuándo volvió a esperarlo.
  * Solo el personal lo ve (la API manda `movimientos: null` a los demás). No es la línea del tiempo del trámite.
  */
 export function HistorialCaso({ folio }: { folio: string }) {

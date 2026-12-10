@@ -3,13 +3,15 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
 export const FichaPredio = zod.object({
   "al_corriente": zod.boolean(),
   "calle_frente": zod.string().nullish(),
+  "cedula_folio": zod.string().nullish().describe('Folio de la cédula catastral vigente, si la hay.'),
+  "cedula_vence": zod.iso.date().nullish().describe('Fin de la vigencia de esa cédula.'),
   "clave": zod.string().nullish(),
   "codigo_postal": zod.string().nullish(),
   "colonia": zod.string().nullish(),

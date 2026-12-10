@@ -159,6 +159,38 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             new { id = id.Valor, clave },
             ct));
 
+    public Task DarDeBajaUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            "UPDATE seguridad.usuario SET estado = 'baja', bloqueado_hasta = NULL WHERE usuario_id = @id",
+            new { id = id.Valor },
+            ct));
+
+    public async Task EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default)
+    {
+        if (nombre is not null)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE padron.persona p
+                   SET nombres = @n, apellido_paterno = @p, apellido_materno = @m
+                  FROM seguridad.usuario u
+                 WHERE u.usuario_id = @id AND p.persona_id = u.persona_id
+                """,
+                new { id = id.Valor, n = nombre.Nombre, p = nombre.PrimerApellido, m = nombre.SegundoApellido },
+                ct));
+        }
+        if (celular is not null)
+        {
+            await Conexion.ExecuteAsync(Cmd(
+                """
+                UPDATE seguridad.usuario SET celular = @celular, celular_verificado_en = NULL
+                 WHERE usuario_id = @id AND celular IS DISTINCT FROM @celular
+                """,
+                new { id = id.Valor, celular },
+                ct));
+        }
+    }
+
     public Task FijarBloqueoUsuario(UsuarioId id, bool bloquear, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             """
@@ -175,7 +207,7 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
 
     public Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
+            "UPDATE seguridad.usuario SET totp_secreto_cifrado = NULL, totp_ultimo_paso = NULL WHERE usuario_id = @id", new { id = id.Valor }, ct));
 
     public Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

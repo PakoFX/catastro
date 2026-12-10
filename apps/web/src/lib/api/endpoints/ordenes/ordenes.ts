@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import {
   useMutation,
@@ -28,6 +28,7 @@ import {
   DetalleOrden,
   DetalleTramite,
   OposicionAbierta,
+  RegionManzana,
   ResumenOrden,
   ValidacionTrazo
 } from '../../modelos';
@@ -40,10 +41,13 @@ import type {
   ListarOrdenesParams,
   OposicionAbiertaOutput,
   Problema,
+  RegionManzanaOutput,
+  RegionesManzanaOtParams,
   Regreso,
   ResumenOrdenOutput,
   SolicitudAlta,
   SolicitudCambioPropietario,
+  SolicitudManzanaOt,
   SolicitudMovimiento,
   Trazo,
   ValidacionTrazoOutput
@@ -118,7 +122,7 @@ export const getListarOrdenesUrl = (params?: ListarOrdenesParams,) => {
 
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export const listarOrdenes = async (params?: ListarOrdenesParams, options?: RequestInit): Promise<listarOrdenesResponseSuccess> => {
 
@@ -181,7 +185,7 @@ export type ListarOrdenesQueryError = globalThis.Error & { info?: Problema; stat
 
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  ListarOrdenesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>> & Pick<
@@ -195,7 +199,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>> & Pick<
@@ -209,7 +213,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>>, fetch?: RequestInit}
@@ -217,7 +221,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>>, fetch?: RequestInit}
@@ -763,6 +767,311 @@ export const useEnviarOrden = <TError = globalThis.Error & { info?: Problema; st
         TContext
       > => {
       return useMutation(getEnviarOrdenMutationOptions(options), queryClient);
+    }
+    export type regionesManzanaOtResponse200 = {
+  data: RegionManzanaOutput[]
+  status: 200
+}
+
+export type regionesManzanaOtResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type regionesManzanaOtResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type regionesManzanaOtResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type regionesManzanaOtResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type regionesManzanaOtResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type regionesManzanaOtResponseSuccess = (regionesManzanaOtResponse200) & {
+  headers: Headers;
+};
+export type regionesManzanaOtResponseError = (regionesManzanaOtResponse401 | regionesManzanaOtResponse403 | regionesManzanaOtResponse404 | regionesManzanaOtResponse409 | regionesManzanaOtResponse422) & {
+  headers: Headers;
+};
+
+export const getRegionesManzanaOtUrl = (id: number,
+    params: RegionesManzanaOtParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/regiones-manzana?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/regiones-manzana`
+}
+
+/**
+ * @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`.
+ */
+export const regionesManzanaOt = async (id: number,
+    params: RegionesManzanaOtParams, options?: RequestInit): Promise<regionesManzanaOtResponseSuccess> => {
+
+  const res = await fetch(getRegionesManzanaOtUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: regionesManzanaOtResponseError['data'], status?: number} = new globalThis.Error();
+    const data : regionesManzanaOtResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(RegionManzana).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as regionesManzanaOtResponseSuccess
+}
+
+
+
+
+
+export const getRegionesManzanaOtQueryKey = (id: number,
+    params?: RegionesManzanaOtParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/regiones-manzana`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getRegionesManzanaOtQueryOptions = <TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRegionesManzanaOtQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof regionesManzanaOt>>> = ({ signal }) => regionesManzanaOt(id,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RegionesManzanaOtQueryResult = NonNullable<Awaited<ReturnType<typeof regionesManzanaOt>>>
+export type RegionesManzanaOtQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regionesManzanaOt>>,
+          TError,
+          Awaited<ReturnType<typeof regionesManzanaOt>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regionesManzanaOt>>,
+          TError,
+          Awaited<ReturnType<typeof regionesManzanaOt>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export function useRegionesManzanaOt<TData = Awaited<ReturnType<typeof regionesManzanaOt>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ id: number,
+    params: RegionesManzanaOtParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof regionesManzanaOt>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRegionesManzanaOtQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type proponerManzanaOtResponse200 = {
+  data: DetalleOrdenOutput
+  status: 200
+}
+
+export type proponerManzanaOtResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type proponerManzanaOtResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type proponerManzanaOtResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type proponerManzanaOtResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type proponerManzanaOtResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type proponerManzanaOtResponseSuccess = (proponerManzanaOtResponse200) & {
+  headers: Headers;
+};
+export type proponerManzanaOtResponseError = (proponerManzanaOtResponse401 | proponerManzanaOtResponse403 | proponerManzanaOtResponse404 | proponerManzanaOtResponse409 | proponerManzanaOtResponse422) & {
+  headers: Headers;
+};
+
+export const getProponerManzanaOtUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/propuestas-manzana`
+}
+
+/**
+ * @summary Guarda el lote y propone una manzana desde una orden de alta. Permisos `predio:trazar:ot` y `valor:proponer:todos`.
+ */
+export const proponerManzanaOt = async (id: number,
+    solicitudManzanaOt: SolicitudManzanaOt, options?: RequestInit): Promise<proponerManzanaOtResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProponerManzanaOtUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudManzanaOt)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proponerManzanaOtResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proponerManzanaOtResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleOrden.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as proponerManzanaOtResponseSuccess
+}
+
+
+
+
+
+export const getProponerManzanaOtMutationKey = () => ['proponerManzanaOt'] as const;
+
+export const getProponerManzanaOtMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerManzanaOt>>, TError,ProponerManzanaOtMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proponerManzanaOt>>, TError,ProponerManzanaOtMutationVariables, TContext> => {
+
+const mutationKey = getProponerManzanaOtMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proponerManzanaOt>>, ProponerManzanaOtMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  proponerManzanaOt(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProponerManzanaOtMutationResult = NonNullable<Awaited<ReturnType<typeof proponerManzanaOt>>>
+    export type ProponerManzanaOtMutationBody = SolicitudManzanaOt
+    export type ProponerManzanaOtMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ProponerManzanaOtMutationVariables = {id: number;data: SolicitudManzanaOt}
+
+    /** @summary Guarda el lote y propone una manzana desde una orden de alta. Permisos `predio:trazar:ot` y `valor:proponer:todos`. */
+export const useProponerManzanaOt = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proponerManzanaOt>>, TError,ProponerManzanaOtMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proponerManzanaOt>>,
+        TError,
+        ProponerManzanaOtMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProponerManzanaOtMutationOptions(options), queryClient);
     }
     export type regresarOrdenResponse200 = {
   data: DetalleOrdenOutput
@@ -1330,8 +1639,8 @@ export const getMisOposicionesUrl = () => {
 }
 
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export const misOposiciones = async ( options?: RequestInit): Promise<misOposicionesResponseSuccess> => {
 
@@ -1393,8 +1702,8 @@ export type MisOposicionesQueryError = globalThis.Error & { info?: Problema; sta
 
 
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>> & Pick<
@@ -1407,8 +1716,8 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>> & Pick<
@@ -1421,16 +1730,16 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
@@ -1903,8 +2212,8 @@ export const getOponerseUrl = (folio: string,) => {
 }
 
 /**
- * @summary RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia
-y el Director la resuelve. Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio
+pasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.
  */
 export const oponerse = async (folio: string,
     cuerpoOposicion: CuerpoOposicion, options?: RequestInit): Promise<oponerseResponseSuccess> => {
@@ -1985,8 +2294,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type OponerseMutationVariables = {folio: string;data: CuerpoOposicion}
 
     /**
- * @summary RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia
-y el Director la resuelve. Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio
+pasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.
  */
 export const useOponerse = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oponerse>>, TError,OponerseMutationVariables, TContext>, fetch?: RequestInit}
@@ -1997,6 +2306,143 @@ export const useOponerse = <TError = globalThis.Error & { info?: Problema; statu
         TContext
       > => {
       return useMutation(getOponerseMutationOptions(options), queryClient);
+    }
+    export type devolverOrdenResponse204 = {
+  data: void
+  status: 204
+}
+
+export type devolverOrdenResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type devolverOrdenResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type devolverOrdenResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type devolverOrdenResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type devolverOrdenResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type devolverOrdenResponseSuccess = (devolverOrdenResponse204) & {
+  headers: Headers;
+};
+export type devolverOrdenResponseError = (devolverOrdenResponse401 | devolverOrdenResponse403 | devolverOrdenResponse404 | devolverOrdenResponse409 | devolverOrdenResponse422) & {
+  headers: Headers;
+};
+
+export const getDevolverOrdenUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/ordenes-trabajo/${id}/devolver`
+}
+
+/**
+ * @summary RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir.
+ */
+export const devolverOrden = async (id: number,
+    regreso: Regreso, options?: RequestInit): Promise<devolverOrdenResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDevolverOrdenUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(regreso)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: devolverOrdenResponseError['data'], status?: number} = new globalThis.Error();
+    const data : devolverOrdenResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: devolverOrdenResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as devolverOrdenResponseSuccess
+}
+
+
+
+
+
+export const getDevolverOrdenMutationKey = () => ['devolverOrden'] as const;
+
+export const getDevolverOrdenMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof devolverOrden>>, TError,DevolverOrdenMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof devolverOrden>>, TError,DevolverOrdenMutationVariables, TContext> => {
+
+const mutationKey = getDevolverOrdenMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof devolverOrden>>, DevolverOrdenMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  devolverOrden(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DevolverOrdenMutationResult = NonNullable<Awaited<ReturnType<typeof devolverOrden>>>
+    export type DevolverOrdenMutationBody = Regreso
+    export type DevolverOrdenMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DevolverOrdenMutationVariables = {id: number;data: Regreso}
+
+    /** @summary RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir. */
+export const useDevolverOrden = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof devolverOrden>>, TError,DevolverOrdenMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof devolverOrden>>,
+        TError,
+        DevolverOrdenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDevolverOrdenMutationOptions(options), queryClient);
     }
     export type rechazarOrdenResponse204 = {
   data: void

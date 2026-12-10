@@ -1,9 +1,12 @@
 import { PenLine, Undo2 } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useFirmar, useRegresar } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
@@ -14,6 +17,11 @@ export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramit
   const regresar = useRegresar()
   const documento = (TIPOS_TRAMITE[t.tipo] ?? 'el documento').toLowerCase()
   const cedula = t.tipo === 'cedula'
+  const devolver = cedula ? 'Devolver al Gestor' : 'Regresar'
+  // RF-CAS-04 (#234): la constancia regresa diciendo qué documento aprobado vuelve a subir el solicitante.
+  // Selector temporal con los componentes que ya existen; Kat decide el diseño final.
+  const [requisito, setRequisito] = useState<string>()
+  const aprobados = t.requisitos.filter((r) => r.documento?.estado === 'aprobado_manual' || r.documento?.estado === 'aprobado_automatico')
 
   return (
     <Panel titulo="Firma del Director">
@@ -34,19 +42,41 @@ export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramit
           toast.success(`${t.folio} firmado; el documento se está generando`)
         }}
       />
+      {!cedula && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="requisito-regresar">Documento que debe corregir el solicitante</Label>
+          <Select value={requisito ?? ''} onValueChange={setRequisito}>
+            <SelectTrigger id="requisito-regresar" className="w-full">
+              <SelectValue placeholder="Elige uno para poder regresar" />
+            </SelectTrigger>
+            <SelectContent>
+              {aprobados.map((r) => (
+                <SelectItem key={r.clave} value={r.clave}>
+                  {r.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <DialogoMotivo
         disparador={
-          <Button variant="outline">
-            <Undo2 aria-hidden /> {cedula ? 'Devolver al Gestor' : 'Regresar con observaciones'}
+          <Button variant="outline" disabled={!cedula && !requisito}>
+            <Undo2 aria-hidden /> {cedula ? devolver : 'Regresar con observaciones'}
           </Button>
         }
-        titulo={`Regresar ${t.folio}`}
-        descripcion={cedula ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.' : 'El trámite vuelve a observaciones; el ciudadano verá el motivo.'}
-        confirmar="Regresar"
+        titulo={cedula ? `${devolver} · ${t.folio}` : `Regresar ${t.folio}`}
+        descripcion={
+          cedula
+            ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.'
+            : `El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir: ${aprobados.find((r) => r.clave === requisito)?.nombre ?? 'el documento elegido'}.`
+        }
+        confirmar={devolver}
         minimo={10}
         accion={async (motivo) => {
-          const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo } })
+          const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo, requisito: cedula ? undefined : requisito } })
           await onCambio(r.data)
+          setRequisito(undefined)
           toast.success(cedula ? `${t.folio} devuelto al Gestor` : `${t.folio} regresado a observaciones`)
         }}
       />

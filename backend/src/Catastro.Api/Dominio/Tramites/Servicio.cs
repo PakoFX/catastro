@@ -33,11 +33,13 @@ public static class ServicioTramites
         {
             throw new Conflicto($"Ya hay un trámite abierto para este predio: {folioAbierto}");
         }
+        if (tipo == TipoTramite.NoAdeudo && await tx.TieneAdeudoPredial(p.PredioId, ct))
+        {
+            throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de pedir la constancia");
+        }
         var hoy = reloj.Hoy();
-        // 15 hábiles caben de sobra en 45 naturales aunque caiga Semana Santa.
-        var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
-        var (_, folio) = await tx.CrearTramite(
-            new NuevoTramite(tipo, actor.UsuarioId, p.TitularId, [p.PredioId], DiasHabiles.Sumar(hoy, DiasHabiles.PlazoTramite, inhabiles)), ct);
+        var limite = await tx.Vencimiento(hoy, DiasHabiles.PlazoTramite, ct);
+        var (_, folio) = await tx.CrearTramite(new NuevoTramite(tipo, actor.UsuarioId, p.TitularId, [p.PredioId], limite), ct);
         var detalle = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return detalle;
@@ -64,7 +66,10 @@ public static class ServicioTramites
         return d;
     }
 
-    /// <summary>El solicitante cancela mientras siga en «recibido» (ERS §8.1).</summary>
+    /// <summary>
+    /// El solicitante cancela en «recibido», o en «en revisión» hasta una hora después de enviarlo y mientras ningún
+    /// Gestor lo lleve (DIO-12, ERS §8.1). La fila queda bloqueada: nadie toma el caso mientras se cancela.
+    /// </summary>
     public static async Task<DetalleTramite> Cancelar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites
     {
@@ -73,7 +78,12 @@ public static class ServicioTramites
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var antes = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         var cambio = t.Transicionar(EventoTramite.Cancelar, actor, null);
+        if (antes.Cancelacion is not { Puede: true })
+        {
+            throw new Conflicto(antes.Cancelacion?.Motivo ?? "Este trámite ya no se puede cancelar");
+        }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
@@ -106,12 +116,19 @@ public static class ServicioTramites
     }
 
     /// <summary>
+    /// DIO-6: cuánto espera <c>limpiar_archivo</c> antes de revisar si el documento quedó registrado. De sobra para una
+    /// subida normal; si la API se cae a la mitad, el archivo que nadie usa se borra después.
+    /// </summary>
+    public static readonly TimeSpan PlazoLimpieza = TimeSpan.FromMinutes(15);
+
+    /// <summary>
     /// El solicitante sube un documento. El archivo va al almacenamiento con la transacción cerrada; si la
-    /// segunda transacción falla, queda un objeto huérfano. Con todo lo obligatorio entregado, el trámite
-    /// pasa a revisión.
+    /// segunda transacción falla, el archivo se borra (DIO-6). Entregar lo obligatorio no cambia el estado: el
+    /// solicitante lo manda con <see cref="EnviarARevision"/>. Solo avanzan solos la corrección de observaciones
+    /// y lo que abre el Gestor de oficio.
     /// </summary>
     public static async Task<DetalleTramite> SubirDocumento<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, string clave, byte[] datos, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(archivos);
@@ -121,45 +138,107 @@ public static class ServicioTramites
         clave = (clave ?? "").Trim().ToUpperInvariant();
         var mime = Documentos.TipoArchivo(datos);
         var sha256 = SHA256.HashData(datos);
+        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
 
         await using (var tx = await almacen.Iniciar(ctx, ct))
         {
             await ValidarSubida(tx, actor, folio, clave, ct);
+            // DIO-6: primero queda la intención de carga (limpiar_archivo, el mismo trabajo de «Mi identidad»). Si la carga
+            // no termina (falla la segunda validación, el INSERT o se cae la API), el worker borra el archivo que ninguna fila usa.
+            await tx.Encolar(new LimpiarArchivo(llave), DateTimeOffset.UtcNow.Add(PlazoLimpieza), ct);
             await tx.Confirmar(ct);
         }
 
-        var llave = $"tramites/{folio}/{Guid.CreateVersion7()}.{Documentos.Extension(mime)}";
-        await archivos.Guardar(llave, mime, datos, ct);
-
-        await using var tx2 = await almacen.Iniciar(ctx, ct);
-        var t = await ValidarSubida(tx2, actor, folio, clave, ct);
-        // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
-        var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
-        var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
-        await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
-        var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-        if (Documentos.Situacion(requisitos, vigentes).Completo && !await tx2.FaltaAceptar(t.Id, ct))
+        var confirmando = false;
+        try
         {
-            var cambio = t.Estado == EstadoTramite.Recibido
-                ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
-                : t.Transicionar(EventoTramite.Corregir, actor, null);
-            if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
+            await archivos.Guardar(llave, mime, datos, ct);
+            await using var tx2 = await almacen.Iniciar(ctx, ct);
+            var t = await ValidarSubida(tx2, actor, folio, clave, ct);
+            // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
+            var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
+            var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
+            await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
+            var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
+            var deOficio = await tx2.EsDeOficio(t.Id, ct);
+            if (Documentos.Situacion(requisitos, vigentes).Completo && (t.Estado == EstadoTramite.Observaciones || deOficio))
             {
-                throw CambioMientras();
-            }
-            if (t.Estado == EstadoTramite.EnRevision && await tx2.EsDeOficio(t.Id, ct))
-            {
-                // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
-                await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-                if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                var cambio = t.Estado == EstadoTramite.Recibido
+                    ? t.Transicionar(EventoTramite.DocumentosCompletos, null, null)
+                    : t.Transicionar(EventoTramite.Corregir, actor, null);
+                if (!await tx2.GuardarEstadoTramite(t, cambio, ct))
                 {
                     throw CambioMientras();
                 }
+                if (deOficio)
+                {
+                    // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
+                    await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
+                    var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+                    if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                    {
+                        throw CambioMientras();
+                    }
+                }
             }
+            var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+            confirmando = true;
+            await tx2.Confirmar(ct);
+            return d;
         }
-        var d = await tx2.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
-        await tx2.Confirmar(ct);
+        catch when (!confirmando)
+        {
+            // Falló antes de confirmar: la fila no existe y el archivo sobra. Si falla al confirmar no se sabe si quedó
+            // la fila, así que decide el trabajo con lo que diga la base.
+            await BorrarSinFallar(archivos, llave);
+            throw;
+        }
+    }
+
+    private static async Task BorrarSinFallar(IArchivos archivos, string llave)
+    {
+        try
+        {
+            await archivos.Borrar(llave, CancellationToken.None);
+        }
+#pragma warning disable CA1031 // limpieza de mejor esfuerzo: el trabajo encolado lo reintenta
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
+    /// <summary>
+    /// DIO-11 (RF-DOC-01, RF-MOR-04): el solicitante manda su expediente a revisión cuando ya subió lo obligatorio y
+    /// los opcionales que necesite (por ejemplo, la carta poder). Hasta entonces sigue en «recibido» y puede cancelar.
+    /// El reparto de casos (RF-CAS-05) cuenta desde este envío, que es el último evento del trámite.
+    /// </summary>
+    public static async Task<DetalleTramite> EnviarARevision<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        var cambio = t.Transicionar(EventoTramite.EnviarARevision, actor, null);
+        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+        var s = Documentos.Situacion(requisitos, vigentes);
+        if (!s.Completo)
+        {
+            var faltan = requisitos.Where(r => s.Faltan.Contains(r.Clave) || s.Rechazados.Any(x => x.Clave == r.Clave)).Select(r => r.Nombre);
+            throw new Conflicto($"Falta subir: {string.Join(", ", faltan)}");
+        }
+        if (await tx.FaltaAceptar(t.Id, ct))
+        {
+            throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
+        }
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw CambioMientras();
+        }
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
         return d;
     }
 
@@ -167,7 +246,7 @@ public static class ServicioTramites
     /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
     /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
     /// </summary>
-    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, CancellationToken ct = default)
+    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
     {
         ArgumentNullException.ThrowIfNull(almacen);
@@ -186,13 +265,25 @@ public static class ServicioTramites
         }
         await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
-        await tx.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, evento, actor), ct);
+        var cambioDoc = Documentos.Aplicar(doc.Estado, evento, actor);
+        // RF-DOC-06: el documento de propiedad solo se aprueba si nombra al titular del trámite.
+        if (evento is EventoDocumento.AprobarManual
+            && await tx.DatosCotejo(t.Id, doc.Id, ct) is { } cotejo
+            && CotejoTitular.SePide(t.Tipo, cotejo.Clave)
+            && CotejoTitular.Motivo(titularDocumento, cotejo.Titular) is { } noCoincide)
+        {
+            throw new Validacion("titular_documento", noCoincide);
+        }
+        await tx.GuardarEstadoDocumento(doc.Id, cambioDoc, ct);
 
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
         var s = Documentos.Situacion(requisitos, vigentes);
         CambioEstado? cambio = null;
         switch (s.Dictamen)
         {
+            // RF-CAS-04 (#236): la orden que el Director devolvió sigue viva; el Gestor la reenvía, no se abre otra.
+            case true when await tx.OrdenDevuelta(t.Id, ct) is not null:
+                break;
             // Baja (gratis) y movimientos exentos: directo a la orden de trabajo.
             case true when t.Tipo == TipoTramite.Baja || (Cobro.SeProponen(t.Tipo) && await tx.TramiteExento(t.Id, ct)):
                 await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
@@ -211,9 +302,9 @@ public static class ServicioTramites
                 {
                     // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
                     var hoy = reloj.Hoy();
-                    var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
+                    var limite = await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct);
                     await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                    await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                    await tx.AbrirOposicion(t.Id, limite, ct);
                     cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
                     break;
                 }
@@ -222,6 +313,9 @@ public static class ServicioTramites
             // BPMN G7: la cédula exenta se queda en revisión hasta que el Gestor captura y la envía a firma.
             case true when t.Tipo == TipoTramite.Cedula && await tx.TramiteExento(t.Id, ct):
                 break;
+            // RF-TRA-02: antes de abrir el pago (o pasar a firma si es exento), comprobar que no deba en los últimos 30 bimestres.
+            case true when t.Tipo == TipoTramite.NoAdeudo && await tx.TramiteTieneAdeudo(t.Id, ct):
+                throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de continuar");
             // D2: lo ya pagado que el Director regresó a corregir vuelve a firma sin otro cobro.
             case true when await tx.YaPagado(t.Id, ct):
                 cambio = t.Transicionar(EventoTramite.AprobarPagado, actor, null);
@@ -279,12 +373,14 @@ public static class ServicioTramites
 
     /// <summary>
     /// RF-TRA-07/09: el Director firma un trámite «por autorizar» (pagado o exento, con expediente aprobado).
-    /// Necesita llave de firma vigente; la constancia, además, que el predio no deba nada. Encola la emisión.
+    /// Necesita una llave de firma suya que el servidor pueda usar (la misma que tomará el worker, #235); la
+    /// constancia, además, que el predio no deba nada. Encola la emisión.
     /// </summary>
-    public static async Task<DetalleTramite> Firmar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, CancellationToken ct = default)
+    public static async Task<DetalleTramite> Firmar<TTx>(IAlmacen<TTx> almacen, Llavero llavero, Contexto ctx, string folio, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTramites, IRepoEmision, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(llavero);
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
@@ -294,16 +390,16 @@ public static class ServicioTramites
             throw new Conflicto("Este trámite se autoriza desde su orden de trabajo");
         }
         var cambio = t.Transicionar(EventoTramite.Firmar, actor, null);
-        if (!await tx.TieneLlave(actor.UsuarioId, ct))
+        if (await llavero.De(tx, actor.UsuarioId, ct) is null)
         {
-            throw new Conflicto("No tienes una llave de firma vigente; pídela al administrador");
+            throw new Conflicto("No tienes una llave de firma vigente en el servidor; pídela al administrador");
         }
         var datos = await tx.DatosEmision(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         if (datos.Clave is null)
         {
             throw new Conflicto("El predio aún no tiene clave catastral; no se puede emitir");
         }
-        if (t.Tipo == TipoTramite.NoAdeudo && !datos.SinAdeudo)
+        if (t.Tipo == TipoTramite.NoAdeudo && (!datos.SinAdeudo || await tx.TieneAdeudoPredial(datos.PredioId, ct)))
         {
             throw new Conflicto("El predio tiene adeudo de predial; no procede la constancia");
         }
@@ -328,9 +424,11 @@ public static class ServicioTramites
     /// <summary>
     /// El Director regresa el trámite con motivo (BPMN D2): la cédula vuelve al Gestor para corregir la captura
     /// (a «pagado», o a «en revisión» si es exenta); la constancia, a observaciones para que la corrija el solicitante.
+    /// RF-CAS-04 (#234): la constancia dice qué <paramref name="requisito"/> se reabre; su documento pasa a «rechazado»
+    /// con el motivo, el solicitante lo vuelve a subir y, ya pagada, vuelve a firma sin otro cobro.
     /// </summary>
-    public static async Task<DetalleTramite> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites
+    public static async Task<DetalleTramite> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, string motivo, string? requisito = null, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoDevolucion
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(ctx);
@@ -345,10 +443,24 @@ public static class ServicioTramites
             : await tx.YaPagado(t.Id, ct) ? EventoTramite.DevolverAlGestor
             : EventoTramite.DevolverAlGestorExento;
         var cambio = t.Transicionar(evento, actor, motivo);
+        if (t.Tipo == TipoTramite.Cedula && !string.IsNullOrWhiteSpace(requisito))
+        {
+            throw new Validacion("requisito", "La cédula vuelve al Gestor; no se reabre un documento del solicitante");
+        }
+        if (t.Tipo == TipoTramite.NoAdeudo)
+        {
+            var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+            var documento = Devolucion.DocumentoAReabrir(requisitos, vigentes, requisito);
+            if (!await tx.ReabrirDocumento(documento, cambio.Motivo ?? motivo, ct))
+            {
+                throw CambioMientras();
+            }
+        }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
         }
+        await tx.RegistrarDevolucion(folio, cambio.Motivo ?? motivo, ct); // MIG-9 (#308): historial del caso
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return d;
@@ -411,8 +523,8 @@ public static class ServicioTramites
     {
         ArgumentNullException.ThrowIfNull(almacen);
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-        var d = await tx.DocumentoDelTramite(t.Id, ct);
+        var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        var d = await tx.DocumentoDelTramite(t, ct);
         await tx.Confirmar(ct);
         return d;
     }
@@ -424,5 +536,24 @@ public static class ServicioTramites
         ArgumentNullException.ThrowIfNull(archivos);
         var d = await Documento(almacen, ctx, folio, ct) ?? throw new NoEncontrado("documento emitido");
         return (d.Folio, await archivos.Leer(d.PdfLlave, ct));
+    }
+
+    /// <summary>
+    /// RF-TRA-03: el PDF del acuse de recibo: (folio, bytes). RLS decide quién ve el trámite: un trámite ajeno
+    /// es 404, igual que si no existiera; mientras el worker no lo emite, también 404.
+    /// </summary>
+    public static async Task<(string Folio, byte[] Pdf)> PdfAcuse<TTx>(IAlmacen<TTx> almacen, IArchivos archivos, Contexto ctx, string folio, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoAcuses
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(archivos);
+        AcuseTramite? a;
+        await using (var tx = await almacen.Iniciar(ctx, ct))
+        {
+            var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+            a = await tx.AcuseDelTramite(t, ct);
+            await tx.Confirmar(ct);
+        }
+        return a is null ? throw new NoEncontrado("acuse") : (a.Folio, await archivos.Leer(a.PdfLlave, ct));
     }
 }

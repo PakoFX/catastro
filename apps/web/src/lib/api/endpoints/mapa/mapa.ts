@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import {
   useQuery
@@ -21,12 +21,15 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  CalleCercana,
   ColeccionPredios,
   ColoniaMapa,
   GeoPredio,
   TeselaMvt
 } from '../../modelos';
 import type {
+  CalleCercanaOutput,
+  CallesCercanasParams,
   ColeccionPrediosOutput,
   ColoniaMapaOutput,
   GeoPredioOutput,
@@ -58,6 +61,145 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export type callesCercanasResponse200 = {
+  data: CalleCercanaOutput[]
+  status: 200
+}
+
+export type callesCercanasResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type callesCercanasResponseSuccess = (callesCercanasResponse200) & {
+  headers: Headers;
+};
+export type callesCercanasResponseError = (callesCercanasResponse422) & {
+  headers: Headers;
+};
+
+export const getCallesCercanasUrl = (params: CallesCercanasParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/calles/cercanas?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/calles/cercanas`
+}
+
+/**
+ * @summary #506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.
+ */
+export const callesCercanas = async (params: CallesCercanasParams, options?: RequestInit): Promise<callesCercanasResponseSuccess> => {
+
+  const res = await fetch(getCallesCercanasUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: callesCercanasResponseError['data'], status?: number} = new globalThis.Error();
+    const data : callesCercanasResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(CalleCercana).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as callesCercanasResponseSuccess
+}
+
+
+
+
+
+export const getCallesCercanasQueryKey = (params?: CallesCercanasParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/calles/cercanas`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCallesCercanasQueryOptions = <TData = Awaited<ReturnType<typeof callesCercanas>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params: CallesCercanasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesCercanas>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCallesCercanasQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof callesCercanas>>> = ({ signal }) => callesCercanas(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof callesCercanas>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CallesCercanasQueryResult = NonNullable<Awaited<ReturnType<typeof callesCercanas>>>
+export type CallesCercanasQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público. */
+export function useCallesCercanas<TData = Awaited<ReturnType<typeof callesCercanas>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: CallesCercanasParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesCercanas>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof callesCercanas>>,
+          TError,
+          Awaited<ReturnType<typeof callesCercanas>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público. */
+export function useCallesCercanas<TData = Awaited<ReturnType<typeof callesCercanas>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: CallesCercanasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesCercanas>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof callesCercanas>>,
+          TError,
+          Awaited<ReturnType<typeof callesCercanas>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público. */
+export function useCallesCercanas<TData = Awaited<ReturnType<typeof callesCercanas>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: CallesCercanasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesCercanas>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público. */
+export function useCallesCercanas<TData = Awaited<ReturnType<typeof callesCercanas>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: CallesCercanasParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof callesCercanas>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCallesCercanasQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export type coloniasResponse200 = {
   data: ColoniaMapaOutput[]

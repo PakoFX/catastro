@@ -47,6 +47,9 @@ public sealed record SolicitudValor(
 /// <param name="Afectados">Predios que cambian si se aprueba.</param>
 /// <param name="Estado"><c>por_autorizar</c>, <c>aprobada</c>, <c>devuelta</c> o <c>rechazada</c>.</param>
 /// <param name="Mia">La propuso quien pregunta: no la puede decidir.</param>
+/// <param name="Poligono">Manzana: su contorno <c>[lng, lat]</c>, para verla en el mapa antes de decidir (#490).</param>
+/// <param name="Lote">Manzana propuesta desde una orden de alta: el lote que la originó.</param>
+/// <param name="RegionId">Manzana: la región (id de las teselas) donde quedaría.</param>
 public sealed record PropuestaValor(
     long Id,
     string Tipo,
@@ -57,7 +60,10 @@ public sealed record PropuestaValor(
     string Estado,
     string? MotivoDecision,
     bool Mia,
-    DateTimeOffset PropuestaEn);
+    DateTimeOffset PropuestaEn,
+    double[][]? Poligono = null,
+    double[][]? Lote = null,
+    long? RegionId = null);
 
 /// <param name="Decision"><c>aprueba</c>, <c>devuelve</c> o <c>rechaza</c>.</param>
 public sealed record DecisionValor(string Decision, string? Motivo);
@@ -112,7 +118,7 @@ public sealed class ValoresModulo : IModulo
 
     private static async Task<Ok<PropuestaValor>> Decidir(long id, DecisionValor c, Sesion s, ServicioValores valores, CancellationToken ct)
     {
-        s.Exigir(Autorizar);
+        s.ExigirReciente(Autorizar);
         return TypedResults.Ok(await valores.Decidir(s.Ctx, id, c.Decision, c.Motivo, ct));
     }
 }
@@ -160,16 +166,36 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
 
     private static string Pesos(Dinero d) => "$" + d.ComoDecimal.ToString("N2", CultureInfo.InvariantCulture);
 
+    internal static string MotivoPropuesta(string? texto)
+    {
+        var motivo = (texto ?? "").Trim();
+        if (motivo.Length is < 5 or > 2000)
+        {
+            throw new Validacion("motivo", "Explica el motivo en 5 a 2000 caracteres");
+        }
+        return motivo;
+    }
+
+    internal static async Task<(JsonObject Datos, string Descripcion)> DatosManzana(PgTx tx, long region, string nombre, int? numero, string geojson, CancellationToken ct)
+    {
+        if (numero is not (>= 1 and <= 999))
+        {
+            throw new Validacion("numero", "Escribe un número de 1 a 999");
+        }
+        var codigo = numero.Value.ToString("000", CultureInfo.InvariantCulture);
+        if (await tx.MotivoNoManzana(region, codigo, geojson, ct) is { } no)
+        {
+            throw new Validacion("poligono", no);
+        }
+        return (new JsonObject { ["region_id"] = region, ["numero"] = codigo, ["geojson"] = geojson }, $"Manzana {codigo} en {nombre}");
+    }
+
     public async Task<PropuestaValor> Proponer(Contexto ctx, SolicitudValor c, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(c);
         var actor = ctx.ExigirRol(Rol.Gestor);
-        var motivo = (c.Motivo ?? "").Trim();
-        if (motivo.Length is < 5 or > 2000)
-        {
-            throw new Validacion("motivo", "Explica el motivo en 5 a 2000 caracteres");
-        }
+        var motivo = MotivoPropuesta(c.Motivo);
         if (c.Desde < reloj.Hoy())
         {
             throw new Validacion("desde", "Elige hoy o una fecha posterior");
@@ -204,18 +230,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                 descripcion = $"{nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {c.Servicio.Replace('_', ' ')}";
                 break;
             case "manzana":
-                if (c.Numero is not (>= 1 and <= 999))
-                {
-                    throw new Validacion("numero", "Escribe un número de 1 a 999");
-                }
-                var numero = c.Numero.Value.ToString("000", CultureInfo.InvariantCulture);
-                var geojson = ServicioOrdenes.Poligono(c.Poligono ?? []);
-                if (await tx.MotivoNoManzana(c.Objetivo, numero, geojson, ct) is { } no)
-                {
-                    throw new Validacion("poligono", no);
-                }
-                datos = new JsonObject { ["region_id"] = c.Objetivo, ["numero"] = numero, ["geojson"] = geojson };
-                descripcion = $"Manzana {numero} en {nombre}";
+                (datos, descripcion) = await DatosManzana(tx, c.Objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
                 break;
             default:
                 throw new Validacion("tipo", "Elige suelo, construccion, zona, servicio o manzana");

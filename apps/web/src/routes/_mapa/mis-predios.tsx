@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
+import { tipoServicio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
@@ -30,10 +31,9 @@ const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 280, left: 0 }
 const vistaPredio = z.enum(['ficha', 'tramites', 'historial', 'seguimiento'])
 
 export const Route = createFileRoute('/_mapa/mis-predios')({
-  // `tipo`: el trámite que se eligió en «Iniciar trámite» de la portada (punto 3 del profe).
   validateSearch: z.object({
     predio: z.uuid().optional().catch(undefined),
-    tipo: z.enum(['cedula', 'no_adeudo']).optional().catch(undefined),
+    tipo: tipoServicio.optional().catch(undefined),
     vista: vistaPredio.optional().catch(undefined),
   }),
   beforeLoad: ({ context, location }) => exigirSesion(context.queryClient, location.href, ['predio:ver:propios', 'predio:ver:instrumento']),
@@ -51,10 +51,10 @@ function MisPredios() {
   const lista = useQuery(getMisPrediosQueryOptions())
   const geometrias = useQuery(getMisGeometriasQueryOptions())
   const predios = lista.data?.data
-  // Sin selección en la URL, se muestra el primero.
-  const seleccionado = predio ?? predios?.[0]?.uuid
-  const vistaActual = vista === 'seguimiento' && sesion.rol !== 'MOR' ? 'ficha' : vista ?? (tipo ? 'tramites' : 'ficha')
-  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado })
+  // Al llegar desde una ficha pública se espera que la persona elija el predio.
+  const seleccionado = predio ?? (tipo ? undefined : predios?.[0]?.uuid)
+  const vistaActual = vista === 'seguimiento' && sesion.rol !== 'MOR' ? 'ficha' : vista ?? 'ficha'
+  const ficha = useQuery({ ...getFichaQueryOptions(seleccionado ?? ''), enabled: !!seleccionado && !tipo })
   const seleccionar = (uuid: string) => navegar({ search: (s) => ({ ...s, predio: uuid }), replace: true })
 
   function iniciado(t: DetalleTramiteOutput) {
@@ -95,7 +95,7 @@ function MisPredios() {
               <p className="text-sd text-muted-foreground">Consulta la ficha de cada predio y ubícalo en el mapa.</p>
             </div>
             <Button type="button" size="sm" variant="ghost"
-              className={panelVisible ? undefined : 'bg-gold text-white hover:bg-gold/90 hover:text-white'}
+              className={panelVisible ? undefined : 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'}
               aria-label={panelVisible ? 'Ocultar panel de Mis predios' : 'Mostrar panel de Mis predios'}
               aria-expanded={panelVisible} aria-controls="contenido-mis-predios"
               onClick={() => mostrarPanel((visible) => !visible)}>
@@ -110,10 +110,22 @@ function MisPredios() {
           <AvisoOposiciones />
           <PermisosDeMisPredios />
 
-          <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
-          {(seleccionado || sesion.rol === 'MOR') && (
+          <div className="flex flex-col gap-2">
+            {geometrias.isError && (
+              <ErrorPredios mensaje="No se pudo cargar el mapa de tus predios." consulta={geometrias} />
+            )}
+            {lista.isError ? (
+              <ErrorPredios mensaje="No se pudo cargar la lista de predios." consulta={lista} />
+            ) : (
+              <ListaMisPredios predios={predios} seleccionado={seleccionado} onSeleccionar={seleccionar} />
+            )}
+          </div>
+          {tipo && seleccionado && (
+            <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
+          )}
+          {!tipo && (seleccionado || sesion.rol === 'MOR') && (
             <Tabs value={vistaActual} onValueChange={(v) => navegar({ search: (s) => ({ ...s, vista: vistaPredio.parse(v) }) })}>
-              <TabsList aria-label="Vistas de Mis predios" className="w-full [&_[role=tab]]:text-foreground">
+              <TabsList aria-label="Vistas de Mis predios" className="w-full justify-start overflow-x-auto [&_[role=tab]]:shrink-0 [&_[role=tab]]:text-foreground">
                 <TabsTrigger value="ficha" disabled={!seleccionado}>Ficha</TabsTrigger>
                 <TabsTrigger value="tramites" disabled={!seleccionado}>Trámites</TabsTrigger>
                 <TabsTrigger value="historial" disabled={!seleccionado}>Historial</TabsTrigger>
@@ -122,10 +134,15 @@ function MisPredios() {
               {seleccionado && (
                 <>
                   <TabsContent value="ficha">
-                    <FichaPredio ficha={ficha.data?.data} fila={predios?.find((p) => p.uuid === seleccionado)} />
+                    {ficha.isError ? (
+                      <ErrorPredios mensaje="No se pudo cargar la ficha del predio." consulta={ficha} />
+                    ) : (
+                      <FichaPredio ficha={ficha.data?.data} />
+                    )}
                   </TabsContent>
                   <TabsContent value="tramites">
-                    <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} elegido={tipo} />
+                    <h2 className="sr-only">Trámites del predio</h2>
+                    <TramitesDelPredio predio={seleccionado} predios={predios ?? []} permisos={sesion.permisos} onSolicitado={iniciado} />
                   </TabsContent>
                   <TabsContent value="historial" forceMount className="data-[state=inactive]:hidden">
                     <HistorialDelPredio predio={seleccionado} visible={vistaActual === 'historial'} />
@@ -138,6 +155,20 @@ function MisPredios() {
           </div>
         </section>
       </div>
+    </div>
+  )
+}
+
+function ErrorPredios({ mensaje, consulta }: {
+  mensaje: string
+  consulta: { isFetching: boolean; refetch: () => Promise<unknown> }
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-3 text-sd">
+      <p role="alert" className="text-destructive">{mensaje}</p>
+      <Button size="sm" variant="outline" disabled={consulta.isFetching} onClick={() => void consulta.refetch()}>
+        Reintentar
+      </Button>
     </div>
   )
 }

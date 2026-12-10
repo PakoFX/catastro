@@ -3,13 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
 export const RevisarDocumentoBody = zod.object({
   "aprobar": zod.boolean(),
-  "motivo": zod.string().nullish().describe('Obligatorio al rechazar; lo ve el solicitante.')
+  "motivo": zod.string().nullish().describe('Obligatorio al rechazar; lo ve el solicitante.'),
+  "titular_documento": zod.string().nullish().describe('RF-DOC-06: al aprobar la escritura de una cédula o constancia, el titular tal como aparece en ella.')
 }).describe('Dictamen de ventanilla sobre un documento.')
 
 export type RevisarDocumentoBody = zod.input<typeof RevisarDocumentoBody>;

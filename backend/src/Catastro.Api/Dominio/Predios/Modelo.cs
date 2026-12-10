@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Catastro.Core;
+using Catastro.Core.Estadisticas;
 using Catastro.Core.Predios;
 using Catastro.Core.Valores;
 
@@ -19,6 +20,8 @@ internal static class Texto
 
 /// <summary>Fila de «mis predios».</summary>
 /// <param name="AlCorriente">Sin adeudo predial.</param>
+/// <param name="Propio">Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por
+/// seguimiento, instrumento notarial o vínculo.</param>
 public sealed record MiPredio(
     Guid Uuid,
     string? Clave,
@@ -29,13 +32,14 @@ public sealed record MiPredio(
     string Estado,
     bool AlCorriente,
     string? CedulaFolio,
-    DateOnly? CedulaVence)
+    DateOnly? CedulaVence,
+    bool Propio)
 {
     public static MiPredio De(PredioMio p)
     {
         ArgumentNullException.ThrowIfNull(p);
         return new(p.Uuid, p.Clave?.Valor, p.Colonia, p.CalleFrente, p.NumeroPostal, Texto.Decimal(p.SuperficieM2),
-            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence);
+            EnumBd.Texto(p.Estado), p.AlCorriente, p.CedulaFolio, p.CedulaVence, p.Propio);
     }
 }
 
@@ -45,6 +49,8 @@ public sealed record MiPredio(
 /// <param name="SuperficieCalcM2">Superficie calculada en UTM 15N.</param>
 /// <param name="ValorAutorizado">Sin valor autorizado la cédula sale con valor provisional (RF-TRA-06).</param>
 /// <param name="Titular">Titular de mayor porción + «y copropietario(s)» (RF-VIN-04).</param>
+/// <param name="CedulaFolio">Folio de la cédula catastral vigente, si la hay.</param>
+/// <param name="CedulaVence">Fin de la vigencia de esa cédula.</param>
 public sealed record FichaPredioDto(
     Guid Uuid,
     string? Clave,
@@ -66,7 +72,9 @@ public sealed record FichaPredioDto(
     bool ValorAutorizado,
     string? Titular,
     Dinero SaldoPredial,
-    bool AlCorriente)
+    bool AlCorriente,
+    string? CedulaFolio,
+    DateOnly? CedulaVence)
 {
     public static FichaPredioDto De(FichaPredio f)
     {
@@ -75,7 +83,7 @@ public sealed record FichaPredioDto(
             EnumBd.Texto(f.TipoRegistro), f.TipoRegistro.EsExento(), Texto.Decimal(f.SuperficieM2),
             f.SuperficieCalcM2 is { } s ? Texto.Decimal(s) : null, f.Zona, f.Region, f.Manzana, f.Colonia,
             f.CodigoPostal, f.CalleFrente, f.NumeroPostal, f.ValorSueloM2, f.ValorAutorizado, f.Titular,
-            f.SaldoPredial, f.AlCorriente);
+            f.SaldoPredial, f.AlCorriente, f.CedulaFolio, f.CedulaVence);
     }
 }
 
@@ -113,7 +121,10 @@ public sealed record ConsultaPredios(
     [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "q")] string? Q,
     [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "colonia")] string? Colonia,
     [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "pagina")] string? Pagina,
-    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "por_pagina")] string? PorPagina)
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "por_pagina")] string? PorPagina,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "zona")] string? Zona,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "uso")] string? Uso,
+    [property: Microsoft.AspNetCore.Mvc.FromQuery(Name = "tipo_registro")] string? TipoRegistro)
 {
     public FiltroPredios Filtro()
     {
@@ -122,7 +133,20 @@ public sealed record ConsultaPredios(
             : long.TryParse(Colonia, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var c) ? c : throw Invalida();
         uint Numero(string? v, uint omision) => v is null ? omision
             : uint.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Invalida();
-        return FiltroPredios.Nuevo(Q, colonia, Numero(Pagina, 1), Numero(PorPagina, 20));
+        return FiltroPredios.Nuevo(Q, colonia, Numero(Pagina, 1), Numero(PorPagina, 20),
+            Leer<TipoZona>(Zona, "zona", "Zona desconocida"),
+            Leer<UsoPredio>(Uso, "uso", "Uso desconocido"),
+            Leer<TipoRegistro>(TipoRegistro, "tipo_registro", "Tipo de registro desconocido"));
+    }
+
+    private static T? Leer<T>(string? valor, string campo, string mensaje) where T : struct, Enum
+    {
+        var v = valor?.Trim();
+        if (string.IsNullOrEmpty(v))
+        {
+            return null;
+        }
+        return EnumBd.TryParse<T>(v, out var r) ? r : throw new Validacion(campo, mensaje);
     }
 }
 
@@ -167,6 +191,10 @@ public sealed record ColeccionPredios(
     }
 }
 
+/// <summary>#506: una calle del catálogo del mapa cerca de un punto, para elegirla en la solicitud del alta.</summary>
+/// <param name="DistanciaM">Metros del punto a su tramo más cercano.</param>
+public sealed record CalleCercana(long Id, string Nombre, string TipoVialidad, int DistanciaM);
+
 /// <param name="Bbox"><c>[oeste, sur, este, norte]</c> (WGS84).</param>
 public sealed record ColoniaMapa(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox)
 {
@@ -174,6 +202,20 @@ public sealed record ColoniaMapa(long Id, string Nombre, string CodigoPostal, IR
     {
         ArgumentNullException.ThrowIfNull(c);
         return new(c.Id, c.Nombre, c.CodigoPostal, c.Bbox);
+    }
+}
+
+/// <summary>RF-VIN-05: predios que se sugieren para vincular. No dan acceso: se vinculan con el folio del último recibo.</summary>
+/// <param name="Identificador">CURP o RFC de la cuenta con que coinciden; <c>null</c> si no hay sugerencias.</param>
+public sealed record SugerenciasVinculacion(string? Identificador, PredioSugeridoDto[] Predios);
+
+/// <param name="TerminaEn">Últimos 4 dígitos de la clave catastral.</param>
+public sealed record PredioSugeridoDto(string? Colonia, string TipoPredio, string? TerminaEn)
+{
+    public static PredioSugeridoDto De(PredioSugerido p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Colonia, p.TipoPredio, p.TerminaEn);
     }
 }
 

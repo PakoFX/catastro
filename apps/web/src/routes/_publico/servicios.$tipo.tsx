@@ -1,0 +1,84 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link, createFileRoute, notFound } from '@tanstack/react-router'
+import { ArrowRight, FileText, MapPin } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
+import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
+import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
+import { formatoPesos } from '@/lib/formato'
+
+export const Route = createFileRoute('/_publico/servicios/$tipo')({
+  params: {
+    parse: ({ tipo }) => {
+      const resultado = tipoServicio.safeParse(tipo)
+      if (!resultado.success) throw notFound()
+      return { tipo: resultado.data }
+    },
+    stringify: ({ tipo }) => ({ tipo }),
+  },
+  head: ({ params }) => ({ meta: [{ title: `${FICHAS_SERVICIOS[params.tipo]?.titulo ?? 'Servicios'} · Catastro Coatzacoalcos` }] }),
+  component: DetalleServicio,
+})
+
+function DetalleServicio() {
+  const { tipo } = Route.useParams()
+  const ficha = FICHAS_SERVICIOS[tipo]
+  const consulta = tipo === 'recibos'
+  const tarifas = useQuery({ ...getTarifasVigentesQueryOptions(), enabled: !consulta })
+  const monto = tarifas.data?.data.elementos.find((tarifa) => tarifa.tipo_tramite === tipo)?.monto
+
+  return (
+    <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-10 sm:px-8 lg:py-14">
+      <EnlaceRegreso to="/">Volver a Inicio</EnlaceRegreso>
+      <header className="rounded-2xl border border-border border-l-4 border-l-progress bg-card p-6 sm:p-8">
+        <h1 className="font-serif text-h1 text-primary">{ficha.titulo}</h1>
+        <p className="mt-3 max-w-prose text-b1 text-muted-foreground">{ficha.descripcion}</p>
+      </header>
+      <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
+        <div className="grid gap-6">
+          <section className="rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="requisitos">
+            <h2 id="requisitos" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
+              <FileText aria-hidden className="size-5 shrink-0" /> {consulta ? 'Qué necesitas' : 'Requisitos'}
+            </h2>
+            <ul className="mt-4 list-disc space-y-2 pl-5 text-b1">
+              {ficha.requisitos.map((requisito) => <li key={requisito}>{requisito}</li>)}
+            </ul>
+          </section>
+          <section className="rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="como-hacerlo">
+            <h2 id="como-hacerlo" className="flex items-center gap-3 text-sh1 font-semibold text-primary">
+              <MapPin aria-hidden className="size-5 shrink-0" /> Cómo hacerlo en línea
+            </h2>
+            <ol className="mt-4 list-decimal space-y-2 pl-5 text-b1">
+              <li>Inicia sesión y elige el predio en el mapa o en la lista de Mis predios.</li>
+              <li>Presiona «{ficha.boton}» en la pestaña Trámites del predio.</li>
+              <li>{consulta ? 'Elige el año para consultar o descargar el historial.' : 'Completa la solicitud, adjunta los documentos que pida el expediente y sigue el trámite desde Mis trámites.'}</li>
+            </ol>
+          </section>
+        </div>
+        <aside className="grid gap-5 rounded-2xl border bg-card p-6 sm:p-8" aria-labelledby="informacion">
+          <h2 id="informacion" className="text-sh1 font-semibold text-primary">Información del servicio</h2>
+          <dl className="grid gap-4 text-b1">
+            <div>
+              <dt className="font-semibold">Resultado</dt>
+              <dd>{ficha.resultado}</dd>
+            </div>
+            {!consulta && <div><dt className="font-semibold">Plazo máximo</dt><dd>15 días hábiles</dd></div>}
+            {'vigencia' in ficha && <div><dt className="font-semibold">Vigencia</dt><dd>{ficha.vigencia}</dd></div>}
+            {!consulta && (
+              <div>
+                <dt className="font-semibold">Tarifa vigente</dt>
+                <dd>{monto != null ? formatoPesos(monto) : tarifas.isPending ? 'Consultando tarifa…' : 'Importe no disponible'}</dd>
+              </div>
+            )}
+          </dl>
+          <Button asChild className="w-full">
+            <Link to="/mis-predios" search={{ tipo }}>
+              {consulta ? 'Consultar recibos' : 'Solicitar trámite'} <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </aside>
+      </div>
+    </div>
+  )
+}

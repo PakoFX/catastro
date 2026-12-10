@@ -1,5 +1,13 @@
 # Catastro Municipal de Coatzacoalcos
 
+[![CI](https://github.com/PakoFX/catastro/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/PakoFX/catastro/actions/workflows/ci.yml)
+[![Versión](https://img.shields.io/github/v/release/PakoFX/catastro?label=versi%C3%B3n)](https://github.com/PakoFX/catastro/releases)
+[![En línea](https://img.shields.io/website?url=https%3A%2F%2Fpakofx.online&label=pakofx.online)](https://pakofx.online)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript-3178C6?logo=react&logoColor=white)
+![PostGIS](https://img.shields.io/badge/PostgreSQL%2017-PostGIS%203.5-336791?logo=postgresql&logoColor=white)
+![MapLibre](https://img.shields.io/badge/MapLibre-3D-396CB2?logo=maplibre&logoColor=white)
+
 > **PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL**
 >
 > Sistema de gestión catastral para el H. Ayuntamiento de Coatzacoalcos, Veracruz: desde la consulta ciudadana hasta los movimientos cartográficos, con firma digital, pagos en sandbox y auditoría encadenada.
@@ -7,7 +15,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `0.11.1` ([notas](docs/versiones/v0.11.1.md)) |
+| **Versión** | `1.0.0` ([notas](docs/versiones/v1.0.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 
@@ -27,7 +35,7 @@
 
 **Personal del Ayuntamiento**
 
-| Rol | Qué hace |
+| Rol | ¿Qué hace? |
 | --- | --- |
 | Gestor de casos | Toma casos, revisa documentos, valida identidades, propone cobros y valores, programa visitas, traza (Terra Draw, KML o CSV) y captura cédulas |
 | Director | Autoriza, devuelve o rechaza planos, cobros, movimientos, zonas y valores; firma; resuelve controversias, discrepancias y cancelaciones; consulta estadísticas y bitácora |
@@ -43,10 +51,10 @@ El Director y el personal con permiso tienen además un **visor municipal** (`/p
 | --- | --- |
 | ![Portada pública](docs/capturas/01-portada.jpg) | ![Mis predios del ciudadano](docs/capturas/02-mis-predios.jpg) |
 | Portada pública | Mis predios: lista, ficha y mapa |
-| ![Mis predios en 3D sobre el satelital](docs/capturas/03-mis-predios-3d.jpg) | ![Visor municipal del personal](docs/capturas/04-visor-municipal.jpg) |
-| El mismo predio en 3D sobre el satelital | Visor municipal del personal, por regiones |
+| ![Vista 3D sobre el satelital](docs/capturas/03-vista-3d.jpg) | ![Visor municipal del personal](docs/capturas/04-visor-municipal.jpg) |
+| Vista 3D sobre el satelital: cada predio con su volumen ilustrativo | Visor municipal del personal, por regiones |
 
-Salen de la app local con datos ficticios. Para volver a tomarlas después de un cambio de diseño: `make all` y luego `make capturas`.
+Salen de la app local con datos ficticios. Para volver a tomarlas después de un cambio de diseño: `make all` y luego `make capturas` (con `CAPTURA_3D_BUSCAR=<clave de un predio con edificio>` para acercar la vista 3D).
 
 ---
 
@@ -175,6 +183,28 @@ Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [gu
 
 El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `make totp CLAVE="..."` da el código del momento.
 
+### Demostrar un pago sin llaves de Openpay
+
+Usa una base local o de test con datos ficticios. Para emitir recibos se requiere el worker de la API activo, una llave registrada (`make demo llave` en una base nueva) y Typst. `ARCHIVOS=disco` permite conservar los PDF entre reinicios sin usar R2.
+
+Reinicia la API con `ASPNETCORE_ENVIRONMENT=Development` en local (o `Test` en una instancia de test) y `PASARELA_COMPLETAR=1`. Puedes pasar las variables al proceso sin editar `.env`. En PowerShell, desde la raíz:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:PASARELA_COMPLETAR = '1'
+$env:ARCHIVOS = 'disco'
+dotnet run --project backend/src/Catastro.Api
+```
+
+Sin llaves de Openpay la API selecciona la pasarela ficticia. Para usarla en una copia que sí tiene llaves de sandbox, agrega `$env:PASARELA = 'falsa'` en la misma terminal antes de iniciar la API. El log de arranque muestra si el modo de demostración quedó activo.
+
+1. Abre la web e inicia sesión con `ciu@demo.catastro.example` y la contraseña demo indicada arriba.
+2. En **Mis trámites**, abre una cédula de ese ciudadano en **Por pagar**. Si todavía no hay una, solicita una cédula desde la cuenta demo y aprueba su expediente con la cuenta Gestor.
+3. Pulsa **Pagar**, elige **Transferencia SPEI** o **Efectivo en tienda** y pulsa el botón con el importe. La cédula queda **Pagada** para que el Gestor continúe su captura.
+4. Espera a que el worker emita el recibo y abre el PDF desde la confirmación. Usa otra cédula **Por pagar** para probar el otro método.
+
+Para desactivar el modo, reinicia con `PASARELA_COMPLETAR=0`. SPEI y tienda vuelven a generar referencias pendientes. Las referencias ficticias creadas antes de activar el modo se pueden cerrar con `make pagar FOLIO=CAT-…` en local o test. Tarjeta requiere las llaves públicas para tokenizar con Openpay.js y se prueba con el flujo de Openpay Sandbox.
+
 ### Comandos
 
 `make` sin argumentos muestra la ayuda completa.
@@ -252,6 +282,24 @@ El detalle, casilla por casilla, está en [`PLAN.md`](PLAN.md).
 
 ---
 
+## Equipo
+
+Cada módulo tiene un dueño; las tareas viven en los [issues](https://github.com/PakoFX/catastro/issues) y el reparto completo está en [`docs/tareas/README.md`](docs/tareas/README.md).
+
+| Quién | Área | Módulos |
+| --- | --- | --- |
+| Pako ([@PakoFX](https://github.com/PakoFX)) | **Cartografía e infraestructura** (GIS · DevOps) | Mapa y 3D, editor cartográfico, valores, estadísticas, despliegue, CI y releases |
+| Kat ([@KatiaChable](https://github.com/KatiaChable)) | **Frontend** (UI/UX) | Portal y diseño de todas las pantallas |
+| César ([@cesar-trujillo](https://github.com/cesar-trujillo)) | **Seguridad y acceso** | Cuentas y acceso, roles y permisos, firma de documentos |
+| Eve ([@EveAz-c](https://github.com/EveAz-c)) | **Padrón y movimientos** | Vinculación de predios y movimientos catastrales |
+| Diony ([@DionyDRz](https://github.com/DionyDRz)) | **Trámites y documentos** | Trámites, documentos y validación |
+| Miguel ([@CarMig212](https://github.com/CarMig212)) | **Operación del personal** | Casos y bandeja, administración y bitácora |
+| Jessica ([@JessicaHZ](https://github.com/JessicaHZ)) | **Pagos** | Pagos y recibos, verificador público |
+
+¿Quieres colaborar? Lee [`AGENTS.md`](AGENTS.md): cómo se levanta en local, cómo se trabaja (rama → PR → CI en verde → «Rebase and merge») y qué hacer si algo falla.
+
+---
+
 ## Documentación
 
 | Documento | Dónde |
@@ -266,6 +314,12 @@ El detalle, casilla por casilla, está en [`PLAN.md`](PLAN.md).
 | Prototipo de interfaz | [`docs/prototipo/`](docs/prototipo/) |
 | Identidad gráfica | [`docs/identidad/`](docs/identidad/) |
 | Índice completo | [`docs/README.md`](docs/README.md) |
+
+## Derechos
+
+**Todos los derechos reservados.** El repositorio es público solo para consulta: no tiene licencia de uso, así que nadie puede copiar, modificar ni reutilizar su código, documentación o datos sin permiso escrito del equipo. Detalle en [`LICENSE`](LICENSE).
+
+El nombre, el escudo, el logotipo y la identidad gráfica del **H. Ayuntamiento de Coatzacoalcos** son de sus titulares, no del equipo. Se usan solo con fines académicos; este prototipo no tiene relación, aval ni validez oficial con el Ayuntamiento. Los mapas y datos de INEGI, OpenStreetMap y Esri conservan sus propias licencias. Todos los datos de personas, predios y pagos son ficticios.
 
 ---
 

@@ -28,17 +28,25 @@ public sealed partial class Typst(ILogger<Typst> log)
     public Task<byte[]> NoAdeudo(JsonObject datos, CancellationToken ct = default) =>
         Compilar("no_adeudo.typ", datos, Texto(datos, "url_verificacion"), ct);
 
+    /// <summary>Acuse de recibo de la solicitud (<c>acuse.typ</c>, RF-TRA-03).</summary>
+    public Task<byte[]> Acuse(JsonObject datos, CancellationToken ct = default) =>
+        Compilar("acuse.typ", datos, Texto(datos, "url_verificacion"), ct);
+
     /// <summary>Recibo oficial (<c>recibo.typ</c>).</summary>
     public Task<byte[]> Recibo(JsonObject datos, CancellationToken ct = default) =>
         Compilar("recibo.typ", datos, Texto(datos, "url_verificacion"), ct);
 
     /// <summary>Orden de pago (<c>orden_pago.typ</c>): el QR lleva a <c>url_pago</c>.</summary>
     public Task<byte[]> OrdenPago(JsonObject datos, CancellationToken ct = default) =>
-        Compilar("orden_pago.typ", datos, Texto(datos, "url_pago"), ct);
+        Compilar("orden_pago.typ", datos, datos["url_pago"]?.GetValue<string>(), ct);
 
     /// <summary>Reporte de servicios por colonia (<c>estadisticas.typ</c>), sin QR.</summary>
     public Task<byte[]> Estadisticas(JsonObject datos, CancellationToken ct = default) =>
         Compilar("estadisticas.typ", datos, null, ct);
+
+    /// <summary>Reporte de adeudo, recaudación o trámites, sin QR.</summary>
+    public Task<byte[]> ReporteEstadisticas(JsonObject datos, CancellationToken ct = default) =>
+        Compilar("reporte-estadisticas.typ", datos, null, ct);
 
     private static string Texto(JsonObject d, string campo) => d[campo]?.GetValue<string>() ?? "";
 

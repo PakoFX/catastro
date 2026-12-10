@@ -49,7 +49,12 @@ function Ingreso() {
       const error = aplicarErrorApi(form, e)
       if (error.status === 401) {
         form.clearErrors('root')
-        form.setError('contrasena', { message: 'Los datos de acceso no coinciden' }, { shouldFocus: true })
+        // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): el aviso cubre los dos casos.
+        form.setError(
+          'contrasena',
+          { message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos.' },
+          { shouldFocus: true },
+        )
       }
       return
     }
@@ -61,14 +66,13 @@ function Ingreso() {
   }
 
   return (
-    <LayoutAcceso panelAmplio>
+    <LayoutAcceso>
       <div className="flex flex-col gap-1">
         <h1 className="font-serif text-h2 font-normal">Te damos la bienvenida</h1>
         <p className="text-muted-foreground">Inicia sesión con tu correo, CURP o RFC.</p>
       </div>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-          <ErrorFormulario mensaje={form.formState.errors.root?.message} />
           <FormField
             control={form.control}
             name="correo"
@@ -105,9 +109,9 @@ function Ingreso() {
           </div>
           <p className="mt-2 text-sd text-muted-foreground">
             Al iniciar sesión aceptas el{' '}
-            <a href="/privacidad" className="text-primary underline">
+            <Link to="/privacidad" className="text-primary underline">
               aviso de privacidad
-            </a>
+            </Link>
             . Tus datos se usan solo para trámites catastrales.
           </p>
           <Button type="submit" className="mt-2 w-full" disabled={form.formState.isSubmitting}>
@@ -118,6 +122,7 @@ function Ingreso() {
       <p className="border-t pt-4 text-center text-sd text-muted-foreground">
         ¿Trabajas en el Ayuntamiento? Entra con tu correo institucional; te pediremos tu código de verificación.
       </p>
+      <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
     </LayoutAcceso>
   )
 }

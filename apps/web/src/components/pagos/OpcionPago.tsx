@@ -27,7 +27,7 @@ export function OpcionPago({
   return (
     // El borde elegido se engruesa con sombra interior, no con `border-2` (eso mueve 1 px todo).
     <div
-      className="rounded-md border has-checked:border-primary has-checked:bg-accent has-checked:shadow-[inset_0_0_0_1px_var(--color-primary)]"
+      className="rounded-md border border-border bg-card has-checked:border-primary has-checked:bg-accent has-checked:shadow-[inset_0_0_0_1px_var(--color-primary)]"
       onFocusCapture={(e) => {
         if (e.target instanceof HTMLInputElement && e.target.type !== 'radio') onElegir(valor)
       }}
@@ -48,7 +48,7 @@ export function OpcionPago({
           <span className="text-sd text-muted-foreground">{descripcion}</span>
         </span>
       </label>
-      {children && <div className={cn('px-4 pb-4 transition-opacity sm:pl-11', !elegido && 'opacity-60')}>{children}</div>}
+      {children && <div className={cn('px-4 pb-4 transition-opacity sm:pl-11', !elegido && '[&_input]:opacity-60')}>{children}</div>}
     </div>
   )
 }

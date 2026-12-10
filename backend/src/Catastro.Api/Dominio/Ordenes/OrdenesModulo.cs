@@ -21,7 +21,8 @@ public sealed class OrdenesModulo : IModulo
     private const string AutorizarPermiso = "movimiento:autorizar:todos";
     private const string AutorizarAlta = "movimiento:autorizar:alta";
     private static readonly string[] Autorizan = [AutorizarPermiso, AutorizarAlta];
-    private static readonly string[] Ver = [TrazarPermiso, AutorizarPermiso, AutorizarAlta, "ot:abrir:todos"];
+    // EVE-15 (#472): `tramite:ver:todos` deja al Administrador ver las órdenes sin tocarlas (ADR-0011).
+    private static readonly string[] Ver = [TrazarPermiso, AutorizarPermiso, AutorizarAlta, "ot:abrir:todos", "tramite:ver:todos"];
 
     public static void Mapear(RouteGroupBuilder api)
     {
@@ -40,7 +41,8 @@ public sealed class OrdenesModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/ordenes-trabajo", Listar).WithName("listar_ordenes")
             .WithSummary("Órdenes de trabajo, de la más vieja a la más nueva.")
-            .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.")
+            .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` "
+                + "o `tramite:ver:todos` (solo lectura).")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapGet("/ordenes-trabajo/{id:long}", Detalle).WithName("detalle_orden")
             .WithSummary("Una orden con su borrador y cómo valida hoy.")
@@ -49,6 +51,15 @@ public sealed class OrdenesModulo : IModulo
             .WithSummary("Validación en vivo de un trazo (RF-EDI-03): área, municipio, manzana y traslapes. No guarda nada.")
             .WithDescription("Permiso `predio:trazar:ot`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(422);
+        g.MapGet("/ordenes-trabajo/{id:long}/regiones-manzana", RegionesManzana).WithName("regiones_manzana_ot")
+            .WithSummary("Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana.")
+            .WithDescription("Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. "
+                + "Permisos `predio:trazar:ot` y `valor:proponer:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/ordenes-trabajo/{id:long}/propuestas-manzana", ProponerManzana).WithName("proponer_manzana_ot")
+            .WithSummary("Guarda el lote y propone una manzana desde una orden de alta.")
+            .WithDescription("Permisos `predio:trazar:ot` y `valor:proponer:todos`.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPut("/ordenes-trabajo/{id:long}/trazo", Trazar).WithName("trazar")
             .WithSummary("Guarda el borrador del trazo (RF-EDI-01/02); 422 si no valida.")
             .WithDescription("Permiso `predio:trazar:ot`.")
@@ -80,11 +91,11 @@ public sealed class OrdenesModulo : IModulo
                 + "tiene 5 días hábiles para oponerse. Permiso `tramite:solicitar:propios`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/predios/mios/oposiciones", MisOposiciones).WithName("mis_oposiciones")
-            .WithSummary("RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.")
+            .WithSummary("RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo para oponerte.")
             .WithDescription("Permiso `predio:ver:propios`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/tramites/{folio}/oposicion", Oponerse).WithName("oponerse")
-            .WithSummary("RF-MOV-02: el propietario vigente se opone dentro del plazo; el predio pasa a controversia.")
+            .WithSummary("RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo; el predio pasa a controversia.")
             .WithDescription("El Director la resuelve. Permiso `predio:ver:propios`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
@@ -137,6 +148,22 @@ public sealed class OrdenesModulo : IModulo
         return TypedResults.Ok(DetalleOrden.De(d, v));
     }
 
+    private static async Task<Ok<IReadOnlyList<RegionManzana>>> RegionesManzana(long id, double lon, double lat, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(TrazarPermiso);
+        s.Exigir("valor:proponer:todos");
+        return TypedResults.Ok(await ServicioOrdenes.RegionesManzana(pg, s.Ctx, id, lon, lat, ct));
+    }
+
+    private static async Task<Ok<DetalleOrden>> ProponerManzana(long id, SolicitudManzanaOt solicitud, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(TrazarPermiso);
+        s.Exigir("valor:proponer:todos");
+        await ServicioOrdenes.ProponerManzana(pg, s.Ctx, reloj, id, solicitud, ct);
+        var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
+        return TypedResults.Ok(DetalleOrden.De(d, v));
+    }
+
     private static async Task<Ok<DetalleOrden>> Descartar(long id, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir(TrazarPermiso);
@@ -153,7 +180,7 @@ public sealed class OrdenesModulo : IModulo
 
     private static async Task<Ok<DetalleOrden>> Autorizar(long id, Sesion s, Pg pg, CancellationToken ct)
     {
-        ExigirAlguno(s, Autorizan);
+        s.ExigirReciente(Autorizan.FirstOrDefault(s.Tiene) ?? Autorizan[0]);
         return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Autorizar(pg, s.Ctx, id, ExigirPara(s), ct), null));
     }
 
@@ -183,7 +210,7 @@ public sealed class OrdenesModulo : IModulo
     {
         s.Exigir("predio:ver:propios");
         var v = await ServicioOrdenes.Pendientes(pg, s.Ctx, ct);
-        return TypedResults.Ok(v.Select(o => new OposicionAbierta(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta)).ToArray());
+        return TypedResults.Ok(v.Select(o => new OposicionAbierta(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta, o.Vecino)).ToArray());
     }
 
     private static async Task<NoContent> Oponerse(string folio, CuerpoOposicion c, Sesion s, Pg pg, CancellationToken ct)

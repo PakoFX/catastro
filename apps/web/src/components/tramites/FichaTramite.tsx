@@ -6,77 +6,100 @@ import type { DetalleTramiteOutput, RequisitoTramiteOutput } from '@/lib/api/mod
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 
+import { AcuseRecibo } from './AcuseRecibo'
 import { DocumentoEmitido } from './DocumentoEmitido'
 import { Historial } from './Historial'
+import { PredialConsultado } from './PredialConsultado'
 import { Requisitos } from './Requisitos'
 
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
+ * `ayuda` = texto del aviso de arriba cuando el del estado no basta;
  * `responsables` = renglones extra de la ficha que solo ve el personal (Gestor y quién autorizó).
  */
 export function FichaTramite({
   tramite: t,
+  ayuda,
   accionesDocumento,
   revisionesDocumento,
   responsables,
+  trabajo,
+  audiencia = 'solicitante',
   children,
 }: {
   tramite: DetalleTramiteOutput
+  ayuda?: string
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
   revisionesDocumento?: ReactNode
   responsables?: ReactNode
+  trabajo?: ReactNode
+  audiencia?: 'solicitante' | 'personal'
   children?: ReactNode
 }) {
-  const estado = estadoTramite(t.estado)
+  const delEstado = estadoTramite(t.estado)
+  const estado = ayuda ? { ...delEstado, ayuda } : delEstado
+  const direccion = t.direccion?.trim()
+  const clave = t.clave?.trim()
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="font-mono text-sd text-muted-foreground">{t.folio}</p>
           <h1 className="font-serif text-h1">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</h1>
-          <p className="text-b1 text-muted-foreground">
-            {t.direccion} · <span className="font-mono">{formatoClave(t.clave)}</span>
-          </p>
+          {(direccion || clave) && (
+            <p className="wrap-anywhere text-b1 text-muted-foreground">
+              {direccion}{direccion && clave && ' · '}{clave && <span className="font-mono">{formatoClave(clave)}</span>}
+            </p>
+          )}
         </div>
         <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
       </header>
 
       {/* El texto cambia con el estado: en teléfono se reservan 3 renglones (el más largo). */}
-      <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-muted p-4 text-b1 sm:min-h-0">
+      <p role="status" className="min-h-[calc(3lh+2rem)] rounded-md bg-card p-4 text-b1 inset-ring inset-ring-border sm:min-h-0">
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
       </p>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {t.tipo === 'predial' ? (
-          <Panel titulo="Predial">
-            <p>Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.</p>
-          </Panel>
-        ) : (
-          <Panel titulo="Expediente">
-            <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
-            <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
-          </Panel>
-        )}
-        <div className="flex flex-col gap-6">
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:grid-rows-[min-content_1fr]">
+        <div className="min-w-0">
+          {t.tipo === 'predial' ? (
+            <Panel titulo="Predial">
+              <p>{audiencia === 'personal'
+                ? 'Este pago no requiere documentos. Al confirmarse, se abonan los bimestres y se genera el recibo.'
+                : 'Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.'}</p>
+            </Panel>
+          ) : (
+            <Panel titulo="Expediente">
+              <Requisitos folio={t.folio} requisitos={t.requisitos} acciones={accionesDocumento} />
+              <PredialConsultado predial={t.predial} />
+              <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
+            </Panel>
+          )}
+        </div>
+        <div className="@container flex min-w-0 flex-col gap-6 md:col-start-2 md:row-span-2 md:row-start-1">
           <Panel titulo="Historial">
             <Historial eventos={t.eventos} />
           </Panel>
           {revisionesDocumento}
-          <dl className="grid gap-2 text-sd">
-            <div>
-              <dt className="text-muted-foreground">A nombre de</dt>
-              <dd className="font-semibold">{t.titular}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Solicitado</dt>
-              <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
-            </div>
-            {responsables}
-          </dl>
+          <Panel titulo="Datos de la solicitud">
+            <dl className="grid gap-2 text-sd">
+              <div>
+                <dt className="text-muted-foreground">A nombre de</dt>
+                <dd className="font-semibold">{t.titular}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Solicitado</dt>
+                <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
+              </div>
+              {responsables}
+            </dl>
+          </Panel>
           {children}
-          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} />}
+          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
+          {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}
         </div>
+        {trabajo && <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1">{trabajo}</div>}
       </div>
     </>
   )

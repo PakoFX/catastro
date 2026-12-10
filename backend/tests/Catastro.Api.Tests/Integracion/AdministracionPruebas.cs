@@ -200,7 +200,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(5, Elementos(roles).Count(r => r.GetProperty("sistema").GetBoolean())); // otra prueba puede tener uno creado
         var admRol = Elementos(roles).First(r => r.GetProperty("clave").GetString() == "ADM");
         Assert.True(admRol.GetProperty("usuarios").GetInt64() >= 1);
-        Assert.All(admRol.GetProperty("permisos").EnumerateArray(), p => Assert.False(p.GetProperty("permiso").GetString()!.StartsWith("tramite:", StringComparison.Ordinal)));
+        // MIG-13 (#451, ADR-0011): ve trámites y reasigna casos, pero no firma, autoriza, cobra ni pide trámites.
+        var deAdm = admRol.GetProperty("permisos").EnumerateArray().Select(p => p.GetProperty("permiso").GetString()!).ToList();
+        Assert.Contains("tramite:ver:todos", deAdm);
+        Assert.Contains("caso:reasignar:todos", deAdm);
+        Assert.DoesNotContain(deAdm, p => p.StartsWith("cedula:", StringComparison.Ordinal) || p.StartsWith("movimiento:", StringComparison.Ordinal)
+            || p.StartsWith("pago:", StringComparison.Ordinal) || p.StartsWith("tramite:solicitar:", StringComparison.Ordinal));
     }
 
     /// <summary>RF-ADM-01: cambiar el rol cierra las sesiones de la cuenta; nadie se cambia el suyo.</summary>
@@ -262,6 +267,69 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", desbloquear, cookie)).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", desbloquear, cookie)).Estado);
         Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
+    }
+
+    /// <summary>MIG-5 (#237): la baja cierra las sesiones, impide entrar, conserva el historial y devuelve al reparto los casos del Gestor.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_BajaCierraSesionesConservaHistorialYLiberaCasos()
+    {
+        var (yo, cookie) = await Adm();
+        var ges = await CrearUsuario(Rol.Gestor, await new Argon().Hashear(Contrasena.Nueva(Clave)));
+        var suSesion = await Sesion(ges.Id, true);
+        var (ciudadano, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
+        var alta = await ciudadano.PostAsync(new Uri("/api/v1/tramites", UriKind.Relative), System.Net.Http.Json.JsonContent.Create(new { tipo = "cedula", predio }));
+        Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
+        var folio = (await alta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("folio").GetString()!;
+        await Escenario.Sql(
+            "UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @ges, asignado_en = now() WHERE folio = @folio", new { ges = ges.Id, folio });
+
+        var baja = $"/api/v1/usuarios/{ges.Id}/baja";
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{yo.Id}/baja", cookie, new { motivo = "probar la autobaja" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", baja, cookie, new { motivo = " x " })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", baja, await Sesion(yo.Id, false), new { motivo = "sin segundo factor" })).Estado);
+        var motivo = $"Dejó de laborar en Catastro {Guid.CreateVersion7():N}";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", baja, cookie, new { motivo })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", baja, cookie, new { motivo })).Estado);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
+        Assert.NotEqual(HttpStatusCode.NoContent, await Login(ges.Correo));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{ges.Id}/desbloquear", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("PATCH", $"/api/v1/usuarios/{ges.Id}", cookie, new { celular = "2291234567" })).Estado);
+        // La cuenta y su historial siguen ahí; el caso volvió al reparto con su movimiento.
+        Assert.Equal(1, await Escenario.Escalar<int>("SELECT count(*)::int FROM seguridad.usuario WHERE usuario_id = @id AND estado = 'baja'", new { id = ges.Id }));
+        Assert.Null(await Escenario.Escalar<long?>("SELECT asignado_a FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            "SELECT count(*)::int FROM tramites.caso_movimiento m JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio AND m.tipo = 'liberar' AND m.de = @ges",
+            new { folio, ges = ges.Id }));
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={ges.Id}&accion=baja", cookie);
+        Assert.Equal(1, b.GetProperty("total").GetInt64());
+        Assert.Equal(motivo, Elementos(b).Single().GetProperty("cambios")[0].GetProperty("nuevo").GetString());
+    }
+
+    /// <summary>MIG-5 (#237): el Administrador corrige el nombre y el celular; el celular vuelve a quedar sin verificar y el cambio va a la bitácora.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_EditarDatosDeUnaCuenta()
+    {
+        var (_, cookie) = await Adm();
+        var otro = await CrearUsuario(Rol.Gestor);
+        await Escenario.Sql("UPDATE seguridad.usuario SET celular_verificado_en = now() WHERE usuario_id = @id", new { id = otro.Id });
+        var ruta = $"/api/v1/usuarios/{otro.Id}";
+        var (e, p) = await Pedir("PATCH", ruta, cookie, new { nombre = "Ana", celular = "123" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.True(p.GetProperty("campos").TryGetProperty("primer_apellido", out _) && p.GetProperty("campos").TryGetProperty("celular", out _), p.ToString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PATCH", ruta, cookie, new { })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PATCH", ruta, cookie, new { nombre = " Ana María ", primer_apellido = "Lara", segundo_apellido = "", celular = "229 555 0101" })).Estado);
+        var datos = await Escenario.Escalar<string>(
+            """
+            SELECT concat_ws('|', p.nombres, p.apellido_paterno, coalesce(p.apellido_materno, '-'), u.celular, u.celular_verificado_en IS NOT NULL)
+              FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @id
+            """,
+            new { id = otro.Id });
+        Assert.Equal("Ana María|Lara|-|+522295550101|f", datos);
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&accion=editar_datos", cookie);
+        Assert.Equal(1, b.GetProperty("total").GetInt64());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PATCH", ruta, await Sesion(otro.Id, true), new { celular = "2295550102" })).Estado);
     }
 
     /// <summary>RF-ADM-02: la bitácora resume los cambios sin mostrar hashes ni secretos TOTP.</summary>
@@ -369,6 +437,10 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         (e3, p) = await Pedir("POST", "/api/v1/tarifas", cookie, Nueva("1.00", hoy.AddDays(-1)));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
         Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("vigente_desde").ValueKind);
+        // JES-4 (#244): en UMA no se publica (no se podría cobrar en línea).
+        (e3, p) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto, monto = "10.00", unidad_cobro = "UMA", vigente_desde = F(hoy.AddDays(1)) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("unidad_cobro").ValueKind);
         // Ni siquiera el dueño de las tablas edita un monto publicado.
         await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync("UPDATE catalogo.tarifa SET monto = 1 WHERE tarifa_id = @anterior", new { anterior }));
 
@@ -470,9 +542,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.OK, e2);
         Assert.True(catalogo.GetProperty("total").GetInt64() >= 10);
         // Separación de funciones y candado del ADM: 422 sin tocar nada.
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("tramite:ver:todos") })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("cedula:firmar:todos") })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = new[] { "bitacora:leer:todos" } })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = new[] { "no:existe:nada" } })).Estado);
+        // #204: ni el GES ni el DIR de sistema reciben permisos de administrar.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("usuario:administrar:todos") })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/DIR/permisos", c, new { permisos = PermisosDe(roles, "DIR").Append("trabajo:administrar:todos") })).Estado);
         // Agregar y devolver: solo se agrega para no estorbar a otras pruebas que usen GES.
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", ruta, c, new { permisos = originales.Append("bitacora:leer:todos") })).Estado);
         Assert.Contains("bitacora:leer:todos", PermisosDe((await Get("/api/v1/roles", c)).Cuerpo, "GES"));
@@ -494,7 +569,9 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         while (EnumBd.TryParse<Rol>(clave, out _));
         object Cuerpo(string @base, string[] permisos) => new { clave = clave.ToLowerInvariant(), @base, nombre = "Supervisor de prueba", permisos };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("CIU", []))).Estado);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["tramite:ver:todos"]))).Estado); // separación de funciones
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["movimiento:autorizar:todos"]))).Estado); // separación de funciones
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["usuario:administrar:todos"]))).Estado); // #204
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("DIR", ["catalogo:administrar:todos"]))).Estado);
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["predio:ver:todos"]))).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", []))).Estado);
         var r = Elementos((await Get("/api/v1/roles", c)).Cuerpo).First(x => x.GetProperty("clave").GetString() == clave);
@@ -551,6 +628,41 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.True((await Get(ruta, c)).Cuerpo.GetProperty("integra").GetBoolean());
     }
 
+    /// <summary>
+    /// MIG-6 (#238): una rama (dos filas que siguen al mismo hash, cada una con su hash bien calculado) también rompe la
+    /// cadena. Se inserta a mano como dueño de la base, se verifica en la misma transacción y se deshace.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_02_UnaRamaRompeLaCadena()
+    {
+        var (yo, _) = await Adm();
+        await using var d = Dueno();
+        await d.OpenAsync();
+        await using var tx = await d.BeginTransactionAsync();
+        // El ALTER bloquea la tabla: mientras dure la transacción, las demás pruebas no escriben en la bitácora.
+        await d.ExecuteAsync("SET LOCAL TimeZone = 'UTC'; ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_hash", transaction: tx);
+        const string verificar = "SELECT total, rotos, primer_roto FROM auditoria.verificar_bitacora()";
+        var (total0, rotos0, _) = await d.QuerySingleAsync<(long, long, long?)>(verificar, transaction: tx);
+        var rama = await d.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO auditoria.bitacora (usuario_id, accion, entidad, entidad_id, valor_anterior, valor_nuevo, fecha_hora, hash_anterior, hash)
+            SELECT usuario_id, accion, entidad, entidad_id || '-rama', valor_anterior, valor_nuevo, fecha_hora, hash_anterior,
+                   digest(coalesce(hash_anterior, ''::bytea) ||
+                          convert_to(concat_ws('|', usuario_id, accion, entidad, entidad_id || '-rama',
+                                               valor_anterior::text, valor_nuevo::text, fecha_hora::text), 'UTF8'), 'sha256')
+              FROM auditoria.bitacora
+             WHERE entidad = 'seguridad.usuario' AND entidad_id = @u AND accion = 'INSERT'
+            RETURNING bitacora_id
+            """,
+            new { u = yo.Id.ToString(CultureInfo.InvariantCulture) },
+            tx);
+        var (total, rotos, primer) = await d.QuerySingleAsync<(long, long, long?)>(verificar, transaction: tx);
+        await tx.RollbackAsync();
+        // Solo la rama: su hash está bien calculado, pero repite el hash anterior de otra fila.
+        Assert.Equal((total0 + 1, rotos0 + 1), (total, rotos));
+        Assert.True(rotos0 > 0 || primer == rama, $"primer roto {primer}, rama {rama}");
+    }
+
     /// <summary>Portada de roles.rs: cada rol del dominio existe y sus permisos parsean.</summary>
     [Fact]
     public async Task CadaRolDelDominioExisteYSusPermisosParsean()
@@ -569,8 +681,8 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     /// <summary>RF-ROL-01: los permisos de cada rol de sistema son exactamente los de la matriz (ERS §14.1).</summary>
     [Theory]
     [InlineData("MOR", "documento:subir:propios pago:pagar:propios predio:ver:instrumento predio:ver:propios predio:vincular:propios tramite:solicitar:instrumento tramite:solicitar:propios")]
-    [InlineData("GES", "cedula:editar:todos cobro:proponer:todos documento:revisar:todos documento:subir:todos identidad:validar:todos movimiento:abrir:exento ot:abrir:todos pago:conciliar:todos pago:proponer:todos predio:trazar:ot predio:ver:todos recibo:pedir_cancelacion:todos tramite:solicitar:a_nombre tramite:ver:todos valor:proponer:todos")]
-    [InlineData("DIR", "bitacora:leer:todos caso:reasignar:todos cedula:firmar:todos cobro:autorizar:todos controversia:resolver:todos estadistica:ver:todos movimiento:autorizar:alta movimiento:autorizar:todos pago:conciliar:todos pago:resolver:todos predio:ver:todos recibo:cancelar:todos tramite:ver:todos valor:autorizar:todos")]
+    [InlineData("GES", "cedula:editar:todos cobro:proponer:todos documento:revisar:todos documento:subir:todos identidad:validar:todos movimiento:abrir:exento ot:abrir:todos pago:conciliar:todos pago:proponer:todos pago:referencia:todos predio:trazar:ot predio:ver:todos recibo:pedir_cancelacion:todos tramite:solicitar:a_nombre tramite:ver:todos valor:proponer:todos")]
+    [InlineData("DIR", "bitacora:leer:todos caso:reasignar:todos cedula:firmar:todos cobro:autorizar:todos controversia:resolver:todos estadistica:ver:todos movimiento:autorizar:alta movimiento:autorizar:exento movimiento:autorizar:todos pago:conciliar:todos pago:resolver:todos predio:ver:todos recibo:cancelar:todos tramite:ver:todos valor:autorizar:todos")]
     public async Task Rf_Rol_01_PermisosDeLaMatriz(string clave, string esperados)
     {
         await using var d = Dueno();
@@ -595,6 +707,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
     [InlineData("ADM", "controversia:resolver:todos")]
     [InlineData("DIR", "predio:trazar:ot")]
     [InlineData("DIR", "cedula:editar:todos")]
+    [InlineData("GES", "usuario:administrar:todos")] // #204: administrar solo el ADM
+    [InlineData("GES", "catalogo:administrar:todos")]
+    [InlineData("GES", "trabajo:administrar:todos")]
+    [InlineData("DIR", "usuario:administrar:todos")]
+    [InlineData("DIR", "catalogo:administrar:todos")]
+    [InlineData("DIR", "trabajo:administrar:todos")]
     public async Task Rf_Rol_02_LaBaseNoRecibePermisosProhibidos(string clave, string permiso)
     {
         await using var d = Dueno();

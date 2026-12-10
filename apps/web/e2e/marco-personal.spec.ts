@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test'
+
+const permisosPorRol = {
+  GES: ['tramite:ver:todos', 'documento:revisar:todos'],
+  DIR: ['tramite:ver:todos', 'cedula:firmar:todos'],
+  ADM: ['usuario:administrar:todos'],
+}
+
+for (const rol of ['GES', 'DIR', 'ADM'] as const) {
+  test(`KAT-8: ${rol} tiene foco, tema y una sola seccion seleccionada`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+      json: { rol, nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol[rol] },
+    }))
+    await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
+    await page.route('**/api/v1/tramites?**', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.addInitScript(() => localStorage.setItem('catastro.preferencias', JSON.stringify({ tema: 'claro', texto: 'normal' })))
+    await page.goto('/personal')
+    const menu = page.getByRole('navigation', { name: 'Secciones' })
+    await expect(menu.locator('[aria-current="page"]')).toHaveText('Inicio')
+    await expect.poll(() => menu.evaluate((nodo) => ({
+      horizontal: nodo.scrollWidth > nodo.clientWidth,
+      vertical: nodo.scrollHeight > nodo.clientHeight,
+    }))).toEqual({ horizontal: !test.info().project.name.includes('escritorio'), vertical: false })
+    const fondoClaro = await menu.evaluate((nodo) => getComputedStyle(nodo).backgroundColor)
+    await page.getByRole('button', { name: 'Tema oscuro' }).click()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(menu).not.toHaveCSS('background-color', fondoClaro)
+    await page.getByRole('button', { name: 'Agrandar texto' }).click()
+    await expect(page.locator('html')).toHaveCSS('font-size', '18px')
+
+    await menu.focus()
+    for (const enlace of await menu.getByRole('link').all()) {
+      await page.keyboard.press('Tab')
+      await expect(enlace).toBeFocused()
+      await expect(enlace).toHaveCSS('outline-width', '2px')
+    }
+
+    if (rol === 'ADM') return
+    const bandeja = menu.getByRole('link', { name: /Bandeja de tr.mites/ })
+    const filtro = menu.getByRole('link', { name: rol === 'DIR' ? /Firma de c.dulas/ : /Revisi.n de documentos/ })
+    await filtro.click()
+    await expect(menu.locator('[aria-current="page"]')).toHaveCount(1)
+    await expect(filtro).toHaveAttribute('aria-current', 'page')
+    await bandeja.click()
+    await expect(menu.locator('[aria-current="page"]')).toHaveCount(1)
+    await expect(bandeja).toHaveAttribute('aria-current', 'page')
+  })
+}
+
+test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+    json: { rol: 'ADM', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol.ADM },
+  }))
+  await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
+  await page.goto('/personal')
+  const barra = page.getByRole('banner')
+  const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
+  await expect(barra.getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
+  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  await expect(ayuda).toHaveCSS('position', 'fixed')
+  const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
+  await expect(ayuda).toHaveCSS('right', margen)
+  await expect(ayuda).toHaveCSS('bottom', margen)
+  await ayuda.focus()
+  await expect(ayuda).toBeFocused()
+  await expect(ayuda).toHaveCSS('outline-width', '2px')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL((url) => url.pathname === '/ayuda')
+})

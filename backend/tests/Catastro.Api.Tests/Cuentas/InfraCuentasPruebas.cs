@@ -51,6 +51,18 @@ public class InfraCuentasPruebas
         Assert.Throws<FormatException>(() => Totp.Verificar("no-es-base32!", "287082", 59));
     }
 
+    /// <summary>El paso que se guarda para no aceptar el mismo código dos veces es el del código, no el del reloj.</summary>
+    [Fact]
+    public void PasoDelCodigo()
+    {
+        var b32 = Base32.Codificar("12345678901234567890"u8);
+        Assert.Equal(1L, Totp.Paso(b32, "287082", 59));
+        Assert.Equal(1L, Totp.Paso(b32, "287082", 59 + 30));
+        Assert.Equal(1L, Totp.Paso(b32, "287082", 30 - 1));
+        Assert.Null(Totp.Paso(b32, "287082", 59 + 60));
+        Assert.Null(Totp.Paso(b32, "28708", 59));
+    }
+
     /// <summary>nonce ‖ cifrado ‖ tag generado con <c>cryptography</c> (Python): mismo formato que el crate aes-gcm.</summary>
     [Fact]
     public void DescifraLoQueCifroOtraImplementacion()

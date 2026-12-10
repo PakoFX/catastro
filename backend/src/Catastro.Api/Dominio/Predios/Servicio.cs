@@ -54,7 +54,7 @@ public static class ServicioPredios
         return uuid is not null && geos.Count == 0 ? throw new NoEncontrado("predio") : geos;
     }
 
-    public static async Task<byte[]> Tesela<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Tesela t, string? fondo,
+    public static async Task<TeselaMvt> Tesela<TTx>(IAlmacen<TTx> almacen, Contexto ctx, Tesela t, string? fondo,
         CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPredios
     {
@@ -65,6 +65,16 @@ public static class ServicioPredios
         return mvt;
     }
 
+    public static async Task<long> VersionMapa<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPredios
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var v = await tx.VersionMapa(ct);
+        await tx.Confirmar(ct);
+        return v;
+    }
+
     public static async Task<IReadOnlyList<Colonia>> Colonias<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoPredios
     {
@@ -73,6 +83,22 @@ public static class ServicioPredios
         var colonias = await tx.ColoniasMapa(ct);
         await tx.Confirmar(ct);
         return colonias;
+    }
+
+    /// <summary>RF-VIN-05: predios a la CURP o RFC de la cuenta que aún no ve; se vinculan con el folio.</summary>
+    public static async Task<(string? Identificador, IReadOnlyList<PredioSugerido> Predios)> Sugerencias<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPredios
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        {
+            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+        }
+        var r = await tx.PrediosSugeridos(ct);
+        await tx.Confirmar(ct);
+        return r;
     }
 
     /// <summary>
@@ -93,7 +119,7 @@ public static class ServicioPredios
         {
             throw new Prohibido("tu cuenta de persona moral aún no está validada");
         }
-        // ponytail: dos intentos simultáneos pueden pasar el límite por uno; aceptable para un tope de 5.
+        // EVE-10: el conteo toma un candado por cuenta; los intentos simultáneos se forman y no pasan del máximo.
         var desde = reloj.Ahora().AddMinutes(-ReglasPredio.VentanaVincularMin);
         ReglasPredio.PuedeIntentarVincular(await tx.IntentosFallidosVinculacion(actor.UsuarioId, desde, ct));
 

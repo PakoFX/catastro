@@ -24,10 +24,10 @@ const esquema = z.object({
 })
 
 /**
- * «Verificar otro» + «Escanear código QR». No se busca por folio: los folios son
+ * Pegar el código o escanear el QR. `etiqueta` es la del campo: cambia si ya se está viendo un documento. No se busca por folio: los folios son
  * consecutivos y permitirían recorrer los documentos de todos.
  */
-export function FormularioVerificar() {
+export function FormularioVerificar({ etiqueta = 'Código o enlace del QR' }: { etiqueta?: string }) {
   const navigate = useNavigate()
   const archivo = useRef<HTMLInputElement>(null)
   const [aviso, setAviso] = useState('')
@@ -53,7 +53,7 @@ export function FormularioVerificar() {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-card-foreground sm:p-6">
       <p role="note" className="flex gap-2 rounded-md bg-info-bg p-3 text-sd text-info-fg">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
         Por privacidad no mostramos nombres ni montos. Compara el folio con el documento impreso.
@@ -63,7 +63,7 @@ export function FormularioVerificar() {
           <Campo
             control={form.control}
             name="codigo"
-            etiqueta="Verificar otro documento"
+            etiqueta={etiqueta}
             placeholder="Enlace del QR o código de verificación"
             autoComplete="off"
             spellCheck={false}

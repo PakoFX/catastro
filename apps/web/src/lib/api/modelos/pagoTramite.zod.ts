@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
@@ -28,7 +28,13 @@ export const PagoTramite = zod.object({
 }).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.')
 })),
   "exento": zod.boolean().describe('Bien municipal, ejido o institución: no genera orden de pago (RF-PAG-08).'),
-  "monto": zod.string(),
+  "monto": zod.string().describe('Total a pagar en MXN, incluidos los impuestos que correspondan.'),
+  "subtotal": zod.string().describe('Importe de los conceptos antes de los impuestos del desglose, en MXN.'),
+  "impuestos": zod.array(zod.object({
+  "nombre": zod.string(),
+  "monto": zod.string().nullable().describe('Importe en MXN como texto decimal. Nulo cuando el impuesto no aplica.'),
+  "motivo": zod.string().nullable().describe('Motivo de no aplicación, cuando corresponda.')
+}).describe('Línea del desglose de impuestos del trámite.')).describe('Impuestos del cobro y su tratamiento. El predial permanece entre los conceptos del pago.'),
   "orden": zod.union([zod.null(),zod.object({
   "estado": zod.string().describe('`pendiente`, `pagada`, `expirada` o `cancelada`.'),
   "fecha_limite": zod.iso.datetime({"offset":true})
@@ -37,7 +43,8 @@ export const PagoTramite = zod.object({
   "cancelado": zod.boolean(),
   "folio": zod.string(),
   "uuid": zod.uuid().describe('UUID público que va en el QR (`/v/{uuid}`).')
-}).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional()
+}).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional(),
+  "explicacion": zod.string().nullish().describe('Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).')
 }).describe('Cuánto cuesta el trámite y cómo van sus intentos de pago.')
 
 export type PagoTramite = zod.input<typeof PagoTramite>;

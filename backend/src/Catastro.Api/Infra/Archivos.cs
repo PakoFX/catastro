@@ -14,6 +14,12 @@ public interface IArchivos
 
     /// <exception cref="FileNotFoundException">No existe.</exception>
     Task<byte[]> Leer(string llave, CancellationToken ct = default);
+
+    /// <summary>
+    /// Borra el objeto; si no existe, no hace nada. En el negocio nada se borra: solo se limpian
+    /// cargas que no llegaron a la base (<c>limpiar_archivo</c>).
+    /// </summary>
+    Task Borrar(string llave, CancellationToken ct = default);
 }
 
 /// <summary>En memoria: pruebas y desarrollo sin R2 (se pierden al reiniciar).</summary>
@@ -31,6 +37,12 @@ public sealed class ArchivosEnMemoria : IArchivos
         _datos.TryGetValue(llave, out var d) ? Task.FromResult(d) : throw new FileNotFoundException("no existe", llave);
 
     public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(_datos.ContainsKey(llave));
+
+    public Task Borrar(string llave, CancellationToken ct = default)
+    {
+        _datos.TryRemove(llave, out _);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -65,6 +77,12 @@ public sealed class ArchivosEnDisco(string carpeta) : IArchivos
     }
 
     public Task<bool> Existe(string llave, CancellationToken ct = default) => Task.FromResult(File.Exists(Ruta(llave)));
+
+    public Task Borrar(string llave, CancellationToken ct = default)
+    {
+        File.Delete(Ruta(llave)); // si no existe, no falla
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -136,7 +154,7 @@ public sealed class R2(IAmazonS3 s3, string bucket) : IArchivos, IDisposable
         }
     }
 
-    /// <summary>Borrado (solo pruebas de contrato: en el negocio nada se borra).</summary>
+    /// <summary>S3 responde bien aunque el objeto no exista.</summary>
     public Task Borrar(string llave, CancellationToken ct = default) => s3.DeleteObjectAsync(bucket, llave, ct);
 
     public void Dispose() => s3.Dispose();

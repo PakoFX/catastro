@@ -27,7 +27,8 @@ public abstract record Conciliacion
 }
 
 /// <summary>Cuánto se paga y qué intentos lleva.</summary>
-public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo);
+/// <param name="Explicacion">Por qué se cobra la diferencia de un alta (#490).</param>
+public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo, TipoTramite Tipo, string? Explicacion = null);
 
 public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
 
@@ -50,10 +51,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     private const string PagoDesconocido = "pago desconocido";
 
     /// <summary>Guarda el evento y, si es nuevo, encola la re-consulta. <c>true</c> si era nuevo.</summary>
-    public async Task<bool> RecibirEvento(Contexto ctx, string tipo, string openpayId, string cuerpo, CancellationToken ct)
+    internal async Task<bool> RecibirEvento(Contexto ctx, string tipo, string openpayId, DatosCargoWebhook datos, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var nuevo = await tx.RegistrarWebhook(tipo, openpayId, cuerpo, ct);
+        var nuevo = await tx.RegistrarWebhook(tipo, openpayId, datos, ct);
         if (nuevo)
         {
             await tx.Encolar(new ConsultarCargo(openpayId), null, ct);
@@ -63,10 +64,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>Ping de registro: el código queda en la bandeja (ya procesado) para copiarlo al panel de Openpay.</summary>
-    public async Task RecibirVerificacion(Contexto ctx, string codigo, string cuerpo, CancellationToken ct)
+    public async Task RecibirVerificacion(Contexto ctx, string codigo, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        if (await tx.RegistrarWebhook(Verificacion, codigo, cuerpo, ct))
+        if (await tx.RegistrarWebhook(Verificacion, codigo, default, ct))
         {
             await tx.CerrarWebhooks(codigo, null, ct);
         }
@@ -102,6 +103,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
 
         var cargo = await pasarela.ConsultarCargo(openpayId, ct);
+        if (cargo.OpenpayId != openpayId)
+        {
+            throw new InvalidOperationException("Openpay respondió con un identificador de cargo distinto al consultado");
+        }
 
         await using var tx2 = await sistema.Iniciar(ctx, ct);
         // Igual que al iniciar el pago, se bloquea el trámite antes que la orden.
@@ -115,6 +120,13 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx2.Confirmar(ct);
             return new Conciliacion.PagoDesconocido();
         }
+        var resultado = await ActualizarCargo(tx2, pago, tramite, cargo, ct);
+        await tx2.Confirmar(ct);
+        return resultado;
+    }
+
+    private async Task<Conciliacion> ActualizarCargo(PgTx tx, PagoRegistrado pago, Tramite? tramite, CargoPasarela cargo, CancellationToken ct)
+    {
         string? error = null;
         Conciliacion resultado;
         if (pago.Estado == cargo.Estado)
@@ -123,10 +135,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
         else if (pago.Estado.PuedePasarA(cargo.Estado))
         {
-            await tx2.ActualizarPago(pago.Id, cargo, ct);
+            await tx.ActualizarPago(pago.Id, cargo, ct);
             if (cargo.Estado == EstadoCargo.Completed)
             {
-                error = await PagarOrden(tx2, pago.Id, pago.OrdenId, tramite, cargo, ct);
+                error = await PagarOrden(tx, pago.Id, pago.OrdenId, tramite, cargo, ct);
             }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
         }
@@ -134,9 +146,17 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             resultado = new Conciliacion.Ignorado();
         }
-        await tx2.CerrarWebhooks(openpayId, error, ct);
-        await tx2.Confirmar(ct);
+        await tx.CerrarWebhooks(cargo.OpenpayId, error, ct);
         return resultado;
+    }
+
+    private async Task RegistrarCargo(PgTx tx, OrdenPagoId orden, MetodoPago metodo, Tramite? tramite, CargoPasarela cargo, CancellationToken ct)
+    {
+        if (await tx.RegistrarCargo(orden, metodo, cargo, ct) is { } pago && cargo.Estado == EstadoCargo.Completed)
+        {
+            var error = await PagarOrden(tx, pago, orden, tramite, cargo, ct);
+            await tx.CerrarWebhooks(cargo.OpenpayId, error, ct);
+        }
     }
 
     /// <summary>
@@ -224,6 +244,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 var hoy = reloj.Hoy();
                 var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
                 await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                // EVE-12: el aviso a quien se puede oponer sale por la cola, en esta misma transacción.
+                foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(t.Id, ct))
+                {
+                    await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{config.UrlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+                }
             }
         }
         await tx.Encolar(new EmitirRecibo(pago), null, ct);
@@ -277,8 +302,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
         var conceptos = orden is null ? await ConceptosDe(tx, t, ct) : await tx.ConceptosDeOrden(orden.Id, ct);
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
+        var explicacion = orden is not null && t.Tipo == TipoTramite.Alta ? RevisionCobro.Explicacion(await tx.DiferenciaDelAlta(t.Id, ct)) : null;
         await tx.Confirmar(ct);
-        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo);
+        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo, t.Tipo, explicacion);
     }
 
     /// <summary>PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).</summary>
@@ -290,7 +316,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         ReciboEmitido recibo;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
-            var t = await TramiteVisible(tx, folio, ct);
+            var t = await tx.TramiteParaConsultar(folio, ct) ?? throw new NoEncontrado("trámite");
             recibo = await tx.ReciboDelTramite(t.Id, folioRecibo, ct) ?? throw new NoEncontrado("recibo");
             await tx.Confirmar(ct);
         }
@@ -309,7 +335,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         IEnumerable<PgTx.FilaReciboDelTramite> recibos;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
-            var t = await TramiteVisible(tx, folio, ct);
+            var t = await tx.TramiteParaConsultar(folio, ct) ?? throw new NoEncontrado("trámite");
             recibos = await tx.RecibosDelTramite(t.Id, ct);
             await tx.Confirmar(ct);
         }
@@ -349,7 +375,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 : throw new NoEncontrado("orden de pago pendiente");
             if (orden.FechaLimite < ahora)
             {
-                throw new Conflicto("La orden venció; genera una nueva desde la página de pago");
+                throw new Conflicto(t.SolicitanteId is null
+                    ? "La orden venció; genera una nueva desde la bandeja"
+                    : "La orden venció; genera una nueva desde la página de pago");
             }
             cargos = await tx.Cargos(orden.Id, ct);
             conceptos = await tx.ConceptosDeOrden(orden.Id, ct);
@@ -357,9 +385,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx.Confirmar(ct);
         }
         string Referencia(MetodoPago m) => cargos
-            .Where(c => c.Metodo == m && c.Estado == EstadoCargo.InProgress)
+            .Where(c => c.Metodo == m && c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending
+                && c.Referencia is not null)
             .OrderByDescending(c => c.CreadoEn)
-            .FirstOrDefault()?.Referencia ?? "Genérala en la página de pago";
+            .FirstOrDefault()?.Referencia ?? (t.SolicitanteId is null ? "Sin referencia" : "Genérala en la página de pago");
         static DateTimeOffset Local(DateTimeOffset f) => f.ToOffset(Tramites.EmisorDocumentos.HoraLocal);
         var numero = new string([.. t.Folio.Where(char.IsAsciiDigit)]);
         var ejercicio = Local(ahora).ToString("yyyy", CultureInfo.InvariantCulture);
@@ -384,9 +413,12 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             ["curp"] = persona.Curp ?? "—",
             ["clave"] = persona.Clave ?? "—",
             ["total"] = orden.Monto.ToString(),
+            ["subtotal"] = orden.Monto.ToString(),
+            ["impuestos"] = ImpuestoPago.ParaPdf(t.Tipo),
             ["paynet"] = Referencia(MetodoPago.Tienda),
             ["clabe"] = Referencia(MetodoPago.Spei),
-            ["url_pago"] = $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{t.Folio}/pago",
+            ["url_pago"] = t.SolicitanteId is null ? null : $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{t.Folio}/pago",
+            ["sin_cuenta"] = t.SolicitanteId is null,
         };
         return (folioOp, datos);
     }
@@ -395,7 +427,15 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// El solicitante paga un trámite «por pagar». La orden se crea (o reusa) con la transacción abierta; Openpay
     /// se llama con ella cerrada; el cargo se registra después.
     /// </summary>
-    public async Task<(CargoPasarela Cargo, MetodoPago Metodo)> Pagar(Contexto ctx, string folio, MetodoCargo metodo, CancellationToken ct)
+    public Task<(CargoPasarela Cargo, MetodoPago Metodo)> Pagar(Contexto ctx, string folio, MetodoCargo metodo, CancellationToken ct) =>
+        CrearCargoTramite(ctx, folio, metodo, null, ct);
+
+    public Task<(CargoPasarela Cargo, MetodoPago Metodo)> GenerarReferencia(
+        Contexto ctx, string folio, MetodoCargo metodo, Correo correo, CancellationToken ct) =>
+        CrearCargoTramite(ctx, folio, metodo, correo, ct);
+
+    private async Task<(CargoPasarela Cargo, MetodoPago Metodo)> CrearCargoTramite(
+        Contexto ctx, string folio, MetodoCargo metodo, Correo? correoVentanilla, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
@@ -405,7 +445,14 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             var t = await TramiteVisible(tx, folio, ct);
-            if (t.SolicitanteId != actor.UsuarioId)
+            if (correoVentanilla is not null)
+            {
+                if (actor.Rol != Rol.Gestor || metodo is not (MetodoCargo.Spei or MetodoCargo.Tienda) || t.SolicitanteId is not null)
+                {
+                    throw new Prohibido("solo un Gestor puede generar referencias SPEI o de tienda para expedientes sin cuenta");
+                }
+            }
+            else if (t.SolicitanteId != actor.UsuarioId)
             {
                 throw new Prohibido("solo quien solicitó el trámite lo paga en línea");
             }
@@ -413,13 +460,26 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 throw new Conflicto("Este trámite está exento de pago (bien municipal, ejido o institución)");
             }
+            if (t.Tipo == TipoTramite.NoAdeudo && await tx.TramiteTieneAdeudo(t.Id, ct))
+            {
+                throw new Conflicto("El predio tiene adeudo de predial; ponte al corriente antes de pagar la constancia");
+            }
             var existente = await tx.OrdenDelTramite(t.Id, ct);
             // RF-MOV-08: la diferencia del alta se paga con el plano ya enviado a autorizar.
             var diferencia = t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar
                 && existente?.Estado is EstadoOrdenPago.Pendiente or EstadoOrdenPago.Expirada;
+            // #490: la diferencia no se renueva: vencido su plazo de 15 días hábiles, el alta vence sin devolución.
+            if (diferencia && (existente!.Estado == EstadoOrdenPago.Expirada || existente.FechaLimite <= reloj.Ahora()))
+            {
+                throw new Conflicto($"Venció el plazo de {PlazosExpediente.PlazoDiferencia} días hábiles para pagar la diferencia");
+            }
             if (t.Estado != EstadoTramite.PorPagar && !diferencia)
             {
                 throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay nada por pagar");
+            }
+            if (correoVentanilla is not null)
+            {
+                await Tramites.ServicioCasos.Llevar(tx, t, actor, ct);
             }
             if (existente is { Estado: EstadoOrdenPago.Pendiente } p && p.FechaLimite > reloj.Ahora())
             {
@@ -458,7 +518,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 return (new CargoPasarela(abierto.OpenpayId, abierto.Estado, abierto.Monto, abierto.Referencia, abierto.UrlComprobante), abierto.Metodo);
             }
             intentos = cargos.Count;
-            cliente = await tx.ClienteDe(actor.UsuarioId, ct) ?? throw new NoEncontrado("usuario");
+            cliente = correoVentanilla is { } correo
+                ? new ClienteCargo((await tx.ContribuyenteDelTramite(t.Id, ct)).Contribuyente, correo)
+                : await tx.ClienteDe(actor.UsuarioId, ct) ?? throw new NoEncontrado("usuario");
             await tx.Confirmar(ct);
         }
 
@@ -490,11 +552,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             ? await sistema.Iniciar(new Contexto(null, ctx.RequestId), persistir)
             : await pg.Iniciar(ctx, persistir);
         var tramite = completado ? await tx2.TramiteParaActualizar(folio, persistir) : null;
-        if (await tx2.RegistrarCargo(orden.Id, final.Metodo, cargo, persistir) is { } pago && completado)
-        {
-            var error = await PagarOrden(tx2, pago, orden.Id, tramite, cargo, persistir);
-            await tx2.CerrarWebhooks(cargo.OpenpayId, error, persistir);
-        }
+        await RegistrarCargo(tx2, orden.Id, final.Metodo, tramite, cargo, persistir);
         await tx2.Confirmar(persistir);
         return (cargo, final.Metodo);
     }
@@ -521,15 +579,55 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>
-    /// RF-PAG-07: expira órdenes vencidas y encola la re-consulta de cada cargo abierto. La corre el worker cada
-    /// día (como sistema) o el personal a mano.
+    /// RF-PAG-07: recupera cargos de Openpay antes de expirar órdenes y encolar consultas por identificador.
     /// </summary>
     public async Task<CorridaConciliacion> ConciliacionDiaria(Contexto ctx, bool comoSistema, CancellationToken ct)
     {
+        var contextoSistema = new Contexto(null, ctx.RequestId);
+        await using (var agenda = await sistema.Iniciar(contextoSistema, ct))
+        {
+            // Se agenda primero para que una caída prolongada de la pasarela no detenga las corridas diarias.
+            await agenda.AgendarConciliacion(ct);
+            await agenda.Confirmar(ct);
+        }
+
+        var hoy = Openpay.DiaLocal(reloj.Ahora());
+        var cargos = await pasarela.ListarCargos(hoy.AddDays(-6), hoy, ct);
+        foreach (var cargo in cargos.OrderBy(c => c.CreadoEn))
+        {
+            await AplicarCargoListado(contextoSistema, cargo, ct);
+        }
+
         await using var tx = comoSistema ? await sistema.Iniciar(ctx, ct) : await pg.Iniciar(ctx, ct);
         var r = await tx.ConciliacionDiaria(ct);
         await tx.Confirmar(ct);
         return r;
+    }
+
+    private async Task AplicarCargoListado(Contexto ctx, CargoListado listado, CancellationToken ct)
+    {
+        var cargo = listado.Cargo;
+        await using var tx = await sistema.Iniciar(ctx, ct);
+        if (await tx.OrdenDePasarela(listado.OrderId, ct) is not { } orden)
+        {
+            return;
+        }
+        // El trámite se bloquea antes del pago y de la orden, como en la confirmación normal.
+        var tramite = cargo.Estado == EstadoCargo.Completed && await tx.FolioDeOrden(orden, ct) is { } folio
+            ? await tx.TramiteParaActualizar(folio, ct)
+            : null;
+        if (await tx.BuscarPago(cargo.OpenpayId, bloquear: true, ct) is { } pago)
+        {
+            if (pago.OrdenId == orden)
+            {
+                await ActualizarCargo(tx, pago, tramite, cargo, ct);
+            }
+        }
+        else
+        {
+            await RegistrarCargo(tx, orden, listado.Metodo, tramite, cargo, ct);
+        }
+        await tx.Confirmar(ct);
     }
 
     public async Task<ReporteConciliacionPagos> Reporte(Contexto ctx, CancellationToken ct)

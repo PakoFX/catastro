@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desgloseDerechos } from './desglose-pago'
 
 import { sinBrincos } from './sinBrincos'
 
@@ -21,7 +22,7 @@ const detalle = {
 }
 const pagadoSinRecibo = {
   exento: false,
-  monto: '969.98',
+  ...desgloseDerechos('969.98'),
   conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
   orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
   cargos: [],
@@ -36,10 +37,17 @@ async function simularApi(page: Page) {
   await page.route('https://js.openpay.mx/**', (r) => r.abort())
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
+    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
+  )
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({
+    json: { elementos: [{ tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }], total: 1 },
+  }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => {
     n++
     return r.fulfill({ json: conRecibo ? { ...pagadoSinRecibo, recibo } : pagadoSinRecibo })
   })
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   return { consultas: () => n, llegaRecibo: () => (conRecibo = true) }
 }
 
@@ -86,7 +94,7 @@ for (const [pantalla, ruta] of [
     api.llegaRecibo()
     await volver.click()
     await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000452/ })).toBeVisible()
-    await expect(page.getByText('Pago confirmado. Tu trámite pasa a firma.')).toBeVisible()
+    await expect(page.getByText('Pago confirmado. El Gestor continúa con la captura de tu cédula.')).toBeVisible()
   })
 }
 

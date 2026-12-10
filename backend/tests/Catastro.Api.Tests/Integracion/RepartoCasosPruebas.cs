@@ -12,7 +12,12 @@ namespace Catastro.Api.Tests.Integracion;
 /// RF-CAS-05 y RF-CAS-06 (ADR-0010): el reparto de lo que nadie toma, la reasignación del Director y los casos
 /// que vuelven al reparto cuando un Gestor deja de estar activo. El ADM nunca toca casos (BPMN M2).
 /// </summary>
+/// <remarks>
+/// Corre sola (#522): el reparto mira a todos los Gestores activos de la base, y con otras clases en paralelo
+/// un Gestor que otra prueba activa a media prueba se llevaba el caso que se esperaba para el de esta.
+/// </remarks>
 [Trait("Category", "Integracion")]
+[Collection(RepartoSinParalelo.Nombre)]
 public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
     private static Uri U(string r) => new(r, UriKind.Relative);
@@ -91,12 +96,11 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     }
 
     [Fact]
-    public async Task ElDirectorReasignaConMotivoYNadieMas()
+    public async Task ElDirectorReasignaConMotivoYNiElGestorNiElCiudadano()
     {
         var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
-        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
         var otro = await Escenario.Usuario(Rol.Gestor);
         await Activos(ges, otro);
         var (folio, id) = await Cedula(cCiu, ciu);
@@ -105,12 +109,19 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
         var cuerpo = new { gestor = otro.Valor, motivo = "Se va de vacaciones" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cGes, ruta, cuerpo)).Estado);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, ruta, cuerpo)).Estado); // M2
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cCiu, ruta, cuerpo)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await cGes.GetAsync(U("/api/v1/casos/gestores"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "no" })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = ciu.Valor, motivo = "Es ciudadano" })).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, ruta, new { gestor = ges.Valor, motivo = "Ya lo lleva él" })).Estado);
+        // MIG-8 (#307): ni al mismo Gestor ni con un motivo sin sentido; los dos son 422 con su campo.
+        var (em, mismo) = await Post(cDir, ruta, new { gestor = ges.Valor, motivo = "Ya lo lleva el mismo Gestor" });
+        Assert.True(em == HttpStatusCode.UnprocessableEntity && mismo.GetProperty("campos").TryGetProperty("gestor", out _), mismo.ToString());
+        var (ea, sinSentido) = await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "aafwqf" });
+        Assert.True(ea == HttpStatusCode.UnprocessableEntity && sinSentido.GetProperty("campos").TryGetProperty("motivo", out _), sinSentido.ToString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "aafwqfaafwqf" })).Estado); // una sola palabra
+        var (_, opciones) = await Leer(await cDir.GetAsync(U($"/api/v1/casos/gestores?folio={folio}")));
+        Assert.DoesNotContain(opciones.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ges.Valor); // ya lo lleva
+        Assert.Contains(opciones.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor);
 
         var (e, caso) = await Post(cDir, ruta, cuerpo);
         Assert.Equal(HttpStatusCode.OK, e);
@@ -124,6 +135,131 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.OK, eg);
         Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor && g.GetProperty("abiertos").GetInt32() >= 1);
         Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ciu.Valor);
+    }
+
+    /// <summary>
+    /// MIG-13/MIG-14 (#451, #452, ADR-0011): el Administrador ve la bandeja y los casos, asigna uno libre y lo reasigna,
+    /// siempre con motivo; cada paso queda en el historial y en la bitácora. No firma ni autoriza.
+    /// </summary>
+    [Fact]
+    public async Task ElAdministradorVeAsignaYReasignaConMotivoPeroNoFirmaNiAutoriza()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cAdm, adm) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var g1 = await Escenario.Usuario(Rol.Gestor);
+        var g2 = await Escenario.Usuario(Rol.Gestor);
+        await Activos(g1, g2);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = @id", new { id });
+
+        var (eb, bandeja) = await Leer(await cAdm.GetAsync(U("/api/v1/tramites?caso=libres&por_pagina=100")));
+        Assert.Equal(HttpStatusCode.OK, eb);
+        Assert.Contains(bandeja.GetProperty("elementos").EnumerateArray(), t => t.GetProperty("folio").GetString() == folio);
+        Assert.Equal(HttpStatusCode.OK, (await cAdm.GetAsync(U($"/api/v1/tramites/{folio}/caso"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cAdm.GetAsync(U($"/api/v1/tramites/{folio}"))).StatusCode);
+        var (eg, gestores) = await Leer(await cAdm.GetAsync(U($"/api/v1/casos/gestores?folio={folio}")));
+        Assert.Equal(HttpStatusCode.OK, eg);
+        Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == g1.Valor);
+
+        var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cAdm, ruta, new { gestor = g1.Valor, motivo = "ya" })).Estado);
+        var asignar = $"Nadie lo tomó en la mañana {Guid.CreateVersion7():N}";
+        Assert.Equal(HttpStatusCode.OK, (await Post(cAdm, ruta, new { gestor = g1.Valor, motivo = asignar })).Estado);
+        var reasignar = $"Gestor con menos carga hoy {Guid.CreateVersion7():N}";
+        var (er, caso) = await Post(cAdm, ruta, new { gestor = g2.Valor, motivo = reasignar });
+        Assert.Equal(HttpStatusCode.OK, er);
+        Assert.Equal(g2.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+        Assert.Equal(
+            $"reasignar|-|{g1.Valor}|{adm.Valor}|{asignar} reasignar|{g1.Valor}|{g2.Valor}|{adm.Valor}|{reasignar}",
+            await Escenario.Escalar<string>(
+                """
+                SELECT string_agg(concat_ws('|', tipo, coalesce(de::text, '-'), a, por, motivo), ' ' ORDER BY movimiento_id)
+                  FROM tramites.caso_movimiento WHERE tramite_id = @id AND tipo = 'reasignar'
+                """,
+                new { id }));
+        // Quién, qué, cuándo y motivo, en la bitácora encadenada.
+        Assert.Equal(2, await Escenario.Escalar<int>(
+            """
+            SELECT count(*)::int FROM auditoria.bitacora
+             WHERE entidad = 'tramites.caso_movimiento' AND usuario_id = @adm AND fecha_hora IS NOT NULL
+               AND valor_nuevo->>'motivo' IN (@asignar, @reasignar)
+            """,
+            new { adm = adm.Valor, asignar, reasignar }));
+
+        // Sigue sin firmar, autorizar ni trabajar el caso.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/firmar", new { })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, "/api/v1/ordenes-trabajo/1/autorizar", new { })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/caso/tomar")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/rechazar", new { motivo = "El Administrador no rechaza trámites" })).Estado);
+        // MIG-17: ve lo mismo que el personal: quién lo lleva (en el caso y en la bandeja) y el historial.
+        Assert.Equal(JsonValueKind.String, caso.GetProperty("asignado").ValueKind);
+        var (_, visto) = await Leer(await cAdm.GetAsync(U($"/api/v1/tramites/{folio}/caso")));
+        Assert.Contains(visto.GetProperty("movimientos").EnumerateArray(), m => m.GetProperty("motivo").GetString() == reasignar);
+        var (_, abiertos) = await Leer(await cAdm.GetAsync(U($"/api/v1/tramites?gestor={g2.Valor}&por_pagina=100")));
+        Assert.Contains(abiertos.GetProperty("elementos").EnumerateArray(),
+            t => t.GetProperty("folio").GetString() == folio && t.GetProperty("asignado").ValueKind == JsonValueKind.String);
+    }
+
+    /// <summary>
+    /// RF-CAS-01 y RF-CAS-06: dos Gestores, cada uno con su caso. Ninguno toma, trabaja, rechaza ni suelta el del otro;
+    /// cuando el Administrador reasigna, el caso cambia de manos y el Gestor anterior ya no lo toca.
+    /// </summary>
+    [Fact]
+    public async Task CadaGestorTieneSusCasosYNadieTocaLosDelOtro()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (cG1, g1) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cG2, g2) = await Escenario.ClienteCon(api, Rol.Gestor);
+        await Activos(g1, g2);
+        var (deG1, id1) = await Cedula(cCiu, ciu);
+        var (deG2, id2) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = ANY(@ids)", new { ids = new[] { id1, id2 } });
+        Assert.Equal(HttpStatusCode.OK, (await Post(cG1, $"/api/v1/tramites/{deG1}/caso/tomar")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Post(cG2, $"/api/v1/tramites/{deG2}/caso/tomar")).Estado);
+        var (_, propia) = await Leer(await cG1.GetAsync(U($"/api/v1/tramites/{deG1}/captura")));
+        Assert.True(propia.GetProperty("editable").GetBoolean(), propia.ToString()); // quien lo lleva sí captura
+
+        // Lo que el intruso intente sobre el caso ajeno: 409 y el caso sigue con su dueño.
+        async Task NoLoToca(HttpClient intruso, string folio, long id, UsuarioId dueno)
+        {
+            var visita = DateTimeOffset.UtcNow.AddDays(3);
+            foreach (var (ruta, cuerpo) in new (string, object?)[]
+            {
+                ("caso/tomar", null),
+                ("documentos-solicitados", new { clave = "CARTA_PODER", motivo = "Falta la carta poder firmada" }),
+                ("visitas", new { fecha = visita, nota = "Revisar linderos" }),
+                ("rechazar", new { motivo = "No corresponde al predio" }),
+            })
+            {
+                var (e, p) = await Post(intruso, $"/api/v1/tramites/{folio}/{ruta}", cuerpo);
+                Assert.True(e == HttpStatusCode.Conflict, $"{ruta}: {e} {p}");
+                Assert.Contains("lo lleva otro Gestor", p.GetProperty("detail").GetString(), StringComparison.Ordinal);
+            }
+            var (es, ps) = await Post(intruso, $"/api/v1/tramites/{folio}/caso/soltar", new { motivo = "Me lo quiero quedar yo" });
+            Assert.True(es == HttpStatusCode.Conflict, ps.ToString());
+            // MIG-20 (#534): la captura del caso ajeno se ve, pero no se edita.
+            var (ec, pc) = await Leer(await intruso.GetAsync(U($"/api/v1/tramites/{folio}/captura")));
+            Assert.True(ec == HttpStatusCode.OK && !pc.GetProperty("editable").GetBoolean(), pc.ToString());
+            var (eg, pg) = await Leer(await intruso.PutAsync(U($"/api/v1/tramites/{folio}/captura"), JsonContent.Create(new { uso = "habitacional", estado_fisico = "construido", coeficientes = Array.Empty<long>(), construcciones = Array.Empty<object>() })));
+            Assert.True(eg == HttpStatusCode.Conflict, pg.ToString());
+            Assert.Equal(dueno.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+            Assert.Equal("en_revision", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+        }
+        await NoLoToca(cG2, deG1, id1, g1);
+        await NoLoToca(cG1, deG2, id2, g2);
+
+        // La bandeja dice de quién es cada uno.
+        var (_, bandeja) = await Leer(await cG1.GetAsync(U($"/api/v1/tramites?gestor={g1.Valor}&por_pagina=100")));
+        var folios = bandeja.GetProperty("elementos").EnumerateArray().Select(t => t.GetProperty("folio").GetString()).ToList();
+        Assert.Contains(deG1, folios);
+        Assert.DoesNotContain(deG2, folios);
+
+        // El Administrador le pasa a g2 el caso de g1: ahora g2 lo trabaja y g1 ya no lo toca.
+        var (er, pr) = await Post(cAdm, $"/api/v1/tramites/{deG1}/caso/reasignar", new { gestor = g2.Valor, motivo = "g1 tiene demasiada carga" });
+        Assert.True(er == HttpStatusCode.OK, pr.ToString());
+        await NoLoToca(cG1, deG1, id1, g2);
+        Assert.Equal(HttpStatusCode.OK, (await Post(cG2, $"/api/v1/tramites/{deG1}/caso/soltar", new { motivo = "Lo regreso al reparto" })).Estado);
     }
 
     [Fact]
@@ -148,4 +284,11 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal("liberar", await Escenario.Escalar<string>(
             "SELECT tipo FROM tramites.caso_movimiento WHERE tramite_id = @abierto AND de = @ges", new { abierto, ges = ges.Valor }));
     }
+}
+
+/// <summary>Colección que xUnit corre sin otras clases al mismo tiempo (#522).</summary>
+[CollectionDefinition(Nombre, DisableParallelization = true)]
+public sealed class RepartoSinParalelo
+{
+    public const string Nombre = "Reparto de casos, sin paralelo";
 }

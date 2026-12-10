@@ -104,6 +104,45 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
+    /// <summary>MIG-5 (#237): baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto (RF-CAS-06).</summary>
+    public static async Task DarDeBaja<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarBaja(actor, o);
+        await tx.DarDeBajaUsuario(id, ct);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("BAJA", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>MIG-5 (#237): edita el nombre y el celular. El cambio queda en la bitácora con los valores nuevos.</summary>
+    public static async Task EditarDatos<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarEdicion(o, nombre is not null);
+        await tx.EditarDatosUsuario(id, nombre, celular, ct);
+        var detalle = new Dictionary<string, string>();
+        if (nombre is not null)
+        {
+            detalle["nombre"] = string.Join(' ', new[] { nombre.Nombre, nombre.PrimerApellido, nombre.SegundoApellido }.Where(x => !string.IsNullOrEmpty(x)));
+        }
+        if (celular is not null)
+        {
+            detalle["celular"] = celular;
+        }
+        await tx.RegistrarEventoBitacora("EDITAR_DATOS", Usuario, Id(id), Json(detalle), ct);
+        await tx.Confirmar(ct);
+    }
+
     public static async Task Desbloquear<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, UsuarioId id, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoAdministracion
     {
@@ -351,7 +390,7 @@ public static class ServicioAdministracion
             EdicionCatalogo.QuitarDia q => await QuitarDia(tx, reloj, q.Fecha, ct),
             EdicionCatalogo.CrearTipoDocumento c => (await tx.CrearTipoDocumento(c.Tipo, ct), new Conflicto($"Ya existe el tipo de documento {c.Tipo.Clave}")),
             EdicionCatalogo.EditarTipoDocumento ed => (await tx.EditarTipoDocumento(ed.Tipo, ct), new NoEncontrado("tipo de documento")),
-            EdicionCatalogo.GuardarRequisito g => (await tx.GuardarRequisitoTramite(g.Requisito, ct), new Validacion("documento", "Ese tipo de documento no existe")),
+            EdicionCatalogo.GuardarRequisito g => (await tx.GuardarRequisitoTramite(g.Requisito, ct), new Validacion("documento", "Ese documento no existe o lo consulta el sistema")),
             EdicionCatalogo.QuitarRequisito qr => (await tx.QuitarRequisitoTramite(qr.Tipo, qr.Documento, ct), new NoEncontrado("requisito")),
             _ => throw new ArgumentOutOfRangeException(nameof(e)),
         };

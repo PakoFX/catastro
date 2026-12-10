@@ -1,5 +1,10 @@
 using System.Text.Json.Nodes;
+using Catastro.Api.Dominio.Pagos;
 using Catastro.Api.Infra;
+using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Catastro.Api.Tests.Tramites;
@@ -76,6 +81,7 @@ public class PdfPruebas
                 ["estado"] = "B",
                 ["terminacion"] = "C",
                 ["anio"] = "2008",
+                ["demerito"] = "0.82",
                 ["area"] = "75.00 m²",
             }),
             ["valor_terreno"] = "$300,000.00",
@@ -122,7 +128,9 @@ public class PdfPruebas
             ["contribuyente"] = "Ana Pérez García",
             ["curp"] = "—",
             ["clave"] = "0104000101001001000007",
-            ["total"] = "151.75",
+            ["total"] = "$151.75",
+            ["subtotal"] = "$151.75",
+            ["impuestos"] = new JsonArray(new JsonObject { ["nombre"] = "IVA", ["monto"] = null, ["motivo"] = "derecho municipal" }),
             ["paynet"] = "—",
             ["clabe"] = "—",
             ["url_pago"] = "http://localhost:5173/mis-tramites/CAT-2026-000131/pago",
@@ -134,6 +142,34 @@ public class PdfPruebas
         var pdf = await Motor.OrdenPago(datos);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(pdf, 0, 5), StringComparison.Ordinal);
         Guardar("orden_pago.pdf", pdf);
+    }
+
+    [Fact]
+    public async Task Rf_Pag_06_ReciboPdfIncluyeDesgloseDeDerechos()
+    {
+        var fecha = new DateTimeOffset(2026, 11, 12, 18, 0, 0, TimeSpan.Zero);
+        var importe = Dinero.Parse("151.75");
+        var recibo = new DatosRecibo
+        {
+            TramiteId = new TramiteId(131),
+            TramiteFolio = "CAT-2026-000131",
+            TipoTramite = TipoTramite.Cedula,
+            Contribuyente = "Ana Pérez García",
+            Conceptos = [new("Derechos catastrales", "TAR-CED-2026", importe, null)],
+            Total = importe,
+            Metodo = MetodoPago.Spei,
+            OpenpayId = "trprueba",
+            OrderId = "orden-prueba",
+            PagadoEn = fecha,
+        };
+        var datos = EmisorRecibos.DatosParaPdf(recibo, "REC-2026-0000459",
+            "http://localhost:5173/v/01a1d405-582f-7a5c-aa4b-0cc1dec0070d", "pruebas");
+        Assert.Equal(importe.ToString(), datos["subtotal"]!.GetValue<string>());
+        Assert.Equal("derecho municipal", Assert.Single(datos["impuestos"]!.AsArray())!["motivo"]!.GetValue<string>());
+
+        var pdf = await Motor.Recibo(datos);
+        Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
+        Guardar("recibo_desglose.pdf", pdf);
     }
 
     [Fact]

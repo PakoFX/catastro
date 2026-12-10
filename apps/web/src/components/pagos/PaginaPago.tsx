@@ -1,3 +1,4 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Building2, CreditCard, FileText, Lock, RefreshCw, Store } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -23,7 +24,7 @@ type Metodo = 'card' | 'bank_account' | 'store'
  * RF-PAG-01..04 (prototipo Pago): elegir método a la izquierda, orden de pago y botón a la
  * derecha. El pago se confirma re-consultando a Openpay, nunca por lo que diga el navegador.
  */
-export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; cargoRetorno?: string; onPagado: () => void }) {
+export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { folio: string; tipoTramite: string; cargoRetorno?: string; onPagado: () => void }) {
   const { pago, verificando, yaPague, refrescar, esperaAgotada, volverAConsultar } = usePagoTramite(folio, onPagado)
   const pagar = usePagar(folio)
   const [metodo, setMetodo] = useState<Metodo>(tarjetaDisponible ? 'card' : 'bank_account')
@@ -39,19 +40,15 @@ export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; c
 
   async function iniciar(m: 'bank_account' | 'store') {
     try {
-      await pagar.mutateAsync({ metodo: m })
+      const cargo = await pagar.mutateAsync({ metodo: m })
       await refrescar()
+      if (cargo.data.estado === 'completed') onPagado()
     } catch (e) {
       toast.error(interpretarError(e).message)
     }
   }
 
-  if (pago.isError)
-    return (
-      <p role="alert" className="text-destructive">
-        {interpretarError(pago.error).message}
-      </p>
-    )
+  if (pago.isError) return <ErrorConsulta consulta={pago} />
   const p = pago.data?.data
   if (!p) return <EsqueletoPago />
   if (p.exento)
@@ -68,9 +65,12 @@ export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; c
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
-      <section className="flex flex-col gap-3" aria-labelledby="como-pagar">
+      <section className="flex flex-col gap-3" aria-labelledby={pagada ? 'pago-confirmado' : 'como-pagar'}>
         {pagada ? (
-          <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+          <>
+            <h2 id="pago-confirmado" className="sr-only">Pago confirmado</h2>
+            <PagoConfirmado folio={folio} tipoTramite={tipoTramite} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+          </>
         ) : (
           <>
             <h2 id="como-pagar" className="text-sh1">

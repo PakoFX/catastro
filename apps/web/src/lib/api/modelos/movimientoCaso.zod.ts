@@ -3,12 +3,12 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
 export const MovimientoCaso = zod.object({
-  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`.'),
+  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar`, `liberar`, `devolver` (el Director devuelve el caso, con motivo) o `reenviar` (vuelve a esperar al Director).'),
   "de": zod.string().nullish().describe('Gestor que lo llevaba.'),
   "a": zod.string().nullish().describe('Gestor que lo recibe.'),
   "por": zod.string().nullish().describe('Quién lo hizo; `null` si fue el sistema.'),

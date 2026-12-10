@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -74,7 +75,7 @@ function Trabajos() {
   const datos = lista.data?.data
   const tono = ESTADOS.find((e) => e.valor === estado)?.tono ?? 'neutro'
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina
         titulo="Trabajos en cola"
         descripcion="Correos, consultas a Openpay y tareas que corren después de cada trámite. Un fallido agotó sus intentos."
@@ -96,7 +97,7 @@ function Trabajos() {
       </Tabs>
 
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Trabajos en cola">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-20">#</TableHead>
@@ -112,7 +113,7 @@ function Trabajos() {
             {lista.isPending ? (
               <FilasCargando columnas={7} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={7}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={7} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={7}>No hay trabajos {ESTADOS.find((e) => e.valor === estado)?.etiqueta.toLowerCase()}.</FilaMensaje>
             ) : (
@@ -162,6 +163,6 @@ function Trabajos() {
           onCambiar={(p) => navegar({ search: (s) => ({ ...s, pagina: p }) })}
         />
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }

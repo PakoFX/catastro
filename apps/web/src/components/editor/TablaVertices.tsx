@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Vertice } from '@/lib/ordenes'
 
+// 7 decimales ≈ 1 cm: la precisión con la que se valida el trazo contra la manzana (RF-EDI-03).
+const mostrar = (n: number) => n.toFixed(7)
 const celda = 'h-8 w-full min-w-28 rounded-sm border border-input bg-background px-1.5 font-mono text-sd'
 
 /** RF-EDI-02: vértices en WGS84 de un lote; se editan a mano (trazo por coordenadas). Controlada. */
@@ -13,6 +15,7 @@ export function TablaVertices({
   onCambiar,
   onQuitar,
   editable,
+  inicio,
 }: {
   titulo: string
   vertices: Vertice[]
@@ -20,17 +23,22 @@ export function TablaVertices({
   /** Subdivisión: quitar el lote completo. */
   onQuitar?: () => void
   editable: boolean
+  /** #490: dónde va el primer vértice si la tabla está vacía (el punto del ciudadano o el centro de la vista). */
+  inicio?: () => Vertice | undefined
 }) {
-  // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior.
+  // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior. Si el texto no
+  // cambió, no se toca: el valor guardado puede traer más decimales que los que se muestran.
   const fijar = (i: number, eje: 0 | 1, texto: string) => {
+    if (texto === mostrar(vertices[i]![eje])) return
     const n = Number(texto)
     if (texto.trim() === '' || !Number.isFinite(n) || Math.abs(n) > (eje === 0 ? 180 : 90)) return
     onCambiar(vertices.map((v, j) => (j === i ? (eje === 0 ? [n, v[1]] : [v[0], n]) : v)))
   }
-  // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya).
+  // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya). El primero, donde se está
+  // trabajando (#490); sin referencia, en el centro de la ciudad.
   const agregar = () => {
     const [a, b] = [vertices.at(-1), vertices[0]]
-    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : [-94.4706, 18.1447]])
+    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : (inicio?.() ?? [-94.4706, 18.1447])])
   }
 
   return (
@@ -69,14 +77,14 @@ export function TablaVertices({
                     {editable ? (
                       <input
                         key={valor}
-                        defaultValue={valor.toFixed(6)}
+                        defaultValue={mostrar(valor)}
                         inputMode="decimal"
                         aria-label={`${eje === 1 ? 'Latitud' : 'Longitud'} del vértice ${i + 1} (${titulo})`}
                         onBlur={(e) => fijar(i, eje, e.target.value)}
                         className={celda}
                       />
                     ) : (
-                      valor.toFixed(6)
+                      mostrar(valor)
                     )}
                   </TableCell>
                 ))}

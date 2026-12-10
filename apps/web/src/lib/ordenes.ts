@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 
 import type { Chip } from '@/components/datos/Chip'
+import type { ValidacionTrazoOutput } from '@/lib/api/modelos'
 
 type Tono = ComponentProps<typeof Chip>['tono']
 
@@ -8,6 +9,7 @@ export const ESTADOS_OT: Record<string, { etiqueta: string; tono: Tono }> = {
   abierta: { etiqueta: 'Abierta', tono: 'info' },
   en_trazo: { etiqueta: 'Borrador', tono: 'aviso' },
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info' },
+  devuelta: { etiqueta: 'Devuelta al Gestor', tono: 'aviso' },
   cerrada: { etiqueta: 'Autorizada', tono: 'exito' },
   cancelada: { etiqueta: 'Cancelada', tono: 'neutro' },
 }
@@ -18,6 +20,18 @@ export const estadoOt = (e: string) => ESTADOS_OT[e] ?? { etiqueta: e, tono: 'ne
 export const folioOt = (id: number, abierta: string) => `OT-${abierta.slice(0, 4)}-${String(id).padStart(4, '0')}`
 
 export type Vertice = [number, number]
+
+/**
+ * TerraDraw rechaza en silencio los polígonos con más de 9 decimales, y Google Earth exporta KML con ~15:
+ * el trazo importado no se pintaba. 8 decimales son ~1 mm en Coatzacoalcos.
+ */
+export const DECIMALES_DIBUJO = 8
+export const redondearVertice = ([lng, lat]: Vertice): Vertice => [Number(lng.toFixed(DECIMALES_DIBUJO)), Number(lat.toFixed(DECIMALES_DIBUJO))]
+
+export function faltaManzanaParaProponer(v?: ValidacionTrazoOutput | null) {
+  return v?.lotes.length === 1 && v.lotes[0]?.valida === true && v.dentro_municipio &&
+    !v.manzana && !v.sector_rural && !v.traslape
+}
 
 /** Con qué se compara el área trazada, según el movimiento. */
 export const ROTULO_REFERENCIA: Record<string, string> = {

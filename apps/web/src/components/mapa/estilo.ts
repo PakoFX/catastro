@@ -32,10 +32,12 @@ const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
   tileSize: 256,
   tiles: [`https://server.arcgisonline.com/ArcGIS/rest/services/${servicio}/MapServer/tile/{z}/{y}/{x}`],
   attribution: '© Esri, OpenStreetMap y colaboradores',
-  maxzoom: 19,
+  // En Coatzacoalcos Esri tiene foto hasta z18; en z19 responde «Map data not yet available».
+  // Con el tope en 18 el mapa amplía la última foto buena al acercarse más.
+  maxzoom: 18,
 })
 
-const fuente = ['Open Sans Semibold']
+export const fuente = ['Open Sans Semibold']
 
 /**
  * RF-MAP-02: de lo grande a lo chico según el zoom, un nivel a la vez, para no saturar el mapa ni
@@ -43,7 +45,7 @@ const fuente = ['Open Sans Semibold']
  * manzanas, con su número desde 16.5 → lotes desde 16.5 (las teselas de predios de la API, ERS
  * §10.1) con su número desde 18. Los predios propios (GeoJSON, pocos) se ven siempre.
  */
-export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 16.5, lotesDesde: 16.5, numeroLote: 18 }
+export const ZOOM = { municipioHasta: 12.5, regionesHasta: 14, coloniasHasta: 15.5, numeroManzana: 15.5, lotesDesde: 16.5, numeroLote: 18 }
 
 export const ESTILO: StyleSpecification = {
   version: 8,
@@ -53,7 +55,14 @@ export const ESTILO: StyleSpecification = {
     satelite: esri('World_Imagery'),
     municipio: { type: 'vector', tiles: [martin('municipio')], minzoom: 10, maxzoom: 13 },
     regiones: { type: 'vector', tiles: [martin('regiones')], minzoom: 12, maxzoom: 20 },
-    colonias: { type: 'vector', tiles: [martin('colonias')], minzoom: 10, maxzoom: 20 },
+    colonias: {
+      type: 'vector',
+      tiles: [martin('colonias')],
+      minzoom: 10,
+      maxzoom: 20,
+      // #495: contornos y nombres de OpenStreetMap (ODbL); los demás nombres y los CP, del catálogo de SEPOMEX.
+      attribution: 'Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX',
+    },
     etiquetas: { type: 'vector', tiles: [martin('etiquetas')], minzoom: 10, maxzoom: 20 },
     manzanas: {
       type: 'vector',
@@ -188,7 +197,7 @@ export function pintarCartografia(m: maplibregl.Map, base: Base) {
   const halo = colorDeToken('--background')
   const pintar = (id: string, prop: string, valor: unknown) => m.getLayer(id) && m.setPaintProperty(id, prop, valor)
   for (const id of ['municipio', 'regiones', 'colonias', 'manzanas']) pintar(id, 'line-color', linea)
-  for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote']) {
+  for (const id of ['municipio-nombre', 'regiones-nombre', 'colonias-nombre', 'manzanas-numero', 'calles', 'predios-lote', 'lotes-numero']) {
     pintar(id, 'text-color', texto)
     pintar(id, 'text-halo-color', halo)
   }

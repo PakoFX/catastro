@@ -60,3 +60,57 @@ test('RF-45 · otro código, uno inexistente y un error del campo no mueven el f
     await expect(page.getByRole('heading', { name: 'No encontramos este documento' })).toBeVisible()
   })
 })
+
+test('KAT-7 · sin un documento a la vista, el campo pide el código y su error no mueve el formulario', async ({ page }) => {
+  await simularApi(page)
+  await page.goto('/verificar')
+  const campo = page.getByLabel('Código o enlace del QR')
+  await expect(campo).toBeVisible()
+  await expect(page.getByText('Verificar otro documento')).toHaveCount(0)
+  await sinBrincos(page, { campo, escanear: page.getByRole('button', { name: /Escanear código QR/ }) }, async () => {
+    await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+    await expect(page.getByText('Pega el enlace o el código del QR', { exact: true })).toBeVisible()
+  })
+  await campo.fill(UUID)
+  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Documento auténtico' })).toBeVisible()
+  await expect(page.getByLabel('Verificar otro documento')).toBeVisible()
+})
+
+for (const ancho of [360, 1280]) {
+  test(`KAT-7 · si el servidor falla se puede reintentar sin que nada brinque, a ${ancho} px`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 900 })
+    await simularApi(page)
+    let falla = true
+    let soltar = () => {}
+    let espera = new Promise<void>((r) => (soltar = r))
+    await page.route('**/api/v1/verificar/*', async (r) => {
+      await espera
+      if (falla) await r.fulfill({ status: 500, contentType: 'application/problem+json', json: { status: 500, title: 'Ocurrió un error, intenta de nuevo' } })
+      else await r.fulfill({ json: vigente })
+    })
+    await page.goto(`/v/${UUID}`)
+    const campo = page.getByLabel('Verificar otro documento')
+    const elementos = { campo, escanear: page.getByRole('button', { name: /Escanear código QR/ }) }
+    const cargando = page.getByRole('status', { name: 'Verificando el documento' })
+    const reintentar = page.getByRole('button', { name: 'Reintentar' })
+    await expect(cargando).toHaveAttribute('aria-busy', 'true')
+    await sinBrincos(page, elementos, async () => {
+      soltar()
+      await expect(reintentar).toBeVisible()
+    })
+    await expect(page.getByRole('alert').filter({ hasText: 'Ocurrió un error, intenta de nuevo' })).toBeVisible()
+
+    falla = false
+    espera = new Promise<void>((r) => (soltar = r))
+    await sinBrincos(page, elementos, async () => {
+      await reintentar.click()
+      await expect(cargando).toBeVisible()
+    })
+    await sinBrincos(page, elementos, async () => {
+      soltar()
+      await expect(page.getByRole('heading', { name: 'Documento auténtico' })).toBeVisible()
+    })
+    await expect(reintentar).toHaveCount(0)
+  })
+}

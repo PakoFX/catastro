@@ -1,3 +1,4 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Map as Mapa } from 'lucide-react'
@@ -11,9 +12,9 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import type { MiPredioOutput } from '@/lib/api/modelos'
-import { formatoClave } from '@/lib/formato'
+import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
+import { Contenedor } from '@/components/marco/Contenedor'
 
 export const Route = createFileRoute('/_publico/recibos')({
   validateSearch: z.object({
@@ -24,9 +25,6 @@ export const Route = createFileRoute('/_publico/recibos')({
   head: () => ({ meta: [{ title: 'Recibos del predial · Catastro Coatzacoalcos' }] }),
   component: Recibos,
 })
-
-const direccion = (p?: MiPredioOutput) =>
-  p ? [p.calle_frente && `${p.calle_frente} ${p.numero_postal ?? ''}`.trim(), p.colonia].filter(Boolean).join(', ') || 'Sin dirección' : ''
 
 function Recibos() {
   const { predio, anio } = Route.useSearch()
@@ -39,7 +37,7 @@ function Recibos() {
 
   if (lista.isSuccess && predios?.length === 0) {
     return (
-      <div className="mx-auto flex max-w-[1800px] flex-col gap-4 px-4 py-8 sm:px-6">
+      <Contenedor className="flex flex-col gap-4 py-8">
         <BannerMunicipal foto={faro} />
         <h1 className="font-serif text-h1">Recibos del predial</h1>
         <p className="text-b1">
@@ -49,12 +47,12 @@ function Recibos() {
           </Link>{' '}
           para ver aquí su predial.
         </p>
-      </div>
+      </Contenedor>
     )
   }
 
   return (
-    <div className="mx-auto flex max-w-[1800px] flex-col gap-8 px-4 py-8 sm:px-6">
+    <Contenedor className="flex flex-col gap-8 py-8">
       <BannerMunicipal foto={faro} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
@@ -62,7 +60,7 @@ function Recibos() {
           <p className="min-h-[1.375rem] text-b1 text-muted-foreground">
             {actual && (
               <>
-                {direccion(actual)} · clave <span className="font-mono">{formatoClave(actual.clave)}</span>
+                {formatoDireccion(actual)} · clave <span className="font-mono">{formatoClave(actual.clave)}</span>
               </>
             )}
           </p>
@@ -70,13 +68,13 @@ function Recibos() {
         <div className="flex w-full flex-col gap-2 sm:w-80">
           <Label htmlFor="vivienda">Vivienda o lote</Label>
           <Select value={uuid ?? ''} onValueChange={(v) => navegar({ search: { predio: v } })}>
-            <SelectTrigger id="vivienda" className="w-full" aria-describedby="vivienda-ayuda">
-              <SelectValue placeholder="Cargando…" />
+            <SelectTrigger disabled={lista.isError} id="vivienda" className="w-full" aria-describedby="vivienda-ayuda">
+              <SelectValue placeholder={lista.isError ? 'Lista no disponible' : 'Cargando…'} />
             </SelectTrigger>
             <SelectContent>
               {predios?.map((p) => (
                 <SelectItem key={p.uuid} value={p.uuid}>
-                  {direccion(p)}
+                  {formatoDireccion(p)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -87,23 +85,29 @@ function Recibos() {
         </div>
       </header>
 
-      {uuid && sesion.permisos.includes('pago:pagar:propios') && <PagarPredial key={uuid} predio={uuid} />}
+      {lista.isError ? <ErrorConsulta consulta={lista} /> : (
+        <>
+          {sesion.permisos.includes('pago:pagar:propios') && (
+            <div className="min-h-40">{uuid && <PagarPredial key={uuid} predio={uuid} />}</div>
+          )}
 
-      <HistorialPorAnio
-        key={uuid}
-        predio={uuid}
-        clave={actual?.clave}
-        anio={anio}
-        onCambiarAnio={(a) => navegar({ search: { predio: uuid, anio: a }, replace: true })}
-      />
+          <HistorialPorAnio
+            key={uuid}
+            predio={uuid}
+            clave={actual?.clave}
+            anio={anio}
+            onCambiarAnio={(a) => navegar({ search: { predio: uuid, anio: a }, replace: true })}
+          />
 
-      <div>
-        <Button asChild variant="ghost">
-          <Link to="/mis-predios" search={{ predio: uuid }}>
-            <Mapa aria-hidden /> Ver en el mapa
-          </Link>
-        </Button>
-      </div>
-    </div>
+          <div>
+            <Button asChild variant="ghost">
+              <Link to="/mis-predios" search={{ predio: uuid }}>
+                <Mapa aria-hidden /> Ver en el mapa
+              </Link>
+            </Button>
+          </div>
+        </>
+      )}
+    </Contenedor>
   )
 }

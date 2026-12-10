@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
@@ -17,7 +18,7 @@ export function TablaCambios({ filtros, onPagina }: { filtros: ListarBitacoraPar
   const datos = lista.data?.data
   return (
     <MarcoTabla>
-      <Table>
+      <Table aria-label="Cambios en el sistema">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>Fecha</TableHead>
@@ -32,14 +33,22 @@ export function TablaCambios({ filtros, onPagina }: { filtros: ListarBitacoraPar
           {lista.isPending ? (
             <FilasCargando columnas={6} />
           ) : lista.isError ? (
-            <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+            <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
           ) : datos?.elementos.length === 0 ? (
             <FilaMensaje columnas={6}>Sin eventos con estos filtros.</FilaMensaje>
           ) : (
             datos?.elementos.map((e) => (
               <TableRow key={e.id} className="align-top">
                 <TableCell>{formatoFecha(e.fecha)}</TableCell>
-                <TableCell>{e.usuario?.correo ?? (e.usuario ? `#${e.usuario.id}` : 'Sistema')}</TableCell>
+                <TableCell>
+                  {e.usuario ? (
+                    <Link to="/personal/bitacora" search={{ vista: 'cambios', usuario: e.usuario.id, pagina: 1 }} className="text-primary underline-offset-4 hover:underline">
+                      {e.usuario.correo ?? `#${e.usuario.id}`}
+                    </Link>
+                  ) : (
+                    'Sistema'
+                  )}
+                </TableCell>
                 <TableCell className="font-mono">{e.accion}</TableCell>
                 <TableCell className="font-mono">{e.entidad}</TableCell>
                 <TableCell className="font-mono">{e.entidad_id}</TableCell>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Catastro.Core;
@@ -15,6 +16,7 @@ namespace Catastro.Api.Tests.Integracion;
 public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
     private const string Ruta = "/api/v1/estadisticas/servicios";
+    private const string Reportes = "/api/v1/estadisticas";
 
     private static Uri U(string ruta) => new(ruta, UriKind.Relative);
 
@@ -192,4 +194,175 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync(U(r))).StatusCode);
         }
     }
+
+    [Theory]
+    [InlineData("adeudo")]
+    [InlineData("recaudacion")]
+    [InlineData("tramites")]
+    public async Task Rf_Est_04_05_06_DirVeReporteCsvYPdfYCiuRecibe403(string reporte)
+    {
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (ciu, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var ruta = $"{Reportes}/{reporte}";
+        Assert.Equal(HttpStatusCode.OK, (await dir.GetAsync(U(ruta))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ciu.GetAsync(U(ruta))).StatusCode);
+        using var csv = await dir.GetAsync(U($"{ruta}/csv"));
+        Assert.Equal(HttpStatusCode.OK, csv.StatusCode);
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType?.MediaType);
+        var texto = System.Text.Encoding.UTF8.GetString(await csv.Content.ReadAsByteArrayAsync());
+        Assert.StartsWith("\uFEFF", texto, StringComparison.Ordinal);
+        Assert.Contains(reporte == "adeudo" ? "\r\n,Total," : "\r\nTotal,", texto, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ciu.GetAsync(U($"{ruta}/csv"))).StatusCode);
+        using var pdf = await dir.GetAsync(U($"{ruta}/pdf"));
+        Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
+        Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString(await pdf.Content.ReadAsByteArrayAsync()), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ciu.GetAsync(U($"{ruta}/pdf"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Rf_Est_04_AdeudoPorColoniaExcluyePrescritoYRespetaFiltros()
+    {
+        var nombre = $"Adeudo {Guid.CreateVersion7():N}";
+        var idColonia = await Escenario.Escalar<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_MakeEnvelope(-94.45, 18.12, -94.44, 18.13, 4326)))
+            RETURNING colonia_id
+            """, new { nombre });
+        var (predio, _) = await Escenario.Predio(null);
+        var (alCorriente, _) = await Escenario.Predio(null);
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.predio SET colonia_id = @idColonia, tipo_zona = 'urbana', uso = 'habitacional'
+             WHERE predio_id IN (@predio, @alCorriente);
+            INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado)
+            VALUES (@predio, extract(year FROM now() AT TIME ZONE 'America/Mexico_City')::smallint, 1, 150.55, 20.30),
+                   (@predio, 1999, 1, 900, 0), (@alCorriente, 1999, 1, 800, 0);
+            SELECT auditoria.refrescar_vistas('predial');
+            """, new { idColonia, predio, alCorriente });
+        var montoSql = await Escenario.Escalar<decimal>(
+            "SELECT sum(greatest(saldo_predial, 0)) FROM cartografia.v_predio_ficha WHERE predio_id IN (@predio, @alCorriente)",
+            new { predio, alCorriente });
+
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (estado, cuerpo) = await Get(dir, $"{Reportes}/adeudo?zona=urbana&uso=habitacional");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var colonia = Colonia(cuerpo, nombre)!.Value;
+        Assert.Equal(idColonia, colonia.GetProperty("colonia_id").GetInt64());
+        Assert.Equal(1L, colonia.GetProperty("predios_con_adeudo").GetInt64());
+        Assert.Equal(2L, colonia.GetProperty("predios_totales").GetInt64());
+        Assert.Equal(130.25m, montoSql);
+        Assert.Equal(montoSql, Monto(colonia, "monto_adeudado"));
+        var colonias = cuerpo.GetProperty("colonias").EnumerateArray().ToArray();
+        Assert.Equal(colonias.Sum(c => Monto(c, "monto_adeudado")), Monto(cuerpo, "monto_adeudado"));
+        Assert.Equal(colonias.Sum(c => c.GetProperty("predios_totales").GetInt64()), cuerpo.GetProperty("predios_totales").GetInt64());
+        Assert.Equal(colonias.Sum(c => c.GetProperty("predios_con_adeudo").GetInt64()), cuerpo.GetProperty("predios_con_adeudo").GetInt64());
+
+        var (_, rural) = await Get(dir, $"{Reportes}/adeudo?zona=rural");
+        Assert.Null(Colonia(rural, nombre));
+        var (_, comercial) = await Get(dir, $"{Reportes}/adeudo?uso=comercial");
+        Assert.Null(Colonia(comercial, nombre));
+        var (invalido, _) = await Get(dir, $"{Reportes}/adeudo?uso=hotel");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
+    }
+
+    [Fact]
+    public async Task Rf_Est_05_RecaudacionSumaSoloConfirmadosEnElMesLocal()
+    {
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var solicitante = await Escenario.Usuario(Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(solicitante);
+        var marca = Guid.CreateVersion7().ToString("N");
+        // Los demás casos de pagos usan fechas recientes. Enero de 2000 permite probar el corte local sin carreras.
+        await Escenario.Sql(
+            """
+            WITH t AS (
+                INSERT INTO tramites.tramite (tipo, solicitante_id, titular_id, fecha_limite)
+                VALUES ('cedula', @solicitante, @persona, current_date + 15) RETURNING tramite_id
+            ), o AS (
+                INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado)
+                SELECT tramite_id, @marca, 30.30, now(), 'pagada' FROM t RETURNING orden_pago_id
+            )
+            INSERT INTO pagos.pago (orden_pago_id, openpay_id, metodo, estado, monto, completado_en)
+            SELECT o.orden_pago_id, @marca || v.sufijo, v.metodo::catalogo.metodo_pago, v.estado::catalogo.estado_pago,
+                   v.monto, v.confirmado::timestamptz
+              FROM o CROSS JOIN (VALUES
+                ('a', 'card', 'completed', 10.10, '2000-01-01 06:00:00+00'),
+                ('b', 'bank_account', 'completed', 20.20, '2000-02-01 05:59:59+00'),
+                ('c', 'store', 'completed', 99.00, '2000-01-01 05:59:59+00'),
+                ('d', 'store', 'completed', 88.00, '2000-02-01 06:00:00+00'),
+                ('e', 'store', 'refunded', 77.00, '2000-01-15 06:00:00+00'),
+                ('f', 'store', 'charge_pending', 66.00, NULL)
+              ) v(sufijo, metodo, estado, monto, confirmado)
+            """, new { solicitante = solicitante.Valor, persona = persona.Valor, marca });
+        var (estado, cuerpo) = await Get(dir, $"{Reportes}/recaudacion?desde=2000-01&hasta=2000-01");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var mes = Assert.Single(cuerpo.GetProperty("meses").EnumerateArray());
+        Assert.Equal("2000-01", mes.GetProperty("mes").GetString());
+        var metodos = mes.GetProperty("metodos").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "bank_account", "card" }, metodos.Select(m => m.GetProperty("metodo").GetString()));
+        var sumaSql = await Escenario.Escalar<decimal>(
+            """
+            SELECT sum(monto) FROM pagos.pago WHERE estado = 'completed'
+             AND completado_en >= '2000-01-01 06:00:00+00' AND completado_en < '2000-02-01 06:00:00+00'
+            """);
+        Assert.Equal(sumaSql, Monto(cuerpo, "monto_total"));
+        Assert.Equal(sumaSql, Monto(mes, "monto"));
+        Assert.Equal(sumaSql, metodos.Sum(m => Monto(m, "monto")));
+        Assert.Equal(metodos.Sum(m => m.GetProperty("pagos").GetInt64()), cuerpo.GetProperty("total_pagos").GetInt64());
+
+        var (invalido, error) = await Get(dir, $"{Reportes}/recaudacion?desde=2000-13");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
+        Assert.True(error.GetProperty("campos").TryGetProperty("desde", out _));
+    }
+
+    [Fact]
+    public async Task Rf_Est_06_TramitesCuentaTodosYCalculaDiasSoloParaTerminados()
+    {
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var solicitante = await Escenario.Usuario(Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(solicitante);
+        // Ventana histórica que no se cruza con los flujos normales de las otras clases.
+        await Escenario.Sql(
+            """
+            WITH t AS (
+                INSERT INTO tramites.tramite (tipo, estado, solicitante_id, titular_id, fecha_solicitud, fecha_limite)
+                SELECT v.tipo::catalogo.tipo_tramite, v.estado::catalogo.estado_tramite, @solicitante, @persona,
+                       v.solicitud::timestamptz, date '2000-03-15'
+                  FROM (VALUES ('cedula', 'emitido', '2000-03-01 06:00:00+00'),
+                               ('cedula', 'rechazado', '2000-03-01 06:00:00+00'),
+                               ('no_adeudo', 'cancelado', '2000-03-01 06:00:00+00'),
+                               ('cedula', 'en_revision', '2000-03-01 06:00:00+00'),
+                               ('cedula', 'recibido', '2000-03-01 05:59:59+00')) v(tipo, estado, solicitud)
+                RETURNING tramite_id, estado, fecha_solicitud
+            )
+            INSERT INTO tramites.tramite_evento (tramite_id, de_estado, a_estado, creado_en)
+            SELECT tramite_id, 'en_revision', estado, fecha_solicitud + (CASE estado
+                WHEN 'emitido' THEN interval '1 day' WHEN 'rechazado' THEN interval '2 days' ELSE interval '6 days' END)
+              FROM t WHERE estado IN ('emitido', 'rechazado', 'cancelado')
+            """, new { solicitante = solicitante.Valor, persona = persona.Valor });
+        var (estado, cuerpo) = await Get(dir, $"{Reportes}/tramites?desde=2000-03-01&hasta=2000-03-01");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        var totalSql = await Escenario.Escalar<long>(
+            """
+            SELECT count(*) FROM tramites.tramite
+             WHERE fecha_solicitud >= '2000-03-01 06:00:00+00' AND fecha_solicitud < '2000-03-02 06:00:00+00'
+            """);
+        var desglose = cuerpo.GetProperty("desglose").EnumerateArray().ToArray();
+        Assert.Equal(totalSql, cuerpo.GetProperty("total_tramites").GetInt64());
+        Assert.Equal(totalSql, desglose.Sum(f => f.GetProperty("tramites").GetInt64()));
+        var abiertos = Assert.Single(desglose, f => f.GetProperty("estado").GetString() == "en_revision");
+        Assert.Equal("cedula", abiertos.GetProperty("tipo").GetString());
+        Assert.Equal(totalSql - abiertos.GetProperty("tramites").GetInt64(), cuerpo.GetProperty("terminados_con_tiempo").GetInt64());
+        Assert.Equal(2m, cuerpo.GetProperty("mediana_dias").GetDecimal());
+        Assert.Equal(3m, cuerpo.GetProperty("promedio_dias").GetDecimal());
+
+        var (invalido, error) = await Get(dir, $"{Reportes}/tramites?desde=2000-03-02&hasta=2000-03-01");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);
+        Assert.True(error.GetProperty("campos").TryGetProperty("hasta", out _));
+    }
+
+    private static decimal Monto(JsonElement objeto, string propiedad) =>
+        decimal.Parse(objeto.GetProperty(propiedad).GetString()!, CultureInfo.InvariantCulture);
 }

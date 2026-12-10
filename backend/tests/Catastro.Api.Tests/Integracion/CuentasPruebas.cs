@@ -7,10 +7,13 @@ using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Cuentas;
+using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Catastro.Api.Tests.Integracion;
@@ -24,9 +27,32 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
     private const string Clave = "una-contrasena-larga";
 
+    /// <summary>La API a la que se pide; <see cref="FijarReloj"/> la cambia por una con la hora fija.</summary>
+    private WebApplicationFactory<Program> fabrica = api;
+
+    /// <summary>Hora fija de la API, si la prueba la fijó; si no, la real.</summary>
+    private DateTimeOffset? horaFija;
+
+    /// <summary>
+    /// #330: las pruebas de TOTP arman sus códigos a partir de la hora. Con la hora real, si la ventana de 30 s
+    /// cambia a media prueba, un código «ya usado» pasa a ser uno nuevo y la API lo acepta. Con la hora fija,
+    /// la API y la prueba están siempre en el mismo paso.
+    /// </summary>
+    private void FijarReloj()
+    {
+        var ahora = DateTimeOffset.UtcNow;
+        horaFija = ahora;
+        fabrica = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IReloj>(new RelojFijo(ahora))));
+    }
+
+    private sealed class RelojFijo(DateTimeOffset ahora) : IReloj
+    {
+        public DateTimeOffset Ahora() => ahora;
+    }
+
     private HttpClient Cliente(string? cookie = null)
     {
-        var http = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var http = fabrica.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         if (cookie is not null)
         {
             http.DefaultRequestHeaders.Add("Cookie", cookie);
@@ -114,6 +140,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var token = Token(html);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+
+        // Al activarse llega la bienvenida, una sola vez, con el enlace para ligar sus predios.
+        var bienvenida = await UltimoHtmlPara(correo);
+        Assert.Contains("Tu cuenta está activa", bienvenida, StringComparison.Ordinal);
+        Assert.Contains("http://localhost:5173/identidad", bienvenida, StringComparison.Ordinal);
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
             "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
@@ -192,6 +223,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, yo) = await Pedir("GET", "/api/v1/sesiones/actual", cookie);
         Assert.Equal(HttpStatusCode.OK, e);
         Assert.Equal("CIU", yo.GetProperty("rol").GetString());
+        Assert.Equal("Prueba Integración", yo.GetProperty("nombre").GetString());
         Assert.Contains(yo.GetProperty("permisos").EnumerateArray(), p => p.GetString() == "predio:ver:propios");
         Assert.False(yo.GetProperty("segundo_factor").GetBoolean());
 
@@ -209,6 +241,13 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Matches("^catastro_sesion=[0-9a-f-]{36}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200$", cookie);
     }
 
+    private async Task<bool> Bloqueada(UsuarioId id)
+    {
+        await using var c = await api.Fuente.OpenConnectionAsync();
+        return await c.ExecuteScalarAsync<bool>(
+            "SELECT coalesce(bloqueado_hasta > now(), false) FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor });
+    }
+
     [Fact]
     public async Task Rf_Cta_06_CincoFallosBloqueanAunqueDespuesAcierte()
     {
@@ -217,7 +256,60 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, "otra-contrasena-mala")).Estado);
         }
-        Assert.Equal(HttpStatusCode.Forbidden, (await Login(u.Correo, Clave)).Estado);
+        Assert.True(await Bloqueada(u.Id));
+        // Durante el bloqueo ni la contraseña correcta entra, y la respuesta no dice si acertó.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
+    }
+
+    /// <summary>CES-5 (#206): cinco fallos al mismo tiempo no se pisan entre sí.</summary>
+    [Fact]
+    public async Task Rf_Cta_06_FallosSimultaneosBloquean()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        var intentos = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Login(u.Correo, "otra-contrasena-mala")));
+        Assert.All(intentos, i => Assert.Equal(HttpStatusCode.Unauthorized, i.Estado));
+        Assert.True(await Bloqueada(u.Id));
+    }
+
+    /// <summary>CES-5 (#206): una contraseña demasiado corta también cuenta para el bloqueo.</summary>
+    [Fact]
+    public async Task Rf_Cta_06_ContrasenaCortaCuentaComoFallo()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, "corta")).Estado);
+        }
+        Assert.True(await Bloqueada(u.Id));
+    }
+
+    /// <summary>CES-7 (#208): con datos incorrectos, una cuenta bloqueada responde igual que una que no existe.</summary>
+    [Fact]
+    public async Task Rf_Cta_10_CuentaBloqueadaConDatosMalosRespondeComoInexistente()
+    {
+        async Task<(HttpStatusCode, string?, string?)> Intento(string correo, string clave)
+        {
+            var (estado, cuerpo) = await Pedir("POST", "/api/v1/sesiones", null, new { correo, contrasena = clave });
+            string? Campo(string nombre) => cuerpo.ValueKind == JsonValueKind.Object && cuerpo.TryGetProperty(nombre, out var v) ? v.GetString() : null;
+            return (estado, Campo("title"), Campo("detail"));
+        }
+
+        var inexistente = await Intento($"{Guid.CreateVersion7():N}@correo.mx", "otra-contrasena-mala");
+        Assert.Equal(HttpStatusCode.Unauthorized, inexistente.Item1);
+
+        var admin = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'bloqueada' WHERE usuario_id = @id", new { id = admin.Id.Valor });
+        var temporal = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET bloqueado_hasta = now() + interval '15 minutes' WHERE usuario_id = @id", new { id = temporal.Id.Valor });
+        var baja = await Usuario(Rol.Ciudadano);
+        await Escenario.Sql("UPDATE seguridad.usuario SET estado = 'baja' WHERE usuario_id = @id", new { id = baja.Id.Valor });
+
+        foreach (var correo in new[] { admin.Correo, temporal.Correo, baja.Correo })
+        {
+            Assert.Equal(inexistente, await Intento(correo, "otra-contrasena-mala"));
+        }
+        // Solo quien ya probó la contraseña se entera del bloqueo del administrador.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(admin.Correo, Clave)).Estado);
     }
 
     [Fact]
@@ -266,6 +358,36 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return Token(await UltimoHtmlPara(correo));
     }
 
+    /// <summary>Hace como si el último enlace se hubiera pedido hace más de un minuto (RF-CTA-07).</summary>
+    private static Task PasarVentanaDeRecuperacion(UsuarioId id) => Escenario.Sql(
+        "UPDATE seguridad.token_un_uso SET expira = expira - interval '2 minutes' WHERE usuario_id = @id AND proposito = 'recuperar_password'",
+        new { id = id.Valor });
+
+    private async Task<long> CorreosDeRecuperacion(string correo) =>
+        await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Restablece tu contraseña%'", correo);
+
+    /// <summary>RF-CTA-07: diez solicitudes seguidas responden 202 y mandan un solo correo; pasado el minuto, otro.</summary>
+    [Fact]
+    public async Task Rf_Cta_07_UnEnlacePorMinuto()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+        }
+        Assert.Equal(1, await CorreosDeRecuperacion(u.Correo));
+
+        // Simultáneas tampoco pasan de una.
+        var otra = await Usuario(Rol.Ciudadano);
+        var estados = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = otra.Correo })));
+        Assert.All(estados, e => Assert.Equal(HttpStatusCode.Accepted, e.Estado));
+        Assert.Equal(1, await CorreosDeRecuperacion(otra.Correo));
+
+        await PasarVentanaDeRecuperacion(u.Id);
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/recuperar", null, new { correo = u.Correo })).Estado);
+        Assert.Equal(2, await CorreosDeRecuperacion(u.Correo));
+    }
+
     /// <summary>RF-CTA-11: al quinto código malo el enlace muere, aunque después llegue el bueno o se pida otro.</summary>
     [Fact]
     public async Task Rf_Cta_11_CincoCodigosMalosMatanElEnlace()
@@ -298,6 +420,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         Assert.Equal(3, await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", u.Correo));
         var codigo = await PedirCodigo(token, u.Correo);
+        await PasarVentanaDeRecuperacion(u.Id);
         var otro = await EnlaceRecuperacion(u.Correo, u.Correo);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(otro, codigo, "otra-contrasena-nueva")).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(token, codigo, "otra-contrasena-nueva")).Estado);
@@ -424,8 +547,14 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NoContent, (await Login(curp, Clave)).Estado);
     }
 
-    private static string CodigoActual(string secreto) =>
-        Totp.Codigo(Base32.Decodificar(secreto), DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+    private string CodigoActual(string secreto) => CodigoEn(secreto, 0);
+
+    /// <summary>Código del paso actual (el de <see cref="FijarReloj"/>) + <paramref name="desfase"/>; la ventana acepta ±1.</summary>
+    private string CodigoEn(string secreto, int desfase) =>
+        Totp.Codigo(Base32.Decodificar(secreto), (horaFija ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() / 30 + desfase);
+
+    private static async Task<int> IntentosFallidos(UsuarioId id) =>
+        await Escenario.Escalar<int>("SELECT intentos_fallidos FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor });
 
     private async Task<bool> SegundoFactor(string cookie) =>
         (await Pedir("GET", "/api/v1/sesiones/actual", cookie)).Cuerpo.GetProperty("segundo_factor").GetBoolean();
@@ -433,6 +562,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Cta_08_EnrolaVerificaYBloquea()
     {
+        FijarReloj();
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         Assert.False(await SegundoFactor(cookie!));
@@ -448,10 +578,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(await SegundoFactor(cookie!));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Estado);
 
-        // Sesión nueva: sin segundo factor hasta dar el código.
+        // Sesión nueva: sin segundo factor hasta dar el código. El del enrolamiento ya se usó;
+        // el del paso siguiente (dentro de la ventana de ±1) sí entra.
         var (_, otra) = await Login(u.Correo, Clave);
         Assert.False(await SegundoFactor(otra!));
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoActual(secreto) })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoEn(secreto, 1) })).Estado);
         Assert.True(await SegundoFactor(otra!));
 
         // Cinco códigos malos bloquean, aunque luego llegue uno bueno.
@@ -461,6 +592,118 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = "000000" })).Estado);
         }
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+    }
+
+    /// <summary>
+    /// RF-CTA-08: firmar, autorizar, cambiar roles y cancelar recibos piden un segundo factor de los
+    /// últimos 30 minutos; lo demás sigue con el de la sesión. Sin el permiso, manda el 403 de siempre.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_08_OperacionSensiblePideSegundoFactorReciente()
+    {
+        static async Task<(UsuarioId Id, string Cookie)> Con(Rol rol, int minutos)
+        {
+            var u = await Escenario.Usuario(rol);
+            var sesion = await Escenario.Escalar<Guid>(
+                "INSERT INTO seguridad.sesion (usuario_id, expira, mfa_en) VALUES (@u, now() + interval '8 hours', now() - make_interval(mins => @minutos)) RETURNING sesion_id",
+                new { u = u.Valor, minutos });
+            return (u, $"catastro_sesion={sesion}");
+        }
+        static string Tipo(JsonElement cuerpo) => cuerpo.GetProperty("type").GetString()!;
+
+        var (_, dirVencido) = await Con(Rol.Director, 31);
+        var (_, dirReciente) = await Con(Rol.Director, 5);
+        var (_, admVencido) = await Con(Rol.Administrador, 31);
+        var (_, ciudadano) = await Con(Rol.Ciudadano, 31);
+        var otro = await Escenario.Usuario(Rol.Gestor);
+
+        // Con el segundo factor vencido, las operaciones sensibles piden confirmarlo otra vez.
+        foreach (var (cookie, metodo, ruta, cuerpo) in new (string, string, string, object?)[]
+        {
+            (dirVencido, "POST", "/api/v1/tramites/CAT-2026-000000/firmar", null),
+            (dirVencido, "POST", "/api/v1/recibos-oficiales/NOEXISTE/cancelar", new { autoriza = true, motivo = "Prueba de segundo factor" }),
+            (admVencido, "PUT", $"/api/v1/usuarios/{otro.Valor}/rol", new { rol = "DIR" }),
+        })
+        {
+            var (estado, problema) = await Pedir(metodo, ruta, cookie, cuerpo);
+            Assert.Equal(HttpStatusCode.Forbidden, estado);
+            Assert.Equal("segundo-factor-reciente", Tipo(problema));
+        }
+
+        // Lo que no es sensible sigue funcionando con el segundo factor de la sesión.
+        Assert.Equal(HttpStatusCode.OK, (await Pedir("GET", "/api/v1/usuarios", admVencido)).Estado);
+        var (_, yo) = await Pedir("GET", "/api/v1/sesiones/actual", dirVencido);
+        Assert.False(yo.GetProperty("elevada").GetBoolean());
+        Assert.True(yo.GetProperty("segundo_factor").GetBoolean());
+
+        // Con el segundo factor reciente pasa la guarda (el folio no existe: ya no es 403).
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/tramites/CAT-2026-000000/firmar", dirReciente)).Estado);
+
+        // Sin el permiso, el 403 es el de siempre: no se le pide confirmar nada.
+        var (sinPermiso, p) = await Pedir("POST", "/api/v1/tramites/CAT-2026-000000/firmar", ciudadano);
+        Assert.Equal(HttpStatusCode.Forbidden, sinPermiso);
+        Assert.Equal("prohibido", Tipo(p));
+    }
+
+    /// <summary>RF-CTA-08: un código TOTP vale una sola vez, aunque siga dentro de su ventana de 30 s.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez()
+    {
+        FijarReloj();
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+
+        // El código del enrolamiento no sirve para verificar otra sesión.
+        var (_, otra) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = CodigoEn(secreto, -1) })).Estado);
+        Assert.False(await SegundoFactor(otra!));
+
+        // Uno nuevo entra; repetido en otra sesión ya no, ni uno de un paso anterior, y cuenta como fallo.
+        var usado = CodigoEn(secreto, 1);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", otra, new { codigo = usado })).Estado);
+        var (_, tercera) = await Login(u.Correo, Clave);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = usado })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", tercera, new { codigo = CodigoActual(secreto) })).Estado);
+        Assert.False(await SegundoFactor(tercera!));
+        Assert.Equal(2, await IntentosFallidos(u.Id));
+    }
+
+    /// <summary>RF-CTA-08: dos peticiones simultáneas con el mismo código: solo una eleva su sesión.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_CodigoSimultaneoEntraUnaVez()
+    {
+        FijarReloj();
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoEn(secreto, -1) })).Estado);
+
+        var (_, a) = await Login(u.Correo, Clave);
+        var (_, b) = await Login(u.Correo, Clave);
+        var codigo = CodigoEn(secreto, 1);
+        var estados = await Task.WhenAll(
+            Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", a, new { codigo }),
+            Pedir("POST", "/api/v1/sesiones/actual/segundo-factor", b, new { codigo }));
+        Assert.Equal(1, estados.Count(e => e.Estado == HttpStatusCode.NoContent));
+        Assert.Equal(1, estados.Count(e => e.Estado == HttpStatusCode.UnprocessableEntity));
+    }
+
+    /// <summary>RF-CTA-08: los códigos malos al enrolar suman al bloqueo de 5, igual que en el ingreso.</summary>
+    [Fact]
+    public async Task Rf_Cta_08_CincoFallosAlEnrolarBloquean()
+    {
+        FijarReloj();
+        var u = await Usuario(Rol.Director);
+        var (_, cookie) = await Login(u.Correo, Clave);
+        var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = "000000" })).Estado);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PUT", "/api/v1/sesiones/actual/totp", cookie, new { secreto, codigo = CodigoActual(secreto) })).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(u.Correo, Clave)).Estado);
     }
 
     /// <summary>Portada de sesion.rs: permisos por rol, segundo factor del personal y 401 sin sesión vigente.</summary>
@@ -796,7 +1039,15 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         })).Estado);
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
         var (_, cookie) = await Login(correo, Clave);
-        var alta = new { tipo_predio = "urbano", superficie_m2 = "100", domicilio = "Calle 1 número 2" };
+        await using var bd = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var colonia = await bd.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(330000, 2000000, 331000, 2001000, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre = $"Colonia prueba {Guid.CreateVersion7():N}" });
+        var alta = new { tipo_predio = "urbano", superficie_m2 = "100", colonia_id = colonia, domicilio = "Calle 1 número 2" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/tramites/alta", cookie, alta)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { rfc, folio_recibo = "X" })).Estado);
 
@@ -893,11 +1144,12 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var u = (await tx.UsuarioPorCorreo(correo))!;
         Assert.Equal((id, Rol.Ciudadano, EstadoUsuario.Pendiente), (u.Id, u.Rol, u.Estado));
         var ahora = DateTimeOffset.UtcNow;
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 4; i++)
         {
-            u.RegistrarFallo(ahora);
+            await tx.RegistrarFalloAcceso(id, ahora);
         }
-        await tx.GuardarAcceso(u);
+        (await tx.UsuarioPorCorreo(correo))!.PuedeIntentar(ahora);
+        await tx.RegistrarFalloAcceso(id, ahora);
         Assert.Throws<Prohibido>(() => tx.UsuarioPorCorreo(correo).Result!.PuedeIntentar(ahora));
 
         // Token: se consume una sola vez y no después de expirar.

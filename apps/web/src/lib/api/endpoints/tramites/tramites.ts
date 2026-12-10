@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import {
   useMutation,
@@ -27,6 +27,8 @@ import type {
 import {
   CapturaCedula,
   CasoTramite,
+  ConsultaIne,
+  ConsultasIne,
   DetalleTramite,
   DocumentoEmitido,
   DocumentoRevision,
@@ -38,18 +40,23 @@ import type {
   CapturaCedulaOutput,
   CasoTramiteOutput,
   CodigoAceptacion,
+  ConsultaIneOutput,
+  ConsultasIneOutput,
   DatosCaptura,
   DetalleTramiteOutput,
   DocumentoEmitidoOutput,
   DocumentoRevisionOutput,
   GestorCasoOutput,
+  GestoresActivosParams,
   MisTramitesParams,
   OposicionVentanilla,
   PaginaTramitesOutput,
   Problema,
   Regreso,
+  RegresoDirector,
   ResultadoVisita,
   RevisionDocumento,
+  SolicitudConsultaIne,
   SolicitudDocumento,
   SolicitudReasignacion,
   SolicitudSoltar,
@@ -728,7 +735,8 @@ export const getCancelarUrl = (folio: string,) => {
 }
 
 /**
- * @summary El solicitante cancela un trámite que sigue en «recibido».
+ * @summary El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de
+enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).
 Permiso: ser quien lo solicitó.
  */
 export const cancelar = async (folio: string, options?: RequestInit): Promise<cancelarResponseSuccess> => {
@@ -796,7 +804,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type CancelarMutationVariables = {folio: string}
 
     /**
- * @summary El solicitante cancela un trámite que sigue en «recibido».
+ * @summary El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de
+enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).
 Permiso: ser quien lo solicitó.
  */
 export const useCancelar = <TError = globalThis.Error & { info?: Problema; status?: number },
@@ -1095,6 +1104,142 @@ export function usePdfDocumentoEmitido<TData = Awaited<ReturnType<typeof pdfDocu
 
 
 
+export type pdfAcuseResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type pdfAcuseResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pdfAcuseResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type pdfAcuseResponseSuccess = (pdfAcuseResponse200) & {
+  headers: Headers;
+};
+export type pdfAcuseResponseError = (pdfAcuseResponse401 | pdfAcuseResponse404) & {
+  headers: Headers;
+};
+
+export const getPdfAcuseUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse/pdf`
+}
+
+/**
+ * @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite.
+ */
+export const pdfAcuse = async (folio: string, options?: RequestInit): Promise<pdfAcuseResponseSuccess> => {
+
+  const res = await fetch(getPdfAcuseUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: pdfAcuseResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pdfAcuseResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: pdfAcuseResponseSuccess['data'] = body as pdfAcuseResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as pdfAcuseResponseSuccess
+}
+
+
+
+
+
+export const getPdfAcuseQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/acuse/pdf`
+    ] as const;
+    }
+
+
+export const getPdfAcuseQueryOptions = <TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPdfAcuseQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof pdfAcuse>>> = ({ signal }) => pdfAcuse(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PdfAcuseQueryResult = NonNullable<Awaited<ReturnType<typeof pdfAcuse>>>
+export type PdfAcuseQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pdfAcuse>>,
+          TError,
+          Awaited<ReturnType<typeof pdfAcuse>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pdfAcuse>>,
+          TError,
+          Awaited<ReturnType<typeof pdfAcuse>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite. */
+export function usePdfAcuse<TData = Awaited<ReturnType<typeof pdfAcuse>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof pdfAcuse>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPdfAcuseQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type subirDocumentoResponse200 = {
   data: DetalleTramiteOutput
   status: 200
@@ -1142,8 +1287,8 @@ export const getSubirDocumentoUrl = (folio: string,) => {
 
 /**
  * @summary El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
-`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
-obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Subir lo
+obligatorio no lo manda a revisión: eso lo hace `enviar-revision`. Permiso `documento:subir:propios`.
  */
 export const subirDocumento = async (folio: string,
     subidaDocumento: SubidaDocumento, options?: RequestInit): Promise<subirDocumentoResponseSuccess> => {
@@ -1215,8 +1360,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     /**
  * @summary El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y
-`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo
-obligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.
+`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Subir lo
+obligatorio no lo manda a revisión: eso lo hace `enviar-revision`. Permiso `documento:subir:propios`.
  */
 export const useSubirDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof subirDocumento>>, TError,SubirDocumentoMutationVariables, TContext>, fetch?: RequestInit}
@@ -1658,7 +1803,298 @@ export function useRevisionesDocumentos<TData = Awaited<ReturnType<typeof revisi
 
 
 
-export type enviarAFirmaResponse200 = {
+export type consultasIneResponse200 = {
+  data: ConsultasIneOutput
+  status: 200
+}
+
+export type consultasIneResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type consultasIneResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type consultasIneResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type consultasIneResponseSuccess = (consultasIneResponse200) & {
+  headers: Headers;
+};
+export type consultasIneResponseError = (consultasIneResponse401 | consultasIneResponse403 | consultasIneResponse404) & {
+  headers: Headers;
+};
+
+export const getConsultasIneUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/consultas-ine`
+}
+
+/**
+ * @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`.
+ */
+export const consultasIne = async (folio: string, options?: RequestInit): Promise<consultasIneResponseSuccess> => {
+
+  const res = await fetch(getConsultasIneUrl(folio),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: consultasIneResponseError['data'], status?: number} = new globalThis.Error();
+    const data : consultasIneResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ConsultasIne.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as consultasIneResponseSuccess
+}
+
+
+
+
+
+export const getConsultasIneQueryKey = (folio: string,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/consultas-ine`
+    ] as const;
+    }
+
+
+export const getConsultasIneQueryOptions = <TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getConsultasIneQueryKey(folio);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof consultasIne>>> = ({ signal }) => consultasIne(folio, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: folio !== null && folio !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ConsultasIneQueryResult = NonNullable<Awaited<ReturnType<typeof consultasIne>>>
+export type ConsultasIneQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof consultasIne>>,
+          TError,
+          Awaited<ReturnType<typeof consultasIne>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof consultasIne>>,
+          TError,
+          Awaited<ReturnType<typeof consultasIne>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`. */
+export function useConsultasIne<TData = Awaited<ReturnType<typeof consultasIne>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof consultasIne>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getConsultasIneQueryOptions(folio,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type consultarIneResponse200 = {
+  data: ConsultaIneOutput
+  status: 200
+}
+
+export type consultarIneResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type consultarIneResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type consultarIneResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type consultarIneResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type consultarIneResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type consultarIneResponse503 = {
+  data: Problema
+  status: 503
+}
+
+export type consultarIneResponseSuccess = (consultarIneResponse200) & {
+  headers: Headers;
+};
+export type consultarIneResponseError = (consultarIneResponse401 | consultarIneResponse403 | consultarIneResponse404 | consultarIneResponse409 | consultarIneResponse422 | consultarIneResponse503) & {
+  headers: Headers;
+};
+
+export const getConsultarIneUrl = (folio: string,
+    id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}/consulta-ine`
+}
+
+/**
+ * @summary El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta.
+No aprueba ni rechaza, y los datos de la credencial no se guardan. Permiso `documento:revisar:todos`.
+ */
+export const consultarIne = async (folio: string,
+    id: number,
+    solicitudConsultaIne: SolicitudConsultaIne, options?: RequestInit): Promise<consultarIneResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getConsultarIneUrl(folio,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudConsultaIne)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: consultarIneResponseError['data'], status?: number} = new globalThis.Error();
+    const data : consultarIneResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ConsultaIne.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as consultarIneResponseSuccess
+}
+
+
+
+
+
+export const getConsultarIneMutationKey = () => ['consultarIne'] as const;
+
+export const getConsultarIneMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof consultarIne>>, TError,ConsultarIneMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof consultarIne>>, TError,ConsultarIneMutationVariables, TContext> => {
+
+const mutationKey = getConsultarIneMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof consultarIne>>, ConsultarIneMutationVariables> = (props) => {
+          const {folio,id,data} = props ?? {};
+
+          return  consultarIne(folio,id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConsultarIneMutationResult = NonNullable<Awaited<ReturnType<typeof consultarIne>>>
+    export type ConsultarIneMutationBody = SolicitudConsultaIne
+    export type ConsultarIneMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ConsultarIneMutationVariables = {folio: string;id: number;data: SolicitudConsultaIne}
+
+    /**
+ * @summary El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta.
+No aprueba ni rechaza, y los datos de la credencial no se guardan. Permiso `documento:revisar:todos`.
+ */
+export const useConsultarIne = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof consultarIne>>, TError,ConsultarIneMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof consultarIne>>,
+        TError,
+        ConsultarIneMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConsultarIneMutationOptions(options), queryClient);
+    }
+    export type enviarAFirmaResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }
@@ -1781,6 +2217,130 @@ export const useEnviarAFirma = <TError = globalThis.Error & { info?: Problema; s
         TContext
       > => {
       return useMutation(getEnviarAFirmaMutationOptions(options), queryClient);
+    }
+    export type enviarARevisionResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type enviarARevisionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type enviarARevisionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type enviarARevisionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type enviarARevisionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarARevisionResponseSuccess = (enviarARevisionResponse200) & {
+  headers: Headers;
+};
+export type enviarARevisionResponseError = (enviarARevisionResponse401 | enviarARevisionResponse403 | enviarARevisionResponse404 | enviarARevisionResponse409) & {
+  headers: Headers;
+};
+
+export const getEnviarARevisionUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/enviar-revision`
+}
+
+/**
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
+ */
+export const enviarARevision = async (folio: string, options?: RequestInit): Promise<enviarARevisionResponseSuccess> => {
+
+  const res = await fetch(getEnviarARevisionUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: enviarARevisionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarARevisionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as enviarARevisionResponseSuccess
+}
+
+
+
+
+
+export const getEnviarARevisionMutationKey = () => ['enviarARevision'] as const;
+
+export const getEnviarARevisionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarARevision>>, TError,EnviarARevisionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof enviarARevision>>, TError,EnviarARevisionMutationVariables, TContext> => {
+
+const mutationKey = getEnviarARevisionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enviarARevision>>, EnviarARevisionMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  enviarARevision(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnviarARevisionMutationResult = NonNullable<Awaited<ReturnType<typeof enviarARevision>>>
+
+    export type EnviarARevisionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EnviarARevisionMutationVariables = {folio: string}
+
+    /**
+ * @summary El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».
+Solo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.
+Hasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.
+ */
+export const useEnviarARevision = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarARevision>>, TError,EnviarARevisionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof enviarARevision>>,
+        TError,
+        EnviarARevisionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnviarARevisionMutationOptions(options), queryClient);
     }
     export type firmarResponse200 = {
   data: DetalleTramiteOutput
@@ -1954,10 +2514,11 @@ export const getRegresarUrl = (folio: string,) => {
 /**
  * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
 al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
-a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
+a observaciones con el documento que el solicitante debe volver a subir (`requisito`, RF-CAS-04).
+Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const regresar = async (folio: string,
-    regreso: Regreso, options?: RequestInit): Promise<regresarResponseSuccess> => {
+    regresoDirector: RegresoDirector, options?: RequestInit): Promise<regresarResponseSuccess> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -1978,7 +2539,7 @@ const res = await fetch(getRegresarUrl(folio),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(regreso)
+    body: JSON.stringify(regresoDirector)
   }
 )
 
@@ -2031,14 +2592,15 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RegresarMutationResult = NonNullable<Awaited<ReturnType<typeof regresar>>>
-    export type RegresarMutationBody = Regreso
+    export type RegresarMutationBody = RegresoDirector
     export type RegresarMutationError = globalThis.Error & { info?: Problema; status?: number }
-    export type RegresarMutationVariables = {folio: string;data: Regreso}
+    export type RegresarMutationVariables = {folio: string;data: RegresoDirector}
 
     /**
  * @summary El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve
 al Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,
-a observaciones. Permiso `cedula:firmar:todos` (con segundo factor).
+a observaciones con el documento que el solicitante debe volver a subir (`requisito`, RF-CAS-04).
+Permiso `cedula:firmar:todos` (con segundo factor).
  */
 export const useRegresar = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof regresar>>, TError,RegresarMutationVariables, TContext>, fetch?: RequestInit}
@@ -2309,6 +2871,124 @@ export const useTomarCaso = <TError = globalThis.Error & { info?: Problema; stat
         TContext
       > => {
       return useMutation(getTomarCasoMutationOptions(options), queryClient);
+    }
+    export type reenviarAAutorizacionResponse200 = {
+  data: CasoTramiteOutput
+  status: 200
+}
+
+export type reenviarAAutorizacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reenviarAAutorizacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reenviarAAutorizacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reenviarAAutorizacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reenviarAAutorizacionResponseSuccess = (reenviarAAutorizacionResponse200) & {
+  headers: Headers;
+};
+export type reenviarAAutorizacionResponseError = (reenviarAAutorizacionResponse401 | reenviarAAutorizacionResponse403 | reenviarAAutorizacionResponse404 | reenviarAAutorizacionResponse409) & {
+  headers: Headers;
+};
+
+export const getReenviarAAutorizacionUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/caso/reenviar`
+}
+
+/**
+ * @summary RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió.
+ */
+export const reenviarAAutorizacion = async (folio: string, options?: RequestInit): Promise<reenviarAAutorizacionResponseSuccess> => {
+
+  const res = await fetch(getReenviarAAutorizacionUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reenviarAAutorizacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reenviarAAutorizacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CasoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reenviarAAutorizacionResponseSuccess
+}
+
+
+
+
+
+export const getReenviarAAutorizacionMutationKey = () => ['reenviarAAutorizacion'] as const;
+
+export const getReenviarAAutorizacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarAAutorizacion>>, TError,ReenviarAAutorizacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reenviarAAutorizacion>>, TError,ReenviarAAutorizacionMutationVariables, TContext> => {
+
+const mutationKey = getReenviarAAutorizacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reenviarAAutorizacion>>, ReenviarAAutorizacionMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  reenviarAAutorizacion(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReenviarAAutorizacionMutationResult = NonNullable<Awaited<ReturnType<typeof reenviarAAutorizacion>>>
+
+    export type ReenviarAAutorizacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReenviarAAutorizacionMutationVariables = {folio: string}
+
+    /** @summary RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió. */
+export const useReenviarAAutorizacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarAAutorizacion>>, TError,ReenviarAAutorizacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reenviarAAutorizacion>>,
+        TError,
+        ReenviarAAutorizacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReenviarAAutorizacionMutationOptions(options), queryClient);
     }
     export type soltarCasoResponse200 = {
   data: CasoTramiteOutput
@@ -2608,20 +3288,27 @@ export type gestoresActivosResponseError = (gestoresActivosResponse401 | gestore
   headers: Headers;
 };
 
-export const getGestoresActivosUrl = () => {
+export const getGestoresActivosUrl = (params?: GestoresActivosParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/casos/gestores?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/casos/gestores`
 }
 
 /**
- * @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.
+ * @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.
  */
-export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
+export const gestoresActivos = async (params?: GestoresActivosParams, options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
 
-  const res = await fetch(getGestoresActivosUrl(),
+  const res = await fetch(getGestoresActivosUrl(params),
   {
     ...options,
     method: 'GET'
@@ -2649,23 +3336,23 @@ export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresA
 
 
 
-export const getGestoresActivosQueryKey = () => {
+export const getGestoresActivosQueryKey = (params?: GestoresActivosParams,) => {
     return [
-    `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+    `${entorno.VITE_API_URL}/api/v1/casos/gestores`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGestoresActivosQueryOptions = <TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+export const getGestoresActivosQueryOptions = <TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGestoresActivosQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGestoresActivosQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof gestoresActivos>>> = ({ signal }) => gestoresActivos({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gestoresActivos>>> = ({ signal }) => gestoresActivos(params, { signal, ...fetchOptions });
 
 
 
@@ -2678,9 +3365,9 @@ export type GestoresActivosQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GestoresActivosQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+ params: undefined |  GestoresActivosParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof gestoresActivos>>,
           TError,
@@ -2689,9 +3376,9 @@ export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresAct
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+ params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof gestoresActivos>>,
           TError,
@@ -2700,18 +3387,18 @@ export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresAct
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGestoresActivosQueryOptions(options)
+  const queryOptions = getGestoresActivosQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -3449,7 +4136,7 @@ export const getCapturaCedulaUrl = (folio: string,) => {
 }
 
 /**
- * @summary Destino, suelo, méritos, construcciones y avalúo de la cédula.
+ * @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta.
  */
 export const capturaCedula = async (folio: string, options?: RequestInit): Promise<capturaCedulaResponseSuccess> => {
 
@@ -3510,7 +4197,7 @@ export type CapturaCedulaQueryResult = NonNullable<Awaited<ReturnType<typeof cap
 export type CapturaCedulaQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -3521,7 +4208,7 @@ export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -3532,12 +4219,12 @@ export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula. */
+/** @summary Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta. */
 export function useCapturaCedula<TData = Awaited<ReturnType<typeof capturaCedula>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  folio: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof capturaCedula>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
@@ -3856,7 +4543,7 @@ export const getAceptarConstanciaUrl = (folio: string,) => {
 }
 
 /**
- * @summary Acepta la constancia con el código; con el expediente completo pasa a revisión.
+ * @summary Acepta la constancia con el código; después el solicitante la manda a revisión.
  */
 export const aceptarConstancia = async (folio: string,
     codigoAceptacion: CodigoAceptacion, options?: RequestInit): Promise<aceptarConstanciaResponseSuccess> => {
@@ -3937,7 +4624,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type AceptarConstanciaMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type AceptarConstanciaMutationVariables = {folio: string;data: CodigoAceptacion}
 
-    /** @summary Acepta la constancia con el código; con el expediente completo pasa a revisión. */
+    /** @summary Acepta la constancia con el código; después el solicitante la manda a revisión. */
 export const useAceptarConstancia = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof aceptarConstancia>>, TError,AceptarConstanciaMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

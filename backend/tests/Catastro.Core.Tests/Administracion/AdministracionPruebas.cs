@@ -19,9 +19,9 @@ public class AdministracionPruebas
     [Fact]
     public void CambioDePermisosRespetaSeparacionDeFunciones()
     {
-        string[] existentes = ["usuario:administrar:todos", "bitacora:leer:todos", "tramite:ver:todos"];
+        string[] existentes = ["usuario:administrar:todos", "bitacora:leer:todos", "tramite:ver:todos", "cedula:firmar:todos"];
         string[] actuales = ["usuario:administrar:todos", "bitacora:leer:todos"];
-        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["usuario:administrar:todos", "tramite:ver:todos"], actuales, existentes));
+        Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["usuario:administrar:todos", "cedula:firmar:todos"], actuales, existentes));
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(Rol.Administrador, true, ["bitacora:leer:todos"], actuales, existentes));
         // Un rol creado con base ADM sí puede quedarse sin usuario:administrar.
         _ = ReglasAdministracion.CambioPermisos(Rol.Administrador, false, ["bitacora:leer:todos"], actuales, existentes);
@@ -42,13 +42,35 @@ public class AdministracionPruebas
     [InlineData(Rol.Administrador, "controversia:resolver:todos")]
     [InlineData(Rol.Administrador, "pago:conciliar:todos")]
     [InlineData(Rol.Administrador, "recibo:cancelar:todos")]
+    [InlineData(Rol.Administrador, "cedula:firmar:todos")] // MIG-13 (#451): firmar y autorizar siguen siendo del Director
+    [InlineData(Rol.Administrador, "valor:autorizar:todos")]
+    [InlineData(Rol.Administrador, "tramite:solicitar:a_nombre")]
     [InlineData(Rol.Director, "predio:trazar:ot")]
     [InlineData(Rol.Director, "pago:proponer:todos")]
     [InlineData(Rol.Director, "cedula:editar:todos")]
     [InlineData(Rol.Director, "recibo:pedir_cancelacion:todos")]
+    [InlineData(Rol.Gestor, "usuario:administrar:todos")] // #204: administrar solo el ADM
+    [InlineData(Rol.Gestor, "catalogo:administrar:todos")]
+    [InlineData(Rol.Gestor, "trabajo:administrar:todos")]
+    [InlineData(Rol.Director, "usuario:administrar:todos")]
+    [InlineData(Rol.Director, "catalogo:administrar:todos")]
+    [InlineData(Rol.Director, "trabajo:administrar:todos")]
     public void Rf_Rol_02_PermisosProhibidosPorBase(Rol @base, string permiso)
     {
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
+    }
+
+    /// <summary>#204: un rol con base ADM sí recibe los permisos de administrar. MIG-13 (#451): también ve trámites y reasigna casos.</summary>
+    [Theory]
+    [InlineData("tramite:ver:todos")]
+    [InlineData("caso:reasignar:todos")]
+    [InlineData("usuario:administrar:todos")]
+    [InlineData("catalogo:administrar:todos")]
+    [InlineData("trabajo:administrar:todos")]
+    public void Rf_Rol_02_AdministrarEsDelAdm(string permiso)
+    {
+        var (agregar, _) = ReglasAdministracion.CambioPermisos(Rol.Administrador, false, [permiso], [], [permiso]);
+        Assert.Equal([permiso], agregar);
     }
 
     [Fact]
@@ -95,6 +117,22 @@ public class AdministracionPruebas
         Assert.Equal("rol", e.Campo);
         ReglasAdministracion.ValidarCambioRol(A(1), O(2) with { EsMoral = true }, "MOR", Rol.Moral);
         ReglasAdministracion.ValidarCambioRol(A(1), O(2) with { TieneNotaria = true }, "MOR", Rol.Moral);
+    }
+
+    /// <summary>MIG-5 (#237): nadie se da de baja a sí mismo, una baja no se repite ni se deshace con un desbloqueo, y el nombre de una moral no se edita.</summary>
+    [Fact]
+    public void BajaYEdicion()
+    {
+        var ahora = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBaja(A(1), O(1)));
+        ReglasAdministracion.ValidarBaja(A(1), O(2));
+        var baja = O(2) with { Estado = EstadoUsuario.Baja, BloqueadoHasta = ahora.AddMinutes(5) };
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBaja(A(1), baja));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarDesbloqueo(baja, ahora));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarEdicion(baja, false));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarEdicion(O(2) with { EsMoral = true }, true));
+        ReglasAdministracion.ValidarEdicion(O(2) with { EsMoral = true }, false);
+        ReglasAdministracion.ValidarEdicion(O(2), true);
     }
 
     [Fact]
@@ -172,6 +210,16 @@ public class AdministracionPruebas
         Assert.Throws<Conflicto>(() => n.VersionACerrar([T(1, "2026-01-01", "2026-12-01"), T(2, "2026-12-01", null)]));
         var t = T(1, "2026-01-01", "2026-11-13");
         Assert.True(t.Vigente(D("2026-11-12")) && !t.Vigente(hoy));
+    }
+
+    /// <summary>JES-4 (#244): una tarifa en UMA no se publica, porque el cobro en línea no la podría sumar.</summary>
+    [Fact]
+    public void Jes_4_TarifaEnUmaNoSePublica()
+    {
+        var hoy = D("2026-12-10");
+        var e = Assert.Throws<Validacion>(() => NuevaTarifa.Nueva(TipoTramite.Cedula, "Cédula catastral", Dinero.Parse("10.00"), UnidadCobro.Uma, hoy, hoy));
+        Assert.Equal("unidad_cobro", e.Campo);
+        Assert.Equal(UnidadCobro.Pesos, NuevaTarifa.Nueva(TipoTramite.Cedula, "Cédula catastral", Dinero.Parse("10.00"), UnidadCobro.Pesos, hoy, hoy).UnidadCobro);
     }
 
     [Fact]

@@ -44,16 +44,8 @@ public sealed class Usuario
         }
     }
 
-    /// <summary>RF-CTA-06: al quinto fallo se bloquea 15 minutos.</summary>
-    public void RegistrarFallo(DateTimeOffset ahora)
-    {
-        IntentosFallidos++;
-        if (IntentosFallidos >= ReglasCuentas.MaxIntentos)
-        {
-            BloqueadoHasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo);
-            IntentosFallidos = 0;
-        }
-    }
+    /// <summary>RF-CTA-06: bloqueo temporal por intentos (no el del administrador).</summary>
+    public bool BloqueadoTemporalmente(DateTimeOffset ahora) => BloqueadoHasta is { } h && h > ahora;
 
     public void RegistrarExito()
     {
@@ -219,6 +211,11 @@ public static class Nombres
         .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }
 
+/// <summary>Cuenta de un ciudadano o persona moral que acaba de verificar su correo.</summary>
+/// <param name="Correo">A donde va la bienvenida.</param>
+/// <param name="Moral">Persona moral: no tramita hasta que un Gestor valide su identidad.</param>
+public sealed record CuentaActivada(Correo Correo, bool Moral);
+
 public interface IRepoCuentas
 {
     Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default);
@@ -255,21 +252,44 @@ public interface IRepoCuentas
 
     Task<Usuario?> UsuarioPorId(UsuarioId id, CancellationToken ct = default);
 
-    /// <summary>Secreto TOTP ya cifrado por la aplicación.</summary>
-    Task GuardarTotp(UsuarioId id, byte[] cifrado, CancellationToken ct = default);
+    /// <summary>Secreto TOTP ya cifrado por la aplicación; <paramref name="paso"/> es el del código que lo confirmó.</summary>
+    Task GuardarTotp(UsuarioId id, byte[] cifrado, long paso, CancellationToken ct = default);
+
+    /// <summary>
+    /// Marca usado el paso TOTP si es posterior al último aceptado. False si ese código (o uno anterior)
+    /// ya se usó. Atómico: de dos peticiones simultáneas con el mismo código, solo una gana.
+    /// </summary>
+    Task<bool> UsarPasoTotp(UsuarioId id, long paso, CancellationToken ct = default);
 
     Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default);
 
-    /// <summary>Persiste intentos y bloqueo tras un login.</summary>
+    /// <summary>Persiste intentos y bloqueo tras un acceso correcto (los deja en cero).</summary>
     Task GuardarAcceso(Usuario usuario, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-CTA-06: suma un fallo en la base, en un solo UPDATE (dos intentos al mismo tiempo no se pisan).
+    /// Al llegar a <see cref="ReglasCuentas.MaxIntentos"/> bloquea <see cref="ReglasCuentas.MinutosBloqueo"/> minutos y reinicia el contador.
+    /// </summary>
+    Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default);
 
     /// <summary>Guarda SOLO el sha256 del token.</summary>
     Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default);
 
+    /// <summary>
+    /// Como <see cref="CrearToken"/>, pero solo si la cuenta no recibió uno del mismo propósito desde
+    /// <paramref name="desde"/>. False si hay que esperar. Serializa por cuenta: de diez solicitudes
+    /// simultáneas, solo una crea el token.
+    /// </summary>
+    Task<bool> CrearTokenSiYaEspero(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, DateTimeOffset desde, CancellationToken ct = default);
+
     /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
     Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
 
-    Task MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default);
+    /// <summary>
+    /// Marca el correo como verificado. Devuelve la cuenta solo si con esto se activó (estaba pendiente) y es de un
+    /// ciudadano o de una persona moral: a ellos les llega la bienvenida, una sola vez.
+    /// </summary>
+    Task<CuentaActivada?> MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default);
 
     Task CambiarPassword(UsuarioId id, string hash, CancellationToken ct = default);
 
@@ -284,4 +304,5 @@ public interface IRepoCuentas
     Task<bool> ExisteHuellaEfirmaDeOtroUsuario(byte[] huellaSha256, UsuarioId usuarioId, CancellationToken ct = default);
     Task<bool> GuardarCertificadoEfirma(UsuarioId usuarioId, CertificadoEfirma cert, CancellationToken ct = default);
     Task<string?> RfcDeUsuario(UsuarioId id, CancellationToken ct = default);
+    Task<string?> NombreDeUsuario(UsuarioId id, CancellationToken ct = default);
 }

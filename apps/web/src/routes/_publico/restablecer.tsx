@@ -8,6 +8,7 @@ import { Campo } from '@/components/acceso/Campo'
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
+import { useRevalidarConfirmacion } from '@/components/acceso/useRevalidarConfirmacion'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { useEnviarCodigo, useRestablecer } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -33,6 +34,7 @@ function Restablecer() {
   const restablecer = useRestablecer()
   const enviarCodigo = useEnviarCodigo()
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '', contrasena: '', confirmacion: '' } })
+  useRevalidarConfirmacion(form, 'contrasena', 'confirmacion')
 
   if (restablecer.isSuccess) {
     return (
@@ -63,7 +65,6 @@ function Restablecer() {
           noValidate
           className="flex flex-col gap-2"
         >
-          <ErrorFormulario mensaje={form.formState.errors.root?.message} />
           <div className="flex items-end gap-2">
             <div className="flex-1">
               <Campo control={form.control} name="codigo" etiqueta="Código de 6 dígitos" inputMode="numeric" autoComplete="one-time-code" />
@@ -90,6 +91,7 @@ function Restablecer() {
           <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
             Guardar contraseña
           </Button>
+          <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
         </form>
       </Form>
     </LayoutAcceso>

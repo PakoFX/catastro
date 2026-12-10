@@ -3,14 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
 export const CapturaCedula = zod.object({
   "capturada": zod.boolean().describe('Ya se guardó una captura; si no, son los datos que hoy tiene el predio.'),
-  "editable": zod.boolean().describe('El trámite todavía admite captura.'),
-  "enviable": zod.boolean().describe('El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado.'),
+  "editable": zod.boolean().describe('El trámite todavía admite captura y el caso no lo lleva otro Gestor.'),
+  "enviable": zod.boolean().describe('El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado. En el alta, siempre `false`: va con el trazo.'),
   "tipo_predio": zod.string(),
   "datos": zod.object({
   "uso": zod.string().describe('Destino: `habitacional`, `comercial`, `industrial` o `indefinido`.'),
@@ -50,7 +50,8 @@ export const CapturaCedula = zod.object({
   "terminaciones": zod.array(zod.object({
   "clave": zod.string(),
   "nombre": zod.string()
-}).describe('Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»).')).describe('Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista.')
+}).describe('Un código de la captura y cómo se lee (`obra_negra` → «Obra negra»).')).describe('Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista.'),
+  "declarado": zod.string().nullish().describe('MIG-12 (#311): en el alta, lo que el ciudadano declaró que hay en el terreno (`baldio`, `casa_1`…); `null` en la cédula o si no declaró nada.')
 })
 
 export type CapturaCedula = zod.input<typeof CapturaCedula>;

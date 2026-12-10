@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertTriangle, CalendarClock, Hourglass, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -47,7 +48,7 @@ function Conciliacion() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina
         titulo="Conciliación de pagos"
         descripcion="Cada día a las 03:00 se vuelven a consultar en Openpay los cargos sin confirmar y se expiran las órdenes vencidas. Aquí aparecen los cobros que no cuadran."
@@ -64,7 +65,7 @@ function Conciliacion() {
       </div>
 
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Cobros por conciliar">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Trámite</TableHead>
@@ -83,7 +84,7 @@ function Conciliacion() {
             {reporte.isPending ? (
               <FilasCargando columnas={8} />
             ) : reporte.isError ? (
-              <FilaMensaje columnas={8}>{interpretarError(reporte.error).message}</FilaMensaje>
+              <FilaMensaje columnas={8} error>{interpretarError(reporte.error).message}</FilaMensaje>
             ) : r?.discrepancias.length === 0 ? (
               <FilaMensaje columnas={8}>Todo cuadra: no hay cobros por resolver.</FilaMensaje>
             ) : (
@@ -148,6 +149,6 @@ function Conciliacion() {
 
       {/* Va al final: aparecer al cargar la sesión no empuja nada de arriba. */}
       {(puedeCancelar || puedePedir) && <CancelarRecibo decide={puedeCancelar} pendientes={r?.cancelaciones ?? []} />}
-    </div>
+    </AnchoPagina>
   )
 }

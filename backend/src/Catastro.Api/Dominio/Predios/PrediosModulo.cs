@@ -37,7 +37,7 @@ public sealed class PrediosModulo : IModulo
             .Produces<ColeccionPredios>(200, GeoJson).ProducesProblem(401).ProducesProblem(403);
         predios.MapGet("", Buscar).WithName("buscar").WithTags("predios")
             .WithSummary("Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).")
-            .WithDescription("Permiso: `predio:ver:todos`.")
+            .WithDescription("Filtros opcionales por zona, uso y tipo de registro. Permiso: `predio:ver:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         predios.MapGet("/{uuid}", Ficha).WithName("ficha").WithTags("predios")
             .WithSummary("Ficha del predio. Un predio que el actor no puede ver responde 404.")
@@ -50,6 +50,10 @@ public sealed class PrediosModulo : IModulo
         predios.MapGet("/{uuid}/geometria", Geometria).WithName("geometria").WithTags("mapa")
             .WithSummary("Geometría GeoJSON de un predio (para acercar y resaltar).")
             .Produces<GeoPredio>(200, GeoJson).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        predios.MapGet("/vincular/sugerencias", Sugerencias).WithName("sugerencias_vinculacion").WithTags("predios")
+            .WithSummary("Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.")
+            .WithDescription("Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.")
+            .ProducesProblem(401).ProducesProblem(403);
         predios.MapPost("/vincular", Vincular).WithName("vincular").WithTags("predios")
             .WithSummary("Vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial (RF-VIN-01/02).")
             .WithDescription("5 intentos fallidos en una hora bloquean. Permiso: `predio:vincular:propios`.")
@@ -70,6 +74,9 @@ public sealed class PrediosModulo : IModulo
             .Produces<byte[]>(200, Mvt).Produces(304).ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         mapa.MapGet("/colonias", Colonias).WithName("colonias")
             .WithSummary("Colonias con su caja envolvente, para el buscador y para acercar el mapa. Público.");
+        mapa.MapGet("/calles/cercanas", CallesCercanas).WithName("calles_cercanas")
+            .WithSummary("#506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.")
+            .ProducesProblem(422);
     }
 
     /// <summary>Exige el primero de los permisos que tenga la sesión (con TOTP si es personal).</summary>
@@ -118,6 +125,13 @@ public sealed class PrediosModulo : IModulo
         return Results.Json(GeoPredio.De(geos[^1]), contentType: GeoJson);
     }
 
+    private static async Task<Ok<SugerenciasVinculacion>> Sugerencias(Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir("predio:vincular:propios");
+        var (identificador, predios) = await ServicioPredios.Sugerencias(pg, s.Ctx, ct);
+        return TypedResults.Ok(new SugerenciasVinculacion(identificador, [.. predios.Select(PredioSugeridoDto.De)]));
+    }
+
     private static async Task<Ok<MiPredio>> Vincular(SolicitudVinculacion solicitud, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
         s.Exigir("predio:vincular:propios");
@@ -134,6 +148,7 @@ public sealed class PrediosModulo : IModulo
         [FromHeader(Name = "If-None-Match")] string? ifNoneMatch,
         Sesion s,
         Pg pg,
+        CacheTeselas cache,
         HttpResponse res,
         CancellationToken ct)
     {
@@ -153,18 +168,43 @@ public sealed class PrediosModulo : IModulo
         {
             throw new Validacion("fondo", "Elige plano o satelital");
         }
-        var mvt = await ServicioPredios.Tesela(pg, s.Ctx, Tesela.Nueva(zoom, columna, renglon), fondo, ct);
+        var t = Tesela.Nueva(zoom, columna, renglon);
 
-        // El ETag sale del contenido: cada rol/usuario ve otra tesela, por eso `private` y `Vary: Cookie`.
-        var etag = $"\"{Convert.ToHexStringLower(SHA256.HashData(mvt).AsSpan(0, 12))}\"";
+        // Gestor y Director ven la misma tesela: se arma una vez por versión del mapa (#260).
+        var compartida = CacheTeselas.Compartida(s.Ctx);
+        CacheTeselas.Entrada? entrada = null;
+        if (!compartida || !cache.Buscar(await ServicioPredios.VersionMapa(pg, s.Ctx, ct), t, fondo, out entrada))
+        {
+            var tesela = await ServicioPredios.Tesela(pg, s.Ctx, t, fondo, ct);
+            // El ETag sale del contenido: cada rol/usuario ve otra tesela, por eso `private` y `Vary: Cookie`.
+            entrada = new(tesela.Mvt, $"\"{Convert.ToHexStringLower(SHA256.HashData(tesela.Mvt).AsSpan(0, 12))}\"");
+            if (compartida)
+            {
+                cache.Guardar(tesela.Version, t, fondo, entrada);
+            }
+        }
+
         res.Headers.CacheControl = "private, max-age=60";
         res.Headers.Vary = "Cookie";
-        res.Headers.ETag = etag;
-        if (ifNoneMatch is not null && ifNoneMatch.Split(',').Any(e => e.Trim() == etag))
+        res.Headers.ETag = entrada!.Etag;
+        if (ifNoneMatch is not null && ifNoneMatch.Split(',').Any(e => e.Trim() == entrada.Etag))
         {
             return Results.StatusCode(304);
         }
-        return Results.Bytes(mvt, Mvt);
+        return Results.Bytes(entrada.Mvt, Mvt);
+    }
+
+    private static async Task<Ok<CalleCercana[]>> CallesCercanas(double lng, double lat, Anonimo a, Pg pg, CancellationToken ct)
+    {
+        // Coatzacoalcos y alrededores: fuera de esta caja no hay calles en el catálogo.
+        if (lng is < -95.5 or > -93.5 || lat is < 17 or > 19)
+        {
+            throw new Validacion("lng", "El punto está fuera del municipio");
+        }
+        await using var tx = await pg.Iniciar(a.Ctx, ct);
+        var calles = await tx.CallesCercanas(lng, lat, ct);
+        await tx.Confirmar(ct);
+        return TypedResults.Ok(calles.ToArray());
     }
 
     private static async Task<Ok<ColoniaMapa[]>> Colonias(Anonimo a, Pg pg, HttpResponse res, CancellationToken ct)

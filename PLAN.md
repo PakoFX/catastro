@@ -46,11 +46,11 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 - [x] 7. **Recibos por vivienda** (Fase 5): CFE/CMAS
 - [x] 8. **Editor y movimientos** (Fase 9): órdenes de trabajo, trazos, alta/baja/fusión/subdivisión con `predios::aplicar` (hechos: alta, fusión, subdivisión, baja y lotes en espiral RF-EDI-05; cambio de propietario RF-MOV-02 con plazo de oposición y controversia; cambio de zona de oficio por predio)
 - [x] 9. **Estadísticas, administración y bitácora** (Fase 9) (administración, bitácora, estadísticas con CSV, PDF y mapa temático RF-EST-02)
-- [ ] 10. **Estrés y cierre** (Fase 10)
+- [x] 10. **Estrés y cierre** (Fase 10). Cerrada por decisión de Pako (2026-12-10) sin cumplir los umbrales de carga con 200 usuarios: ver [docs/pruebas-de-carga.md](docs/pruebas-de-carga.md)
 
 ## Fase 1 · Datos de prueba
 - [x] Crate `crates/datagen` (`make datos`, idempotente, semilla 2026): cartografía real basada en el Marco Geoestadístico 2025 de INEGI (frentes, AGEBs, vialidades) con lotificación sintética completa del municipio (`LOTIFICAR=1`): 184,028 predios, 171,158 construcciones, 5,463 manzanas, 14,532 tramos de calle, 152 regiones y 30 colonias, con 141,701 personas en el padrón e historial predial.
-- [x] Cuentas de demostración (`make demo`): usuarios por rol (ciu@demo con 3 predios, not@demo con la notaría 7, y personal de ventanilla, editor, director, cajero, analista y administrador).
+- [x] Cuentas de demostración (`make demo`): usuarios por rol (ciu@demo con 3 predios, mor@demo con la notaría 7, y personal de ventanilla, editor, director, cajero, analista y administrador).
 - [x] Proveedores CFE y CMAS, contratos y 12 meses de recibos para los predios del ciudadano demo
 - [x] Llave Ed25519 de desarrollo (privada en `secrets/firma_dev.key`, pública registrada en `seguridad.llave_firma` por `infra/firma.rs`)
 - **Listo cuando:** pruebas de las reglas espaciales (sin traslapes, superficie calculada, clave catastral generada) pasan con PostGIS real.
@@ -118,7 +118,8 @@ Cada fase termina con sus pruebas en verde, su documentación al día (skill `ca
 
 ## Fase 10 · Pruebas de estrés y cierre
 - [x] k6 (`tests/k6/`): tiles del mapa, ficha de predio, verificador público, webhook en ráfaga
-- [ ] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
+- [x] Corrida de carga en staging documentada: [docs/pruebas-de-carga.md](docs/pruebas-de-carga.md) (#250). Los umbrales de la ERS aún no se cumplen con 200 usuarios (#265)
+- [x] Revisión de accesibilidad (axe en Playwright) y contraste en ambos temas
 - [x] README con capturas y cómo correr todo
 
 ## Fase 11 · Roles de los BPMN (ERS §14.1, ADR-0006)

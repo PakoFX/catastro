@@ -1,3 +1,4 @@
+using Catastro.Core.Estadisticas;
 using Catastro.Core.Valores;
 
 namespace Catastro.Core.Predios;
@@ -136,7 +137,12 @@ public static class ReglasPredio
 /// <param name="Medio"><c>curp</c> o <c>rfc</c>: con qué dato se probó.</param>
 public sealed record Candidato(PredioId PredioId, PersonaId PropietarioId, string Medio);
 
+/// <summary>RF-VIN-05: predio que se sugiere por la CURP o el RFC de la cuenta. Datos mínimos, sin acceso.</summary>
+/// <param name="TerminaEn">Últimos 4 dígitos de la clave catastral (<c>null</c> si aún no tiene).</param>
+public sealed record PredioSugerido(string? Colonia, string TipoPredio, string? TerminaEn);
+
 /// <summary>Fila de «mis predios» (<c>cartografia.v_mis_predios</c>).</summary>
+/// <param name="Propio">Quien consulta es dueño vigente; si no, lo ve por seguimiento, instrumento o vínculo (EVE-1).</param>
 public sealed record PredioMio(
     Guid Uuid,
     ClaveCatastral? Clave,
@@ -147,7 +153,11 @@ public sealed record PredioMio(
     EstadoPredio Estado,
     bool AlCorriente,
     string? CedulaFolio,
-    DateOnly? CedulaVence);
+    DateOnly? CedulaVence,
+    bool Propio);
+
+/// <summary>Tesela vectorial y la versión del mapa con la que se armó (llave de la caché de teselas).</summary>
+public sealed record TeselaMvt(long Version, byte[] Mvt);
 
 /// <summary>Ficha del panel lateral (<c>cartografia.v_predio_ficha</c>).</summary>
 public sealed record FichaPredio
@@ -173,6 +183,9 @@ public sealed record FichaPredio
     public required string? Titular { get; init; }
     public required Dinero SaldoPredial { get; init; }
     public required bool AlCorriente { get; init; }
+    /// <summary>Folio de la cédula catastral vigente, si la hay.</summary>
+    public string? CedulaFolio { get; init; }
+    public DateOnly? CedulaVence { get; init; }
 }
 
 /// <summary>Resultado de la búsqueda del personal (RF-MAP-04).</summary>
@@ -206,11 +219,16 @@ public sealed record FiltroPredios
     public long? ColoniaId { get; }
     public uint Pagina { get; }
     public uint PorPagina { get; }
+    public TipoZona? Zona { get; }
+    public UsoPredio? Uso { get; }
+    public TipoRegistro? TipoRegistro { get; }
 
-    private FiltroPredios(string? texto, long? coloniaId, uint pagina, uint porPagina) =>
-        (Texto, ColoniaId, Pagina, PorPagina) = (texto, coloniaId, pagina, porPagina);
+    private FiltroPredios(string? texto, long? coloniaId, uint pagina, uint porPagina,
+        TipoZona? zona, UsoPredio? uso, TipoRegistro? tipoRegistro) =>
+        (Texto, ColoniaId, Pagina, PorPagina, Zona, Uso, TipoRegistro) = (texto, coloniaId, pagina, porPagina, zona, uso, tipoRegistro);
 
-    public static FiltroPredios Nuevo(string? texto, long? coloniaId, uint pagina, uint porPagina)
+    public static FiltroPredios Nuevo(string? texto, long? coloniaId, uint pagina, uint porPagina,
+        TipoZona? zona = null, UsoPredio? uso = null, TipoRegistro? tipoRegistro = null)
     {
         if (pagina == 0)
         {
@@ -221,7 +239,7 @@ public sealed record FiltroPredios
             throw new Validacion("por_pagina", "Entre 1 y 100 resultados por página");
         }
         var t = texto?.Trim();
-        return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina);
+        return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina, zona, uso, tipoRegistro);
     }
 
     public long Desplazamiento => (long)(Pagina - 1) * PorPagina;
@@ -267,10 +285,16 @@ public interface IRepoPredios
     /// <summary><c>null</c> = todos los visibles (ciudadano y notaría tienen pocos, ERS §10.1).</summary>
     Task<IReadOnlyList<GeometriaPredio>> GeometriasPredios(Guid? uuid, CancellationToken ct = default);
 
-    /// <summary>MVT de <c>cartografia.mvt_predios</c> (RLS aplica dentro).</summary>
-    Task<byte[]> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default);
+    /// <summary>MVT de <c>cartografia.mvt_predios</c> (RLS aplica dentro), con la versión del mapa leída en el mismo snapshot.</summary>
+    Task<TeselaMvt> TeselaPredios(Tesela t, string? fondo, CancellationToken ct = default);
+
+    /// <summary>Versión del mapa: transacciones confirmadas en <c>cartografia.cambio_mapa</c>; sube con cada cambio de lo que dibuja la tesela.</summary>
+    Task<long> VersionMapa(CancellationToken ct = default);
 
     Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default);
+
+    /// <summary>RF-VIN-05: la CURP o el RFC con que se sugieren y los predios a ese nombre que la cuenta aún no ve.</summary>
+    Task<(string? Identificador, IReadOnlyList<PredioSugerido> Predios)> PrediosSugeridos(CancellationToken ct = default);
 
     /// <summary>RF-VIN-01/02: predio cuyo propietario tiene esa CURP/RFC y cuyo último recibo predial tiene ese folio.</summary>
     Task<Candidato?> PredioParaVincular(IdPropietario propietario, string folioRecibo, CancellationToken ct = default);

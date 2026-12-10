@@ -34,7 +34,7 @@ public sealed record NuevaEmision(
 /// Worker: genera, firma, sube y registra la cédula o la constancia del trámite (RF-TRA-05..09, RF-43, RF-44).
 /// Portado de dominio/tramites/emision.rs. Idempotente por trámite: si ya hay documento, lo devuelve.
 /// </summary>
-public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, IArchivos archivos, Typst typst, Configuracion config, ILogger<EmisorDocumentos> log)
+public sealed partial class EmisorDocumentos(PgSistema pg, Llavero llavero, IArchivos archivos, Typst typst, Configuracion config, ILogger<EmisorDocumentos> log)
 {
     /// <summary>Coatzacoalcos: UTC−6 fijo (sin horario de verano desde 2022).</summary>
     public static readonly TimeSpan HoraLocal = TimeSpan.FromHours(-6);
@@ -48,6 +48,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
         DatosEmision datos;
         string folio;
         (short Id, UsuarioId Titular) llave;
+        LlaveLocal firmador;
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             if (await tx.DocumentoDelTramite(tramite, ct) is { } ya)
@@ -55,11 +56,13 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
                 return ya;
             }
             datos = await tx.DatosEmision(tramite, ct) ?? throw new NoEncontrado("trámite con predio");
-            llave = await tx.LlaveVigente(firmador.Kid, ct) ?? throw new ErrorInfra($"la llave {firmador.Kid} no está vigente");
-            if (datos.AutorizadoPor != llave.Titular)
-            {
-                throw new ErrorInfra($"la llave {firmador.Kid} no es de quien autorizó {datos.TramiteFolio}");
-            }
+            // #235: la llave de quien autorizó, con la misma regla que usó la API al dejarlo firmar. Si el servidor
+            // no la tiene, el trabajo falla y se reintenta: termina en cuanto la llave esté en la carpeta de llaves.
+            var director = datos.AutorizadoPor ?? throw new ErrorInfra($"{datos.TramiteFolio} no tiene quien lo autorizó");
+            var deDirector = await llavero.De(tx, director, ct)
+                ?? throw new ErrorInfra($"quien autorizó {datos.TramiteFolio} no tiene una llave vigente en el servidor");
+            llave = (deDirector.Id, director);
+            firmador = deDirector.Firmador;
             folio = await tx.ReservarFolio(datos.Tipo, ct);
             await tx.Confirmar(ct);
         }
@@ -82,7 +85,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
         var nueva = new NuevaEmision(
             tramite, datos.PredioId, datos.Tipo, uuid, folio, clave, emitidoEn, vigenteHasta, pdfLlave, sha, carga, firma,
             llave.Id, llave.Titular,
-            datos.Tipo == TipoTramite.NoAdeudo ? null : datos.Valuar(),
+            datos.Tipo == TipoTramite.NoAdeudo ? null : datos.Valuar(emitidoEn.ToOffset(HoraLocal).Year),
             datos.Tipo == TipoTramite.NoAdeudo ? impreso["periodos"]!.DeepClone() : impreso);
         await using var tx2 = await pg.Iniciar(ctx, ct);
         if (!await tx2.GuardarEmision(nueva, ct))
@@ -157,7 +160,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
             })]);
             return f;
         }
-        var v = d.Valuar();
+        var v = d.Valuar(local.Year);
         // Componentes de la clave (0001_schema: 2+3+4+2+3+3+2+2+1 = 22).
         (string Nombre, int Desde, int Largo)[] partes =
             [("Z.CAT", 0, 2), ("MPIO", 2, 3), ("LOC", 5, 4), ("REG", 9, 2), ("MANZ", 11, 3), ("LOTE", 14, 3), ("NIV", 17, 2), ("DEPTO", 19, 2), ("D.V.", 21, 1)];
@@ -183,6 +186,7 @@ public sealed partial class EmisorDocumentos(PgSistema pg, IFirmador firmador, I
             ["estado"] = EtiquetasCaptura.Conservacion(c.Estado),
             ["terminacion"] = EtiquetasCaptura.Terminacion(c.Terminacion),
             ["anio"] = c.Anio.ToString(CultureInfo.InvariantCulture),
+            ["demerito"] = Dos(DemeritoConstruccion.Factor(c, local.Year)),
             ["area"] = $"{Dos(c.AreaM2)} m²",
         })]);
         f["valor_terreno"] = v.Terreno.ToString();
@@ -232,7 +236,11 @@ public sealed class ManejadorAvisarTramite(Npgsql.NpgsqlDataSource fuente, ICorr
             return;
         }
         var enlace = $"{config.UrlPublica}/mis-tramites/{f.Folio}";
-        if (Correos.AvisoTramite(Correo.Nuevo(f.Correo), f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), a.Estado, enlace) is { } m)
+        var tipo = EnumBd.Parse<TipoTramite>(f.Tipo);
+        // #490: la orden por pagar de un alta ya pagada es la diferencia por superficie; se avisa distinto.
+        var diferencia = a.Estado == EstadoTramite.PorPagar && tipo == TipoTramite.Alta
+            && await Infra.Postgres.PgTx.DiferenciaDelAlta(c, null, a.TramiteId.Valor, ct) is not null;
+        if (Correos.AvisoTramite(Correo.Nuevo(f.Correo), f.Folio, tipo, a.Estado, enlace, diferencia) is { } m)
         {
             await correos.Enviar(m, ct);
         }

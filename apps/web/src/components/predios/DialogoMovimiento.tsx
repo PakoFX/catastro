@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useSolicitarMovimiento } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
-import { formatoClave } from '@/lib/formato'
+import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 const TEXTOS = {
@@ -23,7 +23,7 @@ const TEXTOS = {
     boton: 'Subdividir',
     titulo: 'Subdividir el predio',
     descripcion:
-      'Necesitarás el plano de lotificación autorizado. Un editor trazará cada lote y el Director asignará una clave a cada uno; el predio actual se da de baja.',
+      'Necesitarás el plano de lotificación autorizado. El Gestor trazará cada lote y el Director asignará una clave a cada uno; el predio actual se da de baja.',
   },
   baja: {
     boton: 'Dar de baja',
@@ -43,19 +43,21 @@ export function DialogoMovimiento({
   predio,
   predios,
   onSolicitado,
+  destacado,
 }: {
   tipo: keyof typeof TEXTOS
   predio: string
-  /** Fusión: los demás predios del ciudadano, para elegir. */
+  /** Fusión: los demás predios del ciudadano, para elegir (solo los suyos, EVE-1). */
   predios: MiPredioOutput[]
   onSolicitado: (t: DetalleTramiteOutput) => void
+  destacado?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const movimiento = useSolicitarMovimiento()
   const fusion = tipo === 'fusion'
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { causa: '', predios: fusion ? [] : [predio] } })
   const elegidos = form.watch('predios')
-  const otros = predios.filter((p) => p.uuid !== predio && p.estado === 'activo')
+  const otros = predios.filter((p) => p.uuid !== predio && p.estado === 'activo' && p.propio)
   const t = TEXTOS[tipo]
 
   async function enviar({ predios: elegidos, causa }: z.output<typeof esquema>) {
@@ -73,7 +75,7 @@ export function DialogoMovimiento({
   return (
     <Dialog open={abierto} onOpenChange={(a) => (setAbierto(a), a || form.reset())}>
       <DialogTrigger asChild>
-        <Button variant="outline">{t.boton}</Button>
+        <Button variant={destacado ? 'default' : 'outline'}>{t.boton}</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -113,7 +115,7 @@ export function DialogoMovimiento({
                   <span className="flex flex-col">
                     <span className="font-mono text-sd">{formatoClave(p.clave)}</span>
                     <span className="text-sd text-muted-foreground">
-                      {[p.calle_frente, p.numero_postal, p.colonia].filter(Boolean).join(' ') || 'Sin dirección'} · {p.superficie_m2} m²
+                      {formatoDireccion(p, { separador: ' ' })} · {p.superficie_m2} m²
                     </span>
                   </span>
                 </label>

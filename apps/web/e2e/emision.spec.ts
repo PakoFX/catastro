@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desgloseDerechos } from './desglose-pago'
 
 import { sinBrincos } from './sinBrincos'
 
@@ -18,7 +19,7 @@ const detalle = (estado: string) => ({
 })
 const pago = {
   exento: false,
-  monto: '969.98',
+  ...desgloseDerechos('969.98'),
   conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
   orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
   cargos: [],
@@ -39,6 +40,7 @@ async function simularApi(page: Page, sesion: object, { estado, listo }: { estad
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle(actual) }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) =>
     hay
@@ -89,7 +91,7 @@ test('RF-TRA-09 · firmar no mueve el expediente ni el historial', async ({ page
     async () => {
       await firmar.click()
       await page.getByRole('dialog').getByRole('button', { name: 'Firmar y emitir' }).click()
-      await expect(page.getByText('Generando y firmando tu cédula…')).toBeVisible()
+      await expect(page.getByText('Generando y firmando el documento…')).toBeVisible()
     },
   )
 })

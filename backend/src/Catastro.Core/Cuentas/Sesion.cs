@@ -10,6 +10,9 @@ public static class ReglasCuentas
     public const int MinutosInactividad = 30;
     public const int HorasVerificarCorreo = 24;
     public const int MinutosRecuperar = 30;
+
+    /// <summary>RF-CTA-07: un enlace de recuperación por cuenta en este lapso; las demás solicitudes no mandan nada.</summary>
+    public const int SegundosEntreRecuperaciones = 60;
     public const int MaxEnviosCodigo = 3;
     public const int MaxIntentosCodigo = 5;
 }

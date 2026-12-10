@@ -1,6 +1,6 @@
 # ADR-0010 · Reparto de casos que nadie toma y reasignación del Director
 
-**Estado:** aceptada · 6 dic 2026 (Miguel, área 6). Agrega [RF-CAS-05 y RF-CAS-06](../requerimientos/ERS.md) sin cambiar RF-CAS-01.
+**Estado:** reemplazada por [ADR-0011](0011-el-administrador-administra.md) · 10 dic 2026, en lo que toca al Administrador (que ahora ve y reasigna casos). El reparto automático y la liberación siguen igual. Aceptada el 6 dic 2026 (Miguel, área 6). Agrega [RF-CAS-05 y RF-CAS-06](../requerimientos/ERS.md) sin cambiar RF-CAS-01.
 
 ## Contexto
 
@@ -29,4 +29,4 @@ RF-CAS-01 y el BPMN G1 dicen que el Gestor toma los casos libres y los suelta. N
 - Mientras haya Gestores activos, ningún caso en revisión o pagado se queda más de un día hábil (más una hora) sin Gestor.
 - Al desplegar, la primera corrida reparte de una vez todo lo que esté libre desde hace más de un día hábil.
 - Desde la 0054 el historial también guarda lo que hace el Gestor: `tomar` (al tomarlo o al empezar a trabajar un caso libre) y `soltar`, que pide motivo. Lo ve el personal en «Historial del caso».
-- La pantalla es mínima, porque es de Kat (tarea 13 de `docs/pendientes.md`).
+- La pantalla es mínima, porque es de Kat (tarea 13 de `docs/pendientes.md`, hoy el issue #201).

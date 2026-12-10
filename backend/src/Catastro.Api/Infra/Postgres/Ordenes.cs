@@ -66,14 +66,37 @@ public sealed partial class PgTx : IRepoOrdenes
             new { predio = predio.Valor, tramite = tramite.Valor, causa },
             ct));
 
-    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, CancellationToken ct = default) =>
+    public async Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default)
+    {
+        var todas = calle is { } c ? [c, .. entreCalles] : entreCalles;
+        var lejos = await Conexion.QueryAsync<long>(Cmd(
+            """
+            SELECT id FROM unnest(@todas) AS id
+             WHERE NOT EXISTS (SELECT 1 FROM cartografia.tramo_calle t WHERE t.calle_id = id
+                                 AND (@lng::float8 IS NULL OR ST_DWithin(t.geom::geography, ST_SetSRID(ST_MakePoint(@lng, @lat), 4326)::geography, 500)))
+            """,
+            new { todas, lng = punto?[0], lat = punto?[1] },
+            ct));
+        if (lejos.ToHashSet() is { Count: > 0 } malas)
+        {
+            return calle is { } k && malas.Contains(k)
+                ? ("calle_id", "Esa calle no está cerca del punto que marcaste; elige otra o escríbela como referencia")
+                : ("entre_calles", "Una de las calles no está cerca del punto que marcaste");
+        }
+        return null;
+    }
+
+    public async Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default) =>
         // `solicitado_por` sale de app.usuario_id (default): la política predio_alta_ver lo deja ver.
         new(await Conexion.ExecuteScalarAsync<long>(Cmd(
             """
-            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado)
-            VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio) RETURNING predio_id
+            INSERT INTO cartografia.predio (tipo_predio, superficie_m2, colonia_id, domicilio_declarado, punto_referencia, terreno_declarado,
+                                            calle_declarada_id, entre_calles_declaradas)
+            VALUES (@tipoPredio::text::catalogo.tipo_predio, @superficieM2, @colonia, @domicilio,
+                    CASE WHEN @lng::float8 IS NULL THEN NULL ELSE ST_SetSRID(ST_MakePoint(@lng::float8, @lat::float8), 4326) END,
+                    @terreno, @calle, @entre) RETURNING predio_id
             """,
-            new { tipoPredio, superficieM2, colonia, domicilio },
+            new { tipoPredio, superficieM2, colonia, domicilio, lng = punto?[0], lat = punto?[1], terreno, calle, entre = entreCalles is { Length: > 0 } ? entreCalles : null },
             ct)));
 
     private sealed record FilaOrdenResumen(
@@ -94,7 +117,7 @@ public sealed partial class PgTx : IRepoOrdenes
             SELECT o.ot_id, o.estado::text AS estado, o.tipo::text AS tipo, t.folio,
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    c.nombre AS colonia, o.fecha_apertura,
-                   nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor
+                   coalesce(nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), ''), eu.correo::text) AS editor
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -102,7 +125,9 @@ public sealed partial class PgTx : IRepoOrdenes
                                   ORDER BY predio_id LIMIT 1) op ON true
               LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id
               LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
-              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
+              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = CASE
+                    WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
+                    THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) ELSE o.editor_id END
               LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
              WHERE o.estado::text = ANY(@estados)
              ORDER BY o.fecha_apertura
@@ -134,7 +159,13 @@ public sealed partial class PgTx : IRepoOrdenes
         double? X0,
         double? Y0,
         double? X1,
-        double? Y1);
+        double? Y1,
+        double? Px,
+        double? Py,
+        string? TerrenoDeclarado,
+        long? CercanaId,
+        string? CercanaNumero,
+        int? CercanaDistancia);
 
     private sealed record FilaOrdenPredio(
         long PredioId,
@@ -152,12 +183,16 @@ public sealed partial class PgTx : IRepoOrdenes
             """
             SELECT o.ot_id, o.tramite_id, o.estado::text AS estado, o.tipo::text AS tipo, t.folio, t.tipo::text AS tipo_tramite,
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
-                   c.nombre AS colonia, o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,
-                   nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,
+                   c.nombre AS colonia, o.fecha_apertura, o.abierta_por, eu.usuario_id AS editor_id, o.observaciones,
+                   coalesce(nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), ''), eu.correo::text) AS editor,
                    p.domicilio_declarado, o.tipo_zona::text AS zona_propuesta, o.motivo_zona,
                    coalesce(p.tipo_zona, r.tipo_zona)::text AS zona_actual,
-                   ST_XMin(c.geom::box2d) AS x0, ST_YMin(c.geom::box2d) AS y0,
-                   ST_XMax(c.geom::box2d) AS x1, ST_YMax(c.geom::box2d) AS y1
+                   coalesce(ST_XMin(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMin(c.geom::box2d)) AS x0,
+                   coalesce(ST_YMin(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMin(c.geom::box2d)) AS y0,
+                   coalesce(ST_XMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMax(c.geom::box2d)) AS x1,
+                   coalesce(ST_YMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMax(c.geom::box2d)) AS y1,
+                   ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado,
+                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -167,8 +202,21 @@ public sealed partial class PgTx : IRepoOrdenes
               LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
               LEFT JOIN cartografia.manzana zz ON zz.manzana_id = p.manzana_id
               LEFT JOIN cartografia.region r ON r.region_id = zz.region_id
-              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
+              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = CASE
+                    WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
+                    THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) ELSE o.editor_id END
               LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
+              -- Alta sin manzana: la más cercana al punto del ciudadano, a 100 m o menos. La caja usa el índice
+              -- GiST y cabe en la que encuadra el mapa (0.0012°); la distancia se mide en metros (UTM 15N).
+              LEFT JOIN LATERAL (
+                    SELECT m.manzana_id, m.numero::text AS numero, round(d.metros)::int AS distancia
+                      FROM cartografia.manzana m,
+                           LATERAL (SELECT ST_Distance(ST_Transform(m.geom, 32615), ST_Transform(p.punto_referencia, 32615)) AS metros) d
+                     WHERE t.tipo = 'alta' AND p.manzana_id IS NULL AND p.punto_referencia IS NOT NULL
+                       AND m.geom && ST_Expand(p.punto_referencia, 0.0012)
+                       AND d.metros <= 100
+                     ORDER BY d.metros, m.manzana_id
+                     LIMIT 1) mc ON true
              WHERE o.ot_id = @id
             """,
             new { id },
@@ -196,7 +244,42 @@ public sealed partial class PgTx : IRepoOrdenes
                 AnillosOrden(p.Contorno), AnillosOrden(p.Lotes)))
             .ToList();
         var oposicion = await OposicionDeTramite(new TramiteId(r.TramiteId), ct);
+        var propuesta = await Conexion.QuerySingleOrDefaultAsync<FilaPropuestaManzanaOt>(Cmd(
+            """
+            SELECT propuesta_id AS id, descripcion, propuesta_en
+              FROM catalogo.propuesta_valor
+             WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'ot_id' = @id::text
+             ORDER BY propuesta_id DESC
+             LIMIT 1
+            """,
+            new { id },
+            ct));
+        // #506: lo que declaró el solicitante y la calle del tramo más cercano al lote trazado (la que tendrá al activarse).
+        var calle = await Conexion.QuerySingleOrDefaultAsync<FilaCalleDeclarada>(Cmd(
+            """
+            SELECT p.calle_declarada_id, c.nombre AS calle,
+                   coalesce((SELECT array_agg(e.nombre ORDER BY array_position(p.entre_calles_declaradas, e.calle_id))
+                               FROM cartografia.calle e WHERE e.calle_id = ANY (p.entre_calles_declaradas)), '{}') AS entre,
+                   f.calle_id AS trazo_id, f.nombre AS trazo
+              FROM tramites.orden_trabajo o
+              JOIN tramites.tramite_predio tp ON tp.tramite_id = o.tramite_id
+              JOIN cartografia.predio p ON p.predio_id = tp.predio_id
+              LEFT JOIN cartografia.calle c ON c.calle_id = p.calle_declarada_id
+              LEFT JOIN LATERAL (
+                  SELECT k.calle_id, k.nombre
+                    FROM tramites.ot_predio op
+                    CROSS JOIN LATERAL (SELECT t.calle_id FROM cartografia.tramo_calle t
+                                         ORDER BY t.geom <-> ST_PointOnSurface(op.lotes[1]) LIMIT 1) n
+                    JOIN cartografia.calle k ON k.calle_id = n.calle_id
+                   WHERE op.ot_id = o.ot_id AND cardinality(op.lotes) > 0
+                   ORDER BY op.rol DESC LIMIT 1) f ON true
+             WHERE o.ot_id = @id AND (p.calle_declarada_id IS NOT NULL OR cardinality(p.entre_calles_declaradas) > 0)
+             LIMIT 1
+            """,
+            new { id },
+            ct));
         double[]? caja = (r.X0, r.Y0, r.X1, r.Y1) is (double a, double b, double c, double d) ? [a, b, c, d] : null;
+        double[]? punto = (r.Px, r.Py) is (double x, double y) ? [x, y] : null;
         var zona = (r.ZonaPropuesta, r.MotivoZona) is (string z, string motivo)
             ? new CambioZona(r.ZonaActual is null ? null : EnumBd.Parse<TipoZona>(r.ZonaActual), EnumBd.Parse<TipoZona>(z), motivo)
             : null;
@@ -210,8 +293,27 @@ public sealed partial class PgTx : IRepoOrdenes
             r.DomicilioDeclarado,
             caja,
             oposicion,
-            zona);
+            zona,
+            punto,
+            r.TerrenoDeclarado,
+            (r.CercanaId, r.CercanaNumero, r.CercanaDistancia) is (long mid, string num, int dist)
+                ? new ManzanaCercana(mid, num, dist)
+                : null,
+            propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)),
+            calle is null ? null : new CalleDeclarada(calle.Calle, calle.Entre, calle.Trazo,
+                calle is { CalleDeclaradaId: { } declarada, TrazoId: { } trazo } ? declarada == trazo : null));
     }
+
+    private sealed class FilaCalleDeclarada
+    {
+        public long? CalleDeclaradaId { get; init; }
+        public string? Calle { get; init; }
+        public string[] Entre { get; init; } = [];
+        public long? TrazoId { get; init; }
+        public string? Trazo { get; init; }
+    }
+
+    private sealed record FilaPropuestaManzanaOt(long Id, string Descripcion, DateTime PropuestaEn);
 
     private sealed record FilaOrdenTrabajo(
         long OtId,
@@ -221,26 +323,32 @@ public sealed partial class PgTx : IRepoOrdenes
         long? EditorId,
         long? AutorizadaPor,
         string? Observaciones,
-        string? Tipo);
+        string Tipo,
+        long? ResponsableId);
 
     public async Task<OrdenTrabajo?> OrdenTrabajoParaActualizar(long id, CancellationToken ct = default)
     {
+        // Bloquea el caso antes de la OT para usar la asignación vigente durante toda la edición.
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenTrabajo>(Cmd(
             """
-            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones,
-                   (SELECT t.tipo::text FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id) AS tipo
-              FROM tramites.orden_trabajo o WHERE ot_id = @id FOR UPDATE
+            SELECT o.ot_id, t.tramite_id, o.estado::text AS estado, o.abierta_por, o.editor_id, o.autorizada_por,
+                   o.observaciones, t.tipo::text AS tipo,
+                   CASE WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
+                        THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) END AS responsable_id
+              FROM tramites.tramite t
+              JOIN tramites.orden_trabajo o USING (tramite_id)
+             WHERE o.ot_id = @id FOR NO KEY UPDATE OF t FOR UPDATE OF o
             """,
             new { id },
             ct));
-        // Sin tipo: el trámite no es visible para este rol (RLS).
-        return r?.Tipo is null ? null : new OrdenTrabajo
+        return r is null ? null : new OrdenTrabajo
         {
             Id = r.OtId,
             TramiteId = new TramiteId(r.TramiteId),
             Tipo = EnumBd.Parse<TipoTramite>(r.Tipo),
             Estado = EnumBd.Parse<EstadoOt>(r.Estado),
             AbiertaPor = new UsuarioId(r.AbiertaPor),
+            ResponsableId = r.ResponsableId is { } responsable ? new UsuarioId(responsable) : null,
             EditorId = r.EditorId is { } e ? new UsuarioId(e) : null,
             AutorizadaPor = r.AutorizadaPor is { } a ? new UsuarioId(a) : null,
             Observaciones = r.Observaciones,
@@ -269,6 +377,15 @@ public sealed partial class PgTx : IRepoOrdenes
             ct));
     }
 
+    public Task<bool> EsDuenoVigente(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (SELECT 1 FROM padron.propietario_predio
+                            WHERE predio_id = @predio AND persona_id = seguridad.dueno_actual() AND upper_inf(vigencia))
+            """,
+            new { predio = predio.Valor },
+            ct));
+
     public Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(predios);
@@ -278,9 +395,9 @@ public sealed partial class PgTx : IRepoOrdenes
             ct));
     }
 
-    private sealed record FilaOrdenValidacion(decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape);
+    private sealed record FilaOrdenValidacion(decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape, string? SectorRural);
 
-    public async Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, CancellationToken ct = default)
+    public async Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, PredioId? alta, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(excluir);
         var valida = await Conexion.ExecuteScalarAsync<bool>(Cmd($"SELECT ST_IsValid({GeomOrden})", new { geojson }, ct));
@@ -289,11 +406,67 @@ public sealed partial class PgTx : IRepoOrdenes
             return new ValidacionTrazo(false, 0m, false, null, null);
         }
         var f = await Conexion.QuerySingleAsync<FilaOrdenValidacion>(Cmd(
-            $"SELECT area_m2, dentro_municipio, manzana, traslape FROM cartografia.validar_trazo({GeomOrden}, @ids)",
-            new { geojson, ids = excluir.Select(p => p.Valor).ToArray() },
+            $"""
+            SELECT v.area_m2, v.dentro_municipio, v.manzana, v.traslape,
+                   CASE WHEN v.manzana IS NULL AND v.dentro_municipio AND v.traslape IS NULL AND EXISTS (
+                       SELECT 1 FROM cartografia.predio p WHERE p.predio_id = @alta AND p.tipo_predio = 'rural'
+                   ) THEN (SELECT s.numero FROM cartografia.candidato_sector_rural({GeomOrden}) s) END AS sector_rural
+              FROM cartografia.validar_trazo({GeomOrden}, @ids) v
+            """,
+            new { geojson, ids = excluir.Select(p => p.Valor).ToArray(), alta = alta?.Valor },
             ct));
-        return new ValidacionTrazo(true, f.AreaM2, f.DentroMunicipio, f.Manzana, f.Traslape);
+        return new ValidacionTrazo(true, f.AreaM2, f.DentroMunicipio, f.Manzana, f.Traslape, f.SectorRural);
     }
+
+    public Task CrearSectorRural(long ot, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT cartografia.crear_sector_rural(@ot)", new { ot }, ct));
+
+    /// <summary>#490: regiones de la más cercana al punto a la más lejana, con el siguiente número de manzana libre.</summary>
+    // Clase y no record: Dapper no empata un int[] de Postgres con el parámetro de un constructor.
+    private sealed class FilaRegionManzana
+    {
+        public long Id { get; init; }
+        public string Nombre { get; init; } = "";
+        public int DistanciaM { get; init; }
+        public int? SiguienteNumero { get; init; }
+        public IReadOnlyList<int> Ocupados { get; init; } = [];
+    }
+
+    public async Task<IReadOnlyList<RegionManzana>> RegionesParaManzana(double lon, double lat, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaRegionManzana>(Cmd(
+            """
+            WITH punto AS (SELECT ST_SetSRID(ST_MakePoint(@lon, @lat), 4326)::geography AS g),
+            usados AS (
+                SELECT region_id, numero::int AS n FROM cartografia.manzana WHERE numero ~ '^[0-9]{1,3}$'
+                UNION
+                SELECT (datos ->> 'region_id')::bigint, (datos ->> 'numero')::int
+                  FROM catalogo.propuesta_valor
+                 WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'numero' ~ '^[0-9]{1,3}$'
+            )
+            SELECT r.region_id AS id,
+                   'Región ' || r.zona || '-' || r.numero || coalesce(' · ' || r.nombre, '') AS nombre,
+                   round(ST_Distance(r.geom::geography, punto.g))::int AS distancia_m,
+                   (SELECT CASE WHEN coalesce(max(u.n), 0) < 999 THEN coalesce(max(u.n), 0) + 1
+                                ELSE (SELECT min(c) FROM generate_series(1, 999) c
+                                       WHERE NOT EXISTS (SELECT 1 FROM usados x WHERE x.region_id = r.region_id AND x.n = c)) END
+                      FROM usados u WHERE u.region_id = r.region_id) AS siguiente_numero,
+                   ARRAY(SELECT u.n FROM usados u WHERE u.region_id = r.region_id ORDER BY u.n) AS ocupados
+              FROM cartografia.region r, punto
+             ORDER BY distancia_m, r.zona, r.numero
+            """,
+            new { lon, lat },
+            ct))).Select(f => new RegionManzana(f.Id, f.Nombre, f.DistanciaM, f.SiguienteNumero, f.Ocupados))];
+
+    public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            $"""
+            SELECT EXISTS (
+                SELECT 1 FROM cartografia.municipio m
+                 WHERE m.municipio_id = '040' AND ST_CoveredBy({GeomOrden}, m.geom)
+                   AND ST_CoveredBy(ST_SetSRID(ST_GeomFromGeoJSON(@lote), 4326), ST_Buffer(({GeomOrden})::geography, 0.01)::geometry))
+            """,
+            new { geojson, lote },
+            ct));
 
     private sealed record FilaOrdenLotes(bool Encimados, bool? Dentro);
 
@@ -306,12 +479,43 @@ public sealed partial class PgTx : IRepoOrdenes
                          FROM unnest(@lotes::text[]) WITH ORDINALITY u(x, i))
             SELECT EXISTS (SELECT 1 FROM l a JOIN l b ON a.i < b.i AND a.g && b.g
                             WHERE ST_Relate(a.g, b.g, '2********')) AS encimados,
-                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.5)::geometry)
+                   (SELECT ST_CoveredBy(ST_Union(l.g), ST_Buffer(p.geom::geography, 0.01)::geometry)
                       FROM l, cartografia.predio p WHERE p.predio_id = @origen GROUP BY p.geom) AS dentro
             """,
             new { lotes = lotes.ToArray(), origen = origen?.Valor },
             ct));
         return (r.Encimados, origen is null ? null : r.Dentro);
+    }
+
+    public async Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default)
+    {
+        var procede = await Conexion.QueryAsync<bool?>(Cmd(
+            "SELECT procede FROM tramites.visita WHERE tramite_id = @id ORDER BY visita_id DESC LIMIT 1",
+            new { id = tramite.Valor },
+            ct));
+        return procede.ToList() switch
+        {
+            [] => EstadoVisita.SinVisita,
+            [null] => EstadoVisita.Pendiente,
+            [false] => EstadoVisita.Improcedente,
+            _ => EstadoVisita.Procedente,
+        };
+    }
+
+    public async Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(predios);
+        var r = await Conexion.QuerySingleAsync<(decimal Falta, decimal Sobra)>(Cmd(
+            $"""
+            WITH u AS (SELECT ST_Transform(ST_Union(geom), 32615) AS g FROM cartografia.predio WHERE predio_id = ANY (@ids)),
+                 t AS (SELECT ST_Transform({GeomOrden}, 32615) AS g)
+            SELECT round(coalesce(ST_Area(ST_Difference(u.g, t.g)), 0)::numeric, 2) AS falta,
+                   round(coalesce(ST_Area(ST_Difference(t.g, u.g)), ST_Area(t.g))::numeric, 2) AS sobra
+              FROM u, t
+            """,
+            new { ids = predios.Select(p => p.Valor).ToArray(), geojson },
+            ct));
+        return new DiferenciaUnion(r.Falta, r.Sobra);
     }
 
     public Task GuardarLotes(long ot, PredioId predio, IReadOnlyList<string> lotes, CancellationToken ct = default)
@@ -331,6 +535,7 @@ public sealed partial class PgTx : IRepoOrdenes
     {
         ArgumentNullException.ThrowIfNull(lotes);
         // Azimut desde el centro de la manzana (UTM, horario desde el norte); el noroeste (315°) va primero.
+        // Con el mismo azimut (lotes alineados), del más cercano al centro al más lejano.
         // ponytail (Rust): solo ordena los lotes nuevos entre sí; los ya numerados de la manzana no se renumeran.
         var orden = await Conexion.QueryAsync<long>(Cmd(
             """
@@ -340,31 +545,32 @@ public sealed partial class PgTx : IRepoOrdenes
               LEFT JOIN LATERAL (SELECT ST_Transform(z.geom, 32615) AS geom FROM cartografia.manzana z
                                   WHERE ST_Intersects(z.geom, ST_Transform(ST_PointOnSurface(l.g), 4326)) LIMIT 1) z ON true
               CROSS JOIN LATERAL (SELECT degrees(ST_Azimuth(ST_Centroid(z.geom), ST_Centroid(l.g))) AS az) a
-             ORDER BY CASE WHEN a.az >= 315 THEN a.az - 360 ELSE a.az END NULLS LAST, l.i
+             ORDER BY CASE WHEN a.az >= 315 THEN a.az - 360 ELSE a.az END NULLS LAST,
+                      ST_Distance(ST_Centroid(z.geom), ST_Centroid(l.g)), l.i
             """,
             new { lotes = lotes.ToArray() },
             ct));
         return [.. orden.Select(i => (int)i - 1)];
     }
 
-    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+    private sealed record FilaOrdenUbicacion(long ManzanaId, string Zona, string Region, string Manzana, int Siguiente);
 
     public async Task<UbicacionClave?> UbicacionParaClave(string geojson, CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenUbicacion>(Cmd(
             $$"""
             SELECT z.manzana_id, r.zona::text AS zona, r.numero::text AS region, z.numero::text AS manzana,
-                   lpad((coalesce(max(p.lote::int), 0) + 1)::text, 3, '0') AS lote
+                   coalesce(max(p.lote::int), 0) + 1 AS siguiente
               FROM cartografia.manzana z
               JOIN cartografia.region r USING (region_id)
               LEFT JOIN cartografia.predio p ON p.manzana_id = z.manzana_id AND p.lote ~ '^\d{3}$'
-             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.5)::geometry)
+             WHERE z.geom && {{GeomOrden}} AND ST_CoveredBy({{GeomOrden}}, ST_Buffer(z.geom::geography, 0.01)::geometry)
              GROUP BY z.manzana_id, r.zona, r.numero, z.numero
              LIMIT 1
             """,
             new { geojson },
             ct));
-        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Lote);
+        return r is null ? null : new UbicacionClave(r.ManzanaId, r.Zona, r.Region, r.Manzana, r.Siguiente);
     }
 
     public async Task<PredioId> NuevoLote(long ot, PredioId madre, string geojson, CancellationToken ct = default)
@@ -398,8 +604,10 @@ public sealed partial class PgTx : IRepoOrdenes
                    manzana = @manzana, lote = @lote, digito_verificador = @digito, estado = 'activo', fecha_alta = current_date,
                    colonia_id = coalesce((SELECT c.colonia_id FROM cartografia.colonia c
                                            WHERE ST_Covers(c.geom, ST_PointOnSurface({GeomOrden})) LIMIT 1), p.colonia_id),
-                   tramo_frente_id = (SELECT t.tramo_id FROM cartografia.tramo_calle t
-                                       ORDER BY t.geom <-> ST_PointOnSurface({GeomOrden}) LIMIT 1)
+                   -- RF-EDI-02: el índice da los 10 tramos más cercanos en grados; entre ellos decide la distancia en UTM 15N.
+                   tramo_frente_id = (SELECT c.tramo_id FROM (SELECT t.tramo_id, t.geom FROM cartografia.tramo_calle t
+                                                               ORDER BY t.geom <-> ST_PointOnSurface({GeomOrden}) LIMIT 10) c
+                                       ORDER BY ST_Distance(ST_Transform(c.geom, 32615), ST_Transform(ST_PointOnSurface({GeomOrden}), 32615)) LIMIT 1)
              WHERE p.predio_id = @predio
             """,
             new
@@ -548,12 +756,12 @@ public sealed partial class PgTx : IRepoPropiedad
     public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.oponerse(@folio, @motivo)", new { folio, motivo }, ct));
 
-    private sealed record FilaOrdenPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
+    private sealed record FilaOrdenPendiente(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
 
     public async Task<IReadOnlyList<OposicionPendiente>> OposicionesPendientes(CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaOrdenPendiente>(Cmd(
-                "SELECT folio, clave, comprador, plazo, opuesta FROM tramites.oposiciones_pendientes()", null, ct)))
-            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta))];
+                "SELECT folio, clave, comprador, plazo, opuesta, vecino FROM tramites.oposiciones_pendientes()", null, ct)))
+            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta, o.Vecino))];
 
     public Task GuardarResolucion(TramiteId tramite, Oposicion oposicion, UsuarioId usuario, CancellationToken ct = default)
     {

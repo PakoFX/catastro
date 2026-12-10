@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
@@ -11,6 +11,12 @@ export const DetalleTramite = zod.object({
   "asignado": zod.string().nullish().describe('Gestor que lleva el caso (solo para el personal; `null` si está libre).'),
   "clave": zod.string().nullish(),
   "direccion": zod.string().nullish(),
+  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.'),
+  "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
+  "orden": zod.union([zod.null(),zod.object({
+  "id": zod.int(),
+  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.')
+}).describe('MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.')]).optional(),
   "dias_habiles": zod.int().nullish().describe('Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó.'),
   "estado": zod.string(),
   "fecha_limite": zod.iso.date().describe('15 días hábiles desde la solicitud (RF-TRA-04).'),
@@ -20,6 +26,7 @@ export const DetalleTramite = zod.object({
   "tipo": zod.string(),
   "titular": zod.string()
 }).and(zod.object({
+  "sin_cuenta": zod.boolean().optional().describe('El expediente de ventanilla no tiene una cuenta solicitante asociada.'),
   "eventos": zod.array(zod.object({
   "a": zod.string(),
   "creado_en": zod.iso.datetime({"offset":true}),
@@ -43,7 +50,13 @@ export const DetalleTramite = zod.object({
   "obligatorio": zod.boolean()
 })).describe('Documentos que pide este trámite según el tipo de persona del titular (RF-DOC-01).'),
   "gestor": zod.string().nullish().describe('Nombre del Gestor del caso (quien lo lleva o el último que lo atendió). Solo para el personal; `null` para los demás.'),
-  "director": zod.string().nullish().describe('Nombre del Director que firmó. Solo para el personal; `null` para los demás.')
+  "director": zod.string().nullish().describe('Nombre del Director que firmó. Solo para el personal; `null` para los demás.'),
+  "predial": zod.string().nullish().describe('Predial de los predios del trámite, consultado por el sistema (DIO-13): `al_corriente`, `con_adeudo` o `exento`.\n`null` si no aplica (alta, pago de predial) o si quien consulta no puede ver el predio.'),
+  "cancelacion": zod.union([zod.null(),zod.object({
+  "puede": zod.boolean().describe('Se puede cancelar ahora: en «recibido» siempre; en «en revisión», hasta una hora después de enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos.'),
+  "hasta": zod.iso.datetime({"offset":true}).nullish().describe('Hora límite para cancelar en «en revisión»; `null` si no la hay o ya no se puede.'),
+  "motivo": zod.string().nullish().describe('Por qué ya no se puede cancelar en «en revisión».')
+}).describe('Si se puede cancelar; `null` para quien no lo solicitó.')]).optional()
 }))
 
 export type DetalleTramite = zod.input<typeof DetalleTramite>;

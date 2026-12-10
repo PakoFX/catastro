@@ -16,7 +16,7 @@ namespace Catastro.Api.Dominio.Pagos;
 
 // DTOs (portado de dominio/pagos/modelo.rs).
 
-/// <summary>Renglón de la bandeja. Sin el cuerpo: puede traer nombre y correo del cliente.</summary>
+/// <summary>Renglón de la bandeja, sin los datos auxiliares de auditoría del cargo.</summary>
 public sealed record EventoBandeja(long Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
 
 public sealed record PaginaWebhooks(IReadOnlyList<EventoBandeja> Elementos, long Total);
@@ -44,7 +44,9 @@ public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
 public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
 
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
-public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo)
+/// <param name="Explicacion">Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).</param>
+public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion,
+    Dinero Subtotal, IReadOnlyList<ImpuestoPago> Impuestos)
 {
     public static PagoTramite De(EstadoPago e)
     {
@@ -56,13 +58,18 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
                 c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null))],
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
             [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
-            e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null);
+            e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null,
+            e.Explicacion,
+            e.Monto, // El catálogo actual no agrega impuestos al importe de los conceptos.
+            e.Exento ? [] : ImpuestoPago.DelTramite(e.Tipo));
     }
 }
 
 /// <summary>Cómo se quiere pagar. Con tarjeta van el token de Openpay.js y el <c>device_session_id</c>.</summary>
 /// <param name="Metodo"><c>card</c>, <c>bank_account</c> (SPEI) o <c>store</c> (tienda).</param>
 public sealed record SolicitudPago(string Metodo, string? SourceId, string? DeviceSessionId);
+
+public sealed record SolicitudReferenciaPago(string Metodo, Correo Correo);
 
 public sealed record CargoCreado(
     string OpenpayId,
@@ -109,7 +116,7 @@ public sealed record SolicitudCancelacionRecibo(string Motivo);
 /// <param name="Motivo">Por qué (mínimo 5 caracteres). Queda en la bitácora.</param>
 public sealed record DecisionCancelacionRecibo(bool Autoriza, string Motivo);
 
-/// <summary>Lo que se lee del cuerpo del webhook (lo demás se guarda tal cual, pero NO se cree).</summary>
+/// <summary>Campos del webhook que se usan para recibir y encaminar la notificación.</summary>
 public sealed record EventoOpenpay(
     [property: System.Text.Json.Serialization.JsonPropertyName("type")] string Tipo,
     string? VerificationCode,
@@ -117,12 +124,36 @@ public sealed record EventoOpenpay(
 
 public sealed record TransaccionOpenpay(string Id);
 
+/// <summary>Datos opcionales declarados por el webhook. Solo se conservan para auditoría.</summary>
+internal readonly record struct DatosCargoWebhook(string? Estado, decimal? Importe, string? OrdenId)
+{
+    public static DatosCargoWebhook Leer(JsonElement evento)
+    {
+        if (!evento.TryGetProperty("transaction", out var cargo) || cargo.ValueKind != JsonValueKind.Object)
+        {
+            return default;
+        }
+
+        var estado = LeerTexto(cargo, "status");
+        var orden = LeerTexto(cargo, "order_id");
+        return new DatosCargoWebhook(
+            estado is not null && EnumBd.TryParse<EstadoCargo>(estado, out var reconocido) ? reconocido.Texto() : null,
+            cargo.TryGetProperty("amount", out var monto) && monto.ValueKind == JsonValueKind.Number
+                && monto.TryGetDecimal(out var importe) && importe >= 0 ? importe : null,
+            orden is { Length: > 0 and <= 100 } && orden.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? orden : null);
+    }
+
+    private static string? LeerTexto(JsonElement objeto, string campo) =>
+        objeto.TryGetProperty(campo, out var valor) && valor.ValueKind == JsonValueKind.String ? valor.GetString() : null;
+}
+
 public sealed record ConsultaPagina([property: FromQuery(Name = "pagina")] int? Pagina, [property: FromQuery(Name = "por_pagina")] int? PorPagina);
 
 /// <summary>Pagos en línea, webhook de Openpay y conciliación (RF-PAG). Portado de dominio/pagos/mod.rs.</summary>
 public sealed class PagosModulo : IModulo
 {
     private const string Pagar = "pago:pagar:propios";
+    private const string GenerarReferenciaPermiso = "pago:referencia:todos";
     private const string ConciliarPermiso = "pago:conciliar:todos";
     private const string ProponerPermiso = "pago:proponer:todos";
     private const string ResolverPermiso = "pago:resolver:todos";
@@ -134,7 +165,10 @@ public sealed class PagosModulo : IModulo
     {
         // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves). Program.cs la resuelve al
         // arrancar para que su línea en el log salga de inmediato.
-        servicios.AddSingleton(sp => ElegirPasarela.Desde(Environment.GetEnvironmentVariable, sp.GetRequiredService<ILoggerFactory>()));
+        servicios.AddSingleton(sp => ElegirPasarela.Desde(
+            n => sp.GetRequiredService<IConfiguration>()[n],
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetRequiredService<IHostEnvironment>().EnvironmentName));
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();
@@ -176,6 +210,10 @@ public sealed class PagosModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/tramites/{folio}/pagos", PagarTramite).WithName("pagar_tramite")
             .WithSummary("Paga un trámite «por pagar» con tarjeta (3D Secure), SPEI o tienda. Exige Idempotency-Key.")
+            .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/tramites/{folio}/referencias-pago", GenerarReferencia).WithName("generar_referencia_pago")
+            .WithSummary("Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.")
+            .WithDescription("Requiere pago:referencia:todos, rol Gestor, acceso al caso e Idempotency-Key. El correo se usa en el cargo de Openpay.")
             .Produces<CargoCreado>(201).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/tramites/{folio}/pagos/{openpay_id}/verificar", VerificarPago).WithName("verificar_pago")
             .WithSummary("«Ya pagué»: re-consulta el cargo a Openpay y aplica lo que diga (igual que el webhook).")
@@ -235,19 +273,18 @@ public sealed class PagosModulo : IModulo
             await Problemas.Escribir(http, Problemas.De(new NoAutenticado()));
             return Results.Empty;
         }
-        string crudo;
-        using (var lector = new StreamReader(http.Request.Body))
-        {
-            crudo = await lector.ReadToEndAsync(ct);
-        }
         EventoOpenpay evento;
+        DatosCargoWebhook datos;
         try
         {
-            evento = JsonSerializer.Deserialize<EventoOpenpay>(crudo, Json.Opciones) ?? throw new JsonException();
+            using var lector = new StreamReader(http.Request.Body);
+            using var json = JsonDocument.Parse(await lector.ReadToEndAsync(ct));
+            evento = json.RootElement.Deserialize<EventoOpenpay>(Json.Opciones) ?? throw new JsonException();
             if (evento.Tipo is null)
             {
                 throw new JsonException();
             }
+            datos = DatosCargoWebhook.Leer(json.RootElement);
         }
         catch (JsonException)
         {
@@ -256,7 +293,7 @@ public sealed class PagosModulo : IModulo
         if (evento.Tipo == ServicioPagos.Verificacion)
         {
             var codigo = EsIdOpenpay(evento.VerificationCode) ? evento.VerificationCode! : throw new Validacion("verification_code", "Falta el código de verificación");
-            await pagos.RecibirVerificacion(anonimo.Ctx, codigo, crudo, ct);
+            await pagos.RecibirVerificacion(anonimo.Ctx, codigo, ct);
             return Results.Ok();
         }
         if (evento.Transaction is not { } transaccion)
@@ -267,7 +304,7 @@ public sealed class PagosModulo : IModulo
         {
             throw new Validacion("transaction.id", "Identificador de cargo inválido");
         }
-        await pagos.RecibirEvento(anonimo.Ctx, evento.Tipo, transaccion.Id, crudo, ct);
+        await pagos.RecibirEvento(anonimo.Ctx, evento.Tipo, transaccion.Id, datos, ct);
         return Results.Ok();
     }
 
@@ -340,9 +377,29 @@ public sealed class PagosModulo : IModulo
                 _ => throw new Validacion("metodo", "card, bank_account o store"),
             };
             var (cargo, tipo) = await pagos.Pagar(s.Ctx, folio, metodo, ct);
-            return (201, new CargoCreado(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante, cargo.Url3ds));
+            return (201, RespuestaCargo(cargo, tipo));
         }, ct);
     }
+
+    private static async Task<IResult> GenerarReferencia(
+        string folio, SolicitudReferenciaPago p, Sesion s, ClaveIdempotencia clave, Pg pg, ServicioPagos pagos, CancellationToken ct)
+    {
+        s.Exigir(GenerarReferenciaPermiso);
+        return await Idempotencia.UnaVez(pg, s.Ctx, clave, $"POST /tramites/{folio}/referencias-pago", p, async () =>
+        {
+            MetodoCargo metodo = p.Metodo switch
+            {
+                "bank_account" => new MetodoCargo.Spei(),
+                "store" => new MetodoCargo.Tienda(DateTimeOffset.MinValue),
+                _ => throw new Validacion("metodo", "Elige SPEI o tienda"),
+            };
+            var (cargo, tipo) = await pagos.GenerarReferencia(s.Ctx, folio, metodo, p.Correo, ct);
+            return (201, RespuestaCargo(cargo, tipo));
+        }, ct);
+    }
+
+    private static CargoCreado RespuestaCargo(CargoPasarela cargo, MetodoPago tipo) =>
+        new(cargo.OpenpayId, tipo.Texto(), cargo.Estado.Texto(), cargo.Monto, cargo.Referencia, cargo.UrlComprobante, cargo.Url3ds);
 
     private static async Task<Ok<PagoTramite>> VerificarPago(string folio, [FromRoute(Name = "openpay_id")] string openpayId, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
@@ -377,7 +434,7 @@ public sealed class PagosModulo : IModulo
 
     private static async Task<Ok<ReciboOficial>> CancelarRecibo(string folio, DecisionCancelacionRecibo c, Sesion s, ServicioPagos pagos, CancellationToken ct)
     {
-        s.Exigir(CancelarReciboPermiso);
+        s.ExigirReciente(CancelarReciboPermiso);
         return TypedResults.Ok(ReciboOficial.De(await pagos.CancelarRecibo(s.Ctx, folio, c.Autoriza, c.Motivo, ct)));
     }
 

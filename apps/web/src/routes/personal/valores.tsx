@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { DialogoFormulario, type CampoDialogo } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
@@ -12,7 +13,9 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
+import { MapaPropuestaManzana } from '@/components/mapa/MapaPropuestaManzana'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -53,7 +56,7 @@ function Valores() {
   const autoriza = permisos.includes('valor:autorizar:todos')
   const filas = lista.data?.data
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Zonas y valores" descripcion="Nada cambia en el padrón ni en los avalúos hasta que el Director aprueba." />
       {propone && <Proponer />}
       <BarraFiltros>
@@ -66,7 +69,7 @@ function Valores() {
         />
       </BarraFiltros>
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Propuestas de valores">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Cambio</TableHead>
@@ -82,7 +85,7 @@ function Valores() {
             {lista.isPending ? (
               <FilasCargando columnas={5} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={5}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={5} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : filas?.length === 0 ? (
               <FilaMensaje columnas={5}>No hay propuestas.</FilaMensaje>
             ) : (
@@ -91,7 +94,7 @@ function Valores() {
           </TableBody>
         </Table>
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }
 
@@ -100,6 +103,9 @@ const DECISIONES = [
   { decision: 'devuelve', boton: 'Devolver', descripcion: 'El Gestor ve el motivo y puede proponer otra vez.', variante: 'outline' },
   { decision: 'rechaza', boton: 'Rechazar', descripcion: 'Nada cambia.', variante: 'destructive' },
 ] as const
+
+// Zona, servicio y manzana valen desde el día en que el Director los aprueba (RF-VAL-01).
+const SIN_VIGENCIA = new Set(['zona', 'servicio', 'manzana'])
 
 function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
   const queryClient = useQueryClient()
@@ -111,8 +117,11 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
         <span className="block font-semibold">{p.descripcion}</span>
         <span className="block text-sd text-muted-foreground">{p.motivo}</span>
         {p.motivo_decision && <span className="block text-sd">Director: {p.motivo_decision}</span>}
+        {p.poligono && p.poligono.length >= 3 && <VerEnMapa p={p} poligono={p.poligono} />}
       </TableCell>
-      <TableCell className="whitespace-nowrap">{formatoDia(p.desde)}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        {p.estado === 'por_autorizar' && SIN_VIGENCIA.has(p.tipo) ? 'Al aprobarse' : formatoDia(p.desde)}
+      </TableCell>
       <TableCell className="text-right tabular-nums">{p.afectados.toLocaleString('es-MX')}</TableCell>
       <TableCell>
         <Chip tono={e.tono} tamano="chico">
@@ -142,6 +151,26 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
         )}
       </TableCell>
     </TableRow>
+  )
+}
+
+/** #490: el Director ve la manzana propuesta, el lote que la originó y su región antes de decidir. */
+function VerEnMapa({ p, poligono }: { p: PropuestaValorOutput; poligono: number[][] }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="link" className="h-auto px-0">
+          Ver en el mapa
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{p.descripcion}</DialogTitle>
+          <DialogDescription>{p.motivo}</DialogDescription>
+        </DialogHeader>
+        <MapaPropuestaManzana poligono={poligono} lote={p.lote} region={p.region_id} />
+      </DialogContent>
+    </Dialog>
   )
 }
 

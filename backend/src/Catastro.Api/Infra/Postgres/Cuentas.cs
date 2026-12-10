@@ -225,9 +225,17 @@ public sealed partial class PgTx : IRepoCuentas
         AUsuario(await Conexion.QuerySingleOrDefaultAsync<FilaUsuario>(Cmd(
             SelectUsuario + " WHERE u.usuario_id = @id", new { id = id.Valor }, ct)));
 
-    public Task GuardarTotp(UsuarioId id, byte[] cifrado, CancellationToken ct = default) =>
+    public Task GuardarTotp(UsuarioId id, byte[] cifrado, long paso, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
-            "UPDATE seguridad.usuario SET totp_secreto_cifrado = @cifrado WHERE usuario_id = @id", new { id = id.Valor, cifrado }, ct));
+            "UPDATE seguridad.usuario SET totp_secreto_cifrado = @cifrado, totp_ultimo_paso = @paso WHERE usuario_id = @id",
+            new { id = id.Valor, cifrado, paso }, ct));
+
+    public async Task<bool> UsarPasoTotp(UsuarioId id, long paso, CancellationToken ct = default) =>
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario SET totp_ultimo_paso = @paso
+             WHERE usuario_id = @id AND (totp_ultimo_paso IS NULL OR totp_ultimo_paso < @paso)
+            """, new { id = id.Valor, paso }, ct)) == 1;
 
     public Task<byte[]?> TotpDe(UsuarioId id, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<byte[]?>(Cmd(
@@ -326,6 +334,14 @@ public sealed partial class PgTx : IRepoCuentas
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             """SELECT p.rfc FROM seguridad.usuario u JOIN padron.persona p ON p.persona_id = u.persona_id WHERE u.usuario_id = @id""", new { id = id.Valor }, ct));
 
+    public Task<string?> NombreDeUsuario(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            $"""
+            SELECT nullif(btrim({NombreDe("p")}), '')
+              FROM seguridad.usuario u JOIN padron.persona p ON p.persona_id = u.persona_id
+             WHERE u.usuario_id = @id
+            """, new { id = id.Valor }, ct));
+
     public Task GuardarAcceso(Usuario usuario, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(usuario);
@@ -335,11 +351,41 @@ public sealed partial class PgTx : IRepoCuentas
             ct));
     }
 
+    public Task RegistrarFalloAcceso(UsuarioId id, DateTimeOffset ahora, CancellationToken ct = default) =>
+        // En el SET, intentos_fallidos es el valor anterior; el candado de la fila ordena los intentos simultáneos.
+        Conexion.ExecuteAsync(Cmd(
+            """
+            UPDATE seguridad.usuario
+               SET intentos_fallidos = CASE WHEN intentos_fallidos + 1 >= @max THEN 0 ELSE intentos_fallidos + 1 END,
+                   bloqueado_hasta = CASE WHEN intentos_fallidos + 1 >= @max THEN @hasta ELSE bloqueado_hasta END
+             WHERE usuario_id = @id
+            """,
+            new { id = id.Valor, max = (int)ReglasCuentas.MaxIntentos, hasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo) },
+            ct));
+
     public Task CrearToken(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO seguridad.token_un_uso (token_hash, usuario_id, proposito, expira) VALUES (@tokenHash, @u, @p, @expira)",
             new { tokenHash, u = usuarioId.Valor, p = proposito.Texto(), expira },
             ct));
+
+    public async Task<bool> CrearTokenSiYaEspero(UsuarioId usuarioId, PropositoToken proposito, byte[] tokenHash, DateTimeOffset expira, DateTimeOffset desde, CancellationToken ct = default)
+    {
+        // Primero se bloquea la cuenta y luego, en otra sentencia (con una foto nueva de la base), se
+        // revisa la ventana: así la segunda solicitud simultánea ve el token que creó la primera.
+        await Conexion.ExecuteAsync(Cmd(
+            "SELECT 1 FROM seguridad.usuario WHERE usuario_id = @u FOR UPDATE", new { u = usuarioId.Valor }, ct));
+        // La tabla no guarda cuándo se creó el token: se deduce de su vencimiento (expira = creado + vigencia).
+        return await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.token_un_uso (token_hash, usuario_id, proposito, expira)
+            SELECT @tokenHash, @u, @p, @expira
+             WHERE NOT EXISTS (SELECT 1 FROM seguridad.token_un_uso
+                                WHERE usuario_id = @u AND proposito = @p AND expira - @vigencia > @desde)
+            """,
+            new { tokenHash, u = usuarioId.Valor, p = proposito.Texto(), expira, vigencia = proposito.Vigencia(), desde },
+            ct)) == 1;
+    }
 
     public async Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default)
     {
@@ -355,16 +401,22 @@ public sealed partial class PgTx : IRepoCuentas
         return id is { } v ? new UsuarioId(v) : null;
     }
 
-    public Task MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
+    public async Task<CuentaActivada?> MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<(string Correo, string Base, string Antes)>(Cmd(
             """
-            UPDATE seguridad.usuario
-               SET correo_verificado_en = coalesce(correo_verificado_en, now()),
-                   estado = CASE WHEN estado = 'pendiente' THEN 'verificada' ELSE estado END
-             WHERE usuario_id = @id
+            WITH antes AS (SELECT usuario_id, estado::text AS estado FROM seguridad.usuario WHERE usuario_id = @id FOR UPDATE)
+            UPDATE seguridad.usuario u
+               SET correo_verificado_en = coalesce(u.correo_verificado_en, now()),
+                   estado = CASE WHEN u.estado = 'pendiente' THEN 'verificada' ELSE u.estado END
+              FROM antes a, seguridad.rol r
+             WHERE u.usuario_id = a.usuario_id AND r.rol_id = u.rol_id
+            RETURNING u.correo::text, r.base::text, a.estado
             """,
             new { id = id.Valor },
             ct));
+        return f.Antes == "pendiente" && f.Base is "CIU" or "MOR" ? new CuentaActivada(Correo.Nuevo(f.Correo), f.Base == "MOR") : null;
+    }
 
     public Task CambiarPassword(UsuarioId id, string hash, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

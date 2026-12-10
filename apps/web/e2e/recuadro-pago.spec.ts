@@ -1,7 +1,9 @@
+import AxeBuilder from '@axe-core/playwright'
+import { desgloseDerechos } from './desglose-pago'
 import { expect, test, type Page } from '@playwright/test'
 
 // El recuadro «Pago» del expediente solo aparece en los trámites que se cobran: los que tienen tarifa vigente
-// según GET /tarifas/vigentes (hoy cédula y no adeudo). El alta no tiene tarifa.
+// según GET /tarifas/vigentes. Este fixture publica cédula y constancia, sin tarifa para el alta.
 
 const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'pago:pagar:propios'] }
 const tarifas = {
@@ -23,7 +25,7 @@ const detalle = (folio: string, tipo: string, estado: string) => ({
   eventos: [{ de: 'recibido', a: estado, motivo: null, creado_en: '2026-11-13T10:00:00Z' }],
   requisitos: [],
 })
-const pagoPendiente = (monto: string) => ({ exento: false, monto, conceptos: [{ descripcion: 'Tarifa', monto }], orden: null, cargos: [], recibo: null })
+const pagoPendiente = (monto: string) => ({ exento: false, ...desgloseDerechos(monto), conceptos: [{ descripcion: 'Tarifa', monto }], orden: null, cargos: [], recibo: null })
 const sinTarifa = { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', status: 409, detail: 'No hay tarifa vigente para este trámite' }
 
 /** Simula la API; devuelve cuántas veces se pidió el pago del trámite. */
@@ -32,10 +34,14 @@ async function simularApi(page: Page, folio: string, tipo: string, estado: strin
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
   await page.route(`**/api/v1/tramites/${folio}`, (r) => r.fulfill({ json: detalle(folio, tipo, estado) }))
+  await page.route(`**/api/v1/tramites/${folio}/caso`, (r) =>
+    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
+  )
   await page.route(`**/api/v1/tramites/${folio}/pago`, (r) => {
     pedidos.pago++
     return r.fulfill({ status: pago.status, contentType: pago.status >= 400 ? 'application/problem+json' : 'application/json', json: pago.json })
   })
+  await page.route(`**/api/v1/tramites/${folio}/recibos`, (r) => r.fulfill({ json: [] }))
   return pedidos
 }
 
@@ -71,4 +77,29 @@ test('si se canceló el recibo oficial, el ciudadano lo ve en el botón del reci
   await simularApi(page, folio, 'cedula', 'por_autorizar', { status: 200, json: pagado })
   await page.goto(`/mis-tramites/${folio}`)
   await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000451 · cancelado/ })).toBeVisible()
+})
+
+test('#490 · la diferencia de un alta le explica al ciudadano por qué se le cobra', async ({ page }) => {
+  const folio = 'CAT-2026-000404'
+  const explicacion = 'Catastro midió tu terreno y tiene 1,208.33 m²; tu escritura dice 123 m². El plano catastral incluye hasta 1,000 m² '
+    + 'y cada 100 m² de más se cobran aparte: por eso se cobran 3 bloques más, que no estaban en tu primer pago. '
+    + 'Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta.'
+  const diferencia = {
+    exento: false, ...desgloseDerechos('150.00'), conceptos: [{ descripcion: 'Plano: cada 100 m² adicionales × 3', monto: '150.00' }],
+    orden: { estado: 'pendiente', fecha_limite: '2026-12-13T12:00:00Z' }, cargos: [], recibo: null, explicacion,
+  }
+  await simularApi(page, folio, 'alta', 'por_autorizar', { status: 200, json: diferencia })
+  // El alta se cobra: aquí sí tiene tarifa vigente (la ruta registrada al final es la que responde).
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: {
+    elementos: [...tarifas.elementos, { tipo_tramite: 'alta', concepto: 'Plano catastral', monto: '500.00', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }],
+    total: 3,
+  } }))
+  await page.goto(`/mis-tramites/${folio}`)
+  const porQue = page.getByRole('region', { name: 'Por qué se te cobra' })
+  await expect(porQue).toContainText(explicacion)
+  const auditoria = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
+  expect(auditoria.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
+
+  await page.getByRole('link', { name: /Pagar \$150\.00/ }).click()
+  await expect(page.getByRole('region', { name: 'Por qué se te cobra' })).toContainText('se cobran 3 bloques más')
 })

@@ -14,6 +14,9 @@ public enum EstadoOt
     Abierta,
     EnTrazo,
     PorAutorizar,
+
+    /// <summary>RF-CAS-04 (#236): el Director la devolvió al Gestor para corregir (baja y cambio de propietario).</summary>
+    Devuelta,
     Cerrada,
     Cancelada,
 }
@@ -38,6 +41,15 @@ public abstract record EventoOt
     /// <summary>El Director la cancela con motivo: rechazo definitivo (RF-CAS-04) o controversia a favor del propietario.</summary>
     public sealed record Cancelar(string Motivo) : EventoOt;
 
+    /// <summary>
+    /// RF-CAS-04 (#236): el Director devuelve al Gestor, con motivo, un movimiento sin trazo (baja o cambio de
+    /// propietario) para que pida al solicitante lo que haga falta.
+    /// </summary>
+    public sealed record Devolver(string Motivo) : EventoOt;
+
+    /// <summary>El Gestor reenvía la orden devuelta: la misma orden vuelve a «por autorizar».</summary>
+    public sealed record Reenviar : EventoOt;
+
     public string Nombre => this switch
     {
         Trazar => "trazar",
@@ -45,6 +57,8 @@ public abstract record EventoOt
         EnviarAAutorizacion => "enviar a autorización",
         Regresar => "regresar",
         Autorizar => "autorizar",
+        Devolver => "devolver",
+        Reenviar => "reenviar",
         _ => "cancelar",
     };
 }
@@ -56,6 +70,7 @@ public sealed class OrdenTrabajo
     public required TipoTramite Tipo { get; init; }
     public required EstadoOt Estado { get; set; }
     public required UsuarioId AbiertaPor { get; init; }
+    public UsuarioId? ResponsableId { get; init; }
     public UsuarioId? EditorId { get; set; }
     public UsuarioId? AutorizadaPor { get; set; }
     public string? Observaciones { get; set; }
@@ -65,12 +80,12 @@ public sealed class OrdenTrabajo
     {
         ArgumentNullException.ThrowIfNull(evento);
         ArgumentNullException.ThrowIfNull(actor);
-        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar ? Rol.Director : Rol.Gestor;
+        var rol = evento is EventoOt.Regresar or EventoOt.Autorizar or EventoOt.Cancelar or EventoOt.Devolver ? Rol.Director : Rol.Gestor;
         if (actor.Rol != rol)
         {
             throw new Prohibido("este paso de la orden de trabajo no te corresponde");
         }
-        if (rol == Rol.Gestor && EditorId is { } e && e != actor.UsuarioId)
+        if (rol == Rol.Gestor && (ResponsableId ?? EditorId) is { } e && e != actor.UsuarioId)
         {
             throw new Prohibido("la orden de trabajo la traza otro gestor");
         }
@@ -80,17 +95,53 @@ public sealed class OrdenTrabajo
             (EstadoOt.EnTrazo, EventoOt.Descartar) => EstadoOt.Abierta,
             (EstadoOt.EnTrazo, EventoOt.EnviarAAutorizacion) when hayBorrador => EstadoOt.PorAutorizar,
             (EstadoOt.EnTrazo, EventoOt.EnviarAAutorizacion) => throw new Conflicto("Traza el predio antes de enviarlo"),
+            (EstadoOt.PorAutorizar, EventoOt.Regresar) when SeDevuelveAlGestor(Tipo) => throw new Conflicto("Este movimiento no tiene trazo: devuélvelo al Gestor"),
             (EstadoOt.PorAutorizar, EventoOt.Regresar r) => ConMotivo(r.Motivo, EstadoOt.EnTrazo),
+            (EstadoOt.PorAutorizar, EventoOt.Devolver d) when SeDevuelveAlGestor(Tipo) => ConMotivo(d.Motivo, EstadoOt.Devuelta),
+            (EstadoOt.PorAutorizar, EventoOt.Devolver) => throw new Conflicto("Este movimiento se regresa al trazo"),
+            (EstadoOt.Devuelta, EventoOt.Reenviar) => EstadoOt.PorAutorizar,
             (EstadoOt.Abierta or EstadoOt.EnTrazo or EstadoOt.PorAutorizar, EventoOt.Cancelar c) => ConMotivo(c.Motivo, EstadoOt.Cancelada),
             (EstadoOt.PorAutorizar, EventoOt.Autorizar) => Autorizar(actor),
             _ => throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), evento.Nombre),
         };
     }
 
+    /// <summary>
+    /// RF-CAS-04 (#236): baja y cambio de propietario no se trazan; el Director los devuelve al Gestor. Alta, fusión
+    /// y subdivisión regresan al trazo; el cambio de zona está retirado (RF-RET-01).
+    /// </summary>
+    public static bool SeDevuelveAlGestor(TipoTramite tipo) => tipo is TipoTramite.Baja or TipoTramite.CambioPropietario;
+
     private EstadoOt Trazar(Actor actor)
     {
         EditorId = actor.UsuarioId;
         return EstadoOt.EnTrazo;
+    }
+
+    /// <summary>
+    /// RF-CAS-04 (#236): si el trámite vence mientras la orden está devuelta al Gestor, la orden se cancela con el motivo
+    /// del vencimiento. Lo hace el sistema; no hay Director que decida.
+    /// </summary>
+    public void CancelarPorVencimiento(string motivo)
+    {
+        if (Estado != EstadoOt.Devuelta)
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "vencer");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
+    }
+
+    /// <summary>
+    /// #490 (RF-MOV-08): el alta venció sin pagar la diferencia; su orden, enviada a autorizar, se cancela con ese motivo.
+    /// Lo hace el sistema.
+    /// </summary>
+    public void CancelarPorFaltaDePago(string motivo)
+    {
+        if (Estado != EstadoOt.PorAutorizar)
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "vencer por falta de pago");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
     }
 
     private EstadoOt ConMotivo(string motivo, EstadoOt a)
@@ -121,16 +172,17 @@ public sealed class OrdenTrabajo
 /// <param name="AreaM2">Área en UTM 15N (RF-EDI-02).</param>
 /// <param name="Manzana">Número de la manzana que lo contiene, si alguna.</param>
 /// <param name="Traslape">Clave (o «en trámite N») del primer predio con el que se traslapa.</param>
-public sealed record ValidacionTrazo(bool Valida, decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape)
+/// <param name="SectorRural">Número disponible al validar un alta rural sin manzana.</param>
+public sealed record ValidacionTrazo(bool Valida, decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape, string? SectorRural = null)
 {
-    /// <summary>RF-EDI-03: dentro del municipio y de una manzana, sin traslape.</summary>
-    public bool EsValido => Valida && DentroMunicipio && Manzana is not null && Traslape is null;
+    /// <summary>RF-EDI-03: dentro del municipio, sin traslape y con manzana o sector rural previsto.</summary>
+    public bool EsValido => Valida && DentroMunicipio && (Manzana is not null || SectorRural is not null) && Traslape is null;
 
     /// <summary>El primer problema, para el 422 al guardar.</summary>
     public string? Problema() =>
         !Valida ? "El polígono se cruza consigo mismo"
         : !DentroMunicipio ? "El trazo queda fuera del límite municipal"
-        : Manzana is null ? "El trazo no cae dentro de una manzana"
+        : Manzana is null && SectorRural is null ? "El trazo no cae dentro de una manzana"
         : Traslape is { } p ? $"El trazo se encima con el predio {p}"
         : null;
 }
@@ -170,12 +222,35 @@ public sealed record PredioOt(
     IReadOnlyList<double[][]> Contorno,
     IReadOnlyList<double[][]> Lotes);
 
+/// <summary>Manzana más cercana al punto declarado; <paramref name="Id"/> es el de las teselas del mapa.</summary>
+public sealed record ManzanaCercana(long Id, string Numero, int DistanciaM);
+
+/// <summary>#490: propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.</summary>
+public sealed record PropuestaManzanaOt(long Id, string Descripcion, DateTimeOffset PropuestaEn);
+
+/// <summary>
+/// #490: región donde puede ir la manzana que propone el Gestor. <paramref name="DistanciaM"/> es 0 si el punto cae dentro;
+/// <paramref name="SiguienteNumero"/> es el que sigue al más alto de la región (contando las propuestas pendientes), o el
+/// primero libre si ya se llegó a 999; <c>null</c> si no queda ninguno. <paramref name="Ocupados"/> son los números que
+/// ya tienen una manzana o una propuesta pendiente, para ofrecer a mano solo los libres.
+/// </summary>
+public sealed record RegionManzana(long Id, string Nombre, int DistanciaM, int? SiguienteNumero, IReadOnlyList<int> Ocupados);
+
 public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Motivo);
+
+/// <summary>#506: la calle y las «entre calles» que declaró quien pidió el alta, del catálogo del mapa.</summary>
+/// <param name="Calle">Null si la escribió como referencia (va en el domicilio).</param>
+/// <param name="CalleDelTrazo">La calle del tramo más cercano al lote trazado; la que tendrá el predio al activarse.</param>
+/// <param name="Coincide">Si la calle declarada es la del trazo; null sin calle declarada o sin trazo.</param>
+public sealed record CalleDeclarada(string? Calle, IReadOnlyList<string> EntreCalles, string? CalleDelTrazo, bool? Coincide);
 
 /// <summary>Lo que el editor necesita para trazar.</summary>
 /// <param name="CajaColonia">[oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.</param>
 /// <param name="Oposicion">Cambio de propietario: plazo y oposición (RF-MOV-02).</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio y la propuesta.</param>
+/// <param name="Cercana">Alta sin manzana: la más cercana al punto del ciudadano, para empezar a trazar.</param>
+/// <param name="PropuestaManzana">Propuesta de manzana pendiente de la orden (#490).</param>
+/// <param name="CalleDeclarada">Alta: la calle que declaró el solicitante (#506).</param>
 public sealed record DetalleOt(
     ResumenOt Resumen,
     TipoTramite TipoTramite,
@@ -186,7 +261,12 @@ public sealed record DetalleOt(
     string? Domicilio,
     double[]? CajaColonia,
     Oposicion? Oposicion,
-    CambioZona? Zona)
+    CambioZona? Zona,
+    double[]? Punto = null,
+    string? Terreno = null,
+    ManzanaCercana? Cercana = null,
+    PropuestaManzanaOt? PropuestaManzana = null,
+    CalleDeclarada? CalleDeclarada = null)
 {
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()
@@ -205,6 +285,18 @@ public sealed record DetalleOt(
         Predios.Where(p => TipoTramite != TipoTramite.Subdivision || p.Rol == RolOt.Origen).Sum(p => p.SuperficieM2);
 }
 
+/// <summary>La visita más reciente de un trámite (RF-CAS-03).</summary>
+public enum EstadoVisita
+{
+    SinVisita,
+    Pendiente,
+    Improcedente,
+    Procedente,
+}
+
+/// <summary>Fusión: lo que el trazo deja fuera de la unión de los predios y lo que agrega fuera de ella, en m².</summary>
+public sealed record DiferenciaUnion(decimal FaltaM2, decimal SobraM2);
+
 /// <summary>Validación del trazo completo de la OT (uno o varios lotes).</summary>
 /// <param name="DentroOrigen">Subdivisión: los lotes quedan dentro de la madre.</param>
 /// <param name="Cuadra">Subdivisión (RF-MOV-04): la suma de los lotes es la superficie de la madre.</param>
@@ -222,15 +314,33 @@ public sealed record ValidacionOt(
 public static class ReglasOrdenes
 {
     /// <summary>
+    /// RF-MOV-08 (EVE-4): el plano del alta solo va a autorización si la visita más reciente fue procedente
+    /// (<c>null</c> = puede enviarse).
+    /// </summary>
+    public static string? MotivoVisita(EstadoVisita visita) => visita switch
+    {
+        EstadoVisita.SinVisita => "Falta la visita al predio: prográmala y registra su resultado antes de enviar el plano",
+        EstadoVisita.Pendiente => "La visita al predio aún no tiene resultado",
+        EstadoVisita.Improcedente => "La visita al predio resultó improcedente: programa otra o rechaza el trámite",
+        _ => null,
+    };
+
+    /// <summary>Tolerancia para cuadrar superficies: 0.5 % de la referencia, y al menos 1 m².</summary>
+    public static decimal Tolerancia(decimal referenciaM2) => Math.Max(referenciaM2 * 0.005m, 1m);
+
+    /// <summary>
     /// Reglas de conjunto sobre la validación de cada lote. <paramref name="encimados"/>: algún par de lotes
     /// comparte interior. ponytail (Rust): tolerancia fija de 1 m² o 0.5 % para cuadrar la subdivisión.
+    /// <paramref name="union"/>: en la fusión (RF-MOV-03, EVE-3), cuánto se aparta el trazo de la unión de los predios.
     /// </summary>
-    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2)
+    public static ValidacionOt Evaluar(TipoTramite tipo, IReadOnlyList<ValidacionTrazo> lotes, bool encimados, bool? dentroOrigen, decimal referenciaM2, DiferenciaUnion? union = null)
     {
         ArgumentNullException.ThrowIfNull(lotes);
         var area = lotes.Sum(l => l.AreaM2);
         var subdivision = tipo == TipoTramite.Subdivision;
-        bool? cuadra = subdivision ? Math.Abs(area - referenciaM2) <= Math.Max(referenciaM2 * 0.005m, 1m) : null;
+        var tolerancia = Tolerancia(referenciaM2);
+        bool? cuadra = subdivision ? Math.Abs(area - referenciaM2) <= tolerancia : null;
+        var fusion = tipo == TipoTramite.Fusion ? union : null;
         var varios = lotes.Count > 1;
         var primero = lotes.Select((l, i) => (I: i, P: l.Problema())).FirstOrDefault(x => x.P is not null);
         var problema =
@@ -240,6 +350,12 @@ public static class ReglasOrdenes
             : primero.P is { } p ? (varios ? $"Lote {primero.I + 1}: {p}" : p)
             : encimados ? "Los lotes se enciman entre sí"
             : dentroOrigen == false ? "Los lotes salen del predio madre"
+            : fusion is { } f && f.FaltaM2 > tolerancia ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"El trazo deja fuera {Math.Round(f.FaltaM2, 2):0.##} m² de los predios que se fusionan")
+            : fusion is { } g && g.SobraM2 > tolerancia ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"El trazo agrega {Math.Round(g.SobraM2, 2):0.##} m² fuera de los predios que se fusionan")
             : cuadra == false ? string.Create(
                 CultureInfo.InvariantCulture,
                 $"La suma de los lotes ({Math.Round(area, 2)} m²) no cuadra con el predio madre ({Math.Round(referenciaM2, 2)} m²)")
@@ -249,8 +365,26 @@ public static class ReglasOrdenes
 }
 
 /// <summary>Datos para asignar la clave al autorizar: manzana que contiene el trazo.</summary>
-/// <param name="Lote">Siguiente lote libre de la manzana (3 dígitos).</param>
-public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, string Manzana, string Lote);
+/// <param name="Siguiente">Siguiente número de lote libre de la manzana (el mayor + 1); puede pasar de 999.</param>
+public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, string Manzana, int Siguiente)
+{
+    /// <summary>La clave catastral guarda el lote en 3 dígitos: del 001 al 999.</summary>
+    public const int LoteMaximo = 999;
+
+    /// <summary>Lote de 3 dígitos. Solo es válido si <see cref="Alcanzan"/> da verdadero para ese lote.</summary>
+    public string Lote => Siguiente.ToString("000", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// RF-MOV-04 (EVE-2): si quedan claves para <paramref name="lotes"/> lotes nuevos en la manzana. Antes, el lote 1000
+    /// se recortaba a «100», una clave que ya existía.
+    /// </summary>
+    public bool Alcanzan(int lotes) => lotes >= 1 && Siguiente >= 1 && Siguiente + lotes - 1 <= LoteMaximo;
+
+    /// <summary>Por qué no alcanzan las claves, para el Director.</summary>
+    public string SinClaves(int lotes) =>
+        $"La manzana {Manzana} ya no tiene claves de lote libres para {lotes} " + (lotes == 1 ? "predio nuevo" : "lotes nuevos")
+        + $": el siguiente sería el {Siguiente} y el máximo es el {LoteMaximo}";
+}
 
 /// <summary>
 /// Persistencia de las órdenes. Lo que devuelve <c>string?</c> en los que aplican el movimiento es el motivo
@@ -260,7 +394,25 @@ public sealed record UbicacionClave(long ManzanaId, string Zona, string Region, 
 public interface IRepoOrdenes
 {
     /// <summary>RF-MOV-01: predio en trámite (sin geometría ni clave) que solo ve quien lo pide.</summary>
-    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, CancellationToken ct = default);
+    Task<PredioId> CrearPredioEnTramite(string tipoPredio, decimal superficieM2, long? colonia, string domicilio, double[]? punto, string? terreno, long? calle, long[]? entreCalles, CancellationToken ct = default);
+
+    /// <summary>#506: el campo y el mensaje si una calle declarada no existe o no pasa a 500 m o menos del punto.</summary>
+    Task<(string Campo, string Mensaje)?> ValidarCalles(long? calle, long[] entreCalles, double[]? punto, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-MOV-03/04/05, RF-MOR-03/05: si quien consulta es dueño vigente del predio (con identidad probada). Ver el predio
+    /// no basta: quien lo sigue, lo tiene por instrumento o lo vinculó y ya lo vendió no abre fusión, subdivisión ni baja.
+    /// </summary>
+    Task<bool> EsDuenoVigente(PredioId predio, CancellationToken ct = default);
+
+    /// <summary>
+    /// RF-MOV-03 (EVE-3): cuánto de la unión de <paramref name="predios"/> deja fuera el trazo y cuánto agrega fuera de ella,
+    /// en m² (UTM 15N).
+    /// </summary>
+    Task<DiferenciaUnion> DiferenciaConUnion(IReadOnlyList<PredioId> predios, string geojson, CancellationToken ct = default);
+
+    /// <summary>RF-MOV-08 (EVE-4): cómo quedó la visita más reciente del trámite.</summary>
+    Task<EstadoVisita> UltimaVisita(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>RF-MOV-03/04/05: por qué no procede el movimiento sobre estos predios (<c>null</c> = procede).</summary>
     Task<string?> MotivoNoMovimiento(TipoTramite tipo, IReadOnlyList<PredioId> predios, CancellationToken ct = default);
@@ -274,7 +426,9 @@ public interface IRepoOrdenes
     Task GuardarOrdenTrabajo(OrdenTrabajo ot, CancellationToken ct = default);
 
     /// <summary><paramref name="geojson"/> = un Polygon en WGS84. <paramref name="excluir"/>: predios de la misma OT.</summary>
-    Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, CancellationToken ct = default);
+    Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, PredioId? alta, CancellationToken ct = default);
+
+    Task CrearSectorRural(long ot, CancellationToken ct = default);
 
     /// <summary>¿Algún par de lotes comparte interior? ¿Quedan dentro de <paramref name="origen"/>?</summary>
     Task<(bool Encimados, bool? Dentro)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default);

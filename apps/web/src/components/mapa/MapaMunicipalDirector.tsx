@@ -4,9 +4,10 @@ import maplibregl, { type LngLatBoundsLike, type StyleSpecification } from 'mapl
 import { useEffect, useRef, useState } from 'react'
 
 import { Boton3D } from '@/components/mapa/Boton3D'
-import { CENTRO, ESTILO, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
+import { CENTRO, ESTILO, fuente, fuentePredios, FUENTE_PREDIOS, LIMITES, pintarCartografia, verFondo, ZOOM, type Base } from '@/components/mapa/estilo'
 import { activarVolumen, capasVolumen, colorPorCategoria, pintarVolumen, predioEnPunto } from '@/components/mapa/vista3d'
 import { useGeometria } from '@/lib/api/endpoints/mapa/mapa'
+import { useConsultaMedios } from '@/lib/pantalla'
 import { colorDeToken, useTemaOscuro } from '@/lib/tema'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +36,16 @@ const ESTILO_MUNICIPAL: StyleSpecification = {
       'source-layer': 'predios',
       minzoom: ZOOM.lotesDesde,
       paint: { 'line-width': 1.2 },
+    },
+    {
+      // RF-MAP-02: número de lote (caracteres 15-17 de la clave de 22) desde z18.
+      id: 'lotes-numero',
+      type: 'symbol',
+      source: FUENTE_PREDIOS,
+      'source-layer': 'predios',
+      minzoom: ZOOM.numeroLote,
+      layout: { 'text-field': ['slice', ['coalesce', ['get', 'clave_catastral'], ''], 14, 17], 'text-font': fuente, 'text-size': 11 },
+      paint: { 'text-halo-width': 1.5 },
     },
     ...capasVolumen,
     {
@@ -153,12 +164,14 @@ export function MapaMunicipalDirector({
     mapa.fitBounds(caja as LngLatBoundsLike, { padding: 80, maxZoom: 19 })
   }, [mapa, caja])
 
+  const ancho = useConsultaMedios('(min-width: 64rem)')
+
   return (
     <div className={cn('relative overflow-hidden rounded-md border border-border bg-card', className)}>
       <div ref={nodo} className="size-full" role="region" aria-label="Mapa Catastral Municipal" />
       
       {/* Junto a los botones de acercar (arriba a la derecha): a la izquierda flota el panel del visor. */}
-      <div className="absolute right-12 top-2.5 z-10 flex flex-col items-end gap-2">
+      <div className="absolute right-12 top-2.5 z-10 flex max-h-[calc(50%-1rem)] flex-col items-end gap-2 overflow-y-auto lg:max-h-none lg:overflow-visible">
         <div className="flex gap-2">
           <Boton3D mapa={mapa} />
           <div role="group" aria-label="Fondo del mapa" className="flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
@@ -176,23 +189,26 @@ export function MapaMunicipalDirector({
           </div>
         </div>
 
-        <fieldset aria-labelledby="titulo-capas-visuales" className="rounded-sm border border-border bg-background/95 backdrop-blur-xs px-3 py-2 text-sd shadow-sm">
-          <p id="titulo-capas-visuales" className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Capas visuales</p>
-          {(Object.keys(CAPAS) as Capa[]).map((c) => (
-            <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                checked={capas[c]}
-                onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
-                className="accent-primary rounded-xs"
-              />
-              {CAPAS[c].texto}
-            </label>
-          ))}
-        </fieldset>
+        <details open={ancho} className="rounded-sm border border-border bg-background px-3 py-2 text-sd shadow-sm">
+          <summary className="cursor-pointer font-semibold lg:hidden">Capas visuales</summary>
+          <fieldset>
+            <legend className="sr-only text-sd font-semibold text-muted-foreground lg:not-sr-only">Capas visuales</legend>
+            {(Object.keys(CAPAS) as Capa[]).map((c) => (
+              <label key={c} className="flex items-center gap-2 py-0.5 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={capas[c]}
+                  onChange={(e) => setCapas((a) => ({ ...a, [c]: e.target.checked }))}
+                  className="accent-primary rounded-xs"
+                />
+                {CAPAS[c].texto}
+              </label>
+            ))}
+          </fieldset>
+        </details>
       </div>
 
-      <div className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-xs border border-border rounded-sm px-3 py-1.5 text-xs text-muted-foreground shadow-sm pointer-events-none">
+      <div className="absolute bottom-3 left-3 hidden bg-background/90 backdrop-blur-xs border border-border rounded-sm px-3 py-1.5 text-xs text-muted-foreground shadow-sm pointer-events-none lg:block">
         Inclina el mapa para ver los volúmenes. Acércate a los lotes y haz clic para ver su información y dueño.
       </div>
     </div>

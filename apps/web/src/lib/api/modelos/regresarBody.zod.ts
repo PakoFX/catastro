@@ -3,13 +3,14 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
 export const RegresarBody = zod.object({
-  "motivo": zod.string().describe('Lo que debe corregir el solicitante; obligatorio.')
-})
+  "motivo": zod.string().describe('Lo que debe corregir: el Gestor en la cédula, el solicitante en la constancia; obligatorio.'),
+  "requisito": zod.string().nullish().describe('RF-CAS-04: en la constancia, clave del documento aprobado que el solicitante debe volver a subir; obligatorio ahí. En la cédula no se manda.')
+}).describe('Motivo con que el Director regresa una cédula o constancia.')
 
 export type RegresarBody = zod.input<typeof RegresarBody>;
 export type RegresarBodyOutput = zod.output<typeof RegresarBody>;

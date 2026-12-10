@@ -33,13 +33,21 @@ public sealed class TramitesModulo : IModulo
             _ => new ArchivosEnMemoria(),
         });
         servicios.AddSingleton<Typst>();
+        servicios.AddSingleton<IVerificadorIne, VerificadorIneSimulado>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorAvisarTramite>();
+        // #235: el Director firma y el worker emite con la misma llave, la suya (Llavero.De).
+        servicios.AddSingleton(_ => Llavero.DesdeEntorno());
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerDocumento>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerObservaciones>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerDiferencia>();
         // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
         if (LlaveLocal.DesdeEntorno() is { } llave)
         {
             servicios.AddSingleton<IFirmador>(llave);
             servicios.AddSingleton<EmisorDocumentos>();
             servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorEmitirDocumento>();
+            servicios.AddSingleton<EmisorAcuses>();
+            servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorEmitirAcuse>();
         }
     }
 
@@ -61,18 +69,27 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("Detalle con historial y requisitos. Uno ajeno responde 404.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPost("/{folio}/cancelar", Cancelar).WithName("cancelar")
-            .WithSummary("El solicitante cancela un trámite que sigue en «recibido».")
+            .WithSummary("El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de enviarlo si ningún Gestor lo lleva.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos", SubirDocumento).WithName("subir_documento")
             .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/{folio}/enviar-revision", EnviarARevision).WithName("enviar_a_revision")
+            .WithSummary("El solicitante manda a revisión un trámite en «recibido» con los documentos obligatorios completos.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/documentos/{id:long}/revision", RevisarDocumento).WithName("revisar_documento")
             .WithSummary("Ventanilla aprueba o rechaza (con motivo) un documento en revisión manual.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/{folio}/documentos/revisiones", RevisionesDocumentos).WithName("revisiones_documentos")
             .WithSummary("Historial de aprobaciones y rechazos manuales de los documentos del trámite.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapGet("/{folio}/documentos/consultas-ine", ConsultasIne).WithName("consultas_ine")
+            .WithSummary("Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03).")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        g.MapPost("/{folio}/documentos/{id:long}/consulta-ine", ConsultarIne).WithName("consultar_ine")
+            .WithSummary("El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta. No aprueba ni rechaza, y los datos de la credencial no se guardan.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422).ProducesProblem(503);
         g.MapGet("/{folio}/documentos/{id:long}/archivo", ArchivoDocumento).WithName("archivo_documento")
             .WithSummary("El archivo de un documento, para verlo en el navegador. Lo ve quien ve el trámite.")
             .Produces(200, contentType: "application/octet-stream").ProducesProblem(401).ProducesProblem(404);
@@ -83,13 +100,16 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("El Director firma un trámite «por autorizar»: pasa a «emitido» y el documento se genera y firma en segundo plano.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/regresar", Regresar).WithName("regresar")
-            .WithSummary("El Director regresa un trámite «por autorizar», con motivo: la cédula, al Gestor para corregir la captura; la constancia, a observaciones.")
+            .WithSummary("El Director regresa un trámite «por autorizar», con motivo: la cédula, al Gestor para corregir la captura; la constancia, a observaciones con el documento que se reabre.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/{folio}/documento-emitido", DocumentoEmitidoDe).WithName("documento_emitido")
             .WithSummary("La cédula o constancia emitida del trámite (404 mientras no se emite).")
             .ProducesProblem(401).ProducesProblem(404);
         g.MapGet("/{folio}/documento-emitido/pdf", PdfDocumentoEmitido).WithName("pdf_documento_emitido")
             .WithSummary("PDF firmado de la cédula o constancia del trámite.")
+            .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
+        g.MapGet("/{folio}/acuse/pdf", PdfAcuse).WithName("pdf_acuse")
+            .WithSummary("PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite.")
             .Produces(200, contentType: "application/pdf").ProducesProblem(401).ProducesProblem(404);
     }
 
@@ -153,12 +173,18 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, m.ToArray(), ct)));
     }
 
+    private static async Task<Ok<DetalleTramiteDto>> EnviarARevision(string folio, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Subir);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarARevision(pg, s.Ctx, folio, ct)));
+    }
+
     private static async Task<Ok<DetalleTramiteDto>> RevisarDocumento(string folio, long id, RevisionDocumento r, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
     {
         s.Exigir(Revisar);
         EventoDocumento evento = r.Aprobar ? new EventoDocumento.AprobarManual() : new EventoDocumento.Rechazar(r.Motivo ?? "");
         return TypedResults.Ok(DetalleTramiteDto.De(
-            await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, ct)));
+            await ServicioTramites.RevisarDocumento(pg, reloj, s.Ctx, folio, new DocumentoId(id), evento, r.TitularDocumento, ct)));
     }
 
     private static async Task<Ok<IReadOnlyList<DocumentoRevisionDto>>> RevisionesDocumentos(string folio, Sesion s, Pg pg, CancellationToken ct)
@@ -166,6 +192,20 @@ public sealed class TramitesModulo : IModulo
         s.Exigir("tramite:ver:todos");
         var revisiones = await ServicioTramites.HistorialRevisiones(pg, s.Ctx, folio, ct);
         return TypedResults.Ok<IReadOnlyList<DocumentoRevisionDto>>([.. revisiones.Select(DocumentoRevisionDto.De)]);
+    }
+
+    private static async Task<Ok<ConsultasIneDto>> ConsultasIne(string folio, Sesion s, Pg pg, IVerificadorIne verificador, CancellationToken ct)
+    {
+        s.Exigir("tramite:ver:todos");
+        var consultas = await ServicioConsultasIne.Historial(pg, s.Ctx, folio, ct);
+        return TypedResults.Ok(new ConsultasIneDto(verificador.Simulado, [.. consultas.Select(ConsultaIneDto.De)]));
+    }
+
+    private static async Task<Ok<ConsultaIneDto>> ConsultarIne(string folio, long id, SolicitudConsultaIne c, Sesion s, Pg pg, IVerificadorIne verificador, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(ConsultaIneDto.De(await ServicioConsultasIne.Consultar(
+            pg, verificador, s.Ctx, folio, new DocumentoId(id), NumerosIne.Nuevos(c.Cic, c.IdentificadorCiudadano), FrenteIne.Nuevo(c.Curp, c.Nombre), ct)));
     }
 
     private static async Task<IResult> ArchivoDocumento(string folio, long id, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)
@@ -184,16 +224,16 @@ public sealed class TramitesModulo : IModulo
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.EnviarAFirma(pg, s.Ctx, folio, ct)));
     }
 
-    private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<DetalleTramiteDto>> Firmar(string folio, Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
     {
-        s.Exigir(FirmarPermiso);
-        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, s.Ctx, folio, ct)));
+        s.ExigirReciente(FirmarPermiso);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Firmar(pg, llavero, s.Ctx, folio, ct)));
     }
 
-    private static async Task<Ok<DetalleTramiteDto>> Regresar(string folio, Regreso r, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<DetalleTramiteDto>> Regresar(string folio, RegresoDirector r, Sesion s, Pg pg, CancellationToken ct)
     {
         s.Exigir(FirmarPermiso);
-        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Regresar(pg, s.Ctx, folio, r.Motivo, ct)));
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.Regresar(pg, s.Ctx, folio, r.Motivo, r.Requisito, ct)));
     }
 
     private static async Task<Ok<DocumentoEmitido>> DocumentoEmitidoDe(string folio, Sesion s, Pg pg, CancellationToken ct)
@@ -207,6 +247,15 @@ public sealed class TramitesModulo : IModulo
     {
         ExigirAlguno(s, Ver);
         var (nombre, pdf) = await ServicioTramites.PdfDocumento(pg, archivos, s.Ctx, folio, ct);
+        res.Headers.ContentDisposition = $"inline; filename=\"{nombre}.pdf\"";
+        res.Headers.CacheControl = "private, no-store";
+        return Results.Bytes(pdf, "application/pdf");
+    }
+
+    private static async Task<IResult> PdfAcuse(string folio, Sesion s, Pg pg, IArchivos archivos, HttpResponse res, CancellationToken ct)
+    {
+        ExigirAlguno(s, Ver);
+        var (nombre, pdf) = await ServicioTramites.PdfAcuse(pg, archivos, s.Ctx, folio, ct);
         res.Headers.ContentDisposition = $"inline; filename=\"{nombre}.pdf\"";
         res.Headers.CacheControl = "private, no-store";
         return Results.Bytes(pdf, "application/pdf");

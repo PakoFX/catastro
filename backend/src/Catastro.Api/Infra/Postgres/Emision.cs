@@ -59,8 +59,10 @@ public sealed partial class PgTx : IRepoEmision
                    coalesce(pe.razon_social, pe.nombres) AS nombres, pe.apellido_paterno, pe.apellido_materno,
                    pe.curp::text AS curp, f.calle_frente, f.numero_postal, f.colonia, f.codigo_postal::text AS codigo_postal,
                    p.tipo_predio::text AS tipo_predio, p.uso::text AS uso, p.tipo_suelo::text AS tipo_suelo,
-                   p.tipo_registro::text AS tipo_registro, p.superficie_m2, f.valor_suelo_m2,
-                   f.valor_autorizado,
+                   p.tipo_registro::text AS tipo_registro,
+                   -- #430: manda el plano autorizado. Un departamento comparte el polígono del terreno: ahí, la escritura.
+                   CASE WHEN p.nivel = '00' THEN coalesce(p.superficie_calc_m2, p.superficie_m2) ELSE p.superficie_m2 END AS superficie_m2,
+                   f.valor_suelo_m2, f.valor_autorizado,
                    (SELECT r.folio FROM pagos.recibo_oficial r JOIN pagos.pago USING (pago_id)
                       JOIN pagos.orden_pago o USING (orden_pago_id)
                      WHERE o.tramite_id = t.tramite_id AND r.cancelado_en IS NULL
@@ -111,7 +113,7 @@ public sealed partial class PgTx : IRepoEmision
                    sum(importe_base + recargos - descuentos) AS importe, sum(pagado) AS pagado, sum(saldo) AS saldo
               FROM padron.historial_predial
              WHERE predio_id = @predio
-               AND ejercicio > extract(year FROM now() AT TIME ZONE 'America/Mexico_City')::int - 3
+               AND NOT padron.predial_prescrito(ejercicio, periodo)
              GROUP BY ejercicio ORDER BY ejercicio
             """,
             new { predio = f.PredioId },
@@ -148,15 +150,17 @@ public sealed partial class PgTx : IRepoEmision
         };
     }
 
-    public Task<bool> TieneLlave(UsuarioId usuario, CancellationToken ct = default) =>
-        Conexion.ExecuteScalarAsync<bool>(Cmd(
+    private sealed record FilaKid(short LlaveId, string Kid);
+
+    public async Task<IReadOnlyList<(short Id, string Kid)>> LlavesVigentes(UsuarioId usuario, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaKid>(Cmd(
             """
-            SELECT EXISTS (SELECT 1 FROM seguridad.llave_firma
-                            WHERE titular_id = @u AND vigencia @> now()
-                              AND (revocada_en IS NULL OR revocada_en > now()))
+            SELECT llave_id, kid FROM seguridad.llave_firma
+             WHERE titular_id = @u AND vigencia @> now() AND (revocada_en IS NULL OR revocada_en > now())
+             ORDER BY lower(vigencia) DESC, llave_id DESC
             """,
             new { u = usuario.Valor },
-            ct));
+            ct))).Select(f => (f.LlaveId, f.Kid))];
 
     private sealed record FilaLlave(short LlaveId, long TitularId);
 

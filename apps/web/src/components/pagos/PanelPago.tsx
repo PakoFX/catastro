@@ -7,11 +7,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { formatoPesos } from '@/lib/formato'
 
+import { ExplicacionCobro } from './ExplicacionCobro'
 import { PagoConfirmado } from './PagoConfirmado'
 import { usePagoTramite } from './usePagoTramite'
 
 /** Resumen del pago en el expediente: cuánto, si ya se pagó (con su recibo) y el acceso a la página de pago. */
-export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: boolean }) {
+export function PanelPago({ folio, tipoTramite, puedePagar, foliosListados }: {
+  folio: string; tipoTramite: string; puedePagar: boolean; foliosListados?: readonly string[]
+}) {
   const { pago, esperaAgotada, volverAConsultar } = usePagoTramite(folio)
   const p = pago.data?.data
 
@@ -37,12 +40,20 @@ export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: bo
   const pagada = p.orden?.estado === 'pagada'
   return (
     <Panel titulo="Pago">
+      {!pagada && <ExplicacionCobro texto={p.explicacion} />}
       <p className="flex justify-between gap-4 font-semibold">
         <span>Total</span>
-        <span className="text-h3">{formatoPesos(p.monto)}</span>
+        <span className="text-sh1">{formatoPesos(p.monto)}</span>
       </p>
       {pagada ? (
-        <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+        <PagoConfirmado
+          folio={folio}
+          tipoTramite={tipoTramite}
+          recibo={p.recibo}
+          reciboEnLista={!!p.recibo && foliosListados?.includes(p.recibo.folio)}
+          esperaAgotada={esperaAgotada}
+          onVolverAConsultar={volverAConsultar}
+        />
       ) : (
         puedePagar && (
           <Button asChild className="self-start">

@@ -4,6 +4,7 @@ import { ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -43,7 +44,7 @@ function Usuarios() {
   const datos = lista.data?.data
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Usuarios" descripcion="Cuentas de ciudadanos, notarías y personal del Ayuntamiento.">
         <Button asChild variant="outline">
           <Link to="/personal/roles">Roles y permisos</Link>
@@ -64,7 +65,7 @@ function Usuarios() {
       </BarraFiltros>
 
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Usuarios">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Nombre</TableHead>
@@ -79,7 +80,7 @@ function Usuarios() {
             {lista.isPending ? (
               <FilasCargando columnas={6} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={6}>Ningún usuario coincide con los filtros.</FilaMensaje>
             ) : (
@@ -124,6 +125,6 @@ function Usuarios() {
           onCambiar={(pagina) => navegar({ search: (s) => ({ ...s, pagina }) })}
         />
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }

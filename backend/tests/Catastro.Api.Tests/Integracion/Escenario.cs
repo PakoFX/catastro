@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Catastro.Api.Sesiones;
 using Catastro.Core;
 using Catastro.Core.Valores;
@@ -111,11 +112,11 @@ public static class Escenario
     /// Le da al predio una clave única y válida (localidad 0099, fuera de las que genera datagen) y lo activa
     /// (como comun::asignar_clave de Rust).
     /// </summary>
-    public static Task AsignarClave(long predioId)
+    public static Task AsignarClave(long predioId, string nivel = "00")
     {
         var manzana = (predioId / 1000 % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
         var lote = (predioId % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
-        var clave = ClaveCatastral.Componer(new PartesClave("01", "040", "0099", "99", manzana, lote, "00", "00"));
+        var clave = ClaveCatastral.Componer(new PartesClave("01", "040", "0099", "99", manzana, lote, nivel, "00"));
         return Sql(
             """
             -- Sin datagen no hay municipio y un trigger exige el predio dentro del límite: se crea uno que cubre
@@ -126,7 +127,7 @@ public static class Escenario
              ON CONFLICT (municipio_id) DO NOTHING;
 
             UPDATE cartografia.predio
-               SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote,
+               SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote, nivel = @nivel,
                    digito_verificador = right(@clave, 1), estado = 'activo',
                    -- Activo exige geometría: 8×8 m en UTM 15N por Coatzacoalcos; la posición sale del id
                    -- (nunca se traslapan entre sí).
@@ -135,7 +136,7 @@ public static class Escenario
                        330008 + (@predioId % 200) * 10, 2000008 + ((@predioId / 200) % 200) * 10, 32615), 4326)))
              WHERE predio_id = @predioId
             """,
-            new { predioId, manzana, lote, clave = clave.Valor });
+            new { predioId, manzana, lote, nivel, clave = clave.Valor });
     }
 
     /// <summary>
@@ -183,6 +184,31 @@ public static class Escenario
     {
         await using var c = new NpgsqlConnection(UrlDueno);
         return (await c.ExecuteScalarAsync<T>(sql, args))!;
+    }
+
+    /// <summary>
+    /// #235: llave de firma nueva y vigente a nombre del usuario, con su privada en la carpeta de llaves de la API
+    /// de prueba (así puede firmar y el worker emitir con ella). Devuelve la llave para verificar firmas.
+    /// </summary>
+    public static async Task<Catastro.Api.Infra.LlaveLocal> LlaveDe(UsuarioId usuario)
+    {
+        var correo = await Escalar<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = usuario.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var ruta = Catastro.Api.Infra.Llavero.Ruta(ApiDePrueba.CarpetaLlaves, kid);
+        await Catastro.Api.Infra.LlaveLocal.Registrar(UrlDueno, ruta, kid, correo, TextWriter.Null);
+        return Catastro.Api.Infra.LlaveLocal.DesdeArchivo(ruta, kid);
+    }
+
+    /// <summary>DIO-11: el solicitante manda su expediente a revisión; devuelve el trámite ya «en revisión».</summary>
+    public static async Task<JsonElement> EnviarARevision(HttpClient solicitante, string folio)
+    {
+        ArgumentNullException.ThrowIfNull(solicitante);
+        var r = await solicitante.PostAsync(new Uri($"/api/v1/tramites/{folio}/enviar-revision", UriKind.Relative), null);
+        var texto = await r.Content.ReadAsStringAsync();
+        Assert.True(r.IsSuccessStatusCode, texto);
+        var t = JsonElement.Parse(texto);
+        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        return t;
     }
 
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>

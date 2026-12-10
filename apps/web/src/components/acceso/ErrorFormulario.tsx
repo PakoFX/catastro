@@ -1,14 +1,17 @@
 import { CircleAlert } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { cn } from '@/lib/utils'
 
-/** Error general del formulario (`errors.root`). El espacio no se reserva: aparece tras enviar. */
-export function ErrorFormulario({ mensaje }: { mensaje?: string }) {
-  if (!mensaje) return null
+export function ErrorFormulario({ mensaje, className }: { mensaje?: string; className?: string }) {
   return (
-    <Alert variant="destructive" role="alert">
-      <CircleAlert aria-hidden />
-      <AlertDescription>{mensaje}</AlertDescription>
-    </Alert>
+    <div className={cn('min-h-16', className)}>
+      {mensaje && (
+        <Alert variant="destructive" role="alert">
+          <CircleAlert aria-hidden />
+          <AlertDescription>{mensaje}</AlertDescription>
+        </Alert>
+      )}
+    </div>
   )
 }

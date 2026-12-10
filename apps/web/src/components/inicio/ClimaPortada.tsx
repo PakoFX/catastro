@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSun, Moon, Snowflake, Sun, Thermometer } from 'lucide-react'
 import { z } from 'zod'
 
+import { cn } from '@/lib/utils'
+
 const url = 'https://api.open-meteo.com/v1/forecast?latitude=18.1447&longitude=-94.4706&current=temperature_2m,weather_code,is_day'
 const respuesta = z.object({
   current: z.object({ temperature_2m: z.number(), weather_code: z.number().int(), is_day: z.union([z.literal(0), z.literal(1)]) }),
@@ -20,7 +22,7 @@ function condicion(codigo: number, dia: boolean) {
   return { Icono: Thermometer, texto: 'Clima actual' }
 }
 
-export function ClimaPortada() {
+export function ClimaPortada({ variante = 'barra' }: { variante?: 'barra' | 'ficha' }) {
   const { data, isError } = useQuery({
     queryKey: ['clima', 'coatzacoalcos'],
     queryFn: async ({ signal }) => {
@@ -35,12 +37,15 @@ export function ClimaPortada() {
   const { Icono, texto } = data
     ? condicion(data.weather_code, data.is_day === 1)
     : { Icono: Thermometer, texto: isError ? 'Clima no disponible' : 'Consultando clima' }
+  const ficha = variante === 'ficha'
 
   return (
-    <div className="flex min-h-8 shrink-0 items-center justify-end gap-2 border-l border-white/25 pl-3 text-right sm:gap-3 sm:pl-5">
+    <div className={cn('flex min-h-8 items-center gap-2', ficha
+      ? 'justify-center text-left'
+      : 'shrink-0 justify-end border-l border-white/25 pl-3 text-right sm:gap-3 sm:pl-5')}>
       <Icono aria-hidden className="size-5 shrink-0 text-progress sm:size-6" />
       <div className="text-xs leading-snug sm:text-sm">
-        <p>{data && <><strong className="text-sm tabular-nums sm:text-base">{Math.round(data.temperature_2m)} °C</strong>{' · '}</>}{texto}</p>
+        <p>{data && <><strong className={cn('tabular-nums', ficha ? 'block text-sm' : 'text-sm sm:text-base')}>{Math.round(data.temperature_2m)} °C</strong>{!ficha && ' · '}</>}{texto}</p>
         <a href="https://open-meteo.com/" className="text-xs text-white/80 underline underline-offset-2">Open-Meteo</a>
       </div>
     </div>

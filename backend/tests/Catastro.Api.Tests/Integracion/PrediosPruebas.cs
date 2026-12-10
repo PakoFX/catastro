@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Catastro.Core;
+using Catastro.Core.Valores;
 using Dapper;
 using Npgsql;
 
@@ -62,6 +63,17 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Escenario.AsignarClave(p.Id);
         return p;
     }
+
+    private static Task CapturarConstrucciones(params long[] ids) => Escenario.Sql(
+        """
+        INSERT INTO catalogo.tipologia_construccion (clave, descripcion)
+        VALUES ('PRU-3D', 'Prueba de volumen') ON CONFLICT DO NOTHING;
+        INSERT INTO cartografia.construccion
+            (predio_id, tipologia_id, estado_conservacion, terminacion_obra, anio_construccion, area_m2, niveles)
+        SELECT p.id, t.tipologia_id, 'bueno', 'terminada', 2020, 40, 1
+          FROM catalogo.tipologia_construccion t CROSS JOIN unnest(@ids) p(id)
+         WHERE t.clave = 'PRU-3D';
+        """, new { ids });
 
     /// <summary>Tesela XYZ que contiene el centroide del predio.</summary>
     private static async Task<string> TeselaDe(long predio, int z)
@@ -129,6 +141,47 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private sealed record Pieza3D(string Caso, int Zoom, string Parte, double Base, double Alto, string Material,
         short Variante, bool Contenida, int Huecos, bool SinCruces, string Huella);
 
+    [Fact]
+    public async Task Rf_Map_03_LoteSinConstruccionVigenteNoTieneVolumen()
+    {
+        var (http, dueno) = await Con(Rol.Ciudadano);
+        using var cliente = http;
+        var (id, uuid) = await PredioActivo(dueno);
+        await Escenario.Sql("UPDATE cartografia.predio SET uso = 'indefinido', superficie_m2 = 6000 WHERE predio_id = @id", new { id });
+        var tesela = await TeselaDe(id, 18);
+
+        async Task LoteVacio()
+        {
+            var geo = await Get(cliente, $"/api/v1/predios/{uuid}/geometria");
+            Assert.Equal(HttpStatusCode.OK, geo.Estado);
+            var p = geo.Json.GetProperty("properties");
+            Assert.Equal("baldio", p.GetProperty("categoria").GetString());
+            Assert.Equal(0, p.GetProperty("niveles").GetInt32());
+            foreach (var fondo in new[] { "plano", "satelital" })
+            {
+                var mvt = await Get(cliente, $"{tesela}?fondo={fondo}");
+                Assert.Equal(HttpStatusCode.OK, mvt.Estado);
+                Assert.True(Contiene(mvt.Cuerpo, uuid));
+                var capas = Encoding.ASCII.GetString(mvt.Cuerpo);
+                Assert.Contains("baldio", capas, StringComparison.Ordinal);
+                Assert.DoesNotContain("cuerpos", capas, StringComparison.Ordinal);
+                Assert.DoesNotContain("partes", capas, StringComparison.Ordinal);
+            }
+            Assert.False(await Uno<bool>("SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id)", new { id }));
+        }
+
+        await LoteVacio();
+        await CapturarConstrucciones(id);
+        var construida = await Get(cliente, $"/api/v1/predios/{uuid}/geometria");
+        Assert.Equal(HttpStatusCode.OK, construida.Estado);
+        Assert.Equal("casa", construida.Json.GetProperty("properties").GetProperty("categoria").GetString());
+        Assert.Contains("cuerpos", Encoding.ASCII.GetString((await Get(cliente, $"{tesela}?fondo=plano")).Cuerpo), StringComparison.Ordinal);
+        Assert.True(await Uno<bool>("SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id)", new { id }));
+
+        await Escenario.Sql("UPDATE cartografia.construccion SET vigente = false WHERE predio_id = @id", new { id });
+        await LoteVacio();
+    }
+
     /// <summary>RF-MAP-07: piezas ilustrativas dentro del lote, con detalle por zoom y fijas por predio.</summary>
     [Fact]
     public async Task Rf_Map_07_VolumenIlustrativoPorCategoria()
@@ -153,11 +206,15 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE cartografia.predio
                SET estado_fisico = 'construido', superficie_m2 = 300, uuid_publico = (
                    SELECT u FROM (SELECT ('01932457-7800-7000-8000-' || lpad(i::text, 12, '0'))::uuid AS u
-                                    FROM generate_series(1, 256) i) candidatos
-                    WHERE abs(hashtext(u::text)::bigint) % 12 = 0 ORDER BY u LIMIT 1)
+                                    FROM generate_series(1, 4096) i) candidatos
+                    -- Sin los que ya usó otra corrida en la misma base (#335).
+                    WHERE abs(hashtext(u::text)::bigint) % 12 = 0
+                      AND NOT EXISTS (SELECT 1 FROM cartografia.predio q WHERE q.uuid_publico = candidatos.u)
+                    ORDER BY u LIMIT 1)
              WHERE predio_id = @edificio;
             """,
             new { baldio, comercio, publico, obra, enorme, escuela, industria, edificio });
+        await CapturarConstrucciones(comercio, publico, obra, enorme, escuela, industria, edificio);
 
         await using var c = new NpgsqlConnection(UrlDueno);
         async Task<Dictionary<long, (string Categoria, short Niveles, short Variante)>> Leer() =>
@@ -278,6 +335,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         int superficie, string wkt)
     {
         var (id, _) = await PredioActivo(null);
+        await CapturarConstrucciones(id);
         await using var c = new NpgsqlConnection(UrlDueno);
         await c.OpenAsync();
         await using var tx = await c.BeginTransactionAsync();
@@ -381,6 +439,11 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (id, _) = await PredioActivo(dueno);
         var torre = categoria == "edificio";
         var lado = cacheado ? 80 : 24;
+        // Nivel 01 cambia la clave: el dígito verificador se recalcula (#335). Si no, el predio queda con una clave
+        // inválida y la búsqueda del personal falla con 422 en la siguiente corrida sobre la misma base.
+        var actual = await Uno<string>("SELECT clave_catastral FROM cartografia.predio WHERE predio_id = @id", new { id });
+        var digito = ClaveCatastral.Componer(new PartesClave(
+            actual[..2], actual[2..5], actual[5..9], actual[9..11], actual[11..14], actual[14..17], "01", actual[19..21])).Valor[21..];
         await Escenario.Sql(
             """
             WITH centro AS (
@@ -395,14 +458,15 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE cartografia.predio
                SET geom = ST_Multi(ST_Transform(ST_Expand(ST_Transform(ST_Centroid(t.geom), 32615), @lado / 2.0), 4326)),
                    superficie_m2 = 300, uso = 'habitacional', tipo_registro = 'privado', estado_fisico = 'construido',
-                   tramo_frente_id = NULL, nivel = '01', uuid_publico = (
+                   tramo_frente_id = NULL, nivel = '01', digito_verificador = @digito, uuid_publico = (
                        SELECT d.u FROM generate_series(1, 256) i
                         CROSS JOIN LATERAL (SELECT ('01932457-7900-7000-8000-' || lpad((@id * 1000 + i)::text, 12, '0'))::uuid AS u) d
                         CROSS JOIN LATERAL (SELECT abs(hashtext(d.u::text)::bigint) AS n) h
                         WHERE (h.n % 12 = 0) = @torre AND (h.n / 10000) % 4 = 0
                         ORDER BY d.u LIMIT 1)
               FROM tesela t WHERE predio_id = @id
-            """, new { id, lado, torre });
+            """, new { id, lado, torre, digito });
+        await CapturarConstrucciones(id);
 
         Assert.Equal(cacheado, await Uno<bool>(
             "SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id AND nivel = 'medio' AND material = 'vidrio')",
@@ -448,6 +512,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             SELECT 'urbano', 64, 'construido', geom, '01' FROM cartografia.predio WHERE predio_id = @referencia
             RETURNING predio_id
             """, new { referencia });
+        await CapturarConstrucciones(id);
         await using var c = new NpgsqlConnection(UrlDueno);
         async Task<(bool Medio, bool Alto, double X, double Altura)> Leer() =>
             await c.QuerySingleAsync<(bool, bool, double, double)>(
@@ -508,17 +573,22 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ib, pb) = await PredioActivo(b);
         // El mínimo geométrico es de 400 m² en z13 y 175 en z14. El segundo
         // lote entra desde z14 con sus 180 m² geométricos, aunque se cachee por su área registrada.
+        // La pareja se corre según el id (#335): en una posición fija chocaba (traslape) con la de una corrida anterior.
+        // Debajo de la cuadrícula del Escenario (y < 2 000 000), dentro del municipio de prueba.
+        var dx = ia % 20 * 50;
+        var dy = ia / 20 % 18 * 50;
         await Escenario.Sql(
             """
             UPDATE cartografia.predio
-               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329100, 1999100, 329120, 1999124, 32615), 4326)),
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329100 + @dx, 1999100 + @dy, 329120 + @dx, 1999124 + @dy, 32615), 4326)),
                    superficie_m2 = 25000, estado_fisico = 'construido'
              WHERE predio_id = @ia;
             UPDATE cartografia.predio
-               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329131, 1999100, 329143, 1999115, 32615), 4326)),
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(329131 + @dx, 1999100 + @dy, 329143 + @dx, 1999115 + @dy, 32615), 4326)),
                    superficie_m2 = 25000, uso = 'comercial', estado_fisico = 'construido'
              WHERE predio_id = @ib;
-            """, new { ia, ib });
+            """, new { ia, ib, dx, dy });
+        await CapturarConstrucciones(ia, ib);
         var ctx = new Contexto(new Actor(usuario, a, Rol.Ciudadano), Guid.CreateVersion7());
         await using (var tx = await api.Pg.Iniciar(ctx))
         {
@@ -606,17 +676,95 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get(anonimo, ruta)).Estado);
     }
 
-    /// <summary>RF-MAP-04: búsqueda del personal paginada, por clave, por colonia y por titular.</summary>
+    /// <summary>
+    /// #260, ERS §10.2: Gestor y Director comparten la tesela guardada en la API; un cambio de la cartografía sube
+    /// la versión del mapa (<c>cartografia.cambio_mapa</c>) y la siguiente tesela ya sale con el cambio.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Map_03_CacheDeTeselasDelPersonal()
+    {
+        var (_, usuario) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (id, uuid) = await PredioActivo(await Escenario.PersonaDe(usuario));
+        // Lejos de la cuadrícula donde las demás pruebas (en paralelo) crean sus predios: nadie más cambia esta tesela.
+        // La posición sale del id (#335): una posición fija chocaba (traslape) con la de una corrida anterior en la misma base.
+        await Escenario.Sql(
+            """
+            UPDATE cartografia.predio
+               SET geom = ST_Multi(ST_Transform(ST_MakeEnvelope(
+                   332500 + (@id % 100) * 12, 2002500 + ((@id / 100) % 100) * 12,
+                   332508 + (@id % 100) * 12, 2002508 + ((@id / 100) % 100) * 12, 32615), 4326))
+             WHERE predio_id = @id
+            """, new { id });
+        var (ajeno, _) = await Con(Rol.Ciudadano);
+        var (ges, _) = await Con(Rol.Gestor);
+        var (dir, _) = await Con(Rol.Director);
+        var ruta = await TeselaDe(id, 17) + "?fondo=plano";
+
+        // La tesela se guarda con la versión del mapa del momento; si otra prueba en paralelo la cambia a la mitad,
+        // Gestor y Director reciben teselas de versiones distintas. Se repite hasta tener una versión estable (#335).
+        string etag;
+        long version;
+        for (var intento = 1; ; intento++)
+        {
+            version = await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa");
+            var primera = await Get(ges, ruta);
+            Assert.Equal(HttpStatusCode.OK, primera.Estado);
+            Assert.True(Contiene(primera.Cuerpo, uuid));
+            etag = primera.Cabeceras.ETag!.ToString();
+            var deDirector = (await Get(dir, ruta)).Cabeceras.ETag!.ToString();
+            var otraVez = (await Get(ges, ruta, etag)).Estado;
+            if (await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa") == version)
+            {
+                Assert.Equal(etag, deDirector);
+                Assert.Equal(HttpStatusCode.NotModified, otraVez);
+                break;
+            }
+            Assert.True(intento < 10, "la versión del mapa no dejó de cambiar");
+        }
+        // Con la tesela del personal ya guardada, el ciudadano sin ese predio sigue recibiendo la suya.
+        Assert.False(Contiene((await Get(ajeno, ruta)).Cuerpo, uuid));
+
+        // Un cambio sin triggers (tampoco recalcula piezas 3D) no sube la versión: el personal sigue recibiendo la tesela
+        // guardada (acierto real). Otras pruebas en paralelo pueden cambiar la cartografía; entonces no se exige.
+        // Se compara con la versión con la que se guardó la tesela, no con la de este momento (#335).
+        await Escenario.Sql(
+            """
+            BEGIN;
+            ALTER TABLE cartografia.predio DISABLE TRIGGER USER;
+            UPDATE cartografia.predio SET uso = 'industrial' WHERE predio_id = @id;
+            ALTER TABLE cartografia.predio ENABLE TRIGGER USER;
+            COMMIT;
+            """, new { id });
+        var guardada = (await Get(ges, ruta)).Cabeceras.ETag!.ToString();
+        if (await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa") == version)
+        {
+            Assert.Equal(etag, guardada);
+        }
+
+        var antes = await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa");
+        await Escenario.Sql("UPDATE cartografia.predio SET uso = 'comercial' WHERE predio_id = @id", new { id });
+        Assert.True(await Uno<long>("SELECT count(*) FROM cartografia.cambio_mapa") > antes);
+
+        var despues = await Get(ges, ruta, etag);
+        Assert.Equal(HttpStatusCode.OK, despues.Estado);
+        Assert.NotEqual(etag, despues.Cabeceras.ETag!.ToString());
+        Assert.Contains("comercial", Encoding.ASCII.GetString(despues.Cuerpo), StringComparison.Ordinal);
+    }
+
+    /// <summary>RF-MAP-04: búsqueda del personal paginada, por texto y con filtros.</summary>
     [Fact]
     public async Task Rf_Map_04_BusquedaPaginadaDelPersonal()
     {
         // Tres predios propios en una colonia nueva, sobre una calle con valor de suelo vigente.
         var marca = Guid.CreateVersion7().ToString("N")[^10..];
         var coloniaNombre = $"Colonia {marca}";
+        // #572: un cuadro de 10 m lejos de la ciudad. Al activar un predio se le pone la colonia que cubre su trazo; con 5 km
+        // en el centro, las altas de otras pruebas en paralelo caían aquí y la búsqueda por nombre daba 4 en vez de 3.
+        // Los predios de esta prueba reciben la colonia a mano.
         var colonia = await Uno<long>(
             """
             INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326)))
+            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(300000, 1950000, 300010, 1950010, 32615), 4326)))
             RETURNING colonia_id
             """,
             new { nombre = coloniaNombre });
@@ -632,31 +780,43 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """,
             new { codigo = $"PRE-{marca}", calle = $"Calle {marca}", colonia });
         var claves = new List<string>();
-        for (var i = 0; i < 3; i++)
+        var clasificaciones = new (string Zona, string Uso, string Registro)[]
+        {
+            ("urbana", "comercial", "privado"),
+            ("rural", "habitacional", "privado"),
+            ("rural", "comercial", "ejido"),
+        };
+        foreach (var (zona, uso, registro) in clasificaciones)
         {
             var (_, persona) = await Con(Rol.Ciudadano);
             var (id, _) = await PredioActivo(persona);
             await Escenario.Sql(
-                "UPDATE cartografia.predio SET colonia_id = @colonia, tramo_frente_id = @tramo WHERE predio_id = @id",
-                new { colonia, tramo, id });
+                """
+                UPDATE cartografia.predio
+                   SET colonia_id = @colonia, tramo_frente_id = @tramo, tipo_zona = @zona::catalogo.tipo_zona,
+                       uso = @uso::catalogo.uso_predio, tipo_registro = @registro::catalogo.tipo_registro
+                 WHERE predio_id = @id
+                """,
+                new { colonia, tramo, id, zona, uso, registro });
             claves.Add(await Uno<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @id", new { id }));
         }
         var (sv, _) = await Con(Rol.Gestor);
+        var rutaColonia = $"/api/v1/predios?colonia={colonia}";
 
         // Paginación: dos páginas distintas y un total que las abarca.
-        var p1 = await Get(sv, "/api/v1/predios?pagina=1&por_pagina=1");
-        var p2 = await Get(sv, "/api/v1/predios?pagina=2&por_pagina=1");
+        var p1 = await Get(sv, $"{rutaColonia}&pagina=1&por_pagina=1");
+        var p2 = await Get(sv, $"{rutaColonia}&pagina=2&por_pagina=1");
         Assert.Equal(HttpStatusCode.OK, p2.Estado);
         Assert.Equal(1, p2.Json.GetProperty("elementos").GetArrayLength());
-        Assert.True(p2.Json.GetProperty("total").GetInt64() >= 3);
+        Assert.Equal(3, p2.Json.GetProperty("total").GetInt64());
         Assert.NotEqual(p1.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid(), p2.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid());
 
         // Por clave completa: exactamente uno; por prefijo (sin los últimos dígitos): al menos ese.
         var porClave = await Get(sv, $"/api/v1/predios?q={claves[0]}");
         Assert.Equal(1, porClave.Json.GetProperty("total").GetInt64());
         Assert.Equal(claves[0], porClave.Json.GetProperty("elementos")[0].GetProperty("clave").GetString());
-        var prefijo = await Get(sv, $"/api/v1/predios?q={claves[0][..14]}&por_pagina=100");
-        Assert.True(prefijo.Json.GetProperty("total").GetInt64() >= 1);
+        var prefijo = await Get(sv, $"{rutaColonia}&q={claves[0][..14]}");
+        Assert.Contains(prefijo.Json.GetProperty("elementos").EnumerateArray(), e => e.GetProperty("clave").GetString() == claves[0]);
         Assert.All(prefijo.Json.GetProperty("elementos").EnumerateArray(), e => Assert.StartsWith(claves[0][..14], e.GetProperty("clave").GetString(), StringComparison.Ordinal));
 
         // Colonias (público) y filtro por colonia: exactamente los tres.
@@ -666,8 +826,33 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("public, max-age=3600", colonias.Cabeceras.NonValidated["Cache-Control"].ToString());
         var mia = colonias.Json.EnumerateArray().Single(c => c.GetProperty("id").GetInt64() == colonia);
         Assert.Equal((coloniaNombre, "96400", 4), (mia.GetProperty("nombre").GetString(), mia.GetProperty("codigo_postal").GetString(), mia.GetProperty("bbox").GetArrayLength()));
-        var porColonia = await Get(sv, $"/api/v1/predios?colonia={colonia}");
+        var porColonia = await Get(sv, rutaColonia);
         Assert.Equal(3, porColonia.Json.GetProperty("total").GetInt64());
+        foreach (var (filtros, clave) in new[]
+        {
+            ("zona=urbana", claves[0]),
+            ("uso=habitacional", claves[1]),
+            ("tipo_registro=ejido", claves[2]),
+            ($"q=calle%20{marca}&zona=rural&uso=comercial&tipo_registro=ejido", claves[2]),
+        })
+        {
+            var filtrado = await Get(sv, $"{rutaColonia}&{filtros}");
+            Assert.Equal(HttpStatusCode.OK, filtrado.Estado);
+            Assert.Equal(1, filtrado.Json.GetProperty("total").GetInt64());
+            var elemento = Assert.Single(filtrado.Json.GetProperty("elementos").EnumerateArray());
+            Assert.Equal(clave, elemento.GetProperty("clave").GetString());
+        }
+        var sinCoincidencias = await Get(sv, $"{rutaColonia}&zona=urbana&uso=habitacional");
+        Assert.Equal(HttpStatusCode.OK, sinCoincidencias.Estado);
+        Assert.Equal(0, sinCoincidencias.Json.GetProperty("total").GetInt64());
+
+        foreach (var campo in new[] { "zona", "uso", "tipo_registro" })
+        {
+            var desconocido = await Get(sv, $"{rutaColonia}&{campo}=desconocido");
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, desconocido.Estado);
+            Assert.Equal("application/problem+json", desconocido.Tipo);
+            Assert.True(desconocido.Json.GetProperty("campos").TryGetProperty(campo, out _));
+        }
         var porNombre = await Get(sv, $"/api/v1/predios?q={Uri.EscapeDataString(coloniaNombre)}");
         Assert.Equal(3, porNombre.Json.GetProperty("total").GetInt64());
         var porCalle = await Get(sv, $"/api/v1/predios?q=calle%20{marca}");
@@ -675,7 +860,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // `%` y `_` del usuario se buscan literales.
         Assert.Equal(0, (await Get(sv, $"/api/v1/predios?q=%25{marca}%25%25")).Json.GetProperty("total").GetInt64());
 
-        var uuid = porColonia.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid();
+        var uuid = porClave.Json.GetProperty("elementos")[0].GetProperty("uuid").GetGuid();
         var ficha = await Get(sv, $"/api/v1/predios/{uuid}");
         Assert.Equal(HttpStatusCode.OK, ficha.Estado);
         Assert.Equal("Prueba Integración", ficha.Json.GetProperty("titular").GetString());
@@ -690,8 +875,8 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var mal = await Get(sv, "/api/v1/predios?pagina=x");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
         Assert.True(mal.Json.GetProperty("campos").TryGetProperty("q", out _));
-        var (caja, _) = await Con(Rol.Administrador);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Get(caja, "/api/v1/predios")).Estado); // el administrador no ve predios
+        var (adm, _) = await Con(Rol.Administrador);
+        Assert.Equal(HttpStatusCode.OK, (await Get(adm, "/api/v1/predios")).Estado); // ADR-0011 (MIG-19): el Administrador ve, como el Director
     }
 
     /// <summary>La notaría ve los predios de sus instrumentos y nada más.</summary>
@@ -743,6 +928,151 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (curp, folio, uuid);
     }
 
+    /// <summary>
+    /// EVE-8 (RF-VIN-05): los predios se sugieren por la CURP o el RFC que declaró la cuenta, con datos mínimos y sin
+    /// dar acceso. No se sugiere lo que ya ve ni lo de un dueño que probó su identidad con otra cuenta.
+    /// </summary>
+    [Fact]
+    public async Task Eve_8_SugerenciasPorCurpYRfc()
+    {
+        const string Ruta = "/api/v1/predios/vincular/sugerencias";
+        // Cuenta nueva que declaró la CURP o el RFC de alguien del padrón y aún no prueba su identidad.
+        async Task<(HttpClient Http, PersonaId Persona)> Declara(string curp, string? rfc)
+        {
+            var (http, persona) = await Con(Rol.Ciudadano);
+            await Escenario.Sql(
+                """
+                UPDATE padron.persona SET provisional = true, curp = NULL, rfc = NULL, curp_declarada = @curp, rfc_declarado = @rfc WHERE persona_id = @p;
+                UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p;
+                """,
+                new { p = persona.Valor, curp, rfc });
+            return (http, persona);
+        }
+        async Task<string> TerminaEn(Guid uuid) => await Uno<string>("SELECT right(clave_catastral, 4) FROM cartografia.predio WHERE uuid_publico = @uuid", new { uuid });
+
+        // Por CURP: se sugiere con colonia, tipo y los últimos 4 dígitos, pero el predio sigue sin verse.
+        var (curp, _, uuid) = await PredioVinculable();
+        var (sc, cuenta) = await Declara(curp, null);
+        var r = await Get(sc, Ruta);
+        Assert.Equal(HttpStatusCode.OK, r.Estado);
+        Assert.Equal(curp, r.Json.GetProperty("identificador").GetString());
+        var sugerido = Assert.Single(r.Json.GetProperty("predios").EnumerateArray());
+        Assert.Equal(("urbano", await TerminaEn(uuid)), (sugerido.GetProperty("tipo_predio").GetString(), sugerido.GetProperty("termina_en").GetString()));
+        Assert.False(sugerido.TryGetProperty("uuid", out _));
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
+        // Ya vinculado, deja de sugerirse.
+        await Escenario.Sql(
+            "INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) SELECT @p, predio_id, pp.persona_id, 'curp' FROM cartografia.predio JOIN padron.propietario_predio pp USING (predio_id) WHERE uuid_publico = @uuid",
+            new { p = cuenta.Valor, uuid });
+        r = await Get(sc, Ruta);
+        Assert.Empty(r.Json.GetProperty("predios").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, r.Json.GetProperty("identificador").ValueKind);
+
+        // Por RFC.
+        var rfc = $"Z{Escenario.RfcMoralUnico()[1..]}";
+        var dueno = await Uno<long>(
+            "INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp, rfc) VALUES ('fisica', 'Dueño', 'Con RFC', @curp, @rfc) RETURNING persona_id",
+            new { curp = Escenario.CurpUnica().Valor, rfc = "A" + rfc });
+        var (_, uuidRfc) = await PredioActivo(new PersonaId(dueno));
+        var (sr, _) = await Declara(Escenario.CurpUnica().Valor, "A" + rfc);
+        r = await Get(sr, Ruta);
+        Assert.Equal("A" + rfc, r.Json.GetProperty("identificador").GetString());
+        Assert.Equal(await TerminaEn(uuidRfc), Assert.Single(r.Json.GetProperty("predios").EnumerateArray()).GetProperty("termina_en").GetString());
+
+        // Si el dueño ya probó su identidad con su propia cuenta, quien declara su RFC no ve sugerencias.
+        var (_, otra) = await Con(Rol.Ciudadano);
+        await Escenario.Sql(
+            """
+            UPDATE seguridad.usuario SET persona_id = @dueno, identidad_probada = true WHERE persona_id = @otra;
+            """,
+            new { dueno, otra = otra.Valor });
+        Assert.Empty((await Get(sr, Ruta)).Json.GetProperty("predios").EnumerateArray());
+
+        // El personal no vincula predios.
+        var (ges, _) = await Con(Rol.Gestor);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ges, Ruta)).Estado);
+    }
+
+    /// <summary>
+    /// EVE-8, parte 2 (RF-VIN-05, G10): un predio que coincide con el nombre de la cuenta pero no con su CURP no se
+    /// vincula solo: queda una solicitud que decide el Gestor. Hasta entonces la cuenta no ve el predio.
+    /// </summary>
+    [Fact]
+    public async Task Eve_8_CoincidenciaPorNombreLaDecideUnGestor()
+    {
+        const string Ruta = "/api/v1/predios/vinculaciones";
+        var (curp, folio, uuid) = await PredioVinculable();
+        // Cuenta con el mismo nombre que el dueño del padrón y otra CURP (o un homónimo).
+        async Task<(HttpClient Http, PersonaId Persona)> Cuenta(bool mismoNombre)
+        {
+            var (http, persona) = await Con(Rol.Ciudadano);
+            await Escenario.Sql(
+                """
+                UPDATE padron.persona c SET provisional = true, curp = NULL, curp_declarada = @otra,
+                       nombres = CASE WHEN @mismo THEN lower(d.nombres) ELSE 'Otro' END,
+                       apellido_paterno = d.apellido_paterno, apellido_materno = d.apellido_materno
+                  FROM padron.persona d WHERE d.curp = @curp AND c.persona_id = @p;
+                UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p;
+                """,
+                new { p = persona.Valor, curp, otra = Escenario.CurpUnica().Valor, mismo = mismoNombre });
+            return (http, persona);
+        }
+        var (sc, cuenta) = await Cuenta(true);
+        var (homonimo, _) = await Cuenta(true);
+        var (otroNombre, _) = await Cuenta(false);
+        var (ges, _) = await Con(Rol.Gestor);
+
+        // Folio que no es de un predio a su nombre: 422 y cuenta como intento fallido.
+        var mal = await Post(sc, Ruta, new { folio_recibo = "TES-1999-0000000" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
+        Assert.Equal(JsonValueKind.String, mal.Json.GetProperty("campos").GetProperty("folio_recibo").ValueKind);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(otroNombre, Ruta, new { folio_recibo = folio })).Estado);
+
+        // Con su nombre: solicitud pendiente, con datos mínimos para el ciudadano. El predio sigue sin verse.
+        var r = await Post(sc, Ruta, new { folio_recibo = $" {folio} " });
+        Assert.Equal(HttpStatusCode.Created, r.Estado);
+        var id = r.Json.GetProperty("id").GetInt64();
+        Assert.Equal("pendiente", r.Json.GetProperty("estado").GetString());
+        foreach (var campo in new[] { "predio", "clave", "cuenta_nombre", "cuenta_curp", "cuenta_correo", "dueno_nombre", "dueno_curp" })
+        {
+            Assert.Equal(JsonValueKind.Null, r.Json.GetProperty(campo).ValueKind);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(sc, Ruta, new { folio_recibo = folio })).Estado);
+        Assert.Equal(id, Assert.Single((await Get(sc, Ruta)).Json.EnumerateArray()).GetProperty("id").GetInt64());
+        Assert.Empty((await Get(otroNombre, Ruta)).Json.EnumerateArray());
+        var rechazable = (await Post(homonimo, Ruta, new { folio_recibo = folio })).Json.GetProperty("id").GetInt64();
+
+        // El Gestor ve a las dos personas completas.
+        var lista = await Get(ges, $"{Ruta}?estado=pendiente");
+        Assert.Equal(HttpStatusCode.OK, lista.Estado);
+        var vista = lista.Json.EnumerateArray().Single(e => e.GetProperty("id").GetInt64() == id);
+        Assert.Equal(curp, vista.GetProperty("dueno_curp").GetString());
+        Assert.Equal(uuid, vista.GetProperty("predio").GetGuid());
+        Assert.NotEqual(JsonValueKind.Null, vista.GetProperty("cuenta_correo").ValueKind);
+
+        // Solo el Gestor decide; rechazar pide motivo.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(sc, $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, $"{Ruta}/{rechazable}/decision", new { decision = "rechaza" })).Estado);
+        var rechazo = await Post(ges, $"{Ruta}/{rechazable}/decision", new { decision = "rechaza", motivo = "La INE no corresponde al dueño" });
+        Assert.Equal(("rechazada", "La INE no corresponde al dueño"), (rechazo.Json.GetProperty("estado").GetString(), rechazo.Json.GetProperty("motivo").GetString()));
+        Assert.Equal("La INE no corresponde al dueño", Assert.Single((await Get(homonimo, Ruta)).Json.EnumerateArray()).GetProperty("motivo").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await Get(homonimo, $"/api/v1/predios/{uuid}")).Estado);
+
+        // Al aprobar se vincula (medio «gestor») y ya se ve; no se decide dos veces.
+        var ok = await Post(ges, $"{Ruta}/{id}/decision", new { decision = "aprueba" });
+        Assert.Equal(HttpStatusCode.OK, ok.Estado);
+        Assert.Equal("aprobada", ok.Json.GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Get(sc, $"/api/v1/predios/{uuid}")).Estado);
+        Assert.Equal("gestor", await Uno<string>(
+            "SELECT medio FROM padron.predio_vinculado v JOIN cartografia.predio p USING (predio_id) WHERE v.persona_id = @c AND p.uuid_publico = @uuid",
+            new { c = cuenta.Valor, uuid }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(ges, $"{Ruta}/999999999/decision", new { decision = "aprueba" })).Estado);
+        Assert.Equal(1L, await Uno<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'padron.solicitud_vinculacion' AND entidad_id = @id::text AND accion = 'UPDATE'", new { id }));
+    }
+
     /// <summary>RF-VIN-01/02: vincular exige CURP/RFC del propietario + folio; repetir no duplica.</summary>
     [Fact]
     public async Task Rf_Vin_02_VincularConCurpYFolio()
@@ -791,16 +1121,87 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("demasiadas-solicitudes", bloqueado.Json.GetProperty("type").GetString());
     }
 
+    /// <summary>EVE-11 (RF-MOV-06): el Gestor propone cambiar la clasificación de un predio y solo el Director la autoriza.</summary>
+    [Fact]
+    public async Task Eve_11_CambioDeClasificacion()
+    {
+        var (id, uuid) = await PredioActivo(null);
+        var (ges, _) = await Con(Rol.Gestor);
+        var (dir, _) = await Con(Rol.Director);
+        var (ciu, _) = await Con(Rol.Ciudadano);
+        var ruta = $"/api/v1/predios/{uuid}/clasificacion";
+        Task<string> Registro() => Escenario.Escalar<string>("SELECT tipo_registro::text FROM cartografia.predio WHERE predio_id = @id", new { id });
+        static object Decision(string decision, string? motivo = null) => new { decision, motivo };
+
+        // Solo el Gestor propone; la clasificación debe cambiar y ser válida.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ciu, ruta, new { tipo_registro = "institucion", motivo = "Es una escuela" })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(dir, ruta, new { tipo_registro = "institucion", motivo = "Es una escuela" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, ruta, new { tipo_registro = "privado", motivo = "Sigue igual" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, ruta, new { tipo_registro = "parque", motivo = "Es un parque" })).Estado);
+        var r = await Post(ges, ruta, new { tipo_registro = "institucion", motivo = "Es la primaria federal de la colonia" });
+        Assert.True(r.Estado == HttpStatusCode.Created, r.Json.ToString());
+        var propuesta = r.Json.GetProperty("id").GetInt64();
+        Assert.Equal(("privado", "institucion", "por_autorizar", true),
+            (r.Json.GetProperty("anterior").GetString(), r.Json.GetProperty("nueva").GetString(), r.Json.GetProperty("estado").GetString(), r.Json.GetProperty("mia").GetBoolean()));
+        Assert.Equal("privado", await Registro()); // no cambia hasta que el Director decide
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, ruta, new { tipo_registro = "ejido", motivo = "Mejor ejido" })).Estado); // una pendiente por predio
+
+        // La lista la ven Gestor y Director; el ciudadano no.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get(ciu, "/api/v1/predios/clasificaciones")).Estado);
+        var l = await Get(dir, "/api/v1/predios/clasificaciones?estado=por_autorizar");
+        Assert.Contains(l.Json.EnumerateArray(), x => x.GetProperty("id").GetInt64() == propuesta && !x.GetProperty("mia").GetBoolean());
+
+        // Solo el Director decide; rechazar pide motivo; aprobar cambia el predio y queda en la bitácora.
+        var decidir = $"/api/v1/predios/clasificaciones/{propuesta}/decision";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, decidir, Decision("aprueba"))).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(dir, decidir, Decision("rechaza"))).Estado);
+        r = await Post(dir, decidir, Decision("aprueba"));
+        Assert.True(r.Estado == HttpStatusCode.OK, r.Json.ToString());
+        Assert.Equal("aprobada", r.Json.GetProperty("estado").GetString());
+        Assert.Equal("institucion", await Registro());
+        Assert.True(await Escenario.Escalar<bool>("SELECT exento FROM cartografia.predio WHERE predio_id = @id", new { id }));
+        Assert.True(await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'cartografia.predio' AND entidad_id = @id::text AND valor_nuevo ->> 'tipo_registro' = 'institucion'",
+            new { id }) >= 1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(dir, decidir, Decision("aprueba"))).Estado); // ya se decidió
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(dir, "/api/v1/predios/clasificaciones/999999999/decision", Decision("aprueba"))).Estado);
+
+        // Rechazada: el predio se queda como estaba.
+        r = await Post(ges, ruta, new { tipo_registro = "privado", motivo = "La escuela se mudó y el terreno se vendió" });
+        var otra = r.Json.GetProperty("id").GetInt64();
+        r = await Post(dir, $"/api/v1/predios/clasificaciones/{otra}/decision", Decision("rechaza", "Falta la escritura de la venta"));
+        Assert.True(r.Estado == HttpStatusCode.OK, r.Json.ToString());
+        Assert.Equal(("rechazada", "Falta la escritura de la venta"), (r.Json.GetProperty("estado").GetString(), r.Json.GetProperty("motivo_decision").GetString()));
+        Assert.Equal("institucion", await Registro());
+    }
+
+    /// <summary>EVE-10 (RF-VIN-02): con 20 intentos fallidos al mismo tiempo solo cuentan 5; los demás reciben 429.</summary>
+    [Fact]
+    public async Task Eve_10_IntentosSimultaneosNoPasanDelMaximo()
+    {
+        var (sc, persona) = await Con(Rol.Ciudadano);
+        var (curp, _, _) = await PredioVinculable();
+        var respuestas = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ =>
+            Post(sc, "/api/v1/predios/vincular", new { curp, folio_recibo = "TES-0000-0000001" })));
+        Assert.Equal(5, respuestas.Count(r => r.Estado == HttpStatusCode.UnprocessableEntity));
+        Assert.Equal(15, respuestas.Count(r => r.Estado == HttpStatusCode.TooManyRequests));
+        Assert.Equal(5, await Escenario.Escalar<long>(
+            """
+            SELECT count(*) FROM seguridad.intento_vinculacion i JOIN seguridad.usuario u USING (usuario_id)
+             WHERE u.persona_id = @persona AND NOT i.exito
+            """, new { persona = persona.Valor }));
+    }
+
     /// <summary>
     /// Autorización por rol en cada ruta, con los permisos de la BD: ver propios (CIU, MOR), instrumento (MOR),
-    /// todos (GES y DIR); ADM no ve predios. La ficha de un predio ajeno es 404 para CIU y MOR.
+    /// todos (GES, DIR y, solo para ver, ADM: ADR-0011, MIG-19). La ficha de un predio ajeno es 404 para CIU y MOR.
     /// </summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 200, 403, 404, 422, 200)]
     [InlineData(Rol.Moral, 200, 403, 404, 422, 200)]
     [InlineData(Rol.Gestor, 403, 200, 200, 403, 200)]
     [InlineData(Rol.Director, 403, 200, 200, 403, 200)]
-    [InlineData(Rol.Administrador, 403, 403, 403, 403, 403)]
+    [InlineData(Rol.Administrador, 403, 200, 200, 403, 200)]
     public async Task Rf_Map_PermisosPorRol(Rol rol, int mios, int buscar, int fichaAjena, int vincular, int tesela)
     {
         var (_, predio) = await PredioActivo(null);

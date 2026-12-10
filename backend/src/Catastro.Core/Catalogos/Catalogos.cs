@@ -105,7 +105,7 @@ public interface IRepoCatalogos
     /// <summary><c>false</c> si la clave no existe.</summary>
     Task<bool> EditarTipoDocumento(TipoDocumento t, CancellationToken ct = default);
 
-    /// <summary>Alta o cambio. <c>false</c> si el tipo de documento no existe.</summary>
+    /// <summary>Alta o cambio. <c>false</c> si el tipo de documento no existe o lo consulta el sistema (DIO-13).</summary>
     Task<bool> GuardarRequisitoTramite(Requisito r, CancellationToken ct = default);
 
     /// <summary><c>false</c> si no existía.</summary>

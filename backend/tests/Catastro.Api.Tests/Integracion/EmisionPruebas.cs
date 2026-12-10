@@ -55,21 +55,14 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Director con llave registrada; otro Director sin llave.
         var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
         await using var conexion = new NpgsqlConnection(dueno);
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, ruta, kid, correoDir!, TextWriter.Null);
-        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
-        File.Delete(ruta);
+        var firmador = await Escenario.LlaveDe(dir);
         var (cSinLlave, _) = await Escenario.ClienteCon(api, Rol.Director);
 
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cb, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
 
-        var emisor = new EmisorDocumentos(
-            api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
-            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+        var emisor = Emisor();
 
         // --- Cédula ---
         var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
@@ -102,10 +95,21 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
         Assert.StartsWith("%PDF-", System.Text.Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync())[..5]), StringComparison.Ordinal);
 
+        // DIO-14 (#466): el Administrador solo lee trámites y también ve el documento; una cuenta ajena, no.
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        Assert.Equal(cedula.Folio, (await Get(cAdm, rutaDoc)).Item2.GetProperty("folio").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await cAdm.GetAsync(U($"{rutaDoc}/pdf"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await cb.GetAsync(U($"{rutaDoc}/pdf"))).StatusCode);
+
         using var anonimo = api.CreateClient();
         var (_, v) = await Get(anonimo, $"/api/v1/verificar/{cedula.Uuid}");
         Assert.Equal(("vigente", "cedula"), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
         Assert.Equal(HttpStatusCode.NotFound, (await Get(anonimo, $"/api/v1/verificar/{Guid.CreateVersion7()}")).Item1);
+
+        // RF-MAP-06: la ficha del predio trae su cédula vigente, también en el visor del personal.
+        var (_, ficha) = await Get(cDir, $"/api/v1/predios/{predio}");
+        Assert.Equal(cedula.Folio, ficha.GetProperty("cedula_folio").GetString());
+        Assert.Equal(hoyMas90.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ficha.GetProperty("cedula_vence").GetString());
 
         // --- Constancia: con adeudo no procede; al corriente sí ---
         var (folioNad, tramiteNad) = await PorAutorizar(ca, "no_adeudo", predio);
@@ -133,5 +137,125 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var firma = await conexion.ExecuteScalarAsync<byte[]>(
             "SELECT firma FROM tramites.documento_emitido WHERE uuid_publico = @u", new { u = constancia.Uuid });
         Assert.True(Ed25519.Verificar(firmador.ClavePublica, Catastro.Core.Tramites.CargaFirmada.DesdeJson(guardada!).Canonica(), firma!));
+    }
+
+    /// <summary>
+    /// #235 (RF-TRA-10): la API y el worker eligen la llave con la misma regla. Dos Directores con llave vigente
+    /// firman y cada documento sale firmado con la llave de quien autorizó; quien no tiene su llave en el servidor
+    /// no puede firmar, y una emisión que falló porque faltaba la llave termina bien al reintentarla.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Tra_10_CadaDirectorEmiteConSuLlaveYElReintentoTermina()
+    {
+        var (cDir1, dir1) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cDir2, dir2) = await Escenario.ClienteCon(api, Rol.Director);
+        var llave1 = await Escenario.LlaveDe(dir1);
+        var llave2 = await Escenario.LlaveDe(dir2);
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var emisor = Emisor();
+
+        // Los dos emiten, cada uno con su llave.
+        foreach (var (cliente, director, llave) in new[] { (cDir1, dir1, llave1), (cDir2, dir2, llave2) })
+        {
+            var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+            Assert.Equal(HttpStatusCode.OK, (await Post(cliente, $"/api/v1/tramites/{folio}/firmar")).Item1);
+            var doc = await emisor.Emitir(new TramiteId(tramite));
+            await FirmadoCon(doc.Uuid, director, llave);
+        }
+
+        // La llave del tercer Director está registrada, pero su privada no está en el servidor: no firma.
+        var (cDir3, dir3) = await Escenario.ClienteCon(api, Rol.Director);
+        var llave3 = await Escenario.LlaveDe(dir3);
+        var ruta3 = Llavero.Ruta(ApiDePrueba.CarpetaLlaves, llave3.Kid);
+        var fuera = $"{ruta3}.fuera";
+        File.Move(ruta3, fuera);
+        var (folio3, tramite3) = await PorAutorizar(ca, "cedula", predio);
+        var firmar3 = $"/api/v1/tramites/{folio3}/firmar";
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir3, firmar3)).Item1);
+        Assert.Equal("por_autorizar", await Escenario.Escalar<string>(
+            "SELECT estado::text FROM tramites.tramite WHERE tramite_id = @tramite3", new { tramite3 }));
+
+        // Con su llave firma; si la llave falta cuando corre el worker, la emisión falla y el reintento termina.
+        File.Move(fuera, ruta3);
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir3, firmar3)).Item1);
+        File.Move(ruta3, fuera);
+        await Assert.ThrowsAsync<ErrorInfra>(() => emisor.Emitir(new TramiteId(tramite3)));
+        File.Move(fuera, ruta3);
+        var reintento = await emisor.Emitir(new TramiteId(tramite3));
+        Assert.StartsWith("CED-", reintento.Folio, StringComparison.Ordinal);
+        await FirmadoCon(reintento.Uuid, dir3, llave3);
+    }
+
+    /// <summary>
+    /// #430 (RF-TRA-06): escritura de 123 m² y plano de 91 m². Valúa e imprime el plano; sin plano, o en un departamento
+    /// (comparte el polígono del terreno), la escritura.
+    /// </summary>
+    [Theory]
+    [InlineData("00", true, 91)]
+    [InlineData("01", true, 123)]
+    [InlineData("00", false, 123)]
+    public async Task Rf_Tra_06_LaCedulaValuaConLaSuperficieDelPlano(string nivel, bool conPlano, int esperada)
+    {
+        var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        await Escenario.LlaveDe(dir);
+        var (cGes, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        // El nivel va en la clave: si se cambia aparte, el dígito verificador queda mal y la búsqueda del personal da 422 (#335).
+        await Escenario.AsignarClave(predioId, nivel);
+        // El polígono de prueba mide 8 × 8 m; las superficies se fijan aparte porque el trigger solo calcula al cambiar la geometría.
+        await Escenario.Sql(
+            """
+            WITH co AS (INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+                        VALUES ('Avalúo ' || @predioId, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(333000, 2003000, 333100, 2003100, 32615), 4326)))
+                        RETURNING colonia_id),
+                 ca AS (INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre)
+                        VALUES ('AVA-' || @predioId, 'Calle', 'Avalúo ' || @predioId) RETURNING calle_id),
+                 t AS (INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+                       SELECT calle_id, colonia_id, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(333000, 2003000), ST_MakePoint(333100, 2003000)), 32615), 4326) FROM ca, co
+                       RETURNING tramo_id),
+                 v AS (INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
+                       SELECT tramo_id, 1000, daterange('2020-01-01', NULL), true FROM t)
+            UPDATE cartografia.predio SET tramo_frente_id = (SELECT tramo_id FROM t), superficie_m2 = 123,
+                   superficie_calc_m2 = CASE WHEN @conPlano THEN 91 END
+             WHERE predio_id = @predioId
+            """,
+            new { predioId, conPlano });
+
+        var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+        // El Gestor ve el mismo avalúo en la captura que el que sale en la cédula.
+        var (ec, captura) = await Get(cGes, $"/api/v1/tramites/{folio}/captura");
+        Assert.Equal(HttpStatusCode.OK, ec);
+        Assert.Equal($"{esperada}000.00", captura.GetProperty("avaluo").GetProperty("terreno").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+        await Emisor().Emitir(new TramiteId(tramite));
+        // `datos_formato` es lo que imprime el PDF.
+        Assert.Equal($"{esperada}.00 m² | {esperada}000.00", await Escenario.Escalar<string>(
+            "SELECT (datos_formato->>'superficie') || ' | ' || valor_terreno FROM tramites.cedula_catastral WHERE tramite_id = @tramite",
+            new { tramite }));
+    }
+
+    private EmisorDocumentos Emisor() => new(
+        api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Llavero>(), api.Services.GetRequiredService<IArchivos>(),
+        new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);
+
+    /// <summary>El documento lo firmó ese Director, con esa llave, y la firma se verifica con su clave pública.</summary>
+    private static async Task FirmadoCon(Guid uuid, UsuarioId director, LlaveLocal llave)
+    {
+        await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var (kid, firmadoPor, carga, firma) = await c.QuerySingleAsync<(string, long, string, byte[])>(
+            """
+            SELECT l.kid, d.firmado_por, d.carga_firmada::text, d.firma
+              FROM tramites.documento_emitido d JOIN seguridad.llave_firma l USING (llave_id)
+             WHERE d.uuid_publico = @uuid
+            """,
+            new { uuid });
+        Assert.Equal((llave.Kid, director.Valor), (kid, firmadoPor));
+        var cargaFirmada = Catastro.Core.Tramites.CargaFirmada.DesdeJson(carga);
+        Assert.Equal(llave.Kid, cargaFirmada.Kid);
+        Assert.True(Ed25519.Verificar(llave.ClavePublica, cargaFirmada.Canonica(), firma));
     }
 }

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 
 import { Chip } from '@/components/datos/Chip'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -19,7 +20,7 @@ export function TablaSolicitudes({ filtros, onPagina }: { filtros: ListarSolicit
   const datos = lista.data?.data
   return (
     <MarcoTabla>
-      <Table>
+      <Table aria-label="Solicitudes HTTP">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead>Fecha</TableHead>
@@ -35,7 +36,7 @@ export function TablaSolicitudes({ filtros, onPagina }: { filtros: ListarSolicit
           {lista.isPending ? (
             <FilasCargando columnas={7} />
           ) : lista.isError ? (
-            <FilaMensaje columnas={7}>{interpretarError(lista.error).message}</FilaMensaje>
+            <FilaMensaje columnas={7} error>{interpretarError(lista.error).message}</FilaMensaje>
           ) : datos?.elementos.length === 0 ? (
             <FilaMensaje columnas={7}>Sin solicitudes con estos filtros.</FilaMensaje>
           ) : (
@@ -50,7 +51,15 @@ export function TablaSolicitudes({ filtros, onPagina }: { filtros: ListarSolicit
                   </Chip>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{s.duracion_ms} ms</TableCell>
-                <TableCell>{s.usuario?.correo ?? '—'}</TableCell>
+                <TableCell>
+                  {s.usuario ? (
+                    <Link to="/personal/bitacora" search={{ vista: 'solicitudes', usuario: s.usuario.id, pagina: 1 }} className="text-primary underline-offset-4 hover:underline">
+                      {s.usuario.correo ?? `#${s.usuario.id}`}
+                    </Link>
+                  ) : (
+                    '—'
+                  )}
+                </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground" title={s.request_id}>
                   {s.request_id.slice(0, 8)}
                 </TableCell>

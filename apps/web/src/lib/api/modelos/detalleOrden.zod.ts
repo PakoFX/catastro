@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
@@ -18,10 +18,26 @@ export const DetalleOrden = zod.object({
   "tramite_folio": zod.string()
 }).and(zod.object({
   "abierta_por": zod.int(),
+  "calle_declarada": zod.union([zod.null(),zod.object({
+  "calle": zod.string().nullish().describe('Calle del catálogo; null si la escribió como referencia (va en el domicilio).'),
+  "calle_del_trazo": zod.string().nullish().describe('Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse.'),
+  "coincide": zod.boolean().nullish().describe('Si la calle declarada es la del trazo; null sin calle declarada o sin trazo.'),
+  "entre_calles": zod.array(zod.string())
+}).describe('Alta: la calle y las «entre calles» que declaró el solicitante, y si coincide con la del trazo (#506).')]).optional(),
   "caja_colonia": zod.array(zod.number()).nullish().describe('`[oeste, sur, este, norte]` de la colonia declarada, para centrar el mapa.'),
   "domicilio": zod.string().nullish(),
   "editor_id": zod.int().nullish(),
   "lotes": zod.array(zod.array(zod.array(zod.number()))).describe('Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre.'),
+  "manzana_cercana": zod.union([zod.null(),zod.object({
+  "distancia_m": zod.int(),
+  "id": zod.int(),
+  "numero": zod.string()
+}).describe('Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano.')]).optional(),
+  "propuesta_manzana": zod.union([zod.null(),zod.object({
+  "descripcion": zod.string(),
+  "id": zod.int(),
+  "propuesta_en": zod.iso.datetime({"offset":true})
+}).describe('Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.')]).optional(),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
   "oposicion": zod.union([zod.null(),zod.object({
   "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
@@ -43,6 +59,8 @@ export const DetalleOrden = zod.object({
   "superficie_m2": zod.string(),
   "uuid": zod.uuid()
 }).describe('Predio de la orden con su papel.')).describe('Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos.'),
+  "punto": zod.array(zod.number()).nullish().describe('`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional).'),
+  "terreno": zod.string().nullish().describe('Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor.'),
   "validacion": zod.union([zod.null(),zod.object({
   "area_m2": zod.string().describe('Suma de los lotes en m² (UTM 15N).'),
   "cuadra": zod.boolean().nullish().describe('Subdivisión: la suma de los lotes cuadra con la madre.'),
@@ -58,6 +76,7 @@ export const DetalleOrden = zod.object({
   "manzana": zod.string().nullish().describe('Manzana del primer lote.'),
   "problema": zod.string().nullish().describe('Primer problema en lenguaje llano; `null` si el trazo se puede guardar.'),
   "referencia_m2": zod.string().describe('Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).'),
+  "sector_rural": zod.string().nullish().describe('Número previsto para un alta rural sin manzana. Se asigna al autorizar.'),
   "traslape": zod.string().nullish().describe('Primer predio con el que algún lote se encima.'),
   "valida": zod.boolean().describe('Sin problema: se puede guardar y enviar.')
 }).describe('Cómo valida hoy el borrador (solo con la orden abierta).')]).optional(),

@@ -25,6 +25,19 @@ if (args is ["migrar", ..])
 }
 
 // `catastro-api llave`: crea la llave Ed25519 de desarrollo y registra su clave pública (con el dueño).
+// `catastro-api llave <correo> <kid>`: la llave de otro Director, en la carpeta de llaves (#235), para que firme y el worker emita con ella.
+if (args is ["llave", var correoLlave, var kidLlave, ..])
+{
+    var carpeta = Llavero.DesdeEntorno().Carpeta ?? throw new InvalidOperationException("falta FIRMA_LLAVES_DIR o FIRMA_LLAVE_PRIVADA_PATH");
+    await LlaveLocal.Registrar(
+        Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES") ?? throw new InvalidOperationException("falta DATABASE_URL_MIGRACIONES")),
+        Llavero.Ruta(carpeta, kidLlave),
+        kidLlave,
+        correoLlave,
+        Console.Out);
+    return;
+}
+
 if (args is ["llave", ..])
 {
     string Exigir(string n) => Environment.GetEnvironmentVariable(n) is { Length: > 0 } v ? v : throw new InvalidOperationException($"falta {n}");
@@ -99,6 +112,7 @@ s.AddSingleton(_ => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.Database
 s.AddKeyedSingleton("publico", (_, _) => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.DatabaseUrlPublico)));
 s.AddSingleton<Pg>();
 s.AddSingleton<PgSistema>();
+s.AddSingleton<Catastro.Api.Dominio.Predios.CacheTeselas>();
 
 // Puertos del sistema.
 s.AddSingleton<IReloj, RelojSistema>();
@@ -113,6 +127,15 @@ else
 {
     s.AddSingleton<ICorreos, CorreoFalso>();
 }
+// CURP contra RENAPO (RF-CTA-05): Didit si hay DIDIT_API_KEY; si no, el doble con sus CURP de prueba.
+if (config.DiditApiKey is { } llaveDidit)
+{
+    s.AddSingleton<IValidadorCurp>(_ => new RenapoDidit(RenapoDidit.Cliente(), llaveDidit));
+}
+else
+{
+    s.AddSingleton<IValidadorCurp, RenapoFalso>();
+}
 
 // Auditoría: el sujeto y sus observadores.
 s.AddSingleton<ObservadorBd>();
@@ -123,6 +146,8 @@ s.AddSingleton<Auditor>();
 
 // Worker de la cola (outbox) en el mismo proceso. WORKER=0 lo apaga (pruebas, o si corre el de Rust).
 s.AddSingleton<IManejadorTrabajo, ManejadorCorreo>();
+s.AddSingleton<IManejadorTrabajo, ManejadorLimpiarArchivo>();
+s.AddSingleton<IManejadorTrabajo, Catastro.Api.Dominio.Cuentas.ManejadorConsultarCurp>();
 if (Environment.GetEnvironmentVariable("WORKER") != "0")
 {
     s.AddHostedService<Worker>();

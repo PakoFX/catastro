@@ -1,12 +1,11 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Upload } from 'lucide-react'
-import { useRef } from 'react'
 import { toast } from 'sonner'
 
 import { Chip } from '@/components/datos/Chip'
 import { Panel } from '@/components/datos/Panel'
-import { Button } from '@/components/ui/button'
+import { SelectorArchivo } from '@/components/tramites/SelectorArchivo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMiIdentidadQueryKey, getMiIdentidadQueryOptions, useSubirDocumentoIdentidad } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -52,12 +51,9 @@ function MiIdentidad() {
         </div>
         {i && <Chip tono={estado.tono}>{estado.etiqueta}</Chip>}
       </header>
-      {consulta.isError && (
-        <p role="alert" className="text-destructive">
-          {interpretarError(consulta.error).message}
-        </p>
-      )}
-      {!i ? (
+      {consulta.isError ? (
+        <ErrorConsulta consulta={consulta} />
+      ) : !i ? (
         <Skeleton className="h-64 w-full" />
       ) : (
         <>
@@ -74,7 +70,7 @@ function MiIdentidad() {
                     <span className="font-semibold">{d.nombre}</span>
                     <span className="text-sd text-muted-foreground">{d.subido_en ? `Recibido el ${formatoFecha(d.subido_en)}` : 'Falta'}</span>
                   </span>
-                  {abierta && <BotonArchivo nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} onElegir={(a) => void enviar(d.clave, d.nombre, a)} />}
+                  {abierta && <SelectorArchivo nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} onElegir={(a) => void enviar(d.clave, d.nombre, a)} />}
                 </li>
               ))}
             </ul>
@@ -83,30 +79,5 @@ function MiIdentidad() {
         </>
       )}
     </div>
-  )
-}
-
-function BotonArchivo({ nombre, reemplazo, ocupado, onElegir }: { nombre: string; reemplazo: boolean; ocupado: boolean; onElegir: (a: File) => void }) {
-  const entrada = useRef<HTMLInputElement>(null)
-  return (
-    <>
-      <input
-        ref={entrada}
-        type="file"
-        accept="application/pdf,image/jpeg,image/png"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(e) => {
-          const archivo = e.target.files?.[0]
-          e.target.value = ''
-          if (archivo) onElegir(archivo)
-        }}
-      />
-      <Button variant={reemplazo ? 'outline' : 'default'} disabled={ocupado} onClick={() => entrada.current?.click()}>
-        <Upload aria-hidden /> {reemplazo ? 'Subir de nuevo' : 'Subir'}
-        <span className="sr-only"> {nombre}</span>
-      </Button>
-    </>
   )
 }

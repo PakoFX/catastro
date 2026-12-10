@@ -16,14 +16,16 @@ export default defineConfig(({ mode }) => {
     plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), tailwindcss()],
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') }, dedupe: ['react', 'react-dom'] },
     // Las rutas se cargan en trozos: sin esto, Vite descubre el mapa al abrir la pantalla y recarga la página.
-    optimizeDeps: { include: ['maplibre-gl', 'terra-draw', 'terra-draw-maplibre-gl-adapter'] },
+    optimizeDeps: { include: ['maplibre-gl', 'terra-draw', 'terra-draw-maplibre-gl-adapter', 'zxing-wasm/reader', 'tesseract.js'] },
     server: {
       port: 5173,
       // Mismo origen que la API: la cookie de sesión (SameSite=Strict) viaja sola.
+      // Las e2e mandan PROXY_API y PROXY_MARTIN a un puerto cerrado (playwright.config.ts): lo que una prueba no
+      // simula falla igual que en el CI, sin importar qué corra en el 8080 o el 3001 de cada máquina.
       proxy: {
-        '/api': 'http://localhost:8080',
+        '/api': process.env.PROXY_API ?? 'http://localhost:8080',
         // Martin (make mapa): capas públicas de contexto, sin datos de personas.
-        '/martin': { target: 'http://localhost:3001', rewrite: (ruta) => ruta.replace(/^\/martin/, '') },
+        '/martin': { target: process.env.PROXY_MARTIN ?? 'http://localhost:3001', rewrite: (ruta) => ruta.replace(/^\/martin/, '') },
       },
     },
   }

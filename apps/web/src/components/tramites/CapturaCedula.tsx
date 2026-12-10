@@ -7,18 +7,17 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
-import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
+import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getCasoTramiteQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
 import type { DatosCapturaOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoPesos } from '@/lib/formato'
+import { etiquetaTerreno } from '@/lib/terreno'
 
 const USOS = { habitacional: 'Habitacional', comercial: 'Comercial', industrial: 'Industrial', indefinido: 'Sin definir' }
 const FISICOS = { baldio: 'Baldío', construido: 'Construido', en_construccion: 'En construcción', precaria: 'Precario' }
 const SUELOS = { temporal: 'Temporal', riego: 'Riego', humedad: 'Humedad', arido: 'Árido', pantanoso: 'Pantanoso' }
-const NINGUNO = '__ninguno'
-
 function Lista({
   id,
   etiqueta,
@@ -39,33 +38,35 @@ function Lista({
   className?: string
 }) {
   return (
-    <div className={`grid min-w-0 gap-1.5 ${className}`}>
-      <Label htmlFor={id}>{etiqueta}</Label>
-      <Select value={valor || NINGUNO} onValueChange={(v) => onCambiar(v === NINGUNO ? null : v)} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full min-w-0 disabled:cursor-default disabled:opacity-100">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {vacio && <SelectItem value={NINGUNO}>Sin registrar</SelectItem>}
-          {Object.entries(opciones).map(([v, t]) => (
-            <SelectItem key={v} value={v}>
-              {t}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <SelectorOpciones
+      id={id}
+      etiqueta={etiqueta}
+      valor={valor || undefined}
+      opciones={Object.entries(opciones).map(([valor, etiqueta]) => ({ valor, etiqueta }))}
+      onCambiar={(v) => onCambiar(v ?? null)}
+      disabled={disabled}
+      vacio={vacio ? 'Sin registrar' : undefined}
+      className={`min-w-0 ${className}`}
+      triggerClassName="min-h-12 min-w-0 text-left whitespace-normal data-[size=default]:h-auto disabled:cursor-default disabled:opacity-100 *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:wrap-anywhere"
+    />
   )
 }
 
 /**
  * RF-TRA-11: el Gestor captura la cédula y ve el avalúo; se aplica al predio cuando el Director firma.
  * BPMN G7: con la captura guardada, el Gestor la envía a firma (la API dice cuándo con `enviable`).
+ * MIG-12 (#311): en el alta es la captura de la visita; va con el trazo y se aplica cuando el Director autoriza el plano.
  */
 export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edita: boolean; onEnviada?: (d: DetalleTramiteOutput) => Promise<void> }) {
   const queryClient = useQueryClient()
   const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
-  const estado = useQuery(getDetalleQueryOptions(folio)).data?.data.estado
+  const tramite = useQuery(getDetalleQueryOptions(folio)).data?.data
+  // MIG-20 (#534): si el caso lo lleva otro Gestor, la API la marca no editable y aquí se dice quién la lleva.
+  const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
+  const deOtro = caso?.asignado && !caso.mio ? caso.asignado : undefined
+  const estado = tramite?.estado
+  const alta = tramite?.tipo === 'alta'
+  const titulo = alta ? 'Uso y construcciones del predio' : 'Cédula'
   const guardar = useGuardarCaptura()
   const enviarAFirma = useEnviarAFirma()
   const c = consulta.data?.data
@@ -75,7 +76,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
 
   if (consulta.isError)
     return (
-      <Panel titulo="Cédula">
+      <Panel titulo={titulo}>
         <p role="alert" className="text-destructive">
           {interpretarError(consulta.error).message}
         </p>
@@ -114,7 +115,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
   const sinGuardar = d !== c.datos
 
   return (
-    <Panel titulo="Cédula">
+    <Panel titulo={titulo}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -122,7 +123,12 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
           void enviar()
         }}
       >
-        {fijo && <SoloLectura estado={estado} edita={edita} />}
+        {fijo && <SoloLectura estado={estado} edita={edita} alta={alta} deOtro={deOtro} />}
+        {alta && (
+          <p className="text-sd text-muted-foreground">
+            El ciudadano declaró: {etiquetaTerreno(c.declarado) ?? 'nada'}. Solo vale lo que captures en la visita.
+          </p>
+        )}
         <Lista id="uso" etiqueta="Destino" valor={d.uso} opciones={USOS} disabled={fijo} onCambiar={(v) => setD({ ...d, uso: v ?? 'indefinido' })} />
         {c.tipo_predio === 'rural' ? (
           <Lista id="suelo" etiqueta="Tipo de suelo" valor={d.tipo_suelo ?? ''} opciones={SUELOS} vacio disabled={fijo} onCambiar={(v) => setD({ ...d, tipo_suelo: v })} />
@@ -233,13 +239,17 @@ function Texto({ id, etiqueta, valor, tipo, onCambiar }: { id: string; etiqueta:
 }
 
 /** Por qué la captura no se puede editar; sin esto, los campos solo se ven apagados. */
-function SoloLectura({ estado, edita }: { estado?: string; edita: boolean }) {
+function SoloLectura({ estado, edita, alta, deOtro }: { estado?: string; edita: boolean; alta: boolean; deOtro?: string }) {
   const [titulo, detalle] =
     estado === 'emitido'
-      ? ['Cédula emitida: solo lectura', 'Estos datos ya se aplicaron al predio.']
-      : estado === 'por_autorizar'
+      ? [alta ? 'Alta autorizada: solo lectura' : 'Cédula emitida: solo lectura', 'Estos datos ya se aplicaron al predio.']
+      : estado === 'por_autorizar' && !alta
         ? ['En firma: solo lectura', 'El Director revisa esta captura; si la devuelve, se puede corregir.']
-        : ['Solo lectura', edita ? 'El trámite ya no admite cambios en la captura.' : 'Solo el Gestor de casos edita la captura.']
+        : edita && deOtro
+          ? ['Lo lleva otro Gestor: solo lectura', `La captura la edita ${deOtro}, que lleva el caso.`]
+          : estado === 'por_autorizar'
+            ? ['Plano con el Director: solo lectura', 'Se aplica al predio cuando autorice el alta; si devuelve el plano, se puede corregir.']
+            : ['Solo lectura', edita ? 'El trámite ya no admite cambios en la captura.' : 'Solo el Gestor de casos edita la captura.']
   return (
     <div role="status" className="flex items-start gap-3 rounded-md border bg-muted p-3">
       <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />

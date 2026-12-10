@@ -111,6 +111,31 @@ public static class Correos
         ("Verificar mi correo", enlace),
         "El enlace vence en 24 horas y sirve una sola vez. Si no creaste esta cuenta, ignora este correo.").Mensaje(para);
 
+    /// <summary>
+    /// RF-CTA-04: bienvenida al verificar el correo, una sola vez. Dice qué ya puede hacer y que, para ver sus predios,
+    /// falta probar quién es (RF-CTA-13). La persona moral no tramita hasta que un Gestor la valide.
+    /// </summary>
+    public static EnviarCorreo Bienvenida(Correo para, bool moral, string enlace) => moral
+        ? new Plantilla(
+            "Bienvenido al Catastro de Coatzacoalcos",
+            "Tu cuenta está activa",
+            [
+                "Ya confirmaste tu correo y la cuenta de tu empresa está activa en el Catastro Municipal de Coatzacoalcos.",
+                "Antes de pedir trámites o ver los predios de la empresa, un Gestor del Catastro tiene que validar su identidad. Sube el acta constitutiva, el poder del representante, su identificación oficial y la constancia del RFC; te avisaremos por correo en cuanto los revisemos.",
+            ],
+            ("Validar la identidad de mi empresa", enlace),
+            "Si no creaste esta cuenta, ignora este correo.").Mensaje(para)
+        : new Plantilla(
+            "Bienvenido al Catastro de Coatzacoalcos",
+            "Tu cuenta está activa",
+            [
+                "Ya confirmaste tu correo y tu cuenta está activa en el Catastro Municipal de Coatzacoalcos.",
+                "Desde hoy puedes pedir trámites en línea, como el alta de un predio o una constancia, pagarlos y seguir su avance desde tu cuenta.",
+                "Para ver los predios que ya están a tu nombre, falta ligar tu CURP con tus datos del padrón: hazlo con el folio de un recibo de predial tuyo, o sube tu identificación para que un Gestor la revise.",
+            ],
+            ("Ligar mis predios", enlace),
+            "Si no creaste esta cuenta, ignora este correo.").Mensaje(para);
+
     /// <summary>RF-CTA-13: alguien intentó registrarse con los datos de una cuenta que ya existe.</summary>
     public static EnviarCorreo YaTienesCuenta(Correo para, string enlace) => new Plantilla(
         "Ya tienes una cuenta · Catastro de Coatzacoalcos",
@@ -130,6 +155,25 @@ public static class Correos
         $"Programamos una visita · {folio}", "Programamos una visita",
         [$"Visitaremos el predio de tu trámite {folio} el {cuando} (hora de Coatzacoalcos)."],
         ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>
+    /// RF-MOV-02 (EVE-12): pidieron un cambio de propietario sobre tu predio o uno colindante. Sin el nombre del
+    /// comprador ni el folio: solo la clave, la fecha límite y el enlace a Mis predios.
+    /// </summary>
+    public static EnviarCorreo AvisoOposicion(Correo para, string clave, DateOnly plazo, bool vecino, string enlace)
+    {
+        var predio = vecino ? $"el predio {clave}, colindante con el tuyo" : $"tu predio {clave}";
+        var fecha = plazo.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        return new Plantilla(
+            vecino ? "Pidieron un cambio de propietario junto a tu predio" : "Pidieron un cambio de propietario sobre tu predio",
+            "Pidieron un cambio de propietario",
+            [$"Alguien pidió poner a su nombre {predio}.",
+             vecino
+                ? $"Si el cambio te afecta, puedes oponerte desde Mis predios a más tardar el {fecha}."
+                : $"Si no lo vendiste, puedes oponerte desde Mis predios a más tardar el {fecha}."],
+            ("Ir a Mis predios", enlace),
+            "Recibes este aviso porque tienes un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+    }
 
     /// <summary>RF-MOV-09: la controversia sigue abierta.</summary>
     public static EnviarCorreo Controversia(Correo para, string folio, DateOnly? hasta, string enlace) => new Plantilla(
@@ -193,11 +237,17 @@ public static class Correos
     /// Aviso al solicitante: su trámite cambió de estado. Solo folio y tipo; el detalle (motivos, montos, predio)
     /// se ve dentro del sistema. <c>null</c> si el estado no se avisa.
     /// </summary>
-    public static EnviarCorreo? AvisoTramite(Correo para, string folio, TipoTramite tipo, EstadoTramite estado, string enlace)
+    /// <param name="diferencia">La orden por pagar es la diferencia de un alta que midió más (RF-MOV-08, #490). Sin cifras:
+    /// las superficies se ven en la orden de pago, dentro del sistema.</param>
+    public static EnviarCorreo? AvisoTramite(Correo para, string folio, TipoTramite tipo, EstadoTramite estado, string enlace, bool diferencia = false)
     {
         var documento = tipo is TipoTramite.Cedula or TipoTramite.NoAdeudo;
         (string Asunto, string Titulo, string Detalle)? t = estado switch
         {
+            EstadoTramite.PorPagar when diferencia => ("Falta pagar una diferencia", "Falta pagar una diferencia",
+                "Al medir tu terreno, Catastro encontró que es más grande de lo que dice tu escritura, así que se suma un cobro por la diferencia. "
+                + "Entra para ver el detalle y pagarlo; cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta. "
+                + $"Tienes {PlazosExpediente.PlazoDiferencia} días hábiles para pagarlo; si no, tu trámite vence y lo que ya pagaste no se devuelve."),
             EstadoTramite.Recibido => ("Recibimos tu trámite", "Recibimos tu trámite",
                 "Te avisaremos por este medio cada vez que cambie de estado."),
             EstadoTramite.Observaciones => ("Tu trámite tiene observaciones", "Tu trámite tiene observaciones",

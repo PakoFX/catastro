@@ -1,6 +1,7 @@
 using Catastro.Core;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Dapper;
 
 namespace Catastro.Api.Infra.Postgres;
@@ -22,7 +23,11 @@ public sealed partial class PgTx : IRepoTramites
         string? Clave,
         string? Direccion,
         string? Asignado,
-        int? DiasHabiles);
+        int? DiasHabiles,
+        string? Devolucion,
+        long? OrdenId,
+        string? OrdenEstado,
+        bool? Mio);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
         f.Folio,
@@ -35,7 +40,10 @@ public sealed partial class PgTx : IRepoTramites
         f.Clave,
         string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion,
         f.Asignado,
-        f.DiasHabiles);
+        f.DiasHabiles,
+        f.Devolucion,
+        f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!) : null,
+        f.Mio);
 
     private const string ColumnasResumen =
         """
@@ -43,12 +51,26 @@ public sealed partial class PgTx : IRepoTramites
         coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
         concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-        """ + AsignadoYPlazo;
+        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
 
-    /// <summary>Quién lleva el caso (solo para GES y DIR) y los días hábiles que le quedan si sigue abierto.</summary>
+    /// <summary>MIG-11 (#310): la orden de trabajo más reciente (de <c>JoinsResumen</c>) y si el caso es de quien consulta.</summary>
+    private const string OrdenYMio =
+        """
+        ow.ot_id AS orden_id, ow.estado AS orden_estado,
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN coalesce(t.asignado_a = seguridad.usuario_actual(), false) END AS mio
+        """;
+
+    /// <summary>
+    /// RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o
+    /// movimiento) mientras el caso no vuelva a esperarlo (0077). Para GES, DIR y ADM.
+    /// </summary>
+    private const string Devolucion =
+        "CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN tramites.devolucion_pendiente(t.tramite_id) END AS devolucion";
+
+    /// <summary>Quién lleva el caso (para GES, DIR y, desde MIG-17, el ADM) y los días hábiles que le quedan si sigue abierto.</summary>
     private const string AsignadoYPlazo =
         """
-        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN (
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR', 'ADM') THEN (
             SELECT nullif(coalesce(pa.razon_social, concat_ws(' ', pa.nombres, pa.apellido_paterno, pa.apellido_materno)), '')
               FROM seguridad.usuario ua JOIN padron.persona pa ON pa.persona_id = ua.persona_id
              WHERE ua.usuario_id = t.asignado_a) END AS asignado,
@@ -63,6 +85,9 @@ public sealed partial class PgTx : IRepoTramites
         LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
                             WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
         LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
+        LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado FROM tramites.orden_trabajo w
+                            WHERE w.tramite_id = t.tramite_id ORDER BY w.ot_id DESC LIMIT 1) ow
+               ON seguridad.rol_actual() IN ('GES', 'DIR', 'ADM')
         """;
 
     public async Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default)
@@ -93,6 +118,10 @@ public sealed partial class PgTx : IRepoTramites
             ct));
         var tramite = new TramiteId(id);
         await Encolar(new AvisarTramite(tramite, EstadoTramite.Recibido), null, ct);
+        if (nuevo.Tipo.LlevaAcuse())
+        {
+            await Encolar(new EmitirAcuse(tramite), null, ct); // RF-TRA-03: acuse firmado de la solicitud
+        }
         return (tramite, folio);
     }
 
@@ -101,20 +130,26 @@ public sealed partial class PgTx : IRepoTramites
         string Folio,
         string Tipo,
         string Estado,
-        long SolicitanteId,
+        long? SolicitanteId,
         long TitularId,
         long? AtendidoPor,
         long? AutorizadoPor,
         DateOnly FechaLimite,
         int Version);
 
-    public async Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default)
+    public Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default) =>
+        LeerTramite(folio, bloquear: true, ct);
+
+    public Task<Tramite?> TramiteParaConsultar(string folio, CancellationToken ct = default) =>
+        LeerTramite(folio, bloquear: false, ct);
+
+    private async Task<Tramite?> LeerTramite(string folio, bool bloquear, CancellationToken ct)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaTramite>(Cmd(
-            """
+            $"""
             SELECT tramite_id, folio, tipo::text AS tipo, estado::text AS estado, solicitante_id, titular_id,
                    atendido_por, autorizado_por, fecha_limite, version
-              FROM tramites.tramite WHERE folio = @folio FOR UPDATE
+              FROM tramites.tramite WHERE folio = @folio{(bloquear ? " FOR UPDATE" : "")}
             """,
             new { folio },
             ct));
@@ -124,7 +159,7 @@ public sealed partial class PgTx : IRepoTramites
             Folio = f.Folio,
             Tipo = EnumBd.Parse<TipoTramite>(f.Tipo),
             Estado = EnumBd.Parse<EstadoTramite>(f.Estado),
-            SolicitanteId = new UsuarioId(f.SolicitanteId),
+            SolicitanteId = f.SolicitanteId is { } solicitante ? new UsuarioId(solicitante) : null,
             TitularId = new PersonaId(f.TitularId),
             AtendidoPor = f.AtendidoPor is { } a ? new UsuarioId(a) : null,
             AutorizadoPor = f.AutorizadoPor is { } z ? new UsuarioId(z) : null,
@@ -178,6 +213,11 @@ public sealed partial class PgTx : IRepoTramites
                 """,
                 new { id = tramite.Id.Valor, de = cambio.De.Texto(), a = cambio.A.Texto(), u = cambio.UsuarioId?.Valor, motivo = cambio.Motivo },
                 ct));
+            // DIO-5: desde que entra a observaciones corren sus 15 días hábiles para corregir.
+            if (cambio.A == EstadoTramite.Observaciones)
+            {
+                await Encolar(new VencerObservaciones(tramite.Id), null, ct);
+            }
             // Lo que el solicitante hizo él mismo (cancelar, corregir) no se le avisa.
             if (cambio.A.Avisable() && cambio.UsuarioId != tramite.SolicitanteId)
             {
@@ -185,6 +225,24 @@ public sealed partial class PgTx : IRepoTramites
             }
         }
         return hecho;
+    }
+
+    private sealed record FilaObservaciones(string Folio, DateTime Desde);
+
+    public async Task<(string Folio, DateTimeOffset Desde)?> UltimasObservaciones(TramiteId tramite, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaObservaciones>(Cmd(
+            """
+            SELECT t.folio, e.creado_en AS desde
+              FROM tramites.tramite t
+              JOIN LATERAL (SELECT creado_en FROM tramites.tramite_evento
+                             WHERE tramite_id = t.tramite_id AND a_estado = 'observaciones'
+                             ORDER BY evento_id DESC LIMIT 1) e ON true
+             WHERE t.tramite_id = @id
+            """,
+            new { id = tramite.Valor },
+            ct));
+        return f is null ? null : (f.Folio, Utc(f.Desde));
     }
 
     public async Task<IReadOnlySet<DateOnly>> DiasInhabiles(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
@@ -219,6 +277,29 @@ public sealed partial class PgTx : IRepoTramites
             new { predio = predio.Valor, tipo = tipo.Texto() },
             ct));
 
+    public Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM padron.historial_predial h
+                 WHERE h.predio_id = @predio AND h.saldo > 0 AND NOT padron.predial_prescrito(h.ejercicio, h.periodo)
+            )
+            """,
+            new { predio = predio.Valor },
+            ct));
+
+    public Task<bool> TramiteTieneAdeudo(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM tramites.tramite_predio tp
+                  JOIN padron.historial_predial h USING (predio_id)
+                 WHERE tp.tramite_id = @tramite AND h.saldo > 0 AND NOT padron.predial_prescrito(h.ejercicio, h.periodo)
+            )
+            """,
+            new { tramite = tramite.Valor },
+            ct));
+
     public async Task<Pagina<ResumenTramite>> ListarTramites(FiltroTramites filtro, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
@@ -227,11 +308,19 @@ public sealed partial class PgTx : IRepoTramites
             WHERE (@estado::text IS NULL OR t.estado::text = @estado) AND (@tipo::text IS NULL OR t.tipo::text = @tipo)
               AND (NOT @abiertos OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
               AND CASE @caso::text WHEN 'libres' THEN t.asignado_a IS NULL
-                                   WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual() ELSE true END
+                                   WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual()
+                                   WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL ELSE true END
+              AND (@gestor::bigint IS NULL OR t.asignado_a = @gestor)
+              AND (@persona::text IS NULL
+                   OR t.titular_id IN (SELECT pe.persona_id FROM padron.persona pe WHERE pe.curp = @persona OR pe.rfc = @persona)
+                   OR t.solicitante_id IN (SELECT u.usuario_id FROM seguridad.usuario u JOIN padron.persona pe ON pe.persona_id = u.persona_id
+                                            WHERE pe.curp = @persona OR pe.rfc = @persona))
             """;
         var p = new
         {
             caso = filtro.Caso,
+            gestor = filtro.Gestor,
+            persona = filtro.Persona,
             estado = filtro.Estado?.Texto(),
             tipo = filtro.Tipo?.Texto(),
             abiertos = filtro.Abiertos,
@@ -265,7 +354,17 @@ public sealed partial class PgTx : IRepoTramites
         string? Clave,
         string? Direccion,
         string? Asignado,
-        int? DiasHabiles);
+        int? DiasHabiles,
+        string? Devolucion,
+        long? OrdenId,
+        string? OrdenEstado,
+        bool? Mio,
+        bool EsMio,
+        bool Tomado,
+        bool ConCobros,
+        DateTime Ahora,
+        string? Predial,
+        bool SinCuenta);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -280,7 +379,20 @@ public sealed partial class PgTx : IRepoTramites
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
                    concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-                   {AsignadoYPlazo}
+                   {AsignadoYPlazo}, {Devolucion}, {OrdenYMio},
+                   coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
+                   EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora,
+                   -- DIO-13: predio lleva RLS; si quien consulta no ve alguno (el comprador, por ejemplo), no se dice si debe.
+                   CASE WHEN t.tipo NOT IN ('alta', 'predial') THEN (
+                       SELECT CASE WHEN count(*) = 0 OR count(pv.predio_id) < count(*) THEN NULL
+                                   WHEN bool_or(EXISTS (SELECT 1 FROM padron.historial_predial h
+                                                         WHERE h.predio_id = tp.predio_id AND h.saldo > 0
+                                                           AND NOT padron.predial_prescrito(h.ejercicio, h.periodo))) THEN 'con_adeudo'
+                                   WHEN bool_and(pv.exento) THEN 'exento'
+                                   ELSE 'al_corriente' END
+                         FROM tramites.tramite_predio tp LEFT JOIN cartografia.predio pv ON pv.predio_id = tp.predio_id
+                        WHERE tp.tramite_id = t.tramite_id) END AS predial,
+                   t.solicitante_id IS NULL AS sin_cuenta
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -310,8 +422,11 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles));
-        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director);
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.Mio));
+        // DIO-12: la hora es la de la base, la misma que fecha los eventos.
+        var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
+        return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
+            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta);
     }
 }
 
@@ -363,10 +478,24 @@ public sealed partial class PgTx : IRepoAperturaMovimientos
         return id;
     }
 
+    public Task<long?> OrdenDevuelta(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<long?>(Cmd(
+            "SELECT max(ot_id) FROM tramites.orden_trabajo WHERE tramite_id = @id AND estado = 'devuelta'",
+            new { id = tramite.Valor },
+            ct));
+
     public Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.motivo_no_cambio(@id)", new { id = tramite.Valor }, ct));
 
     public Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "INSERT INTO tramites.oposicion (tramite_id, plazo) VALUES (@tramite, @plazo)", new { tramite = tramite.Valor, plazo }, ct));
+
+    private sealed record FilaAvisoOposicion(string Correo, string Clave, DateOnly Plazo, bool Vecino);
+
+    /// <summary>EVE-12: quién se puede oponer y tiene cuenta (0081). Cada uno con la clave, el plazo y si es vecino.</summary>
+    public async Task<IReadOnlyList<(Correo Correo, string Clave, DateOnly Plazo, bool Vecino)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAvisoOposicion>(Cmd(
+            "SELECT correo, clave, plazo, vecino FROM tramites.correos_aviso_oposicion(@tramite)", new { tramite = tramite.Valor }, ct)))
+            .Select(f => (Correo.Desde(f.Correo), f.Clave, f.Plazo, f.Vecino))];
 }

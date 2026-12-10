@@ -55,7 +55,7 @@ public class TramitesPruebas
     {
         EventoTramite[] eventos =
         [
-            EventoTramite.DocumentosCompletos, EventoTramite.Observar, EventoTramite.Corregir, EventoTramite.AprobarExpediente,
+            EventoTramite.EnviarARevision, EventoTramite.Observar, EventoTramite.Corregir, EventoTramite.AprobarExpediente,
             EventoTramite.AprobarExento, EventoTramite.ConfirmarPago, EventoTramite.ExpirarOrden, EventoTramite.PasarAAutorizacion,
             EventoTramite.Firmar, EventoTramite.Regresar, EventoTramite.Rechazar, EventoTramite.Cancelar, EventoTramite.VencerPlazo,
         ];
@@ -72,7 +72,9 @@ public class TramitesPruebas
             }
         }
         var estados = Enum.GetValues<EstadoTramite>();
-        Assert.Equal(13, estados.Sum(e => eventos.Count(v => Valida(e, v)))); // §8.1 tiene 13 flechas entre estados
+        // §8.1: 13 flechas con estos eventos, la cancelación en revisión (DIO-12) y «pagado → observaciones»
+        // del movimiento devuelto (RF-CAS-04, #236).
+        Assert.Equal(15, estados.Sum(e => eventos.Count(v => Valida(e, v))));
         foreach (var e in estados.Where(e => e.EsFinal()))
         {
             Assert.All(eventos, v => Assert.False(Valida(e, v)));
@@ -83,13 +85,26 @@ public class TramitesPruebas
     public void CaminoFelizDeCedula()
     {
         var t = T(EstadoTramite.Recibido);
-        t.Transicionar(EventoTramite.DocumentosCompletos, null, null);
+        t.Transicionar(EventoTramite.EnviarARevision, A(10, Rol.Ciudadano), null);
         t.Transicionar(EventoTramite.AprobarExpediente, A(20, Rol.Gestor), null);
         t.Transicionar(EventoTramite.ConfirmarPago, null, null);
         t.Transicionar(EventoTramite.PasarAAutorizacion, null, null);
         var c = t.Transicionar(EventoTramite.Firmar, A(30, Rol.Director), null);
         Assert.Equal((EstadoTramite.PorAutorizar, EstadoTramite.Emitido), (c.De, c.A));
         Assert.Equal(new UsuarioId(30), t.AutorizadoPor);
+    }
+
+    /// <summary>DIO-11: a revisión lo manda quien lo solicitó, y solo desde «recibido».</summary>
+    [Fact]
+    public void Dio_11_SoloElSolicitanteEnviaARevision()
+    {
+        var t = T(EstadoTramite.Recibido);
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.EnviarARevision, null, null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.EnviarARevision, A(11, Rol.Ciudadano), null));
+        Assert.Throws<Prohibido>(() => t.Transicionar(EventoTramite.EnviarARevision, A(20, Rol.Gestor), null));
+        var c = t.Transicionar(EventoTramite.EnviarARevision, A(10, Rol.Ciudadano), null);
+        Assert.Equal((EstadoTramite.EnRevision, new UsuarioId(10)), (c.A, c.UsuarioId));
+        Assert.Throws<TransicionInvalida>(() => t.Transicionar(EventoTramite.EnviarARevision, A(10, Rol.Ciudadano), null));
     }
 
     [Fact]
@@ -125,6 +140,66 @@ public class TramitesPruebas
         // Desde viernes, 1 día hábil = lunes.
         Assert.Equal(new DateOnly(2026, 11, 9), DiasHabiles.Sumar(new DateOnly(2026, 11, 6), 1, new HashSet<DateOnly>()));
     }
+
+    /// <summary>Calendario de prueba: los días dados son inhábiles; registra cada consulta.</summary>
+    private sealed class Calendario(IEnumerable<DateOnly> inhabiles)
+    {
+        private readonly HashSet<DateOnly> _inhabiles = [.. inhabiles];
+
+        public IEnumerable<DateOnly> Inhabiles => _inhabiles;
+
+        public List<(DateOnly Desde, DateOnly Hasta)> Consultas { get; } = [];
+
+        public Task<IReadOnlySet<DateOnly>> Entre(DateOnly desde, DateOnly hasta, CancellationToken ct)
+        {
+            Consultas.Add((desde, hasta));
+            return Task.FromResult<IReadOnlySet<DateOnly>>(_inhabiles.Where(d => d >= desde && d <= hasta).ToHashSet());
+        }
+    }
+
+    private static IEnumerable<DateOnly> Rango(DateOnly desde, DateOnly hasta)
+    {
+        for (var d = desde; d <= hasta; d = d.AddDays(1))
+        {
+            yield return d;
+        }
+    }
+
+    [Fact]
+    public async Task Dio_7_PeriodoVacacionalLargoCaeEnElDiaHabilCorrecto()
+    {
+        // Pide el 1 de diciembre de 2026; el ayuntamiento cierra del 14 de diciembre al 29 de enero.
+        // Hábiles: 2, 3, 4, 7, 8, 9, 10, 11 de diciembre (8) y desde el lunes 1 de febrero (el 1 de febrero es
+        // inhábil por la Constitución): 2, 3, 4, 5, 8, 9, 10 de febrero → el 15.º hábil es el 10 de febrero.
+        var desde = new DateOnly(2026, 12, 1);
+        var cal = new Calendario([.. Rango(new DateOnly(2026, 12, 14), new DateOnly(2027, 1, 29)), new DateOnly(2027, 2, 1)]);
+        var limite = await DiasHabiles.SumarPorTramos(desde, DiasHabiles.PlazoTramite, cal.Entre);
+        Assert.Equal(new DateOnly(2027, 2, 10), limite);
+        // Con una sola ventana de 45 días (hasta el 15 de enero), lo que seguía cerrado después contaba como hábil y
+        // el plazo vencía el 26 de enero, con la oficina cerrada: el error de DIO-7.
+        var ventanaVieja = await new Calendario(cal.Inhabiles).Entre(desde, desde.AddDays(45), default);
+        Assert.Equal(new DateOnly(2027, 1, 26), DiasHabiles.Sumar(desde, DiasHabiles.PlazoTramite, ventanaVieja));
+        // Pidió más de un tramo, sin huecos entre ellos.
+        Assert.True(cal.Consultas.Count >= 2);
+        Assert.All(cal.Consultas.Zip(cal.Consultas.Skip(1)), p => Assert.Equal(p.First.Hasta.AddDays(1), p.Second.Desde));
+    }
+
+    [Fact]
+    public async Task Dio_7_SinVacacionesDaLoMismoQueAntes()
+    {
+        var lunes = new DateOnly(2026, 11, 2);
+        var cal = new Calendario([new DateOnly(2026, 11, 16)]);
+        Assert.Equal(new DateOnly(2026, 11, 24), await DiasHabiles.SumarPorTramos(lunes, 15, cal.Entre));
+        Assert.Single(cal.Consultas);
+    }
+
+    [Fact]
+    public async Task Dio_7_UnCalendarioSinDiasHabilesNoSeCuelga()
+    {
+        var desde = new DateOnly(2026, 1, 1);
+        var cal = new Calendario(Rango(desde, desde.AddDays(DiasHabiles.MaximoNaturales + 10)));
+        await Assert.ThrowsAsync<Conflicto>(() => DiasHabiles.SumarPorTramos(desde, 1, cal.Entre));
+    }
 }
 
 public class DocumentosPruebas
@@ -152,6 +227,8 @@ public class DocumentosPruebas
         Assert.Throws<Validacion>(() => Documentos.ValidarArchivo("image/png", Documentos.BytesMaximo + 1));
         Assert.Equal("application/pdf", Documentos.TipoArchivo("%PDF-1.7 ..."u8));
         Assert.Equal("image/jpeg", Documentos.TipoArchivo([0xFF, 0xD8, 0xFF, 0xE0]));
+        // #532: la firma real de un PNG (89 50 4E 47 0D 0A 1A 0A).
+        Assert.Equal("image/png", Documentos.TipoArchivo([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]));
         Assert.Throws<Validacion>(() => Documentos.TipoArchivo("MZ\x90\x00 ejecutable"u8));
         Assert.Throws<Validacion>(() => Documentos.TipoArchivo([]));
     }
@@ -182,6 +259,29 @@ public class DocumentosPruebas
         s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.AprobadoManual)]);
         Assert.True(s.Dictamen);
     }
+
+    /// <summary>RF-DOC-04: un documento que el trámite ya no pide (se quitó del catálogo) no lo detiene.</summary>
+    [Fact]
+    public void Rf_Doc_04_DocumentoQueYaNoSePideNoDetieneElTramite()
+    {
+        static DocumentoExpediente Doc(string clave, EstadoDocumento estado) =>
+            new(new DocumentoId(1), clave, estado, "application/pdf", 10, estado == EstadoDocumento.Rechazado ? "Ilegible" : null, DateTimeOffset.MinValue);
+        Requisito[] r = [new("INE", "INE", true, null), new("ESCRITURA", "ESCRITURA", true, null)];
+
+        // El recibo predial subido antes de la 0059, rechazado o aún en revisión, ya no cuenta.
+        var s = Documentos.Situacion(r,
+            [Doc("INE", EstadoDocumento.AprobadoManual), Doc("ESCRITURA", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.Rechazado)]);
+        Assert.Empty(s.Rechazados);
+        Assert.True(s.Dictamen);
+
+        s = Documentos.Situacion(r,
+            [Doc("INE", EstadoDocumento.AprobadoManual), Doc("ESCRITURA", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.EnRevisionManual)]);
+        Assert.Equal(0, s.PorRevisar);
+        Assert.True(s.Dictamen);
+
+        // Y ya no se puede subir.
+        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "PREDIAL"));
+    }
 }
 
 public class ValuacionPruebas
@@ -193,27 +293,58 @@ public class ValuacionPruebas
     public void Rf_Tra_06_EjemploDelPrototipo()
     {
         // DocCedula: 200 m² × $1,500 = $300,000; 75 m² × $1,500 = $112,500.
-        var v = Valuar.Calcular(200m, Dinero.DesdeCentavos(150_000), true, [1.00m, 1.00m], [C(75m, 1_500)]);
+        var v = Valuar.Calcular(200m, Dinero.DesdeCentavos(150_000), true, [1.00m, 1.00m], [C(75m, 1_500)], 2008); // nueva y en buen estado: sin demérito
         Assert.Equal("$300,000.00", v.Terreno.ToString());
         Assert.Equal("$112,500.00", v.Construcciones.ToString());
         Assert.Equal("$412,500.00", v.Total.ToString());
         Assert.False(v.Provisional);
     }
 
+    private static Construccion D(string estado, short anio) =>
+        new("Habitacional media (HMB)", estado, "terminada", anio, 100m, Dinero.DesdeCentavos(1_000 * 100));
+
+    [Fact]
+    public void Rf_Tra_06_MismaAreaYTipologiaConDistintoDemeritoValenDistinto()
+    {
+        // 100 m² × $1,000; en 2026: nueva y buena = $100,000; de 2006 (20 años, 0.80) y regular (0.85) = $68,000.
+        var nueva = Valuar.Calcular(0m, null, true, [], [D("bueno", 2026)], 2026).Construcciones;
+        var vieja = Valuar.Calcular(0m, null, true, [], [D("regular", 2006)], 2026).Construcciones;
+        Assert.Equal("$100,000.00", nueva.ToString());
+        Assert.Equal("$68,000.00", vieja.ToString());
+        Assert.NotEqual(nueva, vieja);
+    }
+
+    [Theory]
+    [InlineData("bueno", 1.00)]
+    [InlineData("regular", 0.85)]
+    [InlineData("malo", 0.70)]
+    [InlineData("otro", 1.00)]
+    public void Rf_Tra_06_DemeritoPorConservacion(string estado, double factor) =>
+        Assert.Equal((decimal)factor, DemeritoConstruccion.Conservacion(estado));
+
+    [Theory]
+    [InlineData(2026, 1.00)] // del año
+    [InlineData(2016, 0.90)] // 10 años
+    [InlineData(1986, 0.60)] // 40 años: el mínimo
+    [InlineData(1900, 0.60)] // nunca baja del mínimo
+    [InlineData(2030, 1.00)] // año futuro (error de captura): no suma
+    public void Rf_Tra_06_DemeritoPorEdad(short anio, double factor) =>
+        Assert.Equal((decimal)factor, DemeritoConstruccion.Edad(anio, 2026));
+
     [Fact]
     public void Rf_Tra_06_CoeficientesYRedondeo()
     {
         // 123.45 × 987.65 × 0.95 = 115,829.122875 → $115,829.12
-        Assert.Equal("$115,829.12", Valuar.Calcular(123.45m, Dinero.Nuevo(987.65m), true, [0.95m], []).Terreno.ToString());
+        Assert.Equal("$115,829.12", Valuar.Calcular(123.45m, Dinero.Nuevo(987.65m), true, [0.95m], [], 2026).Terreno.ToString());
     }
 
     [Fact]
     public void Rf_Tra_06_SinValorAutorizadoEsProvisional()
     {
         var b = Dinero.DesdeCentavos(100_000);
-        Assert.True(Valuar.Calcular(10m, b, false, [], []).Provisional);
-        Assert.True(Valuar.Calcular(10m, null, true, [], []).Provisional);
-        var v = Valuar.Calcular(10m, b, true, [], [C(5m, null)]);
+        Assert.True(Valuar.Calcular(10m, b, false, [], [], 2026).Provisional);
+        Assert.True(Valuar.Calcular(10m, null, true, [], [], 2026).Provisional);
+        var v = Valuar.Calcular(10m, b, true, [], [C(5m, null)], 2026);
         Assert.True(v.Provisional);
         Assert.Equal(Dinero.Cero, v.Construcciones);
     }

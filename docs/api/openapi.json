@@ -6,7 +6,7 @@
     "license": {
       "name": "Uso académico"
     },
-    "version": "0.11.1"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/v1/bitacora": {
@@ -701,6 +701,62 @@
         }
       }
     },
+    "/api/v1/calles/cercanas": {
+      "get": {
+        "tags": [
+          "mapa"
+        ],
+        "summary": "#506: calles del catálogo a 400 m o menos de un punto, de la más cercana a la más lejana. Público.",
+        "operationId": "calles_cercanas",
+        "parameters": [
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": -94.4358
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 18.1401
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CalleCercana"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/colonias": {
       "get": {
         "tags": [
@@ -881,6 +937,684 @@
           },
           "422": {
             "description": "Enlace inválido, usado o vencido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/adeudo": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Adeudo predial por colonia y total (RF-EST-04).",
+        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_adeudo",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasAdeudo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/adeudo/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Adeudo predial por colonia en CSV (RF-EST-04).",
+        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_adeudo_csv",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/adeudo/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Adeudo predial por colonia en PDF (RF-EST-03/04).",
+        "operationId": "estadisticas_adeudo_pdf",
+        "parameters": [
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "`urbana`, `suburbana` o `rural`; sin valor, todas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "`habitacional`, `comercial`, `industrial` o `indefinido`; sin valor, todos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/recaudacion": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Pagos confirmados por mes y m?todo (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_recaudacion",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasRecaudacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/recaudacion/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Recaudaci?n por mes y m?todo en CSV (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_recaudacion_csv",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/recaudacion/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Recaudación por mes y método en PDF (RF-EST-03/05).",
+        "operationId": "estadisticas_recaudacion_pdf",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/tramites": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_tramites",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadisticasTramites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/tramites/csv": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "operationId": "estadisticas_tramites_csv",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/estadisticas/tramites/pdf": {
+      "get": {
+        "tags": [
+          "estadisticas"
+        ],
+        "summary": "Conteos y tiempos de atención de trámites en PDF (RF-EST-03/06).",
+        "operationId": "estadisticas_tramites_pdf",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1165,7 +1899,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "Órdenes de trabajo, de la más vieja a la más nueva.\nPermiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.",
+        "summary": "Órdenes de trabajo, de la más vieja a la más nueva.\nPermiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).",
         "operationId": "listar_ordenes",
         "parameters": [
           {
@@ -1512,6 +2246,203 @@
           },
           "409": {
             "description": "Sin borrador o en otro estado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/regiones-manzana": {
+      "get": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`.",
+        "operationId": "regiones_manzana_ot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Longitud del lote o del punto que marcó el ciudadano (WGS84)."
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Latitud del lote o del punto que marcó el ciudadano (WGS84)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegionManzana"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/propuestas-manzana": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Guarda el lote y propone una manzana desde una orden de alta. Permisos `predio:trazar:ot` y `valor:proponer:todos`.",
+        "operationId": "proponer_manzana_ot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudManzanaOt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleOrden"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2112,6 +3043,7 @@
           "predios"
         ],
         "summary": "Búsqueda del personal por clave (prefijo), titular, calle o colonia (RF-MAP-04).\nPermiso: `predio:ver:todos`.",
+        "description": "Admite filtros por zona, uso y tipo de registro con o sin texto de búsqueda.",
         "operationId": "buscar",
         "parameters": [
           {
@@ -2131,6 +3063,36 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "zona",
+            "in": "query",
+            "description": "Zona vigente del predio, propia o heredada de la región.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["urbana", "suburbana", "rural"]
+            }
+          },
+          {
+            "name": "uso",
+            "in": "query",
+            "description": "Uso del predio.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["habitacional", "comercial", "industrial", "indefinido"]
+            }
+          },
+          {
+            "name": "tipo_registro",
+            "in": "query",
+            "description": "Tipo de registro del predio.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["privado", "dominio_publico_municipal", "ejido", "institucion"]
             }
           },
           {
@@ -2188,7 +3150,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Parámetro de búsqueda inválido, página o tamaño fuera de rango.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2290,7 +3252,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.\nPermiso `predio:ver:propios`.",
+        "summary": "RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo\npara oponerte. Permiso `predio:ver:propios`.",
         "operationId": "mis_oposiciones",
         "responses": {
           "200": {
@@ -2389,6 +3351,529 @@
           },
           "429": {
             "description": "Demasiados intentos fallidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vinculaciones": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.\nPermiso `identidad:validar:todos` o `predio:vincular:propios`.",
+        "operationId": "solicitudes_vinculacion",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Solicitudes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SolicitudPorNombre"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-VIN-05: pide que un Gestor revise un predio que coincide con tu nombre pero no con tu CURP o RFC. No da acceso hasta que lo aprueba.\nPermiso `predio:vincular:propios`. Cuenta para el límite de intentos si el folio no corresponde a un predio a tu nombre.",
+        "operationId": "pedir_vinculacion_por_nombre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionVinculacionPorNombre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitud pendiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudPorNombre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una solicitud pendiente para ese predio",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vinculaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "El Gestor aprueba (se vincula el predio) o rechaza con motivo.\nPermiso `identidad:validar:todos`.",
+        "operationId": "decidir_vinculacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionVinculacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudPorNombre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vincular/sugerencias": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.\nSe vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.",
+        "operationId": "sugerencias_vinculacion",
+        "responses": {
+          "200": {
+            "description": "Predios sugeridos (puede ir vacía)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SugerenciasVinculacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/{uuid}/clasificacion": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOV-06: el Gestor propone cambiar la clasificación del predio. No cambia hasta que el Director la autoriza.\nPermiso `movimiento:abrir:exento`.",
+        "operationId": "proponer_clasificacion",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudClasificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Propuesta por autorizar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaClasificacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El predio ya tiene una propuesta por autorizar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/clasificaciones": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Propuestas de cambio de clasificación, de la más reciente a la más vieja.\nPermiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.",
+        "operationId": "propuestas_clasificacion",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Propuestas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PropuestaClasificacion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/clasificaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "El Director aprueba (el predio cambia) o rechaza con motivo. Pide segundo factor reciente.\nPermiso `movimiento:autorizar:exento`.",
+        "operationId": "decidir_clasificacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionClasificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaClasificacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4086,6 +5571,26 @@
           {
             "name": "caso",
             "in": "query",
+            "description": "`libres`, `mios` o `devueltos` (MIG-9: los que el Director devolvió y siguen sin reenviarse).",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "gestor",
+            "in": "query",
+            "description": "MIG-4: solo los casos que lleva ese usuario.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": false
+          },
+          {
+            "name": "persona",
+            "in": "query",
+            "description": "MIG-4: CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`.",
             "schema": {
               "type": "string"
             },
@@ -4588,7 +6093,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante cancela un trámite que sigue en «recibido».\nPermiso: ser quien lo solicitó.",
+        "summary": "El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de\nenviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).\nPermiso: ser quien lo solicitó.",
         "operationId": "cancelar",
         "parameters": [
           {
@@ -4643,7 +6148,7 @@
             }
           },
           "409": {
-            "description": "Ya no está en «recibido»",
+            "description": "Ya no se puede cancelar; `detail` dice por qué",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4764,12 +6269,69 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/acuse/pdf": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "PDF firmado del acuse de recibo de la solicitud (RF-TRA-03); 404 mientras el worker no lo emite.",
+        "operationId": "pdf_acuse",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin trámite o aún sin acuse",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/documentos": {
       "post": {
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y\n`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Con todo lo\nobligatorio entregado el trámite pasa a revisión. Permiso `documento:subir:propios`.",
+        "summary": "El solicitante sube un documento del expediente (`multipart/form-data`: `tipo` y\n`archivo`). PDF, JPG o PNG hasta 15 MB; el tipo se lee del contenido. Subir lo\nobligatorio no lo manda a revisión: eso lo hace `enviar-revision`. Permiso `documento:subir:propios`.",
         "operationId": "subir_documento",
         "parameters": [
           {
@@ -5081,6 +6643,180 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/documentos/consultas-ine": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`.",
+        "operationId": "consultas_ine",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultasIne"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso `tramite:ver:todos`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El trámite no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/consulta-ine": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta.\nNo aprueba ni rechaza, y los datos de la credencial no se guardan. Permiso `documento:revisar:todos`.",
+        "operationId": "consultar_ine",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudConsultaIne"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Lo que respondió el proveedor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaIne"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o es tu propio trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El documento no es una INE o ya no está en revisión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Números, CURP o nombre inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El proveedor no contestó: no se guarda nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/enviar-a-firma": {
       "post": {
         "tags": [
@@ -5142,6 +6878,78 @@
           },
           "409": {
             "description": "No es cédula, falta la captura, o no está pagada ni es exenta con el expediente aprobado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/enviar-revision": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El solicitante manda su expediente a revisión (DIO-11): pasa de «recibido» a «en revisión».\nSolo con los documentos obligatorios completos y, en la constancia, con la solicitud aceptada.\nHasta entonces puede subir opcionales y cancelar. Permiso `documento:subir:propios`.",
+        "operationId": "enviar_a_revision",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalleTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso, o no eres quien lo solicitó",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Faltan documentos obligatorios, falta aceptar la constancia o ya no está en «recibido»",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5230,7 +7038,7 @@
         "tags": [
           "ordenes"
         ],
-        "summary": "RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia\ny el Director la resuelve. Permiso `predio:ver:propios`.",
+        "summary": "RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio\npasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.",
         "operationId": "oponerse",
         "parameters": [
           {
@@ -5540,6 +7348,108 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/referencias-pago": {
+      "post": {
+        "tags": [
+          "pagos"
+        ],
+        "summary": "Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.",
+        "operationId": "generar_referencia_pago",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "8 a 128 de [A-Za-z0-9_-]; un reintento con la misma clave recibe la misma respuesta sin volver a cobrar",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReferenciaPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Referencia creada o reutilizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CargoCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Falta permiso o el expediente ya tiene cuenta de solicitante",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El caso pertenece a otro Gestor, el expediente no es pagable o existe un intento en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "M?todo o correo inv?lido, o clave reutilizada con otra solicitud",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "description": "Requiere el permiso `pago:referencia:todos`, rol Gestor y un caso propio o disponible. El correo del solicitante se usa para el cargo de Openpay."
+      }
+    },
     "/api/v1/tramites/{folio}/pagos/{openpay_id}/verificar": {
       "post": {
         "tags": [
@@ -5802,7 +7712,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve\nal Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,\na observaciones. Permiso `cedula:firmar:todos` (con segundo factor).",
+        "summary": "El Director regresa un trámite «por autorizar», con motivo (BPMN D2): la cédula vuelve\nal Gestor para corregir la captura (a «pagado», o a «en revisión» si es exenta); la constancia,\na observaciones con el documento que el solicitante debe volver a subir (`requisito`, RF-CAS-04).\nPermiso `cedula:firmar:todos` (con segundo factor).",
         "operationId": "regresar",
         "parameters": [
           {
@@ -5819,7 +7729,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Regreso"
+                "$ref": "#/components/schemas/RegresoDirector"
               }
             }
           },
@@ -6113,6 +8023,176 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "MIG-5: cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar. Queda en la bitácora.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "editar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdicionUsuario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Datos actualizados"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta está dada de baja o es persona moral (su nombre es la razón social)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nombre o celular no válidos, o no viene ninguno",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/baja": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "dar_de_baja",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudBloqueo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta dada de baja"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o ya está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6712,6 +8792,7 @@
           "pagos"
         ],
         "summary": "RF-COB-01: tarifas y propuesta de cobros de un movimiento.",
+        "description": "Consulta de solo lectura. Permisos: `tramite:ver:todos`, `cobro:proponer:todos` o `cobro:autorizar:todos`.",
         "operationId": "cobros_tramite",
         "parameters": [
           {
@@ -7505,6 +9586,77 @@
         }
       }
     },
+    "/api/v1/tramites/{folio}/caso/reenviar": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió.",
+        "operationId": "reenviar_a_autorizacion",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasoTramite"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/caso/soltar": {
       "post": {
         "tags": [
@@ -7692,8 +9844,18 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.",
+        "summary": "RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.",
         "operationId": "gestores_activos",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -8120,6 +10282,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OposicionVentanilla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ordenes-trabajo/{id}/devolver": {
+      "post": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir.",
+        "operationId": "devolver_orden",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Regreso"
               }
             }
           },
@@ -9138,7 +11386,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula.",
+        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta.",
         "operationId": "captura_cedula",
         "parameters": [
           {
@@ -9352,7 +11600,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "Acepta la constancia con el código; con el expediente completo pasa a revisión.",
+        "summary": "Acepta la constancia con el código; después el solicitante la manda a revisión.",
         "operationId": "aceptar_constancia",
         "parameters": [
           {
@@ -9894,6 +12142,71 @@
           }
         }
       },
+      "CalleCercana": {
+        "type": "object",
+        "description": "Calle del catálogo del mapa cerca de un punto, para elegirla en la solicitud del alta (#506).",
+        "required": [
+          "id",
+          "nombre",
+          "tipo_vialidad",
+          "distancia_m"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Metros del punto a su tramo más cercano."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Ignacio Zaragoza"
+          },
+          "tipo_vialidad": {
+            "type": "string",
+            "example": "Calle"
+          }
+        }
+      },
+      "CalleDeclarada": {
+        "type": "object",
+        "description": "Calle y «entre calles» que declaró quien pidió el alta, y si coincide con la del trazo (#506).",
+        "required": [
+          "entre_calles"
+        ],
+        "properties": {
+          "calle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calle del catálogo; null si la escribió como referencia (va en el domicilio)."
+          },
+          "calle_del_trazo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse."
+          },
+          "coincide": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si la calle declarada es la del trazo; null sin calle declarada o sin trazo."
+          },
+          "entre_calles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ColoniaMapa": {
         "type": "object",
         "required": [
@@ -9922,6 +12235,43 @@
           "nombre": {
             "type": "string",
             "example": "Centro Histórico"
+          }
+        }
+      },
+      "ColoniaAdeudo": {
+        "type": "object",
+        "required": [
+          "colonia_id",
+          "colonia",
+          "predios_con_adeudo",
+          "predios_totales",
+          "monto_adeudado"
+        ],
+        "properties": {
+          "colonia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identificador de la capa colonias de Martin. Null agrupa predios sin colonia."
+          },
+          "colonia": {
+            "type": "string"
+          },
+          "predios_con_adeudo": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios_totales": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "969.98"
           }
         }
       },
@@ -9975,6 +12325,90 @@
           },
           "desglose_predial": {
             "$ref": "#/components/schemas/DesglosePredialPago"
+          }
+        }
+      },
+      "ConsultaIne": {
+        "type": "object",
+        "description": "Lo que respondió el proveedor sobre una INE del expediente (RF-DOC-03). No aprueba ni rechaza.",
+        "required": [
+          "documento_id",
+          "resultado",
+          "simulada",
+          "coincide_curp",
+          "coincide_nombre",
+          "consulto",
+          "consultado_en"
+        ],
+        "properties": {
+          "documento_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resultado": {
+            "type": "string",
+            "description": "`vigente`, `no_vigente` o `no_encontrada`.",
+            "example": "vigente"
+          },
+          "simulada": {
+            "type": "boolean",
+            "description": "La respondió el simulador: no dice nada de una credencial real."
+          },
+          "coincide_curp": {
+            "type": "boolean",
+            "description": "La CURP de la credencial es la de la cuenta que pidió el trámite (o la del titular, si la cuenta es de una empresa)."
+          },
+          "coincide_nombre": {
+            "type": "boolean",
+            "description": "El nombre de la credencial es el de esa misma persona."
+          },
+          "consulto": {
+            "type": "string",
+            "description": "Nombre del Gestor que preguntó."
+          },
+          "consultado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsultasIne": {
+        "type": "object",
+        "description": "Consultas de vigencia de la INE de un expediente.",
+        "required": [
+          "simulado",
+          "consultas"
+        ],
+        "properties": {
+          "simulado": {
+            "type": "boolean",
+            "description": "Hoy responde el simulador: la pantalla lo avisa antes de preguntar."
+          },
+          "consultas": {
+            "type": "array",
+            "description": "De la más nueva a la más vieja.",
+            "items": {
+              "$ref": "#/components/schemas/ConsultaIne"
+            }
+          }
+        }
+      },
+      "DecisionVinculacion": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; lo lee el ciudadano."
           }
         }
       },
@@ -10308,6 +12742,17 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "calle_declarada": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CalleDeclarada",
+                    "description": "Alta: la calle y las «entre calles» que declaró el solicitante, y si coincide con la del trazo (#506)."
+                  }
+                ]
+              },
               "caja_colonia": {
                 "type": [
                   "array",
@@ -10346,6 +12791,28 @@
                 },
                 "description": "Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre."
               },
+              "manzana_cercana": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ManzanaCercana",
+                    "description": "Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano."
+                  }
+                ]
+              },
+              "propuesta_manzana": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PropuestaManzanaOt",
+                    "description": "Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra."
+                  }
+                ]
+              },
               "observaciones": {
                 "type": [
                   "string",
@@ -10370,6 +12837,24 @@
                   "$ref": "#/components/schemas/PredioOrden"
                 },
                 "description": "Alta: el predio nuevo. Fusión: el que conserva la clave y los que se dan de baja.\nSubdivisión: la madre y, ya autorizada, los lotes nuevos."
+              },
+              "punto": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+              },
+              "terreno": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor."
               },
               "validacion": {
                 "oneOf": [
@@ -10397,6 +12882,34 @@
           }
         ]
       },
+      "CancelacionTramite": {
+        "type": "object",
+        "description": "Si el solicitante puede cancelar su trámite (DIO-12).",
+        "required": [
+          "puede"
+        ],
+        "properties": {
+          "puede": {
+            "type": "boolean",
+            "description": "Se puede cancelar ahora: en «recibido» siempre; en «en revisión», hasta una hora después de enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos."
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Hora límite para cancelar en «en revisión»; `null` si no la hay o ya no se puede."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué ya no se puede cancelar en «en revisión»."
+          }
+        }
+      },
       "DetalleTramite": {
         "allOf": [
           {
@@ -10409,6 +12922,10 @@
               "requisitos"
             ],
             "properties": {
+              "sin_cuenta": {
+                "type": "boolean",
+                "description": "El expediente de ventanilla no tiene una cuenta solicitante asociada."
+              },
               "eventos": {
                 "type": "array",
                 "items": {
@@ -10442,6 +12959,24 @@
                   "null"
                 ],
                 "description": "Nombre del Director que firmó. Solo para el personal; `null` para los demás."
+              },
+              "predial": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Predial de los predios del trámite, consultado por el sistema (DIO-13): `al_corriente`, `con_adeudo` o `exento`.\n`null` si no aplica (alta, pago de predial) o si quien consulta no puede ver el predio."
+              },
+              "cancelacion": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CancelacionTramite",
+                    "description": "Si se puede cancelar; `null` para quien no lo solicitó."
+                  }
+                ]
               }
             }
           }
@@ -10620,6 +13155,119 @@
           "subido_en": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EstadisticasAdeudo": {
+        "type": "object",
+        "required": [
+          "predios_con_adeudo",
+          "predios_totales",
+          "monto_adeudado",
+          "colonias"
+        ],
+        "properties": {
+          "predios_con_adeudo": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "predios_totales": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_adeudado": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "colonias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColoniaAdeudo"
+            }
+          }
+        }
+      },
+      "EstadisticasRecaudacion": {
+        "type": "object",
+        "required": [
+          "desde",
+          "hasta",
+          "total_pagos",
+          "monto_total",
+          "meses"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12"
+          },
+          "hasta": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12"
+          },
+          "total_pagos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto_total": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "meses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecaudacionMes"
+            }
+          }
+        }
+      },
+      "EstadisticasTramites": {
+        "type": "object",
+        "required": [
+          "total_tramites",
+          "terminados_con_tiempo",
+          "mediana_dias",
+          "promedio_dias",
+          "desglose"
+        ],
+        "properties": {
+          "total_tramites": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "terminados_con_tiempo": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Tr?mites en estado final con evento de cierre utilizable para los tiempos de atenci?n."
+          },
+          "mediana_dias": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+          },
+          "promedio_dias": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+          },
+          "desglose": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TramitesTipoEstado"
+            }
           }
         }
       },
@@ -10882,6 +13530,21 @@
               "string",
               "null"
             ]
+          },
+          "cedula_folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folio de la cédula catastral vigente, si la hay."
+          },
+          "cedula_vence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fin de la vigencia de esa cédula."
           },
           "clave": {
             "type": [
@@ -11243,7 +13906,8 @@
           "uuid",
           "superficie_m2",
           "estado",
-          "al_corriente"
+          "al_corriente",
+          "propio"
         ],
         "properties": {
           "al_corriente": {
@@ -11293,6 +13957,10 @@
               "null"
             ]
           },
+          "propio": {
+            "type": "boolean",
+            "description": "Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo."
+          },
           "superficie_m2": {
             "type": "string",
             "example": "212.50"
@@ -11327,21 +13995,25 @@
       },
       "OposicionAbierta": {
         "type": "object",
-        "description": "Cambio de propietario pedido sobre un predio tuyo.",
+        "description": "Cambio de propietario pedido sobre un predio tuyo o uno colindante.",
         "required": [
           "folio",
           "clave",
           "comprador",
           "plazo",
-          "opuesta"
+          "opuesta",
+          "vecino"
         ],
         "properties": {
           "clave": {
             "type": "string"
           },
           "comprador": {
-            "type": "string",
-            "description": "Quien dice haber comprado."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío."
           },
           "folio": {
             "type": "string",
@@ -11355,6 +14027,10 @@
             "type": "string",
             "format": "date",
             "description": "Último día para oponerte."
+          },
+          "vecino": {
+            "type": "boolean",
+            "description": "Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño."
           }
         }
       },
@@ -11424,6 +14100,24 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "OrdenDelTramite": {
+        "type": "object",
+        "description": "MIG-11 (#310): la orden de trabajo de un movimiento, para saber su paso real (por trazar, plano por autorizar…).",
+        "required": [
+          "id",
+          "estado"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`."
           }
         }
       },
@@ -11525,12 +14219,31 @@
           }
         }
       },
+      "ImpuestoPago": {
+        "type": "object",
+        "description": "Línea del desglose de impuestos del trámite.",
+        "required": ["nombre", "monto", "motivo"],
+        "properties": {
+          "nombre": { "type": "string", "example": "IVA" },
+          "monto": {
+            "type": ["string", "null"],
+            "description": "Importe en MXN como texto decimal. Nulo cuando el impuesto no aplica."
+          },
+          "motivo": {
+            "type": ["string", "null"],
+            "description": "Motivo de no aplicación, cuando corresponda.",
+            "example": "derecho municipal"
+          }
+        }
+      },
       "PagoTramite": {
         "type": "object",
         "description": "Cuánto cuesta el trámite y cómo van sus intentos de pago.",
         "required": [
           "exento",
           "monto",
+          "subtotal",
+          "impuestos",
           "conceptos",
           "cargos"
         ],
@@ -11554,7 +14267,18 @@
           },
           "monto": {
             "type": "string",
+            "description": "Total a pagar en MXN, incluidos los impuestos que correspondan.",
             "example": "969.98"
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Importe de los conceptos antes de los impuestos del desglose, en MXN.",
+            "example": "969.98"
+          },
+          "impuestos": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ImpuestoPago" },
+            "description": "Impuestos del cobro y su tratamiento. El predial permanece entre los conceptos del pago."
           },
           "orden": {
             "oneOf": [
@@ -11576,6 +14300,13 @@
                 "description": "Recibo oficial firmado; llega unos segundos después de que el pago se completa."
               }
             ]
+          },
+          "explicacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490)."
           }
         }
       },
@@ -11652,6 +14383,18 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PeticionVinculacionPorNombre": {
+        "required": [
+          "folio_recibo"
+        ],
+        "type": "object",
+        "properties": {
+          "folio_recibo": {
+            "type": "string",
+            "description": "Folio del último recibo predial del predio."
           }
         }
       },
@@ -11758,6 +14501,59 @@
           }
         }
       },
+      "PredioSugerido": {
+        "type": "object",
+        "description": "RF-VIN-05: predio que se sugiere por la CURP o el RFC de la cuenta. Datos mínimos: no da acceso.",
+        "required": [
+          "colonia",
+          "tipo_predio",
+          "termina_en"
+        ],
+        "properties": {
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Centro Histórico"
+          },
+          "termina_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos de la clave catastral.",
+            "example": "0008"
+          },
+          "tipo_predio": {
+            "type": "string",
+            "example": "urbano"
+          }
+        }
+      },
+      "PropuestaManzanaOt": {
+        "type": "object",
+        "description": "Propuesta de manzana de una orden de alta que espera la decisión del Director (#490).",
+        "required": [
+          "id",
+          "descripcion",
+          "propuesta_en"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "example": "Manzana 027 en Región 02-12 · orden 1"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "propuesta_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -11841,6 +14637,64 @@
             "format": "int16",
             "description": "Vista 3D: 0 a 3, color o textura dentro de su categoría.",
             "example": 1
+          }
+        }
+      },
+      "RecaudacionMes": {
+        "type": "object",
+        "required": [
+          "mes",
+          "pagos",
+          "monto",
+          "metodos"
+        ],
+        "properties": {
+          "mes": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12"
+          },
+          "pagos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
+          },
+          "metodos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecaudacionMetodo"
+            }
+          }
+        }
+      },
+      "RecaudacionMetodo": {
+        "type": "object",
+        "required": [
+          "metodo",
+          "pagos",
+          "monto"
+        ],
+        "properties": {
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "card",
+              "bank_account",
+              "store"
+            ]
+          },
+          "pagos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "monto": {
+            "type": "string",
+            "example": "969.98"
           }
         }
       },
@@ -11971,6 +14825,47 @@
           }
         }
       },
+      "RegionManzana": {
+        "type": "object",
+        "description": "Región donde puede ir la manzana que propone el Gestor (#490). `distancia_m` es 0 si el punto cae dentro; `siguiente_numero` es el que sigue al más alto de la región (con las propuestas pendientes), o el primero libre si ya se llegó a 999; `null` si no queda ninguno.",
+        "required": [
+          "id",
+          "nombre",
+          "distancia_m",
+          "ocupados"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Región 02-28 · AGEB 182-2"
+          },
+          "siguiente_numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 19
+          },
+          "ocupados": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Números que ya tienen manzana o propuesta pendiente en la región.",
+            "example": [1, 2, 3]
+          }
+        }
+      },
       "Regreso": {
         "type": "object",
         "required": [
@@ -11981,6 +14876,28 @@
             "type": "string",
             "description": "Lo que debe corregir el solicitante; obligatorio.",
             "example": "La superficie del título no coincide con la del predio"
+          }
+        }
+      },
+      "RegresoDirector": {
+        "type": "object",
+        "description": "Motivo con que el Director regresa una cédula o constancia.",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "description": "Lo que debe corregir: el Gestor en la cédula, el solicitante en la constancia; obligatorio.",
+            "example": "La INE no es legible"
+          },
+          "requisito": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CAS-04: en la constancia, clave del documento aprobado que el solicitante debe volver a subir; obligatorio ahí. En la cédula no se manda.",
+            "example": "INE"
           }
         }
       },
@@ -12231,6 +15148,31 @@
             ],
             "example": "Benito Juárez 100"
           },
+          "devolucion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal."
+          },
+          "mio": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal."
+          },
+          "orden": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrdenDelTramite",
+                "description": "MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal."
+              }
+            ]
+          },
           "dias_habiles": {
             "type": [
               "integer",
@@ -12288,6 +15230,13 @@
               "null"
             ],
             "description": "Obligatorio al rechazar; lo ve el solicitante."
+          },
+          "titular_documento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-DOC-06: al aprobar la escritura de una cédula o constancia, el titular tal como aparece en ella."
           }
         }
       },
@@ -12365,6 +15314,10 @@
           "permisos"
         ],
         "properties": {
+          "nombre": {
+            "type": ["string", "null"],
+            "description": "Nombre o razón social de la cuenta autenticada para mostrar en el portal."
+          },
           "elevada": {
             "type": "boolean",
             "description": "Segundo factor reciente (acciones sensibles del ciudadano)."
@@ -12401,6 +15354,14 @@
           "domicilio"
         ],
         "properties": {
+          "calle_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Calle del catálogo del mapa (`GET /calles/cercanas`). Sin ella, la calle del domicilio queda como referencia (#506)."
+          },
           "colonia_id": {
             "type": [
               "integer",
@@ -12412,15 +15373,78 @@
             "type": "string",
             "example": "Av. Universidad 1200"
           },
+          "entre_calles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Hasta dos calles del catálogo entre las que está el terreno (#506)."
+          },
+          "punto": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "`[longitud, latitud]` WGS84 donde el ciudadano marcó su terreno (opcional)."
+          },
           "superficie_m2": {
             "type": "string",
             "description": "Superficie según la escritura.",
             "example": "250.00"
           },
+          "terreno": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Qué declara el ciudadano que hay en el terreno (opcional): `baldio`, `casa_1`, `casa_2`, `casa_3`, `local`, `casa_con_local`, `en_construccion`, `bodega_taller` u `otro`. Lo oficial lo captura el Gestor."
+          },
           "tipo_predio": {
             "type": "string",
             "description": "`urbano`, `suburbano` o `rural`.",
             "example": "urbano"
+          }
+        }
+      },
+      "EdicionUsuario": {
+        "type": "object",
+        "description": "MIG-5: lo que se omite no cambia. El nombre va completo (nombre y primer apellido); el celular, a 10 dígitos.",
+        "properties": {
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre(s), hasta 100 caracteres."
+          },
+          "primer_apellido": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 100 caracteres."
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 100 caracteres; vacío lo quita."
+          },
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "10 dígitos; vuelve a quedar sin verificar."
           }
         }
       },
@@ -12482,6 +15506,36 @@
             "type": "string",
             "description": "Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.",
             "example": "Cobro duplicado; se devolvió en el panel de Openpay"
+          }
+        }
+      },
+      "SolicitudConsultaIne": {
+        "type": "object",
+        "description": "Lo que el Gestor toma de la credencial. Se usa para preguntar y comparar, y no se guarda.",
+        "required": [
+          "cic",
+          "identificador_ciudadano",
+          "curp",
+          "nombre"
+        ],
+        "properties": {
+          "cic": {
+            "type": "string",
+            "description": "Código de Identificación de Credencial, 9 dígitos.",
+            "example": "900000001"
+          },
+          "identificador_ciudadano": {
+            "type": "string",
+            "description": "Identificador del ciudadano, 9 dígitos.",
+            "example": "000000001"
+          },
+          "curp": {
+            "type": "string",
+            "description": "CURP del frente."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre completo del frente, en cualquier orden."
           }
         }
       },
@@ -12583,6 +15637,27 @@
               "null"
             ],
             "description": "Solo en la baja: `duplicado`, `error_registro`, `via_publica` o `sentencia`."
+          }
+        }
+      },
+      "SolicitudReferenciaPago": {
+        "type": "object",
+        "required": [
+          "metodo",
+          "correo"
+        ],
+        "properties": {
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "bank_account",
+              "store"
+            ]
+          },
+          "correo": {
+            "type": "string",
+            "format": "email",
+            "description": "Correo de contacto para el cargo. No crea una cuenta."
           }
         }
       },
@@ -12759,7 +15834,7 @@
               "string",
               "null"
             ],
-            "description": "MXN (por omisión) o UMA.",
+            "description": "Solo MXN (por omisión): una tarifa en UMA no se podría cobrar en línea.",
             "example": "MXN"
           },
           "vigente_desde": {
@@ -12842,6 +15917,30 @@
             "type": "string",
             "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
             "example": "INE"
+          }
+        }
+      },
+      "SugerenciasVinculacion": {
+        "type": "object",
+        "description": "RF-VIN-05: predios que se sugieren para vincular. Se vinculan con el folio del último recibo predial.",
+        "required": [
+          "identificador",
+          "predios"
+        ],
+        "properties": {
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC de la cuenta con que coinciden; null si no hay sugerencias.",
+            "example": "LOOA531113HTCPBN07"
+          },
+          "predios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioSugerido"
+            }
           }
         }
       },
@@ -13058,6 +16157,27 @@
             ],
             "description": "Error del último intento. Se conserva tras reintentar, hasta el siguiente intento.",
             "example": "falla de infraestructura: resend caído"
+          }
+        }
+      },
+      "TramitesTipoEstado": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "estado",
+          "tramites"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "tramites": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -13331,6 +16451,13 @@
             "description": "Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).",
             "example": "250.00"
           },
+          "sector_rural": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Número previsto para un alta rural sin manzana. Se asigna al autorizar."
+          },
           "traslape": {
             "type": [
               "string",
@@ -13458,6 +16585,29 @@
           "propuesta": {
             "type": "string",
             "example": "suburbana"
+          }
+        }
+      },
+      "ManzanaCercana": {
+        "type": "object",
+        "description": "Manzana más cercana al punto declarado; `id` es el de las teselas del mapa.",
+        "required": [
+          "id",
+          "numero",
+          "distancia_m"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "string",
+            "example": "012"
           }
         }
       },
@@ -13592,11 +16742,56 @@
           }
         }
       },
+      "RenglonSugerido": {
+        "type": "object",
+        "required": [
+          "tarifa_id",
+          "cantidad",
+          "importe"
+        ],
+        "properties": {
+          "tarifa_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "importe": {
+            "type": "string"
+          }
+        }
+      },
+      "SugerenciaCobro": {
+        "type": "object",
+        "required": [
+          "superficie_declarada_m2",
+          "renglones",
+          "total"
+        ],
+        "properties": {
+          "superficie_declarada_m2": {
+            "type": "string"
+          },
+          "renglones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenglonSugerido"
+            }
+          },
+          "total": {
+            "type": "string"
+          }
+        }
+      },
       "CobrosTramite": {
         "type": "object",
         "required": [
           "listo",
-          "tarifas"
+          "tarifas",
+          "avisos"
         ],
         "properties": {
           "listo": {
@@ -13618,6 +16813,49 @@
                 "$ref": "#/components/schemas/PropuestaCobroDto"
               }
             ]
+          },
+          "sugerencia": {
+            "description": "Cálculo orientativo del alta según la superficie declarada y las tarifas vigentes. Consultarlo no crea una orden.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SugerenciaCobro"
+              }
+            ]
+          },
+          "ot_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Orden de trabajo del trámite, para ver el trazo antes de decidir (#490)."
+          },
+          "avisos": {
+            "type": "array",
+            "description": "Lo que no cuadra en la propuesta por autorizar. Solo sugiere: no impide decidir (#490).",
+            "items": {
+              "$ref": "#/components/schemas/AvisoCobro"
+            }
+          }
+        }
+      },
+      "AvisoCobro": {
+        "type": "object",
+        "description": "Algo que no cuadra en un cobro. Solo se sugiere revisarlo: no impide autorizar ni rechazar (#490).",
+        "required": [
+          "clave",
+          "mensaje"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "`superficie` o `bloques`."
+          },
+          "mensaje": {
+            "type": "string"
           }
         }
       },
@@ -13710,6 +16948,13 @@
               "null"
             ],
             "description": "Nombre de la persona del padrón con esa CURP o RFC; `null` si no está."
+          },
+          "renapo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): `coincide`, `nombre_distinto`, `no_encontrada`, `dada_de_baja` o `sin_respuesta`; `null` si aún no se consulta. Con `no_encontrada` o `dada_de_baja` no se puede validar."
           },
           "cuenta_previa": {
             "type": "boolean",
@@ -13924,7 +17169,7 @@
             "items": {
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
-            "description": "Lo que el Gestor puede pedir."
+            "description": "Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10)."
           },
           "movimientos": {
             "type": [
@@ -13935,6 +17180,13 @@
               "$ref": "#/components/schemas/MovimientoCaso"
             },
             "description": "Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás."
+          },
+          "devolucion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal."
           }
         }
       },
@@ -14060,7 +17312,7 @@
         "properties": {
           "tipo": {
             "type": "string",
-            "description": "`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`."
+            "description": "`tomar`, `soltar`, `reparto`, `reasignar`, `liberar`, `devolver` (el Director devuelve el caso, con motivo) o `reenviar` (vuelve a esperar al Director)."
           },
           "de": {
             "type": [
@@ -14106,6 +17358,108 @@
             "minLength": 5,
             "maxLength": 2000,
             "description": "Por qué lo suelta; queda en el historial del caso."
+          }
+        }
+      },
+      "SolicitudPorNombre": {
+        "type": "object",
+        "description": "RF-VIN-05 (EVE-8): solicitud para vincular un predio que solo coincide por nombre. La cuenta ve la suya con datos mínimos; los campos de las personas y la clave solo llegan al Gestor (`null` para el ciudadano).",
+        "required": [
+          "id",
+          "estado",
+          "colonia",
+          "tipo_predio",
+          "termina_en",
+          "creada_en",
+          "motivo",
+          "predio",
+          "clave",
+          "cuenta_nombre",
+          "cuenta_curp",
+          "cuenta_correo",
+          "dueno_nombre",
+          "dueno_curp"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `aprobada` o `rechazada`."
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_predio": {
+            "type": "string"
+          },
+          "termina_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos de la clave catastral."
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo del rechazo, si lo hubo."
+          },
+          "predio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cuenta_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cuenta_curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC que declaró la cuenta."
+          },
+          "cuenta_correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueno_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueno_curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC del dueño en el padrón."
           }
         }
       },
@@ -14405,6 +17759,99 @@
           }
         }
       },
+      "DecisionClasificacion": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar."
+          }
+        }
+      },
+      "PropuestaClasificacion": {
+        "required": [
+          "id",
+          "predio",
+          "anterior",
+          "nueva",
+          "motivo",
+          "estado",
+          "mia",
+          "propuesta_en"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "predio": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "anterior": {
+            "type": "string",
+            "description": "Clasificación que tenía el predio al proponerse."
+          },
+          "nueva": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`por_autorizar`, `aprobada` o `rechazada`."
+          },
+          "motivo_decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mia": {
+            "type": "boolean",
+            "description": "La propuso quien pregunta: no la puede decidir."
+          },
+          "propuesta_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudClasificacion": {
+        "required": [
+          "tipo_registro",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo_registro": {
+            "type": "string",
+            "description": "`privado`, `dominio_publico_municipal`, `ejido` o `institucion`."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué cambia; lo lee el Director."
+          }
+        }
+      },
       "PropuestaValor": {
         "required": [
           "id",
@@ -14460,8 +17907,87 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "poligono": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Manzana: su contorno `[lng, lat]`, para verla en el mapa antes de decidir."
+          },
+          "lote": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Manzana propuesta desde una orden de alta: el lote que la originó."
+          },
+          "region_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Manzana: la región (id de las teselas) donde quedaría."
           }
         }
+      },
+      "SolicitudManzanaOt": {
+        "type": "object",
+        "properties": {
+          "objetivo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lote": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "poligono": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "motivo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objetivo",
+          "numero",
+          "lote",
+          "poligono",
+          "motivo"
+        ]
       },
       "SolicitudValor": {
         "required": [
@@ -14660,11 +18186,11 @@
           },
           "editable": {
             "type": "boolean",
-            "description": "El trámite todavía admite captura."
+            "description": "El trámite todavía admite captura y el caso no lo lleva otro Gestor."
           },
           "enviable": {
             "type": "boolean",
-            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado."
+            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado. En el alta, siempre `false`: va con el trazo."
           },
           "tipo_predio": {
             "type": "string"
@@ -14700,6 +18226,13 @@
               "$ref": "#/components/schemas/OpcionCaptura"
             },
             "description": "Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista."
+          },
+          "declarado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MIG-12 (#311): en el alta, lo que el ciudadano declaró que hay en el terreno (`baldio`, `casa_1`…); `null` en la cédula o si no declaró nada."
           }
         }
       },

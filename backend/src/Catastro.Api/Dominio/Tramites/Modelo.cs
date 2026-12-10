@@ -1,5 +1,6 @@
 using Catastro.Core;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Catastro.Api.Dominio.Tramites;
@@ -12,6 +13,9 @@ public sealed record SolicitudTramite(string Tipo, Guid Predio);
 
 /// <param name="Asignado">Gestor que lleva el caso (solo para el personal; <c>null</c> si está libre).</param>
 /// <param name="DiasHabiles">Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; <c>null</c> si el trámite terminó.</param>
+/// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
+/// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
+/// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
 public sealed record ResumenTramiteDto(
     string Folio,
     string Tipo,
@@ -23,12 +27,15 @@ public sealed record ResumenTramiteDto(
     string? Clave,
     string? Direccion,
     string? Asignado,
-    int? DiasHabiles)
+    int? DiasHabiles,
+    string? Devolucion,
+    OrdenDelTramite? Orden,
+    bool? Mio)
 {
     public static ResumenTramiteDto De(ResumenTramite r)
     {
         ArgumentNullException.ThrowIfNull(r);
-        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles);
+        return new(r.Folio, r.Tipo.Texto(), r.Estado.Texto(), r.FechaSolicitud, r.FechaLimite, r.Titular, r.PredioUuid, r.Clave, r.Direccion, r.Asignado, r.DiasHabiles, r.Devolucion, r.Orden, r.Mio);
     }
 }
 
@@ -61,9 +68,17 @@ public sealed record DocumentoRevisionDto(
 /// <param name="Documento">El último que se subió de este tipo; <c>null</c> si falta.</param>
 public sealed record RequisitoTramite(string Clave, string Nombre, bool Obligatorio, string? Condicion, DocumentoTramiteDto? Documento);
 
+/// <summary>DIO-12: si el solicitante puede cancelar su trámite.</summary>
+/// <param name="Puede">Se puede cancelar ahora.</param>
+/// <param name="Hasta">Hora límite, solo en «en revisión»; <c>null</c> si no la hay o ya no se puede.</param>
+/// <param name="Motivo">Por qué ya no se puede en «en revisión».</param>
+public sealed record CancelacionTramite(bool Puede, DateTimeOffset? Hasta, string? Motivo);
+
 /// <summary>Detalle con historial y requisitos (en Rust: el resumen aplanado con <c>serde(flatten)</c>).</summary>
 /// <param name="Gestor">Nombre del Gestor del caso; <c>null</c> para quien no es del personal.</param>
 /// <param name="Director">Nombre del Director que firmó; <c>null</c> para quien no es del personal.</param>
+/// <param name="Cancelacion">Si se puede cancelar; <c>null</c> para quien no lo solicitó.</param>
+/// <param name="Predial"><c>al_corriente</c>, <c>con_adeudo</c> o <c>exento</c>; <c>null</c> si no aplica o no se puede ver el predio.</param>
 public sealed record DetalleTramiteDto(
     string Folio,
     string Tipo,
@@ -80,7 +95,13 @@ public sealed record DetalleTramiteDto(
     string? Gestor,
     string? Director,
     string? Asignado,
-    int? DiasHabiles)
+    int? DiasHabiles,
+    CancelacionTramite? Cancelacion,
+    string? Predial,
+    string? Devolucion,
+    OrdenDelTramite? Orden,
+    bool? Mio,
+    bool SinCuenta)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -97,7 +118,13 @@ public sealed record DetalleTramiteDto(
             d.Gestor,
             d.Director,
             r.Asignado,
-            r.DiasHabiles);
+            r.DiasHabiles,
+            d.Cancelacion is { } c ? new CancelacionTramite(c.Puede, c.Hasta, c.Motivo) : null,
+            d.Predial is { } p ? EnumBd.Texto(p) : null,
+            r.Devolucion,
+            r.Orden,
+            r.Mio,
+            d.SinCuenta);
     }
 }
 
@@ -110,22 +137,49 @@ public sealed record ConsultaTramites(
     [property: FromQuery(Name = "abiertos")] bool? Abiertos,
     [property: FromQuery(Name = "pagina")] int? Pagina,
     [property: FromQuery(Name = "por_pagina")] int? PorPagina,
-    [property: FromQuery(Name = "caso")] string? Caso)
+    [property: FromQuery(Name = "caso")] string? Caso,
+    [property: FromQuery(Name = "gestor")] long? Gestor = null,
+    [property: FromQuery(Name = "persona")] string? Persona = null)
 {
     public FiltroTramites Filtro(bool abiertosPorOmision) => new(
         Estado is null ? null : ModeloTramites.Estado(Estado),
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
         Abiertos ?? abiertosPorOmision,
         Paginacion.Nueva(Pagina, PorPagina),
-        Caso is null or "libres" or "mios" ? Caso : throw new Validacion("caso", "Elige libres o mios"));
+        Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"),
+        Gestor is null or > 0 ? Gestor : throw new Validacion("gestor", "Elige un Gestor"),
+        PersonaValida(Persona));
+
+    /// <summary>MIG-4 (#239): una CURP (18) o un RFC (12 o 13) válidos, en mayúsculas.</summary>
+    private static string? PersonaValida(string? texto)
+    {
+        var t = (texto ?? "").Trim().ToUpperInvariant();
+        if (t.Length == 0)
+        {
+            return null;
+        }
+        try
+        {
+            return t.Length == 18 ? Curp.Nueva(t).Valor : Rfc.Nuevo(t).Valor;
+        }
+        catch (ErrorValor)
+        {
+            throw new Validacion("persona", "Escribe una CURP de 18 caracteres o un RFC de 12 o 13 válidos");
+        }
+    }
 }
 
 /// <param name="Aprobar">Dictamen de ventanilla.</param>
 /// <param name="Motivo">Obligatorio al rechazar; lo ve el solicitante.</param>
-public sealed record RevisionDocumento(bool Aprobar, string? Motivo);
+/// <param name="TitularDocumento">RF-DOC-06: al aprobar la escritura de una cédula o constancia, el titular tal como aparece en ella.</param>
+public sealed record RevisionDocumento(bool Aprobar, string? Motivo, string? TitularDocumento = null);
 
 /// <param name="Motivo">Lo que debe corregir el solicitante; obligatorio.</param>
 public sealed record Regreso(string Motivo);
+
+/// <param name="Motivo">Lo que debe corregir: el Gestor en la cédula, el solicitante en la constancia; obligatorio.</param>
+/// <param name="Requisito">RF-CAS-04: en la constancia, clave del documento aprobado que el solicitante debe volver a subir; obligatorio ahí.</param>
+public sealed record RegresoDirector(string Motivo, string? Requisito = null);
 
 /// <summary>Cédula o constancia ya emitida y firmada.</summary>
 /// <param name="Folio">CED-AAAA-nnnnnn o NAD-AAAA-nnnnnn.</param>

@@ -16,7 +16,7 @@ const ESTADOS: Record<string, { etiqueta: string; tono: 'info' | 'exito' | 'erro
 export function InstruccionesCargo({ cargo: c, fechaLimite }: { cargo: CargoTramiteOutput; fechaLimite?: string }) {
   const estado = ESTADOS[c.estado] ?? { etiqueta: c.estado, tono: 'info' as const }
   return (
-    <div className="flex flex-col gap-2 rounded-md border p-4">
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{METODOS[c.metodo] ?? c.metodo}</p>
         <Chip tono={estado.tono} tamano="chico">

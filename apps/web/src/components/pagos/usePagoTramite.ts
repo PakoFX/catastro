@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { interpretarError } from '@/lib/api/cliente'
-import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
+import { getPagoTramiteQueryKey, getPagoTramiteQueryOptions, getRecibosTramiteQueryKey, useVerificarPago } from '@/lib/api/endpoints/pagos/pagos'
 
 import { TOPE_MS, intervaloRecibo } from './esperaRecibo'
 
@@ -21,6 +21,10 @@ export function usePagoTramite(folio: string, onPagado?: () => void) {
     refetchInterval: (q) => intervaloRecibo(q.state.data?.data.orden?.estado === 'pagada', !!q.state.data?.data.recibo, agotada),
   })
   const esperando = pago.data?.data.orden?.estado === 'pagada' && !pago.data.data.recibo
+  const folioRecibo = pago.data?.data.recibo?.folio
+  useEffect(() => {
+    if (folioRecibo) void queryClient.invalidateQueries({ queryKey: getRecibosTramiteQueryKey(folio) })
+  }, [folio, folioRecibo, queryClient])
   useEffect(() => {
     if (!esperando) return
     const t = setTimeout(() => setAgotada(true), TOPE_MS)

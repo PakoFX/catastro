@@ -1,4 +1,5 @@
-import { Link } from '@tanstack/react-router'
+import { createLink, useLocation } from '@tanstack/react-router'
+import type { ComponentProps } from 'react'
 import {
   BarChart3,
   BookOpenCheck,
@@ -59,39 +60,54 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta?: R
 
 const item = 'flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-b1'
 
+const EnlaceSeccion = createLink(function Enlace({ actual, ...props }: ComponentProps<'a'> & { actual: boolean }) {
+  return <a {...props} aria-current={actual ? 'page' : undefined} />
+})
+
 export function MenuPersonal({ permisos }: { permisos: string[] }) {
   const puede = (s: (typeof SECCIONES)[number]) => !s.permiso || permisos.includes(s.permiso)
   // El administrador ve el mapa completo del backoffice; lo que no le toca (§4.2) aparece con candado.
   const verTodo = permisos.includes('usuario:administrar:todos')
   const visibles = SECCIONES.filter((s) => verTodo || puede(s))
+  const { pathname, search } = useLocation()
+  const rutaActual = pathname.replace(/\/$/, '')
+  const enRuta = visibles.filter((s) => puede(s) && s.ruta && (
+    rutaActual === s.ruta || (s.ruta !== '/personal' && rutaActual.startsWith(`${s.ruta}/`))
+  ))
+  const activa = enRuta.find((s) => s.search && Object.entries(s.search).every(([campo, valor]) => (
+    rutaActual === s.ruta && search[campo as keyof typeof search] === valor
+  ))) ?? enRuta.find((s) => !s.search)
+
   return (
-    <nav aria-label="Secciones" className="relative isolate overflow-hidden border-b bg-brand-wine text-white md:w-64 md:border-b-0 md:border-r">
-      <img src={motivoCoatzacoalcos} alt=""
-        className="pointer-events-none absolute -bottom-20 -left-16 -z-10 hidden size-80 max-w-none opacity-10 md:block" />
-      <ul className="flex gap-1 overflow-x-auto p-3 md:flex-col">
+    <nav aria-label="Secciones" tabIndex={0} className="relative isolate min-w-0 overflow-x-auto border-b bg-brand-wine text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white md:w-64 md:shrink-0 md:border-b-0 md:border-r dark:border-sidebar-border dark:bg-sidebar dark:text-sidebar-foreground dark:focus-visible:outline-sidebar-ring">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden md:block">
+        <img src={motivoCoatzacoalcos} alt="" className="absolute -bottom-20 -left-16 size-80 max-w-none opacity-10" />
+      </div>
+      <ul className="flex w-max min-w-full gap-1 p-3 md:w-full md:flex-col">
         {visibles.map((s) => {
           const { titulo, icono: Icono, ruta } = s
           return (
           <li key={titulo}>
             {!puede(s) ? (
-              <span aria-disabled="true" className={`${item} cursor-not-allowed text-white/75`}>
+              <span aria-disabled="true" className={`${item} cursor-not-allowed text-current/75`}>
                 <Lock className="size-5" aria-hidden />
                 {titulo}
                 <span className="sr-only">(sin permiso para tu rol)</span>
               </span>
             ) : ruta ? (
-              <Link
+              <EnlaceSeccion
                 to={ruta}
                 search={s.search}
-                activeOptions={{ exact: ruta === '/personal' }}
-                className={`${item} font-semibold hover:bg-white/10 aria-[current=page]:bg-white/20`}
+                actual={activa === s}
+                activeOptions={{ exact: ruta === '/personal', includeSearch: true }}
+                className={`${item} font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white aria-[current=page]:bg-white/20 dark:hover:bg-sidebar-accent dark:focus-visible:outline-sidebar-ring dark:aria-[current=page]:bg-sidebar-primary dark:aria-[current=page]:text-sidebar-primary-foreground`}
               >
                 <Icono className="size-5" aria-hidden />
                 {titulo}
-              </Link>
+              </EnlaceSeccion>
             ) : (
               // ponytail: secciones de fases siguientes; pasan a <Link> al crear su ruta.
-              <span aria-disabled="true" className={`${item} cursor-not-allowed text-white/75`}>
+              <span aria-disabled="true" className={`${item} cursor-not-allowed text-current/75`}>
                 <Icono className="size-5" aria-hidden />
                 {titulo}
                 <span className="sr-only">(próximamente)</span>

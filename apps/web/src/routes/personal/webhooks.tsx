@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -27,13 +28,13 @@ function Webhooks() {
   const datos = lista.data?.data
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina
         titulo="Webhooks de Openpay"
         descripcion="Avisos recibidos. El estado de cada cargo se vuelve a consultar en Openpay antes de aplicarse; un aviso repetido no se procesa dos veces."
       />
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Webhooks de Openpay">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Evento</TableHead>
@@ -47,7 +48,7 @@ function Webhooks() {
             {lista.isPending ? (
               <FilasCargando columnas={5} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={5}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={5} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={5}>Aún no llega ningún aviso de Openpay.</FilaMensaje>
             ) : (
@@ -75,6 +76,6 @@ function Webhooks() {
         </Table>
         <Paginacion pagina={pagina} porPagina={POR_PAGINA} total={datos?.total ?? 0} nombre="avisos" onCambiar={(p) => navegar({ search: { pagina: p } })} />
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }

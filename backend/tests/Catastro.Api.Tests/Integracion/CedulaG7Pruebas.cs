@@ -42,11 +42,7 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var llave = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, llave, kid, correoDir!, TextWriter.Null);
-        File.Delete(llave);
+        await Escenario.LlaveDe(dir);
 
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
         await Escenario.AsignarClave(predioId);
@@ -85,10 +81,16 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (ed, devuelta) = await Post(cDir, $"/api/v1/tramites/{folio}/regresar", new { motivo = "Falta un demérito por esquina" });
         Assert.Equal((HttpStatusCode.OK, "pagado"), (ed, Estado(devuelta)));
         Assert.Equal("Falta un demérito por esquina", devuelta.GetProperty("eventos").EnumerateArray().Last().GetProperty("motivo").GetString());
+        // MIG-9 (#308): la devolución queda en el historial del caso hasta que la cédula vuelve a firma.
+        Assert.Equal("Falta un demérito por esquina", (await Get(cGes, $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("devolucion").GetString());
         var (_, otraVez) = await Get(cGes, captura);
         Assert.Equal((true, true), (otraVez.GetProperty("editable").GetBoolean(), otraVez.GetProperty("enviable").GetBoolean()));
         Assert.Equal(HttpStatusCode.OK, (await Put(cGes, captura, datos)).Estado);
         Assert.Equal("por_autorizar", Estado((await Post(cGes, enviar)).Cuerpo));
+        var (_, caso) = await Get(cGes, $"/api/v1/tramites/{folio}/caso");
+        Assert.Equal(JsonValueKind.Null, caso.GetProperty("devolucion").ValueKind);
+        Assert.Equal(["devolver", "reenviar"], caso.GetProperty("movimientos").EnumerateArray().Select(m => m.GetProperty("tipo").GetString()!)
+            .Where(x => x is "devolver" or "reenviar").ToArray());
 
         var (ef, firmada) = await Post(cDir, firmar);
         Assert.Equal((HttpStatusCode.OK, "emitido"), (ef, Estado(firmada)));
@@ -111,12 +113,11 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (e1, c1) = await Post(cDir, $"/api/v1/tramites/{folioCedula}/regresar", new { motivo = "Revisa la tipología de la construcción" });
         Assert.Equal((HttpStatusCode.OK, "en_revision"), (e1, Estado(c1)));
 
-        // La constancia sigue yendo a observaciones para que la corrija el solicitante.
+        // La constancia va al solicitante y dice qué documento corrige (RF-CAS-04; el recorrido, en DevolucionConstanciaPruebas).
         var (_, constancia) = await Post(cCiu, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
         var folioConstancia = constancia.GetProperty("folio").GetString()!;
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_autorizar' WHERE folio = @folio", new { folio = folioConstancia });
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, $"/api/v1/tramites/{folioConstancia}/enviar-a-firma")).Estado); // solo la cédula
-        var (e2, c2) = await Post(cDir, $"/api/v1/tramites/{folioConstancia}/regresar", new { motivo = "El INE no es legible" });
-        Assert.Equal((HttpStatusCode.OK, "observaciones"), (e2, Estado(c2)));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, $"/api/v1/tramites/{folioConstancia}/regresar", new { motivo = "El INE no es legible" })).Estado);
     }
 }

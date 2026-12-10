@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Catastro.Api.Dominio.Catalogos;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Estadisticas;
@@ -13,7 +14,9 @@ using Catastro.Core.Valores;
 namespace Catastro.Api.Dominio.Ordenes;
 
 /// <summary>Lo que declara el ciudadano al dar de alta su predio.</summary>
-public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio);
+/// <param name="CalleId">#506: calle del catálogo del mapa; sin ella, el domicilio queda como referencia.</param>
+/// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
+public sealed record DatosAlta(string TipoPredio, decimal SuperficieM2, long? Colonia, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null);
 
 /// <summary>
 /// Casos de uso del editor cartográfico (RF-EDI-01..04), del alta en línea (RF-MOV-01), de los movimientos
@@ -52,8 +55,17 @@ public static class ServicioOrdenes
         ArgumentNullException.ThrowIfNull(s);
         var actor = ctx.ExigirActor();
         ValidarAlta(s);
+        if (s.Colonia is null)
+        {
+            throw new Validacion("colonia_id", "Elige la colonia");
+        }
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), ct);
+        if ((s.CalleId is not null || s.EntreCalles is { Length: > 0 })
+            && await tx.ValidarCalles(s.CalleId, s.EntreCalles ?? [], s.Punto, ct) is { } malo)
+        {
+            throw new Validacion(malo.Campo, malo.Mensaje);
+        }
+        var predio = await tx.CrearPredioEnTramite(s.TipoPredio, Math.Round(s.SuperficieM2, 2), s.Colonia, s.Domicilio.Trim(), s.Punto, s.Terreno, s.CalleId, s.EntreCalles, ct);
         var d = await CrearYDetallar(tx, reloj, TipoTramite.Alta, actor.UsuarioId, actor.PersonaId, [predio], ct);
         await tx.Confirmar(ct);
         return d;
@@ -62,6 +74,10 @@ public static class ServicioOrdenes
     public static void ValidarAlta(DatosAlta s)
     {
         ArgumentNullException.ThrowIfNull(s);
+        if (s.EntreCalles is { } entre && (entre.Length > 2 || entre.Distinct().Count() != entre.Length || (s.CalleId is { } c && entre.Contains(c))))
+        {
+            throw new Validacion("entre_calles", "Elige hasta dos calles distintas de la tuya");
+        }
         if (s.TipoPredio is not ("urbano" or "suburbano" or "rural"))
         {
             throw new Validacion("tipo_predio", "Elige urbano, suburbano o rural");
@@ -75,6 +91,17 @@ public static class ServicioOrdenes
         if (Encoding.UTF8.GetByteCount(domicilio) < 5)
         {
             throw new Validacion("domicilio", "Escribe la calle y el número");
+        }
+        if (s.Punto is { } punto && (punto is not [var lng, var lat]
+            || !double.IsFinite(lng) || !double.IsFinite(lat)
+            || lng < -94.63 || lng > -94.23
+            || lat < 18.05 || lat > 18.22))
+        {
+            throw new Validacion("punto", "Marca el terreno dentro del municipio");
+        }
+        if (s.Terreno is not null and not ("baldio" or "casa_1" or "casa_2" or "casa_3" or "local" or "casa_con_local" or "en_construccion" or "bodega_taller" or "otro"))
+        {
+            throw new Validacion("terreno", "Elige una de las opciones");
         }
     }
 
@@ -108,6 +135,11 @@ public static class ServicioOrdenes
         foreach (var uuid in predios)
         {
             var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+            // EVE-1: ver el predio (seguirlo, tenerlo por instrumento o haberlo vinculado) no basta para moverlo.
+            if (!await tx.EsDuenoVigente(p.PredioId, ct))
+            {
+                throw new Prohibido("Solo el dueño del predio puede pedir este movimiento");
+            }
             foreach (var abierto in new[] { TipoTramite.Fusion, TipoTramite.Subdivision, TipoTramite.Baja })
             {
                 if (await tx.TramiteAbierto(p.PredioId, abierto, ct) is { } folio)
@@ -196,17 +228,22 @@ public static class ServicioOrdenes
         where TTx : IRepoOrdenes
     {
         var excluir = d.Excluir();
+        var alta = d.TipoTramite == TipoTramite.Alta ? d.Trazo()?.PredioId : null;
         var cada = new List<ValidacionTrazo>(lotes.Count);
         foreach (var g in lotes)
         {
-            cada.Add(await tx.ValidarTrazo(excluir, g, ct));
+            cada.Add(await tx.ValidarTrazo(excluir, g, alta, ct));
         }
         var origen = d.TipoTramite == TipoTramite.Subdivision ? d.Trazo()?.PredioId : null;
         // Un polígono que se cruza consigo mismo no se compara con nada más (GEOS truena).
         var (encimados, dentro) = cada.All(v => v.Valida) && (lotes.Count > 1 || origen is not null)
             ? await tx.RevisarLotes(origen, lotes, ct)
             : (false, null);
-        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia());
+        // EVE-3: la fusión debe ser la unión de sus predios, no cualquier polígono editado.
+        var union = d.TipoTramite == TipoTramite.Fusion && lotes.Count == 1 && cada.All(v => v.Valida)
+            ? await tx.DiferenciaConUnion(excluir, lotes[0], ct)
+            : null;
+        return ReglasOrdenes.Evaluar(d.TipoTramite, cada, encimados, dentro, d.SuperficieReferencia(), union);
     }
 
     public static async Task<IReadOnlyList<ResumenOt>> Listar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, IReadOnlyList<EstadoOt> estados, CancellationToken ct = default)
@@ -289,17 +326,100 @@ public static class ServicioOrdenes
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.Descartar(), (tx, d, _) => tx.GuardarLotes(id, RenglonTrazo(d), [], ct), ct);
 
+    /// <summary>PAK-19: guarda el lote y propone su manzana sin publicarla en cartografía.</summary>
+    /// <summary>
+    /// #490: regiones para la manzana que propone el Gestor, de la más cercana a <paramref name="lon"/>/<paramref name="lat"/>
+    /// (el lote o el punto que marcó el ciudadano) a la más lejana, cada una con el siguiente número libre.
+    /// </summary>
+    public static async Task<IReadOnlyList<RegionManzana>> RegionesManzana(Pg almacen, Contexto ctx, long id, double lon, double lat, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        if (!double.IsFinite(lon) || Math.Abs(lon) > 180)
+        {
+            throw new Validacion("lon", "Longitud fuera de rango");
+        }
+        if (!double.IsFinite(lat) || Math.Abs(lat) > 90)
+        {
+            throw new Validacion("lat", "Latitud fuera de rango");
+        }
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
+        if (d.TipoTramite != TipoTramite.Alta)
+        {
+            throw new Conflicto("Solo se puede proponer una manzana desde una orden de alta");
+        }
+        var regiones = await tx.RegionesParaManzana(lon, lat, ct);
+        await tx.Confirmar(ct);
+        return regiones;
+    }
+
+    public static Task<DetalleOt> ProponerManzana(Pg almacen, Contexto ctx, IReloj reloj, long id, SolicitudManzanaOt solicitud, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reloj);
+        ArgumentNullException.ThrowIfNull(solicitud);
+        var motivo = ServicioValores.MotivoPropuesta(solicitud.Motivo);
+        var lote = Poligono(solicitud.Lote ?? []);
+        var poligono = Poligono(solicitud.Poligono ?? []);
+        return ConOt(almacen, ctx, id, new EventoOt.Trazar(), async (tx, d, actor) =>
+        {
+            if (d.TipoTramite != TipoTramite.Alta)
+            {
+                throw new Conflicto("Solo se puede proponer una manzana desde una orden de alta");
+            }
+            var v = (await ValidarEn(tx, d, [lote], ct)).Lotes[0];
+            if (!v.Valida || !v.DentroMunicipio || v.Traslape is not null || v.Manzana is not null || v.SectorRural is not null)
+            {
+                throw new Validacion("lote", "El lote debe estar dentro del municipio, sin manzana ni traslapes");
+            }
+            if (await tx.PropuestaManzanaPendiente(id, ct))
+            {
+                throw new Conflicto("Esta orden ya tiene una propuesta de manzana pendiente");
+            }
+            var nombre = await tx.NombreObjetivoValor("manzana", solicitud.Objetivo, ct) ?? throw new Validacion("objetivo", "Elige una región");
+            var (datos, descripcion) = await ServicioValores.DatosManzana(tx, solicitud.Objetivo, nombre, solicitud.Numero, poligono, ct);
+            if (!await tx.ManzanaCubreLote(poligono, lote, ct))
+            {
+                throw new Validacion("poligono", "La manzana debe quedar dentro del municipio y cubrir el lote completo");
+            }
+            datos["ot_id"] = id;
+            await tx.CrearPropuestaValor("manzana", datos.ToJsonString(), $"{descripcion} · orden {id}", motivo, reloj.Hoy(), actor.UsuarioId, ct);
+            await tx.GuardarLotes(id, RenglonTrazo(d), [lote], ct);
+        }, ct);
+    }
+
     public static Task<DetalleOt> Enviar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
         ConOt(almacen, ctx, id, new EventoOt.EnviarAAutorizacion(), async (tx, d, actor) =>
         {
-            // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
-            if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t || await tx.TramiteExento(t.Id, ct))
+            var v = await ValidarEn(tx, d, Poligonos(d.Lotes()), ct);
+            if (v.Problema is { } problema)
+            {
+                throw new Conflicto(problema);
+            }
+            if (d.TipoTramite != TipoTramite.Alta || await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is not { } t)
             {
                 return;
             }
-            var area = (await ValidarEn(tx, d, Poligonos(d.Lotes()), ct)).AreaM2;
-            if (tx is PgTx pg && await pg.DiferenciaPorSuperficie(t.Id, area, soloPagado: false, ct) is { } falta)
+            // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
+            // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
+            if (!await tx.EsDeOficio(t.Id, ct))
+            {
+                if (ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
+                {
+                    throw new Conflicto(sinVisita);
+                }
+                // MIG-12 (#311): en la visita el Gestor confirma el destino y captura las construcciones; sin eso el plano no va.
+                if (tx is PgTx captura && await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) is { } sinCaptura)
+                {
+                    throw new Conflicto(sinCaptura);
+                }
+            }
+            // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
+            if (await tx.TramiteExento(t.Id, ct))
+            {
+                return;
+            }
+            if (tx is PgTx pg && await pg.DiferenciaPorSuperficie(t.Id, v.AreaM2, soloPagado: false, ct) is { } falta)
             {
                 var conceptos = Cobro.Renglones(await pg.ConceptosVigentes(t.Tipo, ct), [falta]);
                 await pg.ProponerOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), actor.UsuarioId, DateTimeOffset.UtcNow.AddHours(Pagos.ServicioPagos.VigenciaOrdenHoras), ct);
@@ -307,9 +427,10 @@ public static class ServicioOrdenes
         }, ct);
 
     public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoDevolucion =>
         ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, _) =>
         {
+            await tx.RegistrarDevolucion(d.Resumen.TramiteFolio, motivo, ct); // MIG-9 (#308): historial del caso
             // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
             if (d.TipoTramite == TipoTramite.Alta && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
             {
@@ -322,6 +443,10 @@ public static class ServicioOrdenes
         where TTx : IRepoOrdenes
     {
         var u = await tx.UbicacionParaClave(geojson, ct) ?? throw new Conflicto("El trazo ya no cae dentro de una manzana");
+        if (!u.Alcanzan(1))
+        {
+            throw new Conflicto(u.SinClaves(1));
+        }
         ClaveCatastral clave;
         try
         {
@@ -403,7 +528,8 @@ public static class ServicioOrdenes
                 return;
             }
             var lotes = Poligonos(d.Lotes());
-            if ((await ValidarEn(tx, d, lotes, ct)).Problema is { } problema)
+            var validacion = await ValidarEn(tx, d, lotes, ct);
+            if (validacion.Problema is { } problema)
             {
                 throw new Conflicto(problema);
             }
@@ -415,9 +541,13 @@ public static class ServicioOrdenes
                 case TipoTramite.Alta:
                     {
                         if (tx is PgTx pg && !await tx.TramiteExento(t.Id, ct)
-                            && await pg.DiferenciaPorSuperficie(t.Id, lotes.Count == 0 ? 0 : (await ValidarEn(tx, d, lotes, ct)).AreaM2, soloPagado: true, ct) is not null)
+                            && await pg.DiferenciaPorSuperficie(t.Id, validacion.AreaM2, soloPagado: true, ct) is not null)
                         {
                             throw new Conflicto("El predio mide más de lo que se pagó: falta que se pague la diferencia");
+                        }
+                        if (validacion.Lotes[0].SectorRural is not null)
+                        {
+                            await tx.CrearSectorRural(id, ct);
                         }
                         var (u, dv) = await ClavePara(tx, lotes[0], ct);
                         rechazo = await tx.ActivarPredio(id, t.Id, trazo.PredioId, lotes[0], u, dv, null, $"Alta de predio por el trámite {folio}", ct);
@@ -443,6 +573,20 @@ public static class ServicioOrdenes
                         {
                             throw new Conflicto(m);
                         }
+                        // EVE-2: antes de tocar nada, que alcancen las claves de cada manzana para todos sus lotes.
+                        var porManzana = new Dictionary<long, (UbicacionClave U, int Lotes)>();
+                        foreach (var g in lotes)
+                        {
+                            var u = await tx.UbicacionParaClave(g, ct) ?? throw new Conflicto("Un lote ya no cae dentro de una manzana");
+                            porManzana[u.ManzanaId] = porManzana.TryGetValue(u.ManzanaId, out var x) ? (x.U, x.Lotes + 1) : (u, 1);
+                        }
+                        foreach (var (u, n) in porManzana.Values)
+                        {
+                            if (!u.Alcanzan(n))
+                            {
+                                throw new Conflicto(u.SinClaves(n));
+                            }
+                        }
                         await tx.DarDeBajaPredio(t.Id, madre, $"Baja por subdivisión (trámite {folio})", ct);
                         rechazo = null;
                         // RF-EDI-05: los lotes nuevos se numeran en espiral horaria.
@@ -465,6 +609,11 @@ public static class ServicioOrdenes
                 throw new Conflicto(rechazo);
             }
             await Firmar(tx, t, actor, ct);
+            // MIG-12 (#311): lo que capturó el Gestor (destino y construcciones) pasa al predio nuevo, igual que al firmar una cédula.
+            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx emitido)
+            {
+                await emitido.AplicarCaptura(t.Id, ct);
+            }
         }, ct, exigir);
 
     /// <summary>El movimiento aplicado deja el trámite emitido.</summary>

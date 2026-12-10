@@ -3,8 +3,10 @@ import { toast } from 'sonner'
 
 import { DialogoFormulario } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import {
   getCasoTramiteQueryKey,
@@ -14,11 +16,13 @@ import {
   useProgramarVisita,
   useRechazarTramite,
   useRegistrarVisita,
+  useReenviarAAutorizacion,
   useSoltarCaso,
   useTomarCaso,
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoFecha } from '@/lib/formato'
+import { motivoCaso } from '@/lib/motivo'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
@@ -70,7 +74,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const { folio } = t
   const queryClient = useQueryClient()
   const consulta = useQuery(getCasoTramiteQueryOptions(folio))
-  const [tomar, soltar, pedir, programar, registrar, rechazar, oponerse] = [
+  const [tomar, soltar, pedir, programar, registrar, rechazar, oponerse, reenviar] = [
     useTomarCaso(),
     useSoltarCaso(),
     usePedirDocumento(),
@@ -78,9 +82,12 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
     useRegistrarVisita(),
     useRechazarTramite(),
     useOponerseEnVentanilla(),
+    useReenviarAAutorizacion(),
   ]
   const c = consulta.data?.data
-  if (!c || CERRADOS.includes(t.estado)) return null
+  if (CERRADOS.includes(t.estado)) return null
+  if (consulta.isError) return <ErrorConsulta consulta={consulta} />
+  if (!c) return <Skeleton className="h-36 w-full" />
 
   async function listo(nuevo: CasoTramiteOutput | null, mensaje: string) {
     if (nuevo) queryClient.setQueryData(getCasoTramiteQueryKey(folio), { ...consulta.data!, data: nuevo })
@@ -97,43 +104,58 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
   const pendiente = c.visitas.find((v) => v.procede == null)
   const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
+  // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
+  // Las demás devoluciones (cobros, trazo, cédula, constancia; MIG-9) solo muestran el motivo.
+  const devuelto = t.orden?.estado === 'devuelta'
   const rechaza =
-    (trabajable && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
+    (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
   return (
     <Panel titulo="Caso">
-      {gestor && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-b1">{c.mio ? 'Lo llevas tú.' : c.asignado ? `Lo lleva ${c.asignado}.` : 'Está libre.'}</p>
-          {c.mio ? (
-            <DialogoMotivo
-              disparador={<Button variant="outline">Soltar caso</Button>}
-              titulo="Soltar caso"
-              descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
-              confirmar="Soltar caso"
-              variante="default"
-              minimo={5}
-              accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
-            />
-          ) : (
-            !c.asignado && (
-              <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
-                Tomar caso
-              </Button>
-            )
-          )}
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="wrap-anywhere text-b1">{gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+        {gestor && (c.mio ? (
+          <DialogoMotivo
+            disparador={<Button variant="outline">Soltar caso</Button>}
+            titulo="Soltar caso"
+            descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
+            confirmar="Soltar caso"
+            variante="default"
+            regla={motivoCaso}
+            accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
+          />
+        ) : (
+          !c.asignado && (
+            <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
+              Tomar caso
+            </Button>
+          )
+        ))}
+      </div>
+      {c.devolucion && (
+        <p className="text-b1">
+          <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
+        </p>
       )}
       {gestor && !c.mio && c.asignado && (
         <p className="text-sd text-muted-foreground">
           Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
-        {trabajable && ['en_revision', 'observaciones'].includes(t.estado) && (
+      <div className="flex flex-wrap gap-3 empty:hidden">
+        {trabajable && devuelto && ['en_revision', 'pagado'].includes(t.estado) && (
+          <Button disabled={reenviar.isPending} onClick={() => directo(reenviar.mutateAsync({ folio }), 'Reenviado al Director')}>
+            Reenviar a autorización
+          </Button>
+        )}
+        {trabajable && (['en_revision', 'observaciones'].includes(t.estado) || (devuelto && t.estado === 'pagado')) && (
           <DialogoFormulario
             disparador={<Button variant="outline">Pedir documento</Button>}
             titulo="Pedir un documento"
-            descripcion="El solicitante recibe un aviso y lo ve en su expediente."
+            descripcion={
+              devuelto
+                ? 'El solicitante recibe un aviso y lo ve en su expediente. Si el documento ya estaba aprobado, lo vuelve a subir.'
+                : 'El solicitante recibe un aviso y lo ve en su expediente.'
+            }
             confirmar="Pedir"
             campos={[
               { nombre: 'clave', etiqueta: 'Documento', tipo: 'opciones', opciones: c.tipos_documento.map((d) => ({ valor: d.clave, etiqueta: d.nombre })) },
@@ -180,7 +202,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             }
           />
         )}
-        {gestor && t.tipo === 'cambio_propietario' && t.estado === 'por_autorizar' && (
+        {gestor && t.tipo === 'cambio_propietario' && (t.estado === 'por_autorizar' || devuelto) && (
           <DialogoFormulario
             disparador={<Button variant="outline">Registrar oposición</Button>}
             titulo="Oposición en ventanilla"
@@ -206,7 +228,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             titulo="Rechazar en definitiva"
             descripcion="El trámite termina y el solicitante ve el motivo. No se puede reabrir."
             confirmar="Rechazar"
-            minimo={5}
+            regla={motivoCaso}
             accion={async (motivo) => {
               await rechazar.mutateAsync({ folio, data: { motivo } })
               await listo(null, 'Trámite rechazado')

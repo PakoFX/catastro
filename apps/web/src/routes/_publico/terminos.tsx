@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   Building2,
   Calendar,
@@ -13,7 +13,8 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+
+import { SeccionInformativa } from '@/components/marco/SeccionInformativa'
 
 export const Route = createFileRoute('/_publico/terminos')({
   head: () => ({ meta: [{ title: 'Términos de Uso · Catastro Coatzacoalcos' }] }),
@@ -22,12 +23,12 @@ export const Route = createFileRoute('/_publico/terminos')({
 
 function PaginaTerminosUso() {
   return (
-    <article className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
+    <article className="mx-auto flex [overflow-wrap:anywhere] max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
       {/* Encabezado Institucional */}
       <header className="flex flex-col gap-4 border-b border-border pb-8">
         <div className="flex flex-wrap items-center gap-2 text-sd font-medium text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-0.5 text-secondary-foreground">
-            <Landmark className="size-3.5" />
+            <Landmark aria-hidden className="size-3.5" />
             H. Ayuntamiento de Coatzacoalcos, Veracruz
           </span>
           <span className="text-border">•</span>
@@ -48,39 +49,39 @@ function PaginaTerminosUso() {
 
         {/* Resumen de aceptación */}
         <div className="flex items-start gap-3 rounded-lg border border-border bg-card p-4 shadow-sm">
-          <ShieldCheck className="size-5 shrink-0 text-primary mt-0.5" />
+          <ShieldCheck aria-hidden className="size-5 shrink-0 text-primary mt-0.5" />
           <p className="text-sd text-muted-foreground">
             El acceso, registro o utilización de los servicios digitales puestos a disposición a través de este portal
             implica la aceptación plena, expresa y sin reservas de todas las disposiciones contenidas en estos términos,
             así como en el{' '}
-            <a href="/privacidad" className="font-medium text-primary underline">
+            <Link to="/privacidad" className="font-medium text-primary underline">
               Aviso de Privacidad
-            </a>.
+            </Link>.
           </p>
         </div>
       </header>
 
       {/* 1. Marco Institucional y Sujeto Responsable */}
-      <Seccion titulo="1. Identidad Institucional y Prestador del Servicio">
+      <SeccionInformativa titulo="1. Identidad Institucional y Prestador del Servicio">
         <p className="text-b1 text-muted-foreground">
           El portal digital es operado por el <strong className="text-foreground">H. Ayuntamiento de Coatzacoalcos, Veracruz</strong>,
           a través de su Dirección de Catastro Municipal, con domicilio oficial en:
         </p>
         <div className="grid gap-3 sm:grid-cols-2 rounded-md border border-border bg-muted/30 p-4 text-sd">
           <div className="flex items-start gap-2.5">
-            <MapPin className="size-4 shrink-0 text-primary mt-0.5" />
+            <MapPin aria-hidden className="size-4 shrink-0 text-primary mt-0.5" />
             <span>
               <strong>Domicilio:</strong> Av. Ignacio Zaragoza No. 404, Colonia Centro, C.P. 96400, Coatzacoalcos, Ver.
             </span>
           </div>
           <div className="flex items-center gap-2.5">
-            <Phone className="size-4 shrink-0 text-primary" />
+            <Phone aria-hidden className="size-4 shrink-0 text-primary" />
             <span>
               <strong>Atención:</strong> 921 000 0000, ext. 1200 (Lunes a viernes de 8:00 a 15:00 h).
             </span>
           </div>
           <div className="flex items-center gap-2.5 sm:col-span-2">
-            <Mail className="size-4 shrink-0 text-primary" />
+            <Mail aria-hidden className="size-4 shrink-0 text-primary" />
             <span>
               <strong>Correo institucional:</strong>{' '}
               <a href="mailto:catastro@pakofx.online" className="text-primary underline">
@@ -89,15 +90,15 @@ function PaginaTerminosUso() {
             </span>
           </div>
         </div>
-      </Seccion>
+      </SeccionInformativa>
 
       {/* 2. Procesamiento de Pagos con Openpay (Cláusula obligatoria de Openpay / BBVA) */}
-      <Seccion titulo="2. Procesamiento de Pagos Electrónicos y Pasarela Openpay">
+      <SeccionInformativa titulo="2. Procesamiento de Pagos Electrónicos y Pasarela Openpay">
         <div className="rounded-lg border-2 border-primary/20 bg-card p-6 shadow-sm flex flex-col gap-4">
           <div className="flex items-center gap-3 border-b border-border pb-3">
-            <CreditCard className="size-6 text-primary" />
+            <CreditCard aria-hidden className="size-6 text-primary" />
             <div>
-              <h3 className="text-sh2 font-bold text-foreground">
+              <h3 className="text-sh1 font-bold text-foreground">
                 Pasarela de Pago Segura: Openpay (Grupo Financiero BBVA)
               </h3>
               <p className="text-sd text-muted-foreground">
@@ -117,7 +118,7 @@ function PaginaTerminosUso() {
 
             <div className="rounded-md border border-border bg-muted/40 p-4 text-sd space-y-2">
               <p className="font-semibold text-foreground flex items-center gap-2">
-                <Lock className="size-4 text-primary" /> Estándar Internacional PCI-DSS y No Almacenamiento de Tarjetas:
+                <Lock aria-hidden className="size-4 text-primary" /> Estándar Internacional PCI-DSS y No Almacenamiento de Tarjetas:
               </p>
               <p>
                 <strong>El H. Ayuntamiento de Coatzacoalcos no almacena ni procesa en sus servidores datos bancarios confidenciales</strong>{' '}
@@ -130,7 +131,7 @@ function PaginaTerminosUso() {
 
             <div className="rounded-md border border-border bg-muted/40 p-4 text-sd space-y-2">
               <p className="font-semibold text-foreground flex items-center gap-2">
-                <ShieldCheck className="size-4 text-primary" /> Herramientas Antifraude y Sesión de Dispositivo (OpenControl):
+                <ShieldCheck aria-hidden className="size-4 text-primary" /> Herramientas Antifraude y Sesión de Dispositivo (OpenControl):
               </p>
               <p>
                 Con la finalidad de salvaguardar la seguridad de las transacciones financieras y prevenir cargos no autorizados,
@@ -142,7 +143,7 @@ function PaginaTerminosUso() {
 
             <div className="rounded-md border border-border bg-muted/40 p-4 text-sd space-y-2">
               <p className="font-semibold text-foreground flex items-center gap-2">
-                <UserCheck className="size-4 text-primary" /> Protocolo de Autenticación Bancaria 3D Secure (3DS):
+                <UserCheck aria-hidden className="size-4 text-primary" /> Protocolo de Autenticación Bancaria 3D Secure (3DS):
               </p>
               <p>
                 Para transacciones con tarjetas bancarias participantes, el sistema cuenta con integración de autenticación
@@ -153,10 +154,10 @@ function PaginaTerminosUso() {
             </div>
           </div>
         </div>
-      </Seccion>
+      </SeccionInformativa>
 
       {/* 3. Métodos de Pago, Tiempos de Acreditación y Comprobantes */}
-      <Seccion titulo="3. Métodos de Pago Disponibles y Acreditación de Derechos">
+      <SeccionInformativa titulo="3. Métodos de Pago Disponibles y Acreditación de Derechos">
         <p className="text-b1 text-muted-foreground">
           Los derechos de expedición de trámites catastrales pueden liquidarse a través de los siguientes canales habilitados:
         </p>
@@ -164,8 +165,8 @@ function PaginaTerminosUso() {
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-md border border-border bg-card p-4 shadow-sm flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-2 text-sh2 font-bold text-foreground">
-                <CreditCard className="size-4 text-primary" /> Tarjeta de Crédito y Débito
+              <div className="flex items-center gap-2 text-sh1 font-bold text-foreground">
+                <CreditCard aria-hidden className="size-4 text-primary" /> Tarjeta de Crédito y Débito
               </div>
               <p className="mt-2 text-sd text-muted-foreground">
                 Aceptación de tarjetas Visa, Mastercard y American Express emitidas en territorio nacional o en el extranjero.
@@ -178,8 +179,8 @@ function PaginaTerminosUso() {
 
           <div className="rounded-md border border-border bg-card p-4 shadow-sm flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-2 text-sh2 font-bold text-foreground">
-                <Building2 className="size-4 text-primary" /> Transferencia SPEI
+              <div className="flex items-center gap-2 text-sh1 font-bold text-foreground">
+                <Building2 aria-hidden className="size-4 text-primary" /> Transferencia SPEI
               </div>
               <p className="mt-2 text-sd text-muted-foreground">
                 Generación de una CLABE interbancaria única de 18 dígitos asignada a su orden de pago con fecha de vigencia establecida.
@@ -192,8 +193,8 @@ function PaginaTerminosUso() {
 
           <div className="rounded-md border border-border bg-card p-4 shadow-sm flex flex-col justify-between">
             <div>
-              <div className="flex items-center gap-2 text-sh2 font-bold text-foreground">
-                <Receipt className="size-4 text-primary" /> Pago en Efectivo (Red Paynet)
+              <div className="flex items-center gap-2 text-sh1 font-bold text-foreground">
+                <Receipt aria-hidden className="size-4 text-primary" /> Pago en Efectivo (Red Paynet)
               </div>
               <p className="mt-2 text-sd text-muted-foreground">
                 Línea de captura con código de barras para liquidar en tiendas de conveniencia afiliadas (7-Eleven, Farmacias del Ahorro, Circle K, etc.).
@@ -204,10 +205,10 @@ function PaginaTerminosUso() {
             </div>
           </div>
         </div>
-      </Seccion>
+      </SeccionInformativa>
 
       {/* 4. Naturaleza Fiscal y Emisión de Documentos Oficiales */}
-      <Seccion titulo="4. Naturaleza Fiscal de los Derechos y Validez de Documentos">
+      <SeccionInformativa titulo="4. Naturaleza Fiscal de los Derechos y Validez de Documentos">
         <div className="space-y-3 text-b1 text-muted-foreground">
           <p>
             Los cobros efectuados corresponden al pago de derechos legalmente establecidos en el{' '}
@@ -217,28 +218,28 @@ function PaginaTerminosUso() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="rounded-md border border-border p-4 bg-muted/20">
-              <h4 className="text-sd font-bold text-foreground flex items-center gap-1.5">
-                <FileCheck className="size-4 text-primary" /> Validez Legal de Documentos Electrónicos
-              </h4>
+              <h3 className="text-sd font-bold text-foreground flex items-center gap-1.5">
+                <FileCheck aria-hidden className="size-4 text-primary" /> Validez Legal de Documentos Electrónicos
+              </h3>
               <p className="mt-1 text-sd text-muted-foreground">
                 Toda cédula catastral, constancia o certificado emitido en este portal cuenta con sello digital institucional, firma electrónica avanzada de la autoridad catastral y código bidimensional QR verificable públicamente en la dirección oficial de consulta, garantizando su autenticidad e inalterabilidad de conformidad con la <em>Ley de Firma Electrónica Avanzada</em> y la <em>Ley de Catastro del Estado de Veracruz</em>.
               </p>
             </div>
 
             <div className="rounded-md border border-border p-4 bg-muted/20">
-              <h4 className="text-sd font-bold text-foreground flex items-center gap-1.5">
-                <Receipt className="size-4 text-primary" /> Recibo Oficial de Ingresos
-              </h4>
+              <h3 className="text-sd font-bold text-foreground flex items-center gap-1.5">
+                <Receipt aria-hidden className="size-4 text-primary" /> Recibo Oficial de Ingresos
+              </h3>
               <p className="mt-1 text-sd text-muted-foreground">
                 Una vez que la pasarela Openpay notifica la recepción exitosa del pago al sistema municipal, se genera el Recibo Oficial de Pago con folio institucional único, el cual queda disponible de forma permanente para descarga en el expediente digital del ciudadano.
               </p>
             </div>
           </div>
         </div>
-      </Seccion>
+      </SeccionInformativa>
 
       {/* 5. Políticas de Cancelación, Aclaraciones y Devoluciones */}
-      <Seccion titulo="5. Políticas de Cancelación, Devoluciones y Aclaraciones">
+      <SeccionInformativa titulo="5. Políticas de Cancelación, Devoluciones y Aclaraciones">
         <div className="rounded-md border border-border bg-card p-5 space-y-3 text-b1 text-muted-foreground">
           <p>
             Por tratarse del pago de contribuciones y derechos fiscales para la prestación de un servicio público, las devoluciones
@@ -257,10 +258,10 @@ function PaginaTerminosUso() {
             </li>
           </ul>
         </div>
-      </Seccion>
+      </SeccionInformativa>
 
       {/* 6. Obligaciones y Responsabilidades del Usuario */}
-      <Seccion titulo="6. Obligaciones de los Usuarios y Uso Legítimo del Sistema">
+      <SeccionInformativa titulo="6. Obligaciones de los Usuarios y Uso Legítimo del Sistema">
         <div className="space-y-3 text-b1 text-muted-foreground">
           <p>Al hacer uso de este portal, el usuario se compromete expresamente a:</p>
           <ul className="flex flex-col gap-1.5 pl-5 list-disc text-sd text-muted-foreground">
@@ -270,10 +271,10 @@ function PaginaTerminosUso() {
             <li>No adulterar, reproducir ilícitamente ni falsificar sellos digitales, códigos QR ni firmas electrónicas institucionales, conductas que se encuentran tipificadas como delitos por el Código Penal para el Estado de Veracruz.</li>
           </ul>
         </div>
-      </Seccion>
+      </SeccionInformativa>
 
       {/* 7. Continuidad del Servicio y Jurisdicción */}
-      <Seccion titulo="7. Continuidad del Servicio, Modificaciones y Legislación Aplicable">
+      <SeccionInformativa titulo="7. Continuidad del Servicio, Modificaciones y Legislación Aplicable">
         <div className="space-y-3 text-b1 text-muted-foreground">
           <p>
             El H. Ayuntamiento procura la disponibilidad continua del servicio las 24 horas del día. No obstante, no se hace
@@ -290,20 +291,11 @@ function PaginaTerminosUso() {
           </p>
 
           <div className="flex items-center gap-2 pt-2 text-sd text-foreground font-medium border-t border-border">
-            <Calendar className="size-4 text-primary" />
+            <Calendar aria-hidden className="size-4 text-primary" />
             <span>Última revisión y actualización: <strong>Noviembre de 2026</strong>.</span>
           </div>
         </div>
-      </Seccion>
+      </SeccionInformativa>
     </article>
-  )
-}
-
-function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-sh1 font-semibold text-foreground">{titulo}</h2>
-      {children}
-    </section>
   )
 }

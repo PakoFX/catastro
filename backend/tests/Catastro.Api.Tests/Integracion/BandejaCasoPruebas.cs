@@ -55,7 +55,7 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
 
         Assert.Equal(HttpStatusCode.OK, (await Post(cGes, R("/caso/tomar"))).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cGes, R("/caso/soltar"), new { motivo = "no" })).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cOtro, R("/caso/soltar"), new { motivo = "No es mío" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cOtro, R("/caso/soltar"), new { motivo = "No es mi caso" })).Estado);
 
         var (e, caso) = await Post(cGes, R("/caso/soltar"), new { motivo = "Me toca ventanilla" });
         Assert.Equal(HttpStatusCode.OK, e);
@@ -66,9 +66,40 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         Assert.Equal("Me toca ventanilla", movimientos[1].GetProperty("motivo").GetString());
 
         // Ya libre: soltarlo otra vez no se puede.
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, R("/caso/soltar"), new { motivo = "Otra vez" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, R("/caso/soltar"), new { motivo = "Lo suelto otra vez" })).Estado);
         // El ciudadano no ve el historial del caso.
         Assert.Equal(JsonValueKind.Null, (await Get(cCiu, R("/caso"))).GetProperty("movimientos").ValueKind);
+    }
+
+    /// <summary>MIG-4 (#239): el personal (y desde MIG-13 el Administrador) filtra la bandeja por el Gestor que lleva el caso y por la CURP o RFC de la persona.</summary>
+    [Fact]
+    public async Task LaBandejaFiltraPorGestorYPorPersona()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cOtro, otro) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (suyo, id) = await Cedula(cCiu, ciu);
+        var (ajeno, _) = await Cedula(cOtro, otro);
+        await Escenario.Sql("UPDATE tramites.tramite SET asignado_a = @ges, asignado_en = now() WHERE tramite_id = @id", new { ges = ges.Valor, id });
+        var curp = await Escenario.Escalar<string>(
+            "SELECT p.curp FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u", new { u = ciu.Valor });
+        async Task<List<string>> Folios(HttpClient h, string q) =>
+            [.. (await Get(h, $"/api/v1/tramites?{q}&abiertos=false&por_pagina=100")).GetProperty("elementos").EnumerateArray().Select(x => x.GetProperty("folio").GetString()!)];
+
+        foreach (var personal in new[] { cGes, cDir, cAdm }) // MIG-13 (#451): el Administrador también ve la bandeja
+        {
+            var dePersona = await Folios(personal, $"persona={curp.ToLowerInvariant()}");
+            Assert.Contains(suyo, dePersona);
+            Assert.DoesNotContain(ajeno, dePersona);
+            var delGestor = await Folios(personal, $"gestor={ges.Valor}");
+            Assert.Contains(suyo, delGestor);
+            Assert.DoesNotContain(ajeno, delGestor);
+        }
+        var (e, p) = await Leer(await cDir.GetAsync(U("/api/v1/tramites?persona=XYZ123")));
+        Assert.True(e == HttpStatusCode.UnprocessableEntity && p.GetProperty("campos").TryGetProperty("persona", out _), p.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U($"/api/v1/tramites?persona={curp}"))).StatusCode);
     }
 
     [Fact]
@@ -78,7 +109,7 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         var (cGes, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (folio, _) = await Cedula(cCiu, ciu);
 
-        var (e, _) = await Post(cGes, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "CROQUIS", motivo = "Falta el croquis" });
+        var (e, _) = await Post(cGes, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "CARTA_PODER", motivo = "Falta la carta poder" });
         Assert.Equal(HttpStatusCode.OK, e);
         var caso = await Get(cGes, $"/api/v1/tramites/{folio}/caso");
         Assert.True(caso.GetProperty("mio").GetBoolean());

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Ejemplo de trazo</name>
+    <Placemark>
+      <name>Lote 1</name>
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>
+              -94.468806,18.140696,0 -94.468826,18.140589,0 -94.468914,18.140669,0 -94.468906,18.140713,0 -94.468806,18.140696,0
+            </coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

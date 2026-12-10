@@ -17,18 +17,18 @@ public class CuentasPruebas
         TieneTotp = false,
     };
 
+    // El conteo de fallos vive en la base (un UPDATE atómico); lo prueban las de integración.
     [Fact]
-    public void BloqueoAlQuintoFallo()
+    public void BloqueoTemporalVenceSolo()
     {
         var ahora = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         var u = NuevoUsuario();
-        for (var i = 0; i < 4; i++)
-        {
-            u.RegistrarFallo(ahora);
-        }
+        Assert.False(u.BloqueadoTemporalmente(ahora));
         u.PuedeIntentar(ahora);
-        u.RegistrarFallo(ahora);
+        u.BloqueadoHasta = ahora.AddMinutes(ReglasCuentas.MinutosBloqueo);
+        Assert.True(u.BloqueadoTemporalmente(ahora));
         Assert.Throws<Prohibido>(() => u.PuedeIntentar(ahora));
+        Assert.False(u.BloqueadoTemporalmente(ahora.AddMinutes(16)));
         u.PuedeIntentar(ahora.AddMinutes(16));
     }
 

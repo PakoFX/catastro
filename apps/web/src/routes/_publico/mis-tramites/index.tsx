@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
-import faro from '@/assets/banner-tramites-faro.jpg'
+import faro from '@/assets/banner-tramites-faro.webp'
 import { Chip } from '@/components/datos/Chip'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
@@ -14,6 +14,7 @@ import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramite
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { Contenedor } from '@/components/marco/Contenedor'
 
 const POR_PAGINA = 20
 
@@ -32,7 +33,7 @@ function MisTramites() {
   const datos = lista.data?.data
 
   return (
-    <div className="mx-auto flex max-w-[1800px] flex-col gap-6 px-4 py-8 sm:px-6">
+    <Contenedor className="flex flex-col gap-6 py-8">
       <BannerMunicipal foto={faro} />
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
@@ -45,7 +46,7 @@ function MisTramites() {
         </p>
       </header>
       <MarcoTabla>
-        <Table>
+        <Table movil="filas" aria-label="Mis trámites">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Folio</TableHead>
@@ -60,7 +61,7 @@ function MisTramites() {
             {lista.isPending ? (
               <FilasCargando columnas={6} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={6}>Aún no has solicitado trámites.</FilaMensaje>
             ) : (
@@ -68,21 +69,21 @@ function MisTramites() {
                 const e = estadoTramite(t.estado)
                 return (
                   <TableRow key={t.folio}>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Folio">
                       <Link to="/mis-tramites/$folio" params={{ folio: t.folio }} className="font-mono font-semibold text-primary underline">
                         {t.folio}
                       </Link>
                     </TableCell>
-                    <TableCell>{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Trámite">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</TableCell>
+                    <TableCell etiquetaMovil="Predio">
                       <span className="block">{t.direccion ?? '—'}</span>
                       <span className="font-mono text-sd text-muted-foreground">{formatoClave(t.clave)}</span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Estado">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                     </TableCell>
-                    <TableCell>{formatoFecha(t.fecha_solicitud)}</TableCell>
-                    <TableCell>{formatoDia(t.fecha_limite)}</TableCell>
+                    <TableCell etiquetaMovil="Solicitado">{formatoFecha(t.fecha_solicitud)}</TableCell>
+                    <TableCell etiquetaMovil="Fecha límite">{formatoDia(t.fecha_limite)}</TableCell>
                   </TableRow>
                 )
               })
@@ -97,6 +98,6 @@ function MisTramites() {
           onCambiar={(p) => navegar({ search: { pagina: p } })}
         />
       </MarcoTabla>
-    </div>
+    </Contenedor>
   )
 }

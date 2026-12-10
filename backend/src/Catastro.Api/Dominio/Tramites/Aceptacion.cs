@@ -26,7 +26,7 @@ public sealed class AceptacionModulo : IModulo
             .WithSummary("Manda al correo el código para aceptar la constancia.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("", Aceptar).WithName("aceptar_constancia")
-            .WithSummary("Acepta la constancia con el código; con el expediente completo pasa a revisión.")
+            .WithSummary("Acepta la constancia con el código; después el solicitante la manda a revisión.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
     }
 
@@ -82,12 +82,6 @@ public sealed class ServicioAceptacion(Pg pg, IReloj reloj, IAleatorio azar)
         {
             await tx.Confirmar(ct); // el intento cuenta aunque se responda error
             throw new Validacion("codigo", "El código no es correcto o ya venció");
-        }
-        var (requisitos, vigentes) = await tx.Expediente(folio, ct);
-        if (Documentos.Situacion(requisitos, vigentes).Completo
-            && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.DocumentosCompletos, null, null), ct))
-        {
-            throw new Conflicto("El trámite cambió mientras tanto; vuelve a cargarlo");
         }
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);

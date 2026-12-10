@@ -8,8 +8,23 @@ using Dapper;
 namespace Catastro.Api.Infra.Postgres;
 
 /// <summary>Casos del Gestor (0040): quién lo lleva, documentos pedidos, visitas, rechazo y devolución.</summary>
-public sealed partial class PgTx
+public sealed partial class PgTx : IRepoDevolucion
 {
+    /// <summary>RF-CAS-04 (#234): el Director reabre un documento aprobado al regresar la constancia (0066).</summary>
+    public Task<bool> ReabrirDocumento(DocumentoId documento, string motivo, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT tramites.reabrir_documento(@documento, @motivo)", new { documento = documento.Valor, motivo }, ct));
+
+    /// <summary>MIG-9 (#308): la devolución del Director queda en el historial del caso (0077).</summary>
+    public async Task RegistrarDevolucion(string folio, string motivo, CancellationToken ct = default)
+    {
+        if (!await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT tramites.registrar_devolucion(@folio, @motivo)", new { folio, motivo }, ct)))
+        {
+            throw new Conflicto("Solo el Director devuelve un caso, y con motivo");
+        }
+    }
+
     public async Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<long?>(Cmd(
             "SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct)) is { } u ? new UsuarioId(u) : null;
@@ -37,18 +52,49 @@ public sealed partial class PgTx
     public Task<int> RepartirCasos(CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<int>(Cmd("SELECT tramites.repartir_casos()", null, ct));
 
+    /// <summary>
+    /// MIG-14 (#452): el trámite visible por RLS, sin candado. El Administrador solo lee trámites (no tiene la política de UPDATE);
+    /// <c>reasignar_caso</c> bloquea la fila por dentro.
+    /// </summary>
+    public async Task<TramiteId?> TramiteVisible(string folio, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio }, ct)) is { } id
+            ? new TramiteId(id)
+            : null;
+
+    /// <summary>MIG-12 (#311): estado de la orden de trabajo más reciente del trámite; <c>null</c> = todavía no tiene.</summary>
+    public Task<string?> EstadoOrden(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT estado::text FROM tramites.orden_trabajo WHERE tramite_id = @t ORDER BY ot_id DESC LIMIT 1", new { t = tramite.Valor }, ct));
+
+    /// <summary>MIG-12 (#311): lo que el ciudadano declaró que hay en el terreno al pedir el alta (0079); <c>null</c> = nada.</summary>
+    public Task<string?> TerrenoDeclarado(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            SELECT p.terreno_declarado FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+             WHERE tp.tramite_id = @t ORDER BY p.predio_id LIMIT 1
+            """,
+            new { t = tramite.Valor },
+            ct));
+
     /// <summary>RF-CAS-06: <c>ok</c>, o por qué no: <c>prohibido</c>, <c>cerrado</c>, <c>gestor</c>, <c>propio</c> o <c>mismo</c>.</summary>
     public async Task<string> ReasignarCaso(TramiteId tramite, UsuarioId gestor, string motivo, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<string>(Cmd(
             "SELECT tramites.reasignar_caso(@id, @gestor, @motivo)", new { id = tramite.Valor, gestor = gestor.Valor, motivo }, ct)) ?? "prohibido";
 
     /// <summary>Gestores activos y cuántos casos abiertos lleva cada uno (solo para el Director).</summary>
-    public async Task<IReadOnlyList<GestorCaso>> GestoresActivos(CancellationToken ct = default) =>
-        [.. await Conexion.QueryAsync<GestorCaso>(Cmd("SELECT usuario_id AS id, nombre, abiertos FROM tramites.gestores_activos()", null, ct))];
+    public async Task<IReadOnlyList<GestorCaso>> GestoresActivos(string? folio = null, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<GestorCaso>(Cmd(
+            """
+            SELECT g.usuario_id AS id, g.nombre, g.abiertos FROM tramites.gestores_activos() g
+             WHERE NOT EXISTS (SELECT 1 FROM tramites.tramite t
+                                WHERE t.folio = @folio AND g.usuario_id IN (t.asignado_a, t.solicitante_id))
+            """,
+            new { folio },
+            ct))];
 
     private sealed record FilaCaso(
         long TramiteId, string? AsignadoNombre, long? AsignadoA, string? MotivoCambio, decimal? Porcentaje, string? Transmite, string? ClaveSolicitada, string? CausaBaja,
-        bool DatosDePersonal, bool FaltaAceptar);
+        bool DatosDePersonal, bool FaltaAceptar, string? Devolucion);
 
     private sealed record FilaMovimientoCaso(string Tipo, string? De, string? A, string? Por, string? Motivo, DateTime CreadoEn);
 
@@ -60,9 +106,10 @@ public sealed partial class PgTx
             $"""
             SELECT t.tramite_id, {NombreDe("p")} AS asignado_nombre, t.asignado_a, t.motivo_cambio, t.porcentaje,
                    {NombreDe("tr")} AS transmite, t.clave_solicitada, t.causa_baja,
-                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR'), false) AS datos_de_personal,
+                   coalesce(seguridad.rol_actual() IN ('GES', 'DIR', 'ADM'), false) AS datos_de_personal,
                    t.tipo = 'no_adeudo' AND t.estado = 'recibido' AND NOT EXISTS (
-                       SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar
+                       SELECT 1 FROM tramites.aceptacion a WHERE a.tramite_id = t.tramite_id AND a.aceptada_en IS NOT NULL) AS falta_aceptar,
+                   tramites.devolucion_pendiente(t.tramite_id) AS devolucion
               FROM tramites.tramite t
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.asignado_a
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
@@ -80,7 +127,7 @@ public sealed partial class PgTx
             new { id = f.TramiteId },
             ct))).Select(v => new VisitaTramite(v.VisitaId, Utc(v.Programada), v.Nota, v.Procede, v.Resultado, v.RealizadaEn is { } r ? Utc(r) : null)).ToList();
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
-            ? [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd("SELECT clave, nombre FROM catalogo.tipo_documento ORDER BY nombre", null, ct))]
+            ? await DocumentosPedibles(new TramiteId(f.TramiteId), ct)
             : [];
         // RLS (0052): solo el personal ve el historial del caso.
         var movimientos = f.DatosDePersonal
@@ -112,15 +159,51 @@ public sealed partial class PgTx
             f.FaltaAceptar,
             visitas,
             tipos,
-            movimientos);
+            movimientos,
+            f.DatosDePersonal ? f.Devolucion : null);
     }
 
-    /// <summary><c>false</c> si el tipo no existe o ya se había pedido.</summary>
+    /// <summary><c>false</c> si el tipo no existe, lo consulta el sistema (DIO-13) o ya se había pedido.</summary>
+    /// <summary>
+    /// MIG-10 (#309): lo que el Gestor puede pedir en este trámite. Solo los requisitos de su tipo (y del tipo de persona
+    /// que lo pidió), sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el
+    /// expediente. Con la orden devuelta (RF-CAS-04) sí se ofrecen los aprobados, para reabrirlos.
+    /// </summary>
+    public async Task<IReadOnlyList<TipoDocumentoCaso>> DocumentosPedibles(TramiteId tramite, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd(
+            """
+            SELECT d.clave, d.nombre
+              FROM tramites.tramite t
+              JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo
+              JOIN catalogo.tipo_documento d ON d.tipo_documento_id = r.tipo_documento_id
+              LEFT JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+              LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
+             WHERE t.tramite_id = @id
+               AND NOT d.consulta_sistema
+               AND (p.tipo_persona IS NULL OR (r.tipo_persona IS NULL OR r.tipo_persona = p.tipo_persona)
+                                              AND (d.aplica_a = 'ambas' OR d.aplica_a::text = p.tipo_persona::text))
+               AND NOT EXISTS (SELECT 1 FROM tramites.documento_solicitado s
+                                WHERE s.tramite_id = t.tramite_id AND s.tipo_documento_id = d.tipo_documento_id)
+               AND NOT EXISTS (
+                   SELECT 1 FROM tramites.documento x
+                    WHERE x.tramite_id = t.tramite_id AND x.tipo_documento_id = d.tipo_documento_id
+                      AND x.estado NOT IN ('rechazado', 'vencido')
+                      AND NOT EXISTS (SELECT 1 FROM tramites.documento n
+                                       WHERE n.tramite_id = x.tramite_id AND n.tipo_documento_id = x.tipo_documento_id
+                                         AND n.documento_id > x.documento_id)
+                      AND NOT (x.estado IN ('aprobado_automatico', 'aprobado_manual')
+                               AND EXISTS (SELECT 1 FROM tramites.orden_trabajo w
+                                            WHERE w.tramite_id = t.tramite_id AND w.estado::text = 'devuelta')))
+             ORDER BY d.nombre
+            """,
+            new { id = tramite.Valor },
+            ct))];
+
     public async Task<bool> PedirDocumento(TramiteId tramite, string clave, string motivo, UsuarioId por, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd(
             """
             INSERT INTO tramites.documento_solicitado (tramite_id, tipo_documento_id, motivo, pedido_por)
-            SELECT @id, tipo_documento_id, @motivo, @por FROM catalogo.tipo_documento WHERE clave = @clave
+            SELECT @id, tipo_documento_id, @motivo, @por FROM catalogo.tipo_documento WHERE clave = @clave AND NOT consulta_sistema
             ON CONFLICT DO NOTHING
             """,
             new { id = tramite.Valor, clave, motivo, por = por.Valor },

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
@@ -17,7 +17,10 @@ export const PropuestaValor = zod.object({
   "estado": zod.string().describe('`por_autorizar`, `aprobada`, `devuelta` o `rechazada`.'),
   "motivo_decision": zod.string().nullish(),
   "mia": zod.boolean().describe('La propuso quien pregunta: no la puede decidir.'),
-  "propuesta_en": zod.iso.datetime({"offset":true}).nullish()
+  "propuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "poligono": zod.array(zod.array(zod.number())).nullish().describe('Manzana: su contorno `[lng, lat]`, para verla en el mapa antes de decidir.'),
+  "lote": zod.array(zod.array(zod.number())).nullish().describe('Manzana propuesta desde una orden de alta: el lote que la originó.'),
+  "region_id": zod.int().nullish().describe('Manzana: la región (id de las teselas) donde quedaría.')
 })
 
 export type PropuestaValor = zod.input<typeof PropuestaValor>;

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
+import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
@@ -24,7 +25,7 @@ function Recuperar() {
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '' } })
 
   return (
-    <LayoutAcceso panelAmplio>
+    <LayoutAcceso>
       {solicitar.isSuccess ? (
         // La API contesta 202 exista o no la cuenta: no revelamos qué cuentas existen.
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
@@ -32,7 +33,8 @@ function Recuperar() {
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
           <p className="text-muted-foreground">
             Si <strong className="text-foreground">{form.getValues('correo')}</strong> tiene una cuenta, llegará un enlace a su
-            correo para cambiar la contraseña. Vence en 30 minutos.
+            correo para cambiar la contraseña. Vence en 30 minutos. Si pides otro antes de un minuto, no se manda: espera el que
+            ya viene en camino.
           </p>
           <Button asChild variant="outline">
             <Link to="/ingreso">Volver a iniciar sesión</Link>
@@ -59,6 +61,7 @@ function Recuperar() {
           <Link to="/ingreso" className="text-center text-sd font-semibold text-primary underline-offset-4 hover:underline">
             Volver a iniciar sesión
           </Link>
+          <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
         </>
       )}
     </LayoutAcceso>

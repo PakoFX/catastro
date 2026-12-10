@@ -9,7 +9,10 @@ namespace Catastro.Api.Dominio.Ordenes;
 
 /// <param name="TipoPredio"><c>urbano</c>, <c>suburbano</c> o <c>rural</c>.</param>
 /// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>).</param>
-public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio)
+/// <param name="Domicilio">Calle y número. Con <c>calle_id</c>, la calle es la del catálogo; sin ella, es una referencia.</param>
+/// <param name="CalleId">#506: calle del catálogo del mapa (<c>GET /calles/cercanas</c>).</param>
+/// <param name="EntreCalles">#506: hasta dos calles del catálogo entre las que está el terreno.</param>
+public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null, long? CalleId = null, long[]? EntreCalles = null)
 {
     public DatosAlta Datos() => new(
         TipoPredio,
@@ -17,7 +20,11 @@ public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long?
             ? s
             : throw new Validacion("superficie_m2", "El dato no tiene el formato esperado"),
         ColoniaId,
-        Domicilio);
+        Domicilio,
+        Punto,
+        Terreno,
+        CalleId,
+        EntreCalles);
 }
 
 /// <param name="Tipo"><c>fusion</c>, <c>subdivision</c> o <c>baja</c>.</param>
@@ -27,6 +34,9 @@ public sealed record SolicitudMovimiento(string Tipo, Guid[] Predios, string? Ca
 
 /// <summary>Lotes del trazo: cada uno, vértices <c>[longitud, latitud]</c> en WGS84; el anillo se cierra solo.</summary>
 public sealed record Trazo(double[][][] Poligonos);
+
+/// <summary>Manzana propuesta para un lote que aún no tiene cobertura, con ambos trazos en WGS84.</summary>
+public sealed record SolicitudManzanaOt(long Objetivo, int Numero, double[][] Lote, double[][] Poligono, string Motivo);
 
 /// <param name="Clave">Clave catastral de 22 dígitos (los espacios se ignoran).</param>
 /// <param name="Motivo"><c>compra</c> (o donación), <c>herencia</c> o <c>sentencia</c>; por omisión <c>compra</c>.</param>
@@ -67,6 +77,7 @@ public sealed record ValidacionLote(bool Valida, string AreaM2, bool DentroMunic
 /// <param name="ReferenciaM2">Escritura (alta), suma de los predios (fusión) o predio madre (subdivisión).</param>
 /// <param name="DentroMunicipio">Todos los lotes dentro del municipio.</param>
 /// <param name="Manzana">Manzana del primer lote.</param>
+/// <param name="SectorRural">Número previsto para un alta rural sin manzana. Se asigna al autorizar.</param>
 /// <param name="Traslape">Primer predio con el que algún lote se encima.</param>
 /// <param name="DentroOrigen">Subdivisión: los lotes quedan dentro de la madre.</param>
 /// <param name="Cuadra">Subdivisión: la suma de los lotes cuadra con la madre.</param>
@@ -77,6 +88,7 @@ public sealed record ValidacionTrazoDto(
     string ReferenciaM2,
     bool DentroMunicipio,
     string? Manzana,
+    string? SectorRural,
     string? Traslape,
     bool? DentroOrigen,
     bool? Cuadra,
@@ -92,6 +104,7 @@ public sealed record ValidacionTrazoDto(
             TextoOrden.Decimal(v.ReferenciaM2),
             v.Lotes.Count > 0 && v.Lotes.All(l => l.DentroMunicipio),
             v.Lotes.Select(l => l.Manzana).FirstOrDefault(m => m is not null),
+            v.Lotes.Select(l => l.SectorRural).FirstOrDefault(m => m is not null),
             v.Lotes.Select(l => l.Traslape).FirstOrDefault(t => t is not null),
             v.DentroOrigen,
             v.Cuadra,
@@ -156,6 +169,9 @@ public sealed record OposicionOrden(
 /// <param name="Validacion">Cómo valida hoy el borrador (solo con la orden abierta).</param>
 /// <param name="Oposicion">Cambio de propietario: plazo de oposición, oposición y resolución.</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio, la propuesta y el motivo.</param>
+/// <param name="ManzanaCercana">Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano.</param>
+/// <param name="PropuestaManzana">Propuesta de manzana de la orden que espera al Director; mientras exista no se propone otra.</param>
+/// <param name="CalleDeclarada">#506: alta: la calle y las «entre calles» que declaró el solicitante, y si coincide con la del trazo.</param>
 public sealed record DetalleOrden(
     long Id,
     string Estado,
@@ -174,7 +190,12 @@ public sealed record DetalleOrden(
     IReadOnlyList<double[][]> Lotes,
     ValidacionTrazoDto? Validacion,
     OposicionOrden? Oposicion,
-    ZonaOrden? Zona)
+    ZonaOrden? Zona,
+    double[]? Punto,
+    string? Terreno,
+    ManzanaCercana? ManzanaCercana,
+    PropuestaManzanaOt? PropuestaManzana,
+    CalleDeclarada? CalleDeclarada)
 {
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
@@ -191,12 +212,18 @@ public sealed record DetalleOrden(
             d.Lotes(),
             v is null ? null : ValidacionTrazoDto.De(v),
             d.Oposicion is null ? null : OposicionOrden.De(d.Oposicion),
-            d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null);
+            d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null,
+            d.Punto,
+            d.Terreno,
+            d.Cercana,
+            d.PropuestaManzana,
+            d.CalleDeclarada);
     }
 }
 
-/// <summary>Cambio de propietario pedido sobre un predio tuyo.</summary>
-/// <param name="Comprador">Quien dice haber comprado.</param>
+/// <summary>Cambio de propietario pedido sobre un predio tuyo o uno colindante.</summary>
+/// <param name="Comprador">Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío.</param>
 /// <param name="Plazo">Último día para oponerte.</param>
 /// <param name="Opuesta">Ya te opusiste; espera la resolución del Director.</param>
-public sealed record OposicionAbierta(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
+/// <param name="Vecino">Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño.</param>
+public sealed record OposicionAbierta(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);

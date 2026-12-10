@@ -124,7 +124,7 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 - Quien captura un movimiento no lo autoriza: `autorizado_por <> capturado_por`.
 - El editor no autoriza sus propios trazos.
-- El administrador no autoriza trámites: el rol ADM no tiene ningún permiso `tramite:*`.
+- El administrador no autoriza trámites: ve trámites y reasigna casos (`tramite:ver:todos`, `caso:reasignar:todos`, ADR-0011) y ve el mapa del personal y los recibos del predio (`predio:ver:todos`, MIG-19), pero no pide, firma ni autoriza, y cada asignación queda en la bitácora.
 - El cajero no puede cancelar un recibo que él mismo emitió sin justificación registrada.
 
 ### 4.3 Implementación
@@ -149,7 +149,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-CTA-02 | Registro de persona moral (razón social, RFC de 12, representante con CURP) | M |
 | RF-CTA-03 | Contraseña de al menos 12 caracteres, hash Argon2id | M |
 | RF-CTA-04 | Verificación de correo con enlace de 24 h y de celular con código de 6 dígitos | M |
-| RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor | M |
+| RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor (Didit). La consulta corre en la cola después del registro; si RENAPO no tiene la CURP o está dada de baja, la identidad no se puede validar; si el nombre no coincide o el proveedor no responde, decide el Gestor | M |
 | RF-CTA-06 | Bloqueo tras 5 intentos fallidos | M |
 | RF-CTA-07 | Recuperación con enlace de un solo uso de 30 min + código por celular | M |
 | RF-CTA-08 | Segundo factor TOTP para personal y acciones sensibles | M |
@@ -168,10 +168,10 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`) | M |
+| RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`). El alta también recibe, sin exigirlo, el plano topográfico con cuadro de construcción (`PLANO_TOPOGRAFICO`); si no hay plano, las medidas se toman en la visita | M |
 | RF-DOC-02 | Estados: Pendiente, Aprobado automático, En revisión manual, Rechazado, Vencido | M |
-| RF-DOC-03 | Validación automática: lectura de QR, extracción de datos y consulta al proveedor | M |
-| RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide | M |
+| RF-DOC-03 | Validación de la INE, que se sube por los dos lados (dos fotos que la web une, o un PDF): la revisión lee el QR de servicios del reverso (CIC e identificador del ciudadano; los otros dos QR van cifrados para la app del INE), o el Gestor los escribe, y consulta la vigencia al proveedor. La CURP y el nombre del frente se leen con OCR en el navegador; el Gestor los compara con la credencial y corrige, y el sistema dice si son los de la cuenta que pidió el trámite (los del titular, si la cuenta es de una empresa). El resultado informa: el documento lo aprueba o rechaza el Gestor. Los datos de la credencial no se guardan. Hoy responde un simulador que solo acepta CIC de prueba (§9.1) | M |
+| RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide. El catálogo lo marca (`tipo_documento.consulta_sistema`): no puede ser requisito ni pedirlo el Gestor, y el expediente muestra el estado del predial a quien puede ver el predio | M |
 | RF-DOC-05 | Revisión manual de ventanilla con motivo de rechazo obligatorio | M |
 | RF-DOC-06 | El titular del documento de propiedad debe coincidir con el titular del trámite | M |
 | RF-DOC-07 | Historial de revisión por documento: quién aprobó o rechazó, cuándo y el motivo. Varios Gestores pueden revisar documentos del mismo trámite sin cambiar al responsable del caso | M |
@@ -185,7 +185,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-TRA-03 | Folio y acuse de recibido con sello digital | M |
 | RF-TRA-04 | Fecha límite a 15 días hábiles (calendario de inhábiles configurable) | M |
 | RF-TRA-05 | Cédula generada en el orden exacto del formato DGCV-015 | M |
-| RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional | M |
+| RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional. La superficie es la del plano autorizado (`superficie_calc_m2`); sin plano, o en un departamento (nivel distinto de `00`, que comparte el polígono del terreno), la de la escritura. La cédula y la constancia de no adeudo imprimen esa misma superficie | M |
 | RF-TRA-07 | Cédula inmutable al emitirse; corregir = reexpedir y sustituir | M |
 | RF-TRA-08 | Vigencia: cédula 90 días, no adeudo 60 días; aviso antes de descargar | M |
 | RF-TRA-09 | Emisión solo con pago confirmado y expediente aprobado | M |
@@ -194,14 +194,16 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-PAG-01 | Orden de pago por trámite pagable, con monto desde `tarifa` vigente | M |
+| RF-PAG-01 | Orden de pago por trámite pagable, con monto desde `tarifa` vigente. La pantalla de pago y la orden muestran conceptos, subtotal, impuestos y total | M |
 | RF-PAG-02 | Cobro con tarjeta (token de Openpay.js, nunca datos de tarjeta en el servidor) | M |
 | RF-PAG-03 | Cobro por SPEI con CLABE de referencia | M |
 | RF-PAG-04 | Cobro en efectivo en tienda (Paynet) con código de barras y fecha límite | M |
 | RF-PAG-05 | Confirmación por webhook idempotente; nunca por el redirect del navegador | M |
-| RF-PAG-06 | Recibo oficial con folio, conceptos, firma y QR | M |
+| RF-PAG-06 | Recibo oficial con folio, conceptos, subtotal, impuestos, total, firma y QR | M |
 | RF-PAG-07 | Conciliación diaria contra la API de Openpay y cancelación con justificación | M |
 | RF-PAG-08 | Exentos (municipal, ejido, institución) no generan orden de pago | M |
+
+**Desglose del cobro (RF-PAG-01, RF-PAG-06 y RF-PAG-09).** El subtotal reúne los importes de los conceptos y el total incorpora los impuestos aplicables. Para los derechos municipales del prototipo se muestra «IVA: No aplica (derecho municipal)». El predial permanece como concepto de cobro por bimestre, con sus recargos, descuentos y abonos anteriores cuando correspondan. Su línea de IVA indica «No aplica (impuesto predial)». El catálogo actual no agrega impuestos al subtotal. La pantalla y los PDF usan los importes del servidor. [Ley del Impuesto al Valor Agregado, artículo 3](https://portalhcd.diputados.gob.mx/LeyesBiblio/PortalWeb/Leyes/Vigentes/PDF/77_230421.pdf#page=8)
 
 ### 5.6 Mapa (MAP)
 
@@ -213,7 +215,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-MAP-04 | Búsqueda por clave catastral de 22 dígitos, propietario/titular, calle y colonia; filtros por zona, uso y tipo de registro | M | Implementado |
 | RF-MAP-05 | Botón Agregar predio que abre el trámite de alta | M | Implementado |
 | RF-MAP-06 | Visor cartográfico municipal integral para Director y personal (`/personal/visor-catastral`), con navegación fluida sobre los 184k predios, selección de lote con resaltado en mapa, panel desplegable de `FichaPredio` (datos técnicos, clave, titular, superficie, valor) y buscador unificado | M | Implementado |
-| RF-MAP-07 | Vista 3D al inclinar la cámara más de 20° en «Mis predios» y en el visor municipal. Plano muestra cuerpos de color sólido por categoría desde z13, con huellas simplificadas de z13 a z15. Satelital usa desde z13 los mismos colores y piezas que de cerca: los conjuntos precalculados con sus piezas y cada lote con un cuerpo dentro de su retiro. En z13 y z14 el área geométrica mínima es de 400 m² y 175 m². De z13 a z15 se priorizan hasta 3 000, 2 000 y 750 lotes por área. Plano conserva los cuerpos al acercarse. Desde z16 Satelital añade el detalle de cada lote, con franjas de ventanas en torres, elementos de la fachada y cubierta de casas, y modelos de escuelas, comercios y conjuntos. Las casas menores de 90 m² geométricos admiten el modelo medio en z17. Desde z18 se añaden fachadas de plantas superiores y detalles secundarios. Se precalculan las piezas de escuelas, campus, plazas, fraccionamientos y lotes modelables de más de 5 000 m² registrados o geométricos. En z16 y z17, el detalle en vivo tiene un cupo por tesela y los lotes restantes reciben un cuerpo. Ambos caminos respetan la RLS. Los campus admiten hasta 11 edificios de aulas. Los conjuntos se agrupan en hasta 16 filas en z16 y z17 y hasta 40 desde z18. Los baldíos quedan planos. De z13 a z15 el límite es de 500 000 bytes y 1 s por tesela. En una pantalla de 5×3 teselas del centro, z14 y z15 tienen un objetivo de hasta 150 KB por tesela en promedio. De z16 a z18 el objetivo con alcance DIR es de hasta 400 000 bytes por tesela y 6 s acumulados por zoom, con un máximo de 0.8 s por tesela en z16 y z17. La caché busca menos de 0.3 s por lote y una carga inicial de menos de 1 min para el padrón de 190 000 predios (ADR-0009, migración 0053) | S | Implementado |
+| RF-MAP-07 | Vista 3D al inclinar la cámara más de 20° en «Mis predios» y en el visor municipal. Plano muestra cuerpos de color sólido por categoría desde z13, con huellas simplificadas de z13 a z15. Satelital usa desde z13 los mismos colores y piezas que de cerca: los conjuntos precalculados con sus piezas completas (nivel `alto`) en todo zoom y cada lote con un cuerpo dentro de su retiro. En z13 y z14 el área geométrica mínima es de 400 m² y 175 m². De z13 a z15 se priorizan hasta 3 000, 2 000 y 750 lotes por área. Plano conserva los cuerpos al acercarse. Desde z16 Satelital añade el detalle de cada lote, con franjas de ventanas en torres, elementos de la fachada y cubierta de casas, y modelos de escuelas, comercios y conjuntos. En los lotes armados en vivo (sin caché), las casas menores de 90 m² geométricos admiten el nivel medio en z17 y desde z18 se añaden fachadas de plantas superiores y detalles secundarios. Se precalculan las piezas de escuelas, campus, plazas, fraccionamientos y lotes modelables de más de 5 000 m² registrados o geométricos, que se envían completas (nivel `alto`) en todo zoom. En z16 y z17, el tope de detalle (96 lotes en z16 y 128 en z17) y la simplificación aplican solo a lo que se arma en vivo (sin caché); los lotes restantes reciben un cuerpo. Ambos caminos respetan la RLS. Los campus admiten hasta 11 edificios de aulas. Los conjuntos armados en vivo se agrupan en hasta 16 filas en z16 y z17 y hasta 40 desde z18; los precalculados se envían completos (hasta 40 filas) en todo zoom. Los baldíos quedan planos. De z13 a z15 el límite es de 500 000 bytes y 1 s por tesela. En una pantalla de 5×3 teselas del centro, z14 y z15 tienen un objetivo de hasta 150 KB por tesela en promedio. De z16 a z18 el objetivo con alcance DIR es de hasta 400 000 bytes por tesela y 6 s acumulados por zoom, con un máximo de 0.8 s por tesela en z16 y z17. La caché busca menos de 0.3 s por lote y una carga inicial de menos de 1 min para el padrón de 190 000 predios (ADR-0009, migración 0053) | S | Implementado |
 
 ### 5.7 Editor cartográfico (EDI)
 
@@ -221,7 +223,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | --- | --- | --- | --- |
 | RF-EDI-01 | Trazo por coordenadas y a mano con Terra Draw, solo con orden de trabajo (OT) abierta | M | Implementado |
 | RF-EDI-02 | Coordenadas en WGS84 (SRID 4326); cálculo geométrico de área y distancias en UTM 15N (SRID 32615) | M | Implementado |
-| RF-EDI-03 | Validación espacial en vivo (`cartografia.validar_trazo`): polígono cerrado sin auto-intersección, dentro del límite municipal, 100 % cubierto dentro de una manzana (`ST_CoveredBy`) y sin traslape con predios activos (`ST_Relate`) salvo los excluidos por la propia OT (la madre en subdivisión o los fusionados) | M | Implementado |
+| RF-EDI-03 | Validación espacial en vivo: polígono cerrado sin auto-intersección, dentro del límite municipal, 100 % cubierto por una manzana (`ST_CoveredBy`) y sin traslape con predios activos (`ST_Relate`), salvo los excluidos por la OT. En un alta rural fuera de la mancha urbana, puede validarse con un sector 900–999 previsto para la autorización | M | Implementado |
 | RF-EDI-04 | Trazo en borrador hasta autorización del Director y asignación formal de clave | M | Implementado |
 | RF-EDI-05 | Numeración automática de lotes en espiral horaria dentro de la manzana a partir del centroide para subdivisiones | S | Implementado |
 
@@ -229,12 +231,12 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad | Estado |
 | --- | --- | --- | --- |
-| RF-MOV-01 | Alta: validación documental, validación espacial de no traslape en manzana, predio en estado `en_tramite` hasta autorización del Director con clave asignada | M | Implementado |
-| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles; ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
+| RF-MOV-01 | Alta: validación documental y espacial, predio en estado `en_tramite` hasta autorización del Director con clave asignada. El ciudadano debe indicar la colonia y puede marcar un punto en el mapa y declarar qué hay en el terreno. Con el punto, elige su calle entre las del mapa a 400 m o menos y, si quiere, las dos calles entre las que está; si su calle no aparece, el domicilio que escribió queda como referencia (#506). El Gestor ve la calle declarada y un aviso si el lote trazado da a otra. El Gestor captura los datos oficiales. Si falta una manzana, el Gestor puede guardar el lote y proponer su manzana desde el editor (RF-VAL-01) | M | Implementado |
+| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos; al vecino solo se le muestran la clave del predio y el plazo, no quién compra); ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
 | RF-MOV-03 | Fusión: dos o más predios colindantes, mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
 | RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
 | RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
-| RF-MOV-06 | Bienes de dominio público municipal, ejidales e institucionales: registro y modificación restringido a perfil Director | M | Implementado |
+| RF-MOV-06 | Bienes de dominio público municipal, ejidales e institucionales: registro y modificación restringido a perfil Director (el Gestor propone el cambio de clasificación con motivo; solo el Director lo aprueba o lo rechaza, y hasta entonces el predio no cambia) | M | Implementado |
 | RF-MOV-07 | Cambio de zona de oficio: reasignación de zona urbana (`01`) a rural (`02`) o viceversa a nivel predio con justificación técnica registrada en bitácora | M | Implementado |
 | RF-MOV-12 | Historial de cada predio: dueños vigentes y anteriores (porcentaje, desde, hasta y folio del trámite que los hizo dueños) y movimientos catastrales (alta, cambio de propietario, fusión, subdivisión, baja y cambio de zona) con su estado y fechas. El personal lo ve completo; el ciudadano ve abreviado el nombre de los demás dueños («Juan P. L.»), el folio solo de sus trámites y, de los movimientos ajenos, solo los emitidos (decisión de Evelyn, 6 dic 2026) | S | Implementado |
 
@@ -245,6 +247,9 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-EST-01 | Porcentaje de cobertura de servicios básicos (agua potable, drenaje, luz, pavimento, alumbrado) por colonia y tramo de calle | M | Implementado |
 | RF-EST-02 | Ranking de colonias y calles con rezago de servicios y mapa temático coroplético interactivo | S | Implementado |
 | RF-EST-03 | Exportación de padrón e indicadores de servicio a formatos CSV y reportes en PDF | S | Implementado |
+| RF-EST-04 | Adeudo del predial por colonia (predios con adeudo, monto sin lo prescrito) con mapa coroplético, filtrable por zona y uso, con CSV y PDF | S | Implementado |
+| RF-EST-05 | Recaudación de pagos confirmados por mes y método de pago en un rango de meses, con totales, CSV y PDF | S | Implementado |
+| RF-EST-06 | Trámites por tipo y estado con mediana y promedio de días de atención de los terminados, en un rango de fechas, con CSV y PDF | S | Implementado |
 
 ### 5.10 Administración y bitácora (ADM)
 
@@ -494,6 +499,8 @@ sequenceDiagram
 
 Fusión y subdivisión reutilizan este flujo: la OT lleva varios predios en `ot_predio` con rol origen o resultado, y la autorización del Director aplica todos los cambios en una sola transacción.
 
+Cuando falta una manzana, el Gestor puede dibujar su perímetro y proponerla desde la OT. El lote queda en borrador hasta que el Director apruebe la manzana en Zonas y valores. Para un alta rural fuera de la mancha urbana, el Director registra el sector 900–999 al autorizar la OT, en la misma transacción que activa el predio y asigna su clave.
+
 ## 8. Máquinas de estado
 
 > Cambia con la sección 14 (ADR-0006), que manda al cerrar cada fase.
@@ -505,7 +512,7 @@ Cada estado es un `ENUM` en la base de datos y cada transición pasa por una sol
 ```mermaid
 stateDiagram-v2
     [*] --> recibido
-    recibido --> en_revision : documentos completos
+    recibido --> en_revision : ciudadano envía, con los obligatorios completos
     en_revision --> observaciones : faltan o rechazados
     observaciones --> en_revision : ciudadano corrige
     en_revision --> por_pagar : expediente aprobado
@@ -515,10 +522,13 @@ stateDiagram-v2
     pagado --> por_autorizar : solo; la cédula, cuando el Gestor la envía
     por_autorizar --> emitido : Director firma
     por_autorizar --> observaciones : Director regresa
-    por_autorizar --> pagado : Director devuelve la cédula al Gestor
-    por_autorizar --> en_revision : Director devuelve la cédula exenta
+    por_autorizar --> pagado : Director devuelve al Gestor la cédula o el cambio de propietario
+    por_autorizar --> en_revision : Director devuelve la baja o lo exento
+    por_autorizar --> vencido : alta sin pagar la diferencia en 15 días hábiles
+    pagado --> observaciones : Gestor pide un documento del movimiento devuelto
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
+    en_revision --> cancelado : ciudadano cancela, antes de 1 h y sin Gestor
     observaciones --> vencido : 15 días hábiles sin respuesta
     emitido --> [*]
     rechazado --> [*]
@@ -528,6 +538,22 @@ stateDiagram-v2
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
 
+**Diferencia del alta sin pagar (#490; acordado con Pako el 10 dic 2026).**
+- Si el lote medido es más grande que lo pagado (RF-MOV-08), el Director autoriza el cobro de la diferencia y el solicitante tiene 15 días hábiles para pagarla, hasta el fin del último día.
+- Si no la paga, el trámite pasa de `por_autorizar` a `vencido`: se cancelan la orden de pago, la orden de trabajo y el borrador del predio. Lo pagado no se devuelve, porque el levantamiento ya se hizo.
+- La orden de pago y el correo le explican por qué se le cobra y el plazo.
+
+**Envío a revisión (DIO-11; cambio del 9 dic 2026).**
+- Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, la carta poder) o cancelar.
+- La constancia, además, tiene que estar aceptada con su código (RF-TRA-12).
+- El reparto de casos (RF-CAS-05) cuenta desde el envío. La fecha límite (RF-TRA-04) sigue contando desde la solicitud, como dice el acuse.
+- Avanzan sin ese paso la corrección de observaciones y los bienes exentos que abre el Gestor (RF-MOV-10).
+
+**Cancelación por el solicitante (DIO-12; cambio del 9 dic 2026).**
+- En `recibido`, siempre.
+- En `en_revision`, hasta una hora después de enviarlo (según el historial), mientras ningún Gestor lleve el caso y no haya cobros propuestos. Si volvió a revisión desde otro estado, ya no.
+- Después lo resuelve el Gestor con un rechazo con motivo; lo pagado, con rechazo y devolución (G13).
+
 **Cédula (BPMN G7 y D2; cambio del 6 dic 2026, ver §14.3).**
 - Al pagarse no pasa sola a firma: se queda en `pagado` con el Gestor, que guarda la captura (RF-TRA-11) y la envía a firma.
 - La cédula exenta espera en `en_revision`, con el expediente aprobado, hasta que el Gestor la envía.
@@ -535,6 +561,13 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - El Director no la regresa a observaciones: se la devuelve al Gestor con motivo (a `pagado`, o a `en_revision` si es exenta), y la captura se vuelve a editar.
 - Ya enviada a firma, la captura no se toca.
 - Lo que se corrige después de pagarse vuelve a `por_autorizar` sin cobrarse otra vez.
+
+**Baja y cambio de propietario devueltos (RF-CAS-04, #236; acordado con Evelyn el 9 dic 2026).**
+- No tienen trazo: el Director no los regresa al editor, los devuelve al Gestor con motivo. La baja vuelve a `en_revision`; el cambio de propietario, a `pagado` (sin otro cobro), o a `en_revision` si es exento.
+- Su orden de trabajo queda `devuelta`; es la misma orden, y vuelve a `por_autorizar` cuando el Gestor la reenvía. Aprobar otra vez el expediente no abre otra orden.
+- El Gestor no edita los datos del trámite: pide al solicitante el documento que haga falta (uno nuevo, o que corrija uno ya aprobado) y el trámite pasa a `observaciones`.
+- Con una oposición sin resolver no se devuelve. El plazo de oposición sigue corriendo y el dueño se puede oponer mientras la orden está devuelta.
+- Si el solicitante no corrige y el trámite vence en `observaciones`, la orden devuelta se cancela con el motivo del vencimiento. Mientras está devuelta nadie rechaza el trámite: el Gestor lo reenvía y el Director decide.
 
 ### 8.2 Documento
 
@@ -578,6 +611,7 @@ stateDiagram-v2
 ```
 
 Los estados del cargo usan los mismos nombres que Openpay para que la conciliación compare sin traducir.
+Si la API solo registró un estado abierto y Openpay ya confirma la devolución, la conciliación registra el estado `refunded` observado. La pasarela pudo completar y devolver el cargo entre dos consultas.
 
 ### 8.4 Predio
 
@@ -600,8 +634,8 @@ Cada integración va detrás de un *trait* de Rust con un adaptador contra el sa
 | Integración | Proveedor propuesto | Ambiente de pruebas | Qué se prueba |
 | --- | --- | --- | --- |
 | Pagos | [Openpay](https://site.openpay.mx/en/docs/api) | Sandbox `sandbox-api.openpay.mx` con dashboard propio y [tarjetas de prueba](https://documents.openpay.mx/en/docs/testing.html) | Tarjeta con 3D Secure, SPEI, efectivo en tienda, webhooks, reembolsos |
-| CURP contra RENAPO | Proveedor de verificación (por elegir: [Didit](https://didit.me/pt-BR/blog/mexico-curp-database-validation/), [Argos](https://developers.argosidentity.com/es/verify/curp_verifier/overview)) | Didit incluye 500 verificaciones gratis al mes; Argos expone API con llave | Coincide, no coincide, CURP dada de baja, timeout |
-| INE contra Lista Nominal | [Verifik](https://docs.verifik.co/identity/mexico-ine/) o [Incode](https://developer.incode.com/api-reference/api-validate-ine/) | Verifik publica *fixtures* de sandbox; Incode tiene ambiente demo | Vigente, no vigente, datos que no coinciden |
+| CURP contra RENAPO | [Didit](https://docs.didit.me/standalone-apis/database-validation) (elegido en #212; [Argos](https://developers.argosidentity.com/es/verify/curp_verifier/overview) no tiene sandbox: su prueba son 10 consultas reales al mes) | Llave de sandbox `sk_test_…`: no consulta el registro ni cobra y siempre responde coincidencia; sin llave, un doble con CURP de prueba | Coincide, nombre distinto, no existe, dada de baja, timeout |
+| INE contra Lista Nominal | [Verifik](https://docs.verifik.co/identity/mexico-ine/) o [Incode](https://developer.incode.com/api-reference/api-validate-ine/) | Verifik publica *fixtures* de sandbox; Incode tiene ambiente demo | Vigente, no vigente, no encontrada y sin respuesta. Sin proveedor elegido ni llave, `VerificadorIneSimulado` responde con los CIC inventados 900000001 a 900000004, en ese orden |
 | Acta de nacimiento | Sin proveedor con sandbox público encontrado | — | Se lee el QR o el folio, se valida el CURP del acta contra RENAPO y el resto va a revisión manual |
 | SMS (código de 6 dígitos) | [Twilio](https://www.twilio.com/docs/iam/test-credentials) | Credenciales de prueba + números mágicos: no envían ni cobran | Envío exitoso, número inválido, no enrutable |
 | Correo | Resend (ADR-0002) | Llave de prueba en local; doble falso en pruebas | Verificación de 24 h, recuperación de 30 min |
@@ -838,17 +872,18 @@ Aprobado el 28 nov 2026 (ADR-0006) y corregido el 1 dic 2026 (ADR-0007). Entre p
 | MOR | Persona moral / notaría | Sus predios, los que el dueño autoriza y los de sus instrumentos | NOT y las cuentas CIU de persona moral |
 | GES | Gestor de casos | Atiende casos, revisa documentos, traza, propone cobros, captura cédulas, valida personas morales, propone resolver discrepancias y cancelar recibos | VEN y EDI |
 | DIR | Director | Autoriza planos, altas, precios, baja, fusión, subdivisión, cambio de propietario, zonas y valores; firma cédulas y constancias; resuelve controversias; decide discrepancias y cancelaciones; consulta estadísticas | DIR y AUT |
-| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora | ADM |
+| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora; ve todos los trámites y casos y los asigna o reasigna con motivo, y ve el mapa del personal (ADR-0011) | ADM |
 
 Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Administrador puede darles otro rol. Los roles personalizados cambian de base igual: VEN y EDI a GES; los de base ANA se desactivan.
 
 | Permiso | CIU | MOR | GES | DIR | ADM |
 | --- | --- | --- | --- | --- | --- |
-| Ver predios en mapa | Propios | Propios, autorizados e instrumento | ✔ | ✔ | — |
+| Ver predios en mapa | Propios | Propios, autorizados e instrumento | ✔ | ✔ | ✔ |
 | Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
 | Pagar en línea | ✔ | ✔ | — | — | — |
 | Revisar documentos y tomar casos | — | — | ✔ | — | — |
-| Reasignar casos a otro Gestor | — | — | — | ✔ | — |
+| Ver la bandeja, todos los trámites y casos | — | — | ✔ | ✔ | ✔ |
+| Asignar o reasignar casos a un Gestor, con motivo | — | — | — | ✔ | ✔ |
 | Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — |
 | Trazar | — | — | Con OT abierta | — | — |
 | Proponer cobros | — | — | ✔ | — | — |
@@ -870,31 +905,31 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 - Nadie autoriza lo que capturó, propuso o trazó.
 - Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
-- ADM no recibe permisos de trámites, casos, cédulas, movimientos, pagos ni recibos. GES no reasigna casos.
+- ADM no pide, firma ni autoriza trámites, ni recibe permisos de cédulas, movimientos, controversias, pagos, recibos, cobros, identidades ni valores. Ve trámites y reasigna casos; el control es la bitácora (ADR-0011). GES no reasigna casos.
 
 ### 14.2 Requerimientos
 
 | ID | Requerimiento | BPMN | Fase |
 | --- | --- | --- | --- |
 | RF-ROL-01 | Los cinco roles de 14.1 en permisos, RLS, `CHECK` y menús, con las cuentas convertidas | M1, M2 | 11 |
-| RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | S8 | 11 |
+| RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | M2 | 11 |
 | RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
 | RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad | S2 | 12 |
-| RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre las decide un Gestor | S2, G10 | 12 |
+| RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre (mismo nombre del dueño en el padrón, otra CURP o RFC, con el folio del último recibo) las decide un Gestor, que aprueba o rechaza con motivo | S2, G10 | 12 |
 | RF-MOR-01 | Registro con acta constitutiva, identificación y poder del representante, y constancia del RFC | S2 | 12 |
 | RF-MOR-02 | Sin validar, la persona moral entra, ve su estado y corrige documentos, pero no tramita ni ve predios | P1, G6 | 12 |
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
 | RF-MOR-04 | Registrar el predio de otra persona con instrumento público (notaría) o carta poder notariada | P3 | 13 |
 | RF-MOR-05 | Cédula o constancia de un predio ajeno autorizado, con instrumento o carta poder | P4 | 13 |
 | RF-CAS-01 | Bandeja: el Gestor toma casos libres (o se quedan con quien los empieza a trabajar) y los suelta con motivo; otro Gestor no los toca, salvo la revisión de documentos del expediente (RF-DOC-07), que no cambia al responsable. La bandeja dice quién lleva cada caso y cuántos días hábiles le quedan del plazo de 15, en alerta con 3 o menos. Tomar y soltar quedan en el historial del caso, que solo ve el personal (ADR-0010) | G1 | 13 |
-| RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S7 | 13 |
+| RF-CAS-02 | El Gestor pide un documento con su motivo: entra como obligatorio al expediente, el trámite pasa a observaciones y se avisa por correo | G2, S6 | 13 |
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
-| RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S8, C2, C4, C5, C8 | 13 |
+| RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S7, C2, C4, C5 | 13 |
 | RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
-| RF-CAS-06 | El Director reasigna un caso abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera); el Administrador no recibe permisos de casos (ADR-0010) | G1, M2 | 13 |
-| RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | A2 | 13 |
+| RF-CAS-06 | El Director o el Administrador asigna un caso libre o reasigna uno abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno; cada asignación queda en el historial del caso y en la bitácora. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera) (ADR-0010, ADR-0011) | G1, M2 | 13 |
+| RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | D6 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
 | RF-MOV-11 | Cambio de propietario por compra o donación, herencia o sentencia: no bloquea el predio ni muestra datos hasta que GES valida el documento; DIR autoriza por porcentajes y quien ya no es dueño pierde el acceso | C6, G5, D1, D4 | 13 |
@@ -911,6 +946,12 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-RET-01 | Retirar recibos de luz y agua (RF-40 a RF-42, §13.3) y cambio de zona por predio (RF-MOV-07); los datos históricos se conservan | — | 16 |
 
 Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-ADM-03). No entran el chat (S6) ni la asesoría (C7): la comunicación es por observaciones y correo.
+
+#### Alcance de los cobros del alta
+
+- **Propuesta inicial (RF-COB-01).** En el alta no exenta se cotiza una unidad de plano catastral base. Los bloques adicionales se calculan con la superficie declarada y las tarifas vigentes del alta. Una fracción de bloque adicional cuenta como un bloque completo.
+- **Cobro complementario (RF-MOV-08).** Si la superficie validada del trazo genera un importe mayor, se cobra la diferencia después de descontar lo previamente pagado. El Director autoriza el plano una vez pagada la diferencia.
+- **Conceptos del alta.** La cédula catastral se solicita como trámite independiente (RF-TRA-01). El deslinde y el número oficial quedan fuera del cobro automático del alta porque el procedimiento carece de condiciones de aplicación y tarifas configuradas para esos conceptos.
 
 ### 14.3 Cambios en los estados
 

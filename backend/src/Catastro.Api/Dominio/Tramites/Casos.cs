@@ -20,8 +20,9 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="MotivoCambio"><c>compra</c>, <c>herencia</c> o <c>sentencia</c> (cambio de propietario).</param>
 /// <param name="CausaBaja"><c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
 /// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
-/// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
+/// <param name="TiposDocumento">Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10).</param>
 /// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
+/// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 public sealed record CasoTramite(
     string? Asignado,
     bool Mio,
@@ -33,10 +34,11 @@ public sealed record CasoTramite(
     bool FaltaAceptar,
     IReadOnlyList<VisitaTramite> Visitas,
     IReadOnlyList<TipoDocumentoCaso> TiposDocumento,
-    IReadOnlyList<MovimientoCaso>? Movimientos);
+    IReadOnlyList<MovimientoCaso>? Movimientos,
+    string? Devolucion = null);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
-/// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c> o <c>liberar</c>.</param>
+/// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
 /// <param name="De">Gestor que lo llevaba.</param>
 /// <param name="A">Gestor que lo recibe.</param>
 /// <param name="Por">Quién lo hizo; <c>null</c> si fue el sistema.</param>
@@ -97,11 +99,14 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo. Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         api.MapGet("/casos/gestores", Gestores).WithName("gestores_activos").WithTags("tramites")
-            .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.")
+            .WithSummary("RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.")
             .ProducesProblem(401).ProducesProblem(403);
         g.MapPost("/caso/soltar", Soltar).WithName("soltar_caso")
             .WithSummary("RF-CAS-01: el Gestor deja libre un trámite suyo, con motivo.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/caso/reenviar", Reenviar).WithName("reenviar_a_autorizacion")
+            .WithSummary("RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/documentos-solicitados", Pedir).WithName("pedir_documento")
             .WithSummary("RF-CAS-02: el Gestor pide un documento más; el trámite pasa a observaciones y se avisa.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
@@ -120,6 +125,9 @@ public sealed class CasosModulo : IModulo
         var o = api.MapGroup("/ordenes-trabajo/{id:long}").WithTags("ordenes");
         o.MapPost("/rechazar", RechazarOrden).WithName("rechazar_orden")
             .WithSummary("RF-CAS-04: el Director rechaza en definitiva. Sin plano hecho se devuelve el pago.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        o.MapPost("/devolver", DevolverOrden).WithName("devolver_orden")
+            .WithSummary("RF-CAS-04: el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario para corregir.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         o.MapPost("/controversia/espera", Esperar).WithName("esperar_controversia")
             .WithSummary("RF-MOV-09: faltan pruebas (con fecha) o decide un juez. El predio sigue en controversia.")
@@ -144,16 +152,22 @@ public sealed class CasosModulo : IModulo
         return TypedResults.Ok(await casos.Reasignar(s.Ctx, folio, c.Gestor, c.Motivo, ct));
     }
 
-    private static async Task<Ok<IReadOnlyList<GestorCaso>>> Gestores(Sesion s, ServicioCasos casos, CancellationToken ct)
+    private static async Task<Ok<IReadOnlyList<GestorCaso>>> Gestores(string? folio, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir(Reasignar);
-        return TypedResults.Ok(await casos.Gestores(s.Ctx, ct));
+        return TypedResults.Ok(await casos.Gestores(s.Ctx, folio, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Soltar(string folio, SolicitudSoltar c, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir(Revisar);
         return TypedResults.Ok(await casos.Soltar(s.Ctx, folio, c.Motivo, ct));
+    }
+
+    private static async Task<Ok<CasoTramite>> Reenviar(string folio, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir(Revisar);
+        return TypedResults.Ok(await casos.Reenviar(s.Ctx, folio, ct));
     }
 
     private static async Task<Ok<CasoTramite>> Pedir(string folio, SolicitudDocumento c, Sesion s, ServicioCasos casos, CancellationToken ct)
@@ -193,6 +207,13 @@ public sealed class CasosModulo : IModulo
         s.Exigir(s.Tiene("movimiento:autorizar:alta") ? "movimiento:autorizar:alta" : "movimiento:autorizar:todos");
         await casos.RechazarOrden(
             s.Ctx, id, c.Motivo, tipo => s.Exigir(tipo == TipoTramite.Alta ? "movimiento:autorizar:alta" : "movimiento:autorizar:todos"), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> DevolverOrden(long id, Regreso c, Sesion s, ServicioCasos casos, CancellationToken ct)
+    {
+        s.Exigir("movimiento:autorizar:todos");
+        await casos.DevolverOrden(s.Ctx, id, c.Motivo, ct);
         return TypedResults.NoContent();
     }
 
@@ -297,15 +318,15 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         return v;
     }
 
-    /// <summary>RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo (ADR-0010).</summary>
+    /// <summary>RF-CAS-06: el Director o el Administrador asigna un caso libre o lo pasa a otro Gestor activo, con motivo (ADR-0011). Queda en el historial y en la bitácora.</summary>
     public async Task<CasoTramite> Reasignar(Contexto ctx, string folio, long gestor, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
-        var actor = ctx.ExigirRol(Rol.Director);
+        var m = MotivoCaso.Exigir(motivo);
+        var actor = ctx.ExigirRol(Rol.Director, Rol.Administrador);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var t = await Tramite(tx, folio, ct);
-        switch (await tx.ReasignarCaso(t.Id, new UsuarioId(gestor), m, ct))
+        var id = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        switch (await tx.ReasignarCaso(id, new UsuarioId(gestor), m, ct))
         {
             case "ok":
                 break;
@@ -316,21 +337,22 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             case "propio":
                 throw new Validacion("gestor", "Ese Gestor pidió el trámite; no puede llevarlo");
             case "mismo":
-                throw new Conflicto("El caso ya lo lleva ese Gestor");
+                throw new Validacion("gestor", "El caso ya lo lleva ese Gestor; elige otro"); // MIG-8 (#307)
             default:
-                throw new Prohibido("solo el Director reasigna casos");
+                throw new Prohibido("solo el Director o el Administrador reasignan casos");
         }
         var v = await Vista(tx, folio, actor, ct);
         await tx.Confirmar(ct);
         return v;
     }
 
-    public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, CancellationToken ct)
+    /// <summary>RF-CAS-06. Con <paramref name="folio"/>, sin quien ya lleva ese caso ni quien lo pidió (MIG-8, #307).</summary>
+    public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, string? folio, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ctx.ExigirRol(Rol.Director);
+        ctx.ExigirRol(Rol.Director, Rol.Administrador);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var g = await tx.GestoresActivos(ct);
+        var g = await tx.GestoresActivos(folio, ct);
         await tx.Confirmar(ct);
         return g;
     }
@@ -342,7 +364,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task<CasoTramite> Soltar(Contexto ctx, string folio, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirRol(Rol.Gestor);
         await using var tx = await pg.Iniciar(ctx, ct);
         var t = await Tramite(tx, folio, ct);
@@ -366,7 +388,9 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var c = (clave ?? "").Trim().ToUpperInvariant();
         return EnCaso(ctx, folio, async (tx, t, actor) =>
         {
-            if (t.Estado is not (EstadoTramite.EnRevision or EstadoTramite.Observaciones))
+            // RF-CAS-04 (#236): con la orden devuelta, el cambio de propietario ya pagado sigue en «pagado».
+            var devuelta = await tx.OrdenDevuelta(t.Id, ct) is not null;
+            if (t.Estado is not (EstadoTramite.EnRevision or EstadoTramite.Observaciones) && !(devuelta && t.Estado == EstadoTramite.Pagado))
             {
                 throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no se piden documentos");
             }
@@ -375,17 +399,29 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
                 throw new Conflicto("Los cobros están con el Director; espera su decisión");
             }
             var (_, vigentes) = await tx.Expediente(folio, ct);
+            var corregir = false;
             if (vigentes.FirstOrDefault(d => d.Clave == c) is { } d && d.Estado.Entregado())
             {
-                throw new Conflicto("Ese documento ya está en el expediente; si no sirve, recházalo con su motivo");
+                // Devuelta por el Director: el documento ya aprobado se reabre y el solicitante sube otro (0068).
+                if (!devuelta || !d.Estado.Aprobado())
+                {
+                    throw new Conflicto("Ese documento ya está en el expediente; si no sirve, recházalo con su motivo");
+                }
+                if (!await tx.ReabrirDocumento(d.Id, m, ct))
+                {
+                    throw new Conflicto("El trámite cambió mientras tanto; vuelve a cargarlo");
+                }
+                corregir = true;
             }
-            if (!await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
+            // MIG-10 (#309): solo lo que tiene sentido en este trámite (la misma lista que ve el Gestor).
+            else if ((await tx.DocumentosPedibles(t.Id, ct)).All(x => x.Clave != c) || !await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
             {
-                throw new Validacion("clave", "Ese documento no existe o ya lo pediste");
+                throw new Validacion("clave", "Ese documento no aplica a este trámite, lo consulta el sistema o ya lo pediste");
             }
-            if (t.Estado == EstadoTramite.EnRevision)
+            if (t.Estado is EstadoTramite.EnRevision or EstadoTramite.Pagado)
             {
-                await Guardar(tx, t, t.Transicionar(EventoTramite.Observar, actor, $"Falta un documento: {m}"), ct);
+                var motivo = corregir ? $"Corrige un documento: {m}" : $"Falta un documento: {m}";
+                await Guardar(tx, t, t.Transicionar(EventoTramite.Observar, actor, motivo), ct);
             }
             else
             {
@@ -445,7 +481,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task Rechazar(Contexto ctx, string folio, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
         var t = await Tramite(tx, folio, ct);
@@ -469,6 +505,10 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             {
                 throw new Conflicto("Los cobros están con el Director; espera su decisión");
             }
+            if (await tx.OrdenDevuelta(t.Id, ct) is not null)
+            {
+                throw new Conflicto("El Director te devolvió este trámite: corrígelo y reenvíalo; el rechazo definitivo lo decide él");
+            }
             cambio = t.Transicionar(EventoTramite.Rechazar, actor, m);
         }
         await Guardar(tx, t, cambio, ct);
@@ -487,7 +527,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(exigir);
-        var m = Motivo(motivo);
+        var m = MotivoCaso.Exigir(motivo);
         var actor = ctx.ExigirActor();
         await using var tx = await pg.Iniciar(ctx, ct);
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
@@ -521,6 +561,56 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         }
         await tx.Confirmar(ct);
     }
+
+    /// <summary>
+    /// RF-CAS-04 (#236): el Director devuelve al Gestor, con motivo, una baja o un cambio de propietario. La orden queda
+    /// «devuelta» y el trámite vuelve con el Gestor: a «pagado» si ya se pagó (sin otro cobro), a «en revisión» si no
+    /// (la baja es gratis; o exento). Con una oposición sin resolver no se devuelve.
+    /// </summary>
+    public async Task DevolverOrden(Contexto ctx, long id, string motivo, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var m = MotivoCaso.Exigir(motivo);
+        var actor = ctx.ExigirRol(Rol.Director);
+        await using var tx = await pg.Iniciar(ctx, ct);
+        var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
+        var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
+        if (d.Oposicion is { Opuesta: not null, AFavor: null })
+        {
+            throw new Conflicto("El propietario se opuso: resuelve la controversia antes de devolverlo");
+        }
+        ot.Aplicar(new EventoOt.Devolver(m), actor, false);
+        var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
+        var evento = await tx.YaPagado(t.Id, ct) ? EventoTramite.DevolverAlGestor : EventoTramite.DevolverAlGestorExento;
+        var cambio = t.Transicionar(evento, actor, m);
+        await tx.GuardarOrdenTrabajo(ot, ct);
+        await Guardar(tx, t, cambio, ct);
+        await tx.RegistrarDevolucion(t.Folio, m, ct); // MIG-9 (#308): historial del caso
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// RF-CAS-04 (#236): quien lleva el caso reenvía la orden devuelta, con el expediente aprobado. La misma orden vuelve
+    /// a «por autorizar» y el trámite también, sin otro cobro.
+    /// </summary>
+    public Task<CasoTramite> Reenviar(Contexto ctx, string folio, CancellationToken ct) =>
+        EnCaso(ctx, folio, async (tx, t, actor) =>
+        {
+            var id = await tx.OrdenDevuelta(t.Id, ct) ?? throw new Conflicto("El Director no devolvió este trámite");
+            if (t.Estado is not (EstadoTramite.EnRevision or EstadoTramite.Pagado))
+            {
+                throw new Conflicto("Espera a que el solicitante corrija lo que le pediste");
+            }
+            var (requisitos, vigentes) = await tx.Expediente(folio, ct);
+            if (Documentos.Situacion(requisitos, vigentes).Dictamen != true)
+            {
+                throw new Conflicto("Revisa el expediente completo antes de reenviarlo");
+            }
+            var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
+            ot.Aplicar(new EventoOt.Reenviar(), actor, false);
+            await tx.GuardarOrdenTrabajo(ot, ct);
+            await Guardar(tx, t, t.Transicionar(EventoTramite.EnviarAFirma, actor, null), ct);
+        }, ct);
 
     public async Task OponerseEnVentanilla(Contexto ctx, string folio, string identificador, string motivo, CancellationToken ct)
     {

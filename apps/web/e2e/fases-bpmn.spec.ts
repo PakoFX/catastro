@@ -110,11 +110,46 @@ test('RF-MOR-02 · la persona moral ve qué documentos le faltan', async ({ page
   await expect(page.getByRole('button', { name: /^Subir Identificación/ })).toBeVisible()
 })
 
+test('RF-MOR-02 · la persona moral corrige un documento observado y vuelve a revisión', async ({ page }) => {
+  await sesion(page, 'MOR', ['predio:ver:propios'])
+  const documentos = (poder: string) => [
+    { clave: 'PODER', nombre: 'Poder del representante', subido_en: poder },
+    { clave: 'INE', nombre: 'Identificación oficial', subido_en: '2026-11-13T09:23:35Z' },
+  ]
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({
+      json: { probada: false, tipo_persona: 'moral', estado: 'observada', motivo: 'El poder no se lee', documentos: documentos('2026-11-13T09:23:35Z') },
+    }),
+  )
+  let enviado = ''
+  await page.route('**/api/v1/cuentas/identidad/documentos', (r) => {
+    enviado = r.request().postData() ?? ''
+    // Con todos los documentos, la API la regresa a revisión y quita el motivo.
+    return r.fulfill({
+      json: { probada: false, tipo_persona: 'moral', estado: 'por_revisar', motivo: null, documentos: documentos('2026-12-10T10:00:00Z') },
+    })
+  })
+  await page.goto('/identidad')
+  await expect(page.getByText('Corrige tus documentos', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('El poder no se lee')
+
+  const poder = page.getByRole('listitem').filter({ hasText: 'Poder del representante' })
+  await poder.locator('input[type="file"]').setInputFiles({ name: 'poder.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% poder\n') })
+
+  await expect(page.getByText('Poder del representante: recibido')).toBeVisible()
+  await expect(page.getByText('En revisión', { exact: true })).toBeVisible()
+  await expect(page.getByText('Corrige tus documentos', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('El poder no se lee')).toHaveCount(0)
+  await expect(poder.getByText('Recibido el', { exact: false })).toBeVisible()
+  expect(enviado).toContain('name="tipo"\r\n\r\nPODER')
+  expect(enviado).toContain('filename="poder.pdf"')
+})
+
 test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', async ({ page }) => {
   const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
   await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
   await page.route('**/api/v1/predios/mios', (r) =>
-    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, cedula_folio: null, cedula_vence: null }] }),
+    r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: false, propio: true, cedula_folio: null, cedula_vence: null }] }),
   )
   await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
   let cuantos: unknown
@@ -136,6 +171,42 @@ test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', a
   expect(cuantos).toEqual({ cuantos: 2 })
 })
 
+for (const { exento, mensaje } of [
+  { exento: true, mensaje: 'Este predio está exento del pago predial.' },
+  { exento: false, mensaje: 'Estás al corriente: no hay predial por pagar.' },
+]) {
+  test(`RF-PAG-08 · ${exento ? 'exento' : 'sin adeudo'} no ofrece pagar predial`, async ({ page }) => {
+    const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
+    await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios'])
+    await page.route('**/api/v1/predios/mios', (r) =>
+      r.fulfill({ json: [{ uuid, clave: null, colonia: 'Centro', calle_frente: 'Zaragoza', numero_postal: '1', superficie_m2: '64.00', estado: 'activo', al_corriente: true, propio: true, cedula_folio: null, cedula_vence: null }] }),
+    )
+    await page.route(`**/api/v1/predios/${uuid}/recibos**`, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+    await page.route(`**/api/v1/predios/${uuid}/predial`, (r) => r.fulfill({ json: { bimestres: [], total: '0.00', folio_en_curso: null } }))
+    await page.route(`**/api/v1/predios/${uuid}`, (r) =>
+      r.fulfill({
+        json: {
+          uuid,
+          al_corriente: true,
+          estado: 'activo',
+          exento,
+          saldo_predial: '0.00',
+          superficie_m2: '64.00',
+          tipo_predio: 'urbano',
+          tipo_registro: exento ? 'ejido' : 'privado',
+          uso: 'habitacional',
+          valor_autorizado: false,
+        },
+      }),
+    )
+
+    await page.goto('/recibos')
+    await expect(page.getByText(mensaje, { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Continuar al pago' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Continuar con el pago' })).toHaveCount(0)
+  })
+}
+
 test('RF-VAL-01 · el Director ve el impacto y aprueba', async ({ page }) => {
   await sesion(page, 'DIR', ['valor:autorizar:todos'])
   let decision: unknown
@@ -153,6 +224,25 @@ test('RF-VAL-01 · el Director ve el impacto y aprueba', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Aprobar' }).click()
   await expect(page.getByText('Decisión guardada')).toBeVisible()
   expect(decision).toEqual({ decision: 'aprueba', motivo: null })
+})
+
+test('#490 · el Director ve en el mapa la manzana propuesta antes de decidir', async ({ page }) => {
+  await sesion(page, 'DIR', ['valor:autorizar:todos'])
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const anillo = [[-94.5582, 18.1547], [-94.5581, 18.1556], [-94.5587, 18.155], [-94.5583, 18.1548]]
+  await page.route('**/api/v1/valores/propuestas**', (r) => r.fulfill({
+    json: [{
+      id: 1, tipo: 'manzana', descripcion: 'Manzana 026 en Región 02-12 · orden 1', motivo: 'Manzana indicada en el croquis', desde: '2026-12-10',
+      afectados: 0, estado: 'por_autorizar', motivo_decision: null, mia: false, propuesta_en: '2026-12-10T12:00:00Z',
+      poligono: anillo, lote: anillo.slice(0, 3), region_id: 138,
+    }],
+  }))
+  await page.goto('/personal/valores')
+  await page.getByRole('button', { name: 'Ver en el mapa' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Manzana 026 en Región 02-12 · orden 1' })
+  await expect(dialogo.getByRole('img', { name: /Mapa de la manzana propuesta/ })).toBeVisible()
+  await expect(dialogo.getByText('Límite de la región')).toBeVisible()
+  await expect(dialogo.getByText('Lote de la orden')).toBeVisible()
 })
 
 test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page }) => {
@@ -260,55 +350,96 @@ test('RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura', a
   await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(false) }))
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByRole('status').filter({ hasText: 'Cédula emitida: solo lectura' })).toBeVisible()
+  await expect(page.locator('#tip-0')).toHaveText('Habitacional popular')
+  await expect(page.locator('#est-0')).toHaveText('Bueno')
   await expect(page.locator('#ter-0')).toBeDisabled()
   await expect(page.locator('#ter-0')).toHaveText('Obra negra')
   await expect(page.getByRole('button', { name: 'Guardar captura' })).toHaveCount(0)
 })
 
+test('KAT-20: la captura muestra completo un nombre largo de la API', async ({ page }) => {
+  const captura = capturaConConstruccion(false)
+  const nombre = 'Habitacional popular con ampliaciones de estructura y acabados parciales'
+  captura.tipologias[0]!.nombre = nombre
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('emitido') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: captura }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const tipologia = page.locator('#tip-0')
+  await expect(tipologia).toHaveText(nombre)
+  await expect(tipologia).toBeDisabled()
+  const valor = tipologia.locator('[data-slot=select-value]')
+  await expect(valor).toHaveCSS('-webkit-line-clamp', 'none')
+  expect(await valor.evaluate((elemento) =>
+    elemento.scrollHeight <= elemento.clientHeight && elemento.scrollWidth <= elemento.clientWidth,
+  )).toBe(true)
+})
+
 test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {
   await sesion(page, 'DIR', ['tramite:ver:todos', 'caso:reasignar:todos'])
-  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision', 'no_adeudo') }))
-  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
-  await page.route('**/api/v1/casos/gestores', (r) =>
-    r.fulfill({ json: [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }] }),
-  )
+  const motivo = 'Iván está de vacaciones'
+  let asignado = 'Iván Gestor'
+  const casoActual = () => ({
+    ...caso,
+    asignado,
+    movimientos: asignado === 'Gema Gestora'
+      ? [{ tipo: 'reasignar', de: 'Iván Gestor', a: asignado, por: 'Dora Directora', motivo, creado_en: '2026-12-07T16:00:00Z' }]
+      : [],
+  })
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite('en_revision', 'no_adeudo'), asignado, gestor: asignado } }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: casoActual() }))
+  await page.route('**/api/v1/casos/gestores**', (r) => {
+    expect(new URL(r.request().url()).searchParams.get('folio')).toBe(FOLIO)
+    const gestores = [{ id: 7, nombre: 'Gema Gestora', abiertos: 1 }, { id: 8, nombre: 'Iván Gestor', abiertos: 4 }]
+    return r.fulfill({ json: gestores.filter((g) => g.nombre !== asignado) })
+  })
   let cuerpo: unknown
   await page.route(`**/api/v1/tramites/${FOLIO}/caso/reasignar`, (r) => {
     cuerpo = r.request().postDataJSON()
-    return r.fulfill({ json: caso })
+    asignado = 'Gema Gestora'
+    return r.fulfill({ json: casoActual() })
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByText('Gestor asignado: Iván Gestor.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reasignar' })).toBeDisabled()
   await page.getByLabel('Gestor que lo recibe').click()
+  await expect(page.getByRole('option', { name: /Iván Gestor/ })).toHaveCount(0)
   await page.getByRole('option', { name: /Gema Gestora · 1 caso abierto/ }).click()
   await page.getByRole('button', { name: 'Reasignar' }).click()
-  await page.getByLabel('Motivo').fill('Iván está de vacaciones')
+  await page.getByLabel('Motivo').fill(motivo)
   await page.getByRole('dialog').getByRole('button', { name: 'Reasignar' }).click()
   await expect(page.getByText(/reasignado a Gema Gestora/)).toBeVisible()
-  expect(cuerpo).toEqual({ gestor: 7, motivo: 'Iván está de vacaciones' })
+  await expect(page.getByText('Gestor asignado: Gema Gestora.')).toBeVisible()
+  await expect(page.getByText('Dora Directora lo reasignó de Iván Gestor a Gema Gestora.')).toBeVisible()
+  await expect(page.getByText(`Motivo: ${motivo}`)).toBeVisible()
+  expect(cuerpo).toEqual({ gestor: 7, motivo })
 })
+
+for (const [estado, permisos, descripcion] of [
+  ['en_revision', ['tramite:ver:todos'], 'sin permiso para reasignar'],
+  ['emitido', ['tramite:ver:todos', 'caso:reasignar:todos'], 'con el caso cerrado'],
+] as const) {
+  test(`RF-CAS-06 · el Director no tiene acción de reasignar ${descripcion}`, async ({ page }) => {
+    await sesion(page, 'DIR', [...permisos])
+    await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: { ...tramite(estado, 'no_adeudo'), asignado: 'Iván Gestor' } }))
+    await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, asignado: 'Iván Gestor' } }))
+    await page.goto(`/personal/bandeja/${FOLIO}`)
+    await expect(page.getByRole('heading', { name: 'Expediente', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Reasignar caso' })).toHaveCount(0)
+  })
+}
 
 test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async ({ page }) => {
   await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
   let estado = 'pagado'
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite(estado) }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
-  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) =>
-    r.fulfill({
-      json: {
-        capturada: true,
-        editable: estado === 'pagado',
-        enviable: estado === 'pagado',
-        tipo_predio: 'urbano',
-        datos: { uso: 'habitacional', estado_fisico: null, tipo_suelo: null, coeficientes: [], construcciones: [] },
-        avaluo: { terreno: '1000.00', construcciones: '0.00', total: '1000.00', provisional: false },
-        coeficientes: [],
-        tipologias: [],
-        conservaciones: [{ clave: 'bueno', nombre: 'Bueno' }],
-        terminaciones: [{ clave: 'terminada', nombre: 'Terminada' }],
-      },
-    }),
-  )
+  let captura = capturaConConstruccion(true)
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => {
+    if (r.request().method() === 'PUT') captura = { ...captura, datos: r.request().postDataJSON(), enviable: true }
+    return r.fulfill({ json: { ...captura, editable: estado === 'pagado', enviable: estado === 'pagado' && captura.enviable } })
+  })
   let enviada = false
   await page.route(`**/api/v1/tramites/${FOLIO}/enviar-a-firma`, (r) => {
     enviada = true
@@ -316,16 +447,61 @@ test('BPMN G7 · el Gestor envía a firma la cédula pagada ya capturada', async
     return r.fulfill({ json: tramite(estado) })
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
+  const enviar = page.getByRole('button', { name: 'Enviar a firma' })
+  const guardar = page.getByRole('button', { name: 'Guardar captura' })
+  await expect(guardar).toBeVisible()
+  await expect(enviar).toHaveCount(0)
   await page.getByLabel('Destino').click()
   await page.getByRole('option', { name: 'Comercial' }).click()
-  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toBeDisabled() // cambios sin guardar
+  await guardar.click()
+  await expect(enviar).toBeEnabled()
   await page.getByLabel('Destino').click()
   await page.getByRole('option', { name: 'Habitacional' }).click()
-  await page.reload()
-  await page.getByRole('button', { name: 'Enviar a firma' }).click()
+  await expect(enviar).toBeDisabled()
+  await expect(page.getByText('Guarda la captura antes de enviarla a firma.')).toBeVisible()
+  expect(enviada).toBe(false)
+  await guardar.click()
+  await expect(enviar).toBeEnabled()
+  await enviar.click()
   await expect(page.getByText('Cédula enviada a firma')).toBeVisible()
   expect(enviada).toBe(true)
-  await expect(page.getByRole('button', { name: 'Enviar a firma' })).toHaveCount(0)
+  await expect(page.getByText('Por autorizar', { exact: true }).first()).toBeVisible()
+  await expect(enviar).toHaveCount(0)
+})
+
+test('BPMN D2 · el Director devuelve la cédula y el Gestor recupera la captura editable', async ({ page }) => {
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  const motivo = 'Corrige el uso del predio'
+  let estado = 'por_autorizar'
+  const detalle = () => ({ ...tramite(estado), gestor: 'Gema Gestora', devolucion: estado === 'pagado' ? motivo : null })
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle() }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(estado === 'pagado') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({
+    json: { ...caso, asignado: 'Gema Gestora', mio: estado === 'pagado', devolucion: detalle().devolucion },
+  }))
+  let cuerpo: unknown
+  await page.route(`**/api/v1/tramites/${FOLIO}/regresar`, (r) => {
+    expect(r.request().method()).toBe('POST')
+    cuerpo = r.request().postDataJSON()
+    estado = 'pagado'
+    return r.fulfill({ json: detalle() })
+  })
+
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await page.getByRole('button', { name: 'Devolver al Gestor' }).click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo.getByRole('heading', { name: `Devolver al Gestor · ${FOLIO}` })).toBeVisible()
+  await dialogo.getByLabel('Motivo').fill(motivo)
+  await dialogo.getByRole('button', { name: 'Devolver al Gestor' }).click()
+  await expect(page.getByText(`${FOLIO} devuelto al Gestor`, { exact: true })).toBeVisible()
+  await expect(page.getByText('Pagado', { exact: true }).first()).toBeVisible()
+  expect(cuerpo).toEqual({ motivo })
+
+  await sesion(page, 'GES', ['tramite:ver:todos', 'documento:revisar:todos', 'cedula:editar:todos'])
+  await page.reload()
+  await expect(page.getByLabel('Destino')).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Guardar captura' })).toBeVisible()
+  await expect(page.getByText(`El Director lo devolvió: ${motivo}`)).toBeVisible()
 })
 
 test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial del caso', async ({ page }) => {
@@ -342,8 +518,13 @@ test('RF-CAS-01 · el Gestor suelta su caso con motivo y queda en el historial d
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText('Gema Gestora tomó el caso.')).toBeVisible()
   await page.getByRole('button', { name: 'Soltar caso' }).click()
-  await page.getByLabel('Motivo').fill('Me toca ventanilla')
-  await page.getByRole('dialog').getByRole('button', { name: 'Soltar caso' }).click()
+  const dialogo = page.getByRole('dialog')
+  const confirmar = dialogo.getByRole('button', { name: 'Soltar caso' })
+  await confirmar.click()
+  await expect(dialogo.getByText('Explícalo con al menos 2 palabras y 10 caracteres')).toBeVisible()
+  expect(cuerpo).toBeUndefined()
+  await dialogo.getByLabel('Motivo').fill('Me toca ventanilla')
+  await confirmar.click()
   await expect(page.getByText('Está libre.')).toBeVisible()
   await expect(page.getByText('Gema Gestora soltó el caso.')).toBeVisible()
   await expect(page.getByText('Motivo: Me toca ventanilla')).toBeVisible()
@@ -368,14 +549,23 @@ test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles q
           fila('CAT-2026-000902', null, 0),
           fila('CAT-2026-000903', 'Iván Gestor', -2),
           fila('CAT-2026-000904', 'Iván Gestor', null, 'emitido'),
+          fila('CAT-2026-000905', 'Gema Gestora', 3),
+          fila('CAT-2026-000906', 'Gema Gestora', 4),
         ],
-        total: 4,
+        total: 6,
       },
     })
   })
   await page.goto('/personal')
   await page.getByRole('link', { name: 'Firma de cédulas' }).click()
   await expect(page.getByRole('columnheader', { name: 'Lo lleva' })).toBeVisible()
+  if (test.info().project.name === 'telefono') {
+    await page.setViewportSize({ width: 375, height: 800 })
+    const tabla = page.getByRole('table', { name: 'Bandeja de trámites' })
+    await expect(tabla.getByRole('row', { name: /000901/ }).getByText('Lo lleva', { exact: true })).toBeVisible()
+    const contenedor = page.getByRole('region', { name: 'Bandeja de trámites', exact: true })
+    expect(await contenedor.evaluate((nodo) => nodo.scrollWidth <= nodo.clientWidth)).toBe(true)
+  }
   expect(consulta).toContain('estado=por_autorizar')
   expect(consulta).toContain('tipo=cedula')
   await expect(page.getByRole('row', { name: /000901/ })).toContainText('Gema Gestora')
@@ -384,4 +574,31 @@ test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles q
   await expect(page.getByRole('row', { name: /000902/ })).toContainText('Vence hoy')
   await expect(page.getByRole('row', { name: /000903/ })).toContainText('Venció hace 2 días hábiles')
   await expect(page.getByRole('row', { name: /000904/ })).not.toContainText('hábil')
+  await expect(page.getByText('Quedan 3 días hábiles')).toHaveClass(/\btext-destructive\b/)
+  await expect(page.getByText('Quedan 4 días hábiles')).not.toHaveClass(/\btext-destructive\b/)
+})
+
+test('KAT-11: el expediente del personal se recupera de un error de carga', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 360 : 1280, height: 800 })
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  let recuperado = false
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (peticion) => recuperado
+    ? peticion.fulfill({ json: tramite('en_revision') })
+    : peticion.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      json: { type: 'error-prueba', title: 'Error al consultar el expediente', status: 500 },
+    }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (peticion) => peticion.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (peticion) => peticion.fulfill({ json: capturaConConstruccion(false) }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('alert').filter({ hasText: 'Error al consultar el expediente' })).toBeVisible()
+  recuperado = true
+  await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Expediente', exact: true })).toBeVisible()
+  await expect(page.getByText('Expediente pendiente de revisión.', { exact: false })).toBeVisible()
+  if (info.project.name === 'escritorio') {
+    const anchoPanel = async (titulo: string) => (await page.getByRole('heading', { name: titulo, exact: true }).locator('..').boundingBox())!.width
+    expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Historial'))
+  }
 })

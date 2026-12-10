@@ -1,0 +1,207 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { sinBrincos } from './sinBrincos'
+
+// Expediente del ciudadano en «Mis trámites» (RF-DOC-01). API simulada, sin base.
+const FOLIO = 'CAT-2026-000292'
+
+const ciudadano = { rol: 'CIU', elevada: false, segundo_factor: false, tiene_efirma: false, permisos: ['tramite:solicitar:propios', 'documento:subir:propios'] }
+const caso = {
+  asignado: null,
+  mio: false,
+  motivo_cambio: null,
+  porcentaje: null,
+  transmite: null,
+  clave_solicitada: null,
+  causa_baja: null,
+  falta_aceptar: false,
+  visitas: [],
+  tipos_documento: [],
+}
+const requisito = (clave: string, nombre: string, obligatorio: boolean) => ({ clave, nombre, obligatorio, condicion: null, documento: null })
+const alta = {
+  folio: FOLIO,
+  tipo: 'alta',
+  estado: 'recibido',
+  fecha_solicitud: '2026-12-09T15:00:00Z',
+  fecha_limite: '2027-01-12',
+  titular: 'DEMO CIU',
+  clave: null,
+  direccion: 'Benito Juárez 102',
+  eventos: [{ de: null, a: 'recibido', motivo: null, creado_en: '2026-12-09T15:00:00Z', quien: 'Solicitante' }],
+  cancelacion: { puede: true, hasta: null, motivo: null },
+  requisitos: [requisito('INE', 'Identificación oficial', true), requisito('CARTA_PODER', 'Carta poder', false)],
+}
+
+async function simularApi(page: Page, detalle: () => object) {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle() }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+}
+
+const problema = (status: number, cuerpo: object) => ({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, ...cuerpo }) })
+/** DIO-8: la INE se sube en su diálogo (dos fotos o un PDF). Los demás documentos tienen su selector en el renglón. */
+async function subirInePdf(page: Page, archivo: { name: string; mimeType: string; buffer: Buffer }) {
+  await page.getByRole('button', { name: 'Subir Identificación oficial' }).click()
+  await page.getByRole('dialog').locator('input[accept*="pdf"]').setInputFiles(archivo)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+const foto = { name: 'ine.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }
+
+test('DIO-10 · RF-DOC-01 · un archivo con formato no válido dice qué formatos se aceptan', async ({ page }) => {
+  await simularApi(page, () => alta)
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) =>
+    r.fulfill(problema(422, { type: 'validacion-fallida', title: 'Hay datos por corregir', campos: { archivo: 'Solo se aceptan PDF, JPG o PNG' } })),
+  )
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const entrada = page.locator('input[type="file"]').first()
+  await expect(entrada).toHaveAttribute('accept', '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png')
+  await entrada.setInputFiles(foto)
+  await expect(page.getByText('Solo se aceptan PDF, JPG o PNG', { exact: true })).toBeVisible()
+  await expect(page.getByText('Hay datos por corregir')).toHaveCount(0)
+})
+
+test('DIO-10 · RF-DOC-01 · un conflicto sin campos dice su motivo', async ({ page }) => {
+  await simularApi(page, () => alta)
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) =>
+    r.fulfill(problema(409, { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', detail: 'Ese documento ya está en revisión' })),
+  )
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await page.locator('input[type="file"]').first().setInputFiles(foto)
+  await expect(page.getByText('Ese documento ya está en revisión', { exact: true })).toBeVisible()
+})
+
+test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y lo envía a revisión', async ({ page }) => {
+  const documento = (id: number) => ({ id, estado: 'en_revision_manual', mime: 'application/pdf', bytes: 1200, motivo_rechazo: null, subido_en: '2026-12-09T15:05:00Z' })
+  const subidos = new Set<string>()
+  let estado = 'recibido'
+  const actual = () => ({ ...alta, estado, requisitos: alta.requisitos.map((r, i) => ({ ...r, documento: subidos.has(r.clave) ? documento(i + 1) : null })) })
+  await simularApi(page, actual)
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) => {
+    subidos.add(subidos.has('INE') ? 'CARTA_PODER' : 'INE')
+    return r.fulfill({ json: actual() })
+  })
+  let envios = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) => {
+    envios++
+    estado = 'en_revision'
+    return r.fulfill({ json: actual() })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const enviar = page.getByRole('button', { name: 'Enviar a revisión' })
+  const cancelar = page.getByRole('button', { name: 'Cancelar trámite' })
+  const aviso = page.locator('p[role="status"]')
+  const pdf = { name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }
+  await expect(enviar).toBeDisabled()
+
+  // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
+  await sinBrincos(page, { aviso, expediente: page.getByRole('heading', { name: 'Expediente' }) }, async () => {
+    await subirInePdf(page, pdf)
+    await expect(enviar).toBeEnabled()
+  })
+  await expect(aviso).toContainText('Ya puedes enviarlo a revisión cuando quieras.')
+  await expect(cancelar).toBeVisible()
+
+  // El opcional todavía se puede subir.
+  await page.locator('input[type="file"]').first().setInputFiles(pdf)
+  await expect(page.getByRole('link', { name: 'Ver archivo de Carta poder' })).toBeVisible()
+  await expect(enviar).toBeEnabled()
+
+  await enviar.click()
+  await expect(page.getByText(`Trámite ${FOLIO} enviado a revisión`)).toBeVisible()
+  await expect(enviar).toHaveCount(0)
+  expect(envios).toBe(1)
+})
+
+test('DIO-11 · si la API no deja enviarlo, el aviso dice qué falta', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, requisitos: [requisito('CARTA_PODER', 'Carta poder', false)] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/enviar-revision`, (r) =>
+    r.fulfill(problema(409, { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', detail: 'Falta subir: Identificación oficial' })),
+  )
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await page.getByRole('button', { name: 'Enviar a revisión' }).click()
+  await expect(page.getByText('Falta subir: Identificación oficial', { exact: true })).toBeVisible()
+})
+
+test('DIO-11 · RF-TRA-12 · la constancia no se envía hasta aceptarla', async ({ page }) => {
+  await simularApi(page, () => ({ ...alta, tipo: 'no_adeudo', requisitos: [requisito('CARTA_PODER', 'Carta poder', false)] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: { ...caso, falta_aceptar: true } }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Acepta tu solicitud con el código de tu correo', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeDisabled()
+})
+
+const enRevision = (cancelacion: object) => ({
+  ...alta,
+  estado: 'en_revision',
+  eventos: [...alta.eventos, { de: 'recibido', a: 'en_revision', motivo: null, creado_en: '2026-12-09T18:12:00Z', quien: 'Solicitante' }],
+  cancelacion,
+})
+
+test('DIO-12 · en revisión dice la hora límite, y el botón desaparece cuando un Gestor toma el caso', async ({ page }) => {
+  await page.clock.install()
+  let tomado = false
+  const motivo = 'Ya lo está revisando un Gestor y ya no puedes cancelarlo aquí. Si ya no lo necesitas, acude a la ventanilla de Catastro.'
+  await simularApi(page, () => enRevision(tomado ? { puede: false, hasta: null, motivo } : { puede: true, hasta: '2026-12-09T19:12:00Z', motivo: null }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  const cancelar = page.getByRole('button', { name: 'Cancelar trámite' })
+  await expect(cancelar).toBeVisible()
+  await expect(page.getByText('Puedes cancelarlo hasta las 13:12', { exact: false })).toBeVisible()
+
+  // Sin recargar: la pantalla vuelve a consultar sola.
+  await sinBrincos(page, { historial: page.getByRole('heading', { name: 'Historial' }), bloque: page.locator('div[role="status"]').filter({ hasText: /Gestor/ }) }, async () => {
+    tomado = true
+    await page.clock.runFor(31_000)
+    await expect(page.getByText(motivo)).toBeVisible()
+  })
+  await expect(cancelar).toHaveCount(0)
+})
+
+test('DIO-12 · si el Gestor lo tomó justo antes, el diálogo dice por qué no se canceló', async ({ page }) => {
+  await simularApi(page, () => enRevision({ puede: true, hasta: '2026-12-09T19:12:00Z', motivo: null }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/cancelar`, (r) =>
+    r.fulfill(problema(409, { type: 'conflicto-estado', title: 'La operación no es posible en el estado actual', detail: 'Ya lo está revisando un Gestor' })),
+  )
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await page.getByRole('button', { name: 'Cancelar trámite' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar trámite' }).click()
+  await expect(page.getByRole('dialog').getByText('Ya lo está revisando un Gestor')).toBeVisible()
+})
+
+test('DIO-13 · RF-DOC-04 · el expediente dice si el predio está al corriente, sin pedir el recibo', async ({ page }) => {
+  let predial: string | null = 'al_corriente'
+  await simularApi(page, () => ({ ...alta, tipo: 'cedula', predial }))
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Al corriente', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sin pagos pendientes. No hace falta el recibo.')).toBeVisible()
+  await expect(page.locator('input[type="file"]')).toHaveCount(alta.requisitos.length - 1) // el predial no tiene «Subir» y la INE abre su diálogo
+  predial = 'con_adeudo'
+  await page.reload()
+  await expect(page.getByText('Con adeudo', { exact: true })).toBeVisible()
+  await expect(page.getByText('Hay bimestres por pagar. No hace falta el recibo.')).toBeVisible()
+  predial = null // alta, o un predio que quien consulta no puede ver
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible()
+  await expect(page.getByText('Predial', { exact: true })).toHaveCount(0)
+})
+
+test('DIO-15 · RF-DOC-01 · el alta ofrece el plano topográfico como opcional, con lo que debe traer', async ({ page }) => {
+  const condicion = 'Con vértices en coordenadas UTM, rumbos, distancias y colindancias. PDF, JPG o PNG. Si no lo tienes, las medidas se toman en la visita.'
+  const plano = { ...requisito('PLANO_TOPOGRAFICO', 'Plano topográfico con cuadro de construcción', false), condicion }
+  let tipo: string | undefined
+  await simularApi(page, () => ({ ...alta, requisitos: [...alta.requisitos, plano] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) => {
+    tipo = /name="tipo"\s+([A-Z_]+)/.exec(r.request().postDataBuffer()?.toString('latin1') ?? '')?.[1]
+    return r.fulfill({ json: { ...alta, requisitos: [...alta.requisitos, plano] } })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Plano topográfico con cuadro de construcción (opcional)')).toBeVisible()
+  await expect(page.getByText(condicion)).toBeVisible()
+  const elegir = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Subir Plano topográfico con cuadro de construcción' }).click()
+  await (await elegir).setFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await expect(page.getByText('Plano topográfico con cuadro de construcción: recibido')).toBeVisible()
+  expect(tipo).toBe('PLANO_TOPOGRAFICO')
+})

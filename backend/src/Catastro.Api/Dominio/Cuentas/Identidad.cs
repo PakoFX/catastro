@@ -22,10 +22,16 @@ public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string
 /// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>
 /// <param name="Revision">Qué versión de los documentos se está viendo; va en la decisión.</param>
 /// <param name="CuentaPrevia">Esa persona ya tiene una cuenta: esta no se puede validar.</param>
+/// <param name="Renapo">
+/// RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): <c>coincide</c>,
+/// <c>nombre_distinto</c>, <c>no_encontrada</c>, <c>dada_de_baja</c> o <c>sin_respuesta</c>; <c>null</c> si aún no se consulta.
+/// Con <c>no_encontrada</c> o <c>dada_de_baja</c> no se puede validar.
+/// </param>
 public sealed record IdentidadDetalle(
     IdentidadResumen Resumen,
     string? Representante,
     string? EnPadron,
+    string? Renapo,
     bool CuentaPrevia,
     string? Motivo,
     long Revision,
@@ -140,7 +146,7 @@ public static class Subida
     }
 }
 
-public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion config)
+public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion config, IReloj reloj)
 {
     private static readonly Dictionary<string, string> Documentos = new()
     {
@@ -193,24 +199,56 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             return Requeridos(f.TipoPersona).Contains(clave) ? f : throw new Validacion("tipo", "Ese documento no se pide");
         }
 
+        var llave = $"identidades/{u}/{Guid.CreateVersion7()}.{Core.Tramites.Documentos.Extension(mime)}";
+        // Primero queda la intención: si la carga no termina (falla o se cae la API), el worker borra
+        // el archivo que ninguna fila usa. Nada externo con la transacción abierta.
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             await Puede(tx);
+            await tx.Encolar(new LimpiarArchivo(llave), reloj.Ahora().AddMinutes(MinutosParaLimpiar), ct);
+            await tx.Confirmar(ct);
         }
-        var llave = $"identidades/{u}/{Guid.CreateVersion7()}.{Core.Tramites.Documentos.Extension(mime)}";
-        await archivos.Guardar(llave, mime, datos, ct);
-        await using var tx2 = await pg.Iniciar(ctx, ct);
-        var f = await Puede(tx2);
-        await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
-        var subidos = await tx2.DocumentosIdentidad(u, ct);
-        // Observada: basta con subir de nuevo lo corregido para volver a revisión.
-        if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+        var confirmando = false;
+        try
         {
-            await tx2.EnviarIdentidad(u, ct);
+            await archivos.Guardar(llave, mime, datos, ct);
+            await using var tx2 = await pg.Iniciar(ctx, ct);
+            var f = await Puede(tx2);
+            await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
+            var subidos = await tx2.DocumentosIdentidad(u, ct);
+            // Observada: basta con subir de nuevo lo corregido para volver a revisión.
+            if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+            {
+                await tx2.EnviarIdentidad(u, ct);
+            }
+            var v = await VistaMia(tx2, u, ct);
+            confirmando = true;
+            await tx2.Confirmar(ct);
+            return v;
         }
-        var v = await VistaMia(tx2, u, ct);
-        await tx2.Confirmar(ct);
-        return v;
+        catch when (!confirmando)
+        {
+            // Falló antes de confirmar: la fila no existe y el archivo sobra. Si falla al confirmar no se
+            // sabe si quedó la fila, así que decide el worker con lo que diga la base.
+            await BorrarSinFallar(llave);
+            throw;
+        }
+    }
+
+    /// <summary>Cuánto espera <c>limpiar_archivo</c>: más que cualquier carga, para no correr antes de que termine.</summary>
+    private const int MinutosParaLimpiar = 15;
+
+    private async Task BorrarSinFallar(string llave)
+    {
+        try
+        {
+            await archivos.Borrar(llave, CancellationToken.None);
+        }
+#pragma warning disable CA1031 // limpieza de mejor esfuerzo: el trabajo encolado lo reintenta
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 
     public async Task<IReadOnlyList<IdentidadResumen>> Listar(Contexto ctx, string? buscar, CancellationToken ct)
@@ -225,7 +263,7 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
     private static async Task<IdentidadDetalle> VistaDetalle(PgTx tx, UsuarioId u, CancellationToken ct)
     {
         var (f, r) = await tx.IdentidadDetalle(u, ct) ?? throw new NoEncontrado("cuenta por validar");
-        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.CuentaPrevia, f.Motivo, await tx.RevisionIdentidad(u, ct), Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
+        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.Renapo, f.CuentaPrevia, f.Motivo, await tx.RevisionIdentidad(u, ct), Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
     }
 
     public async Task<IdentidadDetalle> Detalle(Contexto ctx, long id, CancellationToken ct)

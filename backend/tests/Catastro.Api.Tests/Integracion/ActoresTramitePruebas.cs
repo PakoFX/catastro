@@ -40,16 +40,13 @@ public sealed class ActoresTramitePruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var (cOtro, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
         const string sqlNombre = "UPDATE padron.persona p SET nombres = @n, apellido_paterno = @a FROM seguridad.usuario u WHERE u.persona_id = p.persona_id AND u.usuario_id = @u";
         await conexion.ExecuteAsync(sqlNombre, new { n = "Gema", a = "Gestora", u = ges.Valor });
         await conexion.ExecuteAsync(sqlNombre, new { n = "Dario", a = "Director", u = dir.Valor });
 
         // El Director necesita una llave vigente para firmar.
-        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
-        var kid = $"prueba-{Guid.CreateVersion7():N}";
-        var llave = Path.Combine(Path.GetTempPath(), $"{kid}.key");
-        await LlaveLocal.Registrar(dueno, llave, kid, correoDir!, TextWriter.Null);
-        File.Delete(llave);
+        await Escenario.LlaveDe(dir);
 
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
         await Escenario.AsignarClave(predioId);
@@ -76,8 +73,8 @@ public sealed class ActoresTramitePruebas(ApiDePrueba api) : IClassFixture<ApiDe
             "SELECT concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno) FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u",
             new { u = ciu.Valor });
 
-        // Director y Gestor: nombres en cada paso y en el detalle.
-        foreach (var personal in new[] { cDir, cGes })
+        // Director, Gestor y, desde MIG-18 (ADR-0011), el Administrador: nombres en cada paso y en el detalle.
+        foreach (var personal in new[] { cDir, cGes, cAdm })
         {
             var (e, d) = await Get(personal, ruta);
             Assert.Equal(HttpStatusCode.OK, e);

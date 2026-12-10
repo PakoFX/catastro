@@ -1,16 +1,19 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import maplibregl, { type GeoJSONSource, type LngLatBoundsLike, type StyleSpecification } from 'maplibre-gl'
-import { MousePointer2, Pentagon } from 'lucide-react'
+import maplibregl, { type FilterSpecification, type GeoJSONSource, type LngLatBoundsLike, type PointLike, type StyleSpecification } from 'maplibre-gl'
+import { LocateFixed, MousePointer2, Pentagon } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { type GeoJSONStoreFeatures, TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 
-import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
+import { type Base, CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
-import type { Vertice } from '@/lib/ordenes'
+import { redondearVertice, type Vertice } from '@/lib/ordenes'
 import { colorDeToken, hexDeToken, useTemaOscuro } from '@/lib/tema'
+
+const SIN_MANZANA: FilterSpecification = ['==', ['id'], -1]
+const deManzana = (id?: string | number): FilterSpecification => (id === undefined ? SIN_MANZANA : ['==', ['id'], id])
 
 // Predios existentes con RLS (MVT de la API, ERS §10.1), para ver traslapes mientras se traza.
 const tiles = new URL(`${entorno.VITE_API_URL}/api/v1/tiles/predios/{z}/{x}/{y}.mvt`, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')
@@ -22,7 +25,14 @@ const ESTILO_EDITOR: StyleSpecification = {
     referencia: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
   },
   layers: [
-    ...ESTILO.layers.filter((l) => l.id !== 'satelite' && !l.id.startsWith('predios') && l.id !== 'seleccion'),
+    // El satelital se queda: con la foto se ubica el terreno al trazar (el botón Plano/Satelital lo enciende).
+    ...ESTILO.layers.filter((l) => !l.id.startsWith('predios') && l.id !== 'seleccion'),
+    // La manzana bajo el cursor y la que recibe el trazo se iluminan: se ve dónde empieza y acaba cada una.
+    { id: 'manzana-cursor', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'fill-opacity': 0.1 } },
+    { id: 'manzana-destino', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'fill-opacity': 0.16 } },
+    { id: 'manzana-destino-borde', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'line-width': 4 } },
+    // #490: contorno de la región donde va la manzana propuesta; la manzana no puede salirse de él.
+    { id: 'region-destino', type: 'line', source: 'regiones', 'source-layer': 'regiones', filter: SIN_MANZANA, paint: { 'line-width': 3, 'line-dasharray': [3, 2] } },
     { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', minzoom: ZOOM.lotesDesde, paint: { 'line-width': 1, 'line-opacity': 0.6 } },
     // Predios de la propia orden (los que se fusionan, la madre): guía punteada.
     { id: 'referencia', type: 'line', source: 'referencia', paint: { 'line-width': 2, 'line-dasharray': [2, 2] } },
@@ -30,11 +40,20 @@ const ESTILO_EDITOR: StyleSpecification = {
 }
 
 type Modo = 'select' | 'polygon'
+
+/** Lleva el mapa a los polígonos dados. False si no hay ninguno. */
+function encuadrar(mapa: maplibregl.Map, poligonos: Vertice[][], duracion: number) {
+  const puntos = poligonos.flat()
+  if (!puntos.length) return false
+  const b = puntos.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(puntos[0], puntos[0]))
+  mapa.fitBounds(b, { padding: 120, maxZoom: 19, duration: duracion })
+  return true
+}
 const redondear = (n: number) => Math.round(n * 1e7) / 1e7
 const anilloDe = (f?: GeoJSONStoreFeatures): Vertice[] =>
   f?.geometry.type === 'Polygon' ? (f.geometry.coordinates[0] ?? []).slice(0, -1).map(([x = 0, y = 0]) => [redondear(x), redondear(y)]) : []
 const poligonosDe = (d: TerraDraw) => d.getSnapshot().filter((f) => f.geometry.type === 'Polygon')
-const cerrado = (a: Vertice[]) => [[...a, a[0]!]]
+const cerrado = (a: Vertice[]) => [[...a, a[0]!].map(redondearVertice)]
 
 /**
  * Mapa del editor (RF-EDI-01/02): Terra Draw para trazar y mover vértices. Controlado:
@@ -49,6 +68,11 @@ export function MapaEditor({
   referencia,
   editable,
   caja: cajaColonia,
+  punto,
+  manzana,
+  cercana,
+  onCentro,
+  region,
   children,
 }: {
   lotes: Vertice[][]
@@ -57,6 +81,15 @@ export function MapaEditor({
   referencia: Vertice[][]
   editable: boolean
   caja?: number[] | null
+  punto?: number[] | null
+  /** Número de la manzana que dio la validación; se ilumina en el mapa. */
+  manzana?: string | null
+  /** Id (de las teselas) de la manzana más cercana al punto del ciudadano; se ilumina mientras la validación no dé otra. */
+  cercana?: number | null
+  /** #490: centro de lo que se ve, al cargar y cada vez que el mapa termina de moverse. */
+  onCentro?: (centro: Vertice) => void
+  /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja mientras se traza una manzana propuesta. */
+  region?: number | null
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -68,16 +101,41 @@ export function MapaEditor({
   avisar.current = onCambiar
   const caja = useRef(cajaColonia)
   const tope = useRef(maximo)
+  const avisarCentro = useRef(onCentro)
+  avisarCentro.current = onCentro
   const encuadrado = useRef(false)
+  /** #524: los lotes cambiaron por fuera del dibujo (la tabla, descartar o el servidor), no con el ratón. */
+  const cambioDeFuera = useRef(false)
+  const [base, setBase] = useState<Base>('plano')
 
   useEffect(() => {
     const m = new maplibregl.Map({ container: nodo.current!, style: ESTILO_EDITOR, center: CENTRO, zoom: 17, ...LIMITES, attributionControl: { compact: true } })
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     let d: TerraDraw | undefined
-    m.on('load', () => {
+    // #572: el editor se arma con el estilo, no con «load». «load» espera a que se dibujen todas las teselas; con una red
+    // lenta, o con el WebGL por software del CI atorado, no llegaba, y faltaban el punto del ciudadano, el dibujo y el
+    // encuadre. Los marcadores y fitBounds no necesitan que el mapa ya se haya dibujado.
+    m.once('style.load', () => {
       const c = caja.current
       if (c?.length === 4) m.fitBounds(c as LngLatBoundsLike, { padding: 40, duration: 0 })
+      const centro = () => {
+        const { lng, lat } = m.getCenter()
+        avisarCentro.current?.([lng, lat])
+      }
+      centro()
+      m.on('moveend', centro)
       const color = hexDeToken('--primary')
+      let bajoCursor: string | number | undefined
+      m.on('mousemove', (e) => {
+        const id = m.queryRenderedFeatures(e.point, { layers: ['plano-manzanas'] })[0]?.id
+        if (id === bajoCursor) return
+        bajoCursor = id
+        m.setFilter('manzana-cursor', deManzana(id))
+      })
+      m.on('mouseout', () => {
+        bajoCursor = undefined
+        m.setFilter('manzana-cursor', SIN_MANZANA)
+      })
       d = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map: m }),
         modes: [
@@ -103,10 +161,22 @@ export function MapaEditor({
     }
   }, [])
 
+  useEffect(() => {
+    if (!mapa || punto?.length !== 2) return
+    const [lng, lat] = punto
+    if (lng === undefined || lat === undefined) return
+    const marcador = new maplibregl.Marker({ color: colorDeToken('--progress') }).setLngLat([lng, lat]).addTo(mapa)
+    marcador.getElement().setAttribute('aria-label', 'Punto declarado por el ciudadano')
+    return () => {
+      marcador.remove()
+    }
+  }, [mapa, punto])
+
   // Lo que digan `lotes` (tabla, descartar, servidor) se refleja en el dibujo.
   useEffect(() => {
     if (!dibujo) return
     if (JSON.stringify(poligonosDe(dibujo).map(anilloDe)) === JSON.stringify(lotes)) return
+    cambioDeFuera.current = true
     dibujo.clear()
     const completos = lotes.filter((l) => l.length >= 3)
     if (completos.length)
@@ -118,23 +188,87 @@ export function MapaEditor({
     if (!mapa) return
     const features = referencia.filter((a) => a.length >= 3).map((a) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: cerrado(a) } }))
     ;(mapa.getSource('referencia') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
+    const encuadrarYa = (puntos: Vertice[]) =>
+      mapa.fitBounds(
+        puntos.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(puntos[0], puntos[0])),
+        { padding: 120, maxZoom: 19, duration: 0 },
+      )
     const puntos = [...lotes, ...referencia].flat()
-    if (encuadrado.current || !puntos.length) return
-    encuadrado.current = true
-    const b = puntos.reduce((a, v) => a.extend(v), new maplibregl.LngLatBounds(puntos[0], puntos[0]))
-    mapa.fitBounds(b, { padding: 120, maxZoom: 19, duration: 0 })
+    if (!encuadrado.current) {
+      if (!puntos.length) return
+      encuadrado.current = true
+      cambioDeFuera.current = false
+      encuadrarYa(puntos)
+      return
+    }
+    // #524: si los vértices llegaron de la tabla y el trazo quedó fuera de la vista o tan chico que no se ve, se encuadra.
+    // Lo que se dibuja con el ratón ya está a la vista, así que dibujar no mueve el mapa.
+    if (!cambioDeFuera.current) return
+    cambioDeFuera.current = false
+    const trazo = lotes.filter((l) => l.length >= 3).flat()
+    if (!trazo.length) return
+    const vista = mapa.getBounds()
+    const enPantalla = trazo.map((v) => mapa.project(v))
+    const lado = Math.max(
+      Math.max(...enPantalla.map((p) => p.x)) - Math.min(...enPantalla.map((p) => p.x)),
+      Math.max(...enPantalla.map((p) => p.y)) - Math.min(...enPantalla.map((p) => p.y)),
+    )
+    if (trazo.some((v) => !vista.contains(v)) || lado < 24) encuadrarYa(trazo)
   }, [mapa, lotes, referencia])
 
   useEffect(() => dibujo?.setMode(editable ? modo : 'static'), [dibujo, editable, modo])
 
+  // Manzana destino: la que dio la validación (RF-EDI-03), buscada por su número entre las teselas
+  // pintadas bajo el trazo. Así el mapa nunca ilumina otra distinta de la que acepta la API.
+  useEffect(() => {
+    if (!mapa) return
+    const lote = lotes.find((l) => l.length >= 3)
+    const buscar = () => {
+      let id: string | number | undefined
+      if (lote && manzana) {
+        const puntos = lote.map((v) => mapa.project(v))
+        const caja: [PointLike, PointLike] = [
+          [Math.min(...puntos.map((p) => p.x)), Math.min(...puntos.map((p) => p.y))],
+          [Math.max(...puntos.map((p) => p.x)), Math.max(...puntos.map((p) => p.y))],
+        ]
+        id = mapa.queryRenderedFeatures(caja, { layers: ['plano-manzanas'] }).find((f) => String(f.properties.numero) === manzana)?.id
+      }
+      // Sin manzana validada, la más cercana al punto del ciudadano orienta el trazo.
+      if (id === undefined && !manzana && cercana != null) id = cercana
+      mapa.setFilter('manzana-destino', deManzana(id))
+      mapa.setFilter('manzana-destino-borde', deManzana(id))
+    }
+    buscar()
+    mapa.on('idle', buscar)
+    return () => {
+      mapa.off('idle', buscar)
+    }
+  }, [mapa, lotes, manzana, cercana])
+
+  useEffect(() => {
+    mapa?.setFilter('region-destino', region == null ? SIN_MANZANA : ['==', ['id'], region])
+  }, [mapa, region])
+
   // Colores del tema (tokens de theme.css), como en MapaPredios.
   useEffect(() => {
     if (!mapa) return
-    verFondo(mapa, 'plano')
-    pintarCartografia(mapa, 'plano')
-    mapa.setPaintProperty('existentes', 'line-color', colorDeToken('--muted-foreground'))
+    verFondo(mapa, base)
+    // El relleno de las manzanas sigue presente (transparente) sobre la foto: con él se ilumina la manzana
+    // bajo el cursor y se encuentra la manzana destino.
+    mapa.setLayoutProperty('plano-manzanas', 'visibility', 'visible')
+    mapa.setPaintProperty('plano-manzanas', 'fill-opacity', base === 'plano' ? 1 : 0)
+    pintarCartografia(mapa, base)
+    // Sobre la foto, los predios existentes van en claro, como las manzanas.
+    mapa.setPaintProperty('existentes', 'line-color', colorDeToken(base === 'plano' ? '--muted-foreground' : '--background'))
+    // En el editor el contorno de la manzana manda sobre los lotes: más grueso y desde antes.
+    mapa.setPaintProperty('manzanas', 'line-width', ['interpolate', ['linear'], ['zoom'], 15, 1.5, 18, 3])
+    mapa.setPaintProperty('manzanas', 'line-opacity', 1)
+    mapa.setLayerZoomRange('manzanas', 14, 24)
+    for (const id of ['manzana-cursor', 'manzana-destino']) mapa.setPaintProperty(id, 'fill-color', colorDeToken('--primary'))
+    mapa.setPaintProperty('manzana-destino-borde', 'line-color', colorDeToken('--primary'))
     mapa.setPaintProperty('referencia', 'line-color', colorDeToken('--progress'))
-  }, [mapa, oscuro])
+    mapa.setPaintProperty('region-destino', 'line-color', colorDeToken('--destructive'))
+  }, [mapa, oscuro, base])
 
   return (
     <section className="relative min-h-[420px] overflow-hidden rounded-md border border-border lg:h-full">
@@ -158,7 +292,33 @@ export function MapaEditor({
             </Button>
           </div>
         )}
+        {mapa && (lotes.some((l) => l.length) || referencia.length > 0) && (
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Ver el trazado"
+            title="Ver el trazado"
+            onClick={() => encuadrar(mapa, lotes.some((l) => l.length) ? lotes : referencia, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400)}
+            className="size-11 bg-card shadow-md"
+          >
+            <LocateFixed aria-hidden />
+          </Button>
+        )}
         {children}
+      </div>
+      {/* Junto a los botones de acercar, como en el visor. */}
+      <div role="group" aria-label="Fondo del mapa" className="absolute right-12 top-2.5 flex overflow-hidden rounded-sm border border-border bg-background shadow-sm">
+        {(['plano', 'satelite'] as const).map((b) => (
+          <button
+            key={b}
+            type="button"
+            aria-pressed={base === b}
+            onClick={() => setBase(b)}
+            className="px-3 py-1.5 text-sd font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          >
+            {b === 'plano' ? 'Plano' : 'Satelital'}
+          </button>
+        ))}
       </div>
     </section>
   )

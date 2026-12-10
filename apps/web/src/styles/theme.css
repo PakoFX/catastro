@@ -186,8 +186,9 @@
   --border: oklch(0.3427 0.0628 178.68);                        /* pverde-700 #004339 */
   --input: oklch(0.6921 0.0378 187.49);                         /* pverde-300 #82A4A0 */
   --ring: oklch(0.8163 0.0230 189.77);                          /* pverde-200 #B3C8C6 */
-  --chart-1: oklch(0.6921 0.0378 187.49);                       /* pverde-300 #82A4A0 */
-  --chart-2: oklch(0.7241 0.0767 357.49);                       /* pguinda-300 #CE92A6 */
+  /* #197: misma serie, mismo tono en los dos temas (1 guinda, 2 verde), en su versión clara. */
+  --chart-1: oklch(0.7241 0.0767 357.49);                       /* pguinda-300 #CE92A6 */
+  --chart-2: oklch(0.6921 0.0378 187.49);                       /* pverde-300 #82A4A0 */
   --chart-3: oklch(0.7714 0.0714 86.01);                       /* dorado-400 #C9B280 */
   --chart-4: oklch(0.9609 0.0170 267.79);                       /* azul-100 #EDF2FE */
   --chart-5: oklch(0.9263 0.0275 309.21);                       /* morado-100 #ECE2F5 */
@@ -218,6 +219,9 @@
 @theme inline {
   --color-ink: var(--snd-neutro-800);
   --color-brand-wine: var(--snd-pguinda-900);
+  --color-ficha-dorado: #b48b56;
+  --color-ficha-guinda: #781636;
+  --color-ficha-boton-guinda: #951b43;
   --color-brand-wine-accent: var(--snd-pguinda-700);
   --color-app-surface: var(--snd-neutro-300);
   --color-footer-surface: #303030;

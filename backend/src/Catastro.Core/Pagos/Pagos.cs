@@ -37,8 +37,8 @@ public static class PagosExtensiones
     /// <summary>Openpay manda eventos repetidos y fuera de orden: solo se avanza.</summary>
     public static bool PuedePasarA(this EstadoCargo actual, EstadoCargo nuevo) => (actual, nuevo) switch
     {
-        (EstadoCargo.ChargePending, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
-        (EstadoCargo.InProgress, EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled) => true,
+        (EstadoCargo.ChargePending or EstadoCargo.InProgress,
+            EstadoCargo.Completed or EstadoCargo.Failed or EstadoCargo.Cancelled or EstadoCargo.Refunded) => true,
         (EstadoCargo.Completed, EstadoCargo.Refunded) => true,
         _ => false,
     };
@@ -151,6 +151,8 @@ public sealed record CargoPasarela(
 public sealed record Concepto(long TarifaId, string Descripcion, Dinero Monto, string Unidad, long? HistorialId = null)
 {
     public DesglosePredial? DesglosePredial { get; init; }
+    public decimal? BaseM2 { get; init; }
+    public decimal? BloqueM2 { get; init; }
 }
 
 /// <summary>Componentes monetarios del padrón en el momento en que se seleccionó el bimestre.</summary>
@@ -172,6 +174,8 @@ public enum DecisionCobro
 
 public static class Cobro
 {
+    public const int CantidadMaximaRenglon = 1000;
+
     /// <summary>Movimientos cuyos cobros propone el Gestor y autoriza el Director antes de trabajar.</summary>
     public static bool SeProponen(TipoTramite t) => t is TipoTramite.Alta or TipoTramite.Fusion or TipoTramite.Subdivision;
 
@@ -190,8 +194,8 @@ public static class Cobro
         return [.. pedidos.Select(p =>
         {
             var t = tarifas.FirstOrDefault(x => x.TarifaId == p.TarifaId) ?? throw new Validacion("renglones", "Hay un concepto que no es de este trámite");
-            return p.Cantidad is < 1 or > 1000
-                ? throw new Validacion("renglones", "La cantidad va de 1 a 1000")
+            return p.Cantidad is < 1 or > CantidadMaximaRenglon
+                ? throw new Validacion("renglones", $"La cantidad va de 1 a {CantidadMaximaRenglon}")
                 : t with { Monto = t.Monto.Multiplicar(p.Cantidad), Descripcion = p.Cantidad == 1 ? t.Descripcion : $"{t.Descripcion} × {p.Cantidad}" };
         })];
     }
@@ -221,6 +225,21 @@ public static class Cobro
         ArgumentNullException.ThrowIfNull(orden);
         return $"{orden.OrderId}-{intentosPrevios + 1}";
     }
+
+    /// <summary>El identificador base de un intento generado por <see cref="OrderIdIntento"/>.</summary>
+    public static string? OrderIdBase(string orderId)
+    {
+        var separador = orderId.LastIndexOf('-');
+        if (separador <= 0)
+        {
+            return null;
+        }
+        var intento = orderId.AsSpan(separador + 1);
+        return intento.Length > 0 && intento[0] is >= '1' and <= '9' && long.TryParse(
+            intento, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
+            ? orderId[..separador]
+            : null;
+    }
 }
 
 /// <summary>Un cargo de la orden, para mostrarlo.</summary>
@@ -229,10 +248,13 @@ public sealed record CargoResumen(string OpenpayId, MetodoPago Metodo, EstadoCar
 /// <summary>Un cargo ya registrado, tal como lo tenemos (no como lo cuenta el webhook).</summary>
 public sealed record PagoRegistrado(PagoId Id, OrdenPagoId OrdenId, EstadoCargo Estado);
 
+/// <summary>Datos del listado del comercio necesarios para vincular un cargo con su orden local.</summary>
+public sealed record CargoListado(string OrderId, MetodoPago Metodo, DateTimeOffset CreadoEn, CargoPasarela Cargo);
+
 /// <summary>Renglón de la bandeja del webhook. Sin cuerpo: puede traer nombre y correo del cliente.</summary>
 public sealed record EventoWebhook(WebhookId Id, string Tipo, string OpenpayId, DateTimeOffset RecibidoEn, DateTimeOffset? ProcesadoEn, string? Error);
 
-/// <summary>Cobro completado que no cuadra (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
+/// <summary>Cargo que requiere revisión (RF-PAG-07). El motivo lo calcula <c>pagos.v_discrepancia</c>.</summary>
 public sealed record Discrepancia(PagoId PagoId, string OpenpayId, string Folio, string Metodo, Dinero Monto, Dinero MontoOrden, DateTimeOffset? CompletadoEn, string Motivo, string? Propuesta, UsuarioId? PropuestaPor);
 
 /// <summary>Recibo oficial tal como está guardado, para consultarlo o cancelarlo. Sin datos personales.</summary>
@@ -331,6 +353,9 @@ public interface IPasarelaPago
 
     /// <summary>La verdad sobre un cargo: se consulta SIEMPRE antes de creerle a un webhook.</summary>
     Task<CargoPasarela> ConsultarCargo(string openpayId, CancellationToken ct = default);
+
+    /// <summary>Cargos del comercio por fecha de creación, en días de la Ciudad de México.</summary>
+    Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default);
 
     /// <summary>Devuelve completo un cargo con tarjeta. Openpay no devuelve SPEI ni tienda.</summary>
     Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default);

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
@@ -11,7 +11,7 @@ export const PublicarTarifaBody = zod.object({
   "concepto": zod.string(),
   "monto": zod.string().describe('Texto decimal con hasta dos decimales.'),
   "tipo_tramite": zod.string(),
-  "unidad_cobro": zod.string().nullish().describe('MXN (por omisión) o UMA.'),
+  "unidad_cobro": zod.string().nullish().describe('Solo MXN (por omisión): una tarifa en UMA no se podría cobrar en línea.'),
   "vigente_desde": zod.iso.date().describe('Desde hoy en adelante.')
 }).describe('Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se\ncierra el día anterior a `vigente_desde`; nunca se edita su monto.')
 

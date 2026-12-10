@@ -1,7 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Catastro.Api.Infra;
 using Catastro.Core;
+using Catastro.Core.Pagos;
+using Catastro.Core.Puertos;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Catastro.Api.Tests.Integracion;
 
@@ -36,6 +41,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         form.Add(archivo, "archivo", "doc.pdf");
         return await Leer(await http.PostAsync(U($"/api/v1/tramites/{folio}/documentos"), form));
     }
+
+    private static string? Texto(JsonElement e, string campo) => e.TryGetProperty(campo, out var v) ? v.GetString() : null;
 
     private static JsonElement Documento(JsonElement t, string clave) =>
         t.GetProperty("requisitos").EnumerateArray().First(r => r.GetProperty("clave").GetString() == clave).GetProperty("documento");
@@ -107,6 +114,66 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.Created, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
     }
 
+    /// <summary>RF-DOC-06: la escritura solo se aprueba si nombra al titular del trámite; si no, se bloquea con el motivo.</summary>
+    [Fact]
+    public async Task Rf_Doc_06_EscrituraSeCotejaConElTitular()
+    {
+        var (ca, a) = await Ciudadano();
+        var (ven, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (_, predio) = await Escenario.Predio(a);
+        // La constancia de no adeudo no pide escritura; la cédula sí.
+        {
+            var (ec, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+            Assert.True(ec == HttpStatusCode.Created, t.ToString());
+            var folio = t.GetProperty("folio").GetString()!;
+            foreach (var clave in new[] { "INE", "ESCRITURA" })
+            {
+                var (es, s) = await Subir(ca, folio, clave, Pdf);
+                Assert.True(es == HttpStatusCode.OK, s.ToString());
+                t = s;
+            }
+            t = await Escenario.EnviarARevision(ca, folio);
+            var titular = Texto(t, "titular")!;
+            // Como vendría en la escritura: al revés, en mayúsculas y con coma.
+            var palabras = titular.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var comoEnEscritura = string.Join(' ', palabras.Skip(1)).ToUpperInvariant() + ", " + palabras[0].ToUpperInvariant();
+            string Revision(string clave) => $"/api/v1/tramites/{folio}/documentos/{Documento(t, clave).GetProperty("id").GetInt64()}/revision";
+
+            // La INE no se coteja aquí.
+            Assert.Equal(HttpStatusCode.OK, (await Post(ven, Revision("INE"), new { aprobar = true })).Item1);
+            // Sin nombre o con otro titular: 422 con el motivo, y la escritura sigue en revisión.
+            var (e1, r1) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e1);
+            Assert.Contains("titular", r1.ToString(), StringComparison.Ordinal);
+            var (e2, r2) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true, titular_documento = "Persona Que No Es Titular" });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
+            Assert.Contains("no coincide", r2.ToString(), StringComparison.Ordinal);
+            (_, t) = await Get(ca, $"/api/v1/tramites/{folio}");
+            Assert.Equal("en_revision_manual", Documento(t, "ESCRITURA").GetProperty("estado").GetString());
+            // El mismo nombre en otro orden y mayúsculas: se aprueba.
+            var (e3, r3) = await Post(ven, Revision("ESCRITURA"), new { aprobar = true, titular_documento = comoEnEscritura });
+            Assert.True(e3 == HttpStatusCode.OK, r3.ToString());
+            Assert.Equal("aprobado_manual", Documento(r3, "ESCRITURA").GetProperty("estado").GetString());
+        }
+    }
+
+    /// <summary>RF-DOC-04: la cédula y la constancia no piden el recibo predial; el sistema ya consulta el predial.</summary>
+    [Fact]
+    public async Task Rf_Doc_04_ExpedienteNoPideReciboPredial()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        foreach (var tipo in new[] { "cedula", "no_adeudo" })
+        {
+            var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo, predio });
+            Assert.Equal(HttpStatusCode.Created, e);
+            var claves = t.GetProperty("requisitos").EnumerateArray().Select(r => r.GetProperty("clave").GetString()).ToArray();
+            Assert.Contains("INE", claves);
+            Assert.DoesNotContain("PREDIAL", claves);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, t.GetProperty("folio").GetString()!, "PREDIAL", Pdf)).Item1);
+        }
+    }
+
     [Fact]
     public async Task Rf_Doc_05_ExpedienteDePuntaAPunta()
     {
@@ -122,18 +189,20 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "INE", "MZ ejecutable"u8.ToArray())).Item1);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "ACTA_CONSTITUTIVA", Pdf)).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Subir(cb, folio, "INE", Pdf)).Item1);
+        // RF-DOC-04: el recibo predial ya no se pide; el sistema lo consulta.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Subir(ca, folio, "PREDIAL", Pdf)).Item1);
 
         (e, t) = await Subir(ca, folio, "INE", Pdf);
         Assert.Equal((HttpStatusCode.OK, "recibido"), (e, t.GetProperty("estado").GetString()));
         Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
-        await Subir(ca, folio, "ESCRITURA", Pdf);
         // Ventanilla no revisa mientras falte algo.
         var ine = Documento(t, "INE").GetProperty("id").GetInt64();
         string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
         Assert.Equal(HttpStatusCode.Conflict, (await Post(ven, Revision(ine), new { aprobar = true })).Item1);
-        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
-        Assert.Equal("en_revision", t.GetProperty("estado").GetString());
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        Assert.Equal("recibido", t.GetProperty("estado").GetString()); // DIO-11: no pasa solo
+        t = await Escenario.EnviarARevision(ca, folio);
 
         // El archivo: lo ve el solicitante y ventanilla; nadie más.
         var archivo = await ven.GetAsync(U($"/api/v1/tramites/{folio}/documentos/{ine}/archivo"));
@@ -144,26 +213,263 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         // El ciudadano no revisa; rechazar exige motivo.
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(ca, Revision(ine), new { aprobar = true })).Item1);
-        var predial = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ven, Revision(predial), new { aprobar = false })).Item1);
         var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
-        foreach (var id in new[] { ine, escritura })
-        {
-            var (er, tr) = await Post(ven, Revision(id), new { aprobar = true });
-            Assert.Equal((HttpStatusCode.OK, "en_revision"), (er, tr.GetProperty("estado").GetString()));
-        }
-        (_, t) = await Post(ven, Revision(predial), new { aprobar = false, motivo = "El recibo está ilegible" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ven, Revision(escritura), new { aprobar = false })).Item1);
+        var (er, tr) = await Post(ven, Revision(ine), new { aprobar = true });
+        Assert.Equal((HttpStatusCode.OK, "en_revision"), (er, tr.GetProperty("estado").GetString()));
+        (_, t) = await Post(ven, Revision(escritura), new { aprobar = false, motivo = "La escritura está ilegible" });
         Assert.Equal("observaciones", t.GetProperty("estado").GetString());
-        Assert.Equal("El recibo está ilegible", Documento(t, "PREDIAL").GetProperty("motivo_rechazo").GetString());
+        Assert.Equal("La escritura está ilegible", Documento(t, "ESCRITURA").GetProperty("motivo_rechazo").GetString());
 
         // Corrige: vuelve a revisión y, aprobado, queda por pagar.
-        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal("en_revision", t.GetProperty("estado").GetString());
-        var nuevo = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
-        Assert.NotEqual(predial, nuevo);
-        (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true });
+        var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        Assert.NotEqual(escritura, nuevo);
+        (_, t) = await Post(ven, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal("por_pagar", t.GetProperty("estado").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1); // por pagar ya no recibe documentos
+    }
+
+    /// <summary>
+    /// DIO-11 (RF-DOC-01, RF-MOR-04): subir lo obligatorio deja el trámite en «recibido»; se puede subir la carta poder
+    /// y el solicitante es quien lo manda a revisión.
+    /// </summary>
+    [Fact]
+    public async Task Dio_11_ElSolicitanteEnviaARevisionYAntesPuedeSubirOpcionales()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (mor, _) = await Escenario.ClienteCon(api, Rol.Moral);
+        var (_, predio) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        var enviar = $"/api/v1/tramites/{folio}/enviar-revision";
+
+        // Con faltantes: 409 que dice cuáles, y sigue en «recibido».
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        var (e, p) = await Post(ca, enviar);
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        var escritura = t.GetProperty("requisitos").EnumerateArray().First(r => Texto(r, "clave") == "ESCRITURA");
+        Assert.Equal($"Falta subir: {Texto(escritura, "nombre")}", Texto(p, "detail"));
+
+        // Lo obligatorio completo no lo mueve; el opcional todavía entra.
+        (e, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (e, Texto(t, "estado")));
+        (e, t) = await Subir(ca, folio, "CARTA_PODER", Pdf);
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (e, Texto(t, "estado")));
+
+        // Solo quien lo solicitó: otro ciudadano u otra moral no lo ven (404); el personal no tiene el permiso (403).
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, enviar)).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(mor, enviar)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, enviar)).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(dir, enviar)).Item1);
+
+        t = await Escenario.EnviarARevision(ca, folio);
+        var ultimo = t.GetProperty("eventos").EnumerateArray().Last();
+        Assert.Equal(("recibido", "en_revision", "Solicitante"), (Texto(ultimo, "de"), Texto(ultimo, "a"), Texto(ultimo, "quien")));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ca, enviar)).Item1); // ya se envió
+        // RF-CAS-05: el día hábil del reparto cuenta desde el envío, no desde la solicitud.
+        Assert.True(await Escenario.Escalar<bool>(
+            """
+            SELECT tramites.espera_desde(t.tramite_id) = (SELECT creado_en FROM tramites.tramite_evento e
+                                                           WHERE e.tramite_id = t.tramite_id AND a_estado = 'en_revision')
+              FROM tramites.tramite t WHERE folio = @folio
+            """,
+            new { folio }));
+    }
+
+    /// <summary>
+    /// DIO-12: en «en revisión» el solicitante cancela hasta una hora después de enviarlo y mientras ningún Gestor lo
+    /// lleve ni haya cobros propuestos; en «recibido», siempre.
+    /// </summary>
+    [Fact]
+    public async Task Dio_12_CancelarEnRevisionHastaUnaHoraYSinGestor()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, _) = await Ciudadano();
+        var (ges, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+
+        // Enviado hace `minutos`, sobre un predio nuevo; la solicitud es de hace tres horas.
+        async Task<(string Folio, JsonElement T)> Enviado(int minutos)
+        {
+            var (_, predio) = await Escenario.Predio(a);
+            var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+            var folio = t.GetProperty("folio").GetString()!;
+            foreach (var clave in new[] { "INE", "ESCRITURA" })
+            {
+                Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, clave, Pdf)).Item1);
+            }
+            await Escenario.EnviarARevision(ca, folio);
+            await Escenario.Sql(
+                """
+                UPDATE tramites.tramite_evento SET creado_en = now() - CASE a_estado WHEN 'recibido' THEN interval '3 hours' ELSE make_interval(mins => @minutos) END
+                 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)
+                """,
+                new { minutos, folio });
+            (_, t) = await Get(ca, $"/api/v1/tramites/{folio}");
+            return (folio, t);
+        }
+
+        async Task NoSePuede(string folio, string motivo)
+        {
+            var c = (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("cancelacion");
+            Assert.False(c.GetProperty("puede").GetBoolean());
+            Assert.StartsWith(motivo, Texto(c, "motivo"), StringComparison.Ordinal);
+            var (e, p) = await Post(ca, $"/api/v1/tramites/{folio}/cancelar");
+            Assert.Equal(HttpStatusCode.Conflict, e);
+            Assert.Equal(Texto(c, "motivo"), Texto(p, "detail"));
+            Assert.Equal("en_revision", Texto((await Get(ca, $"/api/v1/tramites/{folio}")).Item2, "estado"));
+        }
+
+        // A los 10 minutos: dice hasta cuándo y cancela. Ni otro ciudadano ni el Gestor pueden, y al Gestor no le sale.
+        var (folio, t) = await Enviado(10);
+        var cancelacion = t.GetProperty("cancelacion");
+        Assert.True(cancelacion.GetProperty("puede").GetBoolean());
+        Assert.Equal(t.GetProperty("eventos").EnumerateArray().Last().GetProperty("creado_en").GetDateTimeOffset().AddHours(1), cancelacion.GetProperty("hasta").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, (await Get(ges, $"/api/v1/tramites/{folio}")).Item2.GetProperty("cancelacion").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(cb, $"/api/v1/tramites/{folio}/cancelar")).Item1);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(ges, $"/api/v1/tramites/{folio}/cancelar")).Item1);
+        var (e, cancelado) = await Post(ca, $"/api/v1/tramites/{folio}/cancelar");
+        Assert.Equal((HttpStatusCode.OK, "cancelado"), (e, Texto(cancelado, "estado")));
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar")).Item1); // ya nadie lo toma
+
+        // A los 61 minutos ya no.
+        (folio, _) = await Enviado(61);
+        await NoSePuede(folio, "Pasó más de una hora");
+
+        // Tomado por un Gestor, aunque no haya pasado la hora.
+        (folio, _) = await Enviado(10);
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar")).Item1);
+        await NoSePuede(folio, "Ya lo está revisando un Gestor");
+
+        // Con cobros propuestos, aunque el Gestor haya soltado el caso.
+        (folio, _) = await Enviado(10);
+        await Escenario.Sql(
+            """
+            INSERT INTO pagos.orden_pago (order_id, tramite_id, monto, estado, fecha_limite, propuesta_por)
+            SELECT 'DIO12-' || tramite_id, tramite_id, 100, 'por_autorizar', now() + interval '3 days', @gestor FROM tramites.tramite WHERE folio = @folio
+            """,
+            new { folio, gestor = gestor.Valor });
+        await NoSePuede(folio, "Tu trámite ya avanzó");
+    }
+
+    /// <summary>
+    /// DIO-13 (RF-DOC-01, RF-DOC-04): el recibo predial no se puede pedir ni exigir; el expediente dice cómo está el
+    /// predial, solo a quien puede ver el predio.
+    /// </summary>
+    [Fact]
+    public async Task Dio_13_ElPredialSeConsultaYNoSePide()
+    {
+        var (ca, a) = await Ciudadano();
+        var (comprador, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var (predioId, predio) = await Escenario.Predio(a);
+        await Escenario.AsignarClave(predioId);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        Assert.Equal("al_corriente", Texto(t, "predial"));
+
+        // Un bimestre de este año sin pagar es adeudo; lo ven el dueño y el Gestor.
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predioId, extract(year FROM now())::int, 1, 300, 0)",
+            new { predioId });
+        Assert.Equal("con_adeudo", Texto((await Get(ca, $"/api/v1/tramites/{folio}")).Item2, "predial"));
+        Assert.Equal("con_adeudo", Texto((await Get(ges, $"/api/v1/tramites/{folio}")).Item2, "predial"));
+
+        // Quien quiere comprarlo todavía no ve el predio: no se le dice si el dueño debe. El Gestor sí lo ve.
+        var clave = await Escenario.Escalar<string>("SELECT clave_catastral FROM cartografia.predio WHERE predio_id = @predioId", new { predioId });
+        var (e, cambio) = await Post(comprador, "/api/v1/tramites/cambio-propietario", new { clave });
+        Assert.Equal(HttpStatusCode.Created, e);
+        Assert.Equal(JsonValueKind.Null, cambio.GetProperty("predial").ValueKind);
+        Assert.Equal("con_adeudo", Texto((await Get(ges, $"/api/v1/tramites/{Texto(cambio, "folio")}")).Item2, "predial"));
+
+        // El Gestor no lo encuentra en «Pedir documento» ni lo puede pedir.
+        foreach (var d in new[] { "INE", "ESCRITURA" })
+        {
+            await Subir(ca, folio, d, Pdf);
+        }
+        await Escenario.EnviarARevision(ca, folio);
+        (_, var caso) = await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar");
+        var pedibles = caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
+        Assert.Contains("CARTA_PODER", pedibles); // MIG-10: solo requisitos de la cédula que faltan
+        Assert.DoesNotContain("PREDIAL", pedibles);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PREDIAL", motivo = "Trae tu recibo" })).Item1);
+
+        // El Administrador no lo puede volver requisito, y hoy ningún trámite lo pide.
+        var r = await adm.PutAsync(U("/api/v1/catalogos/requisito_tramite"), JsonContent.Create(new { tipo_tramite = "cedula", documento = "PREDIAL", obligatorio = true }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+        Assert.Equal(0, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM catalogo.requisito_tramite JOIN catalogo.tipo_documento USING (tipo_documento_id) WHERE consulta_sistema", new { }));
+    }
+
+    /// <summary>
+    /// DIO-15 (#471, RF-DOC-01): el alta ofrece el plano topográfico sin exigirlo, y el Gestor lo puede pedir y aprobar.
+    /// </summary>
+    [Fact]
+    public async Task Dio_15_ElAltaRecibeElPlanoTopograficoSinExigirlo()
+    {
+        var (ca, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var colonia = await Escenario.Escalar<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(330000, 2000000, 331000, 2001000, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre = $"Colonia plano {Guid.CreateVersion7():N}" });
+        var (e, t) = await Post(ca, "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12" });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        var requisitos = t.GetProperty("requisitos").EnumerateArray().ToList();
+        var plano = requisitos.Single(x => Texto(x, "clave") == "PLANO_TOPOGRAFICO");
+        Assert.False(plano.GetProperty("obligatorio").GetBoolean());
+        Assert.InRange(Texto(plano, "condicion")!.Length, 1, 200);
+        Assert.Contains(requisitos, x => Texto(x, "clave") == "CROQUIS" && x.GetProperty("obligatorio").GetBoolean());
+
+        // Sin el plano el expediente está completo.
+        foreach (var clave in requisitos.Where(x => x.GetProperty("obligatorio").GetBoolean()).Select(x => Texto(x, "clave")!))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, clave, Pdf)).Item1);
+        }
+        await Escenario.EnviarARevision(ca, folio);
+
+        // El Gestor lo pide, el ciudadano lo sube y el Gestor lo aprueba.
+        (_, var caso) = await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar");
+        Assert.Contains("PLANO_TOPOGRAFICO", caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")));
+        Assert.Equal(HttpStatusCode.OK,
+            (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PLANO_TOPOGRAFICO", motivo = "Para trazar el predio" })).Item1);
+        (e, t) = await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf);
+        Assert.Equal(HttpStatusCode.OK, e);
+        (e, t) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "PLANO_TOPOGRAFICO").GetProperty("id").GetInt64()}/revision", new { aprobar = true });
+        Assert.Equal((HttpStatusCode.OK, "aprobado_manual"), (e, Texto(Documento(t, "PLANO_TOPOGRAFICO"), "estado")));
+
+        // Solo el alta lo pide; la fusión sigue con su croquis.
+        Assert.Equal("alta:PLANO_TOPOGRAFICO,fusion:CROQUIS", await Escenario.Escalar<string>(
+            """
+            SELECT string_agg(r.tipo_tramite || ':' || d.clave, ',' ORDER BY r.tipo_tramite::text)
+              FROM catalogo.requisito_tramite r JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE d.clave = 'PLANO_TOPOGRAFICO' OR (d.clave = 'CROQUIS' AND r.tipo_tramite = 'fusion')
+            """,
+            new { }));
+    }
+
+    /// <summary>DIO-11 (RF-TRA-12): la constancia completa no se envía hasta aceptarla con el código.</summary>
+    [Fact]
+    public async Task Dio_11_LaConstanciaSinAceptarNoSeEnvia()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        var (e, p) = await Post(ca, $"/api/v1/tramites/{folio}/enviar-revision");
+        Assert.Equal(HttpStatusCode.Conflict, e);
+        Assert.StartsWith("Primero acepta tu solicitud", Texto(p, "detail"), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -189,23 +495,22 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (_, predio) = await Escenario.Predio(a);
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
-        foreach (var tipo in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        foreach (var tipo in new[] { "INE", "ESCRITURA" })
         {
             (_, t) = await Subir(ca, folio, tipo, Pdf);
         }
+        t = await Escenario.EnviarARevision(ca, folio);
 
         var (_, caso) = await Post(ges1, $"/api/v1/tramites/{folio}/caso/tomar");
         Assert.True(caso.GetProperty("mio").GetBoolean());
 
         var ine = Documento(t, "INE").GetProperty("id").GetInt64();
         var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
-        var predial = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
         string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
 
-        // El segundo Gestor aprueba uno; el primero aprueba otro; el segundo rechaza el tercero.
-        Assert.Equal(HttpStatusCode.OK, (await Post(ges2, Revision(ine), new { aprobar = true })).Item1);
-        Assert.Equal(HttpStatusCode.OK, (await Post(ges1, Revision(escritura), new { aprobar = true })).Item1);
-        var (e, observado) = await Post(ges2, Revision(predial), new { aprobar = false, motivo = "El recibo está ilegible" });
+        // El primero (dueño del caso) aprueba uno; el segundo rechaza el otro.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges1, Revision(ine), new { aprobar = true })).Item1);
+        var (e, observado) = await Post(ges2, Revision(escritura), new { aprobar = false, motivo = "La escritura está ilegible" });
         Assert.Equal((HttpStatusCode.OK, "observaciones"), (e, observado.GetProperty("estado").GetString()));
 
         // El caso sigue siendo del primero, aunque el segundo haya movido el estado.
@@ -218,25 +523,25 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (eh, h) = await Get(ges2, $"/api/v1/tramites/{folio}/documentos/revisiones");
         Assert.Equal(HttpStatusCode.OK, eh);
         var revisiones = h.EnumerateArray().ToArray();
-        Assert.Equal(3, revisiones.Length);
-        Assert.Equal(["aprobado_manual", "aprobado_manual", "rechazado"],
+        Assert.Equal(2, revisiones.Length);
+        Assert.Equal(["aprobado_manual", "rechazado"],
             revisiones.Select(r => r.GetProperty("resultado").GetString()!).ToArray());
-        Assert.Equal(["Dos Gestor", "Uno Gestor", "Dos Gestor"],
+        Assert.Equal(["Uno Gestor", "Dos Gestor"],
             revisiones.Select(r => r.GetProperty("revisor").GetString()!).ToArray());
-        Assert.Equal("El recibo está ilegible", revisiones[2].GetProperty("motivo").GetString());
+        Assert.Equal("La escritura está ilegible", revisiones[1].GetProperty("motivo").GetString());
 
         // Corrige el documento; el segundo Gestor cierra la revisión y el trámite avanza.
-        (_, t) = await Subir(ca, folio, "PREDIAL", Pdf);
-        var nuevo = Documento(t, "PREDIAL").GetProperty("id").GetInt64();
-        var (ef, final) = await Post(ges2, Revision(nuevo), new { aprobar = true });
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        var nuevo = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        var (ef, final) = await Post(ges2, Revision(nuevo), new { aprobar = true, titular_documento = Texto(t, "titular") });
         Assert.Equal((HttpStatusCode.OK, "por_pagar"), (ef, final.GetProperty("estado").GetString()));
 
         var (_, hFinal) = await Get(ges1, $"/api/v1/tramites/{folio}/documentos/revisiones");
         var todas = hFinal.EnumerateArray().ToArray();
-        Assert.Equal(4, todas.Length);
-        Assert.Equal("aprobado_manual", todas[3].GetProperty("resultado").GetString());
-        Assert.Equal("Dos Gestor", todas[3].GetProperty("revisor").GetString());
-        Assert.Equal("El recibo está ilegible", todas[2].GetProperty("motivo").GetString());
+        Assert.Equal(3, todas.Length);
+        Assert.Equal("aprobado_manual", todas[2].GetProperty("resultado").GetString());
+        Assert.Equal("Dos Gestor", todas[2].GetProperty("revisor").GetString());
+        Assert.Equal("La escritura está ilegible", todas[1].GetProperty("motivo").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ca, $"/api/v1/tramites/{folio}/documentos/revisiones")).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ges1, "/api/v1/tramites/CAT-2026-999999/documentos/revisiones")).Item1);
     }
@@ -251,14 +556,15 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predioId", new { predioId });
         var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
         var folio = t.GetProperty("folio").GetString()!;
-        foreach (var tipo in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        foreach (var tipo in new[] { "INE", "ESCRITURA" })
         {
             (_, t) = await Subir(ca, folio, tipo, Pdf);
         }
-        foreach (var clave in new[] { "INE", "ESCRITURA", "PREDIAL" })
+        t = await Escenario.EnviarARevision(ca, folio);
+        foreach (var clave in new[] { "INE", "ESCRITURA" })
         {
             var id = Documento(t, clave).GetProperty("id").GetInt64();
-            var (e, r) = await Post(ven, $"/api/v1/tramites/{folio}/documentos/{id}/revision", new { aprobar = true });
+            var (e, r) = await Post(ven, $"/api/v1/tramites/{folio}/documentos/{id}/revision", new { aprobar = true, titular_documento = Texto(t, "titular") });
             Assert.Equal(HttpStatusCode.OK, e);
             t = r;
         }
@@ -308,5 +614,119 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         // Sin documento emitido todavía: 404 en el documento y su PDF.
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/tramites/{folio}/documento-emitido")).Item1);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ca, $"/api/v1/tramites/{folio}/documento-emitido/pdf")).Item1);
+    }
+
+    /// <summary>
+    /// RF-TRA-02: la constancia de no adeudo comprueba los últimos 30 bimestres (5 años) al solicitar,
+    /// al aprobar el expediente antes de abrir la orden de pago, al pagar y al firmar.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Tra_02_ConstanciaCompruebaAdeudo30BimestresAntesDeCobrarYFirmar()
+    {
+        var (ca, uCiu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var persona = await Escenario.PersonaDe(uCiu);
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (dir, uDir) = await Escenario.ClienteCon(api, Rol.Director);
+        await Escenario.LlaveDe(uDir);
+
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        var actual = (hoy.Year * 6) + ((hoy.Month - 1) / 2);
+        (int Ejercicio, int Periodo) Atras(int n) => ((actual - n) / 6, ((actual - n) % 6) + 1);
+        var hace4Anos = Atras(24);  // 4 años atrás: dentro de 30 bimestres, fuera de los últimos 3 años
+        var prescrito = Atras(30);  // 31 bimestres contando el actual: ya prescribió
+
+        // 1) Predio con adeudo de hace 4 años: ni siquiera puede pedir la constancia.
+        var (predioDeudor, uuidDeudor) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predioDeudor);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@p, @e, @b, 300, 0)",
+            new { p = predioDeudor, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        var (ePedir, _) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuidDeudor });
+        Assert.Equal(HttpStatusCode.Conflict, ePedir);
+
+        // 2) Predio al corriente (solo con un bimestre prescrito sin pagar): sí puede pedirla.
+        var (predioId, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predioId);
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@p, @e, @b, 150, 0)",
+            new { p = predioId, e = prescrito.Ejercicio, b = prescrito.Periodo });
+
+        var (eCrear, t) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
+        Assert.Equal(HttpStatusCode.Created, eCrear);
+        var folio = t.GetProperty("folio").GetString()!;
+
+        // RF-DOC-04 (DIO-9): la constancia ya no pide el recibo predial; con la INE el expediente está completo.
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        Assert.Equal(HttpStatusCode.Accepted, (await Post(ca, $"/api/v1/tramites/{folio}/aceptacion/codigo")).Item1);
+        var textoCorreo = await Escenario.Escalar<string>(
+            "SELECT c.payload->>'texto' FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u ORDER BY trabajo_id DESC LIMIT 1",
+            new { u = uCiu.Valor });
+        var codigo = Regex.Match(textoCorreo, @"(?m)^\d{6}$").Value;
+        var (eAceptar, aceptado) = await Post(ca, $"/api/v1/tramites/{folio}/aceptacion", new { codigo });
+        Assert.Equal((HttpStatusCode.OK, "recibido"), (eAceptar, aceptado.GetProperty("estado").GetString()));
+        t = await Escenario.EnviarARevision(ca, folio);
+
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+
+        // Aparece un adeudo de hace 4 años: no deja pasar a por_pagar al aprobar el expediente.
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@p, @e, @b, 300, 0)",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = true })).Item1);
+
+        // Se pone al corriente en los últimos 30 bimestres (lo prescrito sigue sin pagar): pasa a por_pagar.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        var (eRev, enPago) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{ine}/revision", new { aprobar = true });
+        Assert.Equal((HttpStatusCode.OK, "por_pagar"), (eRev, enPago.GetProperty("estado").GetString()));
+
+        // Si vuelve a haber adeudo antes de abrir la orden de pago: no abre orden ni cobra.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 0, fecha_pago = NULL WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        using (var reqPago = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
+        {
+            Content = JsonContent.Create(new { metodo = "bank_account" }),
+        })
+        {
+            reqPago.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            var (ePagoBloq, _) = await Leer(await ca.SendAsync(reqPago));
+            Assert.Equal(HttpStatusCode.Conflict, ePagoBloq);
+        }
+        Assert.Equal(0L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio",
+            new { folio }));
+
+        // Al corriente sí abre orden de pago y completa el pago.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        string openpayId;
+        using (var reqPagoOk = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{folio}/pagos"))
+        {
+            Content = JsonContent.Create(new { metodo = "bank_account" }),
+        })
+        {
+            reqPagoOk.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            var (ePagoOk, cargo) = await Leer(await ca.SendAsync(reqPagoOk));
+            Assert.Equal(HttpStatusCode.Created, ePagoOk);
+            openpayId = cargo.GetProperty("openpay_id").GetString()!;
+        }
+        var falsa = (PasarelaFalsa)api.Services.GetRequiredService<IPasarelaPago>();
+        Assert.True(falsa.FijarEstado(openpayId, EstadoCargo.Completed));
+        Assert.Equal(HttpStatusCode.OK, (await Post(ca, $"/api/v1/tramites/{folio}/pagos/{openpayId}/verificar")).Item1);
+
+        // Vuelve a comprobarse el adeudo de hace 4 años al firmar.
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 0, fecha_pago = NULL WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(dir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+
+        await Escenario.Sql(
+            "UPDATE padron.historial_predial SET pagado = 300, fecha_pago = current_date WHERE predio_id = @p AND ejercicio = @e AND periodo = @b",
+            new { p = predioId, e = hace4Anos.Ejercicio, b = hace4Anos.Periodo });
+        var (eFirmar, emitido) = await Post(dir, $"/api/v1/tramites/{folio}/firmar");
+        Assert.Equal((HttpStatusCode.OK, "emitido"), (eFirmar, emitido.GetProperty("estado").GetString()));
     }
 }

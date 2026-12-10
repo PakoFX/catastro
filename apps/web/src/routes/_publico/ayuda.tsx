@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   ChevronDown,
   Clock,
@@ -15,10 +15,13 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
+import { Children, isValidElement, useId, useMemo, useState, type ReactNode } from 'react'
 
-import escollera from '@/assets/banner-ayuda-escollera.jpg'
+import escollera from '@/assets/banner-ayuda-escollera.webp'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { FICHAS_SERVICIOS, requisitoRepresentacionPredioAjeno } from '@/lib/fichas-servicios'
 
 export const Route = createFileRoute('/_publico/ayuda')({
   head: () => ({ meta: [{ title: 'Preguntas Frecuentes · Catastro Coatzacoalcos' }] }),
@@ -54,11 +57,13 @@ const PREGUNTAS: Pregunta[] = [
   {
     id: 'vigencia-cedula',
     categoria: 'tramites',
-    pregunta: '¿Cuál es la vigencia de la cédula catastral y de los certificados de valor?',
+    pregunta: '¿Cuál es la vigencia de la cédula y la constancia de no adeudo?',
     destacada: true,
     respuesta: (
       <p>
-        Conforme a la <em>Ley de Catastro del Estado de Veracruz</em>, las cédulas y los certificados de valor catastral tienen vigencia durante el <strong>ejercicio fiscal en que fueron expedidos</strong> (al 31 de diciembre de cada año), o bien, hasta en tanto el inmueble sufra alguna alteración física (ampliación o demolición), traslación de dominio o modificación en sus características cartográficas o jurídicas.
+        La cédula catastral tiene una vigencia de <strong>{FICHAS_SERVICIOS.cedula.vigencia}</strong> y la
+        constancia de no adeudo de <strong>{FICHAS_SERVICIOS.no_adeudo.vigencia}</strong>. La emisión de un
+        documento nuevo sustituye al anterior.
       </p>
     ),
   },
@@ -76,7 +81,7 @@ const PREGUNTAS: Pregunta[] = [
           <li>CURP o RFC del titular.</li>
           <li>Plano o croquis con medidas y colindancias de las construcciones existentes.</li>
           <li>Fotografías impresas de las fachadas y exteriores del predio (a color y con fecha).</li>
-          <li>Carta poder simple en caso de acudir mediante representante.</li>
+          <li>{requisitoRepresentacionPredioAjeno}</li>
         </ul>
         <p className="text-sd text-muted-foreground mt-2">
           Para personas morales se adiciona el Acta Constitutiva y el poder notarial del representante legal.
@@ -202,7 +207,7 @@ const PREGUNTAS: Pregunta[] = [
             <strong>Escaneando el código QR</strong> impreso en el documento con la cámara de su teléfono móvil, lo que abrirá directamente el validador oficial del Ayuntamiento.
           </li>
           <li>
-            Ingresando al apartado <a href="/verificar" className="text-primary underline font-medium">Verificar documento</a> de este portal y capturando el folio oficial y código de verificación impreso al calce.
+            Ingresando al apartado <Link to="/verificar" className="text-primary underline font-medium">Verificar documento</Link> de este portal y pegando el enlace o ingresando el código de verificación del QR.
           </li>
         </ol>
       </div>
@@ -218,7 +223,7 @@ const PREGUNTAS: Pregunta[] = [
           La clave catastral en el Estado de Veracruz consta de <strong>22 dígitos numéricos</strong> que identifican geográficamente la ubicación del predio:
         </p>
         <p className="font-mono text-sd bg-muted px-2.5 py-1.5 rounded border border-border w-fit">
-          30 (Estado) - 039 (Municipio) - Zona - Manzana - Lote - Nivel - Condominio
+          30 (Estado) - 040 (Municipio) - Zona - Manzana - Lote - Nivel - Condominio
         </p>
         <p>
           Puedes localizarla en la parte superior izquierda de tu recibo del impuesto predial o en el texto de tu escritura de propiedad.
@@ -244,19 +249,15 @@ const PREGUNTAS: Pregunta[] = [
     pregunta: '¿Qué hago si olvidé mi contraseña de acceso?',
     respuesta: (
       <p>
-        En la pantalla de acceso da clic en <a href="/recuperar" className="text-primary underline font-medium">¿Olvidaste tu contraseña?</a>, ingresa tu correo electrónico registrado y te enviaremos de inmediato un enlace seguro con vigencia de 1 hora para que puedas crear una nueva clave.
+        En la pantalla de acceso da clic en <Link to="/recuperar" className="text-primary underline font-medium">¿Olvidaste tu contraseña?</Link>, ingresa tu correo electrónico registrado y te enviaremos de inmediato un enlace seguro con vigencia de 30 minutos para que puedas crear una nueva clave.
       </p>
     ),
   },
   {
     id: 'notarios-acceso',
     categoria: 'cuentas',
-    pregunta: '¿Los Notarios Públicos tienen acceso especial en la plataforma?',
-    respuesta: (
-      <p>
-        Sí. La plataforma cuenta con un rol especializado para <strong>Notarios Públicos</strong> de la demarcación, el cual les permite radicar trámites masivos de avalúos notariales (formato DC-016), dar seguimiento a traslados de dominio y consultar antecedentes registrales para la formalización de escrituras públicas.
-      </p>
-    ),
+    pregunta: '¿Cómo puede usar el portal una notaría?',
+    respuesta: 'Una notaría usa una cuenta de persona moral. Para consultar un predio ajeno necesita la autorización de su propietario o acreditar su representación mediante el instrumento correspondiente.',
   },
 
   // Atención y Horarios
@@ -312,6 +313,18 @@ const PREGUNTAS: Pregunta[] = [
   },
 ]
 
+function textoDe(nodo: ReactNode): string {
+  return Children.toArray(nodo).map((hijo) => {
+    if (isValidElement<{ children?: ReactNode }>(hijo)) return textoDe(hijo.props.children)
+    return typeof hijo === 'string' || typeof hijo === 'number' ? String(hijo) : ''
+  }).join(' ')
+}
+
+const preguntas = PREGUNTAS.map((item) => ({
+  ...item,
+  textoBusqueda: `${item.pregunta} ${textoDe(item.respuesta)}`.toLocaleLowerCase('es-MX'),
+}))
+
 const CATEGORIAS = [
   { id: 'todas', etiqueta: 'Todas las preguntas', icono: Sparkles },
   { id: 'tramites', etiqueta: 'Trámites y Cédulas', icono: FileText },
@@ -328,27 +341,23 @@ function PaginaAyuda() {
 
   const preguntasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
-    return PREGUNTAS.filter((p) => {
-      const coincideCat = categoriaSeleccionada === 'todas' || p.categoria === categoriaSeleccionada
-      if (!coincideCat) return false
-      if (!q) return true
-      const enPregunta = p.pregunta.toLowerCase().includes(q)
-      const enRespuesta = typeof p.respuesta === 'string' ? p.respuesta.toLowerCase().includes(q) : true
-      return enPregunta || enRespuesta
-    })
+    return preguntas.filter((pregunta) =>
+      (categoriaSeleccionada === 'todas' || pregunta.categoria === categoriaSeleccionada) &&
+      pregunta.textoBusqueda.includes(q),
+    )
   }, [categoriaSeleccionada, busqueda])
 
   return (
     <article className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-12 sm:px-6">
       <BannerMunicipal foto={escollera} />
       {/* Encabezado */}
-      <header className="flex flex-col gap-4 border-b border-border pb-8 text-center sm:text-left">
-        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-sd font-medium text-muted-foreground">
+      <header className="flex flex-col gap-4 border-b border-border pb-8">
+        <div className="flex flex-wrap items-center gap-2 text-sd font-medium text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-0.5 text-secondary-foreground">
-            <Landmark className="size-3.5" />
+            <Landmark aria-hidden className="size-3.5" />
             H. Ayuntamiento de Coatzacoalcos
           </span>
-          <span className="text-border">•</span>
+          <span aria-hidden className="hidden text-border sm:inline">•</span>
           <span>Centro de Ayuda al Contribuyente</span>
         </div>
 
@@ -361,40 +370,42 @@ function PaginaAyuda() {
         </p>
 
         {/* Buscador en Vivo */}
-        <div className="relative mt-2 max-w-2xl">
+        <div className="relative mt-2 w-full">
           <label htmlFor={inputId} className="sr-only">
             Buscar preguntas frecuentes
           </label>
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <input
+          <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
             id={inputId}
             type="search"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por palabra clave (ej. predial, Openpay, cédula, vigencia, notario)..."
-            className="w-full rounded-md border border-input bg-card py-2.5 pl-10 pr-4 text-sd text-foreground placeholder:text-muted-foreground shadow-sm focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
+            className="pl-10"
           />
         </div>
 
         {/* Filtros por Categoría */}
-        <div className="flex flex-wrap gap-2 pt-2">
+        <div role="group" aria-label="Categorías de preguntas" className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3 lg:grid-cols-6">
           {CATEGORIAS.map((cat) => {
             const Icono = cat.icono
             const activa = categoriaSeleccionada === cat.id
             return (
-              <button
+              <Button
                 key={cat.id}
                 type="button"
+                variant={activa ? 'default' : 'outline'}
+                aria-pressed={activa}
                 onClick={() => setCategoriaSeleccionada(cat.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sd font-medium transition-colors ${
+                className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-center text-sd leading-tight font-medium transition-colors ${
                   activa
                     ? 'border-primary bg-primary text-primary-foreground shadow-sm'
                     : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
-                <Icono className="size-3.5" />
+                <Icono aria-hidden className="size-3.5 shrink-0" />
                 {cat.etiqueta}
-              </button>
+              </Button>
             )
           })}
         </div>
@@ -404,13 +415,14 @@ function PaginaAyuda() {
       <section className="flex flex-col gap-4">
         {preguntasFiltradas.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border p-12 text-center">
-            <HelpCircle className="size-10 text-muted-foreground" />
-            <h3 className="text-sh2 font-semibold text-foreground">No encontramos preguntas con ese término</h3>
+            <HelpCircle aria-hidden className="size-10 text-muted-foreground" />
+            <h2 className="text-sh1 font-semibold text-foreground">No encontramos preguntas con ese término</h2>
             <p className="max-w-md text-sd text-muted-foreground">
               Intenta con otra palabra clave o revisa los filtros de categorías. También puedes comunicarte directamente con la Dirección de Catastro.
             </p>
-            <button
+            <Button
               type="button"
+              variant="secondary"
               onClick={() => {
                 setBusqueda('')
                 setCategoriaSeleccionada('todas')
@@ -418,25 +430,24 @@ function PaginaAyuda() {
               className="mt-2 rounded-md bg-secondary px-4 py-2 text-sd font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
             >
               Restablecer filtros
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
             {preguntasFiltradas.map((item) => (
               <details
+                data-categoria={item.categoria}
                 key={item.id}
                 className="group rounded-lg border border-border bg-card shadow-sm transition-colors open:bg-card/95 open:ring-1 open:ring-border"
               >
-                <summary className="flex cursor-pointer items-center justify-between gap-4 p-5 font-medium text-foreground hover:text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground text-sd font-bold">
+                <summary className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-lg p-4 font-medium text-foreground transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
+                    <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-secondary text-secondary-foreground text-sd font-bold">
                       ?
                     </span>
-                    <span className="text-b1 font-semibold text-foreground">{item.pregunta}</span>
-                  </div>
-                  <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+                    <span className="self-center text-b1 font-semibold text-foreground">{item.pregunta}</span>
+                  <ChevronDown aria-hidden className="mt-1 size-5 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
                 </summary>
-                <div className="border-t border-border/60 px-5 pb-5 pt-3 text-b1 text-muted-foreground pl-15">
+                <div className="border-t border-border/60 pt-3 pr-4 pb-5 pl-14 text-b1 text-muted-foreground sm:pr-5 sm:pl-15">
                   {item.respuesta}
                 </div>
               </details>
@@ -446,41 +457,35 @@ function PaginaAyuda() {
       </section>
 
       {/* Bloque de Contacto Directo */}
-      <section className="mt-6 rounded-lg border-2 border-primary/20 bg-muted/20 p-6 sm:p-8">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <section aria-labelledby="ayuda-contacto" className="mt-6 rounded-lg border-2 border-progress bg-progress/5 p-6 sm:p-8">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="space-y-1">
-            <h3 className="text-sh1 font-bold text-foreground">¿Aún tienes dudas sobre tu trámite?</h3>
+            <h2 id="ayuda-contacto" className="text-sh1 font-bold">¿Aún tienes dudas sobre tu trámite?</h2>
             <p className="text-sd text-muted-foreground">
               El personal de la Dirección de Catastro Municipal y de la Tesorería te atiende con gusto.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <a
-              href="mailto:catastro@pakofx.online"
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sd font-medium text-primary-foreground shadow-sm hover:bg-primary-hover transition-colors"
-            >
-              <Mail className="size-4" /> Enviar Correo
-            </a>
-            <a
-              href="tel:9210000000"
-              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2.5 text-sd font-medium text-foreground shadow-sm hover:bg-muted transition-colors"
-            >
-              <Phone className="size-4 text-primary" /> 921 000 0000 ext. 1200
-            </a>
+          <div className="grid gap-3 md:shrink-0">
+            <Button asChild className="w-full px-3 text-sd has-[>svg]:px-3">
+              <a href="mailto:catastro@pakofx.online"><Mail aria-hidden /> Enviar Correo</a>
+            </Button>
+            <Button asChild variant="ghost" className="w-full whitespace-normal border border-border bg-card px-3 text-center text-sd text-card-foreground shadow-sm has-[>svg]:px-3">
+              <a href="tel:9210000000"><Phone aria-hidden className="text-primary" /> 921 000 0000 ext. 1200</a>
+            </Button>
           </div>
         </div>
 
-        <div className="mt-6 grid gap-4 pt-6 border-t border-border sm:grid-cols-3 text-sd text-muted-foreground">
+        <div className="mt-6 grid gap-4 border-t border-progress/35 pt-6 text-sd text-muted-foreground sm:grid-cols-3">
           <div className="flex items-start gap-2.5">
-            <MapPin className="size-4 shrink-0 text-primary mt-0.5" />
+            <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>Palacio Municipal, Planta Baja. Av. Ignacio Zaragoza 404, Centro.</span>
           </div>
           <div className="flex items-start gap-2.5">
-            <Clock className="size-4 shrink-0 text-primary mt-0.5" />
+            <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>Lunes a viernes de 8:00 a 15:00 horas (días hábiles).</span>
           </div>
           <div className="flex items-start gap-2.5">
-            <FileCheck className="size-4 shrink-0 text-primary mt-0.5" />
+            <FileCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
             <span>Atención a contribuyentes y notarías públicas.</span>
           </div>
         </div>

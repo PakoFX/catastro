@@ -202,7 +202,7 @@ public sealed class ServicioAjenos(Pg pg, IReloj reloj)
         ServicioOrdenes.ValidarAlta(datos);
         var (fisica, moral) = Persona(c.Titular);
         var titular = await tx.CrearPersonaProvisional(fisica, moral, ct);
-        var predio = await tx.CrearPredioEnTramite(datos.TipoPredio, Math.Round(datos.SuperficieM2, 2), datos.Colonia, datos.Domicilio.Trim(), ct);
+        var predio = await tx.CrearPredioEnTramite(datos.TipoPredio, Math.Round(datos.SuperficieM2, 2), datos.Colonia, datos.Domicilio.Trim(), datos.Punto, datos.Terreno, null, null, ct);
         var hoy = reloj.Hoy();
         var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
         var (_, folio) = await tx.CrearTramite(

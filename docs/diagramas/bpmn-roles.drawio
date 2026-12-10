@@ -602,10 +602,10 @@
         <mxCell id="t_s1" parent="1" style="text;html=1;whiteSpace=wrap;align=center;verticalAlign=top;fontSize=10;spacing=0;" value="Tiene una orden_pago pendiente (tarifa fija, predial o cobros autorizados)" vertex="1">
           <mxGeometry height="44" width="170" x="125" y="151" as="geometry" />
         </mxCell>
-        <mxCell id="n_u1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Elige tarjeta, SPEI o efectivo en tienda. Sin cuenta: usa la orden con referencia que imprime el Gestor&lt;br&gt;&lt;i&gt;[Pantalla: Pago]&lt;/i&gt;" vertex="1">
+        <mxCell id="n_u1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="El solicitante con cuenta elige tarjeta, SPEI o tienda. Para un expediente sin cuenta, el Gestor elige SPEI o tienda desde la bandeja.&lt;br&gt;&lt;i&gt;[Pago / Bandeja]&lt;/i&gt;" vertex="1">
           <mxGeometry height="88" width="180" x="390" y="86" as="geometry" />
         </mxCell>
-        <mxCell id="n_a1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=service;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Recibe la orden que ya existe y registra el pago en Openpay (sandbox) con idempotencia" vertex="1">
+        <mxCell id="n_a1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=service;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Crea o reutiliza la orden y registra el cargo en Openpay (sandbox). En ventanilla se imprime con referencia y vencimiento." vertex="1">
           <mxGeometry height="88" width="180" x="660" y="256" as="geometry" />
         </mxCell>
         <mxCell id="n_g1" parent="1" style="shape=mxgraph.bpmn.gateway2;html=1;perimeter=rhombusPerimeter;outlineConnect=0;outline=none;symbol=none;gwType=exclusive;fillColor=#ffffff;strokeColor=#333333;" value="" vertex="1">
@@ -5927,7 +5927,7 @@
         <mxCell id="n_a1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=service;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Carga los permisos del rol (rol_permiso) y la pantalla de inicio" vertex="1">
           <mxGeometry height="88" width="180" x="660" y="1006" as="geometry" />
         </mxCell>
-        <mxCell id="n_u1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Ve el panel de administración" vertex="1">
+        <mxCell id="n_u1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Ve el panel de administración y la Bandeja de trámites: ve todo y asigna o reasigna casos con motivo, que queda en la bitácora (ADR-0011)" vertex="1">
           <mxGeometry height="88" width="180" x="930" y="86" as="geometry" />
         </mxCell>
         <mxCell id="n_g1" parent="1" style="shape=mxgraph.bpmn.gateway2;html=1;perimeter=rhombusPerimeter;outlineConnect=0;outline=none;symbol=none;gwType=exclusive;fillColor=#ffffff;strokeColor=#333333;" value="" vertex="1">
@@ -6135,7 +6135,7 @@
         <mxCell id="n_u1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=user;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#dae8fc;strokeColor=#6c8ebf;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Elige el rol base (GES, DIR, ADM) y marca sus permisos" vertex="1">
           <mxGeometry height="88" width="180" x="317" y="72" as="geometry" />
         </mxCell>
-        <mxCell id="n_a1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=service;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Verifica la separación de funciones (adm_sin_tramites): ADM no recibe permisos de trámites, cédulas, movimientos ni dinero" vertex="1">
+        <mxCell id="n_a1" parent="1" style="shape=mxgraph.bpmn.task;taskMarker=service;rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontSize=10;fillColor=#fff2cc;strokeColor=#d6b656;spacingTop=14;spacingLeft=6;spacingRight=6;" value="Verifica la separación de funciones: ADM ve trámites y reasigna casos con motivo (ADR-0011), pero no recibe permisos para pedir, firmar o autorizar trámites, cédulas, movimientos ni dinero" vertex="1">
           <mxGeometry height="88" width="180" x="542" y="208" as="geometry" />
         </mxCell>
         <mxCell id="n_g1" parent="1" style="shape=mxgraph.bpmn.gateway2;html=1;perimeter=rhombusPerimeter;outlineConnect=0;outline=none;symbol=none;gwType=exclusive;fillColor=#ffffff;strokeColor=#333333;" value="" vertex="1">

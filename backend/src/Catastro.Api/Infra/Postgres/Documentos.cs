@@ -1,4 +1,5 @@
 using Catastro.Core;
+using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Dapper;
 
@@ -17,12 +18,12 @@ public sealed partial class PgTx : IRepoDocumentos
               FROM (SELECT DISTINCT ON (d.tipo_documento_id) d.tipo_documento_id, d.clave, d.nombre, x.obligatorio, x.condicion
                       FROM tramites.tramite t
                       JOIN padron.persona pe ON pe.persona_id = t.titular_id
-                      JOIN seguridad.usuario su ON su.usuario_id = t.solicitante_id
-                      JOIN seguridad.rol sr ON sr.rol_id = su.rol_id
+                      LEFT JOIN seguridad.usuario su ON su.usuario_id = t.solicitante_id
+                      LEFT JOIN seguridad.rol sr ON sr.rol_id = su.rol_id
                       JOIN LATERAL (
                            SELECT r.tipo_documento_id,
                                   -- RF-MOR-04/05: sobre un predio ajeno la carta poder es obligatoria.
-                                  r.obligatorio OR (d0.clave = 'CARTA_PODER' AND sr.base IN ('CIU', 'MOR') AND CASE WHEN t.tipo = 'alta' THEN t.titular_id <> su.persona_id
+                                  r.obligatorio OR (d0.clave = 'CARTA_PODER' AND coalesce(sr.base IN ('CIU', 'MOR'), false) AND CASE WHEN t.tipo = 'alta' THEN t.titular_id <> su.persona_id
                                        ELSE NOT EXISTS (SELECT 1 FROM padron.propietario_predio pp JOIN tramites.tramite_predio tp USING (predio_id)
                                                          WHERE tp.tramite_id = t.tramite_id AND pp.persona_id = su.persona_id AND upper_inf(pp.vigencia)) END) AS obligatorio,
                                   r.condicion, 1 AS orden
@@ -60,15 +61,22 @@ public sealed partial class PgTx : IRepoDocumentos
         return (requisitos, vigentes);
     }
 
+    private sealed record FilaRegistrado(long DocumentoId, DateOnly? FechaVigencia);
+
+    /// <summary>
+    /// DIO-5: si el tipo de documento tiene vigencia (<c>catalogo.tipo_documento.vigencia_dias</c>), guarda el último
+    /// día válido, contado desde hoy en Coatzacoalcos, y programa su revisión para el día siguiente.
+    /// </summary>
     public async Task<DocumentoId> RegistrarDocumento(NuevoDocumento nuevo, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(nuevo);
-        return new DocumentoId(await Conexion.ExecuteScalarAsync<long>(Cmd(
+        var f = await Conexion.QuerySingleAsync<FilaRegistrado>(Cmd(
             """
-            INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado)
-            SELECT @tramite, tipo_documento_id, @llave, @sha, @mime, @bytes, @estado::text::catalogo.estado_documento
+            INSERT INTO tramites.documento (tramite_id, tipo_documento_id, storage_key, sha256, mime, bytes, estado, fecha_vigencia)
+            SELECT @tramite, tipo_documento_id, @llave, @sha, @mime, @bytes, @estado::text::catalogo.estado_documento,
+                   (now() AT TIME ZONE 'America/Mexico_City')::date + vigencia_dias
               FROM catalogo.tipo_documento WHERE clave = @clave
-            RETURNING documento_id
+            RETURNING documento_id, fecha_vigencia
             """,
             new
             {
@@ -80,7 +88,34 @@ public sealed partial class PgTx : IRepoDocumentos
                 bytes = nuevo.Bytes,
                 estado = nuevo.Estado.Texto(),
             },
-            ct)));
+            ct));
+        var id = new DocumentoId(f.DocumentoId);
+        if (f.FechaVigencia is { } vigencia)
+        {
+            await Encolar(new VencerDocumento(id), PlazosExpediente.InicioDelDia(vigencia.AddDays(1)), ct);
+        }
+        return id;
+    }
+
+    private sealed record FilaParaVencer(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia, string Folio, string Nombre);
+
+    public async Task<DocumentoParaVencer?> DocumentoParaVencer(DocumentoId id, CancellationToken ct = default)
+    {
+        var d = await Conexion.QuerySingleOrDefaultAsync<FilaParaVencer>(Cmd(
+            """
+            SELECT d.documento_id, d.tramite_id, d.tipo_documento_id, d.estado::text AS estado, d.fecha_vigencia, t.folio, td.nombre
+              FROM tramites.documento d
+              JOIN tramites.tramite t ON t.tramite_id = d.tramite_id
+              JOIN catalogo.tipo_documento td ON td.tipo_documento_id = d.tipo_documento_id
+             WHERE d.documento_id = @id
+               FOR UPDATE OF d
+            """,
+            new { id = id.Valor },
+            ct));
+        return d is null ? null : new DocumentoParaVencer(
+            new Documento(new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia),
+            d.Folio,
+            d.Nombre);
     }
 
     private sealed record FilaDocumentoActualizar(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia);
@@ -96,6 +131,25 @@ public sealed partial class PgTx : IRepoDocumentos
             ct));
         return d is null ? null : new Documento(
             new DocumentoId(d.DocumentoId), new TramiteId(d.TramiteId), d.TipoDocumentoId, EnumBd.Parse<EstadoDocumento>(d.Estado), d.FechaVigencia);
+    }
+
+    private sealed record FilaCotejo(string Clave, string Titular);
+
+    public async Task<(string Clave, string Titular)?> DatosCotejo(TramiteId tramite, DocumentoId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaCotejo>(Cmd(
+            """
+            SELECT td.clave,
+                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular
+              FROM tramites.documento d
+              JOIN catalogo.tipo_documento td ON td.tipo_documento_id = d.tipo_documento_id
+              JOIN tramites.tramite t ON t.tramite_id = d.tramite_id
+              JOIN padron.persona pe ON pe.persona_id = t.titular_id
+             WHERE d.documento_id = @id AND d.tramite_id = @tramite
+            """,
+            new { id = id.Valor, tramite = tramite.Valor },
+            ct));
+        return f is null ? null : (f.Clave, f.Titular);
     }
 
     public async Task GuardarEstadoDocumento(DocumentoId id, CambioDocumento cambio, CancellationToken ct = default)

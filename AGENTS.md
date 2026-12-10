@@ -5,7 +5,7 @@ Proyecto escolar con datos ficticios. Monorepo: API en C# .NET 10 (ASP.NET Core)
 - Requerimientos: `docs/requerimientos/ERS.md` es la fuente de verdad (el PDF es solo antecedente). Ante cualquier duda, manda la ERS.
 - Prototipo de referencia visual: `docs/prototipo/`.
 - **Qué cambió hace poco, roles y cuentas locales: `docs/guia-equipo.md`.** Léela antes de tocar roles, permisos o migraciones: `VEN`, `EDI`, `NOT`, `ANA`, `AUT` y `CAJ` ya no existen.
-- **Fallas abiertas que le tocan a alguien del equipo: `docs/pendientes.md`.** Con causa, arreglo y cómo comprobarlo.
+- **Tareas de cada quien: los issues de GitHub** (https://github.com/PakoFX/catastro/issues), asignados a su dueño. Quién es dueño de cada parte del proyecto: `docs/tareas/README.md`. Cómo se usa: skill `catastro-tareas`.
 - **¿Algo falla («no me deja subir», un error de git, de migración o al levantar)?** Ve a «Si algo falla», al final de este archivo, antes de rendirte o de preguntar.
 - Plan por fases: `PLAN.md`. Trabaja UNA fase a la vez, marca las casillas al terminar y no avances si las pruebas de la fase no pasan.
 
@@ -43,7 +43,7 @@ Los límites de abajo (producción, secretos, force push, coautoría) siguen igu
 3. Si va a seguir en una rama propia, la pone al día con `develop` (`git switch <rama> && git merge develop`) y resuelve los conflictos antes de seguir.
 4. Aplica lo que haya cambiado: `make migrar` (o `dotnet run --project backend/src/Catastro.Api -- migrar`) si hay migraciones nuevas, y `bun install` en `apps/web` si cambió `package.json`.
 5. Lee `docs/registro-cambios.md` (las entradas nuevas) para saber qué cambió desde la última vez.
-6. Lee `docs/pendientes.md`: fallas que otra persona encontró y que pueden ser de tu área. Si una es tuya, avísale a tu persona; si encuentras una que no es tuya, anótala ahí con el mismo formato en vez de arreglarla por tu cuenta.
+6. Revisa los issues abiertos de tu persona (`gh issue list --assignee @me`) y los de todos (`--label equipo`), y dile qué tiene abierto y qué le asignaron otros (skill `catastro-tareas`). Al terminar una tarea, el PR lleva `Closes #N`. Si encuentras una falla o algo que falta en el módulo de otra persona, no lo arregles tú: créale el issue asignado a su dueño (tabla en `docs/tareas/README.md`).
 
 Si la IA no puede actualizar (sin red, conflictos que no entiende, cambios sin guardar), **se detiene y lo dice**; no trabaja sobre una copia vieja.
 
@@ -115,6 +115,7 @@ Viven en `.agents/skills/<nombre>/SKILL.md` (estándar abierto Agent Skills: Cod
 - `catastro-backend`: todo bajo `backend/` y `db/migrations/`.
 - `catastro-frontend`: todo bajo `apps/web/` (Tailwind sin clases propias, composición, Context solo entre hermanos, Zod en toda frontera).
 - `catastro-diseno`: guía visual y patrones reutilizables para pantallas, responsive, movimiento y selección de trámites.
+- `catastro-tareas`: las tareas en issues de GitHub y quién es dueño de cada parte (`docs/tareas/README.md`): verlas al empezar, cerrarlas con el PR y crearle el issue al dueño cuando encuentres una falla.
 - `catastro-docs`: `docs/`, documentos LaTeX con la plantilla institucional, ADRs, diagramas (diagram-design, nunca Mermaid) y OpenAPI/Swagger.
 
 ## Estructura (ERS §11.1)
@@ -164,7 +165,7 @@ cd apps/web && bun dev                    # :5173, proxy /api -> :8080
 
 Repo: https://github.com/PakoFX/catastro.
 Registro de cambios: [`docs/registro-cambios.md`](docs/registro-cambios.md) (fecha, qué cambió, por qué, commit y cómo revertirlo); cada cambio que llega a `develop` agrega su entrada.
-Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Desde el 6 dic 2026, **cada quien fusiona su propio PR** a `develop` con **«Rebase and merge»** en cuanto los dos checks del CI están en verde, sin esperar a Pako (una IA solo lo fusiona si su persona se lo pide en esa conversación): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: **no se puede subir directo**, todo entra por PR desde una rama y solo con los dos checks de CI en verde (también para administradores); sin force push ni borrado. `main` además solo la fusiona Pako. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR. `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
+Git Flow (ADR-0003): el trabajo diario sale de `develop` y vuelve a `develop` por PR, en ramas `feature/RF-PAG-03-spei` o `bugfix/<tema>`. Desde el 6 dic 2026, **cada quien fusiona su propio PR** a `develop` con **«Rebase and merge»** en cuanto los dos checks del CI están en verde, sin esperar a Pako (una IA solo lo fusiona si su persona se lo pide en esa conversación): cada commit llega por separado, así que **cada commit debe compilar y pasar las pruebas por sí solo** (si uno rompe algo, se corrige reescribiendo la rama local antes de subirla, nunca con force push después). `develop` y `main` están protegidas: **no se puede subir directo**, todo entra por PR desde una rama y solo con los dos checks de CI en verde (también para administradores); sin force push ni borrado. `main` además solo la fusiona Pako. Cada cambio agrega su entrada en `docs/registro-cambios.md` dentro del mismo PR (crear, comentar o cerrar issues no lo necesita). `main` solo recibe `release/X.Y.Z` y `hotfix/X.Y.Z` (ver «Producción» arriba). La rama se borra al fusionarse. Conventional Commits con descripción en español (`feat(pagos): agrega cargo SPEI`). Pruebas en verde antes de cada commit.
 
 ## Si algo falla: qué significa y qué hacer
 
@@ -223,7 +224,9 @@ git switch develop && git pull                 # 7. de vuelta al día
 | CI: `dotnet format --verify-no-changes` falla | Formato. | `make fmt` y commit. |
 | Playwright no arranca o `port 5174 is already in use` | Las e2e levantan su propio Vite en el 5174. | Cerrar lo que use el 5174 o dejar uno corriendo ahí (`reuseExistingServer`). |
 | No entra con las cuentas demo | No se crearon o se usa otra contraseña. | `make demo`; la contraseña es `demo-catastro-2026` salvo que tu `.env` defina `DEMO_CONTRASENA`. |
-| «Cuenta bloqueada temporalmente» | Cinco intentos fallidos. | Esperar 15 minutos. |
+| «Los datos de acceso no coinciden» con la contraseña correcta | Cinco intentos fallidos bloquean la cuenta 15 minutos; mientras tanto el ingreso responde lo mismo que con datos incorrectos (RF-CTA-10). | Esperar 15 minutos. |
+| Al firmar, autorizar, cambiar un rol o cancelar un recibo, la web manda a «Verificación de seguridad» (403 `segundo-factor-reciente`) | Esas operaciones piden un segundo factor de los últimos 30 minutos (RF-CTA-08). | Dar el código TOTP (o la e.firma) y repetir la operación. En pruebas, la sesión de `Escenario.Sesion` ya trae `mfa_en = now()`. |
+| Al validar una identidad sale «RENAPO no reconoce esa CURP» (409) y no aparece el botón «Validar» | El worker consultó la CURP y RENAPO dijo que no existe o está dada de baja (RF-CTA-05). Sin `DIDIT_API_KEY` responde el doble: solo las CURP de prueba de `Infra/Renapo.cs` (`NEXI…`, `BAJA…`) dan eso. | «Pedir corrección» para que la persona revise su CURP. En pruebas, usa una CURP de `Escenario.CurpUnica()`. |
 | El mapa sale vacío | Sin sesión, sin cartografía o Martin apagado. | Iniciar sesión con un rol que vea predios (el ciudadano solo ve los suyos; Gestor y Director, todos), `make datos` si la base no tiene cartografía y `make mapa` para Martin. |
 | Procesos que se cierran solos o la PC muy lenta | Poca memoria (Docker + API + Vite + navegador). | Cerrar programas y pestañas; levantar solo lo que se usa. |
 

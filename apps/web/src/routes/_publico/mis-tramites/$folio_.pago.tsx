@@ -1,6 +1,7 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ChevronLeft } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { EsqueletoPago, PaginaPago } from '@/components/pagos/PaginaPago'
@@ -23,23 +24,25 @@ function Pago() {
   const { id } = Route.useSearch()
   const detalle = useQuery(getDetalleQueryOptions(folio))
   const t = detalle.data?.data
-  const emitido = t && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado)
+  const pasoPorPago = t?.eventos.some((evento) => evento.a === 'pagado') ?? false
+  const mostrarPago = t && (['por_pagar', 'pagado', 'emitido'].includes(t.estado) ||
+    t.estado === 'por_autorizar' && (t.tipo !== 'alta' || pasoPorPago))
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <Link to="/mis-tramites/$folio" params={{ folio }} className="flex items-center gap-1 text-sd font-semibold text-primary">
-        <ChevronLeft className="size-4" aria-hidden /> Expediente
-      </Link>
+      <EnlaceRegreso to="/mis-tramites/$folio" params={{ folio }}>Expediente</EnlaceRegreso>
       <div>
         <h1 className="font-serif text-h1">Pago de tu trámite</h1>
         {/* Renglón reservado: el tipo llega con el detalle sin mover lo de abajo. */}
         <p className="min-h-6 text-muted-foreground">{t && `${TIPOS_TRAMITE[t.tipo] ?? t.tipo} · ${folio}`}</p>
       </div>
-      <PasosTramite actual={emitido ? 'Emisión' : 'Pago'} />
-      {!t ? (
+      <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
+      {detalle.isError ? (
+        <ErrorConsulta consulta={detalle} />
+      ) : !t ? (
         <EsqueletoPago />
-      ) : t.estado === 'por_pagar' || emitido ? (
-        <PaginaPago folio={folio} cargoRetorno={id} onPagado={() => detalle.refetch()} />
+      ) : mostrarPago ? (
+        <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
       ) : (
         <p role="status" className="rounded-md bg-muted p-4">
           Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.

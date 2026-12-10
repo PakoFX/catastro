@@ -61,3 +61,69 @@ test('RF-EST-02 · mapa temático por colonia con selector de servicio', async (
   await page.getByRole('option', { name: 'Pavimento' }).click()
   await expect(page.getByRole('region', { name: /cobertura de pavimento/ })).toBeVisible()
 })
+
+test('RF-EST-04 a 06 · pestañas, rango y descargas de reportes a 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/api/v1/estadisticas/servicios', (r) => r.fulfill({ json: tablero(5000, 1) }))
+  await page.route('**/api/v1/estadisticas/adeudo', (r) => r.fulfill({ json: {
+    predios_con_adeudo: 18,
+    predios_totales: 32,
+    monto_adeudado: '12450.50',
+    colonias: [{ colonia_id: 42, colonia: 'Centro', predios_con_adeudo: 18, predios_totales: 32, monto_adeudado: '12450.50' }],
+  } }))
+  await page.route('**/api/v1/estadisticas/recaudacion**', (r) => {
+    const { searchParams } = new URL(r.request().url())
+    const desde = searchParams.get('desde') ?? '2026-01'
+    const hasta = searchParams.get('hasta') ?? '2026-12'
+    const monto = desde === '2026-04' ? '875.50' : '975.50'
+    return r.fulfill({ json: { desde, hasta, total_pagos: 2, monto_total: monto, meses: [
+      { mes: desde, pagos: 2, monto, metodos: [{ metodo: 'bank_account', pagos: 2, monto }] },
+    ] } })
+  })
+  await page.route('**/api/v1/estadisticas/tramites', (r) => r.fulfill({ json: {
+    total_tramites: 4,
+    terminados_con_tiempo: 3,
+    mediana_dias: 2.5,
+    promedio_dias: 3.25,
+    desglose: [{ tipo: 'cedula', estado: 'emitido', tramites: 4 }],
+  } }))
+
+  await page.goto('/personal/estadisticas?pestana=adeudo')
+  await expect(page.getByRole('tab', { name: 'Adeudo' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: 'Mapa de adeudo por colonia' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Centro.*18.*32.*12,450\.50/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/adeudo\/csv$/)
+  await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/adeudo\/pdf$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+  await page.getByRole('tab', { name: 'Recaudación' }).click()
+  await expect(page).toHaveURL(/pestana=recaudacion/)
+  await expect(page.getByLabel('Hasta')).toHaveValue('2026-12')
+  await page.getByLabel('Desde').fill('2026-04')
+  await page.getByLabel('Hasta').fill('2026-03')
+  await page.getByRole('button', { name: 'Aplicar periodo' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Debe ser igual o posterior al mes inicial.' })).toBeVisible()
+  await page.getByLabel('Hasta').fill('2026-05')
+  await page.getByRole('button', { name: 'Aplicar periodo' }).click()
+  await expect(page.getByRole('row', { name: /2026-04.*Transferencia SPEI.*875\.50/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Total del periodo.*875\.50/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/recaudacion\/csv\?desde=2026-04&hasta=2026-05$/)
+  await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/recaudacion\/pdf\?desde=2026-04&hasta=2026-05$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+  await page.getByRole('tab', { name: 'Trámites' }).click()
+  await expect(page).toHaveURL(/pestana=tramites/)
+  await expect(page.getByRole('row', { name: /Cédula catastral.*Emitido.*4/ })).toBeVisible()
+  await expect(page.getByText('2.5', { exact: true })).toBeVisible()
+  await expect(page.getByText('3.25', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Descargar CSV' })).toHaveAttribute('href', /\/tramites\/csv$/)
+  await expect(page.getByRole('link', { name: /Descargar PDF/ })).toHaveAttribute('href', /\/tramites\/pdf$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+
+  await page.getByRole('tab', { name: 'Servicios' }).click()
+  await expect(page).toHaveURL(/pestana=servicios/)
+  await expect(page.getByText('5,000')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

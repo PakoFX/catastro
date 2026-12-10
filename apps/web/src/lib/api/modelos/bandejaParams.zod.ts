@@ -3,7 +3,7 @@
  * Do not edit manually.
  * API del Catastro Municipal de Coatzacoalcos
  * Prototipo académico con datos ficticios. Errores en `application/problem+json` (RFC 9457).
- * OpenAPI spec version: 0.11.1
+ * OpenAPI spec version: 1.0.0
  */
 import * as zod from 'zod';
 
@@ -13,7 +13,9 @@ export const BandejaParams = zod.object({
   "abiertos": zod.boolean().optional(),
   "pagina": zod.int().optional(),
   "por_pagina": zod.int().optional(),
-  "caso": zod.string().optional()
+  "caso": zod.string().optional(),
+  "gestor": zod.int().optional(),
+  "persona": zod.string().optional()
 })
 
 export type BandejaParams = zod.input<typeof BandejaParams>;

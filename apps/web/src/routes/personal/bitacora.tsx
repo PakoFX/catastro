@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 
+import { AvisoUsuario, FiltroUsuario } from '@/components/bitacora/FiltroUsuario'
 import { TablaCambios } from '@/components/bitacora/TablaCambios'
 import { TablaSolicitudes } from '@/components/bitacora/TablaSolicitudes'
 import { VerificarCadena } from '@/components/bitacora/VerificarCadena'
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { Input } from '@/components/ui/input'
@@ -22,6 +24,8 @@ export const Route = createFileRoute('/personal/bitacora')({
     metodo: z.enum(['GET', 'POST', 'PUT', 'DELETE']).optional().catch(undefined),
     desde: fecha,
     hasta: fecha,
+    // MIG-7 (#240): la actividad de un usuario; se conserva al cambiar de pestaña.
+    usuario: z.coerce.number().int().positive().optional().catch(undefined),
     pagina: z.coerce.number().int().min(1).catch(1),
   }),
   head: () => ({ meta: [{ title: 'Bitácora · Backoffice Catastro' }] }),
@@ -36,9 +40,9 @@ function Bitacora() {
   const entidades = useQuery({ ...getEntidadesBitacoraQueryOptions(), enabled: b.vista === 'cambios' })
 
   return (
-    <div className="mx-auto flex max-w-[1800px] flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Bitácora" descripcion="Quién cambió qué y cuándo, y cada solicitud que recibió la API. Los datos sensibles se muestran como [protegido]." />
-      <Tabs value={b.vista} onValueChange={(v) => navegar({ search: { vista: v === 'solicitudes' ? 'solicitudes' : 'cambios', pagina: 1 } })}>
+      <Tabs value={b.vista} onValueChange={(v) => navegar({ search: { vista: v === 'solicitudes' ? 'solicitudes' : 'cambios', usuario: b.usuario, pagina: 1 } })}>
         <TabsList>
           <TabsTrigger value="cambios">Cambios en datos</TabsTrigger>
           <TabsTrigger value="solicitudes">Solicitudes HTTP</TabsTrigger>
@@ -73,14 +77,16 @@ function Bitacora() {
         )}
         <CampoFecha id="f-desde" etiqueta="Desde" valor={b.desde} onCambiar={(desde) => filtrar({ desde })} />
         <CampoFecha id="f-hasta" etiqueta="Hasta" valor={b.hasta} onCambiar={(hasta) => filtrar({ hasta })} />
+        <FiltroUsuario onCambiar={(usuario) => filtrar({ usuario })} />
       </BarraFiltros>
+      <AvisoUsuario usuario={b.usuario} onQuitar={() => filtrar({ usuario: undefined })} />
       {b.vista === 'cambios' && <VerificarCadena />}
       {b.vista === 'cambios' ? (
-        <TablaCambios filtros={{ entidad: b.entidad, desde: b.desde, hasta: b.hasta, pagina: b.pagina }} onPagina={pagina} />
+        <TablaCambios filtros={{ entidad: b.entidad, desde: b.desde, hasta: b.hasta, usuario: b.usuario, pagina: b.pagina }} onPagina={pagina} />
       ) : (
-        <TablaSolicitudes filtros={{ metodo: b.metodo, estado_http: b.estado_http, desde: b.desde, hasta: b.hasta, pagina: b.pagina }} onPagina={pagina} />
+        <TablaSolicitudes filtros={{ metodo: b.metodo, estado_http: b.estado_http, desde: b.desde, hasta: b.hasta, usuario: b.usuario, pagina: b.pagina }} onPagina={pagina} />
       )}
-    </div>
+    </AnchoPagina>
   )
 }
 
