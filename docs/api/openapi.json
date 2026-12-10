@@ -15677,7 +15677,7 @@
               "string",
               "null"
             ],
-            "description": "MXN (por omisión) o UMA.",
+            "description": "Solo MXN (por omisión): una tarifa en UMA no se podría cobrar en línea.",
             "example": "MXN"
           },
           "vigente_desde": {

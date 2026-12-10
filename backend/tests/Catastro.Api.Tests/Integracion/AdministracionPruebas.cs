@@ -437,6 +437,10 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         (e3, p) = await Pedir("POST", "/api/v1/tarifas", cookie, Nueva("1.00", hoy.AddDays(-1)));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
         Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("vigente_desde").ValueKind);
+        // JES-4 (#244): en UMA no se publica (no se podría cobrar en línea).
+        (e3, p) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto, monto = "10.00", unidad_cobro = "UMA", vigente_desde = F(hoy.AddDays(1)) });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.Equal(JsonValueKind.String, p.GetProperty("campos").GetProperty("unidad_cobro").ValueKind);
         // Ni siquiera el dueño de las tablas edita un monto publicado.
         await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync("UPDATE catalogo.tarifa SET monto = 1 WHERE tarifa_id = @anterior", new { anterior }));
 

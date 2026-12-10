@@ -426,7 +426,7 @@ public sealed record TarifaVigente(string TipoTramite, string Concepto, Dinero M
 /// <c>vigente_desde</c>; nunca se edita su monto.
 /// </summary>
 /// <param name="Monto">Texto decimal con hasta dos decimales.</param>
-/// <param name="UnidadCobro">MXN (por omisión) o UMA.</param>
+/// <param name="UnidadCobro">Solo MXN (por omisión): una tarifa en UMA no se podría cobrar en línea.</param>
 /// <param name="VigenteDesde">Desde hoy en adelante.</param>
 public sealed record SolicitudTarifa(string TipoTramite, string Concepto, string Monto, string? UnidadCobro, DateOnly VigenteDesde)
 {

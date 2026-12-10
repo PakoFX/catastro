@@ -11,7 +11,7 @@ export const SolicitudTarifa = zod.object({
   "concepto": zod.string(),
   "monto": zod.string().describe('Texto decimal con hasta dos decimales.'),
   "tipo_tramite": zod.string(),
-  "unidad_cobro": zod.string().nullish().describe('MXN (por omisión) o UMA.'),
+  "unidad_cobro": zod.string().nullish().describe('Solo MXN (por omisión): una tarifa en UMA no se podría cobrar en línea.'),
   "vigente_desde": zod.iso.date().describe('Desde hoy en adelante.')
 }).describe('Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se\ncierra el día anterior a `vigente_desde`; nunca se edita su monto.')
 

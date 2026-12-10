@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Las tarifas ya no se publican en UMA (JES-4, #244)
+
+- **Qué cambió:** `POST /tarifas` responde 422 en `unidad_cobro` si la tarifa viene en UMA: la regla está en `NuevaTarifa.Nueva` (`Catastro.Core/Administracion`). Las tarifas en pesos siguen igual. En el contrato y en el cliente de la web solo cambia la descripción de `unidad_cobro`. Pruebas: `Jes_4_TarifaEnUmaNoSePublica` (Core) y un caso más en `Rf_Adm_01_TarifaNuevaConservaHistorial` (integración).
+- **Por qué:** issue #244. El Administrador podía publicar una tarifa en UMA, pero el cobro en línea solo suma pesos (`Cobro.MontoOrden` la rechaza) y no hay un valor vigente de la UMA para convertir; el trámite de esa tarifa se quedaba sin forma de pagar. De las dos salidas del issue se eligió no dejar publicarla, que no inventa un catálogo nuevo. Si un día se cobra en UMA, se agrega el valor vigente y se quita esta regla. Lo tomó Eve con el acuerdo de Jessica y Miguel.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración; las tarifas ya publicadas no cambian.
+
 ## 2026-12-10 · Colonias reales de Coatzacoalcos en el mapa: OSM y SEPOMEX (#495)
 
 - **Qué cambió:** `make datos` ya no inventa colonias. El paso nuevo `Catastro.Datagen/ColoniasReales.cs` las arma con los datos de `db/colonias/`, que van dentro del binario:
@@ -21,14 +28,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Cada manzana queda en una sola colonia, y `Planes.Colonias` (los 30 nombres inventados) se quitó.
   - **Web:** la fuente `colonias` del mapa lleva «Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX».
 - **Por qué:** issue #495. Las colonias eran ficticias, con CP `96400 + 5·n`. No hay migración ni cambio de esquema.
-- **Commit:** `pendiente`.
+- **Commit:** `f47c434` (2 commits, desde `eeb771c`).
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las colonias de una base ya cargada no cambian solas: para volver a las de antes, o para ver las nuevas, hay que rehacer la base (`make borrar` y `make all`, que borra los datos locales).
 
 ## 2026-12-10 · Prueba: cada Gestor tiene sus casos y nadie toca los del otro
 
 - **Qué cambió:** nueva prueba de integración `CadaGestorTieneSusCasosYNadieTocaLosDelOtro` en `RepartoCasosPruebas.cs`. Dos Gestores toman un caso cada uno. Ninguno puede tomar, pedir documentos, programar visita, rechazar ni soltar el del otro (409 «Este caso lo lleva otro Gestor»), y el caso sigue con su dueño y en su estado. Después, el Administrador reasigna un caso: el nuevo Gestor lo trabaja y el anterior ya no lo toca. No cambia código de la API.
 - **Por qué:** en la revisión del equipo se pidió comprobar que los Gestores no se roban los trabajos entre sí y que el Administrador puede asignarlos (RF-CAS-01, RF-CAS-06). Ya había pruebas sueltas; esta cubre todo en un solo recorrido.
-- **Commit:** `pendiente`.
+- **Commit:** `ad3a807`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambio de contrato.
 
 ## 2026-12-10 · El Administrador ve las órdenes de trabajo, solo lectura (EVE-15, #472)

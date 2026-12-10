@@ -212,6 +212,16 @@ public class AdministracionPruebas
         Assert.True(t.Vigente(D("2026-11-12")) && !t.Vigente(hoy));
     }
 
+    /// <summary>JES-4 (#244): una tarifa en UMA no se publica, porque el cobro en línea no la podría sumar.</summary>
+    [Fact]
+    public void Jes_4_TarifaEnUmaNoSePublica()
+    {
+        var hoy = D("2026-12-10");
+        var e = Assert.Throws<Validacion>(() => NuevaTarifa.Nueva(TipoTramite.Cedula, "Cédula catastral", Dinero.Parse("10.00"), UnidadCobro.Uma, hoy, hoy));
+        Assert.Equal("unidad_cobro", e.Campo);
+        Assert.Equal(UnidadCobro.Pesos, NuevaTarifa.Nueva(TipoTramite.Cedula, "Cédula catastral", Dinero.Parse("10.00"), UnidadCobro.Pesos, hoy, hoy).UnidadCobro);
+    }
+
     [Fact]
     public void CatalogoEnOrdenYSinSecretos()
     {
