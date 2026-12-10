@@ -211,6 +211,11 @@ public static class Nombres
         .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }
 
+/// <summary>Cuenta de un ciudadano o persona moral que acaba de verificar su correo.</summary>
+/// <param name="Correo">A donde va la bienvenida.</param>
+/// <param name="Moral">Persona moral: no tramita hasta que un Gestor valide su identidad.</param>
+public sealed record CuentaActivada(Correo Correo, bool Moral);
+
 public interface IRepoCuentas
 {
     Task<bool> ExisteCurp(Curp curp, CancellationToken ct = default);
@@ -280,7 +285,11 @@ public interface IRepoCuentas
     /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
     Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
 
-    Task MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default);
+    /// <summary>
+    /// Marca el correo como verificado. Devuelve la cuenta solo si con esto se activó (estaba pendiente) y es de un
+    /// ciudadano o de una persona moral: a ellos les llega la bienvenida, una sola vez.
+    /// </summary>
+    Task<CuentaActivada?> MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default);
 
     Task CambiarPassword(UsuarioId id, string hash, CancellationToken ct = default);
 

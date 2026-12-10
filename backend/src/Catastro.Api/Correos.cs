@@ -111,6 +111,31 @@ public static class Correos
         ("Verificar mi correo", enlace),
         "El enlace vence en 24 horas y sirve una sola vez. Si no creaste esta cuenta, ignora este correo.").Mensaje(para);
 
+    /// <summary>
+    /// RF-CTA-04: bienvenida al verificar el correo, una sola vez. Dice qué ya puede hacer y que, para ver sus predios,
+    /// falta probar quién es (RF-CTA-13). La persona moral no tramita hasta que un Gestor la valide.
+    /// </summary>
+    public static EnviarCorreo Bienvenida(Correo para, bool moral, string enlace) => moral
+        ? new Plantilla(
+            "Bienvenido al Catastro de Coatzacoalcos",
+            "Tu cuenta está activa",
+            [
+                "Ya confirmaste tu correo y la cuenta de tu empresa está activa en el Catastro Municipal de Coatzacoalcos.",
+                "Antes de pedir trámites o ver los predios de la empresa, un Gestor del Catastro tiene que validar su identidad. Sube el acta constitutiva, el poder del representante, su identificación oficial y la constancia del RFC; te avisaremos por correo en cuanto los revisemos.",
+            ],
+            ("Validar la identidad de mi empresa", enlace),
+            "Si no creaste esta cuenta, ignora este correo.").Mensaje(para)
+        : new Plantilla(
+            "Bienvenido al Catastro de Coatzacoalcos",
+            "Tu cuenta está activa",
+            [
+                "Ya confirmaste tu correo y tu cuenta está activa en el Catastro Municipal de Coatzacoalcos.",
+                "Desde hoy puedes pedir trámites en línea, como el alta de un predio o una constancia, pagarlos y seguir su avance desde tu cuenta.",
+                "Para ver los predios que ya están a tu nombre, falta ligar tu CURP con tus datos del padrón: hazlo con el folio de un recibo de predial tuyo, o sube tu identificación para que un Gestor la revise.",
+            ],
+            ("Ligar mis predios", enlace),
+            "Si no creaste esta cuenta, ignora este correo.").Mensaje(para);
+
     /// <summary>RF-CTA-13: alguien intentó registrarse con los datos de una cuenta que ya existe.</summary>
     public static EnviarCorreo YaTienesCuenta(Correo para, string enlace) => new Plantilla(
         "Ya tienes una cuenta · Catastro de Coatzacoalcos",

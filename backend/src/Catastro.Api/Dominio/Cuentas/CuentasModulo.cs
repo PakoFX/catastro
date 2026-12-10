@@ -78,9 +78,9 @@ public sealed class CuentasModulo : IModulo
     }
 
     private static async Task<NoContent> VerificarCorreo(
-        SolicitudVerificacion s, Anonimo anonimo, Pg pg, IReloj reloj, CancellationToken ct)
+        SolicitudVerificacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
     {
-        await ServicioCuentas.VerificarCorreo(pg, reloj, anonimo.Ctx, s.Token, ct);
+        await ServicioCuentas.VerificarCorreo(pg, p, anonimo.Ctx, s.Token, ct);
         return TypedResults.NoContent();
     }
 
