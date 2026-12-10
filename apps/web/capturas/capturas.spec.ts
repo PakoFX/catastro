@@ -66,9 +66,28 @@ test('mis predios del ciudadano', async ({ page }) => {
   await page.goto('/mis-predios')
   await expect(page.locator('.maplibregl-canvas')).toBeVisible()
   await capturar(page, '02-mis-predios')
+})
+
+// El 3D se toma en el visor del personal: los predios del ciudadano demo son baldíos y no tienen volumen.
+// CAPTURA_3D_BUSCAR (clave, calle o titular de un predio con edificio) acerca la cámara; sin él, la vista inicial.
+test('vista 3D en el visor', async ({ page }) => {
+  await entrarGestor(page.request)
+  await page.goto('/personal/visor-catastral')
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  // Primero el fondo y la inclinación: cambiar de fondo regresa la cámara a la vista inicial.
   await page.getByRole('button', { name: 'Satelital' }).click()
   await page.getByRole('button', { name: '3D' }).click()
-  await capturar(page, '03-mis-predios-3d')
+  await page.waitForLoadState('networkidle')
+  const buscar = process.env.CAPTURA_3D_BUSCAR
+  if (buscar) {
+    await page.getByPlaceholder(/Clave, titular/).fill(buscar)
+    await page.getByRole('button', { name: 'Buscar' }).click()
+    await page.getByText(/^Resultados \(/).locator('xpath=..').getByRole('button').first().click()
+    await page.waitForLoadState('networkidle')
+  }
+  await page.waitForTimeout(4000) // la cámara termina de acercarse y se pintan los edificios
+  await capturar(page, '03-vista-3d')
 })
 
 test('visor del personal', async ({ page }) => {

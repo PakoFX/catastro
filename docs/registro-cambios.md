@@ -26,6 +26,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Áreas del equipo en el README y captura 3D que sí muestra los edificios
+
+- **Qué cambió:** la tabla «Equipo» del README lleva el área de cada quien (Frontend, Cartografía e infraestructura, Seguridad y acceso, Padrón y movimientos, Trámites y documentos, Operación del personal y Pagos). La captura 3D (`docs/capturas/03-vista-3d.jpg`, antes `03-mis-predios-3d.jpg`) se toma en el visor del personal, acercada a un predio con edificio con `CAPTURA_3D_BUSCAR`: los predios del ciudadano demo son baldíos y la vista salía sin volúmenes.
+- **Por qué:** pedido de Pako al revisar la portada del repositorio.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`.
+
 ## 2026-12-09 · Responsable de la orden de alta y lotes vacíos en 3D (PAK-20, #317)
 
 - **Qué cambió:** las órdenes de alta activas muestran al responsable del caso y permiten que continúe el trazo tras una reasignación. La migración 0072 muestra como lote vacío los predios sin construcciones vigentes y actualiza sus piezas 3D al cambiar la captura.
