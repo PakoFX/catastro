@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
+
+- **Qué cambió:** la migración `0094_administrador_ve_el_mapa.sql` le da `predio:ver:todos` al ADM. La RLS de `cartografia.predio` ya lo incluía (0086).
+  - Ve la búsqueda de predios, las fichas y geometrías ajenas, las teselas, el «Visor cartográfico» (sin candado) y el historial de recibos del predial.
+  - Solo lectura: sin predios propios, y no vincula, traza, autoriza ni cobra.
+  - Prueba nueva: `AdministradorVePruebas`. ADR-0011, ERS (matriz y §4.2) y guía actualizados.
+  - Lo de otros módulos: los cobros y recibos ya entraron con #513 (Jessica, #502); Pako ajustó las pruebas del mapa en esta misma rama (#501), y queda pendiente la portada con tablero (Kat, #503).
+- **Por qué:** Miguel pidió que el Administrador vea todo igual que el Director (solo ver).
+- **Commit:** `pendiente` (4 commits; uno de Pako)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0094 aplicada no se edita.
+
+
 ## 2026-12-10 · Colonias reales de Coatzacoalcos en el mapa: OSM y SEPOMEX (#495)
 
 - **Qué cambió:** `make datos` ya no inventa colonias. El paso nuevo `Catastro.Datagen/ColoniasReales.cs` las arma con los datos de `db/colonias/`, que van dentro del binario:
@@ -21,7 +33,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Cada manzana queda en una sola colonia, y `Planes.Colonias` (los 30 nombres inventados) se quitó.
   - **Web:** la fuente `colonias` del mapa lleva «Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX».
 - **Por qué:** issue #495. Las colonias eran ficticias, con CP `96400 + 5·n`. No hay migración ni cambio de esquema.
-- **Commit:** `pendiente`.
+- **Commit:** `f47c4347`.
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las colonias de una base ya cargada no cambian solas: para volver a las de antes, o para ver las nuevas, hay que rehacer la base (`make borrar` y `make all`, que borra los datos locales).
 
 ## 2026-12-10 · Prueba: cada Gestor tiene sus casos y nadie toca los del otro
