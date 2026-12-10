@@ -35,7 +35,8 @@ public class RevisionCobroPruebas
         Assert.Equal(
             "Catastro midió tu terreno y tiene 1,208.33 m²; tu escritura dice 123 m². El plano catastral incluye hasta 1,000 m² "
             + "y cada 100 m² de más se cobran aparte: por eso se cobran 3 bloques más, que no estaban en tu primer pago. "
-            + "Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta.",
+            + "Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta. "
+            + "Tienes 15 días hábiles para pagarlo; si no, tu trámite vence y lo que ya pagaste no se devuelve.",
             RevisionCobro.Explicacion(new DiferenciaSuperficie(123m, 1208.33m, 1000m, 100m, 3)));
         Assert.Contains("tiene 1,100 m². El plano", RevisionCobro.Explicacion(new DiferenciaSuperficie(null, 1100m, 1000m, 100m, 1)), StringComparison.Ordinal);
         Assert.Contains("se cobra 1 bloque más, que no estaba", RevisionCobro.Explicacion(new DiferenciaSuperficie(null, 1100m, 1000m, 100m, 1)), StringComparison.Ordinal);

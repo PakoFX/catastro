@@ -447,6 +447,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             // RF-MOV-08: la diferencia del alta se paga con el plano ya enviado a autorizar.
             var diferencia = t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar
                 && existente?.Estado is EstadoOrdenPago.Pendiente or EstadoOrdenPago.Expirada;
+            // #490: la diferencia no se renueva: vencido su plazo de 15 días hábiles, el alta vence sin devolución.
+            if (diferencia && (existente!.Estado == EstadoOrdenPago.Expirada || existente.FechaLimite <= reloj.Ahora()))
+            {
+                throw new Conflicto($"Venció el plazo de {PlazosExpediente.PlazoDiferencia} días hábiles para pagar la diferencia");
+            }
             if (t.Estado != EstadoTramite.PorPagar && !diferencia)
             {
                 throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay nada por pagar");

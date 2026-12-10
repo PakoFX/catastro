@@ -36,6 +36,17 @@ public class PlazosPruebas
     }
 
     [Fact]
+    public void Pak_24_LaDiferenciaSinPagarLaVenceElSistema()
+    {
+        // #490: el alta por autorizar vence si no pagó la diferencia; solo el sistema lo hace.
+        var cambio = T(EstadoTramite.PorAutorizar).Transicionar(EventoTramite.VencerDiferencia, null, "Venció el plazo");
+        Assert.Equal(EstadoTramite.Vencido, cambio.A);
+        Assert.Equal(15, PlazosExpediente.PlazoDiferencia);
+        Assert.Throws<Prohibido>(() => T(EstadoTramite.PorAutorizar).Transicionar(EventoTramite.VencerDiferencia, new Actor(new UsuarioId(2), new PersonaId(2), Rol.Director), "x"));
+        Assert.Throws<TransicionInvalida>(() => T(EstadoTramite.PorPagar).Transicionar(EventoTramite.VencerDiferencia, null, "x"));
+    }
+
+    [Fact]
     public void Dio_5_LaVigenciaEsElUltimoDiaValido()
     {
         var ultimo = new DateOnly(2026, 12, 10);

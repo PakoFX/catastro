@@ -24,6 +24,9 @@ public enum EventoTramite
     Cancelar,
     VencerPlazo,
 
+    /// <summary>#490 (RF-MOV-08): el alta no pagó la diferencia por superficie en su plazo; vence sin devolución.</summary>
+    VencerDiferencia,
+
     /// <summary>RF-MOV-02: el Director resuelve la controversia a favor del propietario.</summary>
     Denegar,
 
@@ -88,6 +91,7 @@ public static class Eventos
         EventoTramite.Rechazar => "rechazar",
         EventoTramite.Cancelar => "cancelar",
         EventoTramite.VencerPlazo => "vencer plazo",
+        EventoTramite.VencerDiferencia => "vencer el pago de la diferencia",
         EventoTramite.Denegar => "denegar",
         EventoTramite.AutorizarCobros => "autorizar cobros",
         EventoTramite.AbrirPago => "abrir pago",
@@ -104,7 +108,7 @@ public static class Eventos
     public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
-            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.AbrirPago
+            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.VencerDiferencia or EventoTramite.AbrirPago
             or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento => new Quien.Sistema(),
         EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
@@ -143,6 +147,8 @@ public static class MaquinaTramite
         (EstadoTramite.PorAutorizar, EventoTramite.Firmar) => EstadoTramite.Emitido,
         (EstadoTramite.PorAutorizar, EventoTramite.Regresar) => EstadoTramite.Observaciones,
         (EstadoTramite.PorAutorizar, EventoTramite.Denegar) => EstadoTramite.Rechazado,
+        // #490: solo el alta con una diferencia autorizada y sin pagar; lo comprueba el trabajo vencer_diferencia.
+        (EstadoTramite.PorAutorizar, EventoTramite.VencerDiferencia) => EstadoTramite.Vencido,
         (EstadoTramite.Recibido, EventoTramite.DeOficio) => EstadoTramite.PorAutorizar,
         (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
         (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,

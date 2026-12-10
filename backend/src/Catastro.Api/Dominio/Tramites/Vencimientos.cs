@@ -1,6 +1,8 @@
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Trabajos;
 using Catastro.Core;
+using Catastro.Core.Ordenes;
+using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 
@@ -95,6 +97,51 @@ public sealed class ManejadorVencerObservaciones(PgSistema pg, IReloj reloj) : I
             ot.CancelarPorVencimiento(cambio.Motivo!);
             await tx.GuardarOrdenTrabajo(ot, ct);
         }
+        await tx.Confirmar(ct);
+    }
+}
+
+/// <summary>
+/// Trabajo <c>vencer_diferencia</c> (#490, RF-MOV-08): se programa al autorizar la diferencia de un alta, para el fin de
+/// sus 15 días hábiles. Si para entonces no se pagó, el trámite vence sin devolución: se cancelan la orden de pago, la de
+/// trabajo y el borrador del predio. Si ya se pagó, o hay otra diferencia en camino, no hace nada.
+/// </summary>
+public sealed class ManejadorVencerDiferencia(PgSistema pg, IReloj reloj) : IManejadorTrabajo
+{
+    public string Tipo => "vencer_diferencia";
+
+    public async Task Ejecutar(Trabajo trabajo, CancellationToken ct)
+    {
+        var id = ((VencerDiferencia)trabajo).TramiteId;
+        await using var tx = await pg.Iniciar(Contexto.Sistema(), ct);
+        if (await tx.FolioDeTramite(id, ct) is not { } folio
+            || await tx.TramiteParaActualizar(folio, ct) is not { Tipo: TipoTramite.Alta, Estado: EstadoTramite.PorAutorizar } t
+            || await tx.OrdenDelTramite(t.Id, ct) is not { Estado: EstadoOrdenPago.Pendiente or EstadoOrdenPago.Expirada } orden
+            || await tx.DiferenciaDelAlta(t.Id, ct) is null)
+        {
+            // Ya pagó, el trámite terminó por otro camino o el Director tiene otra diferencia por decidir.
+            await tx.Confirmar(ct);
+            return;
+        }
+        if (orden.Estado == EstadoOrdenPago.Pendiente && orden.FechaLimite > reloj.Ahora())
+        {
+            await tx.Encolar(new VencerDiferencia(id), orden.FechaLimite, ct);
+            await tx.Confirmar(ct);
+            return;
+        }
+        var motivo = $"Venció el plazo de {PlazosExpediente.PlazoDiferencia} días hábiles para pagar la diferencia; lo pagado no se devuelve";
+        var cambio = t.Transicionar(EventoTramite.VencerDiferencia, null, motivo);
+        if (!await tx.GuardarEstadoTramite(t, cambio, ct))
+        {
+            throw new Conflicto("El trámite cambió mientras vencía la diferencia; se reintenta");
+        }
+        await tx.ExpirarOrdenes(t.Id, ct);
+        if (await tx.TrazoDelCobro(t.Id, ct) is { } trazo && await tx.OrdenTrabajoParaActualizar(trazo.OtId, ct) is { Estado: EstadoOt.PorAutorizar } ot)
+        {
+            ot.CancelarPorFaltaDePago(motivo);
+            await tx.GuardarOrdenTrabajo(ot, ct);
+        }
+        await tx.CerrarBorradores(t.Id, ct);
         await tx.Confirmar(ct);
     }
 }

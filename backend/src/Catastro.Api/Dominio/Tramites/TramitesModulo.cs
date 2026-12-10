@@ -39,6 +39,7 @@ public sealed class TramitesModulo : IModulo
         servicios.AddSingleton(_ => Llavero.DesdeEntorno());
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerDocumento>();
         servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerObservaciones>();
+        servicios.AddSingleton<Catastro.Api.Trabajos.IManejadorTrabajo, ManejadorVencerDiferencia>();
         // Sin llave de firma la emisión espera en la cola (como en Rust: `make llave`).
         if (LlaveLocal.DesdeEntorno() is { } llave)
         {
