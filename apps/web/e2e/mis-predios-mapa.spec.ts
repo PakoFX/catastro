@@ -141,7 +141,7 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
   const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
   await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
   await dialogo.getByLabel('Calle y número').fill('Hidalgo 12')
@@ -207,7 +207,7 @@ test('#523 · el mapa del alta abre con los créditos plegados y se ven con la �
   await simularApi(page)
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
   const selector = page.getByRole('dialog', { name: 'Dar de alta un predio' }).getByRole('region', { name: 'Mapa para marcar tu terreno' })
   const creditos = selector.locator('.maplibregl-ctrl-attrib')
   await expect(creditos).toHaveClass(/maplibregl-compact/)

@@ -81,7 +81,7 @@ export function DialogoAlta({ onSolicitado }: { onSolicitado: (t: DetalleTramite
   return (
     <Dialog open={abierto} onOpenChange={setAbierto}>
       <DialogTrigger asChild>
-        <Button variant="outline">Agregar predio</Button>
+        <Button variant="outline">Agregar solicitud de predio</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>

@@ -65,7 +65,7 @@ test('RF-MOV-01 · el alta exige colonia y omite los campos opcionales vacíos',
 
   await page.goto('/mis-predios')
   await page.getByText('Agregar predios', { exact: true }).click()
-  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar solicitud de predio', exact: true }).click()
   const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
   await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
   await dialogo.getByLabel('Calle y número').fill('Hidalgo 12')
