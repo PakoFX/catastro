@@ -761,6 +761,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE padron.propietario_predio SET porcentaje = 50, tipo_vinculo = 'copropietario' WHERE predio_id = @predio;
             INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@luis, @predio, 'copropietario', 50);
             INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@vin, @predio, @ana, 'curp');
+            -- EVE-5: Ana (vende) se vinculó con los datos de Luis (sigue); Luis, con los de Ana.
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@ana, @predio, @luis, 'curp');
+            INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@luis, @predio, @ana, 'curp');
             """,
             new { predio, luis = luisId.Valor, ana = anaId.Valor, vin = vinId.Valor });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(vin, "GET", $"/api/v1/predios/{uuid}")).Estado);
@@ -789,6 +792,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ana, "GET", $"/api/v1/predios/{uuid}")).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(vin, "GET", $"/api/v1/predios/{uuid}")).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(eva, "GET", $"/api/v1/predios/{uuid}")).Estado);
+        // EVE-5: Ana pierde también el vínculo que hizo con los datos de Luis; el de Luis (sigue de dueño) se queda.
+        var vinculos = (await c.QueryAsync<long>(
+            "SELECT persona_id FROM padron.predio_vinculado WHERE predio_id = @predio ORDER BY persona_id", new { predio })).ToArray();
+        Assert.Equal([luisId.Valor], vinculos);
     }
 
     /// <summary>RF-COB-01: rechazar los cobros de un alta cierra el trámite y su borrador.</summary>
