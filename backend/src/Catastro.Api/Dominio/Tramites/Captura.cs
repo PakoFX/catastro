@@ -31,7 +31,8 @@ public sealed record AvaluoCaptura(Dinero Terreno, Dinero Construcciones, Dinero
 /// <param name="Editable">El trámite todavía admite captura.</param>
 /// <param name="Conservaciones">Estados de conservación con su nombre; al final, los valores capturados que no están en la lista.</param>
 /// <param name="Terminaciones">Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista.</param>
-/// <param name="Enviable">El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado.</param>
+/// <param name="Enviable">El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado. En el alta, siempre <c>false</c>: va con el trazo.</param>
+/// <param name="Declarado">MIG-12 (#311): en el alta, lo que el ciudadano declaró que hay en el terreno (<c>baldio</c>, <c>casa_1</c>…); <c>null</c> en la cédula o si no declaró nada.</param>
 public sealed record CapturaCedula(
     bool Capturada,
     bool Editable,
@@ -42,9 +43,13 @@ public sealed record CapturaCedula(
     IReadOnlyList<CoeficienteCaptura> Coeficientes,
     IReadOnlyList<TipologiaCaptura> Tipologias,
     IReadOnlyList<OpcionCaptura> Conservaciones,
-    IReadOnlyList<OpcionCaptura> Terminaciones);
+    IReadOnlyList<OpcionCaptura> Terminaciones,
+    string? Declarado);
 
-/// <summary>RF-TRA-11: el Gestor captura la cédula; se aplica al predio cuando el Director firma.</summary>
+/// <summary>
+/// RF-TRA-11: el Gestor captura la cédula; se aplica al predio cuando el Director firma.
+/// MIG-12 (#311): también el alta, en la visita y antes de enviar el trazo; se aplica al predio nuevo cuando el Director autoriza la orden.
+/// </summary>
 public sealed class CapturaModulo : IModulo
 {
     public static void Registrar(IServiceCollection servicios) => servicios.AddSingleton<ServicioCaptura>();
@@ -54,7 +59,7 @@ public sealed class CapturaModulo : IModulo
         ArgumentNullException.ThrowIfNull(api);
         var g = api.MapGroup("/tramites/{folio}/captura").WithTags("tramites");
         g.MapGet("", Consultar).WithName("captura_cedula")
-            .WithSummary("Destino, suelo, méritos, construcciones y avalúo de la cédula.")
+            .WithSummary("Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         g.MapPut("", Guardar).WithName("guardar_captura")
             .WithSummary("El Gestor guarda la captura. Permiso `cedula:editar:todos`.")
@@ -80,17 +85,63 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     private static readonly string[] Fisicos = ["baldio", "construido", "en_construccion", "precaria"];
     private static readonly string[] Suelos = ["temporal", "riego", "humedad", "arido", "pantanoso"];
 
-    private static async Task<Tramite> Cedula(PgTx tx, string folio, CancellationToken ct) =>
-        await tx.TramiteParaActualizar(folio, ct) is { Tipo: TipoTramite.Cedula } t ? t : throw new NoEncontrado("cédula");
+    private static async Task<Tramite> Capturable(PgTx tx, string folio, CancellationToken ct) =>
+        await tx.TramiteParaActualizar(folio, ct) is { Tipo: TipoTramite.Cedula or TipoTramite.Alta } t ? t : throw new NoEncontrado("cédula o alta");
 
-    /// <summary>Con el Gestor (BPMN G7): ya enviada a firma no se toca; si el Director la devuelve, se vuelve a editar.</summary>
-    private static bool Editable(EstadoTramite e) => e is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado;
+    /// <summary>
+    /// Con el Gestor (BPMN G7): ya enviada a firma no se toca; si el Director la devuelve, se vuelve a editar.
+    /// En el alta (MIG-12) el trámite queda «por autorizar» desde que se abre la orden; ahí manda la orden: mientras no exista o
+    /// siga abierta o en trazo. Con el plano en manos del Director, ya no.
+    /// </summary>
+    private static async Task<bool> Editable(PgTx tx, Tramite t, CancellationToken ct) =>
+        t.Tipo == TipoTramite.Alta
+            ? t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado or EstadoTramite.PorAutorizar
+              && await tx.EstadoOrden(t.Id, ct) is null or "abierta" or "en_trazo"
+            : t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado;
+
+    /// <summary>
+    /// MIG-12 (#311): la primera vez, lo que declaró el ciudadano sirve de punto de partida. Solo el destino y el estado físico:
+    /// las construcciones (tipología, m², año) las mide el Gestor.
+    /// </summary>
+    public static DatosCaptura DesdeDeclarado(DatosCaptura actual, string? terreno, string tipoPredio)
+    {
+        ArgumentNullException.ThrowIfNull(actual);
+        (string Uso, string? Fisico)? d = terreno switch
+        {
+            "baldio" => ("indefinido", "baldio"),
+            "casa_1" or "casa_2" or "casa_3" or "casa_con_local" => ("habitacional", "construido"),
+            "local" => ("comercial", "construido"),
+            "bodega_taller" => ("industrial", "construido"),
+            "en_construccion" => ("indefinido", "en_construccion"),
+            _ => null,
+        };
+        return d is { } x ? actual with { Uso = x.Uso, EstadoFisico = tipoPredio == "rural" ? null : x.Fisico } : actual;
+    }
+
+    /// <summary>
+    /// MIG-12 (#311): por qué el trazo de un alta todavía no puede ir al Director, o <c>null</c>. Solo vale lo que captura el
+    /// Gestor (decisión de Pako, 2026-12-09), y con el destino confirmado.
+    /// </summary>
+    public static async Task<string?> MotivoSinCaptura(PgTx tx, TramiteId tramite, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        if (await tx.CapturaCedula(tramite, ct) is not { } json)
+        {
+            return "Falta capturar el uso y las construcciones del predio (en el caso del trámite)";
+        }
+        return JsonSerializer.Deserialize<DatosCaptura>(json, Json.Opciones)!.Uso == "indefinido"
+            ? "Confirma el destino del predio en la captura: no puede quedar «Indefinido»"
+            : null;
+    }
 
     private static async Task<CapturaCedula> Vista(PgTx tx, Tramite t, int anioAvaluo, CancellationToken ct)
     {
         var (tipo, actual) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         var guardada = await tx.CapturaCedula(t.Id, ct);
-        var datos = guardada is null ? actual : JsonSerializer.Deserialize<DatosCaptura>(guardada, Json.Opciones)!;
+        var alta = t.Tipo == TipoTramite.Alta;
+        var declarado = alta ? await tx.TerrenoDeclarado(t.Id, ct) : null;
+        var datos = guardada is not null ? JsonSerializer.Deserialize<DatosCaptura>(guardada, Json.Opciones)!
+            : alta ? DesdeDeclarado(actual, declarado, tipo) : actual;
         var (coeficientes, tipologias) = await tx.CatalogoCaptura(ct);
         var emision = await tx.DatosEmision(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         var v = Valuar.Calcular(
@@ -101,15 +152,16 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
             [.. datos.Construcciones.Select(c => new Construccion("", c.Estado, c.Terminacion, c.Anio, c.AreaM2, tipologias.FirstOrDefault(x => x.Id == c.TipologiaId)?.ValorM2))],
             anioAvaluo);
         return new CapturaCedula(
-            guardada is not null, Editable(t.Estado), await ServicioTramites.PorQueNoSeEnvia(tx, t, ct) is null, tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias,
+            guardada is not null, await Editable(tx, t, ct), !alta && await ServicioTramites.PorQueNoSeEnvia(tx, t, ct) is null, tipo, datos, new AvaluoCaptura(v.Terreno, v.Construcciones, v.Total, v.Provisional), coeficientes, tipologias,
             EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Conservaciones, datos.Construcciones.Select(c => c.Estado)),
-            EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Terminaciones, datos.Construcciones.Select(c => c.Terminacion)));
+            EtiquetasCaptura.ConCapturados(EtiquetasCaptura.Terminaciones, datos.Construcciones.Select(c => c.Terminacion)),
+            declarado);
     }
 
     public async Task<CapturaCedula> Consultar(Contexto ctx, string folio, CancellationToken ct)
     {
         await using var tx = await pg.Iniciar(ctx, ct);
-        var v = await Vista(tx, await Cedula(tx, folio, ct), reloj.Hoy().Year, ct);
+        var v = await Vista(tx, await Capturable(tx, folio, ct), reloj.Hoy().Year, ct);
         await tx.Confirmar(ct);
         return v;
     }
@@ -166,10 +218,12 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
         ArgumentNullException.ThrowIfNull(d);
         var actor = ctx.ExigirRol(Rol.Gestor);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var t = await Cedula(tx, folio, ct);
-        if (!Editable(t.Estado))
+        var t = await Capturable(tx, folio, ct);
+        if (!await Editable(tx, t, ct))
         {
-            throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no se captura");
+            throw new Conflicto(t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar
+                ? "El trazo ya está con el Director; ya no se captura"
+                : $"El trámite está en «{t.Estado.Texto()}»; ya no se captura");
         }
         await ServicioCasos.Llevar(tx, t, actor, ct);
         var (tipo, _) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");

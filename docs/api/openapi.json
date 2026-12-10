@@ -11227,7 +11227,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula.",
+        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta.",
         "operationId": "captura_cedula",
         "parameters": [
           {
@@ -17761,7 +17761,7 @@
           },
           "enviable": {
             "type": "boolean",
-            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado."
+            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado. En el alta, siempre `false`: va con el trazo."
           },
           "tipo_predio": {
             "type": "string"
@@ -17797,6 +17797,13 @@
               "$ref": "#/components/schemas/OpcionCaptura"
             },
             "description": "Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista."
+          },
+          "declarado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MIG-12 (#311): en el alta, lo que el ciudadano declaró que hay en el terreno (`baldio`, `casa_1`…); `null` en la cédula o si no declaró nada."
           }
         }
       },
