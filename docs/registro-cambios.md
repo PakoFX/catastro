@@ -12,15 +12,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Dos migraciones 0074: la de los permisos de administrar pasa a 0075
+
+- **Qué cambió:**
+  - `0074_administrar_solo_adm.sql` (#204) se llama ahora `0075_administrar_solo_adm.sql`. El SQL no cambia.
+  - Prueba unitaria `MigradorPruebas.NingunNumeroDeMigracionSeRepite`: el CI falla si dos archivos de `db/migrations` llevan el mismo número.
+- **Por qué:** #390 y #389 (DIO-13, `0074_documentos_que_consulta_el_sistema.sql`) se fusionaron con un minuto de diferencia y los dos tomaron la 0074. El migrador identifica cada migración por su número: en una base nueva la segunda 0074 choca con la primera, y en una base que ya tenía una de las dos, la otra sale como «cambió después de aplicarse». Se renumeró la de #204 porque es nuestra y es idempotente (`CREATE OR REPLACE` y un `DELETE`): volver a correrla no cambia nada.
+- **Si tu base local ya aplicó la 0074 de los permisos** (`migrar` dice «la migración 74 cambió después de aplicarse»): `DELETE FROM _sqlx_migrations WHERE version = 74;` con el usuario dueño (`make psql`) y otra vez `migrar`. Aplica la 0074 de Diony y la 0075, sin perder datos. Si aplicaste la de Diony, no hay que hacer nada.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No lo reviertas solo: vuelve a dejar dos 0074.
+
 ## 2026-12-09 · Solo el ADM recibe permisos de administrar (CES-3, #204)
 
 - **Qué cambió:**
   - `usuario:administrar`, `catalogo:administrar` y `trabajo:administrar` solo van en roles con base ADM. Un rol con base GES o DIR (de sistema o personalizado) que los pida recibe 422 al crearse o al cambiar sus permisos (`ReglasAdministracion.Prohibidos`).
-  - Migración `0074_administrar_solo_adm.sql`: `seguridad.fn_permiso_prohibido` también los rechaza para cualquier base distinta de ADM, así que el disparador `adm_sin_tramites` no los deja entrar aunque alguien escriba directo en la base. Lo que ya estuviera asignado así se quita.
+  - Migración `0075_administrar_solo_adm.sql` (llegó como 0074; ver la entrada de arriba): `seguridad.fn_permiso_prohibido` también los rechaza para cualquier base distinta de ADM, así que el disparador `adm_sin_tramites` no los deja entrar aunque alguien escriba directo en la base. Lo que ya estuviera asignado así se quita.
   - Pruebas: Core por base, la base de datos (GES y DIR con cada permiso) y la API (crear rol y fijar permisos dan 422).
 - **Por qué:** issue #204 (CES-3, RF-ROL-02, ERS §14.1). Las rutas revisaban el permiso, pero un GES o DIR podía tenerlo y administrar usuarios, roles, catálogos o trabajos.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** `git revert <hash>` y una migración que vuelva a la `fn_permiso_prohibido` de 0052. Los permisos que la 0074 quitó (si había) no regresan solos.
+- **Commit:** `bd157cc`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que vuelva a la `fn_permiso_prohibido` de 0052. Los permisos que la 0075 quitó (si había) no regresan solos.
 
 ## 2026-12-09 · Las pruebas de TOTP ya no dependen de la hora (CES, #330)
 
