@@ -391,9 +391,17 @@ public static class ServicioOrdenes
             }
             // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
             // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
-            if (!await tx.EsDeOficio(t.Id, ct) && ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
+            if (!await tx.EsDeOficio(t.Id, ct))
             {
-                throw new Conflicto(sinVisita);
+                if (ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
+                {
+                    throw new Conflicto(sinVisita);
+                }
+                // MIG-12 (#311): en la visita el Gestor confirma el destino y captura las construcciones; sin eso el plano no va.
+                if (tx is PgTx captura && await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) is { } sinCaptura)
+                {
+                    throw new Conflicto(sinCaptura);
+                }
             }
             // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
             if (await tx.TramiteExento(t.Id, ct))
@@ -590,6 +598,11 @@ public static class ServicioOrdenes
                 throw new Conflicto(rechazo);
             }
             await Firmar(tx, t, actor, ct);
+            // MIG-12 (#311): lo que capturó el Gestor (destino y construcciones) pasa al predio nuevo, igual que al firmar una cédula.
+            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx emitido)
+            {
+                await emitido.AplicarCaptura(t.Id, ct);
+            }
         }, ct, exigir);
 
     /// <summary>El movimiento aplicado deja el trámite emitido.</summary>
