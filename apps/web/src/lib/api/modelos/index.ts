@@ -71,6 +71,7 @@ export * from './descartarTrabajoBody.zod';
 export * from './desglosePredialPago.zod';
 export * from './detalleOrden.zod';
 export * from './detalleTramite.zod';
+export * from './devolverOrdenBody.zod';
 export * from './discrepanciaPago.zod';
 export * from './documentoEmitido.zod';
 export * from './documentoIdentidad.zod';
