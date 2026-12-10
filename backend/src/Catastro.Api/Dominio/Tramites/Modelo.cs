@@ -144,7 +144,8 @@ public sealed record ConsultaTramites(
     public FiltroTramites Filtro(bool abiertosPorOmision) => new(
         Estado is null ? null : ModeloTramites.Estado(Estado),
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
-        Abiertos ?? abiertosPorOmision,
+        // DIO (#607): con filtro de estado se incluyen los cerrados (cancelado, emitido…), como dice la bandeja.
+        Abiertos ?? (abiertosPorOmision && Estado is null),
         Paginacion.Nueva(Pagina, PorPagina),
         Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"),
         Gestor is null or > 0 ? Gestor : throw new Validacion("gestor", "Elige un Gestor"),
