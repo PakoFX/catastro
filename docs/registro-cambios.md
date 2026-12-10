@@ -1253,6 +1253,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `9be1cb4` (8 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La 0054 no se revierte sola: una migración nueva borra la regla `caso_movimiento_gestor`, la restricción `soltar_con_motivo`, el `GRANT INSERT` y la función. Los movimientos ya escritos se quedan.
 
+## 2026-12-10 · Nombres completos en la captura de cédula (KAT-20, #202)
+
+- **Qué cambió:** los selectores de captura crecen cuando un nombre de la API ocupa más de una línea, incluso en modo de solo lectura.
+- **Por qué:** leer completas las opciones de construcción sin que los campos se encimen.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-07 · La captura de la cédula se lee bien: nombres, ancho y solo lectura (RF-TRA-11)
 
 - **Qué cambió:**

@@ -296,9 +296,30 @@ test('RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura', a
   await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(false) }))
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByRole('status').filter({ hasText: 'Cédula emitida: solo lectura' })).toBeVisible()
+  await expect(page.locator('#tip-0')).toHaveText('Habitacional popular')
+  await expect(page.locator('#est-0')).toHaveText('Bueno')
   await expect(page.locator('#ter-0')).toBeDisabled()
   await expect(page.locator('#ter-0')).toHaveText('Obra negra')
   await expect(page.getByRole('button', { name: 'Guardar captura' })).toHaveCount(0)
+})
+
+test('KAT-20: la captura muestra completo un nombre largo de la API', async ({ page }) => {
+  const captura = capturaConConstruccion(false)
+  const nombre = 'Habitacional popular con ampliaciones de estructura y acabados parciales'
+  captura.tipologias[0]!.nombre = nombre
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('emitido') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: captura }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const tipologia = page.locator('#tip-0')
+  await expect(tipologia).toHaveText(nombre)
+  await expect(tipologia).toBeDisabled()
+  const valor = tipologia.locator('[data-slot=select-value]')
+  await expect(valor).toHaveCSS('-webkit-line-clamp', 'none')
+  expect(await valor.evaluate((elemento) =>
+    elemento.scrollHeight <= elemento.clientHeight && elemento.scrollWidth <= elemento.clientWidth,
+  )).toBe(true)
 })
 
 test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {

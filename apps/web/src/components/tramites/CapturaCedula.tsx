@@ -46,7 +46,7 @@ function Lista({
       disabled={disabled}
       vacio={vacio ? 'Sin registrar' : undefined}
       className={`min-w-0 ${className}`}
-      triggerClassName="min-w-0 disabled:cursor-default disabled:opacity-100"
+      triggerClassName="min-h-12 min-w-0 text-left whitespace-normal data-[size=default]:h-auto disabled:cursor-default disabled:opacity-100 *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:wrap-anywhere"
     />
   )
 }
