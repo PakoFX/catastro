@@ -68,6 +68,7 @@ async function simularApi(page: Page, sesion: object, respuesta: () => object) {
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: respuesta() }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: pago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
   await page.route(`**/api/v1/tramites/${FOLIO}/documento-emitido`, (r) => r.fulfill({ json: documento }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: tarifas }))
