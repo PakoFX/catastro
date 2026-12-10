@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
@@ -39,7 +40,15 @@ export function TablaCambios({ filtros, onPagina }: { filtros: ListarBitacoraPar
             datos?.elementos.map((e) => (
               <TableRow key={e.id} className="align-top">
                 <TableCell>{formatoFecha(e.fecha)}</TableCell>
-                <TableCell>{e.usuario?.correo ?? (e.usuario ? `#${e.usuario.id}` : 'Sistema')}</TableCell>
+                <TableCell>
+                  {e.usuario ? (
+                    <Link to="/personal/bitacora" search={{ vista: 'cambios', usuario: e.usuario.id, pagina: 1 }} className="text-primary underline-offset-4 hover:underline">
+                      {e.usuario.correo ?? `#${e.usuario.id}`}
+                    </Link>
+                  ) : (
+                    'Sistema'
+                  )}
+                </TableCell>
                 <TableCell className="font-mono">{e.accion}</TableCell>
                 <TableCell className="font-mono">{e.entidad}</TableCell>
                 <TableCell className="font-mono">{e.entidad_id}</TableCell>

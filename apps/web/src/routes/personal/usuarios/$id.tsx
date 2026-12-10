@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -61,7 +61,15 @@ function DetalleUsuario() {
           <h1 className="font-serif text-h1 font-normal">{u.nombre}</h1>
           <p className="text-muted-foreground">{u.correo}</p>
         </div>
-        <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+        <div className="flex flex-wrap items-center gap-3">
+          <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+          {/* MIG-7 (#240) */}
+          <Button asChild variant="outline">
+            <Link to="/personal/bitacora" search={{ vista: 'cambios', usuario: u.id, pagina: 1 }}>
+              Ver su actividad
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <Panel titulo="Cuenta">
