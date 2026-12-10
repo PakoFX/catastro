@@ -17,6 +17,7 @@ export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramit
   const regresar = useRegresar()
   const documento = (TIPOS_TRAMITE[t.tipo] ?? 'el documento').toLowerCase()
   const cedula = t.tipo === 'cedula'
+  const devolver = cedula ? 'Devolver al Gestor' : 'Regresar'
   // RF-CAS-04 (#234): la constancia regresa diciendo qué documento aprobado vuelve a subir el solicitante.
   // Selector temporal con los componentes que ya existen; Kat decide el diseño final.
   const [requisito, setRequisito] = useState<string>()
@@ -61,16 +62,16 @@ export function FirmaDirector({ tramite: t, onCambio }: { tramite: DetalleTramit
       <DialogoMotivo
         disparador={
           <Button variant="outline" disabled={!cedula && !requisito}>
-            <Undo2 aria-hidden /> {cedula ? 'Devolver al Gestor' : 'Regresar con observaciones'}
+            <Undo2 aria-hidden /> {cedula ? devolver : 'Regresar con observaciones'}
           </Button>
         }
-        titulo={`Regresar ${t.folio}`}
+        titulo={cedula ? `${devolver} · ${t.folio}` : `Regresar ${t.folio}`}
         descripcion={
           cedula
             ? 'La cédula vuelve al Gestor para corregir la captura; verá el motivo.'
             : `El trámite vuelve a observaciones; el ciudadano verá el motivo y volverá a subir: ${aprobados.find((r) => r.clave === requisito)?.nombre ?? 'el documento elegido'}.`
         }
-        confirmar="Regresar"
+        confirmar={devolver}
         minimo={10}
         accion={async (motivo) => {
           const r = await regresar.mutateAsync({ folio: t.folio, data: { motivo, requisito: cedula ? undefined : requisito } })
