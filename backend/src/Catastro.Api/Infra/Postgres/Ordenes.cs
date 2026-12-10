@@ -353,8 +353,18 @@ public sealed partial class PgTx : IRepoOrdenes
         Conexion.ExecuteAsync(Cmd("SELECT cartografia.crear_sector_rural(@ot)", new { ot }, ct));
 
     /// <summary>#490: regiones de la más cercana al punto a la más lejana, con el siguiente número de manzana libre.</summary>
+    // Clase y no record: Dapper no empata un int[] de Postgres con el parámetro de un constructor.
+    private sealed class FilaRegionManzana
+    {
+        public long Id { get; init; }
+        public string Nombre { get; init; } = "";
+        public int DistanciaM { get; init; }
+        public int? SiguienteNumero { get; init; }
+        public IReadOnlyList<int> Ocupados { get; init; } = [];
+    }
+
     public async Task<IReadOnlyList<RegionManzana>> RegionesParaManzana(double lon, double lat, CancellationToken ct = default) =>
-        [.. await Conexion.QueryAsync<RegionManzana>(Cmd(
+        [.. (await Conexion.QueryAsync<FilaRegionManzana>(Cmd(
             """
             WITH punto AS (SELECT ST_SetSRID(ST_MakePoint(@lon, @lat), 4326)::geography AS g),
             usados AS (
@@ -370,12 +380,13 @@ public sealed partial class PgTx : IRepoOrdenes
                    (SELECT CASE WHEN coalesce(max(u.n), 0) < 999 THEN coalesce(max(u.n), 0) + 1
                                 ELSE (SELECT min(c) FROM generate_series(1, 999) c
                                        WHERE NOT EXISTS (SELECT 1 FROM usados x WHERE x.region_id = r.region_id AND x.n = c)) END
-                      FROM usados u WHERE u.region_id = r.region_id) AS siguiente_numero
+                      FROM usados u WHERE u.region_id = r.region_id) AS siguiente_numero,
+                   ARRAY(SELECT u.n FROM usados u WHERE u.region_id = r.region_id ORDER BY u.n) AS ocupados
               FROM cartografia.region r, punto
              ORDER BY distancia_m, r.zona, r.numero
             """,
             new { lon, lat },
-            ct))];
+            ct))).Select(f => new RegionManzana(f.Id, f.Nombre, f.DistanciaM, f.SiguienteNumero, f.Ocupados))];
 
     public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(

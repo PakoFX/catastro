@@ -38,6 +38,8 @@ function Orden() {
   const [lotes, setLotes] = useState<Vertice[][]>([])
   const [manzanaPropuesta, setManzanaPropuesta] = useState<Vertice[] | null>(null)
   const dibujandoManzana = manzanaPropuesta !== null
+  // #490: región elegida para la manzana propuesta; su contorno se dibuja en el mapa.
+  const [regionManzana, setRegionManzana] = useState<number>()
   useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
   useEffect(() => setManzanaPropuesta(null), [id])
   // #490: centro de lo que se ve en el mapa, para el primer vértice si el ciudadano no marcó punto.
@@ -92,6 +94,7 @@ function Orden() {
           manzana={dibujandoManzana ? null : validacion?.manzana}
           cercana={dibujandoManzana || validacion?.manzana || validacion?.sector_rural ? null : o.manzana_cercana?.id}
           onCentro={(c) => (centroVista.current = c)}
+          region={dibujandoManzana ? regionManzana : null}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
@@ -174,6 +177,7 @@ function Orden() {
                   lote={lote}
                   poligono={manzanaPropuesta}
                   onCancelar={() => setManzanaPropuesta(null)}
+                  onRegion={setRegionManzana}
                   onEnviada={async (nuevo) => {
                     setManzanaPropuesta(null)
                     await actualizar(nuevo)
