@@ -16,8 +16,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** migración `0095_administrador_ve_consulta_ine.sql`: la política `consulta_ine_ver` de `tramites.consulta_ine` admite también al `ADM`. Consultar sigue siendo solo del Gestor (`consulta_ine_alta` no cambia). `ConsultaInePruebas` revisa que el Administrador vea el historial y que no pueda consultar (403).
 - **Por qué:** issue #538. La 0088 dejó la lectura en `GES` y `DIR`, así que al Administrador la INE le salía «Sin consultar» aunque un Gestor ya la hubiera consultado. Desde la 0086 y la 0094 (ADR-0011), el Administrador ve trámites, expedientes, mapa y recibos como el Director, solo para leer. La web no cambia: el botón «Consultar» solo sale para quien revisa documentos. Lo tomó Eve con el acuerdo de Diony.
-- **Commit:** `pendiente`.
+- **Commit:** `1829b7c5`.
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que deje `consulta_ine_ver` solo con `GES` y `DIR` (una migración aplicada no se edita).
+
+## 2026-12-10 · La captura de un caso que lleva otro Gestor se ve en solo lectura (MIG-20, #534)
+
+- **Qué cambió:**
+  - `GET /tramites/{folio}/captura` devuelve `editable=false` si el caso lo lleva otro Gestor. Guardar ya daba 409 «Este caso lo lleva otro Gestor».
+  - La pantalla lo explica: «Lo lleva otro Gestor: solo lectura. La captura la edita <nombre>, que lleva el caso».
+  - Pruebas: `CadaGestorTieneSusCasosYNadieTocaLosDelOtro` revisa la captura de los dos lados, y una e2e nueva en `captura-alta.spec.ts`.
+- **Por qué:** en la prueba con dos Gestores (pedida por Pako para la revisión final), `ges2@` veía «Guardar captura» activo en la cédula de `ges@`, pero al guardar le salía un error.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-10 · El aviso «Las contraseñas no coinciden» se quita al corregir la contraseña (CES)
 
