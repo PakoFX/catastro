@@ -190,7 +190,6 @@ function SegundoFactor() {
             )}
             <Form {...form}>
               <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-                <ErrorFormulario mensaje={form.formState.errors.root?.message} />
                 <FormField
                   control={form.control}
                   name="codigo"
@@ -219,6 +218,7 @@ function SegundoFactor() {
                     Configurar app autenticadora
                   </Button>
                 )}
+                <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
               </form>
             </Form>
           </>
@@ -237,7 +237,6 @@ function SegundoFactor() {
         {modo === 'efirma' && !alta && puedeUsarEfirma && (
           <div className="flex flex-col gap-4">
             <p className="text-sd text-muted-foreground">Selecciona tu certificado y tu llave para confirmar el acceso.</p>
-            <ErrorFormulario mensaje={errorEfirma ?? form.formState.errors.root?.message} />
             {[
               { id: 'efirma-cer', extension: '.cer', etiqueta: 'Seleccionar certificado (.cer)', archivo: cer, seleccionar: setCer },
               { id: 'efirma-key', extension: '.key', etiqueta: 'Seleccionar llave privada (.key)', archivo: key, seleccionar: setKey },
@@ -257,6 +256,7 @@ function SegundoFactor() {
             <Button type="button" className="w-full" onClick={entrarConEfirma} disabled={retoEfirma.isPending || confirmarEfirma.isPending}>
               {retoEfirma.isPending || confirmarEfirma.isPending ? 'Verificando...' : 'Entrar con e.firma'}
             </Button>
+            <ErrorFormulario className="min-h-0 empty:hidden" mensaje={errorEfirma ?? form.formState.errors.root?.message} />
           </div>
         )}
       </div>

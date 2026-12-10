@@ -51,6 +51,17 @@ for (const ruta of ['/ingreso', '/registro', '/recuperar', '/restablecer', '/ver
     }))
     await page.goto(ruta + (ruta === '/verificar-correo' || ruta === '/restablecer' ? '?token=prueba' : ''))
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const panel = page.locator('aside').filter({ hasText: 'Ventanilla digital' })
+    if (movil) {
+      await expect(panel).toBeHidden()
+    } else {
+      const formulario = page.locator('[data-slot="formulario-acceso"]')
+      await expect(panel).toBeVisible()
+      const izquierda = (await panel.boundingBox())!
+      const derecha = (await formulario.boundingBox())!
+      expect(izquierda.width / derecha.width).toBeCloseTo(1.5, 2)
+      expect(izquierda.height).toBeCloseTo(derecha.height, 0)
+    }
     const auditoria = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
     expect(auditoria.violations.map(({ id, nodes }) => [id, nodes.map(({ target }) => target)])).toEqual([])
   })

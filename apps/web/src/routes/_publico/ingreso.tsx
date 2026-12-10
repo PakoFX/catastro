@@ -73,7 +73,6 @@ function Ingreso() {
       </div>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
-          <ErrorFormulario mensaje={form.formState.errors.root?.message} />
           <FormField
             control={form.control}
             name="correo"
@@ -123,6 +122,7 @@ function Ingreso() {
       <p className="border-t pt-4 text-center text-sd text-muted-foreground">
         ¿Trabajas en el Ayuntamiento? Entra con tu correo institucional; te pediremos tu código de verificación.
       </p>
+      <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
     </LayoutAcceso>
   )
 }
