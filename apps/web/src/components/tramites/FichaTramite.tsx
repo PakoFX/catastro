@@ -24,6 +24,8 @@ export function FichaTramite({
   accionesDocumento,
   revisionesDocumento,
   responsables,
+  trabajo,
+  audiencia = 'solicitante',
   children,
 }: {
   tramite: DetalleTramiteOutput
@@ -31,6 +33,8 @@ export function FichaTramite({
   accionesDocumento?: (r: RequisitoTramiteOutput) => ReactNode
   revisionesDocumento?: ReactNode
   responsables?: ReactNode
+  trabajo?: ReactNode
+  audiencia?: 'solicitante' | 'personal'
   children?: ReactNode
 }) {
   const delEstado = estadoTramite(t.estado)
@@ -53,7 +57,7 @@ export function FichaTramite({
         {estado.ayuda} Fecha límite de atención: <strong>{formatoDia(t.fecha_limite)}</strong>.
       </p>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
         {t.tipo === 'predial' ? (
           <Panel titulo="Predial">
             <p>Este pago no lleva documentos. Al confirmarse, los bimestres quedan abonados y sale tu recibo.</p>
@@ -65,26 +69,29 @@ export function FichaTramite({
             <p className="mt-3 text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB.</p>
           </Panel>
         )}
-        <div className="flex flex-col gap-6">
+        <div className="@container flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Panel titulo="Historial">
             <Historial eventos={t.eventos} />
           </Panel>
           {revisionesDocumento}
-          <dl className="grid gap-2 text-sd">
-            <div>
-              <dt className="text-muted-foreground">A nombre de</dt>
-              <dd className="font-semibold">{t.titular}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Solicitado</dt>
-              <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
-            </div>
-            {responsables}
-          </dl>
+          <Panel titulo="Datos de la solicitud">
+            <dl className="grid gap-2 text-sd">
+              <div>
+                <dt className="text-muted-foreground">A nombre de</dt>
+                <dd className="font-semibold">{t.titular}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Solicitado</dt>
+                <dd className="font-semibold">{formatoFecha(t.fecha_solicitud)}</dd>
+              </div>
+              {responsables}
+            </dl>
+          </Panel>
           {children}
-          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} />}
+          {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
           {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}
         </div>
+        {trabajo && <div className="@container flex min-w-0 flex-col gap-6 lg:col-start-1">{trabajo}</div>}
       </div>
     </>
   )

@@ -21,7 +21,7 @@ const ESTADO: Record<string, { etiqueta: string; tono: 'exito' | 'aviso' | 'erro
  * RF-TRA-08: la cédula o constancia firmada de un trámite emitido. Mientras el worker la
  * genera se consulta cada 3 s; el aviso ocupa lo mismo que el contenido final.
  */
-export function DocumentoEmitido({ folio, tipo }: { folio: string; tipo: string }) {
+export function DocumentoEmitido({ folio, tipo, audiencia = 'solicitante' }: { folio: string; tipo: string; audiencia?: 'solicitante' | 'personal' }) {
   const doc = useQuery({
     ...getDocumentoEmitidoQueryOptions(folio),
     retry: false,
@@ -31,11 +31,11 @@ export function DocumentoEmitido({ folio, tipo }: { folio: string; tipo: string 
   const estado = doc ? (ESTADO[doc.estado] ?? ESTADO.vigente) : undefined
 
   return (
-    <Panel titulo={`Tu ${nombre}`}>
+    <Panel titulo={audiencia === 'personal' ? 'Documento emitido' : `Tu ${nombre}`}>
       {/* Misma estructura mientras se genera y ya lista: dos renglones y un chip. */}
       <div role="status" className="flex items-center justify-between gap-3">
         <div className="flex flex-col text-sd">
-          <span className={cn(doc && 'font-mono')}>{doc ? doc.folio : `Generando y firmando tu ${nombre}…`}</span>
+          <span className={cn(doc && 'font-mono')}>{doc ? doc.folio : `Generando y firmando ${audiencia === 'personal' ? 'el documento' : `tu ${nombre}`}…`}</span>
           <span className="text-muted-foreground">
             {!doc ? 'Tarda unos segundos.' : doc.vigente_hasta ? `Vigente hasta ${formatoDia(doc.vigente_hasta)}` : 'Sin vencimiento'}
           </span>

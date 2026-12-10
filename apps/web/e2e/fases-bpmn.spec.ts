@@ -421,3 +421,28 @@ test('RF-CAS-01 · la bandeja dice quién lleva cada caso y los días hábiles q
   await expect(page.getByRole('row', { name: /000903/ })).toContainText('Venció hace 2 días hábiles')
   await expect(page.getByRole('row', { name: /000904/ })).not.toContainText('hábil')
 })
+
+test('KAT-11: el expediente del personal se recupera de un error de carga', async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === 'telefono' ? 360 : 1280, height: 800 })
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  let recuperado = false
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (peticion) => recuperado
+    ? peticion.fulfill({ json: tramite('en_revision') })
+    : peticion.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      json: { type: 'error-prueba', title: 'Error al consultar el expediente', status: 500 },
+    }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (peticion) => peticion.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (peticion) => peticion.fulfill({ json: capturaConConstruccion(false) }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('alert').filter({ hasText: 'Error al consultar el expediente' })).toBeVisible()
+  recuperado = true
+  await page.getByRole('button', { name: 'Reintentar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Expediente', exact: true })).toBeVisible()
+  await expect(page.getByText('Expediente pendiente de revisión.', { exact: false })).toBeVisible()
+  if (info.project.name === 'escritorio') {
+    const anchoPanel = async (titulo: string) => (await page.getByRole('heading', { name: titulo, exact: true }).locator('..').boundingBox())!.width
+    expect(await anchoPanel('Cédula')).toBeGreaterThan(await anchoPanel('Historial'))
+  }
+})

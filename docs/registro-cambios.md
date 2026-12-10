@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
+
+- **Qué cambió:** se movieron las acciones del caso, la reasignación, la captura y la firma a la columna ancha. El detalle tiene reintento, los datos de la solicitud tienen una tarjeta y los avisos usan texto para el personal.
+- **Por qué:** dar espacio a los formularios del expediente, conservar las acciones y evitar una carga permanente cuando falla la consulta.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · La Bandeja dice el paso real de un movimiento con plano (MIG-11, #310)
 
 - **Qué cambió:** el resumen del trámite (lista y detalle) trae para el personal `orden` (`id` y `estado` de su orden de trabajo más reciente) y `mio` (el caso lo lleva quien consulta); para el ciudadano los dos son `null`. Con eso la Bandeja muestra «Por trazar» en un alta, fusión o subdivisión pagada cuya orden está abierta o en trazo, y «Plano por autorizar» cuando el Gestor ya la envió; baja, cambio de propietario y de zona siguen en «Por autorizar». Son los datos que pide el tablero de KAT-24 (mis casos, órdenes por trazar con enlace al editor). Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
