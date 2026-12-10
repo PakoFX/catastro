@@ -105,17 +105,31 @@ public sealed partial class PgTx
     // Cobro (RF-PAG-01..04)
     // -----------------------------------------------------------------
 
-    private sealed record FilaTarifa(long TarifaId, string Concepto, decimal Monto, string UnidadCobro);
+    private sealed record FilaTarifa(long TarifaId, string Concepto, decimal Monto, string UnidadCobro, decimal? BaseM2, decimal? BloqueM2);
 
     public async Task<IReadOnlyList<Concepto>> ConceptosVigentes(TipoTramite tipo, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaTarifa>(Cmd(
             """
-            SELECT tarifa_id, concepto, monto, unidad_cobro FROM catalogo.tarifa
+            SELECT tarifa_id, concepto, monto, unidad_cobro, base_m2, bloque_m2 FROM catalogo.tarifa
              WHERE tipo_tramite::text = @tipo AND vigencia @> (now() AT TIME ZONE 'America/Mexico_City')::date
              ORDER BY tarifa_id
             """,
             new { tipo = tipo.Texto() },
-            ct))).Select(t => new Concepto(t.TarifaId, t.Concepto, Dinero.Nuevo(t.Monto), t.UnidadCobro))];
+            ct))).Select(t => new Concepto(t.TarifaId, t.Concepto, Dinero.Nuevo(t.Monto), t.UnidadCobro)
+            {
+                BaseM2 = t.BaseM2,
+                BloqueM2 = t.BloqueM2,
+            })];
+
+    public Task<decimal?> SuperficieDeclaradaAlta(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<decimal?>(Cmd(
+            """
+            SELECT CASE WHEN count(*) = 1 AND bool_and(NOT p.exento) THEN max(p.superficie_m2) END
+              FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+             WHERE tp.tramite_id = @id
+            """,
+            new { id = tramite.Valor },
+            ct));
 
     /// <summary>La orden más reciente del trámite (cualquier estado), bloqueada.</summary>
     public async Task<OrdenPago?> OrdenDelTramite(TramiteId tramite, CancellationToken ct = default) =>

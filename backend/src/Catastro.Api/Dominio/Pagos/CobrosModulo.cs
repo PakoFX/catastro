@@ -1,3 +1,4 @@
+using System.Globalization;
 using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
@@ -18,7 +19,10 @@ public sealed record TarifaCobro(long TarifaId, string Concepto, Dinero Monto);
 public sealed record PropuestaCobroDto(string Estado, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, string? Observaciones);
 
 /// <param name="Listo">El expediente está completo y no hay una propuesta viva: el Gestor ya puede proponer.</param>
-public sealed record CobrosTramite(bool Listo, IReadOnlyList<TarifaCobro> Tarifas, PropuestaCobroDto? Propuesta);
+public sealed record CobrosTramite(bool Listo, IReadOnlyList<TarifaCobro> Tarifas, PropuestaCobroDto? Propuesta, SugerenciaCobro? Sugerencia);
+
+public sealed record SugerenciaCobro(string SuperficieDeclaradaM2, IReadOnlyList<RenglonSugerido> Renglones, Dinero Total);
+public sealed record RenglonSugerido(long TarifaId, int Cantidad, Dinero Importe);
 
 public sealed record RenglonPropuesto(long TarifaId, int Cantidad);
 
@@ -93,10 +97,75 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
     {
         var p = await tx.PropuestaCobro(t.Id, ct);
         var tarifas = await tx.ConceptosVigentes(t.Tipo, ct);
+        var listo = await Listo(tx, t, p, ct);
+        var sugerencia = listo && t.Tipo == TipoTramite.Alta && await tx.SuperficieDeclaradaAlta(t.Id, ct) is > 0 and { } superficie
+            ? Sugerir(superficie, tarifas)
+            : null;
         return new CobrosTramite(
-            await Listo(tx, t, p, ct),
+            listo,
             [.. tarifas.Select(x => new TarifaCobro(x.TarifaId, x.Descripcion, x.Monto))],
-            p is null ? null : new PropuestaCobroDto(p.Orden.Estado.Texto(), p.Orden.Monto, [.. p.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))], p.Observaciones));
+            p is null ? null : new PropuestaCobroDto(p.Orden.Estado.Texto(), p.Orden.Monto, [.. p.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))], p.Observaciones),
+            sugerencia);
+    }
+
+    private static (Concepto Plano, decimal BaseM2, Concepto Adicional, decimal BloqueM2)? TarifasSuperficie(IReadOnlyList<Concepto> tarifas)
+    {
+        return tarifas.Where(t => t.BaseM2 is not null).ToArray() is [{ BaseM2: { } baseM2 } plano]
+            && tarifas.Where(t => t.BloqueM2 is not null).ToArray() is [{ BloqueM2: { } bloqueM2 } adicional]
+            && plano.TarifaId != adicional.TarifaId
+            ? (plano, baseM2, adicional, bloqueM2)
+            : null;
+    }
+
+    // El alta parte de la escritura. La tolerancia del trazo validado pertenece al ajuste posterior.
+    private static decimal BloquesDeclarados(decimal superficie, decimal baseM2, decimal bloqueM2) =>
+        decimal.Ceiling(Math.Max(superficie - baseM2, 0m) / bloqueM2);
+
+    private static SugerenciaCobro? Sugerir(decimal superficie, IReadOnlyList<Concepto> tarifas)
+    {
+        if (TarifasSuperficie(tarifas) is not ({ Unidad: "MXN" } plano, var baseM2, { Unidad: "MXN" } adicional, var bloqueM2))
+        {
+            return null;
+        }
+        var bloques = BloquesDeclarados(superficie, baseM2, bloqueM2);
+        if (bloques > Cobro.CantidadMaximaRenglon)
+        {
+            return null;
+        }
+        var importeAdicional = adicional.Monto.Multiplicar(bloques);
+        var total = plano.Monto + importeAdicional;
+        return total == Dinero.Cero ? null : new SugerenciaCobro(
+            superficie.ToString(CultureInfo.InvariantCulture),
+            bloques == 0m
+                ? [new(plano.TarifaId, 1, plano.Monto)]
+                : [new(plano.TarifaId, 1, plano.Monto), new(adicional.TarifaId, (int)bloques, importeAdicional)],
+            total);
+    }
+
+    private static async Task ValidarCantidadesAlta(PgTx tx, Tramite t, IReadOnlyList<Concepto> tarifas, IReadOnlyList<RenglonCobro> renglones, CancellationToken ct)
+    {
+        var pedidos = renglones.Join(tarifas, r => r.TarifaId, tarifa => tarifa.TarifaId, (r, tarifa) => (r.Cantidad, Tarifa: tarifa)).ToArray();
+        if (pedidos.Where(p => p.Tarifa.BaseM2 is not null).Sum(p => (long)p.Cantidad) > 1)
+        {
+            throw new Validacion("renglones", "El alta admite como máximo un plano catastral base");
+        }
+        var adicionales = pedidos.Where(p => p.Tarifa.BloqueM2 is not null).ToArray();
+        if (adicionales.Length == 0)
+        {
+            return;
+        }
+        if (TarifasSuperficie(tarifas) is not (_, var baseM2, _, var bloqueM2)
+            || await tx.SuperficieDeclaradaAlta(t.Id, ct) is not (> 0 and { } superficie))
+        {
+            throw new Validacion("renglones", "No se pueden validar los bloques adicionales sin superficie declarada y tarifas de superficie inequívocas");
+        }
+        var maximo = BloquesDeclarados(superficie, baseM2, bloqueM2);
+        if (adicionales[0].Cantidad > maximo)
+        {
+            throw new Validacion("renglones", maximo == 0
+                ? "La superficie declarada está cubierta por el plano base y no admite bloques adicionales"
+                : $"La superficie declarada admite como máximo {maximo.ToString(CultureInfo.InvariantCulture)} bloques adicionales");
+        }
     }
 
     public async Task<CobrosTramite> Consultar(Contexto ctx, string folio, CancellationToken ct)
@@ -122,7 +191,12 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         {
             throw new Conflicto("Falta completar el expediente o ya hay una propuesta en espera del Director");
         }
-        var conceptos = Cobro.Renglones(await tx.ConceptosVigentes(t.Tipo, ct), renglones);
+        var tarifas = await tx.ConceptosVigentes(t.Tipo, ct);
+        var conceptos = Cobro.Renglones(tarifas, renglones);
+        if (t.Tipo == TipoTramite.Alta)
+        {
+            await ValidarCantidadesAlta(tx, t, tarifas, renglones, ct);
+        }
         await tx.ProponerOrden(t.Id, conceptos, Cobro.MontoOrden(conceptos), actor.UsuarioId, reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), ct);
         var v = await Vista(tx, t, ct);
         await tx.Confirmar(ct);

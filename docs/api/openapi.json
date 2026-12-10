@@ -14952,6 +14952,50 @@
           }
         }
       },
+      "RenglonSugerido": {
+        "type": "object",
+        "required": [
+          "tarifa_id",
+          "cantidad",
+          "importe"
+        ],
+        "properties": {
+          "tarifa_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "importe": {
+            "type": "string"
+          }
+        }
+      },
+      "SugerenciaCobro": {
+        "type": "object",
+        "required": [
+          "superficie_declarada_m2",
+          "renglones",
+          "total"
+        ],
+        "properties": {
+          "superficie_declarada_m2": {
+            "type": "string"
+          },
+          "renglones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenglonSugerido"
+            }
+          },
+          "total": {
+            "type": "string"
+          }
+        }
+      },
       "CobrosTramite": {
         "type": "object",
         "required": [
@@ -14976,6 +15020,17 @@
               },
               {
                 "$ref": "#/components/schemas/PropuestaCobroDto"
+              }
+            ]
+          },
+          "sugerencia": {
+            "description": "Cálculo orientativo del alta según la superficie declarada y las tarifas vigentes. Consultarlo no crea una orden.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SugerenciaCobro"
               }
             ]
           }

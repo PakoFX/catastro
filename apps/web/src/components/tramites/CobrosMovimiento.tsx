@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Panel } from '@/components/datos/Panel'
+import { SugerenciaCobrosAlta } from '@/components/tramites/SugerenciaCobrosAlta'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -52,7 +53,8 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
       const r = await proponer.mutateAsync({ folio, data: { renglones } })
       await guardar(r.data, 'Cobros enviados al Director')
     } catch (e) {
-      setError(interpretarError(e).message)
+      const problema = interpretarError(e)
+      setError(problema.campos.renglones ?? problema.detalle ?? problema.message)
     }
   }
 
@@ -66,6 +68,7 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
     )
   if (!c) return <Skeleton className="h-40 w-full" />
   const p = c.propuesta
+  const sugerencia = c.sugerencia
   return (
     <Panel titulo="Cobros">
       {p ? (
@@ -93,6 +96,13 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
             void enviar()
           }}
         >
+          {sugerencia && (
+            <SugerenciaCobrosAlta
+              sugerencia={sugerencia}
+              tarifas={c.tarifas}
+              onUsar={() => setCantidades(Object.fromEntries(sugerencia.renglones.map((r) => [r.tarifa_id, r.cantidad])))}
+            />
+          )}
           {c.tarifas.map((t) => (
             <div key={t.tarifa_id} className="grid grid-cols-[1fr_5rem] items-center gap-3">
               <Label htmlFor={`cobro-${t.tarifa_id}`}>

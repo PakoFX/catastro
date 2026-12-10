@@ -7,6 +7,8 @@
  */
 import * as zod from 'zod';
 
+
+
 export const CobrosTramite = zod.object({
   "listo": zod.boolean().describe('El expediente está completo y no hay una propuesta viva: el Gestor ya puede proponer.'),
   "tarifas": zod.array(zod.object({
@@ -28,7 +30,16 @@ export const CobrosTramite = zod.object({
 }).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.')
 })),
   "observaciones": zod.string().nullish().describe('Motivo del Director si la devolvió o rechazó.')
-})]).optional()
+})]).optional(),
+  "sugerencia": zod.union([zod.null(),zod.object({
+  "superficie_declarada_m2": zod.string(),
+  "renglones": zod.array(zod.object({
+  "tarifa_id": zod.int(),
+  "cantidad": zod.int().min(1),
+  "importe": zod.string()
+})),
+  "total": zod.string()
+})]).optional().describe('Cálculo orientativo del alta según la superficie declarada y las tarifas vigentes. Consultarlo no crea una orden.')
 })
 
 export type CobrosTramite = zod.input<typeof CobrosTramite>;

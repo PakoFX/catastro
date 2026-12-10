@@ -22,15 +22,36 @@ const tarifas = [
 ]
 const propuesta = { estado: 'por_autorizar', monto: '650.00', conceptos: [{ descripcion: 'Plano catastral', monto: '500.00' }], observaciones: null }
 
+function sugerencia(superficie: string, bloques: number, importe: string, total: string) {
+  return {
+    superficie_declarada_m2: superficie,
+    renglones: [
+      { tarifa_id: 11, cantidad: 1, importe: '500.00' },
+      ...(bloques ? [{ tarifa_id: 12, cantidad: bloques, importe }] : []),
+    ],
+    total,
+  }
+}
+
 async function simular(page: Page, rol: string, permisos: string[], inicial: object) {
   const envios: unknown[] = []
   let cobros = inicial
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: { rol, elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', ...permisos] } }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
+    r.fulfill({ json: { asignado: null, mio: false, falta_aceptar: false, visitas: [], tipos_documento: [], movimientos: [] } }),
+  )
   await page.route(`**/api/v1/tramites/${FOLIO}/documentos/revisiones`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/cobros**`, (r) => {
     if (r.request().method() === 'POST') {
-      envios.push(r.request().postDataJSON())
+      const cuerpo = r.request().postDataJSON()
+      envios.push(cuerpo)
+      if (cuerpo.renglones?.some((r: { tarifa_id: number; cantidad: number }) => r.tarifa_id === 12 && r.cantidad === 4)) {
+        return r.fulfill({ status: 422, json: {
+          type: 'validacion-fallida', title: 'Hay datos por corregir', status: 422,
+          campos: { renglones: 'La superficie declarada admite como máximo 3 bloques adicionales' },
+        } })
+      }
       cobros = { listo: false, tarifas, propuesta: r.request().url().endsWith('/decision') ? { ...propuesta, estado: 'pendiente' } : propuesta }
     }
     return r.fulfill({ json: cobros })
@@ -38,19 +59,49 @@ async function simular(page: Page, rol: string, permisos: string[], inicial: obj
   return envios
 }
 
-test('RF-COB-01 · el Gestor propone cantidades y queda en espera del Director', async ({ page }) => {
-  const envios = await simular(page, 'GES', ['cobro:proponer:todos'], { listo: true, tarifas, propuesta: null })
+test('RF-COB-01 · el Gestor usa la sugerencia y corrige un exceso antes de proponer', async ({ page }) => {
+  const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
+    listo: true, tarifas, propuesta: null, sugerencia: sugerencia('1250.00', 3, '150.00', '650.00'),
+  })
   await page.goto(`/personal/bandeja/${FOLIO}`)
-  await page.getByLabel(/Plano catastral/).fill('1')
-  await page.getByLabel(/cada 100 m²/).fill('3')
+  await expect(page.getByText('Total sugerido $650.00')).toBeVisible()
+  await expect(page.getByText(/Una fracción cuenta como un bloque completo/)).toBeVisible()
+  await page.getByRole('button', { name: 'Usar sugerencia' }).click()
+  await expect(page.getByLabel(/Plano catastral/)).toHaveValue('1')
+  await expect(page.getByLabel(/cada 100 m²/)).toHaveValue('3')
+  expect(envios).toEqual([])
+
+  await page.getByLabel(/cada 100 m²/).fill('4')
+  await page.getByRole('button', { name: 'Proponer cobros' }).click()
+  await expect(page.getByText('La superficie declarada admite como máximo 3 bloques adicionales')).toBeVisible()
+  await page.getByRole('button', { name: 'Usar sugerencia' }).click()
   const titulo = page.getByRole('heading', { name: 'Cobros' })
   await sinBrincos(page, { titulo }, async () => {
     await page.getByRole('button', { name: 'Proponer cobros' }).click()
     await expect(page.getByText('En espera del Director · $650.00')).toBeVisible()
   })
-  expect(envios).toEqual([{ renglones: [{ tarifa_id: 11, cantidad: 1 }, { tarifa_id: 12, cantidad: 3 }] }])
+  expect(envios).toEqual([
+    { renglones: [{ tarifa_id: 11, cantidad: 1 }, { tarifa_id: 12, cantidad: 4 }] },
+    { renglones: [{ tarifa_id: 11, cantidad: 1 }, { tarifa_id: 12, cantidad: 3 }] },
+  ])
   await expect(page.getByRole('button', { name: 'Autorizar' })).toHaveCount(0)
 })
+
+for (const caso of [
+  { superficie: '1000.00', bloques: 0, importe: '0.00', total: '500.00' },
+  { superficie: '1000.01', bloques: 1, importe: '50.00', total: '550.00' },
+]) {
+  test(`RF-COB-01 · distingue la sugerencia para ${caso.superficie} m²`, async ({ page }) => {
+    const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
+      listo: true, tarifas, propuesta: null, sugerencia: sugerencia(caso.superficie, caso.bloques, caso.importe, caso.total),
+    })
+    await page.goto(`/personal/bandeja/${FOLIO}`)
+    await expect(page.getByText(`Total sugerido $${caso.total}`)).toBeVisible()
+    await page.getByRole('button', { name: 'Usar sugerencia' }).click()
+    await expect(page.getByLabel(/cada 100 m²/)).toHaveValue(String(caso.bloques))
+    expect(envios).toEqual([])
+  })
+}
 
 test('RF-COB-01 · el Director autoriza y devolver exige motivo', async ({ page }) => {
   const envios = await simular(page, 'DIR', ['cobro:autorizar:todos'], { listo: false, tarifas, propuesta })
