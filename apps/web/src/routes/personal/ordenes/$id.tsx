@@ -11,7 +11,7 @@ import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
 import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
-import { ResumenTrazo } from '@/components/editor/ResumenTrazo'
+import { ResumenTrazo, TrazoAutorizado } from '@/components/editor/ResumenTrazo'
 import { TablaVertices } from '@/components/editor/TablaVertices'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -161,7 +161,11 @@ function Orden() {
                   inicio={() => primerVertice(o.punto, centroVista.current, o.caja_colonia)}
                 />
               ))}
-              <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+              {o.estado === 'cerrada' ? (
+                <TrazoAutorizado predios={o.predios.filter((p) => p.rol === 'resultado')} />
+              ) : (
+                <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+              )}
               {proponeManzana && !dibujandoManzana && (
                 <div className="flex flex-wrap gap-2">
                   {o.propuesta_manzana ? (

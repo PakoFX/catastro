@@ -12,11 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
+
+- **Qué cambió:**
+  - `MapaEditor.tsx`: si los vértices cambian desde la tabla (o al descartar, o los manda el servidor) y el trazo queda fuera de la vista o tan chico que no se ve, el mapa lo encuadra. Lo que se dibuja con el ratón no mueve el mapa.
+  - `ResumenTrazo.tsx` (`TrazoAutorizado`) y `personal/ordenes/$id.tsx`: con la orden cerrada, el panel muestra cada predio resultante con su clave y la superficie autorizada, y avisa que el trazo pasó las revisiones al autorizarse.
+  - `e2e/editor.spec.ts`: prueba nueva del encuadre con vértices escritos, y la de RF-EDI-04 revisa el panel tras autorizar.
+- **Por qué:** issue #524 (Eve, al probar un alta completa en el navegador). El mapa encuadraba una sola vez, así que los vértices escritos en la tabla no lo movían. Tras autorizar, la API ya no manda validación (solo valida con la orden abierta), y el panel salía con «Área calculada —», las revisiones vacías y la superficie trazada rotulada como «Área en escritura». Autorizar vuelve a validar el trazo (`ServicioOrdenes.Autorizar`), así que el aviso es cierto. Lo tomó Eve con el acuerdo de Pako.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
 
 - **Qué cambió:** al verificar su correo, el ciudadano recibe «Tu cuenta está activa»: qué ya puede hacer (pedir, pagar y seguir trámites) y que, para ver sus predios, falta ligar su CURP con el padrón (folio de un recibo o un Gestor), con el botón a `/identidad`. La persona moral recibe otra versión que le pide sus documentos, porque no tramita hasta que la validen. `MarcarCorreoVerificado` ahora devuelve la cuenta solo si con eso se activó (estaba `pendiente`) y es `CIU` o `MOR`: la bienvenida sale una sola vez y nunca al personal ni a las cuentas demo. Nueva plantilla `Correos.Bienvenida`; la prueba `Rf_Cta_01` comprueba que llega. No cambia el contrato.
 - **Por qué:** Pako pidió que el ciudadano sepa qué sigue después de crear su cuenta.
-- **Commit:** `pendiente`.
+- **Commit:** `23d378d`.
 - **Cómo revertirlo:** `git revert <hash>`. No requiere migración.
 
 ## 2026-12-10 · El Administrador ve las consultas de la INE del expediente (DIO-16, #538)
@@ -33,7 +43,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La pantalla lo explica: «Lo lleva otro Gestor: solo lectura. La captura la edita <nombre>, que lleva el caso».
   - Pruebas: `CadaGestorTieneSusCasosYNadieTocaLosDelOtro` revisa la captura de los dos lados, y una e2e nueva en `captura-alta.spec.ts`.
 - **Por qué:** en la prueba con dos Gestores (pedida por Pako para la revisión final), `ges2@` veía «Guardar captura» activo en la cédula de `ges@`, pero al guardar le salía un error.
-- **Commit:** `pendiente` (3 commits)
+- **Commit:** `c4cc1b3` (3 commits, desde `e65356f`)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`.
 
 ## 2026-12-10 · El aviso «Las contraseñas no coinciden» se quita al corregir la contraseña (CES)
@@ -55,7 +65,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en `/verificar` y `/v/$uuid`, el formulario va dentro de una tarjeta. En `/verificar` el campo dice «Código o enlace del QR»; en `/v/$uuid`, donde ya se consulta un documento, sigue «Verificar otro documento». Si el servidor falla, el error sale en una tarjeta con «Reintentar», del mismo alto que el resultado. La carga lleva `aria-busy` y un nombre para lectores de pantalla.
 - **Por qué:** issue #189. Lo hizo Diony, con el acuerdo de Kat.
 - **Pruebas:** `e2e/verificador.spec.ts` revisa la etiqueta, la carga, el error 500 y el reintento a 360 y 1280 px, sin brincos.
-- **Commit:** `pendiente`
+- **Commit:** `3e74a74`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
