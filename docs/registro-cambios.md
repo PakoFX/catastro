@@ -12,26 +12,37 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
+
+- **Qué cambió:**
+  - `OpcionesTerreno.tsx` (nuevo) reemplaza el menú desplegable del formulario del alta (`DialogoAlta.tsx`) por tarjetas con radio nativo, como las de `OpcionPago`. Cada opción lleva ícono, nombre y una descripción corta.
+  - «No sé» va primero y viene elegida. El grupo dice que el catastro lo verifica en la visita.
+  - `lib/terreno.ts` agrega la descripción de cada opción.
+  - La e2e del alta (`mis-predios-mapa.spec.ts`) elige con los radios y revisa que «No sé» venga elegida.
+- **Por qué:** issue #306. Pide opciones claras para alguien que no sabe de catastro y que diga que el catastro lo verifica. El valor que se manda a la API no cambia. Lo tomó Eve con el acuerdo de Kat.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · Orden de pago para un expediente sin cuenta (#245)
 
 - **Qué cambió:** el detalle de la bandeja permite al Gestor generar una referencia SPEI o Paynet en expedientes de ventanilla sin cuenta solicitante. Los casos disponibles se toman al generar la referencia. El PDF conserva la referencia vigente y el vencimiento. La confirmación y la emisión del recibo usan la conciliación y la cola existentes.
 - **Toca archivos de otros (una línea):** `backend/tests/Catastro.Api.Tests/Integracion/AdministracionPruebas.cs` agrega `pago:referencia:todos` a la matriz esperada de permisos del `GES`.
 - **Por qué:** RF-PAG-10 permite que una persona sin cuenta pague con una orden impresa. El titular permanece en el padrón. El correo capturado es el contacto del cargo de Openpay.
-- **Commit:** `pendiente`.
+- **Commit:** `9313b4a`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La migración `0096_orden_sin_cuenta.sql` admite expedientes sin usuario solicitante. Si se requiere volver a exigir una cuenta en base, prepara una migración posterior tras resolver los expedientes registrados sin ella.
 
 ## 2026-12-10 · Desglose de impuestos al pagar (#247)
 
 - **Qué cambió:** la API, la pantalla de pago, la orden y los recibos recién emitidos muestran subtotal, impuestos y total. El IVA figura como no aplicable en los derechos municipales y en el predial del prototipo. El predial conserva su detalle por bimestre. Las tablas extensas de los PDF se dividen entre páginas.
 - **Por qué:** el desglose de RF-PAG-01 y RF-PAG-06 identifica el tratamiento del IVA y conserva el importe cobrado.
-- **Commit:** `pendiente`.
+- **Commit:** `9b7399f`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
 
 ## 2026-12-10 · El editor de trazos tiene satelital y botón para volver al trazo (RF-EDI-01, #564)
 
 - **Qué cambió:** `MapaEditor` tiene el mismo selector «Plano / Satelital» del visor; sobre la foto, manzanas y predios existentes se pintan en claro y el relleno de las manzanas queda transparente (sigue sirviendo para iluminar la manzana bajo el cursor y la destino). Nuevo botón «Ver el trazado» que regresa el mapa al trazo (o a los predios de la orden si aún no hay trazo). El satelital de Esri (`estilo.ts`, también en el visor) tiene tope en z18: en z19 Esri responde «Map data not yet available» en todo el municipio, y con el tope el mapa amplía la foto de z18.
 - **Por qué:** Pako pidió ubicar el terreno con la foto y no perder el trazo al moverse.
-- **Commit:** `pendiente`.
+- **Commit:** `5e99a9a`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
 
 ## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
@@ -41,7 +52,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `ResumenTrazo.tsx` (`TrazoAutorizado`) y `personal/ordenes/$id.tsx`: con la orden cerrada, el panel muestra cada predio resultante con su clave y la superficie autorizada, y avisa que el trazo pasó las revisiones al autorizarse.
   - `e2e/editor.spec.ts`: prueba nueva del encuadre con vértices escritos, y la de RF-EDI-04 revisa el panel tras autorizar.
 - **Por qué:** issue #524 (Eve, al probar un alta completa en el navegador). El mapa encuadraba una sola vez, así que los vértices escritos en la tabla no lo movían. Tras autorizar, la API ya no manda validación (solo valida con la orden abierta), y el panel salía con «Área calculada —», las revisiones vacías y la superficie trazada rotulada como «Área en escritura». Autorizar vuelve a validar el trazo (`ServicioOrdenes.Autorizar`), así que el aviso es cierto. Lo tomó Eve con el acuerdo de Pako.
-- **Commit:** `pendiente`.
+- **Commit:** `ad9c49c` (2 commits, desde `7aa9780`).
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
 
 ## 2026-12-10 · El trazo importado de Google Earth ya se dibuja en el editor (RF-EDI-02, #558)
@@ -60,7 +71,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Toca archivos de otros:** las rutas de `personal/` de Miguel, César, Eve, Jessica y Pako (en la mayoría, solo el contenedor) y `components/estadisticas/`. Los permisos y las llamadas al API no cambian.
 - **Por qué:** issue #194. Lo hizo Diony, con el acuerdo de Kat.
 - **Pruebas:** `e2e/estados-personal.spec.ts`: anchos a 1920 y 360 px, errores 500 con reintento, vacío y axe en los dos temas.
-- **Commit:** `pendiente`
+- **Commit:** `aa37cbf`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
