@@ -114,6 +114,22 @@ public class AdministracionPruebas
         ReglasAdministracion.ValidarCambioRol(A(1), O(2) with { TieneNotaria = true }, "MOR", Rol.Moral);
     }
 
+    /// <summary>MIG-5 (#237): nadie se da de baja a sí mismo, una baja no se repite ni se deshace con un desbloqueo, y el nombre de una moral no se edita.</summary>
+    [Fact]
+    public void BajaYEdicion()
+    {
+        var ahora = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBaja(A(1), O(1)));
+        ReglasAdministracion.ValidarBaja(A(1), O(2));
+        var baja = O(2) with { Estado = EstadoUsuario.Baja, BloqueadoHasta = ahora.AddMinutes(5) };
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarBaja(A(1), baja));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarDesbloqueo(baja, ahora));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarEdicion(baja, false));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarEdicion(O(2) with { EsMoral = true }, true));
+        ReglasAdministracion.ValidarEdicion(O(2) with { EsMoral = true }, false);
+        ReglasAdministracion.ValidarEdicion(O(2), true);
+    }
+
     [Fact]
     public void DesbloqueoYTotp()
     {

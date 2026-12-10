@@ -264,6 +264,69 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
     }
 
+    /// <summary>MIG-5 (#237): la baja cierra las sesiones, impide entrar, conserva el historial y devuelve al reparto los casos del Gestor.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_BajaCierraSesionesConservaHistorialYLiberaCasos()
+    {
+        var (yo, cookie) = await Adm();
+        var ges = await CrearUsuario(Rol.Gestor, await new Argon().Hashear(Contrasena.Nueva(Clave)));
+        var suSesion = await Sesion(ges.Id, true);
+        var (ciudadano, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (_, predio) = await Escenario.Predio(await Escenario.PersonaDe(ciu));
+        var alta = await ciudadano.PostAsync(new Uri("/api/v1/tramites", UriKind.Relative), System.Net.Http.Json.JsonContent.Create(new { tipo = "cedula", predio }));
+        Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
+        var folio = (await alta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("folio").GetString()!;
+        await Escenario.Sql(
+            "UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @ges, asignado_en = now() WHERE folio = @folio", new { ges = ges.Id, folio });
+
+        var baja = $"/api/v1/usuarios/{ges.Id}/baja";
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{yo.Id}/baja", cookie, new { motivo = "probar la autobaja" })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", baja, cookie, new { motivo = " x " })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", baja, await Sesion(yo.Id, false), new { motivo = "sin segundo factor" })).Estado);
+        var motivo = $"Dejó de laborar en Catastro {Guid.CreateVersion7():N}";
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", baja, cookie, new { motivo })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", baja, cookie, new { motivo })).Estado);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", suSesion)).Estado);
+        Assert.NotEqual(HttpStatusCode.NoContent, await Login(ges.Correo));
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", $"/api/v1/usuarios/{ges.Id}/desbloquear", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("PATCH", $"/api/v1/usuarios/{ges.Id}", cookie, new { celular = "2291234567" })).Estado);
+        // La cuenta y su historial siguen ahí; el caso volvió al reparto con su movimiento.
+        Assert.Equal(1, await Escenario.Escalar<int>("SELECT count(*)::int FROM seguridad.usuario WHERE usuario_id = @id AND estado = 'baja'", new { id = ges.Id }));
+        Assert.Null(await Escenario.Escalar<long?>("SELECT asignado_a FROM tramites.tramite WHERE folio = @folio", new { folio }));
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            "SELECT count(*)::int FROM tramites.caso_movimiento m JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio AND m.tipo = 'liberar' AND m.de = @ges",
+            new { folio, ges = ges.Id }));
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={ges.Id}&accion=baja", cookie);
+        Assert.Equal(1, b.GetProperty("total").GetInt64());
+        Assert.Equal(motivo, Elementos(b).Single().GetProperty("cambios")[0].GetProperty("nuevo").GetString());
+    }
+
+    /// <summary>MIG-5 (#237): el Administrador corrige el nombre y el celular; el celular vuelve a quedar sin verificar y el cambio va a la bitácora.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_EditarDatosDeUnaCuenta()
+    {
+        var (_, cookie) = await Adm();
+        var otro = await CrearUsuario(Rol.Gestor);
+        await Escenario.Sql("UPDATE seguridad.usuario SET celular_verificado_en = now() WHERE usuario_id = @id", new { id = otro.Id });
+        var ruta = $"/api/v1/usuarios/{otro.Id}";
+        var (e, p) = await Pedir("PATCH", ruta, cookie, new { nombre = "Ana", celular = "123" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+        Assert.True(p.GetProperty("campos").TryGetProperty("primer_apellido", out _) && p.GetProperty("campos").TryGetProperty("celular", out _), p.ToString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PATCH", ruta, cookie, new { })).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PATCH", ruta, cookie, new { nombre = " Ana María ", primer_apellido = "Lara", segundo_apellido = "", celular = "229 555 0101" })).Estado);
+        var datos = await Escenario.Escalar<string>(
+            """
+            SELECT concat_ws('|', p.nombres, p.apellido_paterno, coalesce(p.apellido_materno, '-'), u.celular, u.celular_verificado_en IS NOT NULL)
+              FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @id
+            """,
+            new { id = otro.Id });
+        Assert.Equal("Ana María|Lara|-|+522295550101|f", datos);
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&accion=editar_datos", cookie);
+        Assert.Equal(1, b.GetProperty("total").GetInt64());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PATCH", ruta, await Sesion(otro.Id, true), new { celular = "2295550102" })).Estado);
+    }
+
     /// <summary>RF-ADM-02: la bitácora resume los cambios sin mostrar hashes ni secretos TOTP.</summary>
     [Fact]
     public async Task Rf_Adm_02_BitacoraOcultaSecretos()

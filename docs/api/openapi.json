@@ -7595,6 +7595,176 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "MIG-5: cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar. Queda en la bitácora.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "editar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdicionUsuario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Datos actualizados"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta está dada de baja o es persona moral (su nombre es la razón social)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nombre o celular no válidos, o no viene ninguno",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/baja": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "dar_de_baja",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudBloqueo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta dada de baja"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o ya está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/usuarios/{id}/bloquear": {
@@ -14508,6 +14678,40 @@
             "type": "string",
             "description": "`urbano`, `suburbano` o `rural`.",
             "example": "urbano"
+          }
+        }
+      },
+      "EdicionUsuario": {
+        "type": "object",
+        "description": "MIG-5: lo que se omite no cambia. El nombre va completo (nombre y primer apellido); el celular, a 10 dígitos.",
+        "properties": {
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre(s), hasta 100 caracteres."
+          },
+          "primer_apellido": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 100 caracteres."
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 100 caracteres; vacío lo quita."
+          },
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "10 dígitos; vuelve a quedar sin verificar."
           }
         }
       },

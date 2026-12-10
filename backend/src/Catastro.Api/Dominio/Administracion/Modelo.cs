@@ -284,6 +284,52 @@ public sealed record AltaPersonal(string Nombre, string PrimerApellido, string? 
 
 public sealed record PersonalCreado(long Id);
 
+/// <summary>MIG-5 (#237): lo que se omite no cambia. El nombre va completo (nombre y primer apellido); el celular, a 10 dígitos.</summary>
+public sealed record EdicionUsuario(string? Nombre, string? PrimerApellido, string? SegundoApellido, string? Celular)
+{
+    public (NombreEditado? Nombre, string? Celular) Validar()
+    {
+        var errores = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        NombreEditado? nombre = null;
+        if (Nombre is not null || PrimerApellido is not null || SegundoApellido is not null)
+        {
+            var n = (Nombre ?? "").Trim();
+            var p = (PrimerApellido ?? "").Trim();
+            var m = (SegundoApellido ?? "").Trim();
+            if (n.Length is 0 or > 100)
+            {
+                errores["nombre"] = "Escribe el nombre (hasta 100 caracteres)";
+            }
+            if (p.Length is 0 or > 100)
+            {
+                errores["primer_apellido"] = "Escribe el primer apellido (hasta 100 caracteres)";
+            }
+            if (m.Length > 100)
+            {
+                errores["segundo_apellido"] = "El segundo apellido tiene hasta 100 caracteres";
+            }
+            nombre = new NombreEditado(n, p, m.Length == 0 ? null : m);
+        }
+        string? celular = null;
+        if (Celular is not null)
+        {
+            try
+            {
+                celular = Core.Valores.Celular.Nuevo(Celular).Valor;
+            }
+            catch (ErrorValor ex)
+            {
+                errores["celular"] = ex.Message;
+            }
+        }
+        if (errores.Count == 0 && nombre is null && celular is null)
+        {
+            errores["cuerpo"] = "Indica el nombre o el celular";
+        }
+        return errores.Count > 0 ? throw new ValidacionCampos(errores) : (nombre, celular);
+    }
+}
+
 /// <param name="Rol">Clave del rol nuevo.</param>
 public sealed record CambioRol(string Rol);
 
