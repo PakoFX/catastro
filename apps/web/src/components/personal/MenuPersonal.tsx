@@ -80,8 +80,9 @@ export function MenuPersonal({ permisos }: { permisos: string[] }) {
 
   return (
     <nav aria-label="Secciones" tabIndex={0} className="relative isolate min-w-0 overflow-x-auto border-b bg-brand-wine text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white md:w-64 md:shrink-0 md:border-b-0 md:border-r dark:border-sidebar-border dark:bg-sidebar dark:text-sidebar-foreground dark:focus-visible:outline-sidebar-ring">
-      <img src={motivoCoatzacoalcos} alt=""
-        className="pointer-events-none absolute -bottom-20 -left-16 -z-10 hidden size-80 max-w-none opacity-10 md:block" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden md:block">
+        <img src={motivoCoatzacoalcos} alt="" className="absolute -bottom-20 -left-16 size-80 max-w-none opacity-10" />
+      </div>
       <ul className="flex w-max min-w-full gap-1 p-3 md:w-full md:flex-col">
         {visibles.map((s) => {
           const { titulo, icono: Icono, ruta } = s

@@ -17,6 +17,10 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await page.goto('/personal')
     const menu = page.getByRole('navigation', { name: 'Secciones' })
     await expect(menu.locator('[aria-current="page"]')).toHaveText('Inicio')
+    await expect.poll(() => menu.evaluate((nodo) => ({
+      horizontal: nodo.scrollWidth > nodo.clientWidth,
+      vertical: nodo.scrollHeight > nodo.clientHeight,
+    }))).toEqual({ horizontal: !test.info().project.name.includes('escritorio'), vertical: false })
     const fondoClaro = await menu.evaluate((nodo) => getComputedStyle(nodo).backgroundColor)
     await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
