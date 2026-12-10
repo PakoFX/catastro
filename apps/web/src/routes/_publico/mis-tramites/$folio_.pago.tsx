@@ -24,7 +24,9 @@ function Pago() {
   const { id } = Route.useSearch()
   const detalle = useQuery(getDetalleQueryOptions(folio))
   const t = detalle.data?.data
-  const emitido = t && ['pagado', 'por_autorizar', 'emitido'].includes(t.estado)
+  const pasoPorPago = t?.eventos.some((evento) => evento.a === 'pagado') ?? false
+  const mostrarPago = t && (['por_pagar', 'pagado', 'emitido'].includes(t.estado) ||
+    t.estado === 'por_autorizar' && (t.tipo !== 'alta' || pasoPorPago))
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
@@ -34,12 +36,12 @@ function Pago() {
         {/* Renglón reservado: el tipo llega con el detalle sin mover lo de abajo. */}
         <p className="min-h-6 text-muted-foreground">{t && `${TIPOS_TRAMITE[t.tipo] ?? t.tipo} · ${folio}`}</p>
       </div>
-      <PasosTramite actual={emitido ? 'Emisión' : 'Pago'} />
+      <PasosTramite alta={t?.tipo === 'alta'} estado={t?.estado} pasoPorPago={t?.tipo !== 'alta' || pasoPorPago} />
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />
       ) : !t ? (
         <EsqueletoPago />
-      ) : t.estado === 'por_pagar' || emitido ? (
+      ) : mostrarPago ? (
         <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
       ) : (
         <p role="status" className="rounded-md bg-muted p-4">
