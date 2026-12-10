@@ -556,6 +556,41 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.True((await Get(ruta, c)).Cuerpo.GetProperty("integra").GetBoolean());
     }
 
+    /// <summary>
+    /// MIG-6 (#238): una rama (dos filas que siguen al mismo hash, cada una con su hash bien calculado) también rompe la
+    /// cadena. Se inserta a mano como dueño de la base, se verifica en la misma transacción y se deshace.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_02_UnaRamaRompeLaCadena()
+    {
+        var (yo, _) = await Adm();
+        await using var d = Dueno();
+        await d.OpenAsync();
+        await using var tx = await d.BeginTransactionAsync();
+        // El ALTER bloquea la tabla: mientras dure la transacción, las demás pruebas no escriben en la bitácora.
+        await d.ExecuteAsync("SET LOCAL TimeZone = 'UTC'; ALTER TABLE auditoria.bitacora DISABLE TRIGGER bitacora_hash", transaction: tx);
+        const string verificar = "SELECT total, rotos, primer_roto FROM auditoria.verificar_bitacora()";
+        var (total0, rotos0, _) = await d.QuerySingleAsync<(long, long, long?)>(verificar, transaction: tx);
+        var rama = await d.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO auditoria.bitacora (usuario_id, accion, entidad, entidad_id, valor_anterior, valor_nuevo, fecha_hora, hash_anterior, hash)
+            SELECT usuario_id, accion, entidad, entidad_id || '-rama', valor_anterior, valor_nuevo, fecha_hora, hash_anterior,
+                   digest(coalesce(hash_anterior, ''::bytea) ||
+                          convert_to(concat_ws('|', usuario_id, accion, entidad, entidad_id || '-rama',
+                                               valor_anterior::text, valor_nuevo::text, fecha_hora::text), 'UTF8'), 'sha256')
+              FROM auditoria.bitacora
+             WHERE entidad = 'seguridad.usuario' AND entidad_id = @u AND accion = 'INSERT'
+            RETURNING bitacora_id
+            """,
+            new { u = yo.Id.ToString(CultureInfo.InvariantCulture) },
+            tx);
+        var (total, rotos, primer) = await d.QuerySingleAsync<(long, long, long?)>(verificar, transaction: tx);
+        await tx.RollbackAsync();
+        // Solo la rama: su hash está bien calculado, pero repite el hash anterior de otra fila.
+        Assert.Equal((total0 + 1, rotos0 + 1), (total, rotos));
+        Assert.True(rotos0 > 0 || primer == rama, $"primer roto {primer}, rama {rama}");
+    }
+
     /// <summary>Portada de roles.rs: cada rol del dominio existe y sus permisos parsean.</summary>
     [Fact]
     public async Task CadaRolDelDominioExisteYSusPermisosParsean()
