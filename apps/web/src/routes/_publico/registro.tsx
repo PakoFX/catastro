@@ -122,7 +122,7 @@ export function Registro() {
             Te enviamos un enlace a <strong className="text-foreground">{form.getValues('correo')}</strong> para confirmar tu
             cuenta. Vence en 24 horas.
           </p>
-          <ReenviarEnlace correo={form.getValues('correo')} />
+          <ReenviarEnlace correoEnviado={form.getValues('correo')} />
           <Button asChild variant="outline">
             <Link to="/ingreso">Ir a iniciar sesión</Link>
           </Button>
