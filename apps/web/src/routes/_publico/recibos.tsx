@@ -12,8 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
-import type { MiPredioOutput } from '@/lib/api/modelos'
-import { formatoClave } from '@/lib/formato'
+import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/_publico/recibos')({
@@ -25,9 +24,6 @@ export const Route = createFileRoute('/_publico/recibos')({
   head: () => ({ meta: [{ title: 'Recibos del predial · Catastro Coatzacoalcos' }] }),
   component: Recibos,
 })
-
-const direccion = (p?: MiPredioOutput) =>
-  p ? [p.calle_frente && `${p.calle_frente} ${p.numero_postal ?? ''}`.trim(), p.colonia].filter(Boolean).join(', ') || 'Sin dirección' : ''
 
 function Recibos() {
   const { predio, anio } = Route.useSearch()
@@ -63,7 +59,7 @@ function Recibos() {
           <p className="min-h-[1.375rem] text-b1 text-muted-foreground">
             {actual && (
               <>
-                {direccion(actual)} · clave <span className="font-mono">{formatoClave(actual.clave)}</span>
+                {formatoDireccion(actual)} · clave <span className="font-mono">{formatoClave(actual.clave)}</span>
               </>
             )}
           </p>
@@ -77,7 +73,7 @@ function Recibos() {
             <SelectContent>
               {predios?.map((p) => (
                 <SelectItem key={p.uuid} value={p.uuid}>
-                  {direccion(p)}
+                  {formatoDireccion(p)}
                 </SelectItem>
               ))}
             </SelectContent>

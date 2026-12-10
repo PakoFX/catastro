@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export function SeccionLegal({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children: ReactNode }) {
+export function SeccionInformativa({ titulo, subtitulo, children }: { titulo: string; subtitulo?: string; children: ReactNode }) {
   return (
     <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card p-4 text-card-foreground [overflow-wrap:anywhere] sm:p-6">
       <header className="flex flex-col gap-1">

@@ -1,7 +1,7 @@
 import type { Control, FieldPath, FieldValues } from 'react-hook-form'
 
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ListaOpciones } from '@/components/datos/SelectorOpciones'
 
 /** Lista de opciones con etiqueta y fila de error reservada. */
 export function CampoOpciones<T extends FieldValues>({
@@ -24,20 +24,15 @@ export function CampoOpciones<T extends FieldValues>({
       render={({ field }) => (
         <FormItem>
           <FormLabel>{etiqueta}</FormLabel>
-          <Select value={field.value} onValueChange={field.onChange} disabled={disabled}>
-            <FormControl>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Elige una opción" />
-              </SelectTrigger>
-            </FormControl>
-            <SelectContent>
-              {opciones.map((o) => (
-                <SelectItem key={o.valor} value={o.valor}>
-                  {o.etiqueta}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FormControl>
+            <ListaOpciones
+              valor={field.value}
+              opciones={opciones}
+              onCambiar={field.onChange}
+              disabled={disabled}
+              placeholder="Elige una opción"
+            />
+          </FormControl>
           <FormMessage />
         </FormItem>
       )}

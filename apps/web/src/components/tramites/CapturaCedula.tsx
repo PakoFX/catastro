@@ -7,7 +7,7 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { getCapturaCedulaQueryKey, getCapturaCedulaQueryOptions, getDetalleQueryOptions, useEnviarAFirma, useGuardarCaptura } from '@/lib/api/endpoints/tramites/tramites'
@@ -17,8 +17,6 @@ import { formatoPesos } from '@/lib/formato'
 const USOS = { habitacional: 'Habitacional', comercial: 'Comercial', industrial: 'Industrial', indefinido: 'Sin definir' }
 const FISICOS = { baldio: 'Baldío', construido: 'Construido', en_construccion: 'En construcción', precaria: 'Precario' }
 const SUELOS = { temporal: 'Temporal', riego: 'Riego', humedad: 'Humedad', arido: 'Árido', pantanoso: 'Pantanoso' }
-const NINGUNO = '__ninguno'
-
 function Lista({
   id,
   etiqueta,
@@ -39,22 +37,17 @@ function Lista({
   className?: string
 }) {
   return (
-    <div className={`grid min-w-0 gap-1.5 ${className}`}>
-      <Label htmlFor={id}>{etiqueta}</Label>
-      <Select value={valor || NINGUNO} onValueChange={(v) => onCambiar(v === NINGUNO ? null : v)} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full min-w-0 disabled:cursor-default disabled:opacity-100">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {vacio && <SelectItem value={NINGUNO}>Sin registrar</SelectItem>}
-          {Object.entries(opciones).map(([v, t]) => (
-            <SelectItem key={v} value={v}>
-              {t}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <SelectorOpciones
+      id={id}
+      etiqueta={etiqueta}
+      valor={valor || undefined}
+      opciones={Object.entries(opciones).map(([valor, etiqueta]) => ({ valor, etiqueta }))}
+      onCambiar={(v) => onCambiar(v ?? null)}
+      disabled={disabled}
+      vacio={vacio ? 'Sin registrar' : undefined}
+      className={`min-w-0 ${className}`}
+      triggerClassName="min-w-0 disabled:cursor-default disabled:opacity-100"
+    />
   )
 }
 

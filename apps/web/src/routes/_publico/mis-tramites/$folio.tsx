@@ -1,10 +1,10 @@
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
 import { toast } from 'sonner'
 
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
 import { seCobra } from '@/components/pagos/seCobra'
 import { AceptarConstancia } from '@/components/tramites/AceptarConstancia'
@@ -57,9 +57,7 @@ function MiTramite() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <Link to="/mis-tramites" search={{ pagina: 1 }} className="flex items-center gap-1 text-sd font-semibold text-primary">
-        <ArrowLeft className="size-4" aria-hidden /> Mis trámites
-      </Link>
+      <EnlaceRegreso to="/mis-tramites" search={{ pagina: 1 }}>Mis trámites</EnlaceRegreso>
       {/* Se espera también a las tarifas: el recuadro de pago no aparece después y empuja lo de abajo. */}
       {detalle.isError ? (
         <ErrorConsulta consulta={detalle} />

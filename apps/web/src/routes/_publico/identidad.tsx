@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 
 import { Chip } from '@/components/datos/Chip'
 import { Panel } from '@/components/datos/Panel'
-import { BotonSubirArchivo } from '@/components/tramites/BotonSubirArchivo'
+import { SelectorArchivo } from '@/components/tramites/SelectorArchivo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMiIdentidadQueryKey, getMiIdentidadQueryOptions, useSubirDocumentoIdentidad } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -70,7 +70,7 @@ function MiIdentidad() {
                     <span className="font-semibold">{d.nombre}</span>
                     <span className="text-sd text-muted-foreground">{d.subido_en ? `Recibido el ${formatoFecha(d.subido_en)}` : 'Falta'}</span>
                   </span>
-                  {abierta && <BotonSubirArchivo nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} onElegir={(a) => void enviar(d.clave, d.nombre, a)} />}
+                  {abierta && <SelectorArchivo nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} onElegir={(a) => void enviar(d.clave, d.nombre, a)} />}
                 </li>
               ))}
             </ul>

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, FileText, MapPin } from 'lucide-react'
+import { ArrowRight, FileText, MapPin } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { FICHAS_SERVICIOS, tipoServicio } from '@/lib/fichas-servicios'
 import { formatoPesos } from '@/lib/formato'
@@ -29,9 +30,7 @@ function DetalleServicio() {
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-10 sm:px-8 lg:py-14">
-      <Link to="/" className="inline-flex w-fit items-center gap-2 font-semibold text-primary hover:underline">
-        <ArrowLeft aria-hidden className="size-4" /> Volver a Inicio
-      </Link>
+      <EnlaceRegreso to="/">Volver a Inicio</EnlaceRegreso>
       <header className="rounded-2xl border border-border border-l-4 border-l-progress bg-card p-6 sm:p-8">
         <h1 className="font-serif text-h1 text-primary">{ficha.titulo}</h1>
         <p className="mt-3 max-w-prose text-b1 text-muted-foreground">{ficha.descripcion}</p>

@@ -14,7 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react'
 
-import { SeccionLegal } from '@/components/marco/SeccionLegal'
+import { SeccionInformativa } from '@/components/marco/SeccionInformativa'
 
 export const Route = createFileRoute('/_publico/terminos')({
   head: () => ({ meta: [{ title: 'Términos de Uso · Catastro Coatzacoalcos' }] }),
@@ -62,7 +62,7 @@ function PaginaTerminosUso() {
       </header>
 
       {/* 1. Marco Institucional y Sujeto Responsable */}
-      <SeccionLegal titulo="1. Identidad Institucional y Prestador del Servicio">
+      <SeccionInformativa titulo="1. Identidad Institucional y Prestador del Servicio">
         <p className="text-b1 text-muted-foreground">
           El portal digital es operado por el <strong className="text-foreground">H. Ayuntamiento de Coatzacoalcos, Veracruz</strong>,
           a través de su Dirección de Catastro Municipal, con domicilio oficial en:
@@ -90,10 +90,10 @@ function PaginaTerminosUso() {
             </span>
           </div>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
 
       {/* 2. Procesamiento de Pagos con Openpay (Cláusula obligatoria de Openpay / BBVA) */}
-      <SeccionLegal titulo="2. Procesamiento de Pagos Electrónicos y Pasarela Openpay">
+      <SeccionInformativa titulo="2. Procesamiento de Pagos Electrónicos y Pasarela Openpay">
         <div className="rounded-lg border-2 border-primary/20 bg-card p-6 shadow-sm flex flex-col gap-4">
           <div className="flex items-center gap-3 border-b border-border pb-3">
             <CreditCard aria-hidden className="size-6 text-primary" />
@@ -154,10 +154,10 @@ function PaginaTerminosUso() {
             </div>
           </div>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
 
       {/* 3. Métodos de Pago, Tiempos de Acreditación y Comprobantes */}
-      <SeccionLegal titulo="3. Métodos de Pago Disponibles y Acreditación de Derechos">
+      <SeccionInformativa titulo="3. Métodos de Pago Disponibles y Acreditación de Derechos">
         <p className="text-b1 text-muted-foreground">
           Los derechos de expedición de trámites catastrales pueden liquidarse a través de los siguientes canales habilitados:
         </p>
@@ -205,10 +205,10 @@ function PaginaTerminosUso() {
             </div>
           </div>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
 
       {/* 4. Naturaleza Fiscal y Emisión de Documentos Oficiales */}
-      <SeccionLegal titulo="4. Naturaleza Fiscal de los Derechos y Validez de Documentos">
+      <SeccionInformativa titulo="4. Naturaleza Fiscal de los Derechos y Validez de Documentos">
         <div className="space-y-3 text-b1 text-muted-foreground">
           <p>
             Los cobros efectuados corresponden al pago de derechos legalmente establecidos en el{' '}
@@ -236,10 +236,10 @@ function PaginaTerminosUso() {
             </div>
           </div>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
 
       {/* 5. Políticas de Cancelación, Aclaraciones y Devoluciones */}
-      <SeccionLegal titulo="5. Políticas de Cancelación, Devoluciones y Aclaraciones">
+      <SeccionInformativa titulo="5. Políticas de Cancelación, Devoluciones y Aclaraciones">
         <div className="rounded-md border border-border bg-card p-5 space-y-3 text-b1 text-muted-foreground">
           <p>
             Por tratarse del pago de contribuciones y derechos fiscales para la prestación de un servicio público, las devoluciones
@@ -258,10 +258,10 @@ function PaginaTerminosUso() {
             </li>
           </ul>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
 
       {/* 6. Obligaciones y Responsabilidades del Usuario */}
-      <SeccionLegal titulo="6. Obligaciones de los Usuarios y Uso Legítimo del Sistema">
+      <SeccionInformativa titulo="6. Obligaciones de los Usuarios y Uso Legítimo del Sistema">
         <div className="space-y-3 text-b1 text-muted-foreground">
           <p>Al hacer uso de este portal, el usuario se compromete expresamente a:</p>
           <ul className="flex flex-col gap-1.5 pl-5 list-disc text-sd text-muted-foreground">
@@ -271,10 +271,10 @@ function PaginaTerminosUso() {
             <li>No adulterar, reproducir ilícitamente ni falsificar sellos digitales, códigos QR ni firmas electrónicas institucionales, conductas que se encuentran tipificadas como delitos por el Código Penal para el Estado de Veracruz.</li>
           </ul>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
 
       {/* 7. Continuidad del Servicio y Jurisdicción */}
-      <SeccionLegal titulo="7. Continuidad del Servicio, Modificaciones y Legislación Aplicable">
+      <SeccionInformativa titulo="7. Continuidad del Servicio, Modificaciones y Legislación Aplicable">
         <div className="space-y-3 text-b1 text-muted-foreground">
           <p>
             El H. Ayuntamiento procura la disponibilidad continua del servicio las 24 horas del día. No obstante, no se hace
@@ -295,7 +295,7 @@ function PaginaTerminosUso() {
             <span>Última revisión y actualización: <strong>Noviembre de 2026</strong>.</span>
           </div>
         </div>
-      </SeccionLegal>
+      </SeccionInformativa>
     </article>
   )
 }

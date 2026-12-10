@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 
-import { BotonSubirArchivo } from './BotonSubirArchivo'
+import { SelectorArchivo } from './SelectorArchivo'
 import { interpretarError } from '@/lib/api/cliente'
 import { useSubirDocumento } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
@@ -33,5 +33,5 @@ export function SubirDocumento({
     }
   }
 
-  return <BotonSubirArchivo nombre={nombre} reemplazo={reemplazo} ocupado={subir.isPending} onElegir={(archivo) => void alElegir(archivo)} />
+  return <SelectorArchivo nombre={nombre} reemplazo={reemplazo} ocupado={subir.isPending} onElegir={(archivo) => void alElegir(archivo)} />
 }

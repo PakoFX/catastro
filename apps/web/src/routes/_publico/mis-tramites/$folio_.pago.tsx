@@ -1,7 +1,7 @@
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { useQuery } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ChevronLeft } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { EsqueletoPago, PaginaPago } from '@/components/pagos/PaginaPago'
@@ -28,9 +28,7 @@ function Pago() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <Link to="/mis-tramites/$folio" params={{ folio }} className="flex items-center gap-1 text-sd font-semibold text-primary">
-        <ChevronLeft className="size-4" aria-hidden /> Expediente
-      </Link>
+      <EnlaceRegreso to="/mis-tramites/$folio" params={{ folio }}>Expediente</EnlaceRegreso>
       <div>
         <h1 className="font-serif text-h1">Pago de tu trámite</h1>
         {/* Renglón reservado: el tipo llega con el detalle sin mover lo de abajo. */}

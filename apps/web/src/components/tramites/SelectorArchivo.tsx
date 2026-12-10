@@ -1,19 +1,20 @@
 import { Upload } from 'lucide-react'
 import { useRef } from 'react'
 import { toast } from 'sonner'
+import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
-import { z } from 'zod'
 
 const archivoPermitido = z.file().max(15 * 1024 * 1024)
 
-export function BotonSubirArchivo({ nombre, reemplazo, ocupado, onElegir }: {
+export function SelectorArchivo({ nombre, reemplazo, ocupado, onElegir }: {
   nombre: string
   reemplazo?: boolean
   ocupado: boolean
   onElegir: (archivo: File) => void
 }) {
   const entrada = useRef<HTMLInputElement>(null)
+
   function alElegir(archivo?: File) {
     if (entrada.current) entrada.current.value = ''
     if (!archivo) return

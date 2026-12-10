@@ -17,7 +17,7 @@ import {
   UserCheck,
 } from 'lucide-react'
 
-import { SeccionLegal } from '@/components/marco/SeccionLegal'
+import { SeccionInformativa } from '@/components/marco/SeccionInformativa'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
@@ -111,7 +111,7 @@ function PaginaAvisoPrivacidad() {
 
           {/* TAB 1: PLATAFORMA DIGITAL */}
           <TabsContent value="plataforma" className="mt-6 flex flex-col gap-6">
-            <SeccionLegal
+            <SeccionInformativa
               titulo="Tratamiento de Datos en la Plataforma Digital y Servicios en Línea"
               subtitulo="Catastro Municipal de Coatzacoalcos · Sistema Web"
             >
@@ -154,12 +154,12 @@ function PaginaAvisoPrivacidad() {
                   </p>
                 </div>
               </div>
-            </SeccionLegal>
+            </SeccionInformativa>
           </TabsContent>
 
           {/* TAB 2: CÉDULAS CATASTRALES */}
           <TabsContent value="cedulas" className="mt-6 flex flex-col gap-6">
-            <SeccionLegal
+            <SeccionInformativa
               titulo="Aviso de Privacidad: Cédulas Catastrales"
               subtitulo="Expedición de cédula catastral y notificación de operaciones en la jurisdicción territorial"
             >
@@ -235,12 +235,12 @@ function PaginaAvisoPrivacidad() {
                   </a>
                 </div>
               </div>
-            </SeccionLegal>
+            </SeccionInformativa>
           </TabsContent>
 
           {/* TAB 3: CERTIFICADOS DE VALOR */}
           <TabsContent value="certificados" className="mt-6 flex flex-col gap-6">
-            <SeccionLegal
+            <SeccionInformativa
               titulo="Aviso de Privacidad: Certificados de Valor Catastral"
               subtitulo="Expedición de avalúos, certificados de valor y determinación de base gravable"
             >
@@ -315,12 +315,12 @@ function PaginaAvisoPrivacidad() {
                   </a>
                 </div>
               </div>
-            </SeccionLegal>
+            </SeccionInformativa>
           </TabsContent>
 
           {/* TAB 4: CONSTANCIAS CATASTRALES */}
           <TabsContent value="constancias" className="mt-6 flex flex-col gap-6">
-            <SeccionLegal
+            <SeccionInformativa
               titulo="Aviso de Privacidad: Constancias Catastrales"
               subtitulo="Expedición de constancias de registro, no adeudo y demás certificaciones"
             >
@@ -389,7 +389,7 @@ function PaginaAvisoPrivacidad() {
                   </a>
                 </div>
               </div>
-            </SeccionLegal>
+            </SeccionInformativa>
           </TabsContent>
         </Tabs>
       </section>

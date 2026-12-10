@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
 
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
@@ -53,9 +53,7 @@ function TramiteBandeja() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <Link to="/personal/bandeja" className="flex items-center gap-1 text-sd font-semibold text-primary">
-        <ArrowLeft className="size-4" aria-hidden /> Bandeja de trámites
-      </Link>
+      <EnlaceRegreso to="/personal/bandeja">Bandeja de trámites</EnlaceRegreso>
       {t ? (
         <FichaTramite
           tramite={t}
