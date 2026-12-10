@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { FileCheck2, FileText, Layers, MapPinOff, PanelsTopLeft, ReceiptText } from 'lucide-react'
 
-import bandera from '@/assets/ficha-bandera.jpg'
-import ciudad from '@/assets/ficha-ciudad-dia.jpg'
+import bandera from '@/assets/ficha-bandera.webp'
+import ciudad from '@/assets/ficha-ciudad-dia.webp'
 import festival from '@/assets/ficha-festival.jpg'
 import letras from '@/assets/ficha-letras-coatza.jpeg'
 import malecon from '@/assets/ficha-malecon.webp'

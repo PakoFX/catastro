@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Optimización de banners y fichas de servicio (KAT-17, #199)
+
+- **Qué cambió:** seis imágenes JPG se convirtieron a WebP, se actualizaron sus imports y se retiraron los originales; cada WebP queda por debajo de 250 KB.
+- **Por qué:** reducir el peso de descarga de banners y fotografías del portal.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Componentes compartidos de interfaz (KAT-16, #198)
 
 - **Qué cambió:** se unificaron el regreso entre pantallas, el selector de archivos, las secciones informativas, los selectores con etiqueta y el formato de direcciones. Se eliminó la implementación duplicada de cada caso.

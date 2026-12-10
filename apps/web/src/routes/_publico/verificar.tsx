@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import vistaAerea from '@/assets/banner-verificar-coatzacoalcos.jpg'
+import vistaAerea from '@/assets/banner-verificar-coatzacoalcos.webp'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { FormularioVerificar } from '@/components/verificador/FormularioVerificar'
 
