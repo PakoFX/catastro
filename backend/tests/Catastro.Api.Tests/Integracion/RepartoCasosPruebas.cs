@@ -110,7 +110,15 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.Forbidden, (await cGes.GetAsync(U("/api/v1/casos/gestores"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "no" })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = ciu.Valor, motivo = "Es ciudadano" })).Estado);
-        Assert.Equal(HttpStatusCode.Conflict, (await Post(cDir, ruta, new { gestor = ges.Valor, motivo = "Ya lo lleva él" })).Estado);
+        // MIG-8 (#307): ni al mismo Gestor ni con un motivo sin sentido; los dos son 422 con su campo.
+        var (em, mismo) = await Post(cDir, ruta, new { gestor = ges.Valor, motivo = "Ya lo lleva el mismo Gestor" });
+        Assert.True(em == HttpStatusCode.UnprocessableEntity && mismo.GetProperty("campos").TryGetProperty("gestor", out _), mismo.ToString());
+        var (ea, sinSentido) = await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "aafwqf" });
+        Assert.True(ea == HttpStatusCode.UnprocessableEntity && sinSentido.GetProperty("campos").TryGetProperty("motivo", out _), sinSentido.ToString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "aafwqfaafwqf" })).Estado); // una sola palabra
+        var (_, opciones) = await Leer(await cDir.GetAsync(U($"/api/v1/casos/gestores?folio={folio}")));
+        Assert.DoesNotContain(opciones.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ges.Valor); // ya lo lleva
+        Assert.Contains(opciones.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor);
 
         var (e, caso) = await Post(cDir, ruta, cuerpo);
         Assert.Equal(HttpStatusCode.OK, e);
