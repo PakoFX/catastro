@@ -35,7 +35,7 @@
 
 **Personal del Ayuntamiento**
 
-| Rol | Qué hace |
+| Rol | ¿Qué hace? |
 | --- | --- |
 | Gestor de casos | Toma casos, revisa documentos, valida identidades, propone cobros y valores, programa visitas, traza (Terra Draw, KML o CSV) y captura cédulas |
 | Director | Autoriza, devuelve o rechaza planos, cobros, movimientos, zonas y valores; firma; resuelve controversias, discrepancias y cancelaciones; consulta estadísticas y bitácora |
