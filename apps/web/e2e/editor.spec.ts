@@ -178,6 +178,8 @@ test('#490 · el rechazo del servidor se ve en el diálogo de la propuesta', asy
 })
 
 test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el lote', async ({ page }) => {
+  // En teléfono el mapa se dibuja por software y el recorrido completo pasa de los 30 s por defecto.
+  test.slow()
   await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
   const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
   const sinManzana = {
@@ -235,12 +237,11 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await page.getByRole('option', { name: '087' }).click()
   await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
-  // En teléfono (WebGL por software) el mapa redibuja tras cerrar el diálogo y el aviso tarda en salir.
-  await expect(page.getByText('Manzana propuesta al Director')).toBeVisible({ timeout: 15_000 })
+  // El toast dura unos segundos y en teléfono (WebGL por software) puede irse mientras el mapa redibuja: se comprueba
+  // el aviso que se queda. #490: con la propuesta pendiente no se vuelve a proponer.
+  await expect(page.getByText('Propuesta enviada: Manzana 087 en Región 01-06 · orden 42')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByLabel(/Longitud del vértice 1 \(Vértices \(WGS84/)).toHaveValue('-94.4587000')
   await expect(enviarLote).toBeDisabled()
-  // #490: con la propuesta pendiente no se vuelve a proponer.
-  await expect(page.getByText('Propuesta enviada: Manzana 087 en Región 01-06 · orden 42')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Proponer manzana nueva' })).toHaveCount(0)
   aprobada = true
   await page.getByRole('button', { name: 'Revalidar lote' }).click()
