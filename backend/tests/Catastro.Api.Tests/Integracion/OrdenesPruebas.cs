@@ -212,6 +212,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (await c.ExecuteScalarAsync<T>(sql, args))!;
     }
 
+    private static Task<long> Colonia() => Escalar<long>(
+        """
+        INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+        VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(330000, 2000000, 331000, 2001000, 32615), 4326)))
+        RETURNING colonia_id
+        """,
+        new { nombre = $"Colonia prueba {Guid.CreateVersion7():N}" });
+
     private static string Texto(JsonElement e, string p) => e.GetProperty(p).GetString()!;
 
     [Fact]
@@ -221,7 +229,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
         using var anonimo = api.CreateClient();
-        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", domicilio = "Calle Prueba 12" });
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" });
         Assert.Equal(HttpStatusCode.Created, creada);
         var folio = Texto(alta, "folio");
         var ruta = $"/api/v1/tramites/{folio}";
@@ -268,7 +276,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
-        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", domicilio = "Calle Prueba 12" });
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = await Colonia(), domicilio = "Calle Prueba 12" });
         Assert.Equal(HttpStatusCode.Created, creada);
         await ExpedienteAprobado(cc, ges, alta);
         var folio = Texto(alta, "folio");
@@ -323,7 +331,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
-        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = superficie, domicilio = "Calle Prueba 12" });
+        var (creada, alta) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = superficie, colonia_id = await Colonia(), domicilio = "Calle Prueba 12" });
         Assert.Equal(HttpStatusCode.Created, creada);
         await ExpedienteAprobado(cc, ges, alta);
         var folio = Texto(alta, "folio");
@@ -391,7 +399,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, p) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64" });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
         Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
-        var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", domicilio = "Calle Prueba 12" });
+        var colonia = await Colonia();
+        var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12" });
         Assert.True(e2 == HttpStatusCode.Created, t.ToString());
         Assert.Equal("alta", Texto(t, "tipo"));
         var folio = Texto(t, "folio");
@@ -1203,7 +1212,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
         var (ges, _, _) = await Con(api, Rol.Gestor);
         var (dir, _, _) = await Con(api, Rol.Director);
-        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", domicilio = "Calle Prueba 99" });
+        var colonia = await Colonia();
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 99" });
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(cc, ges, t);
         var ruta = $"/api/v1/tramites/{folio}/cobros";
@@ -1234,7 +1244,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private async Task<(HttpClient Ciudadano, string Folio, long Ot)> AltaPagada(HttpClient ges, HttpClient dir, object? metodo = null, string tipoPredio = "urbano", string superficie = "64")
     {
         var (cc, _, _) = await Con(api, Rol.Ciudadano);
-        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = superficie, domicilio = "Calle Prueba 7" });
+        var colonia = await Colonia();
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = tipoPredio, superficie_m2 = superficie, colonia_id = colonia, domicilio = "Calle Prueba 7" });
         var folio = Texto(t, "folio");
         await ExpedienteAprobado(cc, ges, t);
         var ruta = $"/api/v1/tramites/{folio}/cobros";
@@ -2058,6 +2069,80 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (_, d) = await Pedir(dir, "GET", $"/api/v1/ordenes-trabajo/{k.Ot}");
         Assert.Equal("juez", Texto(d.GetProperty("oposicion"), "espera"));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/rechazar", new { motivo = "No procede" })).Estado);
+    }
+
+    [Fact]
+    public async Task Rf_Mov_01_AltaGuardaColoniaPuntoYTerreno()
+    {
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var colonia = await Colonia();
+        double[] punto = [-94.43, 18.14];
+
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new
+        {
+            tipo_predio = "urbano",
+            superficie_m2 = "120",
+            colonia_id = colonia,
+            domicilio = "Av. Universidad 1200",
+            punto,
+            terreno = "casa_2",
+        });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        var folio = Texto(t, "folio");
+        await ExpedienteAprobado(cc, ges, t);
+        await Cobrar(cc, ges, dir, folio);
+
+        var ot = await OtDe(ges, folio);
+        var (ed, d) = await Pedir(ges, "GET", $"/api/v1/ordenes-trabajo/{ot}");
+        Assert.True(ed == HttpStatusCode.OK, d.ToString());
+        var puntoOt = d.GetProperty("punto").Deserialize<double[]>()!;
+        Assert.Equal(2, puntoOt.Length);
+        Assert.Equal(punto[0], puntoOt[0], 6);
+        Assert.Equal(punto[1], puntoOt[1], 6);
+        Assert.Equal("casa_2", Texto(d, "terreno"));
+        var caja = d.GetProperty("caja_colonia").Deserialize<double[]>()!;
+        Assert.Equal(4, caja.Length);
+        Assert.True(caja[0] < punto[0] && punto[0] < caja[2] && caja[1] < punto[1] && punto[1] < caja[3], d.ToString());
+    }
+
+    [Fact]
+    public async Task Rf_Mov_01_AltaRechazaPuntoFueraTerrenoInvalidoYSinColonia()
+    {
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var colonia = await Colonia();
+
+        var (e1, p1) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new
+        {
+            tipo_predio = "urbano",
+            superficie_m2 = "120",
+            colonia_id = colonia,
+            domicilio = "Av. Universidad 1200",
+            punto = new[] { -99.13, 19.43 },
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e1);
+        Assert.True(p1.GetProperty("campos").TryGetProperty("punto", out _), p1.ToString());
+
+        var (e2, p2) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new
+        {
+            tipo_predio = "urbano",
+            superficie_m2 = "120",
+            colonia_id = colonia,
+            domicilio = "Av. Universidad 1200",
+            terreno = "castillo",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
+        Assert.True(p2.GetProperty("campos").TryGetProperty("terreno", out _), p2.ToString());
+
+        var (e3, p3) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new
+        {
+            tipo_predio = "urbano",
+            superficie_m2 = "120",
+            domicilio = "Av. Universidad 1200",
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e3);
+        Assert.True(p3.GetProperty("campos").TryGetProperty("colonia_id", out _), p3.ToString());
     }
 
 }

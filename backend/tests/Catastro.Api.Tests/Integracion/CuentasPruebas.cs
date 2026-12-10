@@ -1034,7 +1034,15 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         })).Estado);
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
         var (_, cookie) = await Login(correo, Clave);
-        var alta = new { tipo_predio = "urbano", superficie_m2 = "100", domicilio = "Calle 1 número 2" };
+        await using var bd = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!));
+        var colonia = await bd.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(330000, 2000000, 331000, 2001000, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre = $"Colonia prueba {Guid.CreateVersion7():N}" });
+        var alta = new { tipo_predio = "urbano", superficie_m2 = "100", colonia_id = colonia, domicilio = "Calle 1 número 2" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/tramites/alta", cookie, alta)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", "/api/v1/predios/vincular", cookie, new { rfc, folio_recibo = "X" })).Estado);
 

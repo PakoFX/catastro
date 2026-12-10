@@ -20,6 +20,7 @@ import type { DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
+import { etiquetaTerreno } from '@/lib/terreno'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
@@ -65,6 +66,7 @@ function Orden() {
 
   if (!o) return <Skeleton className="h-[calc(100dvh-10rem)] w-full" />
   const e = estadoOt(o.estado)
+  const terreno = etiquetaTerreno(o.terreno)
   const subdivision = o.tipo === 'subdivision'
   // Baja y cambio de propietario no se trazan.
   const baja = ['baja', 'cambio_propietario', 'cambio_zona'].includes(o.tipo)
@@ -84,6 +86,7 @@ function Orden() {
           referencia={dibujandoManzana ? [...referencia, ...lotes] : referencia}
           editable={editable}
           caja={o.caja_colonia}
+          punto={o.punto}
           manzana={dibujandoManzana ? null : validacion?.manzana}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
@@ -113,6 +116,8 @@ function Orden() {
               </Link>
             </p>
             {o.domicilio && <p className="text-sd">Domicilio declarado: {o.domicilio}</p>}
+            {terreno && <p className="text-sd">Declaró: {terreno}</p>}
+            {o.punto?.length === 2 && <p className="text-sd">El ciudadano marcó su terreno en el mapa</p>}
           </div>
           {o.observaciones && o.estado === 'en_trazo' && (
             <p role="alert" className="rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">

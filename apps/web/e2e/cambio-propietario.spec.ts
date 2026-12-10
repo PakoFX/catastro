@@ -51,6 +51,38 @@ test('RF-MOV-02 · el comprador pide el cambio con la clave; el rechazo aparece 
   expect(enviada).toBe('0104000010100100700001')
 })
 
+test('RF-MOV-01 · el alta exige colonia y omite los campos opcionales vacíos', async ({ page }) => {
+  await sinPredios(page)
+  await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/colonias', (r) => r.fulfill({
+    json: [{ id: 12, nombre: 'Centro', codigo_postal: '96400', bbox: [-94.47, 18.13, -94.45, 18.15] }],
+  }))
+  await page.route('**/api/v1/tramites/alta', (r) => r.fulfill({
+    status: 422,
+    contentType: 'application/problem+json',
+    json: { type: 'about:blank', title: 'Colonia no disponible', status: 422, campos: { colonia_id: 'Elige otra colonia' } },
+  }))
+
+  await page.goto('/mis-predios')
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Agregar predio', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Dar de alta un predio' })
+  await dialogo.getByLabel(/Superficie según la escritura/).fill('120')
+  await dialogo.getByLabel('Calle y número').fill('Hidalgo 12')
+  const enviar = dialogo.getByRole('button', { name: 'Solicitar alta' })
+  await enviar.click()
+  await expect(dialogo.getByText('Elige la colonia', { exact: true })).toBeVisible()
+  await dialogo.getByRole('textbox', { name: 'Colonia' }).fill('centro')
+  await dialogo.getByRole('button', { name: 'Centro', exact: true }).click()
+  const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
+  await enviar.click()
+  const cuerpo = (await solicitud).postDataJSON()
+  expect(cuerpo.colonia_id).toBe(12)
+  expect(cuerpo).not.toHaveProperty('punto')
+  expect(cuerpo).not.toHaveProperty('terreno')
+  await expect(dialogo.getByText('Elige otra colonia', { exact: true })).toBeVisible()
+})
+
 test('RF-MOV-02 · EVE-9 · el dueño o un vecino ve el cambio pedido y se opone', async ({ page }) => {
   let opuesta = false
   await sinPredios(page)

@@ -81,6 +81,22 @@ const tramite = {
   ],
 }
 
+test('RF-MOV-01 · el Gestor ve el terreno declarado y la referencia en el mapa', async ({ page }) => {
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await simularApi(page, editor, orden('abierta', {
+    lotes: [],
+    terreno: 'casa_con_local',
+    punto: [-94.4587, 18.1451],
+    caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463],
+  }))
+  await page.goto('/personal/ordenes/42')
+  const mapa = page.getByRole('region', { name: /Mapa del trazo/ })
+  await expect(mapa.locator('[aria-label="Punto declarado por el ciudadano"]')).toBeInViewport()
+  await expect(page.getByText('Domicilio declarado: Calle Prueba 12')).toBeVisible()
+  await expect(page.getByText('Declaró: Casa con local')).toBeVisible()
+  await expect(page.getByText('El ciudadano marcó su terreno en el mapa')).toBeVisible()
+})
+
 test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ page }) => {
   let soltar = () => {}
   await simularApi(page, editor, orden('en_trazo'), new Promise<void>((r) => (soltar = r)))

@@ -9,7 +9,7 @@ namespace Catastro.Api.Dominio.Ordenes;
 
 /// <param name="TipoPredio"><c>urbano</c>, <c>suburbano</c> o <c>rural</c>.</param>
 /// <param name="SuperficieM2">Superficie según la escritura, como texto decimal (<c>"250.00"</c>).</param>
-public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio)
+public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long? ColoniaId, string Domicilio, double[]? Punto = null, string? Terreno = null)
 {
     public DatosAlta Datos() => new(
         TipoPredio,
@@ -17,7 +17,9 @@ public sealed record SolicitudAlta(string TipoPredio, string SuperficieM2, long?
             ? s
             : throw new Validacion("superficie_m2", "El dato no tiene el formato esperado"),
         ColoniaId,
-        Domicilio);
+        Domicilio,
+        Punto,
+        Terreno);
 }
 
 /// <param name="Tipo"><c>fusion</c>, <c>subdivision</c> o <c>baja</c>.</param>
@@ -180,7 +182,9 @@ public sealed record DetalleOrden(
     IReadOnlyList<double[][]> Lotes,
     ValidacionTrazoDto? Validacion,
     OposicionOrden? Oposicion,
-    ZonaOrden? Zona)
+    ZonaOrden? Zona,
+    double[]? Punto,
+    string? Terreno)
 {
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
@@ -197,7 +201,9 @@ public sealed record DetalleOrden(
             d.Lotes(),
             v is null ? null : ValidacionTrazoDto.De(v),
             d.Oposicion is null ? null : OposicionOrden.De(d.Oposicion),
-            d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null);
+            d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null,
+            d.Punto,
+            d.Terreno);
     }
 }
 
