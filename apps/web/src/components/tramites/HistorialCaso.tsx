@@ -17,7 +17,8 @@ function frase(m: MovimientoCasoOutput) {
     case 'reparto':
       return `Reparto automático: nadie lo tomó en un día hábil y pasó a ${m.a ?? nadie}.`
     case 'reasignar':
-      return `${m.por ?? 'El Director'} lo reasignó${m.de ? ` de ${m.de}` : ''} a ${m.a ?? nadie}.`
+      // MIG-14 (#452): sin Gestor anterior es una asignación (Director o Administrador).
+      return m.de ? `${m.por ?? 'El Director'} lo reasignó de ${m.de} a ${m.a ?? nadie}.` : `${m.por ?? 'El Director'} se lo asignó a ${m.a ?? nadie}.`
     case 'liberar':
       return `Volvió al reparto: ${m.de ?? 'su Gestor'} dejó de estar activo.`
     case 'devolver':
