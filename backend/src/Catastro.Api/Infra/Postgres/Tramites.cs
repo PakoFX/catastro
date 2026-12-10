@@ -60,15 +60,11 @@ public sealed partial class PgTx : IRepoTramites
         """;
 
     /// <summary>
-    /// RF-CAS-04 (#236): motivo con el que el Director devolvió al Gestor la orden de trabajo, mientras siga devuelta.
-    /// Solo para GES y DIR.
+    /// RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o
+    /// movimiento) mientras el caso no vuelva a esperarlo (0077). Solo para GES y DIR.
     /// </summary>
     private const string Devolucion =
-        """
-        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN (
-            SELECT w.observaciones FROM tramites.orden_trabajo w
-             WHERE w.tramite_id = t.tramite_id AND w.estado = 'devuelta' ORDER BY w.ot_id DESC LIMIT 1) END AS devolucion
-        """;
+        "CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN tramites.devolucion_pendiente(t.tramite_id) END AS devolucion";
 
     /// <summary>Quién lleva el caso (solo para GES y DIR) y los días hábiles que le quedan si sigue abierto.</summary>
     private const string AsignadoYPlazo =
@@ -305,7 +301,8 @@ public sealed partial class PgTx : IRepoTramites
             WHERE (@estado::text IS NULL OR t.estado::text = @estado) AND (@tipo::text IS NULL OR t.tipo::text = @tipo)
               AND (NOT @abiertos OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
               AND CASE @caso::text WHEN 'libres' THEN t.asignado_a IS NULL
-                                   WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual() ELSE true END
+                                   WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual()
+                                   WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL ELSE true END
             """;
         var p = new
         {

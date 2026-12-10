@@ -12,7 +12,7 @@ public sealed record SolicitudTramite(string Tipo, Guid Predio);
 
 /// <param name="Asignado">Gestor que lleva el caso (solo para el personal; <c>null</c> si está libre).</param>
 /// <param name="DiasHabiles">Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; <c>null</c> si el trámite terminó.</param>
-/// <param name="Devolucion">RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.</param>
+/// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 /// <param name="Orden">MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.</param>
 /// <param name="Mio">MIG-11 (#310): el caso lo lleva quien consulta; <c>null</c> para quien no es del personal.</param>
 public sealed record ResumenTramiteDto(
@@ -141,7 +141,7 @@ public sealed record ConsultaTramites(
         Tipo is null ? null : ModeloTramites.Tipo(Tipo),
         Abiertos ?? abiertosPorOmision,
         Paginacion.Nueva(Pagina, PorPagina),
-        Caso is null or "libres" or "mios" ? Caso : throw new Validacion("caso", "Elige libres o mios"));
+        Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"));
 }
 
 /// <param name="Aprobar">Dictamen de ventanilla.</param>

@@ -22,7 +22,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
 /// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
 /// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
-/// <param name="Devolucion">RF-CAS-04 (#236): motivo con el que el Director devolvió la orden de trabajo al Gestor, mientras siga devuelta. Solo para el personal.</param>
+/// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 public sealed record CasoTramite(
     string? Asignado,
     bool Mio,
@@ -38,7 +38,7 @@ public sealed record CasoTramite(
     string? Devolucion = null);
 
 /// <summary>Un paso del historial del caso (RF-CAS-01, RF-CAS-05, RF-CAS-06).</summary>
-/// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c> o <c>liberar</c>.</param>
+/// <param name="Tipo"><c>tomar</c>, <c>soltar</c>, <c>reparto</c>, <c>reasignar</c>, <c>liberar</c>, <c>devolver</c> (el Director devuelve el caso, con motivo) o <c>reenviar</c> (vuelve a esperar al Director).</param>
 /// <param name="De">Gestor que lo llevaba.</param>
 /// <param name="A">Gestor que lo recibe.</param>
 /// <param name="Por">Quién lo hizo; <c>null</c> si fue el sistema.</param>
@@ -583,6 +583,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var cambio = t.Transicionar(evento, actor, m);
         await tx.GuardarOrdenTrabajo(ot, ct);
         await Guardar(tx, t, cambio, ct);
+        await tx.RegistrarDevolucion(t.Folio, m, ct); // MIG-9 (#308): historial del caso
         await tx.Confirmar(ct);
     }
 

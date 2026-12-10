@@ -81,10 +81,16 @@ public sealed class CedulaG7Pruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         var (ed, devuelta) = await Post(cDir, $"/api/v1/tramites/{folio}/regresar", new { motivo = "Falta un demérito por esquina" });
         Assert.Equal((HttpStatusCode.OK, "pagado"), (ed, Estado(devuelta)));
         Assert.Equal("Falta un demérito por esquina", devuelta.GetProperty("eventos").EnumerateArray().Last().GetProperty("motivo").GetString());
+        // MIG-9 (#308): la devolución queda en el historial del caso hasta que la cédula vuelve a firma.
+        Assert.Equal("Falta un demérito por esquina", (await Get(cGes, $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("devolucion").GetString());
         var (_, otraVez) = await Get(cGes, captura);
         Assert.Equal((true, true), (otraVez.GetProperty("editable").GetBoolean(), otraVez.GetProperty("enviable").GetBoolean()));
         Assert.Equal(HttpStatusCode.OK, (await Put(cGes, captura, datos)).Estado);
         Assert.Equal("por_autorizar", Estado((await Post(cGes, enviar)).Cuerpo));
+        var (_, caso) = await Get(cGes, $"/api/v1/tramites/{folio}/caso");
+        Assert.Equal(JsonValueKind.Null, caso.GetProperty("devolucion").ValueKind);
+        Assert.Equal(["devolver", "reenviar"], caso.GetProperty("movimientos").EnumerateArray().Select(m => m.GetProperty("tipo").GetString()!)
+            .Where(x => x is "devolver" or "reenviar").ToArray());
 
         var (ef, firmada) = await Post(cDir, firmar);
         Assert.Equal((HttpStatusCode.OK, "emitido"), (ef, Estado(firmada)));

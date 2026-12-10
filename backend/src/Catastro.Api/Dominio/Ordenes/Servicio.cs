@@ -367,9 +367,10 @@ public static class ServicioOrdenes
         }, ct);
 
     public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites =>
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoDevolucion =>
         ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, _) =>
         {
+            await tx.RegistrarDevolucion(d.Resumen.TramiteFolio, motivo, ct); // MIG-9 (#308): historial del caso
             // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
             if (d.TipoTramite == TipoTramite.Alta && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
             {
