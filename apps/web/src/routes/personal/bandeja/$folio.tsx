@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
+import { OrdenVentanilla } from '@/components/pagos/OrdenVentanilla'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { ConsultaIne } from '@/components/tramites/ConsultaIne'
@@ -47,7 +48,8 @@ function TramiteBandeja() {
   const { folio } = Route.useParams()
   const queryClient = useQueryClient()
   const detalle = useQuery(getDetalleQueryOptions(folio))
-  const permisos = useQuery(consultaSesion()).data?.data.permisos ?? []
+  const sesion = useQuery(consultaSesion()).data?.data
+  const permisos = sesion?.permisos ?? []
   const puedeVerTodo = permisos.includes('tramite:ver:todos')
   const puedeRevisar = permisos.includes('documento:revisar:todos')
   const puedeFirmar = permisos.includes('cedula:firmar:todos')
@@ -94,6 +96,11 @@ function TramiteBandeja() {
           trabajo={(
             <>
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+              {sesion?.rol === 'GES' && permisos.includes('pago:referencia:todos') && t.sin_cuenta && (t.mio || !t.asignado) && (
+                <OrdenVentanilla folio={folio}
+                  pagable={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')}
+                  onCambio={() => detalle.refetch()} />
+              )}
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <ReasignarCaso folio={folio} onCambio={() => detalle.refetch()} />}
               {(edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
                 <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />

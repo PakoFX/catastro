@@ -52,7 +52,8 @@ import type {
   SolicitudCancelacionRecibo,
   SolicitudCobros,
   SolicitudDecisionCobros,
-  SolicitudPago
+  SolicitudPago,
+  SolicitudReferenciaPago
 } from '../../modelos';
 
 import {
@@ -1342,6 +1343,148 @@ export const usePagarTramite = <TError = globalThis.Error & { info?: Problema; s
         TContext
       > => {
       return useMutation(getPagarTramiteMutationOptions(options), queryClient);
+    }
+    export type generarReferenciaPagoResponse201 = {
+  data: CargoCreadoOutput
+  status: 201
+}
+
+export type generarReferenciaPagoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type generarReferenciaPagoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type generarReferenciaPagoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type generarReferenciaPagoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type generarReferenciaPagoResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type generarReferenciaPagoResponseSuccess = (generarReferenciaPagoResponse201) & {
+  headers: Headers;
+};
+export type generarReferenciaPagoResponseError = (generarReferenciaPagoResponse401 | generarReferenciaPagoResponse403 | generarReferenciaPagoResponse404 | generarReferenciaPagoResponse409 | generarReferenciaPagoResponse422) & {
+  headers: Headers;
+};
+
+export const getGenerarReferenciaPagoUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/referencias-pago`
+}
+
+/**
+ * Requiere el permiso `pago:referencia:todos`, rol Gestor y un caso propio o disponible. El correo del solicitante se usa para el cargo de Openpay.
+ * @summary Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.
+ */
+export const generarReferenciaPago = async (folio: string,
+    solicitudReferenciaPago: SolicitudReferenciaPago, options?: RequestInit): Promise<generarReferenciaPagoResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getGenerarReferenciaPagoUrl(folio),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudReferenciaPago)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: generarReferenciaPagoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : generarReferenciaPagoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CargoCreado.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as generarReferenciaPagoResponseSuccess
+}
+
+
+
+
+
+export const getGenerarReferenciaPagoMutationKey = () => ['generarReferenciaPago'] as const;
+
+export const getGenerarReferenciaPagoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generarReferenciaPago>>, TError,GenerarReferenciaPagoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof generarReferenciaPago>>, TError,GenerarReferenciaPagoMutationVariables, TContext> => {
+
+const mutationKey = getGenerarReferenciaPagoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generarReferenciaPago>>, GenerarReferenciaPagoMutationVariables> = (props) => {
+          const {folio,data} = props ?? {};
+
+          return  generarReferenciaPago(folio,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerarReferenciaPagoMutationResult = NonNullable<Awaited<ReturnType<typeof generarReferenciaPago>>>
+    export type GenerarReferenciaPagoMutationBody = SolicitudReferenciaPago
+    export type GenerarReferenciaPagoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type GenerarReferenciaPagoMutationVariables = {folio: string;data: SolicitudReferenciaPago}
+
+    /**
+ * Requiere el permiso `pago:referencia:todos`, rol Gestor y un caso propio o disponible. El correo del solicitante se usa para el cargo de Openpay.
+ * @summary Genera o reutiliza una referencia SPEI o de tienda para un expediente sin cuenta.
+ */
+export const useGenerarReferenciaPago = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generarReferenciaPago>>, TError,GenerarReferenciaPagoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generarReferenciaPago>>,
+        TError,
+        GenerarReferenciaPagoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerarReferenciaPagoMutationOptions(options), queryClient);
     }
     export type verificarPagoResponse200 = {
   data: PagoTramiteOutput

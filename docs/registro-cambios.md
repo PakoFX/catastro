@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Orden de pago para un expediente sin cuenta (#245)
+
+- **Qué cambió:** el detalle de la bandeja permite al Gestor generar una referencia SPEI o Paynet en expedientes de ventanilla sin cuenta solicitante. Los casos disponibles se toman al generar la referencia. El PDF conserva la referencia vigente y el vencimiento. La confirmación y la emisión del recibo usan la conciliación y la cola existentes.
+- **Por qué:** RF-PAG-10 permite que una persona sin cuenta pague con una orden impresa. El titular permanece en el padrón. El correo capturado es el contacto del cargo de Openpay.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La migración 0091 admite expedientes sin usuario solicitante. Si se requiere volver a exigir una cuenta en base, prepara una migración posterior tras resolver los expedientes registrados sin ella.
+
 ## 2026-12-10 · Alcance de los cobros del alta (#313)
 
 - **Qué cambió:** la API exige una unidad de plano base en la propuesta inicial del alta no exenta. La [ERS](requerimientos/ERS.md#alcance-de-los-cobros-del-alta) precisa el cálculo de bloques adicionales por superficie declarada y el ajuste por el trazo validado con descuento de lo ya pagado. La cédula conserva su trámite independiente. El deslinde y el número oficial quedan fuera del cobro automático del alta.

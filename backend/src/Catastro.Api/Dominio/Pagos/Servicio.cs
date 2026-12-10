@@ -373,7 +373,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 : throw new NoEncontrado("orden de pago pendiente");
             if (orden.FechaLimite < ahora)
             {
-                throw new Conflicto("La orden venció; genera una nueva desde la página de pago");
+                throw new Conflicto(t.SolicitanteId is null
+                    ? "La orden venció; genera una nueva desde la bandeja"
+                    : "La orden venció; genera una nueva desde la página de pago");
             }
             cargos = await tx.Cargos(orden.Id, ct);
             conceptos = await tx.ConceptosDeOrden(orden.Id, ct);
@@ -381,9 +383,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx.Confirmar(ct);
         }
         string Referencia(MetodoPago m) => cargos
-            .Where(c => c.Metodo == m && c.Estado == EstadoCargo.InProgress)
+            .Where(c => c.Metodo == m && c.Estado is EstadoCargo.InProgress or EstadoCargo.ChargePending
+                && c.Referencia is not null)
             .OrderByDescending(c => c.CreadoEn)
-            .FirstOrDefault()?.Referencia ?? "Genérala en la página de pago";
+            .FirstOrDefault()?.Referencia ?? (t.SolicitanteId is null ? "Sin referencia" : "Genérala en la página de pago");
         static DateTimeOffset Local(DateTimeOffset f) => f.ToOffset(Tramites.EmisorDocumentos.HoraLocal);
         var numero = new string([.. t.Folio.Where(char.IsAsciiDigit)]);
         var ejercicio = Local(ahora).ToString("yyyy", CultureInfo.InvariantCulture);
@@ -410,7 +413,8 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             ["total"] = orden.Monto.ToString(),
             ["paynet"] = Referencia(MetodoPago.Tienda),
             ["clabe"] = Referencia(MetodoPago.Spei),
-            ["url_pago"] = $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{t.Folio}/pago",
+            ["url_pago"] = t.SolicitanteId is null ? null : $"{config.UrlPublica.TrimEnd('/')}/mis-tramites/{t.Folio}/pago",
+            ["sin_cuenta"] = t.SolicitanteId is null,
         };
         return (folioOp, datos);
     }
@@ -419,7 +423,15 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     /// El solicitante paga un trámite «por pagar». La orden se crea (o reusa) con la transacción abierta; Openpay
     /// se llama con ella cerrada; el cargo se registra después.
     /// </summary>
-    public async Task<(CargoPasarela Cargo, MetodoPago Metodo)> Pagar(Contexto ctx, string folio, MetodoCargo metodo, CancellationToken ct)
+    public Task<(CargoPasarela Cargo, MetodoPago Metodo)> Pagar(Contexto ctx, string folio, MetodoCargo metodo, CancellationToken ct) =>
+        CrearCargoTramite(ctx, folio, metodo, null, ct);
+
+    public Task<(CargoPasarela Cargo, MetodoPago Metodo)> GenerarReferencia(
+        Contexto ctx, string folio, MetodoCargo metodo, Correo correo, CancellationToken ct) =>
+        CrearCargoTramite(ctx, folio, metodo, correo, ct);
+
+    private async Task<(CargoPasarela Cargo, MetodoPago Metodo)> CrearCargoTramite(
+        Contexto ctx, string folio, MetodoCargo metodo, Correo? correoVentanilla, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var actor = ctx.ExigirActor();
@@ -429,7 +441,14 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         await using (var tx = await pg.Iniciar(ctx, ct))
         {
             var t = await TramiteVisible(tx, folio, ct);
-            if (t.SolicitanteId != actor.UsuarioId)
+            if (correoVentanilla is not null)
+            {
+                if (actor.Rol != Rol.Gestor || metodo is not (MetodoCargo.Spei or MetodoCargo.Tienda) || t.SolicitanteId is not null)
+                {
+                    throw new Prohibido("solo un Gestor puede generar referencias SPEI o de tienda para expedientes sin cuenta");
+                }
+            }
+            else if (t.SolicitanteId != actor.UsuarioId)
             {
                 throw new Prohibido("solo quien solicitó el trámite lo paga en línea");
             }
@@ -448,6 +467,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             if (t.Estado != EstadoTramite.PorPagar && !diferencia)
             {
                 throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay nada por pagar");
+            }
+            if (correoVentanilla is not null)
+            {
+                await Tramites.ServicioCasos.Llevar(tx, t, actor, ct);
             }
             if (existente is { Estado: EstadoOrdenPago.Pendiente } p && p.FechaLimite > reloj.Ahora())
             {
@@ -486,7 +509,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 return (new CargoPasarela(abierto.OpenpayId, abierto.Estado, abierto.Monto, abierto.Referencia, abierto.UrlComprobante), abierto.Metodo);
             }
             intentos = cargos.Count;
-            cliente = await tx.ClienteDe(actor.UsuarioId, ct) ?? throw new NoEncontrado("usuario");
+            cliente = correoVentanilla is { } correo
+                ? new ClienteCargo((await tx.ContribuyenteDelTramite(t.Id, ct)).Contribuyente, correo)
+                : await tx.ClienteDe(actor.UsuarioId, ct) ?? throw new NoEncontrado("usuario");
             await tx.Confirmar(ct);
         }
 
