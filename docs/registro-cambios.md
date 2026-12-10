@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · El Director devuelve al Gestor la baja o el cambio de propietario (MIG-3, #236)
+
+- **Qué cambió:** en la orden de trabajo de una baja o un cambio de propietario, el Director tiene «Devolver al Gestor» con motivo obligatorio (`POST /ordenes-trabajo/{id}/devolver`). La orden pasa al estado nuevo `devuelta` (migración 0076) y el trámite regresa con el Gestor: la baja o lo exento a `en_revision`, y el cambio de propietario pagado a `pagado`, sin otro cobro (§8.1 de la ERS, flecha nueva `pagado → observaciones`). El Gestor ve el motivo en su bandeja y en el panel «Caso», pide al solicitante un documento nuevo (también uno ya aprobado, que se reabre) y, con el expediente aprobado, usa «Reenviar a autorización» (`POST /tramites/{folio}/caso/reenviar`): la misma orden vuelve a `por_autorizar` y no se abre otra. Con una oposición sin resolver no se puede devolver. Las pantallas son temporales, con componentes existentes y sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #236. Antes el Director solo podía autorizar o rechazar estos movimientos, porque no tienen trazo que regresar al editor. Reglas acordadas con Evelyn el 9 dic 2026. Alta, fusión, subdivisión y cambio de zona siguen igual.
+- **Commit:** `pendiente` (7 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. La migración 0076 se queda en la base: el valor `devuelta` del enum no se puede quitar sin rehacer el tipo, y las funciones de oposición y `reabrir_documento` siguen aceptando la orden devuelta. Antes de revertir, autoriza, cancela o reenvía las órdenes que estén en `devuelta`.
+
 ## 2026-12-09 · Sugerencia de cobros del alta por superficie declarada (#313)
 
 - **Qué cambió:** el Gestor puede consultar el plano base y los bloques adicionales sugeridos a partir de la superficie declarada y las tarifas vigentes. Puede cargar esas cantidades en el formulario y revisarlas antes del envío. El panel explica que una fracción de bloque cuenta como un bloque completo. El servidor admite hasta un plano base y valida el máximo de bloques que resulta de la superficie declarada. La consulta preserva el estado, la asignación y la posibilidad de cancelación. Al volver a proponer, la orden devuelta conserva su motivo y sus conceptos.
@@ -292,7 +299,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** en `FirmaDirector.tsx`, al regresar una constancia, el diálogo dice «volverá a subir: <documento elegido>» en vez de «el documento elegido». Sigue siendo la pantalla temporal; el diseño final es de Kat.
 - **Por qué:** en la prueba en el navegador del #234, el Director no veía en la confirmación cuál documento iba a reabrir.
-- **Commit:** `pendiente`
+- **Commit:** `533b78d`
 - **Cómo revertirlo:** `git revert <hash>`. No escribe en la base.
 
 ## 2026-12-09 · Contraste y verificación desde la portada (KAT-1, #183)
