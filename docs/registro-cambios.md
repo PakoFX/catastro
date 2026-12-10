@@ -35,6 +35,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `192253e` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que quite los disparadores `reenvio_*`, las funciones de 0077 y los tipos `devolver`/`reenviar` (antes, borrar esas filas de `caso_movimiento`). Las devoluciones anteriores a 0077 no aparecen en el historial.
 
+## 2026-12-09 · Un vecino también se puede oponer al cambio de propietario (EVE-9, #221)
+
+- **Qué cambió:**
+  - Migración **0078**: nueva `tramites.puede_oponerse(predio, persona)`. Se pueden oponer el dueño vigente del predio y el dueño vigente de un predio colindante (a 1 m o menos). El comprador y un tercero sin predio al lado, no.
+  - `oposiciones_pendientes`, `oponerse` y `oponerse_en_ventanilla` usan esa regla. El plazo de 15 días hábiles y una sola oposición por trámite no cambian.
+  - El aviso de Mis predios dice «sobre tu predio o uno colindante» y, con una oposición ya hecha, «Ya hay una oposición registrada», porque pudo hacerla otra persona.
+  - ERS RF-MOV-02 dice quién se puede oponer. En el contrato solo cambian dos descripciones.
+- **Por qué:** RF-MOV-02 habla de oposición vecinal, pero solo se podía oponer el dueño del predio.
+- **Pruebas:** integración `Eve_9_OposicionDeUnVecino`: el tercero no ve el aviso ni se opone (404), el comprador tampoco, el vecino fuera de plazo da 409 y dentro de plazo se opone y el predio pasa a controversia; después nadie más se opone. Falla sin la migración. Toda la integración: 299/299. e2e de cambio de propietario y Mis predios.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que restaure las tres funciones de 0076 y borre `tramites.puede_oponerse`.
+
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
 
 - **Qué cambió:** se movieron las acciones del caso, la reasignación, la captura y la firma a la columna ancha. El detalle tiene reintento, los datos de la solicitud tienen una tarjeta y los avisos usan texto para el personal.
@@ -200,7 +212,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Integración `Eve_8_SugerenciasPorCurpYRfc`: por CURP y por RFC; sin acceso al predio sugerido; deja de sugerirse al vincularlo; nada si el dueño ya probó su identidad; 403 para el personal. También pasa la prueba del contrato.
   - e2e en `mis-predios-mapa.spec.ts`: lista, elegir llena el dato, sin brincos al cargar y aviso sin sugerencias, en escritorio y teléfono.
   - Toda la integración: 277/277. Web: typecheck, 83 unitarias y build.
-- **Commit:** `pendiente`
+- **Commit:** `165f4c9`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva con `DROP FUNCTION padron.predios_sugeridos()`. No toca datos.
 
 ## 2026-12-09 · Presentación del repositorio: insignias, equipo, plantilla de PR y política de seguridad

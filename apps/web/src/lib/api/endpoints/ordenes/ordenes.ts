@@ -1469,8 +1469,8 @@ export const getMisOposicionesUrl = () => {
 }
 
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export const misOposiciones = async ( options?: RequestInit): Promise<misOposicionesResponseSuccess> => {
 
@@ -1532,8 +1532,8 @@ export type MisOposicionesQueryError = globalThis.Error & { info?: Problema; sta
 
 
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>> & Pick<
@@ -1546,8 +1546,8 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>> & Pick<
@@ -1560,16 +1560,16 @@ export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposicion
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios, con su plazo para oponerte.
-Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: cambios de propietario pedidos sobre tus predios o sobre uno colindante, con su plazo
+para oponerte. Permiso `predio:ver:propios`.
  */
 export function useMisOposiciones<TData = Awaited<ReturnType<typeof misOposiciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof misOposiciones>>, TError, TData>>, fetch?: RequestInit}
@@ -2042,8 +2042,8 @@ export const getOponerseUrl = (folio: string,) => {
 }
 
 /**
- * @summary RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia
-y el Director la resuelve. Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio
+pasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.
  */
 export const oponerse = async (folio: string,
     cuerpoOposicion: CuerpoOposicion, options?: RequestInit): Promise<oponerseResponseSuccess> => {
@@ -2124,8 +2124,8 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type OponerseMutationVariables = {folio: string;data: CuerpoOposicion}
 
     /**
- * @summary RF-MOV-02: el propietario vigente se opone dentro del plazo. El predio pasa a controversia
-y el Director la resuelve. Permiso `predio:ver:propios`.
+ * @summary RF-MOV-02: el dueño vigente del predio o de uno colindante se opone dentro del plazo. El predio
+pasa a controversia y el Director la resuelve. Permiso `predio:ver:propios`.
  */
 export const useOponerse = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof oponerse>>, TError,OponerseMutationVariables, TContext>, fetch?: RequestInit}
