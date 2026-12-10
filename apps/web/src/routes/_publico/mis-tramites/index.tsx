@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
-import faro from '@/assets/banner-tramites-faro.jpg'
+import faro from '@/assets/banner-tramites-faro.webp'
 import { Chip } from '@/components/datos/Chip'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
