@@ -180,8 +180,11 @@ test('RF-MOV-01 · el alta envía la colonia, el punto, la calle del mapa y la d
   await expect(dialogo.getByText('Elige calles distintas')).toBeVisible()
   await dialogo.getByRole('combobox', { name: 'Entre la calle (opcional)' }).click()
   await page.getByRole('option', { name: 'Ignacio Zaragoza · a 45 m' }).click()
-  await dialogo.getByRole('combobox', { name: '¿Qué hay en el terreno? (opcional)' }).click()
-  await page.getByRole('option', { name: 'Casa de 2 pisos', exact: true }).click()
+  // #306: tarjetas con radio; «No sé» va elegida mientras no se diga otra cosa.
+  const terreno = dialogo.getByRole('group', { name: '¿Qué hay en el terreno? (opcional)' })
+  await expect(terreno.getByRole('radio', { name: /^No sé/ })).toBeChecked()
+  await terreno.getByRole('radio', { name: /^Casa de 2 pisos/ }).check()
+  await expect(terreno.getByRole('radio', { name: /^Casa de 2 pisos/ })).toBeChecked()
 
   const solicitud = page.waitForRequest((r) => r.url().endsWith('/api/v1/tramites/alta') && r.method() === 'POST')
   await dialogo.getByRole('button', { name: 'Solicitar alta' }).click()
