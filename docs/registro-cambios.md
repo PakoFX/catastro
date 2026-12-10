@@ -32,6 +32,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** registrar predios fuera de la mancha urbana y continuar el alta cuando falta cartografía en el padrón.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. Si ya se aplicó la migración 0070, revertir sus funciones en una migración posterior. Los sectores, predios y propuestas registrados se conservan.
+
+## 2026-12-09 · La representación pide instrumento público o carta poder notariada (EVE-7, #219)
+
+- **Qué cambió:**
+  - Migración **0071**: el documento `CARTA_PODER` deja de llamarse «Carta poder simple con copia de INE de testigos» y ahora se llama «Instrumento público o carta poder notariada».
+  - La condición en la cédula y en la constancia ahora dice «Solo si el predio es de otra persona: instrumento público o carta poder notariada».
+  - La clave no cambia y acepta cualquiera de los dos documentos. El Gestor rechaza, con motivo, una carta simple o sin notariar.
+  - El expediente del alta de otra persona, la cédula y la constancia de un predio ajeno ya la piden como obligatoria. Sin ella no se pueden mandar a revisión.
+- **Por qué:** RF-MOR-04 y RF-MOR-05 piden instrumento público o carta poder notariada, no una carta simple.
+- **Pruebas:**
+  - `Rf_Mor_03_SeguirConPermisoDelDueno` revisa que la cédula, la constancia y el alta de otra persona pidan «Instrumento público o carta poder notariada» como obligatorio. Falla sin la migración.
+  - La misma prueba revisa que, sin ella, «enviar a revisión» responda 409 y el trámite se quede en «recibido», y que una carta simple se rechace.
+  - Toda la integración: 276/276.
+- **Pendiente de otra área:** los textos públicos de la Ayuda y de las fichas de trámites todavía dicen «carta poder simple» (#368, Kat).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese el nombre y las condiciones. No borra datos.
+
 ## 2026-12-09 · Proporciones de las pantallas de acceso
 
 - **Qué cambió:** se recuperaron el panel institucional más ancho, el fondo con patrón y las columnas de igual altura. Los errores generales aparecen al final del formulario para mantener los campos cerca del encabezado.
@@ -64,7 +81,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Las solicitudes pendientes se quedan; el dueño nuevo las ve y decide.
 - **Por qué:** RF-MOR-03: se sigue un predio ajeno solo con permiso de su dueño, y el dueño de ahora es quien decide.
 - **Pruebas:** `Eve_6_SeguirUnPredioQueCambiaDeDueno` falla sin la migración y pasa con ella. Revisa que, tras el cambio de dueño, la notaría pierde el acceso y puede pedirlo otra vez, que el acceso vuelve solo cuando acepta el dueño nuevo, y que un cambio de dueño por otro camino también se destraba al volver a pedir. Toda la integración: 272/272.
-- **Commit:** `pendiente`
+- **Commit:** `c2e1cad`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese `pedir_seguimiento` y `quitar_vinculos_de_exduenos` a como estaban en la 0042 y la 0068. No borra datos.
 
 ## 2026-12-09 · Quien vende su parte pierde también el acceso que tenía por vínculo (EVE-5, #217)
