@@ -49,6 +49,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <commit>`.
 
+## 2026-12-09 · Acceso directo a Ayuda para el personal (#323)
+
+- **Qué cambió:** la barra del personal suma un enlace de 44 px a Ayuda con nombre accesible y foco visible. El portal y Mis predios conservan sus botones de Ayuda fuera del menú principal.
+- **Por qué:** encontrar las preguntas frecuentes desde el área de trabajo.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
 
 - **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
