@@ -19,7 +19,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - El encabezado usa tokens y `<Button asChild>`.
   - El tema es un interruptor con `aria-pressed`.
   - El pie usa `<Link>` y lleva a `/servicios/cedula` y `/servicios/no_adeudo`.
-  - Tamaños reales del logo y del banner; `Panel` y `MarcoTabla` con `rounded-2xl` (y `Panel` con `p-6`), como pide la guía.
+  - Tamaños reales del logo y del banner; `Panel` y `MarcoTabla` con `rounded-2xl` (radio de 16 px, como pide la guía). El padding de `Panel` se queda en `p-5`: con `p-6` el texto de «Tu cédula» pasaba a dos renglones y los botones brincaban al terminar (`emision.spec.ts`).
 - **Por qué:** issue #197. `--chart-2` en oscuro se deja: es la paleta invertida y separa las series. Lo tomó Eve con el acuerdo de Kat.
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
