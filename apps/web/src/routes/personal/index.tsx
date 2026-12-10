@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Activity, AlertTriangle, Gauge, Inbox, ListRestart, MapPinned, UserPlus, Users } from 'lucide-react'
+import { Activity, AlertTriangle, Gauge, Inbox, ListRestart, UserPlus, Users } from 'lucide-react'
 
 import { Barras, Columnas } from '@/components/datos/Barras'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Indicador } from '@/components/datos/Indicador'
 import { Panel } from '@/components/datos/Panel'
-import { Button } from '@/components/ui/button'
+import { TableroTramites } from '@/components/personal/TableroTramites'
 import { FechaPortada } from '@/components/inicio/Portada'
 import { getResumenPanelQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getResumenTrabajosQueryOptions } from '@/lib/api/endpoints/trabajos/trabajos'
@@ -27,8 +27,8 @@ function Inicio() {
   const consultaCola = useQuery({ ...getResumenTrabajosQueryOptions(), enabled: verCola })
   const panel = consultaPanel.data?.data
   const cola = consultaCola.data?.data
-  const verCasos = sesion.rol === 'GES' && puede('tramite:ver:todos')
-  const verOrdenes = sesion.rol === 'GES' && puede('predio:trazar:ot')
+  const rolOperativo = sesion.rol === 'GES' || sesion.rol === 'DIR' ? sesion.rol : undefined
+  const verTrabajo = rolOperativo && puede('tramite:ver:todos')
   const cargaUsuarios = consultaPanel.isPending && puede('usuario:administrar:todos')
   const cargaSolicitudes = consultaPanel.isPending && puede('bitacora:leer:todos')
   const cargaCola = verCola && consultaCola.isPending
@@ -53,26 +53,7 @@ function Inicio() {
         <FechaPortada variante="fichas" />
       </div>
 
-      {(verCasos || verOrdenes) && (
-        <Panel titulo="Accesos de trabajo">
-          <div className="flex flex-wrap gap-3">
-            {verCasos && (
-              <Button asChild variant="outline">
-                <Link to="/personal/bandeja" search={{ caso: 'mios', pagina: 1 }}>
-                  <Inbox aria-hidden /> Mis casos
-                </Link>
-              </Button>
-            )}
-            {verOrdenes && (
-              <Button asChild variant="outline">
-                <Link to="/personal/ordenes" search={{}}>
-                  <MapPinned aria-hidden /> Órdenes de trabajo
-                </Link>
-              </Button>
-            )}
-          </div>
-        </Panel>
-      )}
+      {verTrabajo && <TableroTramites rol={rolOperativo} permisos={sesion.permisos} />}
 
       {consultaPanel.isError && <ErrorConsulta consulta={consultaPanel} />}
       {verCola && consultaCola.isError && <ErrorConsulta consulta={consultaCola} />}
@@ -135,7 +116,7 @@ function Inicio() {
         </Panel>
       )}
 
-      {consultaPanel.isSuccess && (!verCola || consultaCola.isSuccess) && !hayIndicadores && !panel?.bitacora_7_dias && !verCasos && !verOrdenes && (
+      {consultaPanel.isSuccess && (!verCola || consultaCola.isSuccess) && !hayIndicadores && !panel?.bitacora_7_dias && !verTrabajo && (
         <section className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-16 text-center">
           <Inbox className="size-12 text-muted-foreground" aria-hidden />
           <h2 className="text-sh1">No hay indicadores disponibles</h2>

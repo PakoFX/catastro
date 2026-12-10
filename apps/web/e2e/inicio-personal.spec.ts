@@ -60,6 +60,7 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
       json: { rol, nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos },
     }))
     await page.route('https://api.open-meteo.com/v1/forecast?**', (peticion) => peticion.fulfill({ status: 503 }))
+    await page.route('**/api/v1/tramites?**', (peticion) => peticion.fulfill({ json: { elementos: [], total: 0 } }))
     let responder = () => {}
     const espera = new Promise<void>((resolver) => { responder = resolver })
     let corregido = false
@@ -94,5 +95,55 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await expect(alerta).toHaveCount(0)
     if (rol === 'GES') await expect(page.getByRole('link', { name: 'Mis casos' })).toBeVisible()
     else await expect(indicadores).toHaveAttribute('aria-busy', 'false')
+  })
+}
+
+for (const rol of ['GES', 'DIR'] as const) {
+  test(`KAT-24: ${rol} ve trabajo pendiente y enlaces al caso o al editor`, async ({ page }, info) => {
+    await page.setViewportSize({ width: info.project.name === 'telefono' ? 360 : 1280, height: 800 })
+    const permisos = rol === 'GES' ? ['predio:trazar:ot'] : ['movimiento:autorizar:todos', 'cobro:autorizar:todos', 'cedula:firmar:todos']
+    await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+      json: { rol, nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: ['tramite:ver:todos', ...permisos] },
+    }))
+    await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
+    const base = { fecha_solicitud: '2026-12-01T12:00:00Z', fecha_limite: '2026-12-09', titular: 'Demo Ciudadano' }
+    const elementos = rol === 'GES' ? [
+      { ...base, folio: 'CAT-2026-000041', tipo: 'alta', estado: 'por_autorizar', mio: true, dias_habiles: 1, orden: { id: 42, estado: 'abierta' } },
+      { ...base, folio: 'CAT-2026-000042', tipo: 'baja', estado: 'en_revision', mio: true, dias_habiles: 8, devolucion: 'Adjuntar el croquis actualizado' },
+    ] : [
+      { ...base, folio: 'CAT-2026-000043', tipo: 'alta', estado: 'en_revision', dias_habiles: -1 },
+      { ...base, folio: 'CAT-2026-000044', tipo: 'fusion', estado: 'por_autorizar', dias_habiles: 5, orden: { id: 44, estado: 'por_autorizar' } },
+      { ...base, folio: 'CAT-2026-000045', tipo: 'cedula', estado: 'por_autorizar', dias_habiles: 3 },
+    ]
+    await page.route('**/api/v1/tramites?**', (peticion) => {
+      const parametros = new URL(peticion.request().url()).searchParams
+      expect(parametros.get('caso')).toBe(rol === 'GES' ? 'mios' : null)
+      expect(parametros.get('abiertos')).toBe('true')
+      return peticion.fulfill({ json: { elementos, total: elementos.length } })
+    })
+    await page.route('**/api/v1/tramites/*/cobros', (peticion) => peticion.fulfill({
+      json: {
+        listo: false, tarifas: [],
+        propuesta: peticion.request().url().includes('000043')
+          ? { estado: 'por_autorizar', monto: '500.00', conceptos: [] }
+          : null,
+      },
+    }))
+    await page.route('**/api/v1/ordenes-trabajo/42', (peticion) => peticion.fulfill({ status: 404 }))
+    await page.goto('/personal')
+    const tablero = page.getByRole('region', { name: 'Bandeja de trabajo' })
+    const bloque = (titulo: RegExp) => tablero.getByRole('heading', { name: titulo }).locator('..')
+    if (rol === 'GES') {
+      await expect(bloque(/Mis casos abiertos/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()
+      await expect(bloque(/Devueltos por Direcci.n/)).toContainText('Adjuntar el croquis actualizado')
+      await expect(bloque(/Vencen pronto/).getByRole('link', { name: 'CAT-2026-000041' })).toBeVisible()
+      await bloque(/rdenes por trazar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000041' }).click()
+      await expect(page).toHaveURL(/\/personal\/ordenes\/42$/)
+    } else {
+      await expect(bloque(/Cobros por autorizar/).getByRole('link', { name: 'CAT-2026-000043' })).toHaveAttribute('href', '/personal/bandeja/CAT-2026-000043')
+      await expect(bloque(/Trazos por autorizar/).getByRole('link', { name: 'Abrir orden de CAT-2026-000044' })).toHaveAttribute('href', '/personal/ordenes/44')
+      await expect(bloque(/Documentos por firmar/).getByRole('link', { name: 'CAT-2026-000045' })).toBeVisible()
+      await expect(bloque(/Casos vencidos/).getByRole('link', { name: 'CAT-2026-000043' })).toBeVisible()
+    }
   })
 }
