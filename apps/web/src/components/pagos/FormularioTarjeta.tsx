@@ -90,8 +90,10 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <Campo control={form.control} name="vencimiento" etiqueta="Vencimiento">
             {(campo) => (
-              <Input {...campo} placeholder="MM/AA" inputMode="numeric" autoComplete="cc-exp" onChange={(e) => {
-                e.currentTarget.value = e.currentTarget.value.replace(/^(\d{2})(\d{1,2})$/, '$1/$2')
+              <Input {...campo} placeholder="MM/AA" inputMode="numeric" maxLength={5} autoComplete="cc-exp" onChange={(e) => {
+                // Solo 4 dígitos (MMAA) y la diagonal la pone el campo.
+                const d = digitos(e.currentTarget.value).slice(0, 4)
+                e.currentTarget.value = d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d
                 campo.onChange?.(e)
               }} />
             )}
