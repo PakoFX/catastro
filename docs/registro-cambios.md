@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor de trazos tiene satelital y botón para volver al trazo (RF-EDI-01, #564)
+
+- **Qué cambió:** `MapaEditor` tiene el mismo selector «Plano / Satelital» del visor; sobre la foto, manzanas y predios existentes se pintan en claro y el relleno de las manzanas queda transparente (sigue sirviendo para iluminar la manzana bajo el cursor y la destino). Nuevo botón «Ver el trazado» que regresa el mapa al trazo (o a los predios de la orden si aún no hay trazo). El satelital de Esri (`estilo.ts`, también en el visor) tiene tope en z18: en z19 Esri responde «Map data not yet available» en todo el municipio, y con el tope el mapa amplía la foto de z18.
+- **Por qué:** Pako pidió ubicar el terreno con la foto y no perder el trazo al moverse.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
+
 ## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
 
 - **Qué cambió:**

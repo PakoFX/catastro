@@ -32,7 +32,9 @@ const esri = (servicio: string): maplibregl.RasterSourceSpecification => ({
   tileSize: 256,
   tiles: [`https://server.arcgisonline.com/ArcGIS/rest/services/${servicio}/MapServer/tile/{z}/{y}/{x}`],
   attribution: '© Esri, OpenStreetMap y colaboradores',
-  maxzoom: 19,
+  // En Coatzacoalcos Esri tiene foto hasta z18; en z19 responde «Map data not yet available».
+  // Con el tope en 18 el mapa amplía la última foto buena al acercarse más.
+  maxzoom: 18,
 })
 
 export const fuente = ['Open Sans Semibold']
