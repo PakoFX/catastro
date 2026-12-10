@@ -12,6 +12,11 @@ export const ResumenTramite = zod.object({
   "clave": zod.string().nullish(),
   "direccion": zod.string().nullish(),
   "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.'),
+  "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
+  "orden": zod.union([zod.null(),zod.object({
+  "id": zod.int(),
+  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.')
+}).describe('MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.')]).optional(),
   "dias_habiles": zod.int().nullish().describe('Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó.'),
   "estado": zod.string(),
   "fecha_limite": zod.iso.date().describe('15 días hábiles desde la solicitud (RF-TRA-04).'),
