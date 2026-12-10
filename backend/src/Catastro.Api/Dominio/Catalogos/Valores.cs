@@ -160,16 +160,36 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
 
     private static string Pesos(Dinero d) => "$" + d.ComoDecimal.ToString("N2", CultureInfo.InvariantCulture);
 
+    internal static string MotivoPropuesta(string? texto)
+    {
+        var motivo = (texto ?? "").Trim();
+        if (motivo.Length is < 5 or > 2000)
+        {
+            throw new Validacion("motivo", "Explica el motivo en 5 a 2000 caracteres");
+        }
+        return motivo;
+    }
+
+    internal static async Task<(JsonObject Datos, string Descripcion)> DatosManzana(PgTx tx, long region, string nombre, int? numero, string geojson, CancellationToken ct)
+    {
+        if (numero is not (>= 1 and <= 999))
+        {
+            throw new Validacion("numero", "Escribe un número de 1 a 999");
+        }
+        var codigo = numero.Value.ToString("000", CultureInfo.InvariantCulture);
+        if (await tx.MotivoNoManzana(region, codigo, geojson, ct) is { } no)
+        {
+            throw new Validacion("poligono", no);
+        }
+        return (new JsonObject { ["region_id"] = region, ["numero"] = codigo, ["geojson"] = geojson }, $"Manzana {codigo} en {nombre}");
+    }
+
     public async Task<PropuestaValor> Proponer(Contexto ctx, SolicitudValor c, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(c);
         var actor = ctx.ExigirRol(Rol.Gestor);
-        var motivo = (c.Motivo ?? "").Trim();
-        if (motivo.Length is < 5 or > 2000)
-        {
-            throw new Validacion("motivo", "Explica el motivo en 5 a 2000 caracteres");
-        }
+        var motivo = MotivoPropuesta(c.Motivo);
         if (c.Desde < reloj.Hoy())
         {
             throw new Validacion("desde", "Elige hoy o una fecha posterior");
@@ -204,18 +224,7 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                 descripcion = $"{nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {c.Servicio.Replace('_', ' ')}";
                 break;
             case "manzana":
-                if (c.Numero is not (>= 1 and <= 999))
-                {
-                    throw new Validacion("numero", "Escribe un número de 1 a 999");
-                }
-                var numero = c.Numero.Value.ToString("000", CultureInfo.InvariantCulture);
-                var geojson = ServicioOrdenes.Poligono(c.Poligono ?? []);
-                if (await tx.MotivoNoManzana(c.Objetivo, numero, geojson, ct) is { } no)
-                {
-                    throw new Validacion("poligono", no);
-                }
-                datos = new JsonObject { ["region_id"] = c.Objetivo, ["numero"] = numero, ["geojson"] = geojson };
-                descripcion = $"Manzana {numero} en {nombre}";
+                (datos, descripcion) = await DatosManzana(tx, c.Objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
                 break;
             default:
                 throw new Validacion("tipo", "Elige suelo, construccion, zona, servicio o manzana");

@@ -109,6 +109,67 @@ test('RF-EDI-03 · la validación en vivo llega sin mover el panel', async ({ pa
   await expect(page.getByText('0.8 %')).toBeVisible()
 })
 
+test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el lote', async ({ page }) => {
+  const gestor = { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }
+  const sinManzana = {
+    ...valida,
+    valida: false,
+    manzana: null,
+    problema: 'El trazo no cae dentro de una manzana',
+    lotes: [{ ...lote, manzana: null }],
+  }
+  let aprobada = false
+  let actual = orden('abierta')
+  await simularApi(page, gestor, actual)
+  await page.route('**/api/v1/ordenes-trabajo/42', (r) => r.fulfill({ json: actual }))
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({ json: aprobada ? valida : sinManzana }))
+  await page.route('**/api/v1/valores/catalogo', (r) => r.fulfill({
+    json: { colonias: [], tipologias: [], servicios: [], regiones: [{ id: 6, nombre: 'Región 01-06', detalle: 'urbana' }] },
+  }))
+  await page.route('**/api/v1/ordenes-trabajo/42/propuestas-manzana', (r) => {
+    expect(r.request().postDataJSON()).toEqual({
+      objetivo: 6,
+      numero: 87,
+      motivo: 'Manzana indicada en el croquis',
+      lote: anillo,
+      poligono: [[-94.4588, 18.1451], ...anillo.slice(1)],
+    })
+    actual = orden('en_trazo', { validacion: sinManzana })
+    return r.fulfill({ json: actual })
+  })
+  await page.goto('/personal/ordenes/42')
+  const enviarLote = page.getByRole('button', { name: 'Enviar a autorización' })
+  await expect(enviarLote).toBeDisabled()
+  await page.getByRole('button', { name: 'Proponer manzana nueva' }).click()
+  const longitud = page.getByLabel(/Longitud del vértice 1 \(Vértices de la manzana/)
+  await longitud.fill('-94.4588')
+  await longitud.press('Tab')
+  await page.getByRole('button', { name: 'Enviar propuesta' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Proponer manzana nueva' })
+  await dialogo.getByRole('combobox', { name: 'Región' }).click()
+  await page.getByRole('option', { name: 'Región 01-06' }).click()
+  await dialogo.getByLabel('Número de manzana').fill('87')
+  await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
+  await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
+  await expect(page.getByText('Manzana propuesta al Director')).toBeVisible()
+  await expect(page.getByLabel(/Longitud del vértice 1 \(Vértices \(WGS84/)).toHaveValue('-94.4587000')
+  await expect(enviarLote).toBeDisabled()
+  aprobada = true
+  await page.getByRole('button', { name: 'Revalidar lote' }).click()
+  await expect(enviarLote).toBeEnabled()
+})
+
+test('PAK-19 · el sector rural previsto permite enviar el lote a autorización', async ({ page }) => {
+  await simularApi(page, { ...editor, permisos: [...editor.permisos, 'valor:proponer:todos'] }, orden('abierta'))
+  await page.route('**/api/v1/ordenes-trabajo/42/validar', (r) => r.fulfill({
+    json: { ...valida, manzana: null, sector_rural: '900', lotes: [{ ...lote, manzana: null }] },
+  }))
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByText('Sector rural previsto 900')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Proponer manzana nueva' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Enviar a autorización' })).toBeEnabled()
+})
+
 test('RF-EDI-04 · el Director autoriza el alta y aparece la clave', async ({ page }) => {
   await simularApi(page, autorizador, orden('por_autorizar', { validacion: valida }))
   await page.goto('/personal/ordenes/42')

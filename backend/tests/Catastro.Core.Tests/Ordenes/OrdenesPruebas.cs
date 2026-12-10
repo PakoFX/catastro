@@ -166,6 +166,18 @@ public class OrdenesPruebas
         Assert.Contains("1 predio nuevo", new UbicacionClave(1, "01", "001", "002", 1000).SinClaves(1), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true, true, null, true)]
+    [InlineData(false, true, null, false)]
+    [InlineData(true, false, null, false)]
+    [InlineData(true, true, "Predio existente", false)]
+    public void Pak_19_ElSectorRuralNoRelajaLasDemasValidaciones(bool poligonoValido, bool dentro, string? traslape, bool valida)
+    {
+        var lote = new ValidacionTrazo(poligonoValido, 64m, dentro, null, traslape, "900");
+        Assert.Equal(valida, lote.EsValido);
+        Assert.Equal(valida, ReglasOrdenes.Evaluar(TipoTramite.Alta, [lote], false, null, 64m).EsValida);
+    }
+
     /// <summary>RF-MOV-03 (EVE-3): el trazo de la fusión es la unión de los predios, con 0.5 % o 1 m² de tolerancia.</summary>
     [Theory]
     [InlineData(0, 0, null)]

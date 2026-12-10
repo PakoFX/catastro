@@ -20,7 +20,10 @@ export function ResumenTrazo({
   const diferencia = v ? (Math.abs(Number(v.area_m2) - Number(referencia)) / Number(referencia)) * 100 : undefined
   const revisiones: [string, boolean | undefined][] = [
     ['Dentro del límite municipal', v?.dentro_municipio],
-    [v?.manzana ? `Dentro de la manzana ${v.manzana}` : 'Dentro de una manzana', v ? !!v.manzana : undefined],
+    [
+      v?.manzana ? `Dentro de la manzana ${v.manzana}` : v?.sector_rural ? `Sector rural ${v.sector_rural} al autorizar` : 'Dentro de una manzana',
+      v ? !!(v.manzana || v.sector_rural) : undefined,
+    ],
     [v?.traslape ? `Se encima con el predio ${v.traslape}` : 'Sin traslape con predios activos', v ? !v.traslape : undefined],
   ]
   if (subdivision)

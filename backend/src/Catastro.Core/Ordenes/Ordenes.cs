@@ -121,16 +121,17 @@ public sealed class OrdenTrabajo
 /// <param name="AreaM2">Área en UTM 15N (RF-EDI-02).</param>
 /// <param name="Manzana">Número de la manzana que lo contiene, si alguna.</param>
 /// <param name="Traslape">Clave (o «en trámite N») del primer predio con el que se traslapa.</param>
-public sealed record ValidacionTrazo(bool Valida, decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape)
+/// <param name="SectorRural">Número disponible al validar un alta rural sin manzana.</param>
+public sealed record ValidacionTrazo(bool Valida, decimal AreaM2, bool DentroMunicipio, string? Manzana, string? Traslape, string? SectorRural = null)
 {
-    /// <summary>RF-EDI-03: dentro del municipio y de una manzana, sin traslape.</summary>
-    public bool EsValido => Valida && DentroMunicipio && Manzana is not null && Traslape is null;
+    /// <summary>RF-EDI-03: dentro del municipio, sin traslape y con manzana o sector rural previsto.</summary>
+    public bool EsValido => Valida && DentroMunicipio && (Manzana is not null || SectorRural is not null) && Traslape is null;
 
     /// <summary>El primer problema, para el 422 al guardar.</summary>
     public string? Problema() =>
         !Valida ? "El polígono se cruza consigo mismo"
         : !DentroMunicipio ? "El trazo queda fuera del límite municipal"
-        : Manzana is null ? "El trazo no cae dentro de una manzana"
+        : Manzana is null && SectorRural is null ? "El trazo no cae dentro de una manzana"
         : Traslape is { } p ? $"El trazo se encima con el predio {p}"
         : null;
 }
@@ -343,7 +344,9 @@ public interface IRepoOrdenes
     Task GuardarOrdenTrabajo(OrdenTrabajo ot, CancellationToken ct = default);
 
     /// <summary><paramref name="geojson"/> = un Polygon en WGS84. <paramref name="excluir"/>: predios de la misma OT.</summary>
-    Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, CancellationToken ct = default);
+    Task<ValidacionTrazo> ValidarTrazo(IReadOnlyList<PredioId> excluir, string geojson, PredioId? alta, CancellationToken ct = default);
+
+    Task CrearSectorRural(long ot, CancellationToken ct = default);
 
     /// <summary>¿Algún par de lotes comparte interior? ¿Quedan dentro de <paramref name="origen"/>?</summary>
     Task<(bool Encimados, bool? Dentro)> RevisarLotes(PredioId? origen, IReadOnlyList<string> lotes, CancellationToken ct = default);

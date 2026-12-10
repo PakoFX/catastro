@@ -19,6 +19,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Altas rurales y propuestas de manzana desde el editor (PAK-19, #300)
+
+- **Qué cambió:** las altas rurales sin manzana validan con un sector 900–999. El Director lo registra al autorizar, en la misma transacción que asigna la clave. Desde el editor, el Gestor puede guardar el lote y proponer su manzana para aprobación en Zonas y valores.
+- **Por qué:** registrar predios fuera de la mancha urbana y continuar el alta cuando falta cartografía en el padrón.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Si ya se aplicó la migración 0070, revertir sus funciones en una migración posterior. Los sectores, predios y propuestas registrados se conservan.
 ## 2026-12-09 · Proporciones de las pantallas de acceso
 
 - **Qué cambió:** se recuperaron el panel institucional más ancho, el fondo con patrón y las columnas de igual altura. Los errores generales aparecen al final del formulario para mantener los campos cerca del encabezado.
