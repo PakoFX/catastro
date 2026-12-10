@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FormularioVerificar, extraerCodigo } from '@/components/verificador/FormularioVerificar'
 import { ALTO_RESULTADO, ResultadoVerificacion } from '@/components/verificador/ResultadoVerificacion'
@@ -25,15 +26,18 @@ function Verificar() {
       {noExiste ? (
         <ResultadoVerificacion verificacion={null} />
       ) : consulta.isError ? (
-        <p role="alert" className={cn('flex items-center rounded-xl border p-5 text-destructive', ALTO_RESULTADO)}>
-          {interpretarError(consulta.error).message}
-        </p>
+        <div className={cn('flex flex-col items-start justify-center gap-4 rounded-xl border bg-card p-5 shadow-sm', ALTO_RESULTADO)}>
+          <p role="alert" className="text-destructive">{interpretarError(consulta.error).message}</p>
+          <Button variant="outline" onClick={() => void consulta.refetch()}>Reintentar</Button>
+        </div>
       ) : consulta.data ? (
         <ResultadoVerificacion verificacion={consulta.data.data} />
       ) : (
-        <Skeleton className={cn('w-full', ALTO_RESULTADO)} />
+        <div role="status" aria-busy="true" aria-label="Verificando el documento">
+          <Skeleton className={cn('w-full rounded-xl', ALTO_RESULTADO)} />
+        </div>
       )}
-      <FormularioVerificar />
+      <FormularioVerificar etiqueta="Verificar otro documento" />
     </div>
   )
 }
