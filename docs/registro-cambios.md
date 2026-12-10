@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
+
+- **Qué cambió:** la migración `0092_administrador_ve_el_mapa.sql` le da `predio:ver:todos` al ADM. La RLS de `cartografia.predio` ya lo incluía (0086).
+  - Ve la búsqueda de predios, las fichas y geometrías ajenas, las teselas, el «Visor cartográfico» (sin candado) y el historial de recibos del predial.
+  - Solo lectura: sin predios propios, y no vincula, traza, autoriza ni cobra.
+  - Prueba nueva: `AdministradorVePruebas`. ADR-0011, ERS (matriz y §4.2) y guía actualizados.
+  - Lo que toca módulos de otros va en sus issues: pruebas del mapa (Pako, #501), prueba de recibos y lectura de cobros (Jessica, #502), portada con tablero (Kat, #503).
+- **Por qué:** Miguel pidió que el Administrador vea todo igual que el Director (solo ver).
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0092 aplicada no se edita.
+
 ## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
 
 - **Qué cambió:** el alta usa la misma captura de la cédula (`tramites.captura_cedula`).
@@ -20,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Reglas del alta (módulo de Eve, `Dominio/Ordenes/Servicio.cs`):** el trazo de un alta con visita no se envía sin captura ni con el destino «Indefinido»; el alta de oficio no lleva visita y queda igual. Al autorizar el alta, el Director aplica la captura al predio nuevo con `tramites.aplicar_captura`, que la migración `0091_captura_del_alta.sql` amplía de la cédula al alta.
   - **Web:** el caso del alta muestra «Uso y construcciones del predio» con lo declarado.
 - **Por qué:** issue #311. Un alta terminaba en uso «Indefinido» y sin construcciones. Decisión de Pako (2026-12-09): solo vale lo que captura el Gestor.
-- **Commit:** `pendiente` (10 commits)
+- **Commit:** `00e12b62` (10 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. En la base, una migración nueva que devuelva `aplicar_captura` al texto de la 0043; la 0091 aplicada no se edita.
 
 ## 2026-12-10 · Alcance de los cobros del alta (#313)
