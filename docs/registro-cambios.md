@@ -19,6 +19,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Logo neutro del proyecto para el comercio de Openpay sandbox
+
+- **Qué cambió:** `docs/identidad/proyecto/logo-comercio.png` (210×120 px, el tamaño que pide Openpay): pin de mapa en el guinda del tema con «Catastro · Coatzacoalcos · Prototipo académico». Sin el escudo ni el logotipo del Ayuntamiento.
+- **Por qué:** #298. El comercio de Openpay sandbox lleva el nombre y el logo del proyecto en lugar de los datos personales del titular; Openpay pide la URL pública de la imagen (la del repositorio en `raw.githubusercontent.com`).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>` (antes, quitar la URL del logo en el panel de Openpay).
+
 ## 2026-12-09 · Confirmación de pago del alta y vencimiento de tarjeta (#314)
 
 - **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
