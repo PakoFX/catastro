@@ -59,6 +59,7 @@ public sealed class ConsultaInePruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         var (ciu, folio, ine, _) = await Expediente();
         var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (dir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var (adm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
         var ruta = $"/api/v1/tramites/{folio}/documentos/{ine}/consulta-ine";
         var historial = $"/api/v1/tramites/{folio}/documentos/consultas-ine";
 
@@ -87,11 +88,17 @@ public sealed class ConsultaInePruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         Assert.True(h.GetProperty("simulado").GetBoolean());
         Assert.Equal(["vigente", "no_encontrada", "no_vigente"],
             h.GetProperty("consultas").EnumerateArray().Select(x => x.GetProperty("resultado").GetString()!).ToArray());
+        // DIO-16 (#538): el Administrador ve el mismo historial, solo para leer (ADR-0011).
+        var (ea, ha) = await Get(adm, historial);
+        Assert.Equal(HttpStatusCode.OK, ea);
+        Assert.Equal(["vigente", "no_encontrada", "no_vigente"],
+            ha.GetProperty("consultas").EnumerateArray().Select(x => x.GetProperty("resultado").GetString()!).ToArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ciu, historial)).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Get(ges, "/api/v1/tramites/CAT-2026-999999/documentos/consultas-ine")).Estado);
 
         // Consultar es del Gestor.
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(dir, ruta, Numeros(VerificadorIneSimulado.CicVigente))).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(adm, ruta, Numeros(VerificadorIneSimulado.CicVigente))).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(ciu, ruta, Numeros(VerificadorIneSimulado.CicVigente))).Estado);
     }
 
