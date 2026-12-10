@@ -42,3 +42,22 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
     await expect(bandeja).toHaveAttribute('aria-current', 'page')
   })
 }
+
+test('#323: Ayuda abre desde la barra del personal con el teclado', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
+    json: { rol: 'ADM', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol.ADM },
+  }))
+  await page.route('**/api/v1/panel/resumen', (peticion) => peticion.fulfill({ json: {} }))
+  await page.goto('/personal')
+  const barra = page.getByRole('banner')
+  const ayuda = barra.getByRole('link', { name: 'Ayuda', exact: true })
+  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  await expect(ayuda).toHaveCSS('width', '44px')
+  await expect(ayuda).toHaveCSS('height', '44px')
+  await barra.getByRole('button', { name: /Cerrar sesi.n/ }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(ayuda).toBeFocused()
+  await expect(ayuda).toHaveCSS('outline-width', '2px')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL((url) => url.pathname === '/ayuda')
+})

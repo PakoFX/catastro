@@ -5,6 +5,7 @@ import { LogOut, UserRound } from 'lucide-react'
 import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import logo from '@/assets/logo-institucional-coatzacoalcos.png'
 import { BarraAccesibilidad } from '@/components/marco/BarraAccesibilidad'
+import { BotonAyuda } from '@/components/marco/BotonAyuda'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { NOMBRE_ROL } from '@/lib/sesion'
 
@@ -34,10 +35,11 @@ export function BarraPersonal({ rol }: { rol: string }) {
           <span className="sr-only">, ir al inicio del personal</span>
         </Link>
         <div className="ml-auto flex items-center gap-3">
-          <span className="flex size-9 items-center justify-center rounded-full bg-current/10" aria-hidden>
+          <span className="hidden size-9 items-center justify-center rounded-full bg-current/10 sm:flex" aria-hidden>
             <UserRound className="size-5" />
           </span>
           <span className="text-sd font-semibold">{NOMBRE_ROL[rol] ?? rol}</span>
+          <BotonAyuda compacto />
           <button
             type="button"
             onClick={() => cerrar.mutate()}
