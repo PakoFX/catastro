@@ -97,6 +97,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `9edd81b` (9 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La migración 0076 se queda en la base: el valor `devuelta` del enum no se puede quitar sin rehacer el tipo, y las funciones de oposición y `reabrir_documento` siguen aceptando la orden devuelta. Antes de revertir, autoriza, cancela o reenvía las órdenes que estén en `devuelta`.
 
+## 2026-12-09 · Cantidades y total de cobros propuestos (KAT-23, #303)
+
+- **Qué cambió:** las cantidades empiezan vacías y cada concepto muestra su subtotal. El formulario muestra el total estimado, pide confirmación desde $10,000 MXN y presenta el motivo cuando la API lo devuelve en una propuesta cancelada que admite corrección.
+- **Por qué:** detectar cantidades accidentales antes de enviar la propuesta. El importe definitivo y los topes del trámite los aplica la API.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Sugerencia de cobros del alta por superficie declarada (#313)
 
 - **Qué cambió:** el Gestor puede consultar el plano base y los bloques adicionales sugeridos a partir de la superficie declarada y las tarifas vigentes. Puede cargar esas cantidades en el formulario y revisarlas antes del envío. El panel explica que una fracción de bloque cuenta como un bloque completo. El servidor admite hasta un plano base y valida el máximo de bloques que resulta de la superficie declarada. La consulta preserva el estado, la asignación y la posibilidad de cancelación. Al volver a proponer, la orden devuelta conserva su motivo y sus conceptos.
