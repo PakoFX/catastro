@@ -19,6 +19,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Presentación del repositorio: insignias, equipo, plantilla de PR y política de seguridad
+
+- **Qué cambió:** el README lleva insignias (CI, versión, sitio en línea y stack), un enlace a todas las versiones y la sección «Equipo» con el dueño de cada módulo. Nuevos `.github/pull_request_template.md` (lo que se revisa antes de fusionar) y `SECURITY.md` (las fallas se reportan en privado). En GitHub, fuera del repo: descripción, sitio y temas del «About», y los releases de la v0.5.0 a la v0.11.1 con sus notas de `docs/versiones/`.
+- **Por qué:** el repositorio es público y no tenía descripción ni releases después de la v0.4.1.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`. El «About» y los releases se editan en GitHub.
+
 ## 2026-12-09 · Navegación y apariencia del personal (KAT-8, #190)
 
 - **Qué cambió:** la barra del personal incorpora los controles de accesibilidad. El menú usa la paleta oscura del tema, recibe foco visible y distingue la bandeja de sus accesos filtrados.
