@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Reasignar sin el mismo Gestor y motivos con sentido (MIG-8, #307)
+
+- **Qué cambió:** `GET /casos/gestores` acepta `folio` y entonces no lista a quien ya lleva ese caso ni a quien lo pidió; reasignar al mismo Gestor responde 422 con `campos.gestor` (antes 409). El motivo de reasignar, soltar, rechazar el trámite o la orden y devolver una orden pide al menos 10 caracteres y dos palabras (`MotivoCaso` en Core; la web usa la misma regla en `lib/motivo.ts` y `DialogoMotivo` acepta una `regla`). Pedir documento, el resultado de la visita, la oposición y la espera siguen igual. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #307. La lista ofrecía al mismo Gestor y los motivos aceptaban texto como «aafwqf».
+- **Toca archivos de otros:** `components/datos/DialogoMotivo.tsx` (prop opcional `regla`, compatible), `components/editor/AccionesOrden.tsx` (la regla en «Devolver al Gestor» y «Rechazar en definitiva», que llaman a la API de casos) y el mock de `e2e/fases-bpmn.spec.ts` (la lista ahora lleva `?folio=`).
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
+
 ## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
 
 - **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
@@ -24,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** migración `0077_devoluciones_en_el_caso.sql`. `tramites.caso_movimiento` acepta `devolver` (el Director, con motivo) y `reenviar` (el caso vuelve a esperarlo). La API registra la devolución en los cuatro caminos: cobros devueltos, trazo regresado, cédula o constancia regresada, y baja o cambio de propietario devuelto (MIG-3). El reenvío lo registran disparadores, venga de donde venga: el trámite vuelve a «por autorizar», la orden de trabajo vuelve a «por autorizar» o hay cobros nuevos. `devolucion` en la lista, en el detalle y en el caso ahora es el motivo de la última devolución sin reenviar (`tramites.devolucion_pendiente`), y la bandeja tiene el filtro `caso=devueltos` («Devueltos por el Director»). El historial del caso dice quién lo devolvió, a quién, por qué y cuándo volvió al Director. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #308. Un caso devuelto no se distinguía en la bandeja ni guardaba el motivo en su historial; MIG-3 (#236) solo cubría la orden devuelta de una baja o un cambio de propietario.
 - **Toca archivos de otros (una línea cada uno, para registrar la devolución):** `Dominio/Pagos/CobrosModulo.cs` (Jessica), `Dominio/Ordenes/Servicio.cs` (Eve y Pako) y `Dominio/Tramites/Servicio.cs` (Diony).
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `192253e` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que quite los disparadores `reenvio_*`, las funciones de 0077 y los tipos `devolver`/`reenviar` (antes, borrar esas filas de `caso_movimiento`). Las devoluciones anteriores a 0077 no aparecen en el historial.
 
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
