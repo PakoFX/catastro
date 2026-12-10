@@ -28,7 +28,13 @@ export const PagoTramite = zod.object({
 }).optional().describe('Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.')
 })),
   "exento": zod.boolean().describe('Bien municipal, ejido o institución: no genera orden de pago (RF-PAG-08).'),
-  "monto": zod.string(),
+  "monto": zod.string().describe('Total a pagar en MXN, incluidos los impuestos que correspondan.'),
+  "subtotal": zod.string().describe('Importe de los conceptos antes de los impuestos del desglose, en MXN.'),
+  "impuestos": zod.array(zod.object({
+  "nombre": zod.string(),
+  "monto": zod.string().nullable().describe('Importe en MXN como texto decimal. Nulo cuando el impuesto no aplica.'),
+  "motivo": zod.string().nullable().describe('Motivo de no aplicación, cuando corresponda.')
+}).describe('Línea del desglose de impuestos del trámite.')).describe('Impuestos del cobro y su tratamiento. El predial permanece entre los conceptos del pago.'),
   "orden": zod.union([zod.null(),zod.object({
   "estado": zod.string().describe('`pendiente`, `pagada`, `expirada` o `cancelada`.'),
   "fecha_limite": zod.iso.datetime({"offset":true})

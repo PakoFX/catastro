@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { desgloseDerechos } from './desglose-pago'
 import { expect, test, type Page } from '@playwright/test'
 
 // Accesibilidad del personal con axe, WCAG 2.1 AA, en los dos temas: bandeja del Gestor y del Director con casos,
@@ -131,7 +132,7 @@ const captura = (editable: boolean) => ({
 
 const pago = {
   exento: false,
-  monto: '969.98',
+  ...desgloseDerechos('969.98'),
   conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
   orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
   cargos: [],

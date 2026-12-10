@@ -51,6 +51,25 @@ export function ResumenOrden({ folio, pago: p, children }: { folio: string; pago
             )}
           </div>
         ))}
+        <div className="flex justify-between gap-4 border-t pt-2">
+          <dt>Subtotal</dt>
+          <dd className="whitespace-nowrap tabular-nums">{formatoPesos(p.subtotal)}</dd>
+        </div>
+        <div className="text-sd">
+          <dt className="font-semibold">Impuestos</dt>
+          <dd>
+            <dl className="space-y-1">
+              {p.impuestos.map((impuesto) => (
+                <div key={impuesto.nombre} className="flex justify-between gap-3">
+                  <dt>{impuesto.nombre}</dt>
+                  <dd className="text-right tabular-nums">
+                    {impuesto.monto == null ? `No aplica${impuesto.motivo ? ` (${impuesto.motivo})` : ''}` : formatoPesos(impuesto.monto)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </dd>
+        </div>
         <div className="flex justify-between gap-4 border-t pt-2 text-sh1 font-semibold">
           <dt>Total</dt>
           <dd>{formatoPesos(p.monto)}</dd>
