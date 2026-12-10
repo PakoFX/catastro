@@ -27,11 +27,15 @@ export function MapaCobertura({ servicios, colonias }: { servicios: string[]; co
       sinDatos="Sin predios con este filtro"
       leyenda={(
         <>
-          <span>0 %</span>
-          <span className="h-3 w-48 rounded-sm bg-linear-to-r from-primary/10 to-primary/75" />
-          <span>100 %</span>
-          <span className="ml-2 inline-block size-3 rounded-sm border border-border" />
-          <span>sin predios</span>
+          <span className="flex w-full items-center gap-3 whitespace-nowrap sm:w-72">
+            0 %
+            <span className="h-3 min-w-0 flex-1 rounded-sm bg-linear-to-r from-primary/10 to-primary/75" />
+            100 %
+          </span>
+          <span className="flex items-center gap-3 whitespace-nowrap">
+            <span className="size-3 rounded-sm border border-border" />
+            sin predios
+          </span>
         </>
       )}
     >

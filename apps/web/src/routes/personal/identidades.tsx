@@ -4,14 +4,15 @@ import { FileText } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { BarraFiltros, FiltroTexto } from '@/components/datos/Filtro'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { interpretarError } from '@/lib/api/cliente'
 import {
   getIdentidadQueryKey,
   getIdentidadQueryOptions,
@@ -35,24 +36,21 @@ function Identidades() {
   const lista = useQuery(getIdentidadesQueryOptions({ buscar }, { query: { placeholderData: (p) => p } }))
   const filas = lista.data?.data
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Identidades por validar" descripcion="Cuentas que mandaron sus documentos. Para validar en ventanilla, busca la cuenta." />
       <BarraFiltros>
         <FiltroTexto etiqueta="Correo, CURP o RFC" valor={buscar} onCambiar={(v) => navegar({ search: { buscar: v } })} />
       </BarraFiltros>
-      {lista.isError && (
-        <p role="alert" className="text-destructive">
-          {interpretarError(lista.error).message}
-        </p>
-      )}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <ul className="flex flex-col gap-2">
-          {!filas ? (
-            <Skeleton className="h-40 w-full" />
-          ) : filas.length === 0 ? (
-            <li className="text-muted-foreground">{buscar ? 'No hay una cuenta sin validar con ese dato.' : 'No hay nada por revisar.'}</li>
-          ) : (
-            filas.map((f) => (
+        {lista.isError ? (
+          <ErrorConsulta consulta={lista} />
+        ) : !filas ? (
+          <Skeleton className="h-40 w-full" />
+        ) : filas.length === 0 ? (
+          <p className="text-muted-foreground">{buscar ? 'No hay una cuenta sin validar con ese dato.' : 'No hay nada por revisar.'}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {filas.map((f) => (
               <li key={f.usuario_id}>
                 <button
                   type="button"
@@ -67,12 +65,12 @@ function Identidades() {
                   </span>
                 </button>
               </li>
-            ))
-          )}
-        </ul>
+            ))}
+          </ul>
+        )}
         {cuenta && <Cuenta key={cuenta} id={cuenta} />}
       </div>
-    </div>
+    </AnchoPagina>
   )
 }
 
@@ -87,12 +85,7 @@ function Cuenta({ id }: { id: number }) {
   const consulta = useQuery(getIdentidadQueryOptions(id))
   const decidir = useDecidirIdentidad()
   const d = consulta.data?.data
-  if (consulta.isError)
-    return (
-      <p role="alert" className="text-destructive">
-        {interpretarError(consulta.error).message}
-      </p>
-    )
+  if (consulta.isError) return <ErrorConsulta consulta={consulta} />
   if (!d) return <Skeleton className="h-64 w-full" />
   const estado = ESTADOS_IDENTIDAD[d.resumen.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!
   return (

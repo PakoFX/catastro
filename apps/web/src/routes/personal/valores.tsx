@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { DialogoFormulario, type CampoDialogo } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
@@ -55,7 +56,7 @@ function Valores() {
   const autoriza = permisos.includes('valor:autorizar:todos')
   const filas = lista.data?.data
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Zonas y valores" descripcion="Nada cambia en el padrón ni en los avalúos hasta que el Director aprueba." />
       {propone && <Proponer />}
       <BarraFiltros>
@@ -93,7 +94,7 @@ function Valores() {
           </TableBody>
         </Table>
       </MarcoTabla>
-    </div>
+    </AnchoPagina>
   )
 }
 

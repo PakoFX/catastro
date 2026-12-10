@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -14,11 +16,14 @@ const pct = (v: number) => `${Math.round(v)}%`
 export function CoberturaColonias({
   servicios,
   colonias,
+  error,
 }: {
   /** Hasta cuatro, en orden fijo. */
   servicios: string[]
   /** `undefined` = cargando. `porcentajes` en el orden de `servicios`. */
   colonias?: { colonia: string; porcentajes: number[] }[]
+  /** Lo que va en lugar de la tabla si la consulta falló. */
+  error?: ReactNode
 }) {
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm" aria-labelledby="cobertura">
@@ -35,7 +40,10 @@ export function CoberturaColonias({
           ))}
         </ul>
       </div>
-      {/* En teléfono se desplaza a lo ancho en vez de partir los nombres de los servicios; con tabIndex se alcanza con el teclado. */}
+      {error || (colonias?.length === 0 ? (
+        <p className="flex min-h-56 items-center justify-center text-center text-muted-foreground">No hay predios con ese filtro.</p>
+      ) : (
+      // En teléfono se desplaza a lo ancho en vez de partir los nombres de los servicios; con tabIndex se alcanza con el teclado.
       <div
         tabIndex={0}
         role="region"
@@ -82,6 +90,7 @@ export function CoberturaColonias({
         </tbody>
       </table>
       </div>
+      ))}
     </section>
   )
 }

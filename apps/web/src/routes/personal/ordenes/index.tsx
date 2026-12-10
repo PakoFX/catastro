@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
@@ -36,7 +37,7 @@ function Ordenes() {
   const validaIdentidad = permisos?.includes('identidad:validar:todos')
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Órdenes de trabajo" descripcion="Altas por trazar y movimientos por autorizar, de la más vieja a la más nueva.">
         {abre && <DialogoProponerClasificacion />}
         {abre && <DialogoAltaExenta onAbierta={(t) => navegar({ to: '/personal/bandeja/$folio', params: { folio: t.folio } })} />}
@@ -96,6 +97,6 @@ function Ordenes() {
       </MarcoTabla>
       {(abre || autoriza) && <TablaClasificaciones decide={Boolean(autoriza)} />}
       {validaIdentidad && <TablaVinculaciones />}
-    </div>
+    </AnchoPagina>
   )
 }

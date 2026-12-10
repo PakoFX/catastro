@@ -29,6 +29,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `57a1a48`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
 
+## 2026-12-10 · Pantallas del personal: un ancho por tipo, estados que faltaban y contraste (KAT-12, #194)
+
+- **Qué cambió:**
+  - `components/datos/AnchoPagina.tsx` da el ancho: `datos` (1800 px) en listas, tablas y tableros, y `detalle` (`max-w-6xl`) en el usuario. El expediente de la bandeja ya medía eso y no se tocó.
+  - Si la consulta falla, catálogos, roles, identidades, estadísticas y la orden muestran el error con «Reintentar». La cobertura por colonia avisa si no hay predios.
+  - El catálogo elegido se distingue en tema oscuro, el esqueleto de identidades ya no va dentro de `<ul>` y la leyenda del mapa de cobertura cabe en teléfono. Tildes en «próxima», «dará» y «deberá».
+- **Toca archivos de otros:** las rutas de `personal/` de Miguel, César, Eve, Jessica y Pako (en la mayoría, solo el contenedor) y `components/estadisticas/`. Los permisos y las llamadas al API no cambian.
+- **Por qué:** issue #194. Lo hizo Diony, con el acuerdo de Kat.
+- **Pruebas:** `e2e/estados-personal.spec.ts`: anchos a 1920 y 360 px, errores 500 con reintento, vacío y axe en los dos temas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
 
 - **Qué cambió:** al verificar su correo, el ciudadano recibe «Tu cuenta está activa»: qué ya puede hacer (pedir, pagar y seguir trámites) y que, para ver sus predios, falta ligar su CURP con el padrón (folio de un recibo o un Gestor), con el botón a `/identidad`. La persona moral recibe otra versión que le pide sus documentos, porque no tramita hasta que la validen. `MarcarCorreoVerificado` ahora devuelve la cuenta solo si con eso se activó (estaba `pendiente`) y es `CIU` o `MOR`: la bienvenida sale una sola vez y nunca al personal ni a las cuentas demo. Nueva plantilla `Correos.Bienvenida`; la prueba `Rf_Cta_01` comprueba que llega. No cambia el contrato.
@@ -72,7 +84,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** en `/verificar` y `/v/$uuid`, el formulario va dentro de una tarjeta. En `/verificar` el campo dice «Código o enlace del QR»; en `/v/$uuid`, donde ya se consulta un documento, sigue «Verificar otro documento». Si el servidor falla, el error sale en una tarjeta con «Reintentar», del mismo alto que el resultado. La carga lleva `aria-busy` y un nombre para lectores de pantalla.
 - **Por qué:** issue #189. Lo hizo Diony, con el acuerdo de Kat.
 - **Pruebas:** `e2e/verificador.spec.ts` revisa la etiqueta, la carga, el error 500 y el reintento a 360 y 1280 px, sin brincos.
-- **Commit:** `pendiente`
+- **Commit:** `3e74a747`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)

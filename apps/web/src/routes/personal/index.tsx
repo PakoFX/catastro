@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Activity, AlertTriangle, Gauge, Inbox, ListRestart, UserPlus, Users } from 'lucide-react'
 
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Barras, Columnas } from '@/components/datos/Barras'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
@@ -45,7 +46,7 @@ function Inicio() {
   const altas30 = (usuarios?.altas_30_dias ?? []).reduce((s, d) => s + d.total, 0)
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-8">
+    <AnchoPagina tipo="datos" className="gap-8">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
         <div className="self-start">
           <EncabezadoPagina titulo={nombre ? `Bienvenido, ${nombre}` : 'Bienvenido'} descripcion={`${NOMBRE_ROL[sesion.rol] ?? sesion.rol} · resumen de la operación`} />
@@ -123,6 +124,6 @@ function Inicio() {
           <p className="max-w-md text-muted-foreground">Consulta las secciones disponibles para tu rol desde el menú.</p>
         </section>
       )}
-    </div>
+    </AnchoPagina>
   )
 }

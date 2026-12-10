@@ -3,10 +3,13 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 
 import { AccionesFila, EDITABLES, NuevoRegistro, useDocumentos } from '@/components/catalogos/EdicionCatalogo'
+import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { EncabezadoPagina } from '@/components/datos/EncabezadoPagina'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Paginacion } from '@/components/datos/Paginacion'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarCatalogosQueryKey, getListarCatalogosQueryOptions, getVerCatalogoQueryKey, getVerCatalogoQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
@@ -45,10 +48,12 @@ function Catalogos() {
   const nCols = columnas.length + (editable ? 1 : 0)
 
   return (
-    <div className="mx-auto flex max-w-[1800px] flex-col gap-6">
+    <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Catálogos" descripcion="Valores de referencia del sistema: documentos, requisitos, tipologías, valores unitarios y días inhábiles." />
       <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
         <nav aria-label="Catálogos" className="flex flex-col gap-1 rounded-xl border bg-card p-2">
+          {catalogos.isPending && Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-10" />)}
+          {catalogos.isError && <ErrorConsulta consulta={catalogos} />}
           {catalogos.data?.data.elementos.map((c) =>
             c.clave === 'tarifa' ? (
               <Link key={c.clave} to="/personal/tarifas" search={{ pagina: 1 }} className="flex justify-between rounded-lg px-3 py-2 hover:bg-accent">
@@ -60,9 +65,9 @@ function Catalogos() {
                 type="button"
                 aria-current={c.clave === activo ? 'true' : undefined}
                 onClick={() => navegar({ search: { clave: c.clave } })}
-                className={cn('flex justify-between rounded-lg px-3 py-2 text-left hover:bg-accent', c.clave === activo && 'bg-secondary font-semibold text-primary')}
+                className={cn('flex justify-between rounded-lg px-3 py-2 text-left hover:bg-accent', c.clave === activo && 'bg-secondary font-semibold text-secondary-foreground')}
               >
-                {c.nombre} <span className="tabular-nums text-muted-foreground">{c.registros}</span>
+                {c.nombre} <span className={cn('tabular-nums', c.clave !== activo && 'text-muted-foreground')}>{c.registros}</span>
               </button>
             ),
           )}
@@ -84,10 +89,12 @@ function Catalogos() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {tabla.isPending ? (
+              {catalogos.isError && !activo ? (
+                <FilaMensaje columnas={nCols}>Sin catálogo elegido.</FilaMensaje>
+              ) : tabla.isPending ? (
                 <FilasCargando columnas={t ? nCols : 4} />
               ) : tabla.isError ? (
-                <FilaMensaje columnas={1} error>{interpretarError(tabla.error).message}</FilaMensaje>
+                <FilaMensaje columnas={nCols} error>{interpretarError(tabla.error).message}</FilaMensaje>
               ) : t?.elementos.length === 0 ? (
                 <FilaMensaje columnas={nCols}>Catálogo vacío.</FilaMensaje>
               ) : (
@@ -117,6 +124,6 @@ function Catalogos() {
         </MarcoTabla>
         </div>
       </div>
-    </div>
+    </AnchoPagina>
   )
 }
