@@ -22,7 +22,7 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
       vertical: nodo.scrollHeight > nodo.clientHeight,
     }))).toEqual({ horizontal: !test.info().project.name.includes('escritorio'), vertical: false })
     const fondoClaro = await menu.evaluate((nodo) => getComputedStyle(nodo).backgroundColor)
-    await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click()
+    await page.getByRole('button', { name: 'Tema oscuro' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(menu).not.toHaveCSS('background-color', fondoClaro)
     await page.getByRole('button', { name: 'Agrandar texto' }).click()

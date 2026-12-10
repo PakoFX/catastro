@@ -1,25 +1,26 @@
-import { Link } from '@tanstack/react-router'
+import { Link, type LinkProps } from '@tanstack/react-router'
 import { Clock, Mail, MapPin, Phone } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import logo from '@/assets/logo-coatzacoalcos.webp'
+import { Contenedor } from '@/components/marco/Contenedor'
 
 // Datos de contacto ficticios: prototipo académico.
 export function PiePagina() {
   return (
     <footer className="mt-auto border-t-4 border-progress bg-footer-surface text-table-header-foreground">
-      <div className="mx-auto grid w-full max-w-[1800px] gap-10 px-5 py-12 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] lg:px-12 2xl:px-16">
+      <Contenedor className="grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
         <div className="flex flex-col gap-4">
-          <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-fit" />
+          <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" width={1536} height={312} className="h-10 w-fit" />
           <p className="font-serif text-sh1 font-normal">Catastro Municipal de Coatzacoalcos</p>
           <p className="max-w-sm text-sd opacity-90">
             Dirección de Catastro. Las reglas de valuación y vigencia siguen la Ley de Catastro del Estado de Veracruz.
           </p>
         </div>
         <Columna titulo="Trámites">
-          <Enlace href="/">Cédula catastral</Enlace>
-          <Enlace href="/">Constancia de no adeudo</Enlace>
-          <Enlace href="/verificar">Verificar un documento</Enlace>
+          <Enlace to="/servicios/$tipo" params={{ tipo: 'cedula' }}>Cédula catastral</Enlace>
+          <Enlace to="/servicios/$tipo" params={{ tipo: 'no_adeudo' }}>Constancia de no adeudo</Enlace>
+          <Enlace to="/verificar">Verificar un documento</Enlace>
           <li>
             <Link to="/mis-predios" search={{}} className="text-b1 underline-offset-4 hover:underline">
               Consultar mi predio
@@ -27,10 +28,10 @@ export function PiePagina() {
           </li>
         </Columna>
         <Columna titulo="Información">
-          <Enlace href="/ayuda">Preguntas frecuentes</Enlace>
-          <Enlace href="/privacidad">Aviso de privacidad</Enlace>
-          <Enlace href="/terminos">Términos de uso</Enlace>
-          <Enlace href="/accesibilidad">Accesibilidad</Enlace>
+          <Enlace to="/ayuda">Preguntas frecuentes</Enlace>
+          <Enlace to="/privacidad">Aviso de privacidad</Enlace>
+          <Enlace to="/terminos">Términos de uso</Enlace>
+          <Enlace to="/accesibilidad">Accesibilidad</Enlace>
         </Columna>
         <Columna titulo="Atención">
           <Dato icono={<MapPin />}>
@@ -59,12 +60,12 @@ export function PiePagina() {
           <Dato icono={<Phone />}>921 000 0000, ext. 1200</Dato>
           <Dato icono={<Mail />}>catastro@pakofx.online</Dato>
         </Columna>
-      </div>
+      </Contenedor>
       <div className="border-t border-table-header-foreground/25">
-        <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-2 px-5 py-4 text-sd sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12 2xl:px-16">
+        <Contenedor className="flex flex-col gap-2 py-4 text-sd md:flex-row md:items-center md:justify-between">
           <p className="opacity-90">© {new Date().getFullYear()} H. Ayuntamiento de Coatzacoalcos</p>
           <p className="font-semibold tracking-wide">PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
-        </div>
+        </Contenedor>
       </div>
     </footer>
   )
@@ -79,12 +80,11 @@ function Columna({ titulo, children }: { titulo: string; children: ReactNode }) 
   )
 }
 
-function Enlace({ href, children }: { href: string; children: ReactNode }) {
+/** #197: enlaces internos con `<Link>`: navegan sin recargar la página. */
+function Enlace(props: LinkProps & { children: ReactNode }) {
   return (
     <li>
-      <a href={href} className="text-b1 underline-offset-4 hover:underline">
-        {children}
-      </a>
+      <Link {...props} className="text-b1 underline-offset-4 hover:underline" />
     </li>
   )
 }

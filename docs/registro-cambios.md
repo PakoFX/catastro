@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Encabezado, pie y márgenes del portal con tokens y un contenedor compartido (KAT-15, #197)
+
+- **Qué cambió:**
+  - `Contenedor.tsx` (nuevo) da el mismo ancho y margen al encabezado, el pie, la portada, Mis trámites y Recibos. Va en la guía visual junto a `AnchoPagina` (el del personal).
+  - El encabezado usa tokens y `<Button asChild>`.
+  - El tema es un interruptor con `aria-pressed`.
+  - El pie usa `<Link>` y lleva a `/servicios/cedula` y `/servicios/no_adeudo`.
+  - Tamaños reales del logo y del banner; `Panel` y `MarcoTabla` con `rounded-2xl` (y `Panel` con `p-6`), como pide la guía.
+- **Por qué:** issue #197. `--chart-2` en oscuro se deja: es la paleta invertida y separa las series. Lo tomó Eve con el acuerdo de Kat.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
 
 - **Qué cambió:**
@@ -20,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `lib/terreno.ts` agrega la descripción de cada opción.
   - La e2e del alta (`mis-predios-mapa.spec.ts`) elige con los radios y revisa que «No sé» venga elegida.
 - **Por qué:** issue #306. Pide opciones claras para alguien que no sabe de catastro y que diga que el catastro lo verifica. El valor que se manda a la API no cambia. Lo tomó Eve con el acuerdo de Kat.
-- **Commit:** `pendiente`.
+- **Commit:** `0835112`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo web.
 
 ## 2026-12-10 · Las e2e locales ya no dependen de lo que corra en el 8080 o el 3001
