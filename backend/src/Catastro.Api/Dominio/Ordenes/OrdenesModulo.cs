@@ -21,7 +21,8 @@ public sealed class OrdenesModulo : IModulo
     private const string AutorizarPermiso = "movimiento:autorizar:todos";
     private const string AutorizarAlta = "movimiento:autorizar:alta";
     private static readonly string[] Autorizan = [AutorizarPermiso, AutorizarAlta];
-    private static readonly string[] Ver = [TrazarPermiso, AutorizarPermiso, AutorizarAlta, "ot:abrir:todos"];
+    // EVE-15 (#472): `tramite:ver:todos` deja al Administrador ver las órdenes sin tocarlas (ADR-0011).
+    private static readonly string[] Ver = [TrazarPermiso, AutorizarPermiso, AutorizarAlta, "ot:abrir:todos", "tramite:ver:todos"];
 
     public static void Mapear(RouteGroupBuilder api)
     {
@@ -40,7 +41,8 @@ public sealed class OrdenesModulo : IModulo
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/ordenes-trabajo", Listar).WithName("listar_ordenes")
             .WithSummary("Órdenes de trabajo, de la más vieja a la más nueva.")
-            .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.")
+            .WithDescription("Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` "
+                + "o `tramite:ver:todos` (solo lectura).")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
         g.MapGet("/ordenes-trabajo/{id:long}", Detalle).WithName("detalle_orden")
             .WithSummary("Una orden con su borrador y cómo valida hoy.")

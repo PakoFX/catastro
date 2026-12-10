@@ -122,7 +122,7 @@ export const getListarOrdenesUrl = (params?: ListarOrdenesParams,) => {
 
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export const listarOrdenes = async (params?: ListarOrdenesParams, options?: RequestInit): Promise<listarOrdenesResponseSuccess> => {
 
@@ -185,7 +185,7 @@ export type ListarOrdenesQueryError = globalThis.Error & { info?: Problema; stat
 
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params: undefined |  ListarOrdenesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>> & Pick<
@@ -199,7 +199,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>> & Pick<
@@ -213,7 +213,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>>, fetch?: RequestInit}
@@ -221,7 +221,7 @@ export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * @summary Órdenes de trabajo, de la más vieja a la más nueva.
-Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta` u `ot:abrir:todos`.
+Permiso `predio:trazar:ot`, `movimiento:autorizar:todos`, `movimiento:autorizar:alta`, `ot:abrir:todos` o `tramite:ver:todos` (solo lectura).
  */
 export function useListarOrdenes<TData = Awaited<ReturnType<typeof listarOrdenes>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
  params?: ListarOrdenesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarOrdenes>>, TError, TData>>, fetch?: RequestInit}
