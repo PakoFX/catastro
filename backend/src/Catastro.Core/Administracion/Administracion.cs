@@ -330,7 +330,8 @@ public static class ReglasAdministracion
     /// <summary>Permisos que una base nunca recibe (RF-ROL-02). Espejo de <c>seguridad.fn_permiso_prohibido</c>.</summary>
     private static string[] Prohibidos(Rol @base) => @base switch
     {
-        Rol.Administrador => ["tramite:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:", "identidad:", "valor:", "caso:"],
+        // MIG-13 (#451, ADR-0011): el ADM ve trámites y reasigna casos; no los pide, firma, autoriza ni cobra.
+        Rol.Administrador => ["tramite:solicitar:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:", "identidad:", "valor:"],
         Rol.Gestor => [.. SoloAdm, "pago:resolver:", "recibo:cancelar:", "cobro:autorizar:", "valor:autorizar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:", "caso:reasignar:"],
         Rol.Director => [.. SoloAdm, "pago:proponer:", "recibo:pedir_cancelacion:", "cobro:proponer:", "valor:proponer:", "movimiento:abrir:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
         _ => SoloAdm,

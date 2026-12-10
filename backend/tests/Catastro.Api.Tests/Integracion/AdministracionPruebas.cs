@@ -200,7 +200,12 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(5, Elementos(roles).Count(r => r.GetProperty("sistema").GetBoolean())); // otra prueba puede tener uno creado
         var admRol = Elementos(roles).First(r => r.GetProperty("clave").GetString() == "ADM");
         Assert.True(admRol.GetProperty("usuarios").GetInt64() >= 1);
-        Assert.All(admRol.GetProperty("permisos").EnumerateArray(), p => Assert.False(p.GetProperty("permiso").GetString()!.StartsWith("tramite:", StringComparison.Ordinal)));
+        // MIG-13 (#451, ADR-0011): ve trámites y reasigna casos, pero no firma, autoriza, cobra ni pide trámites.
+        var deAdm = admRol.GetProperty("permisos").EnumerateArray().Select(p => p.GetProperty("permiso").GetString()!).ToList();
+        Assert.Contains("tramite:ver:todos", deAdm);
+        Assert.Contains("caso:reasignar:todos", deAdm);
+        Assert.DoesNotContain(deAdm, p => p.StartsWith("cedula:", StringComparison.Ordinal) || p.StartsWith("movimiento:", StringComparison.Ordinal)
+            || p.StartsWith("pago:", StringComparison.Ordinal) || p.StartsWith("tramite:solicitar:", StringComparison.Ordinal));
     }
 
     /// <summary>RF-ADM-01: cambiar el rol cierra las sesiones de la cuenta; nadie se cambia el suyo.</summary>
@@ -533,7 +538,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.OK, e2);
         Assert.True(catalogo.GetProperty("total").GetInt64() >= 10);
         // Separación de funciones y candado del ADM: 422 sin tocar nada.
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("tramite:ver:todos") })).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = PermisosDe(roles, "ADM").Append("cedula:firmar:todos") })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/roles/ADM/permisos", c, new { permisos = new[] { "bitacora:leer:todos" } })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", ruta, c, new { permisos = new[] { "no:existe:nada" } })).Estado);
         // #204: ni el GES ni el DIR de sistema reciben permisos de administrar.
@@ -560,7 +565,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         while (EnumBd.TryParse<Rol>(clave, out _));
         object Cuerpo(string @base, string[] permisos) => new { clave = clave.ToLowerInvariant(), @base, nombre = "Supervisor de prueba", permisos };
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("CIU", []))).Estado);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["tramite:ver:todos"]))).Estado); // separación de funciones
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("ADM", ["movimiento:autorizar:todos"]))).Estado); // separación de funciones
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["usuario:administrar:todos"]))).Estado); // #204
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("DIR", ["catalogo:administrar:todos"]))).Estado);
         Assert.Equal(HttpStatusCode.Created, (await Pedir("POST", "/api/v1/roles", c, Cuerpo("GES", ["predio:ver:todos"]))).Estado);
