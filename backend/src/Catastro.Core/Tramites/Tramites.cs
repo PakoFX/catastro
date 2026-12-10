@@ -323,6 +323,7 @@ public sealed record PredioParaTramite(PredioId PredioId, PersonaId TitularId);
 public sealed record Requisito(string Clave, string Nombre, bool Obligatorio, string? Condicion);
 
 /// <summary>Renglón de «mis trámites» y de la bandeja.</summary>
+/// <param name="Devolucion">RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.</param>
 public sealed record ResumenTramite(
     string Folio,
     TipoTramite Tipo,
@@ -334,7 +335,8 @@ public sealed record ResumenTramite(
     string? Clave,
     string? Direccion,
     string? Asignado = null,
-    int? DiasHabiles = null);
+    int? DiasHabiles = null,
+    string? Devolucion = null);
 
 /// <summary>Un cambio de estado tal como lo ve el historial.</summary>
 /// <param name="Actor">Quién lo hizo (<see cref="ReglasActores.Quien"/>); <c>null</c> si no se consultó.</param>

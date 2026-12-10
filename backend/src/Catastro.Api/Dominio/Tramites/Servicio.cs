@@ -281,6 +281,9 @@ public static class ServicioTramites
         CambioEstado? cambio = null;
         switch (s.Dictamen)
         {
+            // RF-CAS-04 (#236): la orden que el Director devolvió sigue viva; el Gestor la reenvía, no se abre otra.
+            case true when await tx.OrdenDevuelta(t.Id, ct) is not null:
+                break;
             // Baja (gratis) y movimientos exentos: directo a la orden de trabajo.
             case true when t.Tipo == TipoTramite.Baja || (Cobro.SeProponen(t.Tipo) && await tx.TramiteExento(t.Id, ct)):
                 await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
