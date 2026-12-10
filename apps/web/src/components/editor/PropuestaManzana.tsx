@@ -7,8 +7,7 @@ import { z } from 'zod'
 
 import { Campo } from '@/components/acceso/Campo'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
-import { CampoNumeroManzana } from '@/components/editor/CampoNumeroManzana'
-import { CampoRegion } from '@/components/editor/CampoRegion'
+import { CampoSugerido } from '@/components/editor/CampoSugerido'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Form } from '@/components/ui/form'
@@ -18,12 +17,11 @@ import { getRegionesManzanaOtQueryOptions, useProponerManzanaOt } from '@/lib/ap
 import { SolicitudManzanaOt, type DetalleOrdenOutput } from '@/lib/api/modelos'
 import { aplicarErrorApi } from '@/lib/formulario'
 import type { Vertice } from '@/lib/ordenes'
-import { centroDe } from '@/lib/regiones'
+import { centroDe, distanciaRegion, etiquetaRegion, numeroManzana, numerosLibres } from '@/lib/regiones'
 
 const esquema = z.object({
   objetivo: z.string().min(1, 'Elige una región'),
-  modo: z.enum(['siguiente', 'manual']),
-  numero: z.string().trim().regex(/^[0-9]{1,3}$/, 'Escribe un número de 1 a 999').refine((n) => Number(n) >= 1, 'Escribe un número de 1 a 999'),
+  numero: z.string().regex(/^[0-9]{1,3}$/, 'Elige un número de manzana').refine((n) => Number(n) >= 1, 'Elige un número de manzana'),
   motivo: z.string().trim().min(5, 'Al menos 5 caracteres').max(2000, 'Máximo 2000 caracteres'),
 })
 type Valores = z.infer<typeof esquema>
@@ -32,12 +30,14 @@ type Valores = z.infer<typeof esquema>
  * PAK-19 / #490: el Gestor propone la manzana que falta. La región llega elegida (la que contiene al lote, o la más
  * cercana) y el número, el siguiente libre de esa región; las dos cosas se pueden cambiar.
  */
-export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada }: {
+export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada, onRegion }: {
   id: number
   lote: Vertice[]
   poligono: Vertice[]
   onCancelar: () => void
   onEnviada: (orden: DetalleOrdenOutput) => Promise<void>
+  /** La región elegida, para dibujar su contorno en el mapa mientras se traza. */
+  onRegion?: (region: number | undefined) => void
 }) {
   const queryClient = useQueryClient()
   const [abierto, setAbierto] = useState(false)
@@ -48,19 +48,19 @@ export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada }: 
 
   const form = useForm<Valores>({
     resolver: zodResolver(esquema),
-    defaultValues: { objetivo: '', modo: 'siguiente', numero: '', motivo: '' },
+    defaultValues: { objetivo: '', numero: '', motivo: '' },
   })
-  const [objetivo, modo] = useWatch({ control: form.control, name: ['objetivo', 'modo'] })
-  const elegida = regiones.find((r) => String(r.id) === objetivo)
+  const [objetivo, numero] = useWatch({ control: form.control, name: ['objetivo', 'numero'] })
+  const sugerida = regiones[0]
+  const elegida = regiones.find((r) => String(r.id) === objetivo) ?? sugerida
+  const siguiente = elegida?.siguiente_numero
 
-  // La más cercana llega elegida en cuanto hay regiones.
+  // El contorno de la región elegida (o la sugerida) se dibuja en el mapa.
+  useEffect(() => onRegion?.(elegida?.id), [elegida?.id, onRegion])
+  // Si la región nueva ya usa el número elegido a mano, se borra para que se elija otro.
   useEffect(() => {
-    if (!form.getValues('objetivo') && regiones[0]) form.setValue('objetivo', String(regiones[0].id))
-  }, [regiones, form])
-  // En automático, el número es el siguiente libre de la región elegida.
-  useEffect(() => {
-    if (modo === 'siguiente') form.setValue('numero', elegida?.siguiente_numero != null ? String(elegida.siguiente_numero) : '', { shouldValidate: form.formState.isSubmitted })
-  }, [modo, elegida, form])
+    if (numero && elegida?.ocupados.includes(Number(numero))) form.setValue('numero', '')
+  }, [elegida, numero, form])
 
   const enviar = async (v: Valores) => {
     try {
@@ -78,7 +78,8 @@ export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada }: 
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sd text-muted-foreground">
-        Traza el perímetro de la manzana alrededor del lote punteado. El Director decide la propuesta en Zonas y valores.
+        Traza el perímetro de la manzana alrededor del lote punteado, sin salirte de la línea roja punteada: es el límite de la
+        región. El Director decide la propuesta en Zonas y valores.
       </p>
       <div className="flex flex-wrap gap-2">
         <Dialog
@@ -99,8 +100,24 @@ export function PropuestaManzana({ id, lote, poligono, onCancelar, onEnviada }: 
             <Form {...form}>
               <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
                 <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-                <CampoRegion control={form.control} name="objetivo" regiones={regiones} />
-                <CampoNumeroManzana control={form.control} modo="modo" numero="numero" siguiente={elegida?.siguiente_numero} />
+                <CampoSugerido
+                  control={form.control}
+                  name="objetivo"
+                  titulo="Región"
+                  sugerida={sugerida && { valor: String(sugerida.id), etiqueta: etiquetaRegion(sugerida) }}
+                  otra="Otra región"
+                  opciones={regiones.map((r) => ({ valor: String(r.id), etiqueta: r.nombre, detalle: distanciaRegion(r) }))}
+                  buscar="Buscar región, p. ej. 02-28 o 182-2"
+                />
+                <CampoSugerido
+                  control={form.control}
+                  name="numero"
+                  titulo="Número de manzana"
+                  sugerida={siguiente != null ? { valor: String(siguiente), etiqueta: `${numeroManzana(siguiente)} · siguiente libre` } : undefined}
+                  otra="Otra manzana"
+                  opciones={numerosLibres(elegida?.ocupados ?? []).map((n) => ({ valor: String(n), etiqueta: numeroManzana(n) }))}
+                  buscar="Buscar número libre, p. ej. 27"
+                />
                 <Campo control={form.control} name="motivo" etiqueta="Motivo">
                   {(p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} />}
                 </Campo>

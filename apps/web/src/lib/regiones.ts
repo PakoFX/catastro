@@ -1,21 +1,18 @@
 import type { RegionManzanaOutput } from '@/lib/api/modelos'
 import type { Vertice } from '@/lib/ordenes'
 
-const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 const metros = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 })
 
-/** #490: la región con su distancia al lote, para la lista de la propuesta de manzana. */
-export const etiquetaRegion = (r: RegionManzanaOutput) =>
-  `${r.nombre} · ${r.distancia_m === 0 ? 'aquí está el lote' : `a ${metros.format(r.distancia_m)} m`}`
+/** #490: qué tan lejos queda la región del lote. */
+export const distanciaRegion = (r: RegionManzanaOutput) => (r.distancia_m === 0 ? 'aquí está el lote' : `a ${metros.format(r.distancia_m)} m`)
 
-/**
- * #490: regiones que coinciden con la búsqueda (sin acentos ni mayúsculas), en el orden en que llegan (de la más cercana
- * a la más lejana). La elegida se queda aunque no coincida, para que la lista siempre la muestre.
- */
-export function filtrarRegiones(regiones: readonly RegionManzanaOutput[], busqueda: string, elegida?: string): RegionManzanaOutput[] {
-  const termino = normalizar(busqueda)
-  if (!termino) return [...regiones]
-  return regiones.filter((r) => String(r.id) === elegida || normalizar(r.nombre).includes(termino))
+/** #490: la región con su distancia al lote, para la lista de la propuesta de manzana. */
+export const etiquetaRegion = (r: RegionManzanaOutput) => `${r.nombre} · ${distanciaRegion(r)}`
+
+/** #490: números de manzana del 1 al 999 que la región todavía no usa (ni en manzanas ni en propuestas pendientes). */
+export function numerosLibres(ocupados: readonly number[]): number[] {
+  const usados = new Set(ocupados)
+  return Array.from({ length: 999 }, (_, i) => i + 1).filter((n) => !usados.has(n))
 }
 
 /** Centro (promedio de los vértices) del lote: de ahí se miden las regiones. */
