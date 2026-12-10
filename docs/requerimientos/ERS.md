@@ -859,6 +859,7 @@ Ninguno ofrece API pública ni sandbox. Los recibos entran por cuatro vías: arc
 
 - **Chips de estado con ancho fijo:** 168 × 26 px, o 112 × 22 px en la variante chica; texto centrado y recortado con elipsis. Todos los estados miden lo mismo.
 - **Formularios sin saltos:** cada campo reserva su fila de ayuda o error (mínimo 19 px). El error cambia el color del borde con una sombra interior, sin cambiar el grosor. Mostrar u ocultar un error no mueve el diseño (medido: 0 px).
+- En los formularios de captura y confirmación, Enter en un campo deja el formulario abierto. El envío se activa con un clic en el botón principal o con Enter o Espacio cuando ese botón tiene el foco. En las áreas de texto, Enter inserta un salto de línea. Los filtros de búsqueda se pueden aplicar con Enter.
 
 ## 14. Roles y flujos de los BPMN
 
