@@ -144,6 +144,7 @@ export * from './oponerseEnVentanillaBody.zod';
 export * from './oposicionAbierta.zod';
 export * from './oposicionOrden.zod';
 export * from './oposicionVentanilla.zod';
+export * from './ordenDelTramite.zod';
 export * from './ordenTramite.zod';
 export * from './pagarPredialBody.zod';
 export * from './pagarTramiteBody.zod';
