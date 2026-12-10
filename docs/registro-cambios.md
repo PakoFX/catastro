@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La respuesta del sandbox de Didit ya es real (CES-1, #212)
+
+- **Qué cambió:** `tests/fixtures/didit/sandbox.json` se grabó del sandbox de Didit con una llave `sk_test_` y una CURP ficticia (HTTP 200 en ~1 s, `full_match`). La respuesta real trae `validations` como objeto por campo, no la lista con `outcome_code` de la documentación; `RenapoDidit.Interpretar` ya la resolvía por `match_type`, así que no cambia código. La prueba del adaptador ya no exige un `request_id` inventado, solo que sea un UUID. `LEEME.md` dice cuál está grabada y cuáles siguen armadas con la documentación.
+- **Por qué:** ERS §9.3 pide respuestas grabadas de los sandboxes. Comprueba que la llave, el encabezado `x-api-key` y el cuerpo que mandamos funcionan contra Didit.
+- **Qué falta:** los demás casos (CURP inexistente, dada de baja, nombre distinto) no salen del sandbox: siguen armados con la documentación.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo son pruebas y su fixture.
+
 ## 2026-12-10 · axe en las pantallas públicas, del ciudadano y del personal (EQ-3, #254)
 
 - **Qué cambió:** tres pruebas nuevas de accesibilidad (WCAG 2.1 AA con axe), en los dos temas, en escritorio y en teléfono:

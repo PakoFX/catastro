@@ -34,7 +34,7 @@ public class RenapoPruebas
         var crudo = Fixture(fixture);
         var r = RenapoDidit.Interpretar(crudo);
         Assert.Equal(esperado, r.Respuesta.Clave);
-        Assert.StartsWith("7b0e2a0c-", r.RequestId, StringComparison.Ordinal);
+        Assert.True(Guid.TryParse(r.RequestId, out _), r.RequestId); // el request_id de Didit queda para rastrear la consulta
         Assert.Equal(crudo, r.Crudo);
     }
 
