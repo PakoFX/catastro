@@ -224,6 +224,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
                 var hoy = reloj.Hoy();
                 var inhabiles = await tx.DiasInhabiles(hoy, hoy.AddDays(45), ct);
                 await tx.AbrirOposicion(t.Id, DiasHabiles.Sumar(hoy, DiasHabiles.PlazoOposicion, inhabiles), ct);
+                // EVE-12: el aviso a quien se puede oponer sale por la cola, en esta misma transacción.
+                foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(t.Id, ct))
+                {
+                    await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{config.UrlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+                }
             }
         }
         await tx.Encolar(new EmitirRecibo(pago), null, ct);

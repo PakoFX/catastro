@@ -978,7 +978,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private sealed record Caso(long Predio, string Folio, long Ot, PersonaId Vendedor, HttpClient VendedorHttp, PersonaId Comprador, HttpClient CompradorHttp);
 
     /// <summary>Predio con clave del vendedor; el comprador pide el cambio y ventanilla aprueba (cambio_propietario.rs::caso).</summary>
-    private async Task<Caso> CasoCambio(HttpClient ven)
+    /// <param name="antesDePagar">Se llama con el predio y su dueño justo antes de pagar, cuando se abre el plazo de oposición.</param>
+    private async Task<Caso> CasoCambio(HttpClient ven, Func<long, PersonaId, Task>? antesDePagar = null)
     {
         var (vc, _, v) = await Con(api, Rol.Ciudadano);
         var (cc, _, c) = await Con(api, Rol.Ciudadano);
@@ -1013,6 +1014,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         t = await ExpedienteAprobado(cc, ven, t);
         Assert.True(Texto(t, "estado") == "por_pagar", t.ToString());
         Assert.Equal("Hay un cambio de propietario en curso", await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
+        if (antesDePagar is not null)
+        {
+            await antesDePagar(predio, v);
+        }
         await Pagar(cc, folio);
         Assert.True(await Escalar<int>(
             "SELECT plazo - current_date FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }) >= 19, "15 días hábiles");
@@ -1076,6 +1081,68 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(vecinoId.Valor, await Escalar<long>(
             "SELECT persona_id FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
         Assert.Equal(HttpStatusCode.Conflict, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+    }
+
+    /// <summary>
+    /// EVE-12 (RF-MOV-02): al abrir el plazo se encola un correo para el dueño con cuenta y para el vecino con cuenta;
+    /// ninguno para el comprador, para un vecino que no ve sus predios en la web ni para un copropietario sin cuenta.
+    /// </summary>
+    [Fact]
+    public async Task Eve_12_AvisoDeOposicionPorCorreo()
+    {
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (_, _, vecinoId) = await Con(api, Rol.Ciudadano);
+        var (_, _, sinWebId) = await Con(api, Rol.Ciudadano);
+        var k = await CasoCambio(ven, async (predio, dueno) =>
+        {
+            var (manzana, mx, my) = await Manzana();
+            await Escenario.Sql(
+                "UPDATE cartografia.predio SET manzana_id = @manzana, geom = ST_Multi(ST_Transform(ST_MakeEnvelope(@x0, @y0, @x1, @y1, 32615), 4326)) WHERE predio_id = @predio",
+                new { predio, manzana, x0 = mx + 5, y0 = my + 5, x1 = mx + 15, y1 = my + 15 });
+            // El dueño ya probó su identidad: ve su predio en Mis predios.
+            await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = true WHERE persona_id = @dueno", new { dueno = dueno.Valor });
+            // El vecino tiene su predio vinculado; el otro vecino no lo ve en la web y no recibe nada.
+            var (alLado, _) = await PredioEn(manzana, vecinoId, mx + 15, my + 5, mx + 25, my + 15);
+            await Escenario.Sql(
+                "INSERT INTO padron.predio_vinculado (persona_id, predio_id, propietario_id, medio) VALUES (@p, @predio, @p, 'curp')",
+                new { p = vecinoId.Valor, predio = alLado });
+            await PredioEn(manzana, sinWebId, mx + 5, my + 15, mx + 15, my + 25); // al norte
+            await Escenario.Sql("UPDATE seguridad.usuario SET identidad_probada = false WHERE persona_id = @p", new { p = sinWebId.Valor });
+            // Copropietario sin cuenta: se salta sin error.
+            await Escenario.Sql(
+                """
+                UPDATE padron.propietario_predio SET porcentaje = 60 WHERE predio_id = @predio AND upper_inf(vigencia);
+                WITH p AS (INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp)
+                           VALUES ('fisica', 'Sin', 'Cuenta', @curp) RETURNING persona_id)
+                INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje)
+                SELECT persona_id, @predio, 'copropietario', 40 FROM p
+                """,
+                new { curp = Escenario.CurpUnica().Valor, predio });
+        });
+        async Task<string[]> Asuntos(PersonaId persona)
+        {
+            await using var c = Dueno();
+            return [.. await c.QueryAsync<string>(
+                """
+                SELECT c.payload ->> 'asunto' FROM auditoria.cola_trabajo c
+                  JOIN seguridad.usuario u ON c.payload ->> 'para' = u.correo::text
+                 WHERE c.tipo = 'enviar_correo' AND u.persona_id = @persona AND c.payload ->> 'asunto' LIKE 'Pidieron un cambio de propietario%'
+                """,
+                new { persona = persona.Valor })];
+        }
+
+        Assert.Equal(["Pidieron un cambio de propietario sobre tu predio"], await Asuntos(k.Vendedor));
+        Assert.Equal(["Pidieron un cambio de propietario junto a tu predio"], await Asuntos(vecinoId));
+        Assert.Empty(await Asuntos(sinWebId));
+        Assert.Empty(await Asuntos(k.Comprador));
+        var cuerpo = await Escalar<string>(
+            """
+            SELECT c.payload ->> 'texto' FROM auditoria.cola_trabajo c JOIN seguridad.usuario u ON c.payload ->> 'para' = u.correo::text
+             WHERE c.tipo = 'enviar_correo' AND u.persona_id = @persona AND c.payload ->> 'asunto' LIKE 'Pidieron un cambio%'
+            """,
+            new { persona = k.Vendedor.Valor });
+        Assert.Contains("/mis-predios", cuerpo, StringComparison.Ordinal);
+        Assert.DoesNotContain(k.Folio, cuerpo, StringComparison.Ordinal); // sin folio ni nombre del comprador
     }
 
     /// <summary>RF-MOV-02 (cambio_propietario.rs): con oposición resuelta a favor de cada parte y sin oposición.</summary>

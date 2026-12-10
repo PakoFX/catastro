@@ -19,6 +19,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Al dueño y al vecino les llega un correo cuando piden el cambio de propietario (EVE-12, #224)
+
+- **Qué cambió:**
+  - Migración **0081**: `tramites.correos_aviso_oposicion(tramite)` dice a quién avisar: a quien se puede oponer (el dueño vigente o el de un predio colindante, EVE-9) y tiene cuenta con el correo verificado, que no esté bloqueada ni de baja, y que vea sus predios en la web (identidad probada o un predio vinculado). El comprador no recibe aviso; los dueños sin cuenta se saltan.
+  - Al pagar el cambio de propietario y abrir el plazo de oposición, se encola en la misma transacción un correo para cada uno (`Correos.AvisoOposicion`). Dice que pidieron un cambio de propietario sobre su predio o uno colindante, la clave, la fecha límite y el enlace a Mis predios; sin el folio ni el nombre del comprador.
+- **Por qué:** el dueño solo se enteraba si entraba a Mis predios dentro de los 15 días hábiles (RF-MOV-02, RF-MOV-11).
+- **Pruebas:** integración `Eve_12_AvisoDeOposicionPorCorreo`: correo para el dueño («sobre tu predio») y para el vecino con su predio vinculado («junto a tu predio»); nada para el comprador, para un vecino que no ve sus predios en la web ni para un copropietario sin cuenta; el texto lleva el enlace y no el folio. Falla sin el cambio en el pago. Toda la integración: 304/304; Core: 265/265.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva con `DROP FUNCTION tramites.correos_aviso_oposicion(bigint)`.
+
 ## 2026-12-09 · Confirmación de pago del alta y vencimiento de tarjeta (#314)
 
 - **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
@@ -38,7 +48,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - Integración `Eve_11_CambioDeClasificacion`: permisos por rol (ciudadano y Director no proponen; Gestor no decide), validaciones, una pendiente por predio, aprobar cambia el predio y queda en la bitácora, rechazar con motivo lo deja igual. Toda la integración y el contrato pasan.
   - e2e `clasificacion.spec.ts`, escritorio y teléfono: el Gestor propone (y una clave que no existe se marca en su campo); el Director aprueba y rechaza; la lista no brinca al cargar.
-- **Commit:** `pendiente`
+- **Commit:** `dee623f`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que borre `padron.decidir_clasificacion`, la tabla y el permiso.
 
 ## 2026-12-09 · Reasignar sin el mismo Gestor y motivos con sentido (MIG-8, #307)
