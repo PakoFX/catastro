@@ -12,12 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Regreso a la misma posición del listado (#605)
+
+- **Qué cambió:** el enlace compartido de regreso usa el historial interno y el enrutador restaura el desplazamiento. Los filtros y la página se recuperan de la URL. Una entrada por enlace directo conserva un destino de regreso dentro de la aplicación.
+- **Por qué:** al volver de un detalle, la ruta fija perdía los filtros, la página y la posición del listado.
+- **Pruebas:** `e2e/regresar.spec.ts` verifica un regreso a la bandeja filtrada y el destino alterno al entrar desde un enlace externo.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · «Agregar solicitud de predio» en lugar de «Agregar predio» (#594)
 
 - **Qué cambió:** en Mis predios, la opción que abre la solicitud de alta ahora dice «Agregar solicitud de predio». El menú «Agregar predios» no cambia, porque también tiene «Vincular» y «Compré un predio».
 - **Por qué:** lo pidió el profe. El ciudadano no da de alta el predio: lo solicita, y el Director lo autoriza después de la visita y el trazo. Es solo el nombre; el flujo no cambia.
 - **Pruebas:** `mis-predios-mapa`, `cambio-propietario` y `accesibilidad-movimientos` (44) y `tsc -b`.
-- **Commit:** `pendiente`.
+- **Commit:** `e0a01af`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Los trámites de la portada, en tarjetas de tres columnas
