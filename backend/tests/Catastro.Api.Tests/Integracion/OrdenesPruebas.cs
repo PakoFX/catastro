@@ -411,7 +411,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
         Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
         var colonia = await Colonia();
-        var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12" });
+        var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", terreno = "casa_2" });
         Assert.True(e2 == HttpStatusCode.Created, t.ToString());
         Assert.Equal("alta", Texto(t, "tipo"));
         var folio = Texto(t, "folio");
@@ -554,10 +554,20 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
         Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: true); // otra visita, ahora procedente
+        // MIG-12 (#311): sin captura, o con el destino «Indefinido», el plano tampoco va. Lo declarado solo es el punto de partida.
+        Assert.StartsWith("Falta capturar el uso", await EnviarSinVisita(), StringComparison.Ordinal);
+        var (ec, cap) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/captura");
+        Assert.True(ec == HttpStatusCode.OK, cap.ToString());
+        Assert.Equal((false, true, false, "casa_2", "habitacional"), (cap.GetProperty("capturada").GetBoolean(), cap.GetProperty("editable").GetBoolean(),
+            cap.GetProperty("enviable").GetBoolean(), Texto(cap, "declarado"), Texto(cap.GetProperty("datos"), "uso")));
+        Assert.Equal(HttpStatusCode.OK, (await CapturaAlta(ges, folio, uso: "indefinido")).Estado);
+        Assert.StartsWith("Confirma el destino", await EnviarSinVisita(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await CapturaAlta(ges, folio)).Estado);
         Assert.Equal("en_trazo", Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "estado"));
         (e, d) = await Pedir(ges, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
         Assert.Equal("por_autorizar", Texto(await OrdenEnBandeja(), "estado")); // plano por autorizar
+        Assert.Equal(HttpStatusCode.Conflict, (await CapturaAlta(ges, folio)).Estado); // con el plano en manos del Director ya no se captura
 
         // --- El Director regresa y luego autoriza (RF-ROL-02) --------------------
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", Ruta("/autorizar"))).Estado); // el editor no autoriza
@@ -591,6 +601,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 """,
                 new { uuid = predioUuid, persona = ciu.Valor });
             Assert.Equal(("activo", true, true), (estado, duenoOk, ficha));
+            // MIG-12 (#311): el predio nuevo queda con el destino y la construcción que capturó el Gestor.
+            var (uso, construcciones) = await c.QuerySingleAsync<(string, int)>(
+                """
+                SELECT p.uso::text, (SELECT count(*)::int FROM cartografia.construccion x WHERE x.predio_id = p.predio_id AND x.vigente)
+                  FROM cartografia.predio p WHERE p.uuid_publico = @uuid
+                """,
+                new { uuid = predioUuid });
+            Assert.Equal(("habitacional", 1), (uso, construcciones));
         }
         var (_, tr) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
@@ -1319,6 +1337,21 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT p.estado::text FROM cartografia.predio p JOIN tramites.tramite_predio USING (predio_id) JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio", new { folio }));
     }
 
+    // MIG-12 (#311): en la visita del alta, el Gestor confirma el destino y captura una construcción.
+    private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> CapturaAlta(HttpClient ges, string folio, string tipoPredio = "urbano", string uso = "habitacional")
+    {
+        var tipologia = await Escalar<short>("SELECT min(tipologia_id) FROM catalogo.tipologia_construccion");
+        var rural = tipoPredio == "rural";
+        return await Pedir(ges, "PUT", $"/api/v1/tramites/{folio}/captura", new
+        {
+            uso,
+            estado_fisico = rural ? null : "construido",
+            tipo_suelo = rural ? "temporal" : null,
+            coeficientes = Array.Empty<short>(),
+            construcciones = new[] { new { tipologia_id = tipologia, estado = "regular", terminacion = "terminada", anio = 2010, area_m2 = 48.5m, niveles = 1 } },
+        });
+    }
+
     /// <summary>RF-CAS-03: el Gestor del caso programa una visita y, si <paramref name="procede"/> no es null, registra su resultado.</summary>
     private static async Task Visita(HttpClient ges, string folio, bool? procede)
     {
@@ -1362,6 +1395,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             Assert.True(e == HttpStatusCode.Created, c.ToString());
         }
         await Visita(ges, folio, procede: true); // RF-MOV-08: el Gestor visita antes de trazar
+        var (capturada, captura) = await CapturaAlta(ges, folio, tipoPredio); // MIG-12 (#311): y en la visita captura
+        Assert.True(capturada == HttpStatusCode.OK, captura.ToString());
         return (cc, folio, await OtDe(ges, folio));
     }
 
