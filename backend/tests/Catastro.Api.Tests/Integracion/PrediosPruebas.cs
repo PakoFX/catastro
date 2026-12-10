@@ -872,8 +872,8 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var mal = await Get(sv, "/api/v1/predios?pagina=x");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, mal.Estado);
         Assert.True(mal.Json.GetProperty("campos").TryGetProperty("q", out _));
-        var (caja, _) = await Con(Rol.Administrador);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Get(caja, "/api/v1/predios")).Estado); // el administrador no ve predios
+        var (adm, _) = await Con(Rol.Administrador);
+        Assert.Equal(HttpStatusCode.OK, (await Get(adm, "/api/v1/predios")).Estado); // ADR-0011 (MIG-19): el Administrador ve, como el Director
     }
 
     /// <summary>La notaría ve los predios de sus instrumentos y nada más.</summary>
@@ -1191,14 +1191,14 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
     /// <summary>
     /// Autorización por rol en cada ruta, con los permisos de la BD: ver propios (CIU, MOR), instrumento (MOR),
-    /// todos (GES y DIR); ADM no ve predios. La ficha de un predio ajeno es 404 para CIU y MOR.
+    /// todos (GES, DIR y, solo para ver, ADM: ADR-0011, MIG-19). La ficha de un predio ajeno es 404 para CIU y MOR.
     /// </summary>
     [Theory]
     [InlineData(Rol.Ciudadano, 200, 403, 404, 422, 200)]
     [InlineData(Rol.Moral, 200, 403, 404, 422, 200)]
     [InlineData(Rol.Gestor, 403, 200, 200, 403, 200)]
     [InlineData(Rol.Director, 403, 200, 200, 403, 200)]
-    [InlineData(Rol.Administrador, 403, 403, 403, 403, 403)]
+    [InlineData(Rol.Administrador, 403, 200, 200, 403, 200)]
     public async Task Rf_Map_PermisosPorRol(Rol rol, int mios, int buscar, int fichaAjena, int vincular, int tesela)
     {
         var (_, predio) = await PredioActivo(null);
