@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Las pruebas de TOTP ya no dependen de la hora (CES, #330)
+
+- **Qué cambió:** las cuatro pruebas `Rf_Cta_08_*` que usan códigos TOTP corren contra la API con un `IReloj` fijo (`FijarReloj` en `CuentasPruebas`), y arman sus códigos con esa misma hora. Solo cambian las pruebas; la API no.
+- **Por qué:** issue #330. Con la hora real, si la ventana de 30 s cambiaba a media prueba, el código «del paso anterior» ya no era el usado y la API lo aceptaba: `Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez` fallaba a veces en el CI de PR ajenos. Comprobado: pasan 15 de 15 corridas seguidas, y también con la hora de la API atrasada 10 minutos (prueba de que la API usa el reloj fijo).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca la base.
+
 ## 2026-12-09 · Componentes compartidos de interfaz (KAT-16, #198)
 
 - **Qué cambió:** se unificaron el regreso entre pantallas, el selector de archivos, las secciones informativas, los selectores con etiqueta y el formato de direcciones. Se eliminó la implementación duplicada de cada caso.
