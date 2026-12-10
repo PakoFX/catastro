@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El aviso «Las contraseñas no coinciden» se quita al corregir la contraseña (CES)
+
+- **Qué cambió:** en «Crear cuenta» y «Restablecer contraseña», al cambiar la contraseña se vuelve a revisar la confirmación (si ya tiene algo escrito), con el hook nuevo `acceso/useRevalidarConfirmacion.ts`. Nuevas e2e en `acceso.spec.ts` para las dos pantallas.
+- **Por qué:** el formulario solo revisaba el campo que cambiaba. Si la confirmación se escribía antes o se corregía la contraseña después, el aviso «no coinciden» se quedaba aunque ya coincidieran, y solo se quitaba al volver a escribir o pegar la confirmación. Las e2e fallan sin el cambio.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
 
 - **Qué cambió:** e2e nueva `apps/web/e2e/encabezado-tramite.spec.ts` con la API simulada. Revisa que bajo el título de un alta sin dirección ni clave no salgan «·» ni «—», como ciudadano y como personal; que un alta con solo la dirección muestre la dirección sin el punto; y que un trámite con predio siga mostrando dirección y clave.
