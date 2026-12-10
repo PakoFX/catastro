@@ -20,6 +20,7 @@ export const Route = createFileRoute('/personal/')({
 
 function Inicio() {
   const { sesion } = Route.useRouteContext()
+  const { rol } = sesion
   const nombre = sesion.nombre?.trim()
   const puede = (p: string) => sesion.permisos.includes(p)
   const consultaPanel = useQuery(getResumenPanelQueryOptions())
@@ -27,8 +28,7 @@ function Inicio() {
   const consultaCola = useQuery({ ...getResumenTrabajosQueryOptions(), enabled: verCola })
   const panel = consultaPanel.data?.data
   const cola = consultaCola.data?.data
-  const rolOperativo = sesion.rol === 'GES' || sesion.rol === 'DIR' ? sesion.rol : undefined
-  const verTrabajo = rolOperativo && puede('tramite:ver:todos')
+  const verTrabajo = (rol === 'GES' || rol === 'DIR' || rol === 'ADM') && puede('tramite:ver:todos')
   const cargaUsuarios = consultaPanel.isPending && puede('usuario:administrar:todos')
   const cargaSolicitudes = consultaPanel.isPending && puede('bitacora:leer:todos')
   const cargaCola = verCola && consultaCola.isPending
@@ -53,7 +53,7 @@ function Inicio() {
         <FechaPortada variante="fichas" />
       </div>
 
-      {verTrabajo && <TableroTramites rol={rolOperativo} permisos={sesion.permisos} />}
+      {verTrabajo && <TableroTramites rol={rol} permisos={sesion.permisos} />}
 
       {consultaPanel.isError && <ErrorConsulta consulta={consultaPanel} />}
       {verCola && consultaCola.isError && <ErrorConsulta consulta={consultaCola} />}
