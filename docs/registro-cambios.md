@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El mapa del alta abre con los créditos plegados (#523)
+
+- **Qué cambió:** en `SelectorPunto.tsx` (el mapa para marcar el terreno en «Dar de alta un predio»), los créditos de INEGI y OpenStreetMap arrancan plegados: solo se ve la «i», y con un clic se despliegan. Siguen ahí; solo cambia que no abren solos. Nueva e2e en `mis-predios-mapa.spec.ts`.
+- **Por qué:** issue #523 (Eve). MapLibre despliega los créditos compactos al llenarlos y, en un mapa de 224 px de alto, tapaban cerca de la mitad. La e2e falla sin el cambio.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Tablero de trámites para el Administrador (KAT-29, #503)
 
 - **Qué cambió:** la portada del Administrador muestra los casos abiertos más recientes y los vencidos con las tarjetas del tablero del personal. Desde ahí puede consultar los expedientes y la bandeja general. Los paneles de firma y autorización siguen reservados al Director con el permiso correspondiente.
