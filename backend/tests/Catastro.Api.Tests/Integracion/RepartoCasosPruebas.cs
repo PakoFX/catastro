@@ -91,12 +91,11 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
     }
 
     [Fact]
-    public async Task ElDirectorReasignaConMotivoYNadieMas()
+    public async Task ElDirectorReasignaConMotivoYNiElGestorNiElCiudadano()
     {
         var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (cGes, ges) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
-        var (cAdm, _) = await Escenario.ClienteCon(api, Rol.Administrador);
         var otro = await Escenario.Usuario(Rol.Gestor);
         await Activos(ges, otro);
         var (folio, id) = await Cedula(cCiu, ciu);
@@ -105,7 +104,6 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
         var cuerpo = new { gestor = otro.Valor, motivo = "Se va de vacaciones" };
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cGes, ruta, cuerpo)).Estado);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, ruta, cuerpo)).Estado); // M2
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cCiu, ruta, cuerpo)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await cGes.GetAsync(U("/api/v1/casos/gestores"))).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cDir, ruta, new { gestor = otro.Valor, motivo = "no" })).Estado);
@@ -132,6 +130,63 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.OK, eg);
         Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == otro.Valor && g.GetProperty("abiertos").GetInt32() >= 1);
         Assert.DoesNotContain(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == ciu.Valor);
+    }
+
+    /// <summary>
+    /// MIG-13/MIG-14 (#451, #452, ADR-0011): el Administrador ve la bandeja y los casos, asigna uno libre y lo reasigna,
+    /// siempre con motivo; cada paso queda en el historial y en la bitácora. No firma ni autoriza.
+    /// </summary>
+    [Fact]
+    public async Task ElAdministradorVeAsignaYReasignaConMotivoPeroNoFirmaNiAutoriza()
+    {
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (cAdm, adm) = await Escenario.ClienteCon(api, Rol.Administrador);
+        var g1 = await Escenario.Usuario(Rol.Gestor);
+        var g2 = await Escenario.Usuario(Rol.Gestor);
+        await Activos(g1, g2);
+        var (folio, id) = await Cedula(cCiu, ciu);
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = @id", new { id });
+
+        var (eb, bandeja) = await Leer(await cAdm.GetAsync(U("/api/v1/tramites?caso=libres&por_pagina=100")));
+        Assert.Equal(HttpStatusCode.OK, eb);
+        Assert.Contains(bandeja.GetProperty("elementos").EnumerateArray(), t => t.GetProperty("folio").GetString() == folio);
+        Assert.Equal(HttpStatusCode.OK, (await cAdm.GetAsync(U($"/api/v1/tramites/{folio}/caso"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cAdm.GetAsync(U($"/api/v1/tramites/{folio}"))).StatusCode);
+        var (eg, gestores) = await Leer(await cAdm.GetAsync(U($"/api/v1/casos/gestores?folio={folio}")));
+        Assert.Equal(HttpStatusCode.OK, eg);
+        Assert.Contains(gestores.EnumerateArray(), g => g.GetProperty("id").GetInt64() == g1.Valor);
+
+        var ruta = $"/api/v1/tramites/{folio}/caso/reasignar";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(cAdm, ruta, new { gestor = g1.Valor, motivo = "ya" })).Estado);
+        var asignar = $"Nadie lo tomó en la mañana {Guid.CreateVersion7():N}";
+        Assert.Equal(HttpStatusCode.OK, (await Post(cAdm, ruta, new { gestor = g1.Valor, motivo = asignar })).Estado);
+        var reasignar = $"Gestor con menos carga hoy {Guid.CreateVersion7():N}";
+        var (er, caso) = await Post(cAdm, ruta, new { gestor = g2.Valor, motivo = reasignar });
+        Assert.Equal(HttpStatusCode.OK, er);
+        Assert.Equal(g2.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }));
+        Assert.Equal(
+            $"reasignar|-|{g1.Valor}|{adm.Valor}|{asignar} reasignar|{g1.Valor}|{g2.Valor}|{adm.Valor}|{reasignar}",
+            await Escenario.Escalar<string>(
+                """
+                SELECT string_agg(concat_ws('|', tipo, coalesce(de::text, '-'), a, por, motivo), ' ' ORDER BY movimiento_id)
+                  FROM tramites.caso_movimiento WHERE tramite_id = @id AND tipo = 'reasignar'
+                """,
+                new { id }));
+        // Quién, qué, cuándo y motivo, en la bitácora encadenada.
+        Assert.Equal(2, await Escenario.Escalar<int>(
+            """
+            SELECT count(*)::int FROM auditoria.bitacora
+             WHERE entidad = 'tramites.caso_movimiento' AND usuario_id = @adm AND fecha_hora IS NOT NULL
+               AND valor_nuevo->>'motivo' IN (@asignar, @reasignar)
+            """,
+            new { adm = adm.Valor, asignar, reasignar }));
+
+        // Sigue sin firmar, autorizar ni trabajar el caso.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/firmar", new { })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, "/api/v1/ordenes-trabajo/1/autorizar", new { })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/caso/tomar")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/rechazar", new { motivo = "El Administrador no rechaza trámites" })).Estado);
+        Assert.True(caso.ValueKind == JsonValueKind.Object);
     }
 
     [Fact]
