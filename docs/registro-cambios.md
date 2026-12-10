@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Recibos oficiales en el expediente del ciudadano
+
+- **Qué cambió:** el detalle del trámite muestra folio, tipo, fecha de emisión y estado de los recibos oficiales. Cada recibo con archivo disponible permite descargar su PDF original. La lista se refresca al detectar un recibo nuevo en la confirmación de pago y conserva la altura al pasar de carga a estado vacío para evitar brincos.
+- **Toca archivos de otros (una línea cada uno, mock de `/recibos` en pruebas del expediente):** `apps/web/e2e/emision.spec.ts`, `apps/web/e2e/expediente-tramite.spec.ts` y `apps/web/e2e/seguimiento-tramite.spec.ts` (Diony).
+- **Por qué:** permitir consultar y descargar todos los recibos del trámite desde el portal con los permisos existentes.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · El Administrador ve quién atendió y quién firmó el trámite (MIG-18, #467)
 
 - **Qué cambió:** la migración `0087_administrador_ve_responsables.sql` reemplaza `tramites.actores_eventos` y `tramites.responsables_tramite` (de la 0051) para que den nombres también al `ADM`, no solo a GES y DIR. El ciudadano sigue viendo solo el rol. `ElPersonalVeNombresYElCiudadanoSoloRoles` ahora incluye al ADM.
