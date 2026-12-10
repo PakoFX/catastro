@@ -17,6 +17,7 @@ import { ConfirmarEfirmaSolicitud } from '@/lib/api/modelos'
 import { firmarRetoEfirma } from '@/lib/efirma'
 import { codigoTotp } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
+import { destinoConSesion } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 
 export const Route = createFileRoute('/_publico/segundo-factor')({
@@ -56,6 +57,14 @@ function SegundoFactor() {
   const sesion = useQuery(consultaSesion()).data?.data
   const puedeUsarEfirma = sesion?.tiene_efirma || sesion?.segundo_factor
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { codigo: '' } })
+
+  async function irAlDestino() {
+    await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
+    const { data: sesionActual } = await queryClient.fetchQuery(consultaSesion())
+    const destino = destinoConSesion(sesionActual, volver)
+    if (destino.tipo === 'segundo-factor') return navegar({ to: '/segundo-factor', search: { volver: destino.volver } })
+    return navegar({ href: destino.href })
+  }
 
   async function configurar() {
     form.clearErrors()
@@ -104,8 +113,7 @@ function SegundoFactor() {
       )
       return
     }
-    await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
-    navegar({ to: volver ?? '/personal' })
+    await irAlDestino()
   }
 
   async function enviar({ codigo }: Datos) {
@@ -121,14 +129,14 @@ function SegundoFactor() {
       if (error.status === 401) navegar({ to: '/ingreso', search: { volver } })
       return
     }
-    await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
     if (registrarEfirma) {
+      await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
       setAlta(undefined)
       setModo('efirma')
       setRegistrarEfirma(false)
       return
     }
-    navegar({ to: volver ?? '/personal' })
+    await irAlDestino()
   }
 
   return (

@@ -89,3 +89,30 @@ test('una operación sensible con el segundo factor vencido pide confirmarlo y r
   await expect(page).toHaveURL((url) => url.pathname === '/personal')
   expect(verificado).toBe(true)
 })
+
+test('PAK-14 · segundo factor respeta `volver` con parámetros de consulta', async ({ page }) => {
+  let verificado = false
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({
+    json: { rol: 'DIR', elevada: verificado, segundo_factor: verificado, tiene_efirma: false, permisos: ['predio:ver:todos'] },
+  }))
+  await page.route('**/api/v1/sesiones/actual/segundo-factor', (ruta) => {
+    verificado = true
+    return ruta.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  await page.route(/\/api\/v1\/predios(?:\?|$)/, (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+
+  await page.goto('/segundo-factor?volver=%2Fpersonal%2Fvisor-catastral%3Fzona%3Dsuburbana%26uso%3Dcomercial')
+  await page.getByLabel('Código', { exact: true }).fill('123456')
+  await page.getByRole('button', { name: 'Verificar', exact: true }).click()
+
+  await expect(page.getByRole('heading', { name: 'Visor cartográfico' })).toBeVisible({ timeout: 15_000 })
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/personal/visor-catastral'
+      && url.searchParams.get('zona') === 'suburbana'
+      && url.searchParams.get('uso') === 'comercial',
+  )
+  expect(verificado).toBe(true)
+})
