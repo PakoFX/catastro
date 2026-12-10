@@ -401,16 +401,22 @@ public sealed partial class PgTx : IRepoCuentas
         return id is { } v ? new UsuarioId(v) : null;
     }
 
-    public Task MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default) =>
-        Conexion.ExecuteAsync(Cmd(
+    public async Task<CuentaActivada?> MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default)
+    {
+        var f = await Conexion.QuerySingleOrDefaultAsync<(string Correo, string Base, string Antes)>(Cmd(
             """
-            UPDATE seguridad.usuario
-               SET correo_verificado_en = coalesce(correo_verificado_en, now()),
-                   estado = CASE WHEN estado = 'pendiente' THEN 'verificada' ELSE estado END
-             WHERE usuario_id = @id
+            WITH antes AS (SELECT usuario_id, estado::text AS estado FROM seguridad.usuario WHERE usuario_id = @id FOR UPDATE)
+            UPDATE seguridad.usuario u
+               SET correo_verificado_en = coalesce(u.correo_verificado_en, now()),
+                   estado = CASE WHEN u.estado = 'pendiente' THEN 'verificada' ELSE u.estado END
+              FROM antes a, seguridad.rol r
+             WHERE u.usuario_id = a.usuario_id AND r.rol_id = u.rol_id
+            RETURNING u.correo::text, r.base::text, a.estado
             """,
             new { id = id.Valor },
             ct));
+        return f.Antes == "pendiente" && f.Base is "CIU" or "MOR" ? new CuentaActivada(Correo.Nuevo(f.Correo), f.Base == "MOR") : null;
+    }
 
     public Task CambiarPassword(UsuarioId id, string hash, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(

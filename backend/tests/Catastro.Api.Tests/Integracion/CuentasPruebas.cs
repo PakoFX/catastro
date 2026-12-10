@@ -140,6 +140,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var token = Token(html);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token })).Estado);
+
+        // Al activarse llega la bienvenida, una sola vez, con el enlace para ligar sus predios.
+        var bienvenida = await UltimoHtmlPara(correo);
+        Assert.Contains("Tu cuenta está activa", bienvenida, StringComparison.Ordinal);
+        Assert.Contains("http://localhost:5173/identidad", bienvenida, StringComparison.Ordinal);
         await using var c = await api.Fuente.OpenConnectionAsync();
         Assert.Equal("verificada", await c.ExecuteScalarAsync<string>(
             "SELECT estado::text FROM seguridad.usuario WHERE correo = @correo::citext", new { correo }));
