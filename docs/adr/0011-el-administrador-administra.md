@@ -18,7 +18,7 @@ En la revisión, el profe pidió que el Administrador **administre de verdad**: 
 - **El rol se sigue llamando «Administrador» (ADM).** No se crea otro rol.
 - **Ve todo lo que hacen los demás:** la bandeja, todos los trámites y casos, su historial, la bitácora y la actividad de cada usuario.
   - Recibe los permisos `tramite:ver:todos` y `caso:reasignar:todos`.
-  - La RLS de lectura de `tramites.tramite`, `cartografia.predio`, `tramites.caso_movimiento`, `tramites.captura_cedula` y `tramites.documento_revision` lo incluye (migración 0085).
+  - La RLS de lectura de `tramites.tramite`, `cartografia.predio`, `tramites.caso_movimiento`, `tramites.captura_cedula` y `tramites.documento_revision` lo incluye (migración 0086).
   - Solo lectura: no tiene las políticas de escritura de esas tablas.
 - **Asigna y reasigna casos con motivo (RF-CAS-06), igual que el Director.**
   - `tramites.reasignar_caso` y `tramites.gestores_activos` aceptan DIR y ADM.
