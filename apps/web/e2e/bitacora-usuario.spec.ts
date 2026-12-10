@@ -29,7 +29,8 @@ test('MIG-7 · la bitácora filtra por usuario, lo conserva en Solicitudes y nad
   await page.goto('/personal/bitacora')
   const tabla = page.getByRole('table', { name: 'Cambios en el sistema' })
   await expect(tabla.getByRole('link', { name: GES.correo })).toBeVisible()
-  await sinBrincos(page, { tabla }, async () => {
+  // El contenedor, no la tabla: en teléfono la tabla se desplaza dentro de él al enfocar el enlace.
+  await sinBrincos(page, { marco: tabla.locator('xpath=..') }, async () => {
     await tabla.getByRole('link', { name: GES.correo }).click()
     await expect(page.getByText(`Actividad del usuario #${GES.id}`)).toBeVisible()
   })
