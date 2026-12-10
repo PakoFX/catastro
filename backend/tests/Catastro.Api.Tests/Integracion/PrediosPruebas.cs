@@ -758,10 +758,13 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // Tres predios propios en una colonia nueva, sobre una calle con valor de suelo vigente.
         var marca = Guid.CreateVersion7().ToString("N")[^10..];
         var coloniaNombre = $"Colonia {marca}";
+        // #572: un cuadro de 10 m lejos de la ciudad. Al activar un predio se le pone la colonia que cubre su trazo; con 5 km
+        // en el centro, las altas de otras pruebas en paralelo caían aquí y la búsqueda por nombre daba 4 en vez de 3.
+        // Los predios de esta prueba reciben la colonia a mano.
         var colonia = await Uno<long>(
             """
             INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
-            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(329000, 1999000, 334000, 2004000, 32615), 4326)))
+            VALUES (@nombre, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(300000, 1950000, 300010, 1950010, 32615), 4326)))
             RETURNING colonia_id
             """,
             new { nombre = coloniaNombre });

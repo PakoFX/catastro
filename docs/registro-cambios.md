@@ -23,6 +23,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - En `develop`, «#524» en teléfono falló en una corrida local del editor. Con el cambio pasa 8 de 8 con el comando del issue.
   - `editor.spec.ts` en teléfono pasa 60 de 60 con `--repeat-each 4 --workers 4`.
   - Editor y accesibilidad pasan 76. KAT-13 falla igual en `develop` en esta máquina, sin relación con este cambio.
+- **Además, `Rf_Map_04_BusquedaPaginadaDelPersonal`:** su colonia de prueba era un cuadro de 5 km en el centro. Al activar un predio se le pone la colonia que cubre su trazo, así que las altas de otras pruebas en paralelo caían ahí y la búsqueda por nombre daba 4 en vez de 3 (tumbó el backend del PR). Ahora es un cuadro de 10 m lejos de la ciudad. `PrediosPruebas` y `OrdenesPruebas` juntas pasan 72.
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
