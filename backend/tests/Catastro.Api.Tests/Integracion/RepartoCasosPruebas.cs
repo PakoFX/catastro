@@ -186,7 +186,13 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, "/api/v1/ordenes-trabajo/1/autorizar", new { })).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/caso/tomar")).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Post(cAdm, $"/api/v1/tramites/{folio}/rechazar", new { motivo = "El Administrador no rechaza trámites" })).Estado);
-        Assert.True(caso.ValueKind == JsonValueKind.Object);
+        // MIG-17: ve lo mismo que el personal: quién lo lleva (en el caso y en la bandeja) y el historial.
+        Assert.Equal(JsonValueKind.String, caso.GetProperty("asignado").ValueKind);
+        var (_, visto) = await Leer(await cAdm.GetAsync(U($"/api/v1/tramites/{folio}/caso")));
+        Assert.Contains(visto.GetProperty("movimientos").EnumerateArray(), m => m.GetProperty("motivo").GetString() == reasignar);
+        var (_, abiertos) = await Leer(await cAdm.GetAsync(U($"/api/v1/tramites?gestor={g2.Valor}&por_pagina=100")));
+        Assert.Contains(abiertos.GetProperty("elementos").EnumerateArray(),
+            t => t.GetProperty("folio").GetString() == folio && t.GetProperty("asignado").ValueKind == JsonValueKind.String);
     }
 
     [Fact]
