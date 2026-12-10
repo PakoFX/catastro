@@ -50,3 +50,4 @@ Sin carga, una tesela que ya está guardada responde en **12 a 22 ms** (antes, 0
 2. **`humo` casi no cambia** porque dura 30 s con 5 usuarios: hay unas 720 teselas distintas en el recorrido y casi todas se piden por primera vez. La caché rinde cuando las teselas se repiten.
 3. **Con 200 o más usuarios, la máquina se satura en todo, no solo en las teselas.** Las lecturas, que no pasan por la caché, también suben a varios segundos. Con k6, la API, PostGIS y Martin en la misma PC, todavía no se sabe si el límite está en el pool de conexiones, en la CPU o en la base. Queda en #265.
 4. **Ningún perfil con 200 o más usuarios cumple los umbrales de la ERS en esta máquina.** Hace falta repetir `carga` en un staging separado, con hardware parecido al de la VPS y k6 en otra máquina, antes de dar la Fase 10 por cerrada.
+   - **Decisión (2026-12-10):** Pako da la Fase 10 por cerrada sin esa corrida (no urge). Si se repite en un staging aparte, el resultado se agrega aquí.
