@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Desglose de impuestos al pagar (#247)
+
+- **Qué cambió:** la API, la pantalla de pago, la orden y los recibos recién emitidos muestran subtotal, impuestos y total. El IVA figura como no aplicable en los derechos municipales y en el predial del prototipo. El predial conserva su detalle por bimestre. Las tablas extensas de los PDF se dividen entre páginas.
+- **Por qué:** el desglose de RF-PAG-01 y RF-PAG-06 identifica el tratamiento del IVA y conserva el importe cobrado.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
+
 ## 2026-12-10 · El editor de trazos tiene satelital y botón para volver al trazo (RF-EDI-01, #564)
 
 - **Qué cambió:** `MapaEditor` tiene el mismo selector «Plano / Satelital» del visor; sobre la foto, manzanas y predios existentes se pintan en claro y el relleno de las manzanas queda transparente (sigue sirviendo para iluminar la manzana bajo el cursor y la destino). Nuevo botón «Ver el trazado» que regresa el mapa al trazo (o a los predios de la orden si aún no hay trazo). El satelital de Esri (`estilo.ts`, también en el visor) tiene tope en z18: en z19 Esri responde «Map data not yet available» en todo el municipio, y con el tope el mapa amplía la foto de z18.

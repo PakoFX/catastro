@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { desgloseDerechos } from './desglose-pago'
 
 import { expect, test, type Page } from '@playwright/test'
 
@@ -9,7 +10,7 @@ const reciente = { folio: 'REC-2026-0990002', emitido_en: '2026-12-08T18:00:00Z'
 const cancelado = { ...reciente, folio: 'REC-2026-0990001', emitido_en: '2026-12-07T18:00:00Z', estado: 'cancelado' }
 const sinPdf = { ...reciente, folio: 'REC-2026-0990000', emitido_en: '2026-12-06T18:00:00Z', pdf_disponible: false }
 const pago = {
-  exento: false, monto: '500.00', conceptos: [], cargos: [], recibo: null,
+  exento: false, ...desgloseDerechos('500.00'), conceptos: [], cargos: [], recibo: null,
   orden: { estado: 'pagada', fecha_limite: '2026-12-09T00:00:00Z' },
 }
 

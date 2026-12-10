@@ -1957,6 +1957,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (estadoPago, pago) = await Pedir(cc, "GET", rutaPago);
         Assert.Equal(HttpStatusCode.OK, estadoPago);
         Assert.Equal("188.00", Texto(pago, "monto"));
+        Assert.Equal("188.00", Texto(pago, "subtotal"));
+        var impuestos = pago.GetProperty("impuestos");
+        var iva = Assert.Single(impuestos.EnumerateArray());
+        Assert.Equal("IVA", Texto(iva, "nombre"));
+        Assert.Equal("impuesto predial", Texto(iva, "motivo"));
+        Assert.Equal(JsonValueKind.Null, iva.GetProperty("monto").ValueKind);
         var conceptos = pago.GetProperty("conceptos");
         Assert.Equal(new[] { "82.50", "105.50" }, conceptos.EnumerateArray().Select(c => Texto(c, "monto")));
         Assert.Equal(Dinero.Parse(Texto(pago, "monto")), Dinero.Sumar(conceptos.EnumerateArray().Select(c => Dinero.Parse(Texto(c, "monto")))));
@@ -1993,6 +1999,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             var totalImpreso = Dinero.Parse(Texto(pago, "monto")).ToString();
             Assert.Equal(totalImpreso, ordenPdf["total"]!.GetValue<string>());
             Assert.Equal(totalImpreso, reciboPdf["total"]!.GetValue<string>());
+            Assert.Equal(totalImpreso, ordenPdf["subtotal"]!.GetValue<string>());
+            Assert.Equal(totalImpreso, reciboPdf["subtotal"]!.GetValue<string>());
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(impuestos.GetRawText()), ordenPdf["impuestos"]));
+            Assert.True(JsonNode.DeepEquals(ordenPdf["impuestos"], reciboPdf["impuestos"]));
             for (var i = 0; i < conceptos.GetArrayLength(); i++)
             {
                 var detalle = JsonNode.Parse(conceptos[i].GetProperty("desglose_predial").GetRawText());

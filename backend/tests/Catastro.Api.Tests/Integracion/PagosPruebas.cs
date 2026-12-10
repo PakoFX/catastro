@@ -110,9 +110,17 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(descripcion, renglon.GetProperty("descripcion").GetString());
         Assert.Equal(montoAnterior.ComoTexto(), renglon.GetProperty("monto").GetString());
         Assert.Equal(montoAnterior.ComoTexto(), resumen.GetProperty("monto").GetString());
+        Assert.Equal(montoAnterior.ComoTexto(), resumen.GetProperty("subtotal").GetString());
+        var impuestos = resumen.GetProperty("impuestos");
+        var iva = Assert.Single(impuestos.EnumerateArray());
+        Assert.Equal("IVA", iva.GetProperty("nombre").GetString());
+        Assert.Equal(JsonValueKind.Null, iva.GetProperty("monto").ValueKind);
+        Assert.Equal("derecho municipal", iva.GetProperty("motivo").GetString());
 
         var (_, datosPdf) = await Pagos.DatosOrdenPdf(contexto, folio, CancellationToken.None);
         Assert.Equal(Dinero.Parse(resumen.GetProperty("monto").GetString()!).ToString(), datosPdf["total"]!.GetValue<string>());
+        Assert.Equal(montoAnterior.ToString(), datosPdf["subtotal"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(impuestos.GetRawText()), datosPdf["impuestos"]));
         var conceptoPdf = Assert.Single(datosPdf["conceptos"]!.AsArray())!;
         Assert.Equal(renglon.GetProperty("descripcion").GetString(), conceptoPdf["descripcion"]!.GetValue<string>());
         Assert.Equal(Dinero.Parse(renglon.GetProperty("monto").GetString()!).ToString(), conceptoPdf["importe"]!.GetValue<string>());

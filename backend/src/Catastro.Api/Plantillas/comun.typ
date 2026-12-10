@@ -42,9 +42,9 @@
       ("Descuentos", d.descuentos),
       ("Abonos anteriores", d.abonos_anteriores),
     ).filter(f => f.at(1) != "0.00")
-    stack(dir: ttb, spacing: 2pt, c.descripcion, ..filas.map(f =>
+    block(breakable: false, stack(dir: ttb, spacing: 2pt, c.descripcion, ..filas.map(f =>
       text(size: 6.8pt, fill: gris)[#f.at(0): #mono(f.at(1))]
-    ))
+    )))
   }
 }
 
@@ -74,14 +74,24 @@
 // Etiqueta en gris con dos puntos y el valor abajo, sin mayúsculas ni negritas.
 #let dato(etiqueta, valor) = [#text(size: 6.8pt, fill: gris)[#etiqueta:] \ #valor]
 
+#let resumen-cobro(d) = (
+  ([*Subtotal*], mono(d.subtotal)),
+  ([*Impuestos*], []),
+  ..d.impuestos.map(i => (
+    text(i.nombre),
+    if i.monto != none { mono(i.monto) } else if i.motivo != none { text("No aplica (" + i.motivo + ")") } else { [No aplica] },
+  )),
+  ([*Total*], text(size: 10pt, weight: "bold", fill: guinda, mono(d.total))),
+)
+
 // Sección: título en barra gris y el contenido en un recuadro fino. `aire`: relleno vertical (la cédula,
 // que trae más secciones, lo reduce para caber en una hoja).
-#let seccion(titulo, cuerpo, aire: 8pt) = {
+#let seccion(titulo, cuerpo, aire: 8pt, partible: false) = {
   v(aire - 1pt)
-  block(width: 100%, breakable: false, spacing: 0pt, {
+  block(width: 100%, breakable: partible, spacing: 0pt, {
     block(width: 100%, fill: fondo, stroke: 0.6pt + linea, inset: (x: 8pt, y: 4pt), spacing: 0pt,
       align(center, text(size: 8.4pt, titulo)))
-    block(width: 100%, stroke: (x: 0.6pt + linea, bottom: 0.6pt + linea), inset: (x: 9pt, y: aire - 2pt), spacing: 0pt, cuerpo)
+    block(width: 100%, breakable: partible, stroke: (x: 0.6pt + linea, bottom: 0.6pt + linea), inset: (x: 9pt, y: aire - 2pt), spacing: 0pt, cuerpo)
   })
 }
 
