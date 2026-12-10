@@ -1519,6 +1519,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(creada == HttpStatusCode.OK, detalle.ToString());
         Assert.Equal("en_trazo", Texto(detalle, "estado"));
         Assert.Single(detalle.GetProperty("lotes").EnumerateArray());
+        // #490: la orden muestra la propuesta pendiente para no volver a proponer.
+        var pendiente = detalle.GetProperty("propuesta_manzana");
+        Assert.Contains($"orden {ot}", Texto(pendiente, "descripcion"), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"{ruta}/propuestas-manzana", propuesta)).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"{ruta}/enviar")).Estado);
         var id = await Escalar<long>(
@@ -1527,6 +1530,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(aprobada == HttpStatusCode.OK, valor.ToString());
         var (_, actual) = await Pedir(ges, "GET", ruta);
         Assert.True(actual.GetProperty("validacion").GetProperty("valida").GetBoolean(), actual.ToString());
+        Assert.Equal(JsonValueKind.Null, actual.GetProperty("propuesta_manzana").ValueKind);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"{ruta}/enviar")).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{ruta}/autorizar")).Estado);
     }

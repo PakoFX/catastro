@@ -12567,6 +12567,17 @@
                   }
                 ]
               },
+              "propuesta_manzana": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PropuestaManzanaOt",
+                    "description": "Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra."
+                  }
+                ]
+              },
               "observaciones": {
                 "type": [
                   "string",
@@ -14241,6 +14252,29 @@
           "tipo_predio": {
             "type": "string",
             "example": "urbano"
+          }
+        }
+      },
+      "PropuestaManzanaOt": {
+        "type": "object",
+        "description": "Propuesta de manzana de una orden de alta que espera la decisión del Director (#490).",
+        "required": [
+          "id",
+          "descripcion",
+          "propuesta_en"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "example": "Manzana 027 en Región 02-12 · orden 1"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "propuesta_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
