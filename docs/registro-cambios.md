@@ -26,6 +26,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Cambio de clasificación de un predio: el Gestor propone y el Director autoriza (EVE-11, #223)
+
+- **Qué cambió:**
+  - Migración **0080**: tabla `padron.propuesta_clasificacion` (con bitácora y RLS: la ven Gestor y Director; solo el Gestor propone), una sola propuesta pendiente por predio y la función `padron.decidir_clasificacion`. El permiso nuevo `movimiento:autorizar:exento` es del Director.
+  - El predio cambia de clasificación (privado, bien municipal, ejido o institución) solo cuando el Director aprueba, y solo si sigue con la clasificación que tenía al proponerse. Rechazar pide motivo.
+  - API: `POST /predios/{uuid}/clasificacion`, `GET /predios/clasificaciones` y `POST /predios/clasificaciones/{id}/decision`. Decidir pide segundo factor reciente.
+  - Web, en Órdenes de trabajo: el Gestor tiene el botón «Cambiar clasificación» (por clave catastral) y los dos ven la tabla «Cambios de clasificación». El Director aprueba o rechaza ahí.
+  - ERS RF-MOV-06 dice cómo se modifica.
+- **Por qué:** RF-MOV-06 pide que la modificación de estos bienes la autorice el Director, y la clasificación solo se podía fijar en el alta de oficio.
+- **Pruebas:**
+  - Integración `Eve_11_CambioDeClasificacion`: permisos por rol (ciudadano y Director no proponen; Gestor no decide), validaciones, una pendiente por predio, aprobar cambia el predio y queda en la bitácora, rechazar con motivo lo deja igual. Toda la integración y el contrato pasan.
+  - e2e `clasificacion.spec.ts`, escritorio y teléfono: el Gestor propone (y una clave que no existe se marca en su campo); el Director aprueba y rechaza; la lista no brinca al cargar.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que borre `padron.decidir_clasificacion`, la tabla y el permiso.
+
 ## 2026-12-09 · Reasignar sin el mismo Gestor y motivos con sentido (MIG-8, #307)
 
 - **Qué cambió:** `GET /casos/gestores` acepta `folio` y entonces no lista a quien ya lleva ese caso ni a quien lo pidió; reasignar al mismo Gestor responde 422 con `campos.gestor` (antes 409). El motivo de reasignar, soltar, rechazar el trámite o la orden y devolver una orden pide al menos 10 caracteres y dos palabras (`MotivoCaso` en Core; la web usa la misma regla en `lib/motivo.ts` y `DialogoMotivo` acepta una `regla`). Pedir documento, el resultado de la visita, la oposición y la espera siguen igual. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
@@ -39,7 +54,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Qué cambió:** antes de contar los intentos fallidos, la vinculación toma un candado por cuenta (`pg_advisory_xact_lock`) que dura hasta el fin de la transacción. Los intentos simultáneos de una misma cuenta se forman y el máximo de 5 por hora se respeta. Sin migración ni cambios en el contrato.
 - **Por qué:** el conteo y el registro iban por separado; varios intentos al mismo tiempo leían el mismo conteo y pasaban todos (RF-VIN-02).
 - **Pruebas:** integración `Eve_10_IntentosSimultaneosNoPasanDelMaximo`: 20 intentos fallidos a la vez dan 5 respuestas 422 y 15 respuestas 429, y quedan 5 intentos registrados. Sin el arreglo pasaban 16 y 18. Toda la integración: 300/300.
-- **Commit:** `pendiente`
+- **Commit:** `a7e0296`
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Aviso de derechos: sin licencia de uso y el logotipo es del Ayuntamiento
