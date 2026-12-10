@@ -112,11 +112,11 @@ public static class Escenario
     /// Le da al predio una clave única y válida (localidad 0099, fuera de las que genera datagen) y lo activa
     /// (como comun::asignar_clave de Rust).
     /// </summary>
-    public static Task AsignarClave(long predioId)
+    public static Task AsignarClave(long predioId, string nivel = "00")
     {
         var manzana = (predioId / 1000 % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
         var lote = (predioId % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
-        var clave = ClaveCatastral.Componer(new PartesClave("01", "040", "0099", "99", manzana, lote, "00", "00"));
+        var clave = ClaveCatastral.Componer(new PartesClave("01", "040", "0099", "99", manzana, lote, nivel, "00"));
         return Sql(
             """
             -- Sin datagen no hay municipio y un trigger exige el predio dentro del límite: se crea uno que cubre
@@ -127,7 +127,7 @@ public static class Escenario
              ON CONFLICT (municipio_id) DO NOTHING;
 
             UPDATE cartografia.predio
-               SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote,
+               SET zona = '01', localidad = '0099', region = '99', manzana = @manzana, lote = @lote, nivel = @nivel,
                    digito_verificador = right(@clave, 1), estado = 'activo',
                    -- Activo exige geometría: 8×8 m en UTM 15N por Coatzacoalcos; la posición sale del id
                    -- (nunca se traslapan entre sí).
@@ -136,7 +136,7 @@ public static class Escenario
                        330008 + (@predioId % 200) * 10, 2000008 + ((@predioId / 200) % 200) * 10, 32615), 4326)))
              WHERE predio_id = @predioId
             """,
-            new { predioId, manzana, lote, clave = clave.Valor });
+            new { predioId, manzana, lote, nivel, clave = clave.Valor });
     }
 
     /// <summary>

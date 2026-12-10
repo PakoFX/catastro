@@ -197,7 +197,8 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (cGes, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
-        await Escenario.AsignarClave(predioId);
+        // El nivel va en la clave: si se cambia aparte, el dígito verificador queda mal y la búsqueda del personal da 422 (#335).
+        await Escenario.AsignarClave(predioId, nivel);
         // El polígono de prueba mide 8 × 8 m; las superficies se fijan aparte porque el trigger solo calcula al cambiar la geometría.
         await Escenario.Sql(
             """
@@ -212,10 +213,10 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                  v AS (INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
                        SELECT tramo_id, 1000, daterange('2020-01-01', NULL), true FROM t)
             UPDATE cartografia.predio SET tramo_frente_id = (SELECT tramo_id FROM t), superficie_m2 = 123,
-                   superficie_calc_m2 = CASE WHEN @conPlano THEN 91 END, nivel = @nivel
+                   superficie_calc_m2 = CASE WHEN @conPlano THEN 91 END
              WHERE predio_id = @predioId
             """,
-            new { predioId, conPlano, nivel });
+            new { predioId, conPlano });
 
         var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
         // El Gestor ve el mismo avalúo en la captura que el que sale en la cédula.
