@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La prueba del reparto ya no falla con otras pruebas en paralelo (#522)
+
+- **Qué cambió:** `RepartoCasosPruebas` corre en una colección de xUnit con `DisableParallelization = true` (`RepartoSinParalelo`): ninguna otra clase corre mientras tanto. No cambia el código del reparto.
+- **Por qué:** `LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos` da de baja a los demás Gestores en su transacción y luego llama a `tramites.repartir_casos()`. Con READ COMMITTED, si otra clase activaba un Gestor entre esas dos sentencias, ese Gestor (con 0 casos) se llevaba el caso que se esperaba para g1. Falló así en el CI de #521.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <commit>`.
+
 ## 2026-12-10 · Las tarifas ya no se publican en UMA (JES-4, #244)
 
 - **Qué cambió:** `POST /tarifas` responde 422 en `unidad_cobro` si la tarifa viene en UMA: la regla está en `NuevaTarifa.Nueva` (`Catastro.Core/Administracion`). Las tarifas en pesos siguen igual. En el contrato y en el cliente de la web solo cambia la descripción de `unidad_cobro`. Pruebas: `Jes_4_TarifaEnUmaNoSePublica` (Core) y un caso más en `Rf_Adm_01_TarifaNuevaConservaHistorial` (integración).
