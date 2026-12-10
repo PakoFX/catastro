@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · La Bandeja dice el paso real de un movimiento con plano (MIG-11, #310)
+
+- **Qué cambió:** el resumen del trámite (lista y detalle) trae para el personal `orden` (`id` y `estado` de su orden de trabajo más reciente) y `mio` (el caso lo lleva quien consulta); para el ciudadano los dos son `null`. Con eso la Bandeja muestra «Por trazar» en un alta, fusión o subdivisión pagada cuya orden está abierta o en trazo, y «Plano por autorizar» cuando el Gestor ya la envió; baja, cambio de propietario y de zona siguen en «Por autorizar». Son los datos que pide el tablero de KAT-24 (mis casos, órdenes por trazar con enlace al editor). Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #310. El alta pagada decía «Por autorizar» y el Gestor creía que alguien más tenía que autorizar, cuando le tocaba trazar.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
+
 ## 2026-12-09 · Búsqueda y controles del visor catastral (KAT-10, #192)
 
 - **Qué cambió:** el visor muestra estados de carga, resultados vacíos y errores con reintento. Se centró el ícono de búsqueda y las capas se pueden plegar en móvil sin tapar el panel.
@@ -23,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** en la orden de trabajo de una baja o un cambio de propietario, el Director tiene «Devolver al Gestor» con motivo obligatorio (`POST /ordenes-trabajo/{id}/devolver`). La orden pasa al estado nuevo `devuelta` (migración 0076) y el trámite regresa con el Gestor: la baja o lo exento a `en_revision`, y el cambio de propietario pagado a `pagado`, sin otro cobro (§8.1 de la ERS, flecha nueva `pagado → observaciones`). El Gestor ve el motivo en su bandeja y en el panel «Caso», pide al solicitante un documento nuevo (también uno ya aprobado, que se reabre) y, con el expediente aprobado, usa «Reenviar a autorización» (`POST /tramites/{folio}/caso/reenviar`): la misma orden vuelve a `por_autorizar` y no se abre otra. Con una oposición sin resolver no se puede devolver. Si el trámite vence en `observaciones` mientras la orden está devuelta, la orden se cancela con el motivo del vencimiento. Las pantallas son temporales, con componentes existentes y sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #236. Antes el Director solo podía autorizar o rechazar estos movimientos, porque no tienen trazo que regresar al editor. Reglas acordadas con Evelyn el 9 dic 2026. Alta, fusión, subdivisión y cambio de zona siguen igual.
-- **Commit:** `pendiente` (9 commits)
+- **Commit:** `9edd81b` (9 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. La migración 0076 se queda en la base: el valor `devuelta` del enum no se puede quitar sin rehacer el tipo, y las funciones de oposición y `reabrir_documento` siguen aceptando la orden devuelta. Antes de revertir, autoriza, cancela o reenvía las órdenes que estén en `devuelta`.
 
 ## 2026-12-09 · Sugerencia de cobros del alta por superficie declarada (#313)
