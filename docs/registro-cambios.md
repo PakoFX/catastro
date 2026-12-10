@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El trazo importado de Google Earth ya se dibuja en el editor (RF-EDI-02, #558)
+
+- **Qué cambió:** `MapaEditor` redondea cada vértice a 8 decimales (`redondearVertice` en `lib/ordenes.ts`, ~1 mm) antes de dárselo a TerraDraw. Nueva prueba en `ordenes.test.ts`.
+- **Por qué:** Google Earth exporta KML con ~15 decimales y TerraDraw rechaza en silencio los polígonos con más de 9: la tabla mostraba los vértices y el servidor validaba el trazo, pero el mapa no pintaba nada.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
+
 ## 2026-12-10 · Bienvenida por correo al activar la cuenta (RF-CTA-04, #547)
 
 - **Qué cambió:** al verificar su correo, el ciudadano recibe «Tu cuenta está activa»: qué ya puede hacer (pedir, pagar y seguir trámites) y que, para ver sus predios, falta ligar su CURP con el padrón (folio de un recibo o un Gestor), con el botón a `/identidad`. La persona moral recibe otra versión que le pide sus documentos, porque no tramita hasta que la validen. `MarcarCorreoVerificado` ahora devuelve la cuenta solo si con eso se activó (estaba `pendiente`) y es `CIU` o `MOR`: la bienvenida sale una sola vez y nunca al personal ni a las cuentas demo. Nueva plantilla `Correos.Bienvenida`; la prueba `Rf_Cta_01` comprueba que llega. No cambia el contrato.

@@ -9,7 +9,7 @@ import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
 import { CENTRO, ESTILO, LIMITES, pintarCartografia, verFondo, ZOOM } from '@/components/mapa/estilo'
 import { Button } from '@/components/ui/button'
 import { entorno } from '@/lib/entorno'
-import type { Vertice } from '@/lib/ordenes'
+import { redondearVertice, type Vertice } from '@/lib/ordenes'
 import { colorDeToken, hexDeToken, useTemaOscuro } from '@/lib/tema'
 
 const SIN_MANZANA: FilterSpecification = ['==', ['id'], -1]
@@ -43,7 +43,7 @@ const redondear = (n: number) => Math.round(n * 1e7) / 1e7
 const anilloDe = (f?: GeoJSONStoreFeatures): Vertice[] =>
   f?.geometry.type === 'Polygon' ? (f.geometry.coordinates[0] ?? []).slice(0, -1).map(([x = 0, y = 0]) => [redondear(x), redondear(y)]) : []
 const poligonosDe = (d: TerraDraw) => d.getSnapshot().filter((f) => f.geometry.type === 'Polygon')
-const cerrado = (a: Vertice[]) => [[...a, a[0]!]]
+const cerrado = (a: Vertice[]) => [[...a, a[0]!].map(redondearVertice)]
 
 /**
  * Mapa del editor (RF-EDI-01/02): Terra Draw para trazar y mover vértices. Controlado:
