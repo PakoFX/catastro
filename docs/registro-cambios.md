@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Prueba: cada Gestor tiene sus casos y nadie toca los del otro
+
+- **Qué cambió:** nueva prueba de integración `CadaGestorTieneSusCasosYNadieTocaLosDelOtro` en `RepartoCasosPruebas.cs`. Dos Gestores toman un caso cada uno. Ninguno puede tomar, pedir documentos, programar visita, rechazar ni soltar el del otro (409 «Este caso lo lleva otro Gestor»), y el caso sigue con su dueño y en su estado. Después, el Administrador reasigna un caso: el nuevo Gestor lo trabaja y el anterior ya no lo toca. No cambia código de la API.
+- **Por qué:** en la revisión del equipo se pidió comprobar que los Gestores no se roban los trabajos entre sí y que el Administrador puede asignarlos (RF-CAS-01, RF-CAS-06). Ya había pruebas sueltas; esta cubre todo en un solo recorrido.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración ni cambio de contrato.
+
 ## 2026-12-10 · El Administrador ve las órdenes de trabajo, solo lectura (EVE-15, #472)
 
 - **Qué cambió:** `GET /ordenes-trabajo` y `GET /ordenes-trabajo/{id}` aceptan también `tramite:ver:todos` (`Ver` en `OrdenesModulo.cs`), así que el Administrador ve la lista y el detalle de las órdenes (con su trazo). Trazar, descartar, enviar, autorizar y regresar siguen pidiendo sus permisos de siempre: el ADM recibe 403. Las tablas que leen esas consultas no tienen RLS que lo impida (`tramite_ver` ya incluye al ADM) y no se bloquea ninguna fila. Nueva prueba `Eve_15_ElAdministradorVeLasOrdenesSinTocarlas`. Solo cambia el texto del permiso en el contrato.
 - **Por qué:** con `adm@`, la baja `CAT-2026-000011` se veía en la bandeja, pero su orden daba 403 (ADR-0011: el Administrador ve todo, no autoriza).
-- **Commit:** `pendiente`.
+- **Commit:** `27bc484`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No hay migración.
 
 ## 2026-12-10 · La calle del alta sale del mapa, con sus «entre calles», y el Gestor ve si coincide con el trazo (#506)
