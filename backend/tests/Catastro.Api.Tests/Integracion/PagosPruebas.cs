@@ -16,6 +16,7 @@ using Catastro.Core.Valores;
 using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -399,12 +400,15 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e2, corrida) = await Post(caja, "/api/v1/pagos/conciliacion");
         Assert.Equal(HttpStatusCode.OK, e2);
         Assert.True(corrida.GetProperty("cargos_por_consultar").GetInt32() >= 2);
+        Assert.Equal(1L, await Trabajos(id));
+        Assert.Equal(1L, await Trabajos(duplicado));
 
         // Los dos se pagan: el primero cubre la orden; el segundo es cobro duplicado.
+        var consultar = new ManejadorConsultarCargo(Pagos);
         foreach (var cargo in new[] { id, duplicado })
         {
             Assert.True(Falsa.FijarEstado(cargo, EstadoCargo.Completed));
-            await Pagos.ConciliarCargo(Contexto.Sistema(), cargo, CancellationToken.None);
+            await consultar.Ejecutar(new ConsultarCargo(cargo), CancellationToken.None);
         }
         Assert.Equal(1, await RecibosEncolados(folio));
         Assert.Equal("pagado", (await Get(ca, $"/api/v1/tramites/{folio}")).Item2.GetProperty("estado").GetString()); // la cédula pagada sigue con el Gestor (G7)
@@ -516,6 +520,127 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var filas = await c.QueryAsync<(string Id, string Motivo)>(
             "SELECT openpay_id, motivo FROM pagos.v_discrepancia WHERE folio = @folio", new { folio });
         return filas.ToDictionary(d => d.Id, d => d.Motivo, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task Rf_Pag_07_RecuperaLaRespuestaPerdidaYDetectaLaDevolucionDeUnCargoAntiguo()
+    {
+        using var fixture = new RespuestaPerdidaOpenpay();
+        var openpay = Openpay.Nuevo($"https://{Openpay.HostSandbox}", "comercioficticio", "llave-ficticia", NullLogger.Instance, fixture);
+        using var app = api.WithWebHostBuilder(host => host.ConfigureServices(s => s.AddSingleton<IPasarelaPago>(openpay)));
+        var (cliente, folio, predioId) = await TramitePorPagar();
+        using var escenario = cliente;
+        using var ciudadano = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        ciudadano.DefaultRequestHeaders.Add("Cookie", escenario.DefaultRequestHeaders.GetValues("Cookie"));
+        await Escenario.AsignarClave(predioId);
+        var ruta = $"/api/v1/tramites/{folio}";
+        Assert.Equal(HttpStatusCode.InternalServerError, (await Pagar(ciudadano, $"{ruta}/pagos", Nueva(), new { metodo = "bank_account" })).Item1);
+        Assert.NotNull(fixture.Cargo);
+        var servicio = app.Services.GetRequiredService<ServicioPagos>();
+        var ctx = Contexto.Sistema();
+        var ct = CancellationToken.None;
+        using var webhook = Webhook(Buena());
+        Assert.Equal(HttpStatusCode.OK, (await Post(webhook, "/api/v1/openpay/webhook", new
+        {
+            type = "charge.succeeded",
+            transaction = new { id = fixture.Id },
+        })).Item1);
+        Assert.IsType<Conciliacion.PagoDesconocido>(await servicio.ConciliarCargo(ctx, fixture.Id, ct));
+        Assert.Empty((await Get(ciudadano, $"{ruta}/pago")).Item2.GetProperty("cargos").EnumerateArray());
+
+        var corrida = new ManejadorConciliar(servicio);
+        await corrida.Ejecutar(new Conciliar(), ct);
+        await corrida.Ejecutar(new Conciliar(), ct);
+        Assert.Equal("pagado", (await Get(ciudadano, ruta)).Item2.GetProperty("estado").GetString());
+        var cargo = Assert.Single((await Get(ciudadano, $"{ruta}/pago")).Item2.GetProperty("cargos").EnumerateArray());
+        Assert.Equal(fixture.Id, cargo.GetProperty("openpay_id").GetString());
+        Assert.Equal(1, await RecibosEncolados(folio));
+        await using var c = Dueno();
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT count(*) FROM pagos.pago WHERE openpay_id = 'trcomercioajeno'"));
+        var pagoId = new PagoId(await c.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id = fixture.Id }));
+        var (emisor, _) = await EmisorDePrueba(app.Services);
+        var recibo = await emisor.Emitir(pagoId);
+        Assert.Equal(recibo, await emisor.Emitir(pagoId));
+        var (estado, recibos) = await Get(ciudadano, $"{ruta}/recibos");
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal(recibo.Folio, Assert.Single(recibos.EnumerateArray()).GetProperty("folio").GetString());
+
+        fixture.DevolverCargoAntiguo();
+        await corrida.Ejecutar(new Conciliar(), ct);
+        Assert.False(fixture.CargoEnElListado);
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>(
+            """
+            SELECT count(*) FROM auditoria.cola_trabajo
+             WHERE tipo = 'consultar_cargo' AND terminado_en IS NULL AND payload->>'openpay_id' = @id
+            """, new { id = fixture.Id }));
+        await new ManejadorConsultarCargo(servicio).Ejecutar(new ConsultarCargo(fixture.Id), ct);
+        await corrida.Ejecutar(new Conciliar(), ct);
+        Assert.Equal("refunded", (await Get(ciudadano, $"{ruta}/pago")).Item2.GetProperty("cargos")[0].GetProperty("estado").GetString());
+        var (director, _) = await Escenario.ClienteCon(api, Rol.Director);
+        using var personal = director;
+        var (estadoReporte, reporte) = await Get(personal, "/api/v1/pagos/conciliacion");
+        Assert.Equal(HttpStatusCode.OK, estadoReporte);
+        var devolucion = Assert.Single(reporte.GetProperty("discrepancias").EnumerateArray(),
+            d => d.GetProperty("openpay_id").GetString() == fixture.Id);
+        Assert.Equal("Cargo devuelto en Openpay", devolucion.GetProperty("motivo").GetString());
+        var vigente = Assert.Single((await Get(ciudadano, $"{ruta}/recibos")).Item2.EnumerateArray());
+        Assert.Equal((recibo.Folio, "vigente"), (vigente.GetProperty("folio").GetString(), vigente.GetProperty("estado").GetString()));
+    }
+
+    private sealed class RespuestaPerdidaOpenpay : HttpMessageHandler
+    {
+        public string Id { get; } = $"tr{Guid.CreateVersion7():N}";
+        public JsonObject? Cargo { get; private set; }
+        public bool CargoEnElListado { get; private set; }
+
+        public void DevolverCargoAntiguo()
+        {
+            var ahora = DateTimeOffset.UtcNow;
+            Cargo!["creation_date"] = JsonValue.Create(ahora.AddMonths(-3));
+            Cargo["refund"] = new JsonObject
+            {
+                ["status"] = "completed",
+                ["amount"] = Cargo["amount"]!.DeepClone(),
+                ["creation_date"] = JsonValue.Create(ahora),
+            };
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                var solicitud = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!;
+                Cargo = JsonNode.Parse(OpenpayPruebas.Fixture("cargo_tarjeta_completado.json"))!.AsObject();
+                Cargo["id"] = Id;
+                Cargo["method"] = solicitud["method"]!.DeepClone();
+                Cargo["order_id"] = solicitud["order_id"]!.DeepClone();
+                Cargo["amount"] = solicitud["amount"]!.DeepClone();
+                Cargo["creation_date"] = JsonValue.Create(DateTimeOffset.UtcNow);
+                throw new HttpRequestException("Se perdió la respuesta después de aceptar el cargo");
+            }
+            if (request.RequestUri!.AbsolutePath.EndsWith("/charges", StringComparison.Ordinal))
+            {
+                var consulta = QueryHelpers.ParseQuery(request.RequestUri.Query);
+                var desde = DateOnly.ParseExact(consulta["creation[gte]"].ToString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                var fecha = Cargo!["creation_date"]!.GetValue<DateTimeOffset>().ToOffset(TimeSpan.FromHours(-6));
+                CargoEnElListado = DateOnly.FromDateTime(fecha.DateTime) >= desde;
+                var ajeno = Cargo.DeepClone();
+                ajeno["id"] = "trcomercioajeno";
+                ajeno["order_id"] = "orden-ajena";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(CargoEnElListado ? new[] { ajeno, Cargo } : []),
+                };
+            }
+            if (request.RequestUri.AbsolutePath.EndsWith($"/charges/{Id}", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Cargo) };
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound)
+            {
+                Content = JsonContent.Create(new { http_code = 404, error_code = 1005, category = "request" }),
+            };
+        }
     }
 
     [Theory]
