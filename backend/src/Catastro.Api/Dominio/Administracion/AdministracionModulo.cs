@@ -44,6 +44,12 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/usuarios/{id:long}/bloquear", Bloquear).WithName("bloquear")
             .WithSummary("Bloquea una cuenta (no puede iniciar sesión) y cierra sus sesiones. El motivo va a la bitácora.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPatch("/usuarios/{id:long}", EditarUsuario).WithName("editar_usuario")
+            .WithSummary("MIG-5: cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar. Queda en la bitácora.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/usuarios/{id:long}/baja", DarDeBaja).WithName("dar_de_baja")
+            .WithSummary("MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -164,6 +170,22 @@ public sealed class AdministracionModulo : IModulo
         s.Exigir(Usuarios);
         var motivo = Motivo.Nuevo(b.Motivo);
         await ServicioAdministracion.Bloquear(pg, s.Ctx, new UsuarioId(id), motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> EditarUsuario(long id, EdicionUsuario e, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        var (nombre, celular) = e.Validar();
+        await ServicioAdministracion.EditarDatos(pg, s.Ctx, new UsuarioId(id), nombre, celular, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> DarDeBaja(long id, SolicitudBloqueo b, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(b.Motivo);
+        await ServicioAdministracion.DarDeBaja(pg, s.Ctx, new UsuarioId(id), motivo, ct);
         return TypedResults.NoContent();
     }
 
