@@ -113,6 +113,7 @@ function Bandeja() {
                     </TableCell>
                     <TableCell>
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
+                      {t.devolucion && <span className="block text-sd text-muted-foreground">Devuelto por el Director: {t.devolucion}</span>}
                     </TableCell>
                     <TableCell className={t.asignado ? undefined : 'text-muted-foreground'}>{t.asignado ?? 'Sin asignar'}</TableCell>
                     <TableCell>{formatoFecha(t.fecha_solicitud)}</TableCell>
