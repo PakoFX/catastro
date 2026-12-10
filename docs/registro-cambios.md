@@ -16,11 +16,11 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** el alta usa la misma captura de la cédula (`tramites.captura_cedula`).
   - `GET` y `PUT /tramites/{folio}/captura` aceptan el alta. La primera vez se precarga con lo que declaró el ciudadano (`terreno_declarado`, 0079): solo el destino y el estado físico, porque las construcciones las mide el Gestor. La respuesta trae `declarado`.
-  - Se edita mientras la orden está abierta o en trazo; con el plano en manos del Director, ya no.
+  - Se edita en la visita: con la orden abierta o en trazo. Antes del pago no se muestra, y con el plano en manos del Director ya no se edita.
   - **Reglas del alta (módulo de Eve, `Dominio/Ordenes/Servicio.cs`):** el trazo de un alta con visita no se envía sin captura ni con el destino «Indefinido»; el alta de oficio no lleva visita y queda igual. Al autorizar el alta, el Director aplica la captura al predio nuevo con `tramites.aplicar_captura`, que la migración `0091_captura_del_alta.sql` amplía de la cédula al alta.
   - **Web:** el caso del alta muestra «Uso y construcciones del predio» con lo declarado.
 - **Por qué:** issue #311. Un alta terminaba en uso «Indefinido» y sin construcciones. Decisión de Pako (2026-12-09): solo vale lo que captura el Gestor.
-- **Commit:** `pendiente` (5 commits)
+- **Commit:** `pendiente` (6 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. En la base, una migración nueva que devuelva `aplicar_captura` al texto de la 0043; la 0091 aplicada no se edita.
 
 ## 2026-12-10 · Alcance de los cobros del alta (#313)
