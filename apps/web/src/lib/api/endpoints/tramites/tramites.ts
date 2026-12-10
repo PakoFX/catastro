@@ -43,6 +43,7 @@ import type {
   DocumentoEmitidoOutput,
   DocumentoRevisionOutput,
   GestorCasoOutput,
+  GestoresActivosParams,
   MisTramitesParams,
   OposicionVentanilla,
   PaginaTramitesOutput,
@@ -2991,20 +2992,27 @@ export type gestoresActivosResponseError = (gestoresActivosResponse401 | gestore
   headers: Headers;
 };
 
-export const getGestoresActivosUrl = () => {
+export const getGestoresActivosUrl = (params?: GestoresActivosParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/casos/gestores?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/casos/gestores`
 }
 
 /**
- * @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`.
+ * @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`.
  */
-export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
+export const gestoresActivos = async (params?: GestoresActivosParams, options?: RequestInit): Promise<gestoresActivosResponseSuccess> => {
 
-  const res = await fetch(getGestoresActivosUrl(),
+  const res = await fetch(getGestoresActivosUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3032,23 +3040,23 @@ export const gestoresActivos = async ( options?: RequestInit): Promise<gestoresA
 
 
 
-export const getGestoresActivosQueryKey = () => {
+export const getGestoresActivosQueryKey = (params?: GestoresActivosParams,) => {
     return [
-    `${entorno.VITE_API_URL}/api/v1/casos/gestores`
+    `${entorno.VITE_API_URL}/api/v1/casos/gestores`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGestoresActivosQueryOptions = <TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+export const getGestoresActivosQueryOptions = <TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGestoresActivosQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGestoresActivosQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof gestoresActivos>>> = ({ signal }) => gestoresActivos({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof gestoresActivos>>> = ({ signal }) => gestoresActivos(params, { signal, ...fetchOptions });
 
 
 
@@ -3061,9 +3069,9 @@ export type GestoresActivosQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GestoresActivosQueryError = globalThis.Error & { info?: Problema; status?: number }
 
 
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+ params: undefined |  GestoresActivosParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof gestoresActivos>>,
           TError,
@@ -3072,9 +3080,9 @@ export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresAct
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
+ params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof gestoresActivos>>,
           TError,
@@ -3083,18 +3091,18 @@ export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresAct
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno. Permiso `caso:reasignar:todos`. */
+/** @summary RF-CAS-06: Gestores activos y cuántos casos abiertos lleva cada uno; con `folio`, sin quien ya lleva ese caso ni quien lo pidió (MIG-8). Permiso `caso:reasignar:todos`. */
 export function useGestoresActivos<TData = Awaited<ReturnType<typeof gestoresActivos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
+ params?: GestoresActivosParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof gestoresActivos>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGestoresActivosQueryOptions(options)
+  const queryOptions = getGestoresActivosQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
