@@ -7,7 +7,7 @@ import { EnlaceRecibo } from './EnlaceRecibo'
 
 /**
  * Pago confirmado y su recibo oficial. Si el recibo tarda más que el tope, se deja de preguntar y se ofrece
- * «Volver a consultar». El aviso reserva dos renglones y el botón mide lo mismo que «Generando…»: nada se mueve.
+ * «Volver a consultar». El aviso reserva espacio para el texto más largo y el botón mide lo mismo que «Generando…»: nada se mueve.
  */
 export function PagoConfirmado({
   folio,
@@ -31,7 +31,7 @@ export function PagoConfirmado({
   if (tipoTramite === 'no_adeudo') mensaje = 'Pago confirmado. Tu trámite pasa a firma.'
   return (
     <>
-      <p role="status" className="min-h-20 rounded-md bg-success-bg p-4 text-success-fg">
+      <p role="status" className="min-h-20 rounded-md bg-success-bg p-4 text-success-fg lg:min-h-[calc(3lh+2rem)]">
         {tarda ? 'Tu pago ya quedó. El recibo está tardando.' : mensaje}
       </p>
       {tarda ? (
