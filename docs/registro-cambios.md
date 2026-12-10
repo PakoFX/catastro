@@ -19,6 +19,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Vista 3D: el detalle precalculado va completo en todo zoom (#271)
+
+- **Qué cambió:** documentación: la regla de nivel de la caché 3D ahora coincide en ADR-0009 y ERS RF-MAP-07 con el comportamiento real (los conjuntos precalculados se envían completos en nivel `alto` en todo zoom, con nota sobre las filas `medio` sin uso en `cartografia.pieza_3d`); sin cambio de código.
+- **Por qué:** el issue #271 se revisó contra ADR-0009 y se decidió conservar el comportamiento medido.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-09 · Presentación del repositorio: insignias, equipo, plantilla de PR y política de seguridad
 
 - **Qué cambió:** el README lleva insignias (CI, versión, sitio en línea y stack), un enlace a todas las versiones y la sección «Equipo» con el dueño de cada módulo. Nuevos `.github/pull_request_template.md` (lo que se revisa antes de fusionar) y `SECURITY.md` (las fallas se reportan en privado). En GitHub, fuera del repo: descripción, sitio y temas del «About», y los releases de la v0.5.0 a la v0.11.1 con sus notas de `docs/versiones/`.
