@@ -39,7 +39,7 @@ test('las fichas de Inicio cambian sus colores al activar el tema oscuro', async
   await expect(guinda).toHaveCSS('background-color', 'rgb(120, 22, 54)')
   const revisarContraste = () => new AxeBuilder({ page }).include('article').withRules(['color-contrast']).analyze()
   expect((await revisarContraste()).violations).toEqual([])
-  await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click()
+  await page.getByRole('button', { name: 'Tema oscuro' }).click()
   await expect(dorada).toHaveClass(/dark:bg-secondary/)
   await expect(guinda).toHaveClass(/dark:bg-card/)
   expect((await revisarContraste()).violations).toEqual([])
@@ -125,7 +125,7 @@ test('KAT-2: Ayuda busca en el texto de las respuestas', async ({ page }) => {
   await expect(page.locator('details:not([data-categoria="pagos"])')).toHaveCount(0)
   const revisar = () => new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
   expect((await revisar()).violations).toEqual([])
-  await page.getByRole('button', { name: 'Cambiar a tema oscuro' }).click()
+  await page.getByRole('button', { name: 'Tema oscuro' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.evaluate(async () => {
     await new Promise<void>((resolver) => requestAnimationFrame(() => resolver()))
@@ -134,4 +134,25 @@ test('KAT-2: Ayuda busca en el texto de las respuestas', async ({ page }) => {
     ).map((animacion) => animacion.finished))
   })
   expect((await revisar()).violations).toEqual([])
+})
+
+test('KAT-15 · el pie lleva a las fichas sin recargar y el tema dice si está activo', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
+  await page.route('https://api.open-meteo.com/v1/forecast?**', (ruta) => ruta.fulfill({ status: 503 }))
+  await page.goto('/')
+  // Si la página se recargara, esta marca se perdería.
+  await page.evaluate(() => Object.assign(window, { sinRecargar: true }))
+
+  const pie = page.getByRole('contentinfo')
+  await pie.getByRole('link', { name: 'Cédula catastral' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/servicios/cedula')
+  await pie.getByRole('link', { name: 'Constancia de no adeudo' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/servicios/no_adeudo')
+  expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar)).toBe(true)
+
+  const tema = page.getByRole('button', { name: 'Tema oscuro' })
+  await expect(tema).toHaveAttribute('aria-pressed', 'false')
+  await tema.click()
+  await expect(tema).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('html')).toHaveClass(/dark/)
 })

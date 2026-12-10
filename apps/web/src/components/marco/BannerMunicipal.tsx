@@ -13,8 +13,8 @@ export function BannerMunicipal({ foto, compacto }: { foto: string; compacto?: b
         src={logotipo}
         alt="Gobierno de la Ciudad de Coatzacoalcos 2026–2029"
         className={cn('h-auto w-full', compacto ? 'max-w-md' : 'max-w-4xl')}
-        width={4082}
-        height={896}
+        width={1800}
+        height={395}
       />
     </div>
   )

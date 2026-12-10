@@ -14,6 +14,7 @@ import { getMisTramitesQueryOptions } from '@/lib/api/endpoints/tramites/tramite
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
+import { Contenedor } from '@/components/marco/Contenedor'
 
 const POR_PAGINA = 20
 
@@ -32,7 +33,7 @@ function MisTramites() {
   const datos = lista.data?.data
 
   return (
-    <div className="mx-auto flex max-w-[1800px] flex-col gap-6 px-4 py-8 sm:px-6">
+    <Contenedor className="flex flex-col gap-6 py-8">
       <BannerMunicipal foto={faro} />
       <header>
         <h1 className="font-serif text-h1">Mis trámites</h1>
@@ -97,6 +98,6 @@ function MisTramites() {
           onCambiar={(p) => navegar({ search: { pagina: p } })}
         />
       </MarcoTabla>
-    </div>
+    </Contenedor>
   )
 }
