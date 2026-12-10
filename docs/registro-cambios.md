@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve quién atendió y quién firmó el trámite (MIG-18, #467)
+
+- **Qué cambió:** la migración `0087_administrador_ve_responsables.sql` reemplaza `tramites.actores_eventos` y `tramites.responsables_tramite` (de la 0051) para que den nombres también al `ADM`, no solo a GES y DIR. El ciudadano sigue viendo solo el rol. `ElPersonalVeNombresYElCiudadanoSoloRoles` ahora incluye al ADM.
+- **Por qué:** issue #467. Al recorrer en local, el detalle de un trámite le salía al ADM con «Gestor —», «Autorizó —» y un historial sin nombres.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y, en la base, una migración nueva que devuelva las dos funciones al texto de la 0051. La 0087 aplicada no se edita.
+
 ## 2026-12-10 · El Administrador ve quién lleva el caso y su historial (MIG-17, #463)
 
 - **Qué cambió:** las columnas que la bandeja, el detalle y el caso solo daban a GES y DIR ahora también las ve el ADM: `asignado`, `devolucion`, `orden`, `mio` y el historial del caso (`datos_de_personal`), en `Infra/Postgres/Tramites.cs` y `Infra/Postgres/Casos.cs`. Son solo de lectura; las acciones siguen protegidas por permisos.
 - **Por qué:** issue #463. Al recorrer en local, el ADM asignaba un caso y la respuesta decía `"asignado": null`, sin historial ni Gestor en la bandeja.
-- **Commit:** `pendiente` (2 commits)
+- **Commit:** `338b783` (2 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No hay migración.
 
 ## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
