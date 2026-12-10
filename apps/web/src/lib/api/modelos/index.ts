@@ -107,6 +107,7 @@ export * from './fichaPredio.zod';
 export * from './fijarPermisosBody.zod';
 export * from './geoPredio.zod';
 export * from './gestorCaso.zod';
+export * from './gestoresActivosParams.zod';
 export * from './guardarCapturaBody.zod';
 export * from './guardarRequisitoBody.zod';
 export * from './historialPredio.zod';
