@@ -168,7 +168,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`) | M |
+| RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`). El alta también recibe, sin exigirlo, el plano topográfico con cuadro de construcción (`PLANO_TOPOGRAFICO`); si no hay plano, las medidas se toman en la visita | M |
 | RF-DOC-02 | Estados: Pendiente, Aprobado automático, En revisión manual, Rechazado, Vencido | M |
 | RF-DOC-03 | Validación de la INE, que se sube por los dos lados (dos fotos que la web une, o un PDF): la revisión lee el QR de servicios del reverso (CIC e identificador del ciudadano; los otros dos QR van cifrados para la app del INE), o el Gestor los escribe, y consulta la vigencia al proveedor. La CURP y el nombre del frente se leen con OCR en el navegador; el Gestor los compara con la credencial y corrige, y el sistema dice si son los de la cuenta que pidió el trámite (los del titular, si la cuenta es de una empresa). El resultado informa: el documento lo aprueba o rechaza el Gestor. Los datos de la credencial no se guardan. Hoy responde un simulador que solo acepta CIC de prueba (§9.1) | M |
 | RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide. El catálogo lo marca (`tipo_documento.consulta_sistema`): no puede ser requisito ni pedirlo el Gestor, y el expediente muestra el estado del predial a quien puede ver el predio | M |

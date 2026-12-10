@@ -407,6 +407,57 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
             "SELECT count(*) FROM catalogo.requisito_tramite JOIN catalogo.tipo_documento USING (tipo_documento_id) WHERE consulta_sistema", new { }));
     }
 
+    /// <summary>
+    /// DIO-15 (#471, RF-DOC-01): el alta ofrece el plano topográfico sin exigirlo, y el Gestor lo puede pedir y aprobar.
+    /// </summary>
+    [Fact]
+    public async Task Dio_15_ElAltaRecibeElPlanoTopograficoSinExigirlo()
+    {
+        var (ca, _) = await Ciudadano();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var colonia = await Escenario.Escalar<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(330000, 2000000, 331000, 2001000, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre = $"Colonia plano {Guid.CreateVersion7():N}" });
+        var (e, t) = await Post(ca, "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12" });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        var requisitos = t.GetProperty("requisitos").EnumerateArray().ToList();
+        var plano = requisitos.Single(x => Texto(x, "clave") == "PLANO_TOPOGRAFICO");
+        Assert.False(plano.GetProperty("obligatorio").GetBoolean());
+        Assert.InRange(Texto(plano, "condicion")!.Length, 1, 200);
+        Assert.Contains(requisitos, x => Texto(x, "clave") == "CROQUIS" && x.GetProperty("obligatorio").GetBoolean());
+
+        // Sin el plano el expediente está completo.
+        foreach (var clave in requisitos.Where(x => x.GetProperty("obligatorio").GetBoolean()).Select(x => Texto(x, "clave")!))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, clave, Pdf)).Item1);
+        }
+        await Escenario.EnviarARevision(ca, folio);
+
+        // El Gestor lo pide, el ciudadano lo sube y el Gestor lo aprueba.
+        (_, var caso) = await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar");
+        Assert.Contains("PLANO_TOPOGRAFICO", caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")));
+        Assert.Equal(HttpStatusCode.OK,
+            (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PLANO_TOPOGRAFICO", motivo = "Para trazar el predio" })).Item1);
+        (e, t) = await Subir(ca, folio, "PLANO_TOPOGRAFICO", Pdf);
+        Assert.Equal(HttpStatusCode.OK, e);
+        (e, t) = await Post(ges, $"/api/v1/tramites/{folio}/documentos/{Documento(t, "PLANO_TOPOGRAFICO").GetProperty("id").GetInt64()}/revision", new { aprobar = true });
+        Assert.Equal((HttpStatusCode.OK, "aprobado_manual"), (e, Texto(Documento(t, "PLANO_TOPOGRAFICO"), "estado")));
+
+        // Solo el alta lo pide; la fusión sigue con su croquis.
+        Assert.Equal("alta:PLANO_TOPOGRAFICO,fusion:CROQUIS", await Escenario.Escalar<string>(
+            """
+            SELECT string_agg(r.tipo_tramite || ':' || d.clave, ',' ORDER BY r.tipo_tramite::text)
+              FROM catalogo.requisito_tramite r JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE d.clave = 'PLANO_TOPOGRAFICO' OR (d.clave = 'CROQUIS' AND r.tipo_tramite = 'fusion')
+            """,
+            new { }));
+    }
+
     /// <summary>DIO-11 (RF-TRA-12): la constancia completa no se envía hasta aceptarla con el código.</summary>
     [Fact]
     public async Task Dio_11_LaConstanciaSinAceptarNoSeEnvia()
