@@ -164,7 +164,8 @@ public static class Documentos
     {
         var mime = datos.StartsWith("%PDF-"u8) ? "application/pdf"
             : datos.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
-            : datos.StartsWith("\x89PNG\r\n\x1a\n"u8) ? "image/png"
+            // Bytes directos: en un literal u8, el escape del byte 0x89 es el carácter U+0089, que en UTF-8 son dos bytes (C2 89) (#532).
+            : datos.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? "image/png"
             : "application/octet-stream";
         ValidarArchivo(mime, datos.Length);
         return mime;

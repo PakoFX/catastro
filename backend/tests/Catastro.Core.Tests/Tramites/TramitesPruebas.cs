@@ -227,6 +227,8 @@ public class DocumentosPruebas
         Assert.Throws<Validacion>(() => Documentos.ValidarArchivo("image/png", Documentos.BytesMaximo + 1));
         Assert.Equal("application/pdf", Documentos.TipoArchivo("%PDF-1.7 ..."u8));
         Assert.Equal("image/jpeg", Documentos.TipoArchivo([0xFF, 0xD8, 0xFF, 0xE0]));
+        // #532: la firma real de un PNG (89 50 4E 47 0D 0A 1A 0A).
+        Assert.Equal("image/png", Documentos.TipoArchivo([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]));
         Assert.Throws<Validacion>(() => Documentos.TipoArchivo("MZ\x90\x00 ejecutable"u8));
         Assert.Throws<Validacion>(() => Documentos.TipoArchivo([]));
     }
