@@ -21,7 +21,7 @@ export function destinoConSesion(
 ): { tipo: 'segundo-factor'; volver?: string } | { tipo: 'ir'; href: string } {
   const personal = esPersonal(sesion.rol)
   // Los enlaces de los trámites ciudadanos pueden traer este destino incluso antes del segundo factor.
-  const rutaCiudadana = /^\/(mis-predios|mis-tramites|recibos)(?=[/?#]|$)/.test(volver ?? '')
+  const rutaCiudadana = /^\/(mis-predios|mis-tramites|recibos|identidad)(?=[/?#]|$)/.test(volver ?? '')
   const retorno = personal && rutaCiudadana ? undefined : volver
   if (personal && !sesion.segundo_factor) return { tipo: 'segundo-factor', volver: retorno }
   return { tipo: 'ir', href: retorno ?? (personal ? '/personal' : '/mis-predios') }
