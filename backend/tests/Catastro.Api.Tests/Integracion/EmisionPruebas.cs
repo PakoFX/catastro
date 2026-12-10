@@ -182,6 +182,55 @@ public sealed class EmisionPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await FirmadoCon(reintento.Uuid, dir3, llave3);
     }
 
+    /// <summary>
+    /// #430 (RF-TRA-06): escritura de 123 m² y plano de 91 m². Valúa e imprime el plano; sin plano, o en un departamento
+    /// (comparte el polígono del terreno), la escritura.
+    /// </summary>
+    [Theory]
+    [InlineData("00", true, 91)]
+    [InlineData("01", true, 123)]
+    [InlineData("00", false, 123)]
+    public async Task Rf_Tra_06_LaCedulaValuaConLaSuperficieDelPlano(string nivel, bool conPlano, int esperada)
+    {
+        var (cDir, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        await Escenario.LlaveDe(dir);
+        var (cGes, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        // El polígono de prueba mide 8 × 8 m; las superficies se fijan aparte porque el trigger solo calcula al cambiar la geometría.
+        await Escenario.Sql(
+            """
+            WITH co AS (INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+                        VALUES ('Avalúo ' || @predioId, 'Colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(333000, 2003000, 333100, 2003100, 32615), 4326)))
+                        RETURNING colonia_id),
+                 ca AS (INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre)
+                        VALUES ('AVA-' || @predioId, 'Calle', 'Avalúo ' || @predioId) RETURNING calle_id),
+                 t AS (INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
+                       SELECT calle_id, colonia_id, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(333000, 2003000), ST_MakePoint(333100, 2003000)), 32615), 4326) FROM ca, co
+                       RETURNING tramo_id),
+                 v AS (INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
+                       SELECT tramo_id, 1000, daterange('2020-01-01', NULL), true FROM t)
+            UPDATE cartografia.predio SET tramo_frente_id = (SELECT tramo_id FROM t), superficie_m2 = 123,
+                   superficie_calc_m2 = CASE WHEN @conPlano THEN 91 END, nivel = @nivel
+             WHERE predio_id = @predioId
+            """,
+            new { predioId, conPlano, nivel });
+
+        var (folio, tramite) = await PorAutorizar(ca, "cedula", predio);
+        // El Gestor ve el mismo avalúo en la captura que el que sale en la cédula.
+        var (ec, captura) = await Get(cGes, $"/api/v1/tramites/{folio}/captura");
+        Assert.Equal(HttpStatusCode.OK, ec);
+        Assert.Equal($"{esperada}000.00", captura.GetProperty("avaluo").GetProperty("terreno").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(cDir, $"/api/v1/tramites/{folio}/firmar")).Item1);
+        await Emisor().Emitir(new TramiteId(tramite));
+        // `datos_formato` es lo que imprime el PDF.
+        Assert.Equal($"{esperada}.00 m² | {esperada}000.00", await Escenario.Escalar<string>(
+            "SELECT (datos_formato->>'superficie') || ' | ' || valor_terreno FROM tramites.cedula_catastral WHERE tramite_id = @tramite",
+            new { tramite }));
+    }
+
     private EmisorDocumentos Emisor() => new(
         api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Llavero>(), api.Services.GetRequiredService<IArchivos>(),
         new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorDocumentos>.Instance);

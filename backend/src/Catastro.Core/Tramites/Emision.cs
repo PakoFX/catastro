@@ -110,6 +110,8 @@ public sealed record DatosEmision
     public required string Uso { get; init; }
     public string? TipoSuelo { get; init; }
     public required string TipoRegistro { get; init; }
+
+    /// <summary>La del plano autorizado; la de la escritura si no hay plano o es un departamento (RF-TRA-06).</summary>
     public required decimal SuperficieM2 { get; init; }
     public Dinero? ValorSueloM2 { get; init; }
     public required bool ValorAutorizado { get; init; }
