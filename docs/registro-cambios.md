@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Navegación y apariencia del personal (KAT-8, #190)
+
+- **Qué cambió:** la barra del personal incorpora los controles de accesibilidad. El menú usa la paleta oscura del tema, recibe foco visible y distingue la bandeja de sus accesos filtrados.
+- **Por qué:** mantener visible el foco al navegar con teclado e identificar una sola sección activa.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Proporciones de las pantallas de acceso
 
 - **Qué cambió:** se recuperaron el panel institucional más ancho, el fondo con patrón y las columnas de igual altura. Los errores generales aparecen al final del formulario para mantener los campos cerca del encabezado.
