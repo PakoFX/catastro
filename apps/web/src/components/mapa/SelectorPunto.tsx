@@ -49,6 +49,17 @@ export function SelectorPunto({
       return
     }
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    // #523: MapLibre despliega los créditos compactos al llenarlos y, en este mapa de 224 px, tapan la mitad.
+    // Se pliegan la primera vez que aparecen; siguen a un clic en la «i».
+    const plegarCreditos = () => {
+      const creditos = nodo.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')
+      if (!creditos) return
+      creditos.classList.remove('maplibregl-compact-show')
+      m.off('styledata', plegarCreditos)
+      m.off('sourcedata', plegarCreditos)
+    }
+    m.on('styledata', plegarCreditos)
+    m.on('sourcedata', plegarCreditos)
     m.on('style.load', () => setMapa(m))
     m.on('click', ({ lngLat }) => {
       if (m.getMaxBounds()?.contains(lngLat)) avisar.current(lngLat.toArray())
