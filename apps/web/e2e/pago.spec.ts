@@ -220,11 +220,14 @@ test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ pa
   await page.getByLabel('CVV').fill('123')
   const vencimiento = page.getByLabel('Vencimiento')
   const pagar = page.getByRole('button', { name: /Pagar \$969\.98/ })
-  for (const invalido of ['12/2', '13/27', '12/2027']) {
+  for (const invalido of ['12/2', '13/27']) {
     await vencimiento.fill(invalido)
     await pagar.click()
     await expect(page.getByText('Usa MM/AA con un mes del 01 al 12')).toBeVisible()
   }
+  // No deja escribir de más: solo MMAA, con la diagonal puesta por el campo (#490).
+  await vencimiento.fill('12/3000000000')
+  await expect(vencimiento).toHaveValue('12/30')
   await vencimiento.fill('11/26')
   await pagar.click()
   await expect(page.getByText('La tarjeta está vencida')).toBeVisible()
