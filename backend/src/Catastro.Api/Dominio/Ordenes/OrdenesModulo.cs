@@ -196,7 +196,7 @@ public sealed class OrdenesModulo : IModulo
     {
         s.Exigir("predio:ver:propios");
         var v = await ServicioOrdenes.Pendientes(pg, s.Ctx, ct);
-        return TypedResults.Ok(v.Select(o => new OposicionAbierta(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta)).ToArray());
+        return TypedResults.Ok(v.Select(o => new OposicionAbierta(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta, o.Vecino)).ToArray());
     }
 
     private static async Task<NoContent> Oponerse(string folio, CuerpoOposicion c, Sesion s, Pg pg, CancellationToken ct)

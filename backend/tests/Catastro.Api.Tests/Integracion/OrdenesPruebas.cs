@@ -1048,7 +1048,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Oponer(HttpClient http, string folio, string motivo) =>
         Pedir(http, "POST", $"/api/v1/tramites/{folio}/oposicion", new { motivo });
 
-    /// <summary>EVE-9 (RF-MOV-02): la oposición es vecinal. Se opone el dueño de un predio colindante, dentro del plazo; un tercero no.</summary>
+    /// <summary>EVE-9 (RF-MOV-02): la oposición es vecinal. Se opone el dueño de un predio colindante, dentro del plazo; un tercero no. Al vecino no le llega quién compra.</summary>
     [Fact]
     public async Task Eve_9_OposicionDeUnVecino()
     {
@@ -1075,6 +1075,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // El vecino ve el aviso; fuera de plazo no se opone.
         Assert.True(await VeElAviso(vecino));
+        // Al vecino no le llega quién compra; al dueño sí.
+        JsonElement Aviso(JsonElement lista) => lista.EnumerateArray().Single(o => Texto(o, "folio") == k.Folio);
+        var delVecino = Aviso((await Pedir(vecino, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo);
+        Assert.True(delVecino.GetProperty("vecino").GetBoolean(), delVecino.ToString());
+        Assert.Equal(JsonValueKind.Null, delVecino.GetProperty("comprador").ValueKind);
+        var delDueno = Aviso((await Pedir(k.VendedorHttp, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo);
+        Assert.False(delDueno.GetProperty("vecino").GetBoolean(), delDueno.ToString());
+        Assert.False(string.IsNullOrWhiteSpace(Texto(delDueno, "comprador")), delDueno.ToString());
         await Plazo(-1);
         Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
         Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
