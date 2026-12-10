@@ -240,6 +240,12 @@ public sealed record NuevaTarifa
 
     public static NuevaTarifa Nueva(TipoTramite tipo, string concepto, Dinero monto, UnidadCobro unidad, DateOnly desde, DateOnly hoy)
     {
+        // JES-4 (#244): el cobro en línea solo suma pesos y no hay un valor vigente de la UMA para convertir; una
+        // tarifa en UMA dejaría su trámite sin forma de pagar.
+        if (unidad != UnidadCobro.Pesos)
+        {
+            throw new Validacion("unidad_cobro", "Las tarifas se publican en pesos (MXN): el cobro en línea no convierte UMA");
+        }
         var c = TextoAdm.Limpio(concepto);
         if (c.Length == 0 || TextoAdm.Caracteres(c) > 120)
         {
