@@ -80,6 +80,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** en el recorrido a mano del área 4 se vio que el vecino colindante recibía el nombre completo de quien compra y el folio. Evelyn decidió que el vecino solo vea la clave y el plazo; el correo (EVE-12) ya los omitía.
 - **Commit:** `081d917`
 - **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `oposiciones_pendientes()` a la de 0078 (sin `vecino`). No escribe en la base.
+## 2026-12-10 · El editor propone la manzana más cercana al punto del ciudadano (PAK-18, #299)
+
+- **Qué cambió:** `GET /ordenes-trabajo/{id}` agrega `manzana_cercana` (`id` de las teselas, `numero` y `distancia_m`): en un alta sin manzana, la más cercana al punto que marcó el ciudadano, si está a 100 m o menos. El editor la ilumina mientras la validación no da otra y escribe «Manzana más cercana al punto: 012 (a 8 m)» en lugar de «Sin manzana todavía».
+- **Por qué:** issue #299. El Gestor abría la orden sin saber en qué manzana trazar. Lo demás del issue (punto, expediente en el editor, ayuda y ejemplos de importación, contorno de manzanas) ya había entrado el 9 de diciembre.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`. No escribe en la base.
 
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
 

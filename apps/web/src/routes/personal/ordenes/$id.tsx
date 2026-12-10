@@ -88,6 +88,7 @@ function Orden() {
           caja={o.caja_colonia}
           punto={o.punto}
           manzana={dibujandoManzana ? null : validacion?.manzana}
+          cercana={dibujandoManzana || validacion?.manzana || validacion?.sector_rural ? null : o.manzana_cercana?.id}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
@@ -98,7 +99,9 @@ function Orden() {
                 ? `Clave ${claves.join(', ')}`
                 : validacion?.manzana
                   ? `Trazando en la manzana ${validacion.manzana}`
-                  : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}` : 'Sin manzana todavía'}
+                  : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}`
+                  : o.manzana_cercana ? `Manzana más cercana al punto: ${o.manzana_cercana.numero} (a ${o.manzana_cercana.distancia_m} m)`
+                  : 'Sin manzana todavía'}
             </span>
           </div>
         </MapaEditor>

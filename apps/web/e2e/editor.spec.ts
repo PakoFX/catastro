@@ -88,8 +88,10 @@ test('RF-MOV-01 · el Gestor ve el terreno declarado y la referencia en el mapa'
     terreno: 'casa_con_local',
     punto: [-94.4587, 18.1451],
     caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463],
+    manzana_cercana: { id: 7, numero: '012', distancia_m: 8 },
   }))
   await page.goto('/personal/ordenes/42')
+  await expect(page.getByText('Manzana más cercana al punto: 012 (a 8 m)')).toBeVisible()
   const mapa = page.getByRole('region', { name: /Mapa del trazo/ })
   await expect(mapa.locator('[aria-label="Punto declarado por el ciudadano"]')).toBeInViewport()
   await expect(page.getByText('Domicilio declarado: Calle Prueba 12')).toBeVisible()

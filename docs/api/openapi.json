@@ -12212,6 +12212,17 @@
                 },
                 "description": "Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre."
               },
+              "manzana_cercana": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ManzanaCercana",
+                    "description": "Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano."
+                  }
+                ]
+              },
               "observaciones": {
                 "type": [
                   "string",
@@ -15809,6 +15820,29 @@
           "propuesta": {
             "type": "string",
             "example": "suburbana"
+          }
+        }
+      },
+      "ManzanaCercana": {
+        "type": "object",
+        "description": "Manzana más cercana al punto declarado; `id` es el de las teselas del mapa.",
+        "required": [
+          "id",
+          "numero",
+          "distancia_m"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "string",
+            "example": "012"
           }
         }
       },

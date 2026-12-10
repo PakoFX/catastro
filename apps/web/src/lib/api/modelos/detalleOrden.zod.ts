@@ -22,6 +22,11 @@ export const DetalleOrden = zod.object({
   "domicilio": zod.string().nullish(),
   "editor_id": zod.int().nullish(),
   "lotes": zod.array(zod.array(zod.array(zod.number()))).describe('Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre.'),
+  "manzana_cercana": zod.union([zod.null(),zod.object({
+  "distancia_m": zod.int(),
+  "id": zod.int(),
+  "numero": zod.string()
+}).describe('Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano.')]).optional(),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
   "oposicion": zod.union([zod.null(),zod.object({
   "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
