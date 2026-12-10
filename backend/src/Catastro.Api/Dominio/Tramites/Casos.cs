@@ -20,7 +20,7 @@ public sealed record TipoDocumentoCaso(string Clave, string Nombre);
 /// <param name="MotivoCambio"><c>compra</c>, <c>herencia</c> o <c>sentencia</c> (cambio de propietario).</param>
 /// <param name="CausaBaja"><c>duplicado</c>, <c>error_registro</c>, <c>via_publica</c> o <c>sentencia</c>.</param>
 /// <param name="FaltaAceptar">La constancia espera el código del solicitante (RF-TRA-12).</param>
-/// <param name="TiposDocumento">Lo que el Gestor puede pedir.</param>
+/// <param name="TiposDocumento">Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10).</param>
 /// <param name="Movimientos">Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; <c>null</c> para los demás.</param>
 /// <param name="Devolucion">RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.</param>
 public sealed record CasoTramite(
@@ -318,15 +318,15 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         return v;
     }
 
-    /// <summary>RF-CAS-06: el Director pasa el caso a otro Gestor activo, con motivo (ADR-0010).</summary>
+    /// <summary>RF-CAS-06: el Director o el Administrador asigna un caso libre o lo pasa a otro Gestor activo, con motivo (ADR-0011). Queda en el historial y en la bitácora.</summary>
     public async Task<CasoTramite> Reasignar(Contexto ctx, string folio, long gestor, string motivo, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var m = MotivoCaso.Exigir(motivo);
-        var actor = ctx.ExigirRol(Rol.Director);
+        var actor = ctx.ExigirRol(Rol.Director, Rol.Administrador);
         await using var tx = await pg.Iniciar(ctx, ct);
-        var t = await Tramite(tx, folio, ct);
-        switch (await tx.ReasignarCaso(t.Id, new UsuarioId(gestor), m, ct))
+        var id = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        switch (await tx.ReasignarCaso(id, new UsuarioId(gestor), m, ct))
         {
             case "ok":
                 break;
@@ -339,7 +339,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             case "mismo":
                 throw new Validacion("gestor", "El caso ya lo lleva ese Gestor; elige otro"); // MIG-8 (#307)
             default:
-                throw new Prohibido("solo el Director reasigna casos");
+                throw new Prohibido("solo el Director o el Administrador reasignan casos");
         }
         var v = await Vista(tx, folio, actor, ct);
         await tx.Confirmar(ct);
@@ -350,7 +350,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
     public async Task<IReadOnlyList<GestorCaso>> Gestores(Contexto ctx, string? folio, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ctx.ExigirRol(Rol.Director);
+        ctx.ExigirRol(Rol.Director, Rol.Administrador);
         await using var tx = await pg.Iniciar(ctx, ct);
         var g = await tx.GestoresActivos(folio, ct);
         await tx.Confirmar(ct);
@@ -413,9 +413,10 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
                 }
                 corregir = true;
             }
-            else if (!await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
+            // MIG-10 (#309): solo lo que tiene sentido en este trámite (la misma lista que ve el Gestor).
+            else if ((await tx.DocumentosPedibles(t.Id, ct)).All(x => x.Clave != c) || !await tx.PedirDocumento(t.Id, c, m, actor.UsuarioId, ct))
             {
-                throw new Validacion("clave", "Ese documento no existe, lo consulta el sistema o ya lo pediste");
+                throw new Validacion("clave", "Ese documento no aplica a este trámite, lo consulta el sistema o ya lo pediste");
             }
             if (t.Estado is EstadoTramite.EnRevision or EstadoTramite.Pagado)
             {

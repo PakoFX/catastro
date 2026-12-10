@@ -67,6 +67,7 @@ async function simularApi(
     await esperar
     await r.fulfill({ json: pago })
   })
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, async (r) => {
     pago = conCargo
     await r.fulfill({ status: 201, json: { ...cargo, url_3ds: null } })
@@ -149,7 +150,7 @@ test('RF-PAG-02 · los errores de la tarjeta no empujan nada', async ({ page }) 
 
 for (const caso of [
   { tipo: 'alta', estado: 'por_autorizar', mensaje: 'Pago confirmado. Consulta el avance del trazo y la autorización de tu plano.' },
-  { tipo: 'cedula', estado: 'pagado', mensaje: 'Pago confirmado. Tu trámite pasa a firma.' },
+  { tipo: 'cedula', estado: 'pagado', mensaje: 'Pago confirmado. El Gestor continúa con la captura de tu cédula.' },
 ] as const) {
   test(`JES-9 · confirma el pago de ${caso.tipo} en la página y el expediente`, async ({ page }) => {
     await simularApi(page, {
@@ -219,11 +220,14 @@ test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ pa
   await page.getByLabel('CVV').fill('123')
   const vencimiento = page.getByLabel('Vencimiento')
   const pagar = page.getByRole('button', { name: /Pagar \$969\.98/ })
-  for (const invalido of ['12/2', '13/27', '12/2027']) {
+  for (const invalido of ['12/2', '13/27']) {
     await vencimiento.fill(invalido)
     await pagar.click()
     await expect(page.getByText('Usa MM/AA con un mes del 01 al 12')).toBeVisible()
   }
+  // No deja escribir de más: solo MMAA, con la diagonal puesta por el campo (#490).
+  await vencimiento.fill('12/3000000000')
+  await expect(vencimiento).toHaveValue('12/30')
   await vencimiento.fill('11/26')
   await pagar.click()
   await expect(page.getByText('La tarjeta está vencida')).toBeVisible()

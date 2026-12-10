@@ -141,7 +141,10 @@ public sealed partial class PgTx : IRepoOrdenes
         double? Y1,
         double? Px,
         double? Py,
-        string? TerrenoDeclarado);
+        string? TerrenoDeclarado,
+        long? CercanaId,
+        string? CercanaNumero,
+        int? CercanaDistancia);
 
     private sealed record FilaOrdenPredio(
         long PredioId,
@@ -167,7 +170,8 @@ public sealed partial class PgTx : IRepoOrdenes
                    coalesce(ST_YMin(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMin(c.geom::box2d)) AS y0,
                    coalesce(ST_XMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_XMax(c.geom::box2d)) AS x1,
                    coalesce(ST_YMax(ST_Expand(p.punto_referencia, 0.0012)::box2d), ST_YMax(c.geom::box2d)) AS y1,
-                   ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado
+                   ST_X(p.punto_referencia) AS px, ST_Y(p.punto_referencia) AS py, p.terreno_declarado,
+                   mc.manzana_id AS cercana_id, mc.numero AS cercana_numero, mc.distancia AS cercana_distancia
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -181,6 +185,17 @@ public sealed partial class PgTx : IRepoOrdenes
                     WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
                     THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) ELSE o.editor_id END
               LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
+              -- Alta sin manzana: la más cercana al punto del ciudadano, a 100 m o menos. La caja usa el índice
+              -- GiST y cabe en la que encuadra el mapa (0.0012°); la distancia se mide en metros (UTM 15N).
+              LEFT JOIN LATERAL (
+                    SELECT m.manzana_id, m.numero::text AS numero, round(d.metros)::int AS distancia
+                      FROM cartografia.manzana m,
+                           LATERAL (SELECT ST_Distance(ST_Transform(m.geom, 32615), ST_Transform(p.punto_referencia, 32615)) AS metros) d
+                     WHERE t.tipo = 'alta' AND p.manzana_id IS NULL AND p.punto_referencia IS NOT NULL
+                       AND m.geom && ST_Expand(p.punto_referencia, 0.0012)
+                       AND d.metros <= 100
+                     ORDER BY d.metros, m.manzana_id
+                     LIMIT 1) mc ON true
              WHERE o.ot_id = @id
             """,
             new { id },
@@ -208,6 +223,16 @@ public sealed partial class PgTx : IRepoOrdenes
                 AnillosOrden(p.Contorno), AnillosOrden(p.Lotes)))
             .ToList();
         var oposicion = await OposicionDeTramite(new TramiteId(r.TramiteId), ct);
+        var propuesta = await Conexion.QuerySingleOrDefaultAsync<FilaPropuestaManzanaOt>(Cmd(
+            """
+            SELECT propuesta_id AS id, descripcion, propuesta_en
+              FROM catalogo.propuesta_valor
+             WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'ot_id' = @id::text
+             ORDER BY propuesta_id DESC
+             LIMIT 1
+            """,
+            new { id },
+            ct));
         double[]? caja = (r.X0, r.Y0, r.X1, r.Y1) is (double a, double b, double c, double d) ? [a, b, c, d] : null;
         double[]? punto = (r.Px, r.Py) is (double x, double y) ? [x, y] : null;
         var zona = (r.ZonaPropuesta, r.MotivoZona) is (string z, string motivo)
@@ -225,8 +250,14 @@ public sealed partial class PgTx : IRepoOrdenes
             oposicion,
             zona,
             punto,
-            r.TerrenoDeclarado);
+            r.TerrenoDeclarado,
+            (r.CercanaId, r.CercanaNumero, r.CercanaDistancia) is (long mid, string num, int dist)
+                ? new ManzanaCercana(mid, num, dist)
+                : null,
+            propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)));
     }
+
+    private sealed record FilaPropuestaManzanaOt(long Id, string Descripcion, DateTime PropuestaEn);
 
     private sealed record FilaOrdenTrabajo(
         long OtId,
@@ -333,6 +364,42 @@ public sealed partial class PgTx : IRepoOrdenes
 
     public Task CrearSectorRural(long ot, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd("SELECT cartografia.crear_sector_rural(@ot)", new { ot }, ct));
+
+    /// <summary>#490: regiones de la más cercana al punto a la más lejana, con el siguiente número de manzana libre.</summary>
+    // Clase y no record: Dapper no empata un int[] de Postgres con el parámetro de un constructor.
+    private sealed class FilaRegionManzana
+    {
+        public long Id { get; init; }
+        public string Nombre { get; init; } = "";
+        public int DistanciaM { get; init; }
+        public int? SiguienteNumero { get; init; }
+        public IReadOnlyList<int> Ocupados { get; init; } = [];
+    }
+
+    public async Task<IReadOnlyList<RegionManzana>> RegionesParaManzana(double lon, double lat, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaRegionManzana>(Cmd(
+            """
+            WITH punto AS (SELECT ST_SetSRID(ST_MakePoint(@lon, @lat), 4326)::geography AS g),
+            usados AS (
+                SELECT region_id, numero::int AS n FROM cartografia.manzana WHERE numero ~ '^[0-9]{1,3}$'
+                UNION
+                SELECT (datos ->> 'region_id')::bigint, (datos ->> 'numero')::int
+                  FROM catalogo.propuesta_valor
+                 WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'numero' ~ '^[0-9]{1,3}$'
+            )
+            SELECT r.region_id AS id,
+                   'Región ' || r.zona || '-' || r.numero || coalesce(' · ' || r.nombre, '') AS nombre,
+                   round(ST_Distance(r.geom::geography, punto.g))::int AS distancia_m,
+                   (SELECT CASE WHEN coalesce(max(u.n), 0) < 999 THEN coalesce(max(u.n), 0) + 1
+                                ELSE (SELECT min(c) FROM generate_series(1, 999) c
+                                       WHERE NOT EXISTS (SELECT 1 FROM usados x WHERE x.region_id = r.region_id AND x.n = c)) END
+                      FROM usados u WHERE u.region_id = r.region_id) AS siguiente_numero,
+                   ARRAY(SELECT u.n FROM usados u WHERE u.region_id = r.region_id ORDER BY u.n) AS ocupados
+              FROM cartografia.region r, punto
+             ORDER BY distancia_m, r.zona, r.numero
+            """,
+            new { lon, lat },
+            ct))).Select(f => new RegionManzana(f.Id, f.Nombre, f.DistanciaM, f.SiguienteNumero, f.Ocupados))];
 
     public Task<bool> ManzanaCubreLote(string geojson, string lote, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
@@ -633,12 +700,12 @@ public sealed partial class PgTx : IRepoPropiedad
     public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT tramites.oponerse(@folio, @motivo)", new { folio, motivo }, ct));
 
-    private sealed record FilaOrdenPendiente(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
+    private sealed record FilaOrdenPendiente(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);
 
     public async Task<IReadOnlyList<OposicionPendiente>> OposicionesPendientes(CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaOrdenPendiente>(Cmd(
-                "SELECT folio, clave, comprador, plazo, opuesta FROM tramites.oposiciones_pendientes()", null, ct)))
-            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta))];
+                "SELECT folio, clave, comprador, plazo, opuesta, vecino FROM tramites.oposiciones_pendientes()", null, ct)))
+            .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta, o.Vecino))];
 
     public Task GuardarResolucion(TramiteId tramite, Oposicion oposicion, UsuarioId usuario, CancellationToken ct = default)
     {

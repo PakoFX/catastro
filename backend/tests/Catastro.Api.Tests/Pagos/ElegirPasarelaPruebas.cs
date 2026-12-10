@@ -18,16 +18,45 @@ public class ElegirPasarelaPruebas
         ["OPENPAY_PRIVATE_KEY"] = Privada,
     };
 
-    private static (IPasarelaPago Pasarela, LogsDePrueba Logs) Elegir(Dictionary<string, string?> entorno)
+    private static (IPasarelaPago Pasarela, LogsDePrueba Logs) Elegir(Dictionary<string, string?> entorno, string ambiente = "Production")
     {
         var logs = new LogsDePrueba();
-        return (ElegirPasarela.Desde(n => entorno.GetValueOrDefault(n), logs), logs);
+        return (ElegirPasarela.Desde(n => entorno.GetValueOrDefault(n), logs, ambiente), logs);
     }
 
-    [Fact]
-    public void ConLasTresLlavesUsaOpenpayYLoDice()
+    [Theory]
+    [InlineData("Development", "1", true)]
+    [InlineData("Test", "1", true)]
+    [InlineData("Development", null, false)]
+    [InlineData("Test", "0", false)]
+    [InlineData("Staging", "1", false)]
+    [InlineData("Production", "1", false)]
+    public async Task SinLlavesCompletaSoloReferenciasDemo(string ambiente, string? opcion, bool completa)
     {
-        var (p, logs) = Elegir(Llaves());
+        var (pasarela, _) = Elegir(new(StringComparer.Ordinal) { ["PASARELA_COMPLETAR"] = opcion }, ambiente);
+        var monto = Dinero.Parse("350");
+        var cliente = new ClienteCargo("Ana Prueba", Correo.Nuevo("ana@example.com"));
+        var spei = await pasarela.CrearCargo(new("SPEI-1", monto, "Cédula", new MetodoCargo.Spei(), cliente));
+        var tienda = await pasarela.CrearCargo(new("TIENDA-1", monto, "Cédula", new MetodoCargo.Tienda(DateTimeOffset.UtcNow), cliente));
+        var tarjeta = await pasarela.CrearCargo(new("CARD-1", monto, "Cédula",
+            new MetodoCargo.Tarjeta("token-ficticio", "sesion-ficticia", "http://localhost"), cliente));
+
+        Assert.Equal(completa ? EstadoCargo.Completed : EstadoCargo.InProgress, spei.Estado);
+        Assert.Equal(spei.Estado, tienda.Estado);
+        Assert.Equal(!completa, spei.Referencia is not null);
+        Assert.Equal(!completa, tienda.Referencia is not null);
+        Assert.Equal(EstadoCargo.ChargePending, tarjeta.Estado);
+    }
+
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Development", "1")]
+    [InlineData("Test", "1")]
+    public void ConLasTresLlavesUsaOpenpayYLoDice(string ambiente, string? opcion)
+    {
+        var entorno = Llaves();
+        entorno["PASARELA_COMPLETAR"] = opcion;
+        var (p, logs) = Elegir(entorno, ambiente);
         Assert.IsType<Openpay>(p);
         var (nivel, texto) = Assert.Single(logs.Lineas);
         Assert.Equal(LogLevel.Information, nivel);

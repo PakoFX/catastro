@@ -58,6 +58,9 @@ public sealed record UsuarioDetalle(
     long SesionesActivas,
     IReadOnlyList<string> Permisos);
 
+/// <summary>MIG-5 (#237): nombre de una persona física, ya sin espacios sobrantes.</summary>
+public sealed record NombreEditado(string Nombre, string PrimerApellido, string? SegundoApellido);
+
 /// <summary>Lo que las reglas necesitan saber del usuario sobre el que se actúa.</summary>
 /// <param name="Rol">Clave de su rol actual.</param>
 public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
@@ -327,7 +330,8 @@ public static class ReglasAdministracion
     /// <summary>Permisos que una base nunca recibe (RF-ROL-02). Espejo de <c>seguridad.fn_permiso_prohibido</c>.</summary>
     private static string[] Prohibidos(Rol @base) => @base switch
     {
-        Rol.Administrador => ["tramite:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:", "identidad:", "valor:", "caso:"],
+        // MIG-13 (#451, ADR-0011): el ADM ve trámites y reasigna casos; no los pide, firma, autoriza ni cobra.
+        Rol.Administrador => ["tramite:solicitar:", "cedula:", "movimiento:", "controversia:", "pago:", "recibo:", "cobro:", "identidad:", "valor:"],
         Rol.Gestor => [.. SoloAdm, "pago:resolver:", "recibo:cancelar:", "cobro:autorizar:", "valor:autorizar:", "movimiento:autorizar:", "cedula:firmar:", "controversia:resolver:", "caso:reasignar:"],
         Rol.Director => [.. SoloAdm, "pago:proponer:", "recibo:pedir_cancelacion:", "cobro:proponer:", "valor:proponer:", "movimiento:abrir:", "predio:trazar:", "ot:abrir:", "cedula:editar:"],
         _ => SoloAdm,
@@ -380,10 +384,31 @@ public static class ReglasAdministracion
         }
     }
 
+    /// <summary>MIG-5 (#237): baja lógica. Nadie se da de baja a sí mismo y una baja no se repite.</summary>
+    public static void ValidarBaja(Actor actor, Objetivo objetivo)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoASiMismo(actor, objetivo, "dar de baja");
+        NoDadoDeBaja(objetivo);
+    }
+
+    /// <summary>MIG-5 (#237): los datos de una cuenta dada de baja ya no cambian; el nombre de una persona moral es su razón social y aquí no se edita.</summary>
+    public static void ValidarEdicion(Objetivo objetivo, bool cambiaNombre)
+    {
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoDadoDeBaja(objetivo);
+        if (cambiaNombre && objetivo.EsMoral)
+        {
+            throw new Conflicto("El nombre de una persona moral es su razón social; aquí solo se cambia el celular");
+        }
+    }
+
     /// <summary>Quita el bloqueo administrativo y también el temporal por intentos.</summary>
     public static void ValidarDesbloqueo(Objetivo objetivo, DateTimeOffset ahora)
     {
         ArgumentNullException.ThrowIfNull(objetivo);
+        NoDadoDeBaja(objetivo);
         var temporal = objetivo.BloqueadoHasta is { } h && h > ahora;
         if (objetivo.Estado != EstadoUsuario.Bloqueada && !temporal)
         {
@@ -531,6 +556,12 @@ public interface IRepoAdministracion
 
     /// <summary><c>true</c> = bloqueo administrativo; <c>false</c> = vuelve a su estado previo y limpia intentos.</summary>
     Task FijarBloqueoUsuario(UsuarioId id, bool bloquear, CancellationToken ct = default);
+
+    /// <summary>MIG-5 (#237): baja lógica; un disparador devuelve al reparto los casos de un Gestor (RF-CAS-06).</summary>
+    Task DarDeBajaUsuario(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>MIG-5 (#237): cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar.</summary>
+    Task EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
 
     Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default);
 

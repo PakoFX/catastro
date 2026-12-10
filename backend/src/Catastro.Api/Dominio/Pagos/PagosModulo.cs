@@ -44,7 +44,8 @@ public sealed record ReciboTramite(string Folio, Guid Uuid, bool Cancelado);
 public sealed record ReciboDelTramiteDto(string Folio, DateTimeOffset EmitidoEn, string Estado, string TipoRecibo, bool PdfDisponible);
 
 /// <summary>Cuánto cuesta el trámite y cómo van sus intentos de pago.</summary>
-public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo)
+/// <param name="Explicacion">Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).</param>
+public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, OrdenTramite? Orden, IReadOnlyList<CargoTramite> Cargos, ReciboTramite? Recibo, string? Explicacion)
 {
     public static PagoTramite De(EstadoPago e)
     {
@@ -56,7 +57,8 @@ public sealed record PagoTramite(bool Exento, Dinero Monto, IReadOnlyList<Concep
                 c.DesglosePredial is { } d ? DesglosePredialPago.De(d) : null))],
             e.Orden is { } o ? new OrdenTramite(o.Estado.Texto(), o.FechaLimite) : null,
             [.. e.Cargos.Select(c => new CargoTramite(c.OpenpayId, c.Metodo.Texto(), c.Estado.Texto(), c.Monto, c.Referencia, c.UrlComprobante, c.CreadoEn))],
-            e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null);
+            e.Recibo is { } r ? new ReciboTramite(r.Folio, r.Uuid, r.Cancelado) : null,
+            e.Explicacion);
     }
 }
 
@@ -157,7 +159,10 @@ public sealed class PagosModulo : IModulo
     {
         // Openpay sandbox si hay llaves; si no, el doble (pruebas y local sin llaves). Program.cs la resuelve al
         // arrancar para que su línea en el log salga de inmediato.
-        servicios.AddSingleton(sp => ElegirPasarela.Desde(Environment.GetEnvironmentVariable, sp.GetRequiredService<ILoggerFactory>()));
+        servicios.AddSingleton(sp => ElegirPasarela.Desde(
+            n => sp.GetRequiredService<IConfiguration>()[n],
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetRequiredService<IHostEnvironment>().EnvironmentName));
         servicios.AddSingleton<ServicioPagos>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConsultarCargo>();
         servicios.AddSingleton<IManejadorTrabajo, ManejadorConciliar>();

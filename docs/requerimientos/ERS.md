@@ -124,7 +124,7 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 - Quien captura un movimiento no lo autoriza: `autorizado_por <> capturado_por`.
 - El editor no autoriza sus propios trazos.
-- El administrador no autoriza trámites: el rol ADM no tiene ningún permiso `tramite:*`.
+- El administrador no autoriza trámites: ve trámites y reasigna casos (`tramite:ver:todos`, `caso:reasignar:todos`, ADR-0011), pero no pide, firma ni autoriza, y cada asignación queda en la bitácora.
 - El cajero no puede cancelar un recibo que él mismo emitió sin justificación registrada.
 
 ### 4.3 Implementación
@@ -149,7 +149,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-CTA-02 | Registro de persona moral (razón social, RFC de 12, representante con CURP) | M |
 | RF-CTA-03 | Contraseña de al menos 12 caracteres, hash Argon2id | M |
 | RF-CTA-04 | Verificación de correo con enlace de 24 h y de celular con código de 6 dígitos | M |
-| RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor | M |
+| RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor (Didit). La consulta corre en la cola después del registro; si RENAPO no tiene la CURP o está dada de baja, la identidad no se puede validar; si el nombre no coincide o el proveedor no responde, decide el Gestor | M |
 | RF-CTA-06 | Bloqueo tras 5 intentos fallidos | M |
 | RF-CTA-07 | Recuperación con enlace de un solo uso de 30 min + código por celular | M |
 | RF-CTA-08 | Segundo factor TOTP para personal y acciones sensibles | M |
@@ -168,9 +168,9 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`) | M |
+| RF-DOC-01 | Expediente por trámite con requisitos según tipo de persona (catálogo `tipo_documento`). El alta también recibe, sin exigirlo, el plano topográfico con cuadro de construcción (`PLANO_TOPOGRAFICO`); si no hay plano, las medidas se toman en la visita | M |
 | RF-DOC-02 | Estados: Pendiente, Aprobado automático, En revisión manual, Rechazado, Vencido | M |
-| RF-DOC-03 | Validación automática: lectura de QR, extracción de datos y consulta al proveedor | M |
+| RF-DOC-03 | Validación de la INE, que se sube por los dos lados (dos fotos que la web une, o un PDF): la revisión lee el QR de servicios del reverso (CIC e identificador del ciudadano; los otros dos QR van cifrados para la app del INE), o el Gestor los escribe, y consulta la vigencia al proveedor. La CURP y el nombre del frente se leen con OCR en el navegador; el Gestor los compara con la credencial y corrige, y el sistema dice si son los de la cuenta que pidió el trámite (los del titular, si la cuenta es de una empresa). El resultado informa: el documento lo aprueba o rechaza el Gestor. Los datos de la credencial no se guardan. Hoy responde un simulador que solo acepta CIC de prueba (§9.1) | M |
 | RF-DOC-04 | Lo que el sistema ya tiene (predial, cédula del año) se consulta, no se pide. El catálogo lo marca (`tipo_documento.consulta_sistema`): no puede ser requisito ni pedirlo el Gestor, y el expediente muestra el estado del predial a quien puede ver el predio | M |
 | RF-DOC-05 | Revisión manual de ventanilla con motivo de rechazo obligatorio | M |
 | RF-DOC-06 | El titular del documento de propiedad debe coincidir con el titular del trámite | M |
@@ -185,7 +185,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | RF-TRA-03 | Folio y acuse de recibido con sello digital | M |
 | RF-TRA-04 | Fecha límite a 15 días hábiles (calendario de inhábiles configurable) | M |
 | RF-TRA-05 | Cédula generada en el orden exacto del formato DGCV-015 | M |
-| RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional | M |
+| RF-TRA-06 | Valuación: terreno = superficie × valor unitario × coeficientes; construcción = Σ área × valor por tipo × deméritos; sin valor autorizado = provisional. La superficie es la del plano autorizado (`superficie_calc_m2`); sin plano, o en un departamento (nivel distinto de `00`, que comparte el polígono del terreno), la de la escritura. La cédula y la constancia de no adeudo imprimen esa misma superficie | M |
 | RF-TRA-07 | Cédula inmutable al emitirse; corregir = reexpedir y sustituir | M |
 | RF-TRA-08 | Vigencia: cédula 90 días, no adeudo 60 días; aviso antes de descargar | M |
 | RF-TRA-09 | Emisión solo con pago confirmado y expediente aprobado | M |
@@ -230,7 +230,7 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 | ID | Requerimiento | Prioridad | Estado |
 | --- | --- | --- | --- |
 | RF-MOV-01 | Alta: validación documental y espacial, predio en estado `en_tramite` hasta autorización del Director con clave asignada. El ciudadano debe indicar la colonia y puede marcar un punto en el mapa y declarar qué hay en el terreno. El Gestor captura los datos oficiales. Si falta una manzana, el Gestor puede guardar el lote y proponer su manzana desde el editor (RF-VAL-01) | M | Implementado |
-| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos); ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
+| RF-MOV-02 | Cambio de propietario con historial; apertura de periodo de oposición vecinal de 15 días hábiles (se pueden oponer el dueño vigente del predio y el de un predio colindante, a 1 m o menos; al vecino solo se le muestran la clave del predio y el plazo, no quién compra); ante oposición formal pasa a estado `en_controversia` para resolución del Director | M | Implementado |
 | RF-MOV-03 | Fusión: dos o más predios colindantes, mismo propietario y sin adeudo predial; conserva la clave catastral del lote menor y los demás pasan a `baja` | M | Implementado |
 | RF-MOV-04 | Subdivisión: división de un predio madre activo en hasta 50 lotes nuevos; suma de superficies de lotes hijos validada contra la madre con tolerancia técnica; asignación de nuevas claves consecutivas | M | Implementado |
 | RF-MOV-05 | Baja: nunca permitida si el predio presenta adeudos fiscales; no se borra físicamente (`estado = 'baja'`); genera ficha catastral histórica con causa | M | Implementado |
@@ -522,6 +522,7 @@ stateDiagram-v2
     por_autorizar --> observaciones : Director regresa
     por_autorizar --> pagado : Director devuelve al Gestor la cédula o el cambio de propietario
     por_autorizar --> en_revision : Director devuelve la baja o lo exento
+    por_autorizar --> vencido : alta sin pagar la diferencia en 15 días hábiles
     pagado --> observaciones : Gestor pide un documento del movimiento devuelto
     en_revision --> rechazado
     recibido --> cancelado : ciudadano cancela
@@ -534,6 +535,11 @@ stateDiagram-v2
 ```
 
 Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y `por_autorizar` (pagado o exento, falta la firma del Director). Sin ellos, "Pagado" mezclaba dos esperas distintas.
+
+**Diferencia del alta sin pagar (#490; acordado con Pako el 10 dic 2026).**
+- Si el lote medido es más grande que lo pagado (RF-MOV-08), el Director autoriza el cobro de la diferencia y el solicitante tiene 15 días hábiles para pagarla, hasta el fin del último día.
+- Si no la paga, el trámite pasa de `por_autorizar` a `vencido`: se cancelan la orden de pago, la orden de trabajo y el borrador del predio. Lo pagado no se devuelve, porque el levantamiento ya se hizo.
+- La orden de pago y el correo le explican por qué se le cobra y el plazo.
 
 **Envío a revisión (DIO-11; cambio del 9 dic 2026).**
 - Subir el último documento obligatorio no cambia el estado: el solicitante pulsa «Enviar a revisión». Hasta entonces el trámite sigue en `recibido` y puede subir opcionales (por ejemplo, la carta poder) o cancelar.
@@ -603,6 +609,7 @@ stateDiagram-v2
 ```
 
 Los estados del cargo usan los mismos nombres que Openpay para que la conciliación compare sin traducir.
+Si la API solo registró un estado abierto y Openpay ya confirma la devolución, la conciliación registra el estado `refunded` observado. La pasarela pudo completar y devolver el cargo entre dos consultas.
 
 ### 8.4 Predio
 
@@ -625,8 +632,8 @@ Cada integración va detrás de un *trait* de Rust con un adaptador contra el sa
 | Integración | Proveedor propuesto | Ambiente de pruebas | Qué se prueba |
 | --- | --- | --- | --- |
 | Pagos | [Openpay](https://site.openpay.mx/en/docs/api) | Sandbox `sandbox-api.openpay.mx` con dashboard propio y [tarjetas de prueba](https://documents.openpay.mx/en/docs/testing.html) | Tarjeta con 3D Secure, SPEI, efectivo en tienda, webhooks, reembolsos |
-| CURP contra RENAPO | Proveedor de verificación (por elegir: [Didit](https://didit.me/pt-BR/blog/mexico-curp-database-validation/), [Argos](https://developers.argosidentity.com/es/verify/curp_verifier/overview)) | Didit incluye 500 verificaciones gratis al mes; Argos expone API con llave | Coincide, no coincide, CURP dada de baja, timeout |
-| INE contra Lista Nominal | [Verifik](https://docs.verifik.co/identity/mexico-ine/) o [Incode](https://developer.incode.com/api-reference/api-validate-ine/) | Verifik publica *fixtures* de sandbox; Incode tiene ambiente demo | Vigente, no vigente, datos que no coinciden |
+| CURP contra RENAPO | [Didit](https://docs.didit.me/standalone-apis/database-validation) (elegido en #212; [Argos](https://developers.argosidentity.com/es/verify/curp_verifier/overview) no tiene sandbox: su prueba son 10 consultas reales al mes) | Llave de sandbox `sk_test_…`: no consulta el registro ni cobra y siempre responde coincidencia; sin llave, un doble con CURP de prueba | Coincide, nombre distinto, no existe, dada de baja, timeout |
+| INE contra Lista Nominal | [Verifik](https://docs.verifik.co/identity/mexico-ine/) o [Incode](https://developer.incode.com/api-reference/api-validate-ine/) | Verifik publica *fixtures* de sandbox; Incode tiene ambiente demo | Vigente, no vigente, no encontrada y sin respuesta. Sin proveedor elegido ni llave, `VerificadorIneSimulado` responde con los CIC inventados 900000001 a 900000004, en ese orden |
 | Acta de nacimiento | Sin proveedor con sandbox público encontrado | — | Se lee el QR o el folio, se valida el CURP del acta contra RENAPO y el resto va a revisión manual |
 | SMS (código de 6 dígitos) | [Twilio](https://www.twilio.com/docs/iam/test-credentials) | Credenciales de prueba + números mágicos: no envían ni cobran | Envío exitoso, número inválido, no enrutable |
 | Correo | Resend (ADR-0002) | Llave de prueba en local; doble falso en pruebas | Verificación de 24 h, recuperación de 30 min |
@@ -863,7 +870,7 @@ Aprobado el 28 nov 2026 (ADR-0006) y corregido el 1 dic 2026 (ADR-0007). Entre p
 | MOR | Persona moral / notaría | Sus predios, los que el dueño autoriza y los de sus instrumentos | NOT y las cuentas CIU de persona moral |
 | GES | Gestor de casos | Atiende casos, revisa documentos, traza, propone cobros, captura cédulas, valida personas morales, propone resolver discrepancias y cancelar recibos | VEN y EDI |
 | DIR | Director | Autoriza planos, altas, precios, baja, fusión, subdivisión, cambio de propietario, zonas y valores; firma cédulas y constancias; resuelve controversias; decide discrepancias y cancelaciones; consulta estadísticas | DIR y AUT |
-| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora | ADM |
+| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora; ve todos los trámites y casos y los asigna o reasigna con motivo (ADR-0011) | ADM |
 
 Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Administrador puede darles otro rol. Los roles personalizados cambian de base igual: VEN y EDI a GES; los de base ANA se desactivan.
 
@@ -873,7 +880,8 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
 | Pagar en línea | ✔ | ✔ | — | — | — |
 | Revisar documentos y tomar casos | — | — | ✔ | — | — |
-| Reasignar casos a otro Gestor | — | — | — | ✔ | — |
+| Ver la bandeja, todos los trámites y casos | — | — | ✔ | ✔ | ✔ |
+| Asignar o reasignar casos a un Gestor, con motivo | — | — | — | ✔ | ✔ |
 | Validar personas morales y candidatos de vinculación | — | — | ✔ | — | — |
 | Trazar | — | — | Con OT abierta | — | — |
 | Proponer cobros | — | — | ✔ | — | — |
@@ -895,7 +903,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 - Nadie autoriza lo que capturó, propuso o trazó.
 - Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
-- ADM no recibe permisos de trámites, casos, cédulas, movimientos, pagos ni recibos. GES no reasigna casos.
+- ADM no pide, firma ni autoriza trámites, ni recibe permisos de cédulas, movimientos, controversias, pagos, recibos, cobros, identidades ni valores. Ve trámites y reasigna casos; el control es la bitácora (ADR-0011). GES no reasigna casos.
 
 ### 14.2 Requerimientos
 
@@ -907,7 +915,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
 | RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad | S2 | 12 |
-| RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre las decide un Gestor | S2, G10 | 12 |
+| RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre (mismo nombre del dueño en el padrón, otra CURP o RFC, con el folio del último recibo) las decide un Gestor, que aprueba o rechaza con motivo | S2, G10 | 12 |
 | RF-MOR-01 | Registro con acta constitutiva, identificación y poder del representante, y constancia del RFC | S2 | 12 |
 | RF-MOR-02 | Sin validar, la persona moral entra, ve su estado y corrige documentos, pero no tramita ni ve predios | P1, G6 | 12 |
 | RF-MOR-03 | Seguir un predio ajeno requiere que el dueño lo acepte desde su cuenta; antes no se muestra ningún dato. El dueño puede retirarlo | P2 | 12 |
@@ -918,7 +926,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-CAS-03 | Programar visita con fecha visible al solicitante y registrar su resultado | G2, G4 | 13 |
 | RF-CAS-04 | Toda autorización puede devolver con motivo para corregir o rechazar en definitiva con motivo | S7, C2, C4, C5 | 13 |
 | RF-CAS-05 | Reparto: un caso en revisión o pagado que ningún Gestor toma en un día hábil se asigna solo al Gestor activo con menos casos abiertos; en empate, al que lleva más tiempo sin recibir uno. Nunca a quien pidió el trámite. Cada toma, suelta, reparto y reasignación queda en el historial del caso (ADR-0010) | G1 | 13 |
-| RF-CAS-06 | El Director reasigna un caso abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera); el Administrador no recibe permisos de casos (ADR-0010) | G1, M2 | 13 |
+| RF-CAS-06 | El Director o el Administrador asigna un caso libre o reasigna uno abierto a otro Gestor activo, con motivo, viendo cuántos casos lleva cada uno; cada asignación queda en el historial del caso y en la bitácora. Si el Administrador bloquea, da de baja o cambia de rol a un Gestor, sus casos abiertos vuelven al reparto (la liberación no reinicia el día hábil de espera) (ADR-0010, ADR-0011) | G1, M2 | 13 |
 | RF-COB-01 | El Gestor propone cobros por concepto y el Director los aprueba, devuelve o rechaza; sin aprobar no se pueden pagar | D6 | 13 |
 | RF-MOV-08 | Alta: DIR autoriza los precios, se paga, GES visita y traza, y DIR autoriza el plano; ahí se activa con clave. Si es exento, sin cobro. Si mide más, se cobra la diferencia antes de autorizar | C4, G2, D5, D6 | 13 |
 | RF-MOV-09 | Oposición al cambio de propietario: 15 días hábiles | C6, G5 | 13 |
@@ -936,6 +944,12 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | RF-RET-01 | Retirar recibos de luz y agua (RF-40 a RF-42, §13.3) y cambio de zona por predio (RF-MOV-07); los datos históricos se conservan | — | 16 |
 
 Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-ADM-03). No entran el chat (S6) ni la asesoría (C7): la comunicación es por observaciones y correo.
+
+#### Alcance de los cobros del alta
+
+- **Propuesta inicial (RF-COB-01).** En el alta no exenta se cotiza una unidad de plano catastral base. Los bloques adicionales se calculan con la superficie declarada y las tarifas vigentes del alta. Una fracción de bloque adicional cuenta como un bloque completo.
+- **Cobro complementario (RF-MOV-08).** Si la superficie validada del trazo genera un importe mayor, se cobra la diferencia después de descontar lo previamente pagado. El Director autoriza el plano una vez pagada la diferencia.
+- **Conceptos del alta.** La cédula catastral se solicita como trámite independiente (RF-TRA-01). El deslinde y el número oficial quedan fuera del cobro automático del alta porque el procedimiento carece de condiciones de aplicación y tarifas configuradas para esos conceptos.
 
 ### 14.3 Cambios en los estados
 

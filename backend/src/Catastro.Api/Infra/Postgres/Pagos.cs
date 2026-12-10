@@ -4,6 +4,7 @@ using Catastro.Core.Pagos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
 using Dapper;
+using Npgsql;
 
 namespace Catastro.Api.Infra.Postgres;
 
@@ -95,6 +96,16 @@ public sealed partial class PgTx
             EnumBd.Parse<EstadoOrdenPago>(f.Estado));
     }
 
+    public async Task<OrdenPagoId?> OrdenDePasarela(string orderId, CancellationToken ct = default) =>
+        await Conexion.ExecuteScalarAsync<long?>(Cmd(
+            """
+            SELECT orden_pago_id FROM pagos.orden_pago
+             WHERE order_id IN (@orderId, @baseId)
+             ORDER BY (order_id = @orderId) DESC LIMIT 1
+            """,
+            new { orderId, baseId = Cobro.OrderIdBase(orderId) },
+            ct)) is { } id ? new OrdenPagoId(id) : null;
+
     public Task GuardarOrden(OrdenPago orden, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
             "UPDATE pagos.orden_pago SET estado = @estado::text::catalogo.estado_orden_pago WHERE orden_pago_id = @id",
@@ -130,6 +141,67 @@ public sealed partial class PgTx
             """,
             new { id = tramite.Valor },
             ct));
+
+    private sealed record FilaDiferencia(decimal? DeclaradaM2, decimal? MedidaM2, decimal? BaseM2, decimal? BloqueM2, int Bloques);
+
+    /// <summary>
+    /// #490: con qué se explica la orden de la diferencia de un alta (RF-MOV-08). Null si la orden más reciente no es una
+    /// diferencia: no es alta, no hay un pago anterior o no trae bloques adicionales. Sin transacción la usa el worker del correo.
+    /// </summary>
+    public static async Task<DiferenciaSuperficie?> DiferenciaDelAlta(NpgsqlConnection c, NpgsqlTransaction? tx, long tramite, CancellationToken ct)
+    {
+        var f = await c.QuerySingleOrDefaultAsync<FilaDiferencia>(new CommandDefinition(
+            """
+            WITH o AS (SELECT o.orden_pago_id FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id)
+                        WHERE o.tramite_id = @id AND t.tipo = 'alta' ORDER BY o.orden_pago_id DESC LIMIT 1),
+                 v AS (SELECT * FROM catalogo.tarifa WHERE tipo_tramite = 'alta'
+                          AND vigencia @> (now() AT TIME ZONE 'America/Mexico_City')::date)
+            SELECT (SELECT CASE WHEN count(*) = 1 THEN max(p.superficie_m2) END
+                      FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id) WHERE tp.tramite_id = @id) AS declarada_m2,
+                   (SELECT round(ST_Area(ST_Transform(op.lotes[1], 32615))::numeric, 2)
+                      FROM tramites.orden_trabajo ot JOIN tramites.ot_predio op USING (ot_id)
+                     WHERE ot.tramite_id = @id AND cardinality(op.lotes) > 0 ORDER BY ot.ot_id DESC, op.rol DESC LIMIT 1) AS medida_m2,
+                   (SELECT max(base_m2) FROM v) AS base_m2,
+                   (SELECT max(bloque_m2) FROM v) AS bloque_m2,
+                   (SELECT coalesce(sum(round(oc.monto / nullif(ta.monto, 0))), 0)::int
+                      FROM pagos.orden_pago_concepto oc JOIN catalogo.tarifa ta ON ta.tarifa_id = oc.tarifa_id AND ta.bloque_m2 IS NOT NULL
+                     WHERE oc.orden_pago_id = o.orden_pago_id) AS bloques
+              FROM o
+             WHERE EXISTS (SELECT 1 FROM pagos.orden_pago x
+                            WHERE x.tramite_id = @id AND x.estado = 'pagada' AND x.orden_pago_id < o.orden_pago_id)
+            """,
+            new { id = tramite },
+            tx,
+            cancellationToken: ct));
+        return f is { MedidaM2: { } medida, BaseM2: { } baseM2, BloqueM2: { } bloque, Bloques: > 0 }
+            ? new DiferenciaSuperficie(f.DeclaradaM2, medida, baseM2, bloque, f.Bloques)
+            : null;
+    }
+
+    public Task<DiferenciaSuperficie?> DiferenciaDelAlta(TramiteId tramite, CancellationToken ct = default) =>
+        DiferenciaDelAlta(Conexion, Tx, tramite.Valor, ct);
+
+    private sealed record FilaTrazoCobro(long OtId, decimal? AreaM2, int? BloquesPropuestos);
+
+    /// <summary>
+    /// #490: la orden de trabajo del trámite, el área del lote que trazó el Gestor y los bloques de superficie adicional
+    /// que trae la propuesta por autorizar. Sirve para enlazar al trazo y avisar al Director si algo no cuadra.
+    /// </summary>
+    public async Task<(long OtId, decimal? AreaM2, int? BloquesPropuestos)?> TrazoDelCobro(TramiteId tramite, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<FilaTrazoCobro>(Cmd(
+            """
+            SELECT ot.ot_id,
+                   (SELECT round(ST_Area(ST_Transform(op.lotes[1], 32615))::numeric, 2) FROM tramites.ot_predio op
+                     WHERE op.ot_id = ot.ot_id AND cardinality(op.lotes) > 0 ORDER BY op.rol DESC LIMIT 1) AS area_m2,
+                   (SELECT coalesce(sum(round(c.monto / nullif(t.monto, 0))), 0)::int
+                      FROM pagos.orden_pago o JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+                      JOIN catalogo.tarifa t ON t.tarifa_id = c.tarifa_id AND t.bloque_m2 IS NOT NULL
+                     WHERE o.orden_pago_id = (SELECT max(x.orden_pago_id) FROM pagos.orden_pago x
+                                               WHERE x.tramite_id = @id AND x.estado = 'por_autorizar')) AS bloques_propuestos
+              FROM tramites.orden_trabajo ot WHERE ot.tramite_id = @id ORDER BY ot.ot_id DESC LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct)) is { } f ? (f.OtId, f.AreaM2, f.BloquesPropuestos) : null;
 
     /// <summary>La orden más reciente del trámite (cualquier estado), bloqueada.</summary>
     public async Task<OrdenPago?> OrdenDelTramite(TramiteId tramite, CancellationToken ct = default) =>
@@ -345,6 +417,10 @@ public sealed partial class PgTx
             ? new ClienteCargo(f.Nombre, Correo.Nuevo(f.Correo))
             : null;
 
+    /// <summary>Folio de un trámite por su id (los trabajos de la cola solo guardan ids).</summary>
+    public Task<string?> FolioDeTramite(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd("SELECT folio FROM tramites.tramite WHERE tramite_id = @id", new { id = tramite.Valor }, ct));
+
     /// <summary>Folio del trámite de la orden (para avanzarlo al confirmarse el pago).</summary>
     public Task<string?> FolioDeOrden(OrdenPagoId orden, CancellationToken ct = default) =>
         Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
@@ -358,7 +434,18 @@ public sealed partial class PgTx
 
     private sealed record FilaCorrida(int Expiradas, int Consultas);
 
-    /// <summary>Expira órdenes vencidas, encola la re-consulta de cada cargo abierto y agenda la siguiente.</summary>
+    public Task AgendarConciliacion(CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd(
+            """
+            SELECT pg_advisory_xact_lock(hashtext('pagos.conciliacion_diaria'));
+            INSERT INTO auditoria.cola_trabajo (tipo, payload, ejecutar_en)
+            SELECT 'conciliar', '{"tipo": "conciliar"}', pagos.siguiente_conciliacion()
+             WHERE NOT EXISTS (SELECT 1 FROM auditoria.cola_trabajo
+                                WHERE tipo = 'conciliar' AND terminado_en IS NULL AND ejecutar_en > now())
+            """,
+            null, ct));
+
+    /// <summary>Expira órdenes vencidas y encola las consultas por identificador.</summary>
     public async Task<CorridaConciliacion> ConciliacionDiaria(CancellationToken ct = default)
     {
         var r = await Conexion.QuerySingleAsync<FilaCorrida>(Cmd("SELECT expiradas, consultas FROM pagos.conciliacion_diaria()", null, ct));

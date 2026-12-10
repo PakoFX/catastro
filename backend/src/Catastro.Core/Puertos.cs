@@ -54,6 +54,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(EmitirAcuse), "emitir_acuse")]
 [JsonDerivedType(typeof(VencerDocumento), "vencer_documento")]
 [JsonDerivedType(typeof(VencerObservaciones), "vencer_observaciones")]
+[JsonDerivedType(typeof(VencerDiferencia), "vencer_diferencia")]
 [JsonDerivedType(typeof(Vencimientos), "vencimientos")]
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
@@ -64,6 +65,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(RefrescarServicios), "refrescar_servicios")]
 [JsonDerivedType(typeof(RepartirCasos), "repartir_casos")]
 [JsonDerivedType(typeof(LimpiarArchivo), "limpiar_archivo")]
+[JsonDerivedType(typeof(ConsultarCurp), "consultar_curp")]
 public abstract record Trabajo;
 
 /// <summary>Solo identificadores y enlaces: nunca CURP, RFC ni datos del predio.</summary>
@@ -92,6 +94,9 @@ public sealed record VencerDocumento(DocumentoId DocumentoId) : Trabajo;
 /// observaciones; si todavía no toca, se vuelve a programar para el día siguiente al límite.
 /// </summary>
 public sealed record VencerObservaciones(TramiteId TramiteId) : Trabajo;
+
+/// <summary>#490 (RF-MOV-08): revisa si el alta pagó la diferencia en sus 15 días hábiles; si no, vence.</summary>
+public sealed record VencerDiferencia(TramiteId TramiteId) : Trabajo;
 
 /// <summary>Vencimientos diarios: órdenes, documentos, plazos de observaciones.</summary>
 public sealed record Vencimientos : Trabajo;
@@ -125,6 +130,12 @@ public sealed record AvisarReciboCancelado(long ReciboId) : Trabajo;
 /// falló o la API se cayó a la mitad), el worker borra el objeto. Si la carga terminó, no hace nada.
 /// </summary>
 public sealed record LimpiarArchivo(string Llave) : Trabajo;
+
+/// <summary>
+/// RF-CTA-05: confirma con RENAPO (vía proveedor) la CURP que declaró la cuenta <paramref name="UsuarioId"/>
+/// al registrarse. Solo el id: la CURP y el nombre se leen al correr.
+/// </summary>
+public sealed record ConsultarCurp(long UsuarioId) : Trabajo;
 
 // ---------------------------------------------------------------------
 // Reloj y aleatoriedad: fuera del dominio para que las pruebas sean deterministas.
@@ -165,18 +176,44 @@ public interface IHashContrasenas
     Task<bool> Verificar(Contrasena contrasena, string hash);
 }
 
-public abstract record RespuestaRenapo
+/// <summary>
+/// Qué dijo RENAPO de una CURP (RF-CTA-05). <see cref="Clave"/> es el valor que se guarda en
+/// <c>seguridad.consulta_curp.resultado</c>.
+/// </summary>
+public abstract record RespuestaRenapo(string Clave)
 {
-    public sealed record Valida(string NombreCompleto) : RespuestaRenapo;
+    /// <summary>Existe, está vigente y el nombre coincide con el declarado.</summary>
+    public sealed record Coincide() : RespuestaRenapo("coincide");
 
-    public sealed record NoEncontrada : RespuestaRenapo;
+    /// <summary>Existe, pero el nombre no coincide (o solo en parte): lo decide el Gestor.</summary>
+    public sealed record NombreDistinto() : RespuestaRenapo("nombre_distinto");
+
+    /// <summary>RENAPO no la tiene: la CURP es inventada o tiene un error.</summary>
+    public sealed record NoEncontrada() : RespuestaRenapo("no_encontrada");
+
+    /// <summary>Existió, pero está dada de baja (defunción o sustituida por otra).</summary>
+    public sealed record DadaDeBaja() : RespuestaRenapo("dada_de_baja");
+
+    /// <summary>¿Impide probar la identidad? Solo lo que RENAPO niega; un nombre distinto lo decide una persona.</summary>
+    public bool Rechaza => this is NoEncontrada or DadaDeBaja;
 }
 
-/// <summary>RENAPO vía proveedor (RF-CTA-05). Un timeout es excepción, nunca "no existe".</summary>
+/// <summary>
+/// RENAPO vía proveedor (RF-CTA-05, ERS §9.1). Un timeout o una falla del proveedor es excepción,
+/// nunca «no existe»: la cola reintenta y, si se agota, la CURP queda sin confirmar para revisión manual.
+/// </summary>
 public interface IValidadorCurp
 {
-    Task<RespuestaRenapo> Consultar(Curp curp, CancellationToken ct = default);
+    /// <summary>Nombre del proveedor que se guarda con cada consulta (<c>didit</c>, <c>falso</c>).</summary>
+    string Proveedor { get; }
+
+    Task<ConsultaRenapo> Consultar(Curp curp, string nombreDeclarado, CancellationToken ct = default);
 }
+
+/// <param name="Respuesta">Lo que dijo RENAPO.</param>
+/// <param name="RequestId">Id de la consulta en el proveedor, para rastrearla.</param>
+/// <param name="Crudo">La respuesta del proveedor tal cual, para <c>tramites.validacion_externa</c>.</param>
+public sealed record ConsultaRenapo(RespuestaRenapo Respuesta, string? RequestId, string Crudo);
 
 /// <summary>Correo transaccional: Resend (ADR-0002).</summary>
 public interface ICorreos

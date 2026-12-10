@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -119,7 +121,32 @@ export function CobrosMovimiento({ folio, propone, autoriza, onCambio }: { folio
           </ul>
           {p.observaciones && !devuelto && <p className="text-sd">Motivo: {p.observaciones}</p>}
         </div>
-      ) : (
+      ) : null}
+      {c.avisos.length > 0 && (
+        // #490: el detector solo sugiere; Autorizar sigue disponible.
+        <section aria-labelledby={`avisos-${folio}`} className="flex flex-col gap-2 rounded-md border border-warning-fg/30 bg-warning-bg p-3 text-sd text-warning-fg">
+          <h3 id={`avisos-${folio}`} className="flex items-center gap-2 font-semibold">
+            <TriangleAlert aria-hidden className="size-4 shrink-0" />
+            Revisa antes de decidir
+          </h3>
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            {c.avisos.map((a) => (
+              <li key={a.clave}>{a.mensaje}</li>
+            ))}
+          </ul>
+          <p>Es solo una sugerencia: puedes autorizar si el cobro es correcto.</p>
+        </section>
+      )}
+      {c.ot_id != null && (
+        <Link
+          to="/personal/ordenes/$id"
+          params={{ id: c.ot_id }}
+          className="w-fit font-semibold text-primary underline underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          Ver el trazo en el mapa
+        </Link>
+      )}
+      {!p && (
         !c.listo && <p className="text-sd text-muted-foreground">Se proponen cuando el expediente está completo.</p>
       )}
       {propone && c.listo && (

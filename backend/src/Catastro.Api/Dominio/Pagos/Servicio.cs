@@ -27,7 +27,8 @@ public abstract record Conciliacion
 }
 
 /// <summary>Cuánto se paga y qué intentos lleva.</summary>
-public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo);
+/// <param name="Explicacion">Por qué se cobra la diferencia de un alta (#490).</param>
+public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo, string? Explicacion = null);
 
 public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
 
@@ -102,6 +103,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
 
         var cargo = await pasarela.ConsultarCargo(openpayId, ct);
+        if (cargo.OpenpayId != openpayId)
+        {
+            throw new InvalidOperationException("Openpay respondió con un identificador de cargo distinto al consultado");
+        }
 
         await using var tx2 = await sistema.Iniciar(ctx, ct);
         // Igual que al iniciar el pago, se bloquea el trámite antes que la orden.
@@ -115,6 +120,13 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             await tx2.Confirmar(ct);
             return new Conciliacion.PagoDesconocido();
         }
+        var resultado = await ActualizarCargo(tx2, pago, tramite, cargo, ct);
+        await tx2.Confirmar(ct);
+        return resultado;
+    }
+
+    private async Task<Conciliacion> ActualizarCargo(PgTx tx, PagoRegistrado pago, Tramite? tramite, CargoPasarela cargo, CancellationToken ct)
+    {
         string? error = null;
         Conciliacion resultado;
         if (pago.Estado == cargo.Estado)
@@ -123,10 +135,10 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
         else if (pago.Estado.PuedePasarA(cargo.Estado))
         {
-            await tx2.ActualizarPago(pago.Id, cargo, ct);
+            await tx.ActualizarPago(pago.Id, cargo, ct);
             if (cargo.Estado == EstadoCargo.Completed)
             {
-                error = await PagarOrden(tx2, pago.Id, pago.OrdenId, tramite, cargo, ct);
+                error = await PagarOrden(tx, pago.Id, pago.OrdenId, tramite, cargo, ct);
             }
             resultado = new Conciliacion.Avanzo(cargo.Estado);
         }
@@ -134,9 +146,17 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         {
             resultado = new Conciliacion.Ignorado();
         }
-        await tx2.CerrarWebhooks(openpayId, error, ct);
-        await tx2.Confirmar(ct);
+        await tx.CerrarWebhooks(cargo.OpenpayId, error, ct);
         return resultado;
+    }
+
+    private async Task RegistrarCargo(PgTx tx, OrdenPagoId orden, MetodoPago metodo, Tramite? tramite, CargoPasarela cargo, CancellationToken ct)
+    {
+        if (await tx.RegistrarCargo(orden, metodo, cargo, ct) is { } pago && cargo.Estado == EstadoCargo.Completed)
+        {
+            var error = await PagarOrden(tx, pago, orden, tramite, cargo, ct);
+            await tx.CerrarWebhooks(cargo.OpenpayId, error, ct);
+        }
     }
 
     /// <summary>
@@ -282,8 +302,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
         var conceptos = orden is null ? await ConceptosDe(tx, t, ct) : await tx.ConceptosDeOrden(orden.Id, ct);
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
+        var explicacion = orden is not null && t.Tipo == TipoTramite.Alta ? RevisionCobro.Explicacion(await tx.DiferenciaDelAlta(t.Id, ct)) : null;
         await tx.Confirmar(ct);
-        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo);
+        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo, explicacion);
     }
 
     /// <summary>PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).</summary>
@@ -426,6 +447,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             // RF-MOV-08: la diferencia del alta se paga con el plano ya enviado a autorizar.
             var diferencia = t.Tipo == TipoTramite.Alta && t.Estado == EstadoTramite.PorAutorizar
                 && existente?.Estado is EstadoOrdenPago.Pendiente or EstadoOrdenPago.Expirada;
+            // #490: la diferencia no se renueva: vencido su plazo de 15 días hábiles, el alta vence sin devolución.
+            if (diferencia && (existente!.Estado == EstadoOrdenPago.Expirada || existente.FechaLimite <= reloj.Ahora()))
+            {
+                throw new Conflicto($"Venció el plazo de {PlazosExpediente.PlazoDiferencia} días hábiles para pagar la diferencia");
+            }
             if (t.Estado != EstadoTramite.PorPagar && !diferencia)
             {
                 throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay nada por pagar");
@@ -499,11 +525,7 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             ? await sistema.Iniciar(new Contexto(null, ctx.RequestId), persistir)
             : await pg.Iniciar(ctx, persistir);
         var tramite = completado ? await tx2.TramiteParaActualizar(folio, persistir) : null;
-        if (await tx2.RegistrarCargo(orden.Id, final.Metodo, cargo, persistir) is { } pago && completado)
-        {
-            var error = await PagarOrden(tx2, pago, orden.Id, tramite, cargo, persistir);
-            await tx2.CerrarWebhooks(cargo.OpenpayId, error, persistir);
-        }
+        await RegistrarCargo(tx2, orden.Id, final.Metodo, tramite, cargo, persistir);
         await tx2.Confirmar(persistir);
         return (cargo, final.Metodo);
     }
@@ -530,15 +552,55 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
     }
 
     /// <summary>
-    /// RF-PAG-07: expira órdenes vencidas y encola la re-consulta de cada cargo abierto. La corre el worker cada
-    /// día (como sistema) o el personal a mano.
+    /// RF-PAG-07: recupera cargos de Openpay antes de expirar órdenes y encolar consultas por identificador.
     /// </summary>
     public async Task<CorridaConciliacion> ConciliacionDiaria(Contexto ctx, bool comoSistema, CancellationToken ct)
     {
+        var contextoSistema = new Contexto(null, ctx.RequestId);
+        await using (var agenda = await sistema.Iniciar(contextoSistema, ct))
+        {
+            // Se agenda primero para que una caída prolongada de la pasarela no detenga las corridas diarias.
+            await agenda.AgendarConciliacion(ct);
+            await agenda.Confirmar(ct);
+        }
+
+        var hoy = Openpay.DiaLocal(reloj.Ahora());
+        var cargos = await pasarela.ListarCargos(hoy.AddDays(-6), hoy, ct);
+        foreach (var cargo in cargos.OrderBy(c => c.CreadoEn))
+        {
+            await AplicarCargoListado(contextoSistema, cargo, ct);
+        }
+
         await using var tx = comoSistema ? await sistema.Iniciar(ctx, ct) : await pg.Iniciar(ctx, ct);
         var r = await tx.ConciliacionDiaria(ct);
         await tx.Confirmar(ct);
         return r;
+    }
+
+    private async Task AplicarCargoListado(Contexto ctx, CargoListado listado, CancellationToken ct)
+    {
+        var cargo = listado.Cargo;
+        await using var tx = await sistema.Iniciar(ctx, ct);
+        if (await tx.OrdenDePasarela(listado.OrderId, ct) is not { } orden)
+        {
+            return;
+        }
+        // El trámite se bloquea antes del pago y de la orden, como en la confirmación normal.
+        var tramite = cargo.Estado == EstadoCargo.Completed && await tx.FolioDeOrden(orden, ct) is { } folio
+            ? await tx.TramiteParaActualizar(folio, ct)
+            : null;
+        if (await tx.BuscarPago(cargo.OpenpayId, bloquear: true, ct) is { } pago)
+        {
+            if (pago.OrdenId == orden)
+            {
+                await ActualizarCargo(tx, pago, tramite, cargo, ct);
+            }
+        }
+        else
+        {
+            await RegistrarCargo(tx, orden, listado.Metodo, tramite, cargo, ct);
+        }
+        await tx.Confirmar(ct);
     }
 
     public async Task<ReporteConciliacionPagos> Reporte(Contexto ctx, CancellationToken ct)

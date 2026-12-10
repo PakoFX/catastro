@@ -22,10 +22,16 @@ public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string
 /// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>
 /// <param name="Revision">Qué versión de los documentos se está viendo; va en la decisión.</param>
 /// <param name="CuentaPrevia">Esa persona ya tiene una cuenta: esta no se puede validar.</param>
+/// <param name="Renapo">
+/// RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): <c>coincide</c>,
+/// <c>nombre_distinto</c>, <c>no_encontrada</c>, <c>dada_de_baja</c> o <c>sin_respuesta</c>; <c>null</c> si aún no se consulta.
+/// Con <c>no_encontrada</c> o <c>dada_de_baja</c> no se puede validar.
+/// </param>
 public sealed record IdentidadDetalle(
     IdentidadResumen Resumen,
     string? Representante,
     string? EnPadron,
+    string? Renapo,
     bool CuentaPrevia,
     string? Motivo,
     long Revision,
@@ -257,7 +263,7 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
     private static async Task<IdentidadDetalle> VistaDetalle(PgTx tx, UsuarioId u, CancellationToken ct)
     {
         var (f, r) = await tx.IdentidadDetalle(u, ct) ?? throw new NoEncontrado("cuenta por validar");
-        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.CuentaPrevia, f.Motivo, await tx.RevisionIdentidad(u, ct), Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
+        return new IdentidadDetalle(r, f.Representante, f.EnPadron, f.Renapo, f.CuentaPrevia, f.Motivo, await tx.RevisionIdentidad(u, ct), Lista(r.TipoPersona, await tx.DocumentosIdentidad(u, ct)));
     }
 
     public async Task<IdentidadDetalle> Detalle(Contexto ctx, long id, CancellationToken ct)

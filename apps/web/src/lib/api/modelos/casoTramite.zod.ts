@@ -27,7 +27,7 @@ export const CasoTramite = zod.object({
   "tipos_documento": zod.array(zod.object({
   "clave": zod.string(),
   "nombre": zod.string()
-})).describe('Lo que el Gestor puede pedir.'),
+})).describe('Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10).'),
   "movimientos": zod.array(zod.object({
   "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar`, `liberar`, `devolver` (el Director devuelve el caso, con motivo) o `reenviar` (vuelve a esperar al Director).'),
   "de": zod.string().nullish().describe('Gestor que lo llevaba.'),

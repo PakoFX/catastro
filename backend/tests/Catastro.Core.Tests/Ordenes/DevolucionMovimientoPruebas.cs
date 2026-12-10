@@ -92,4 +92,16 @@ public class DevolucionMovimientoPruebas
         Assert.Equal((EstadoOt.Cancelada, "Venció el plazo de 15 días hábiles para corregir las observaciones"), (o.Estado, o.Observaciones));
         Assert.Throws<TransicionInvalida>(() => o.Aplicar(new EventoOt.Reenviar(), Gestor, false));
     }
+
+    [Fact]
+    public void Pak_24_SiElAltaVencePorNoPagarLaDiferenciaSuOrdenSeCancela()
+    {
+        // #490: solo la orden enviada a autorizar, y con motivo.
+        var o = Ot(TipoTramite.Alta);
+        Assert.Equal(EstadoOt.PorAutorizar, o.Estado);
+        Assert.Throws<Validacion>(() => o.CancelarPorFaltaDePago(" "));
+        o.CancelarPorFaltaDePago("Venció el plazo de 15 días hábiles para pagar la diferencia");
+        Assert.Equal(EstadoOt.Cancelada, o.Estado);
+        Assert.Throws<TransicionInvalida>(() => o.CancelarPorFaltaDePago("otra vez"));
+    }
 }

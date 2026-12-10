@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Fragment, useDeferredValue, useEffect, useState } from 'react'
+import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
@@ -38,8 +38,12 @@ function Orden() {
   const [lotes, setLotes] = useState<Vertice[][]>([])
   const [manzanaPropuesta, setManzanaPropuesta] = useState<Vertice[] | null>(null)
   const dibujandoManzana = manzanaPropuesta !== null
+  // #490: región elegida para la manzana propuesta; su contorno se dibuja en el mapa.
+  const [regionManzana, setRegionManzana] = useState<number>()
   useEffect(() => setLotes((o?.lotes ?? []) as Vertice[][]), [o?.lotes])
   useEffect(() => setManzanaPropuesta(null), [id])
+  // #490: centro de lo que se ve en el mapa, para el primer vértice si el ciudadano no marcó punto.
+  const centroVista = useRef<Vertice | undefined>(undefined)
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
   const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
@@ -88,6 +92,9 @@ function Orden() {
           caja={o.caja_colonia}
           punto={o.punto}
           manzana={dibujandoManzana ? null : validacion?.manzana}
+          cercana={dibujandoManzana || validacion?.manzana || validacion?.sector_rural ? null : o.manzana_cercana?.id}
+          onCentro={(c) => (centroVista.current = c)}
+          region={dibujandoManzana ? regionManzana : null}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-2.5 shadow-md">
             <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
@@ -98,7 +105,9 @@ function Orden() {
                 ? `Clave ${claves.join(', ')}`
                 : validacion?.manzana
                   ? `Trazando en la manzana ${validacion.manzana}`
-                  : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}` : 'Sin manzana todavía'}
+                  : validacion?.sector_rural ? `Sector rural previsto ${validacion.sector_rural}`
+                  : o.manzana_cercana ? `Manzana más cercana al punto: ${o.manzana_cercana.numero} (a ${o.manzana_cercana.distancia_m} m)`
+                  : 'Sin manzana todavía'}
             </span>
           </div>
         </MapaEditor>
@@ -148,14 +157,22 @@ function Orden() {
                   onCambiar={dibujandoManzana ? setManzanaPropuesta : lotes.length ? cambiarLote(i) : (v) => setLotes([v])}
                   onQuitar={subdivision && lotes.length ? () => setLotes((ls) => ls.filter((_, j) => j !== i)) : undefined}
                   editable={editable}
+                  inicio={() => primerVertice(o.punto, centroVista.current, o.caja_colonia)}
                 />
               ))}
               <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
               {proponeManzana && !dibujandoManzana && (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={!faltaManzana} onClick={() => setManzanaPropuesta(lote ?? [])}>
-                    Proponer manzana nueva
-                  </Button>
+                  {o.propuesta_manzana ? (
+                    // #490: ya hay una propuesta esperando al Director; no se propone otra.
+                    <p role="status" className="w-full rounded-md border border-border bg-muted px-4 py-3 text-b1">
+                      Propuesta enviada: {o.propuesta_manzana.descripcion}. Espera la decisión del Director en Zonas y valores.
+                    </p>
+                  ) : (
+                    <Button variant="outline" disabled={!faltaManzana} onClick={() => setManzanaPropuesta(lote ?? [])}>
+                      Proponer manzana nueva
+                    </Button>
+                  )}
                   <Button variant="ghost" disabled={!lote || lote.length < 3 || enVivo.isFetching} onClick={() => void enVivo.refetch()}>
                     Revalidar lote
                   </Button>
@@ -167,6 +184,7 @@ function Orden() {
                   lote={lote}
                   poligono={manzanaPropuesta}
                   onCancelar={() => setManzanaPropuesta(null)}
+                  onRegion={setRegionManzana}
                   onEnviada={async (nuevo) => {
                     setManzanaPropuesta(null)
                     await actualizar(nuevo)
@@ -212,4 +230,12 @@ function Orden() {
       </div>
     </div>
   )
+}
+
+/** #490: el primer vértice va al punto del ciudadano; si no marcó, al centro de lo que se ve (o de su colonia). */
+function primerVertice(punto?: number[] | null, vista?: Vertice, caja?: number[] | null): Vertice | undefined {
+  if (punto?.length === 2) return [punto[0]!, punto[1]!]
+  if (vista) return vista
+  if (caja?.length === 4) return [(caja[0]! + caja[2]!) / 2, (caja[1]! + caja[3]!) / 2]
+  return undefined
 }

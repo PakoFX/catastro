@@ -24,6 +24,9 @@ public enum EventoTramite
     Cancelar,
     VencerPlazo,
 
+    /// <summary>#490 (RF-MOV-08): el alta no pagó la diferencia por superficie en su plazo; vence sin devolución.</summary>
+    VencerDiferencia,
+
     /// <summary>RF-MOV-02: el Director resuelve la controversia a favor del propietario.</summary>
     Denegar,
 
@@ -88,6 +91,7 @@ public static class Eventos
         EventoTramite.Rechazar => "rechazar",
         EventoTramite.Cancelar => "cancelar",
         EventoTramite.VencerPlazo => "vencer plazo",
+        EventoTramite.VencerDiferencia => "vencer el pago de la diferencia",
         EventoTramite.Denegar => "denegar",
         EventoTramite.AutorizarCobros => "autorizar cobros",
         EventoTramite.AbrirPago => "abrir pago",
@@ -104,7 +108,7 @@ public static class Eventos
     public static Quien Quien(this EventoTramite e, TipoTramite tipo) => e switch
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
-            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.AbrirPago
+            or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.VencerDiferencia or EventoTramite.AbrirPago
             or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento => new Quien.Sistema(),
         EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
@@ -143,6 +147,8 @@ public static class MaquinaTramite
         (EstadoTramite.PorAutorizar, EventoTramite.Firmar) => EstadoTramite.Emitido,
         (EstadoTramite.PorAutorizar, EventoTramite.Regresar) => EstadoTramite.Observaciones,
         (EstadoTramite.PorAutorizar, EventoTramite.Denegar) => EstadoTramite.Rechazado,
+        // #490: solo el alta con una diferencia autorizada y sin pagar; lo comprueba el trabajo vencer_diferencia.
+        (EstadoTramite.PorAutorizar, EventoTramite.VencerDiferencia) => EstadoTramite.Vencido,
         (EstadoTramite.Recibido, EventoTramite.DeOficio) => EstadoTramite.PorAutorizar,
         (EstadoTramite.Recibido, EventoTramite.AbrirPago) => EstadoTramite.PorPagar,
         (EstadoTramite.Pagado, EventoTramite.AplicarPredial) => EstadoTramite.Emitido,
@@ -377,7 +383,9 @@ public enum SituacionPredial
 
 /// <summary>Filtro de listados. Quién ve qué lo decide RLS; <c>Abiertos</c> deja fuera los finales.</summary>
 /// <param name="Caso">RF-CAS-01: <c>libres</c> o <c>mios</c>; MIG-9 (#308): <c>devueltos</c>, los que el Director devolvió y siguen sin reenviarse; <c>null</c> = todos.</param>
-public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null);
+/// <param name="Gestor">MIG-4 (#239): solo los casos que lleva ese usuario.</param>
+/// <param name="Persona">MIG-4 (#239): CURP o RFC (ya validados) del titular o de quien lo pidió.</param>
+public sealed record FiltroTramites(EstadoTramite? Estado, TipoTramite? Tipo, bool Abiertos, Paginacion Paginacion, string? Caso = null, long? Gestor = null, string? Persona = null);
 
 /// <summary>Persistencia de trámites. La implementa la transacción.</summary>
 public interface IRepoTramites
@@ -387,6 +395,9 @@ public interface IRepoTramites
 
     /// <summary><c>SELECT … FOR UPDATE</c> por folio: nadie más lo cambia hasta el commit.</summary>
     Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default);
+
+    /// <summary>El trámite que RLS deja ver, sin candado: para leer. <c>FOR UPDATE</c> también exige la política de UPDATE, y el Administrador solo lee.</summary>
+    Task<TramiteId?> TramiteVisible(string folio, CancellationToken ct = default);
 
     /// <summary>DIO-5: folio y cuándo entró el trámite a observaciones la última vez; <c>null</c> si nunca entró.</summary>
     Task<(string Folio, DateTimeOffset Desde)?> UltimasObservaciones(TramiteId tramite, CancellationToken ct = default);

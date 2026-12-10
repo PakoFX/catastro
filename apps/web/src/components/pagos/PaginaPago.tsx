@@ -40,8 +40,9 @@ export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { fol
 
   async function iniciar(m: 'bank_account' | 'store') {
     try {
-      await pagar.mutateAsync({ metodo: m })
+      const cargo = await pagar.mutateAsync({ metodo: m })
       await refrescar()
+      if (cargo.data.estado === 'completed') onPagado()
     } catch (e) {
       toast.error(interpretarError(e).message)
     }

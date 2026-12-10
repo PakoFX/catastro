@@ -15,6 +15,7 @@ export function TablaVertices({
   onCambiar,
   onQuitar,
   editable,
+  inicio,
 }: {
   titulo: string
   vertices: Vertice[]
@@ -22,6 +23,8 @@ export function TablaVertices({
   /** Subdivisión: quitar el lote completo. */
   onQuitar?: () => void
   editable: boolean
+  /** #490: dónde va el primer vértice si la tabla está vacía (el punto del ciudadano o el centro de la vista). */
+  inicio?: () => Vertice | undefined
 }) {
   // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior. Si el texto no
   // cambió, no se toca: el valor guardado puede traer más decimales que los que se muestran.
@@ -31,10 +34,11 @@ export function TablaVertices({
     if (texto.trim() === '' || !Number.isFinite(n) || Math.abs(n) > (eje === 0 ? 180 : 90)) return
     onCambiar(vertices.map((v, j) => (j === i ? (eje === 0 ? [n, v[1]] : [v[0], n]) : v)))
   }
-  // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya).
+  // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya). El primero, donde se está
+  // trabajando (#490); sin referencia, en el centro de la ciudad.
   const agregar = () => {
     const [a, b] = [vertices.at(-1), vertices[0]]
-    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : [-94.4706, 18.1447]])
+    onCambiar([...vertices, a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.00001] : (inicio?.() ?? [-94.4706, 18.1447])])
   }
 
   return (

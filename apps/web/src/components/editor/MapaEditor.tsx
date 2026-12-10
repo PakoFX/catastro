@@ -30,6 +30,8 @@ const ESTILO_EDITOR: StyleSpecification = {
     { id: 'manzana-cursor', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'fill-opacity': 0.1 } },
     { id: 'manzana-destino', type: 'fill', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'fill-opacity': 0.16 } },
     { id: 'manzana-destino-borde', type: 'line', source: 'manzanas', 'source-layer': 'manzanas', filter: SIN_MANZANA, paint: { 'line-width': 4 } },
+    // #490: contorno de la región donde va la manzana propuesta; la manzana no puede salirse de él.
+    { id: 'region-destino', type: 'line', source: 'regiones', 'source-layer': 'regiones', filter: SIN_MANZANA, paint: { 'line-width': 3, 'line-dasharray': [3, 2] } },
     { id: 'existentes', type: 'line', source: 'existentes', 'source-layer': 'predios', minzoom: ZOOM.lotesDesde, paint: { 'line-width': 1, 'line-opacity': 0.6 } },
     // Predios de la propia orden (los que se fusionan, la madre): guía punteada.
     { id: 'referencia', type: 'line', source: 'referencia', paint: { 'line-width': 2, 'line-dasharray': [2, 2] } },
@@ -58,6 +60,9 @@ export function MapaEditor({
   caja: cajaColonia,
   punto,
   manzana,
+  cercana,
+  onCentro,
+  region,
   children,
 }: {
   lotes: Vertice[][]
@@ -69,6 +74,12 @@ export function MapaEditor({
   punto?: number[] | null
   /** Número de la manzana que dio la validación; se ilumina en el mapa. */
   manzana?: string | null
+  /** Id (de las teselas) de la manzana más cercana al punto del ciudadano; se ilumina mientras la validación no dé otra. */
+  cercana?: number | null
+  /** #490: centro de lo que se ve, al cargar y cada vez que el mapa termina de moverse. */
+  onCentro?: (centro: Vertice) => void
+  /** #490: id de la región (teselas `regiones`) cuyo contorno se dibuja mientras se traza una manzana propuesta. */
+  region?: number | null
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -80,6 +91,8 @@ export function MapaEditor({
   avisar.current = onCambiar
   const caja = useRef(cajaColonia)
   const tope = useRef(maximo)
+  const avisarCentro = useRef(onCentro)
+  avisarCentro.current = onCentro
   const encuadrado = useRef(false)
 
   useEffect(() => {
@@ -89,6 +102,12 @@ export function MapaEditor({
     m.on('load', () => {
       const c = caja.current
       if (c?.length === 4) m.fitBounds(c as LngLatBoundsLike, { padding: 40, duration: 0 })
+      const centro = () => {
+        const { lng, lat } = m.getCenter()
+        avisarCentro.current?.([lng, lat])
+      }
+      centro()
+      m.on('moveend', centro)
       const color = hexDeToken('--primary')
       let bajoCursor: string | number | undefined
       m.on('mousemove', (e) => {
@@ -176,6 +195,8 @@ export function MapaEditor({
         ]
         id = mapa.queryRenderedFeatures(caja, { layers: ['plano-manzanas'] }).find((f) => String(f.properties.numero) === manzana)?.id
       }
+      // Sin manzana validada, la más cercana al punto del ciudadano orienta el trazo.
+      if (id === undefined && !manzana && cercana != null) id = cercana
       mapa.setFilter('manzana-destino', deManzana(id))
       mapa.setFilter('manzana-destino-borde', deManzana(id))
     }
@@ -184,7 +205,11 @@ export function MapaEditor({
     return () => {
       mapa.off('idle', buscar)
     }
-  }, [mapa, lotes, manzana])
+  }, [mapa, lotes, manzana, cercana])
+
+  useEffect(() => {
+    mapa?.setFilter('region-destino', region == null ? SIN_MANZANA : ['==', ['id'], region])
+  }, [mapa, region])
 
   // Colores del tema (tokens de theme.css), como en MapaPredios.
   useEffect(() => {
@@ -199,6 +224,7 @@ export function MapaEditor({
     for (const id of ['manzana-cursor', 'manzana-destino']) mapa.setPaintProperty(id, 'fill-color', colorDeToken('--primary'))
     mapa.setPaintProperty('manzana-destino-borde', 'line-color', colorDeToken('--primary'))
     mapa.setPaintProperty('referencia', 'line-color', colorDeToken('--progress'))
+    mapa.setPaintProperty('region-destino', 'line-color', colorDeToken('--destructive'))
   }, [mapa, oscuro])
 
   return (

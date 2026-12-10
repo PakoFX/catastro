@@ -5,14 +5,17 @@ import { createFileRoute } from '@tanstack/react-router'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { PanelPago } from '@/components/pagos/PanelPago'
 import { seCobra } from '@/components/pagos/seCobra'
+import { RecibosDelTramite } from '@/components/recibos/RecibosDelTramite'
 import { AceptarConstancia } from '@/components/tramites/AceptarConstancia'
 import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
+import { SubirIne } from '@/components/tramites/SubirIne'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getTarifasVigentesQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
+import { getRecibosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getCasoTramiteQueryOptions, getDetalleQueryKey, getDetalleQueryOptions, getMisTramitesQueryKey } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { exigirSesion } from '@/lib/sesion-guardia'
@@ -37,6 +40,15 @@ function MiTramite() {
   const tarifas = useQuery(getTarifasVigentesQueryOptions())
   const caso = useQuery(getCasoTramiteQueryOptions(folio)).data?.data
   const t = detalle.data?.data
+  const recibos = useQuery(getRecibosTramiteQueryOptions(folio, {
+    query: {
+      enabled: !!t,
+      select: ({ data }) => {
+        if (!Array.isArray(data)) throw new Error('Respuesta de recibos inválida')
+        return data
+      },
+    },
+  }))
 
   // La respuesta trae el detalle ya actualizado: se pone en caché y se refresca la lista.
   async function actualizar(nuevo: DetalleTramiteOutput) {
@@ -65,12 +77,19 @@ function MiTramite() {
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
             if (!recibeDocumentos || (estado && estado !== 'rechazado' && estado !== 'vencido')) return null
-            return <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+            const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
+            return <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
           }}
         >
           {cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
-            <PanelPago folio={folio} tipoTramite={t.tipo} puedePagar={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')} />
+            <PanelPago
+              folio={folio}
+              tipoTramite={t.tipo}
+              puedePagar={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')}
+              foliosListados={recibos.isSuccess ? recibos.data.map((r) => r.folio) : undefined}
+            />
           )}
+          <RecibosDelTramite folio={folio} consulta={recibos} />
           <DatosCaso folio={folio} />
           {t.estado === 'recibido' && <EnviarARevision folio={folio} completo={completo} porAceptar={porAceptar} onEnviado={actualizar} />}
           {t.tipo === 'no_adeudo' && t.estado === 'recibido' && <AceptarConstancia folio={folio} onAceptada={actualizar} />}

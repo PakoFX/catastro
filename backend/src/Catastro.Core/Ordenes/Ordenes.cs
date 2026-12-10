@@ -131,6 +131,19 @@ public sealed class OrdenTrabajo
         Estado = ConMotivo(motivo, EstadoOt.Cancelada);
     }
 
+    /// <summary>
+    /// #490 (RF-MOV-08): el alta venció sin pagar la diferencia; su orden, enviada a autorizar, se cancela con ese motivo.
+    /// Lo hace el sistema.
+    /// </summary>
+    public void CancelarPorFaltaDePago(string motivo)
+    {
+        if (Estado != EstadoOt.PorAutorizar)
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "vencer por falta de pago");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
+    }
+
     private EstadoOt ConMotivo(string motivo, EstadoOt a)
     {
         var m = motivo.Trim();
@@ -209,12 +222,28 @@ public sealed record PredioOt(
     IReadOnlyList<double[][]> Contorno,
     IReadOnlyList<double[][]> Lotes);
 
+/// <summary>Manzana más cercana al punto declarado; <paramref name="Id"/> es el de las teselas del mapa.</summary>
+public sealed record ManzanaCercana(long Id, string Numero, int DistanciaM);
+
+/// <summary>#490: propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.</summary>
+public sealed record PropuestaManzanaOt(long Id, string Descripcion, DateTimeOffset PropuestaEn);
+
+/// <summary>
+/// #490: región donde puede ir la manzana que propone el Gestor. <paramref name="DistanciaM"/> es 0 si el punto cae dentro;
+/// <paramref name="SiguienteNumero"/> es el que sigue al más alto de la región (contando las propuestas pendientes), o el
+/// primero libre si ya se llegó a 999; <c>null</c> si no queda ninguno. <paramref name="Ocupados"/> son los números que
+/// ya tienen una manzana o una propuesta pendiente, para ofrecer a mano solo los libres.
+/// </summary>
+public sealed record RegionManzana(long Id, string Nombre, int DistanciaM, int? SiguienteNumero, IReadOnlyList<int> Ocupados);
+
 public sealed record CambioZona(TipoZona? Actual, TipoZona Propuesta, string Motivo);
 
 /// <summary>Lo que el editor necesita para trazar.</summary>
 /// <param name="CajaColonia">[oeste, sur, este, norte] de la colonia declarada, para acercar el mapa.</param>
 /// <param name="Oposicion">Cambio de propietario: plazo y oposición (RF-MOV-02).</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio y la propuesta.</param>
+/// <param name="Cercana">Alta sin manzana: la más cercana al punto del ciudadano, para empezar a trazar.</param>
+/// <param name="PropuestaManzana">Propuesta de manzana pendiente de la orden (#490).</param>
 public sealed record DetalleOt(
     ResumenOt Resumen,
     TipoTramite TipoTramite,
@@ -227,7 +256,9 @@ public sealed record DetalleOt(
     Oposicion? Oposicion,
     CambioZona? Zona,
     double[]? Punto = null,
-    string? Terreno = null)
+    string? Terreno = null,
+    ManzanaCercana? Cercana = null,
+    PropuestaManzanaOt? PropuestaManzana = null)
 {
     /// <summary>Renglón que guarda el trazo: la madre en una subdivisión, el resultado en lo demás.</summary>
     public PredioOt? Trazo()

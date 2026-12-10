@@ -39,7 +39,12 @@ export const CobrosTramite = zod.object({
   "importe": zod.string()
 })),
   "total": zod.string()
-})]).optional().describe('Cálculo orientativo del alta según la superficie declarada y las tarifas vigentes. Consultarlo no crea una orden.')
+})]).optional().describe('Cálculo orientativo del alta según la superficie declarada y las tarifas vigentes. Consultarlo no crea una orden.'),
+  "ot_id": zod.int().nullish().describe('Orden de trabajo del trámite, para ver el trazo antes de decidir (#490).'),
+  "avisos": zod.array(zod.object({
+  "clave": zod.string().describe('`superficie` o `bloques`.'),
+  "mensaje": zod.string()
+}).describe('Algo que no cuadra en un cobro. Solo se sugiere revisarlo: no impide autorizar ni rechazar (#490).')).describe('Lo que no cuadra en la propuesta por autorizar. Solo sugiere: no impide decidir (#490).')
 })
 
 export type CobrosTramite = zod.input<typeof CobrosTramite>;

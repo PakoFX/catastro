@@ -14,11 +14,16 @@ export const tieneAlgunPermiso = (sesion: { permisos: readonly string[] }, permi
 export const inicioTramite = (sesion?: { rol: string }): 'ingreso' | 'mis-predios' | 'personal' =>
   !sesion ? 'ingreso' : esPersonal(sesion.rol) ? 'personal' : 'mis-predios'
 
-/** A dónde va quien ya tiene sesión: personal sin TOTP → segundo factor; si no, `volver` o el inicio de su rol. */
+/** A dónde va quien ya tiene sesión: personal sin TOTP → segundo factor; si no, `volver` o el inicio de su rol (el
+ * ciudadano, la portada; el personal, su tablero). */
 export function destinoConSesion(
   sesion: { rol: string; segundo_factor: boolean },
   volver?: string,
 ): { tipo: 'segundo-factor'; volver?: string } | { tipo: 'ir'; href: string } {
-  if (esPersonal(sesion.rol) && !sesion.segundo_factor) return { tipo: 'segundo-factor', volver }
-  return { tipo: 'ir', href: volver ?? (esPersonal(sesion.rol) ? '/personal' : '/mis-predios') }
+  const personal = esPersonal(sesion.rol)
+  // Los enlaces de los trámites ciudadanos pueden traer este destino incluso antes del segundo factor.
+  const rutaCiudadana = /^\/(mis-predios|mis-tramites|recibos|identidad)(?=[/?#]|$)/.test(volver ?? '')
+  const retorno = personal && rutaCiudadana ? undefined : volver
+  if (personal && !sesion.segundo_factor) return { tipo: 'segundo-factor', volver: retorno }
+  return { tipo: 'ir', href: retorno ?? (personal ? '/personal' : '/') }
 }

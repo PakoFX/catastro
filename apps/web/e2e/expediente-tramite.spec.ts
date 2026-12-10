@@ -37,10 +37,17 @@ async function simularApi(page: Page, detalle: () => object) {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: ciudadano }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle() }))
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
 }
 
 const problema = (status: number, cuerpo: object) => ({ status, contentType: 'application/problem+json', body: JSON.stringify({ status, ...cuerpo }) })
+/** DIO-8: la INE se sube en su diálogo (dos fotos o un PDF). Los demás documentos tienen su selector en el renglón. */
+async function subirInePdf(page: Page, archivo: { name: string; mimeType: string; buffer: Buffer }) {
+  await page.getByRole('button', { name: 'Subir Identificación oficial' }).click()
+  await page.getByRole('dialog').locator('input[accept*="pdf"]').setInputFiles(archivo)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
 const foto = { name: 'ine.heic', mimeType: 'image/heic', buffer: Buffer.from('ftypheic') }
 
 test('DIO-10 · RF-DOC-01 · un archivo con formato no válido dice qué formatos se aceptan', async ({ page }) => {
@@ -91,7 +98,7 @@ test('DIO-11 · RF-DOC-01 · con lo obligatorio completo sube la carta poder y l
 
   // Completar lo obligatorio activa el botón y cambia el aviso sin mover nada de la columna ni sacar el trámite de «Recibido».
   await sinBrincos(page, { aviso, expediente: page.getByRole('heading', { name: 'Expediente' }) }, async () => {
-    await page.locator('input[type="file"]').first().setInputFiles(pdf)
+    await subirInePdf(page, pdf)
     await expect(enviar).toBeEnabled()
   })
   await expect(aviso).toContainText('Ya puedes enviarlo a revisión cuando quieras.')
@@ -169,7 +176,7 @@ test('DIO-13 · RF-DOC-04 · el expediente dice si el predio está al corriente,
   await page.goto(`/mis-tramites/${FOLIO}`)
   await expect(page.getByText('Al corriente', { exact: true })).toBeVisible()
   await expect(page.getByText('Sin pagos pendientes. No hace falta el recibo.')).toBeVisible()
-  await expect(page.locator('input[type="file"]')).toHaveCount(alta.requisitos.length) // el predial no tiene «Subir»
+  await expect(page.locator('input[type="file"]')).toHaveCount(alta.requisitos.length - 1) // el predial no tiene «Subir» y la INE abre su diálogo
   predial = 'con_adeudo'
   await page.reload()
   await expect(page.getByText('Con adeudo', { exact: true })).toBeVisible()
@@ -178,4 +185,23 @@ test('DIO-13 · RF-DOC-04 · el expediente dice si el predio está al corriente,
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Expediente' })).toBeVisible()
   await expect(page.getByText('Predial', { exact: true })).toHaveCount(0)
+})
+
+test('DIO-15 · RF-DOC-01 · el alta ofrece el plano topográfico como opcional, con lo que debe traer', async ({ page }) => {
+  const condicion = 'Con vértices en coordenadas UTM, rumbos, distancias y colindancias. PDF, JPG o PNG. Si no lo tienes, las medidas se toman en la visita.'
+  const plano = { ...requisito('PLANO_TOPOGRAFICO', 'Plano topográfico con cuadro de construcción', false), condicion }
+  let tipo: string | undefined
+  await simularApi(page, () => ({ ...alta, requisitos: [...alta.requisitos, plano] }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/documentos`, (r) => {
+    tipo = /name="tipo"\s+([A-Z_]+)/.exec(r.request().postDataBuffer()?.toString('latin1') ?? '')?.[1]
+    return r.fulfill({ json: { ...alta, requisitos: [...alta.requisitos, plano] } })
+  })
+  await page.goto(`/mis-tramites/${FOLIO}`)
+  await expect(page.getByText('Plano topográfico con cuadro de construcción (opcional)')).toBeVisible()
+  await expect(page.getByText(condicion)).toBeVisible()
+  const elegir = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Subir Plano topográfico con cuadro de construcción' }).click()
+  await (await elegir).setFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await expect(page.getByText('Plano topográfico con cuadro de construcción: recibido')).toBeVisible()
+  expect(tipo).toBe('PLANO_TOPOGRAFICO')
 })

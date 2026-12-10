@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Catastro.Api.Infra;
 using Catastro.Core.Pagos;
 using Catastro.Core.Valores;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Catastro.Api.Tests.Pagos;
@@ -149,6 +152,46 @@ public class OpenpayPruebas
         await o.ConsultarCargo("trexeehgngdwetuwusdt");
         Assert.Equal("GET /v1/merchant1/charges/trexeehgngdwetuwusdt", servidor.Ultima);
         await Assert.ThrowsAsync<InvalidOperationException>(() => o.ConsultarCargo("../otro"));
+    }
+
+    [Fact]
+    public async Task Rf_Pag_07_ListaCargosPaginadosPorFechaDeCreacion()
+    {
+        using var servidor = new PaginasOpenpay();
+        var pasarela = Openpay.Nuevo($"https://{Openpay.HostSandbox}", "merchant1", "sk_prueba", NullLogger.Instance, servidor);
+        var cargos = await pasarela.ListarCargos(new DateOnly(2026, 11, 8), new DateOnly(2026, 11, 14));
+
+        Assert.Equal(new[] { "0", "100" }, servidor.Offsets);
+        var cargo = Assert.Single(cargos);
+        Assert.Equal("PRB-1794550403d", cargo.OrderId);
+        Assert.Equal(MetodoPago.Tarjeta, cargo.Metodo);
+        Assert.Equal(EstadoCargo.Refunded, cargo.Cargo.Estado);
+    }
+
+    private sealed class PaginasOpenpay : HttpMessageHandler
+    {
+        public List<string> Offsets { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("/v1/merchant1/charges", request.RequestUri!.AbsolutePath);
+            var consulta = QueryHelpers.ParseQuery(request.RequestUri.Query);
+            Assert.Equal("2026-11-08", consulta["creation[gte]"].ToString());
+            Assert.Equal("2026-11-14", consulta["creation[lte]"].ToString());
+            Assert.Equal("100", consulta["limit"].ToString());
+            var offset = consulta["offset"].ToString();
+            Offsets.Add(offset);
+            var cargo = JsonNode.Parse(Fixture("cargo_tarjeta_completado.json"))!.AsObject();
+            cargo["refund"] = new JsonObject { ["status"] = "completed", ["amount"] = 350 };
+            var pagina = offset switch
+            {
+                "0" => Enumerable.Repeat(new JsonObject { ["status"] = "chargeback_pending" }, 100).ToArray(),
+                "100" => [cargo],
+                _ => throw new InvalidOperationException("Se solicitó una página inesperada"),
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(pagina) });
+        }
     }
 
     [Fact]

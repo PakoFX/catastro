@@ -10,7 +10,7 @@ type Permiso = { permiso: string; descripcion: string }
 
 // Mismas reglas que catastro_core::administracion::cambio_permisos; la API manda.
 const PROHIBIDOS: Record<string, RegExp> = {
-  ADM: /^(tramite|cedula|movimiento|controversia|pago|recibo|cobro):/,
+  ADM: /^(tramite:solicitar|cedula|movimiento|controversia|pago|recibo|cobro|identidad|valor):/, // MIG-13 (#451): ve trámites y reasigna casos
   GES: /^(pago:resolver|recibo:cancelar|cobro:autorizar|movimiento:autorizar|cedula:firmar|controversia:resolver):/,
   DIR: /^(pago:proponer|recibo:pedir_cancelacion|cobro:proponer|predio:trazar|ot:abrir|cedula:editar):/,
 }

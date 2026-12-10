@@ -46,6 +46,7 @@ async function simularApi(page: Page) {
     n++
     return r.fulfill({ json: conRecibo ? { ...pagadoSinRecibo, recibo } : pagadoSinRecibo })
   })
+  await page.route(`**/api/v1/tramites/${FOLIO}/recibos`, (r) => r.fulfill({ json: [] }))
   return { consultas: () => n, llegaRecibo: () => (conRecibo = true) }
 }
 
@@ -92,7 +93,7 @@ for (const [pantalla, ruta] of [
     api.llegaRecibo()
     await volver.click()
     await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000452/ })).toBeVisible()
-    await expect(page.getByText('Pago confirmado. Tu trámite pasa a firma.')).toBeVisible()
+    await expect(page.getByText('Pago confirmado. El Gestor continúa con la captura de tu cédula.')).toBeVisible()
   })
 }
 

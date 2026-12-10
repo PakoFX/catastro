@@ -52,7 +52,7 @@ async function simular(page: Page, rol: string, permisos: string[], inicial: obj
           campos: { renglones: 'La superficie declarada admite como máximo 3 bloques adicionales' },
         } })
       }
-      cobros = { listo: false, tarifas, propuesta: r.request().url().endsWith('/decision') ? { ...propuesta, estado: 'pendiente' } : propuesta }
+      cobros = { listo: false, tarifas, avisos: [], propuesta: r.request().url().endsWith('/decision') ? { ...propuesta, estado: 'pendiente' } : propuesta }
     }
     return r.fulfill({ json: cobros })
   })
@@ -61,7 +61,7 @@ async function simular(page: Page, rol: string, permisos: string[], inicial: obj
 
 test('RF-COB-01 · el Gestor usa la sugerencia y corrige un exceso antes de proponer', async ({ page }) => {
   const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
-    listo: true, tarifas, propuesta: null, sugerencia: sugerencia('1250.00', 3, '150.00', '650.00'),
+    listo: true, tarifas, avisos: [], propuesta: null, sugerencia: sugerencia('1250.00', 3, '150.00', '650.00'),
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText('Total sugerido $650.00')).toBeVisible()
@@ -93,7 +93,7 @@ for (const caso of [
 ]) {
   test(`RF-COB-01 · distingue la sugerencia para ${caso.superficie} m²`, async ({ page }) => {
     const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
-      listo: true, tarifas, propuesta: null, sugerencia: sugerencia(caso.superficie, caso.bloques, caso.importe, caso.total),
+      listo: true, tarifas, avisos: [], propuesta: null, sugerencia: sugerencia(caso.superficie, caso.bloques, caso.importe, caso.total),
     })
     await page.goto(`/personal/bandeja/${FOLIO}`)
     await expect(page.getByText(`Total sugerido $${caso.total}`)).toBeVisible()
@@ -104,7 +104,7 @@ for (const caso of [
 }
 
 test('RF-COB-01 · el Director autoriza y devolver exige motivo', async ({ page }) => {
-  const envios = await simular(page, 'DIR', ['cobro:autorizar:todos'], { listo: false, tarifas, propuesta })
+  const envios = await simular(page, 'DIR', ['cobro:autorizar:todos'], { listo: false, tarifas, avisos: [], propuesta })
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await page.getByRole('button', { name: 'Devolver' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Devolver' }).click()
@@ -117,9 +117,25 @@ test('RF-COB-01 · el Director autoriza y devolver exige motivo', async ({ page 
   expect(envios).toEqual([{ decision: 'autoriza' }])
 })
 
+test('#490 · el Director ve qué no cuadra y el trazo, pero puede autorizar igual', async ({ page }) => {
+  const aviso = 'El lote trazado mide 1,208.33 m², 9.8 veces los 123.00 m² de la escritura. Revisa el trazo antes de autorizar.'
+  const envios = await simular(page, 'DIR', ['cobro:autorizar:todos'], {
+    listo: false, tarifas, ot_id: 7, avisos: [{ clave: 'superficie', mensaje: aviso }], propuesta,
+  })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const avisos = page.getByRole('region', { name: 'Revisa antes de decidir' })
+  await expect(avisos.getByRole('listitem')).toHaveText(aviso)
+  await expect(page.getByRole('link', { name: 'Ver el trazo en el mapa' })).toHaveAttribute('href', '/personal/ordenes/7')
+  // Solo sugiere: Autorizar no se bloquea.
+  await page.getByRole('button', { name: 'Autorizar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Autorizar' }).click()
+  await expect(page.getByText('Autorizados; falta el pago · $650.00')).toBeVisible()
+  expect(envios).toEqual([{ decision: 'autoriza' }])
+})
+
 test('KAT-23: las cantidades empiezan vacias, muestran subtotales y piden confirmar un monto alto', async ({ page }) => {
   const envios = await simular(page, 'GES', ['cobro:proponer:todos'], {
-    listo: true, tarifas, propuesta: { ...propuesta, estado: 'cancelada', observaciones: 'Ajustar la cantidad de planos' },
+    listo: true, tarifas, avisos: [], propuesta: { ...propuesta, estado: 'cancelada', observaciones: 'Ajustar la cantidad de planos' },
   })
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText(/Motivo de la devoluci.n: Ajustar la cantidad de planos/)).toBeVisible()

@@ -127,6 +127,15 @@ else
 {
     s.AddSingleton<ICorreos, CorreoFalso>();
 }
+// CURP contra RENAPO (RF-CTA-05): Didit si hay DIDIT_API_KEY; si no, el doble con sus CURP de prueba.
+if (config.DiditApiKey is { } llaveDidit)
+{
+    s.AddSingleton<IValidadorCurp>(_ => new RenapoDidit(RenapoDidit.Cliente(), llaveDidit));
+}
+else
+{
+    s.AddSingleton<IValidadorCurp, RenapoFalso>();
+}
 
 // Auditoría: el sujeto y sus observadores.
 s.AddSingleton<ObservadorBd>();
@@ -138,6 +147,7 @@ s.AddSingleton<Auditor>();
 // Worker de la cola (outbox) en el mismo proceso. WORKER=0 lo apaga (pruebas, o si corre el de Rust).
 s.AddSingleton<IManejadorTrabajo, ManejadorCorreo>();
 s.AddSingleton<IManejadorTrabajo, ManejadorLimpiarArchivo>();
+s.AddSingleton<IManejadorTrabajo, Catastro.Api.Dominio.Cuentas.ManejadorConsultarCurp>();
 if (Environment.GetEnvironmentVariable("WORKER") != "0")
 {
     s.AddHostedService<Worker>();

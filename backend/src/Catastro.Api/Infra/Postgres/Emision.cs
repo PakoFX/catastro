@@ -59,8 +59,10 @@ public sealed partial class PgTx : IRepoEmision
                    coalesce(pe.razon_social, pe.nombres) AS nombres, pe.apellido_paterno, pe.apellido_materno,
                    pe.curp::text AS curp, f.calle_frente, f.numero_postal, f.colonia, f.codigo_postal::text AS codigo_postal,
                    p.tipo_predio::text AS tipo_predio, p.uso::text AS uso, p.tipo_suelo::text AS tipo_suelo,
-                   p.tipo_registro::text AS tipo_registro, p.superficie_m2, f.valor_suelo_m2,
-                   f.valor_autorizado,
+                   p.tipo_registro::text AS tipo_registro,
+                   -- #430: manda el plano autorizado. Un departamento comparte el polígono del terreno: ahí, la escritura.
+                   CASE WHEN p.nivel = '00' THEN coalesce(p.superficie_calc_m2, p.superficie_m2) ELSE p.superficie_m2 END AS superficie_m2,
+                   f.valor_suelo_m2, f.valor_autorizado,
                    (SELECT r.folio FROM pagos.recibo_oficial r JOIN pagos.pago USING (pago_id)
                       JOIN pagos.orden_pago o USING (orden_pago_id)
                      WHERE o.tramite_id = t.tramite_id AND r.cancelado_en IS NULL

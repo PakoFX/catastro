@@ -13,7 +13,9 @@ export const BandejaParams = zod.object({
   "abiertos": zod.boolean().optional(),
   "pagina": zod.int().optional(),
   "por_pagina": zod.int().optional(),
-  "caso": zod.string().optional()
+  "caso": zod.string().optional(),
+  "gestor": zod.int().optional(),
+  "persona": zod.string().optional()
 })
 
 export type BandejaParams = zod.input<typeof BandejaParams>;

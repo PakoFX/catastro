@@ -110,6 +110,41 @@ test('RF-MOR-02 · la persona moral ve qué documentos le faltan', async ({ page
   await expect(page.getByRole('button', { name: /^Subir Identificación/ })).toBeVisible()
 })
 
+test('RF-MOR-02 · la persona moral corrige un documento observado y vuelve a revisión', async ({ page }) => {
+  await sesion(page, 'MOR', ['predio:ver:propios'])
+  const documentos = (poder: string) => [
+    { clave: 'PODER', nombre: 'Poder del representante', subido_en: poder },
+    { clave: 'INE', nombre: 'Identificación oficial', subido_en: '2026-11-13T09:23:35Z' },
+  ]
+  await page.route('**/api/v1/cuentas/identidad', (r) =>
+    r.fulfill({
+      json: { probada: false, tipo_persona: 'moral', estado: 'observada', motivo: 'El poder no se lee', documentos: documentos('2026-11-13T09:23:35Z') },
+    }),
+  )
+  let enviado = ''
+  await page.route('**/api/v1/cuentas/identidad/documentos', (r) => {
+    enviado = r.request().postData() ?? ''
+    // Con todos los documentos, la API la regresa a revisión y quita el motivo.
+    return r.fulfill({
+      json: { probada: false, tipo_persona: 'moral', estado: 'por_revisar', motivo: null, documentos: documentos('2026-12-10T10:00:00Z') },
+    })
+  })
+  await page.goto('/identidad')
+  await expect(page.getByText('Corrige tus documentos', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('El poder no se lee')
+
+  const poder = page.getByRole('listitem').filter({ hasText: 'Poder del representante' })
+  await poder.locator('input[type="file"]').setInputFiles({ name: 'poder.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% poder\n') })
+
+  await expect(page.getByText('Poder del representante: recibido')).toBeVisible()
+  await expect(page.getByText('En revisión', { exact: true })).toBeVisible()
+  await expect(page.getByText('Corrige tus documentos', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('El poder no se lee')).toHaveCount(0)
+  await expect(poder.getByText('Recibido el', { exact: false })).toBeVisible()
+  expect(enviado).toContain('name="tipo"\r\n\r\nPODER')
+  expect(enviado).toContain('filename="poder.pdf"')
+})
+
 test('RF-PAG-09 · se eligen los bimestres más viejos y el total lo refleja', async ({ page }) => {
   const uuid = '0195f1c2-7d3e-7a00-8b1c-1234567890ab'
   await sesion(page, 'CIU', ['predio:ver:propios', 'pago:pagar:propios', 'tramite:solicitar:propios'])
@@ -189,6 +224,25 @@ test('RF-VAL-01 · el Director ve el impacto y aprueba', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Aprobar' }).click()
   await expect(page.getByText('Decisión guardada')).toBeVisible()
   expect(decision).toEqual({ decision: 'aprueba', motivo: null })
+})
+
+test('#490 · el Director ve en el mapa la manzana propuesta antes de decidir', async ({ page }) => {
+  await sesion(page, 'DIR', ['valor:autorizar:todos'])
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const anillo = [[-94.5582, 18.1547], [-94.5581, 18.1556], [-94.5587, 18.155], [-94.5583, 18.1548]]
+  await page.route('**/api/v1/valores/propuestas**', (r) => r.fulfill({
+    json: [{
+      id: 1, tipo: 'manzana', descripcion: 'Manzana 026 en Región 02-12 · orden 1', motivo: 'Manzana indicada en el croquis', desde: '2026-12-10',
+      afectados: 0, estado: 'por_autorizar', motivo_decision: null, mia: false, propuesta_en: '2026-12-10T12:00:00Z',
+      poligono: anillo, lote: anillo.slice(0, 3), region_id: 138,
+    }],
+  }))
+  await page.goto('/personal/valores')
+  await page.getByRole('button', { name: 'Ver en el mapa' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Manzana 026 en Región 02-12 · orden 1' })
+  await expect(dialogo.getByRole('img', { name: /Mapa de la manzana propuesta/ })).toBeVisible()
+  await expect(dialogo.getByText('Límite de la región')).toBeVisible()
+  await expect(dialogo.getByText('Lote de la orden')).toBeVisible()
 })
 
 test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page }) => {
@@ -296,9 +350,30 @@ test('RF-TRA-11 · la captura de la cédula emitida dice que es solo lectura', a
   await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: capturaConConstruccion(false) }))
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByRole('status').filter({ hasText: 'Cédula emitida: solo lectura' })).toBeVisible()
+  await expect(page.locator('#tip-0')).toHaveText('Habitacional popular')
+  await expect(page.locator('#est-0')).toHaveText('Bueno')
   await expect(page.locator('#ter-0')).toBeDisabled()
   await expect(page.locator('#ter-0')).toHaveText('Obra negra')
   await expect(page.getByRole('button', { name: 'Guardar captura' })).toHaveCount(0)
+})
+
+test('KAT-20: la captura muestra completo un nombre largo de la API', async ({ page }) => {
+  const captura = capturaConConstruccion(false)
+  const nombre = 'Habitacional popular con ampliaciones de estructura y acabados parciales'
+  captura.tipologias[0]!.nombre = nombre
+  await sesion(page, 'DIR', ['tramite:ver:todos', 'cedula:firmar:todos'])
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('emitido') }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) => r.fulfill({ json: caso }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/captura`, (r) => r.fulfill({ json: captura }))
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const tipologia = page.locator('#tip-0')
+  await expect(tipologia).toHaveText(nombre)
+  await expect(tipologia).toBeDisabled()
+  const valor = tipologia.locator('[data-slot=select-value]')
+  await expect(valor).toHaveCSS('-webkit-line-clamp', 'none')
+  expect(await valor.evaluate((elemento) =>
+    elemento.scrollHeight <= elemento.clientHeight && elemento.scrollWidth <= elemento.clientWidth,
+  )).toBe(true)
 })
 
 test('RF-CAS-06 · el Director reasigna el caso a otro Gestor con motivo', async ({ page }) => {

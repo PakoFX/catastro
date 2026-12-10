@@ -35,7 +35,7 @@
 
 **Personal del Ayuntamiento**
 
-| Rol | Qué hace |
+| Rol | ¿Qué hace? |
 | --- | --- |
 | Gestor de casos | Toma casos, revisa documentos, valida identidades, propone cobros y valores, programa visitas, traza (Terra Draw, KML o CSV) y captura cédulas |
 | Director | Autoriza, devuelve o rechaza planos, cobros, movimientos, zonas y valores; firma; resuelve controversias, discrepancias y cancelaciones; consulta estadísticas y bitácora |
@@ -182,6 +182,28 @@ make all                 # PostGIS, datos, Martin, API (:8080) y web (:5173)
 Qué cambió, cómo actualizar tu copia y qué pasó con las cuentas viejas: [guía del equipo](docs/guia-equipo.md).
 
 El personal enrola su TOTP al entrar por primera vez. Sin app autenticadora, `make totp CLAVE="..."` da el código del momento.
+
+### Demostrar un pago sin llaves de Openpay
+
+Usa una base local o de test con datos ficticios. Para emitir recibos se requiere el worker de la API activo, una llave registrada (`make demo llave` en una base nueva) y Typst. `ARCHIVOS=disco` permite conservar los PDF entre reinicios sin usar R2.
+
+Reinicia la API con `ASPNETCORE_ENVIRONMENT=Development` en local (o `Test` en una instancia de test) y `PASARELA_COMPLETAR=1`. Puedes pasar las variables al proceso sin editar `.env`. En PowerShell, desde la raíz:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:PASARELA_COMPLETAR = '1'
+$env:ARCHIVOS = 'disco'
+dotnet run --project backend/src/Catastro.Api
+```
+
+Sin llaves de Openpay la API selecciona la pasarela ficticia. Para usarla en una copia que sí tiene llaves de sandbox, agrega `$env:PASARELA = 'falsa'` en la misma terminal antes de iniciar la API. El log de arranque muestra si el modo de demostración quedó activo.
+
+1. Abre la web e inicia sesión con `ciu@demo.catastro.example` y la contraseña demo indicada arriba.
+2. En **Mis trámites**, abre una cédula de ese ciudadano en **Por pagar**. Si todavía no hay una, solicita una cédula desde la cuenta demo y aprueba su expediente con la cuenta Gestor.
+3. Pulsa **Pagar**, elige **Transferencia SPEI** o **Efectivo en tienda** y pulsa el botón con el importe. La cédula queda **Pagada** para que el Gestor continúe su captura.
+4. Espera a que el worker emita el recibo y abre el PDF desde la confirmación. Usa otra cédula **Por pagar** para probar el otro método.
+
+Para desactivar el modo, reinicia con `PASARELA_COMPLETAR=0`. SPEI y tienda vuelven a generar referencias pendientes. Las referencias ficticias creadas antes de activar el modo se pueden cerrar con `make pagar FOLIO=CAT-…` en local o test. Tarjeta requiere las llaves públicas para tokenizar con Openpay.js y se prueba con el flujo de Openpay Sandbox.
 
 ### Comandos
 

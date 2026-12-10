@@ -164,6 +164,8 @@ public sealed record OposicionOrden(
 /// <param name="Validacion">Cómo valida hoy el borrador (solo con la orden abierta).</param>
 /// <param name="Oposicion">Cambio de propietario: plazo de oposición, oposición y resolución.</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio, la propuesta y el motivo.</param>
+/// <param name="ManzanaCercana">Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano.</param>
+/// <param name="PropuestaManzana">Propuesta de manzana de la orden que espera al Director; mientras exista no se propone otra.</param>
 public sealed record DetalleOrden(
     long Id,
     string Estado,
@@ -184,7 +186,9 @@ public sealed record DetalleOrden(
     OposicionOrden? Oposicion,
     ZonaOrden? Zona,
     double[]? Punto,
-    string? Terreno)
+    string? Terreno,
+    ManzanaCercana? ManzanaCercana,
+    PropuestaManzanaOt? PropuestaManzana)
 {
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
@@ -203,12 +207,15 @@ public sealed record DetalleOrden(
             d.Oposicion is null ? null : OposicionOrden.De(d.Oposicion),
             d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null,
             d.Punto,
-            d.Terreno);
+            d.Terreno,
+            d.Cercana,
+            d.PropuestaManzana);
     }
 }
 
-/// <summary>Cambio de propietario pedido sobre un predio tuyo.</summary>
-/// <param name="Comprador">Quien dice haber comprado.</param>
+/// <summary>Cambio de propietario pedido sobre un predio tuyo o uno colindante.</summary>
+/// <param name="Comprador">Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío.</param>
 /// <param name="Plazo">Último día para oponerte.</param>
 /// <param name="Opuesta">Ya te opusiste; espera la resolución del Director.</param>
-public sealed record OposicionAbierta(string Folio, string Clave, string Comprador, DateOnly Plazo, bool Opuesta);
+/// <param name="Vecino">Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño.</param>
+public sealed record OposicionAbierta(string Folio, string Clave, string? Comprador, DateOnly Plazo, bool Opuesta, bool Vecino);

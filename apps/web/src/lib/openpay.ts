@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { entorno } from '@/lib/entorno'
+import { mensajeRechazo } from '@/lib/rechazoTarjeta'
 
 type OpenPayJs = {
   setId(id: string): void
@@ -19,12 +20,15 @@ declare global {
 
 export const tarjetaDisponible = Boolean(entorno.VITE_OPENPAY_MERCHANT_ID && entorno.VITE_OPENPAY_PUBLIC_KEY)
 
+/** Lo que falla al tokenizar en el navegador, antes de llegar a la API. El mensaje ya va listo para mostrarse. */
+export class ErrorTarjeta extends Error {}
+
 const script = (src: string) =>
   new Promise<void>((ok, mal) => {
     const s = document.createElement('script')
     s.src = src
     s.onload = () => ok()
-    s.onerror = () => mal(new Error('No se pudo cargar Openpay.js'))
+    s.onerror = () => mal(new ErrorTarjeta('No se pudo cargar el servicio de pagos. Revisa tu conexión o desactiva el bloqueador de anuncios y vuelve a intentar.'))
     document.head.append(s)
   })
 
@@ -35,7 +39,7 @@ function openpay(): Promise<OpenPayJs> {
     await script('https://js.openpay.mx/openpay.v1.min.js')
     await script('https://js.openpay.mx/openpay-data.v1.min.js')
     const op = window.OpenPay
-    if (!op) throw new Error('Openpay.js no se inicializó')
+    if (!op) throw new ErrorTarjeta('No se pudo cargar el servicio de pagos. Recarga la página y vuelve a intentar.')
     op.setId(entorno.VITE_OPENPAY_MERCHANT_ID ?? '')
     op.setApiKey(entorno.VITE_OPENPAY_PUBLIC_KEY ?? '')
     op.setSandboxMode(true)
@@ -58,7 +62,7 @@ export async function tokenizar(tarjeta: DatosTarjeta): Promise<{ source_id: str
     op.token.create(
       { ...tarjeta },
       (r) => ok(r.data),
-      (r) => mal(new Error(ErrorOpenpay.safeParse(r.data).data?.description ?? 'Openpay rechazó la tarjeta')),
+      (r) => mal(new ErrorTarjeta(mensajeRechazo(ErrorOpenpay.safeParse(r.data).data?.description))),
     ),
   )
   return { source_id: Token.parse(data).id, device_session_id }

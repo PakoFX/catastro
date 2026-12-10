@@ -22,6 +22,9 @@ public sealed record Configuracion
 
     public required string CorreoRemitente { get; init; }
 
+    /// <summary>Llave de Didit para consultar la CURP en RENAPO (RF-CTA-05). Sin ella, el doble <c>RenapoFalso</c>.</summary>
+    public string? DiditApiKey { get; init; }
+
     /// <summary>Basic Auth que Openpay manda en cada webhook. Sin ella, el webhook responde 401 a todo.</summary>
     public CredencialesWebhook? WebhookOpenpay { get; init; }
 
@@ -41,6 +44,7 @@ public sealed record Configuracion
             UrlPublica = leer("URL_PUBLICA") ?? "http://localhost:5173",
             ResendApiKey = leer("RESEND_API_KEY") is { Length: > 0 } k ? k : null,
             CorreoRemitente = leer("CORREO_REMITENTE") ?? "Catastro Coatzacoalcos <no-responder@catastro.example>",
+            DiditApiKey = leer("DIDIT_API_KEY") is { Length: > 0 } d ? d : null,
             WebhookOpenpay = CredencialesWebhook.Nuevas(
                 leer("OPENPAY_WEBHOOK_USER") ?? "", leer("OPENPAY_WEBHOOK_PASSWORD") ?? ""),
         };

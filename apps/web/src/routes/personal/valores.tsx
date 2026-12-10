@@ -12,7 +12,9 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
+import { MapaPropuestaManzana } from '@/components/mapa/MapaPropuestaManzana'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -114,6 +116,7 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
         <span className="block font-semibold">{p.descripcion}</span>
         <span className="block text-sd text-muted-foreground">{p.motivo}</span>
         {p.motivo_decision && <span className="block text-sd">Director: {p.motivo_decision}</span>}
+        {p.poligono && p.poligono.length >= 3 && <VerEnMapa p={p} poligono={p.poligono} />}
       </TableCell>
       <TableCell className="whitespace-nowrap">
         {p.estado === 'por_autorizar' && SIN_VIGENCIA.has(p.tipo) ? 'Al aprobarse' : formatoDia(p.desde)}
@@ -147,6 +150,26 @@ function Fila({ p, autoriza }: { p: PropuestaValorOutput; autoriza: boolean }) {
         )}
       </TableCell>
     </TableRow>
+  )
+}
+
+/** #490: el Director ve la manzana propuesta, el lote que la originó y su región antes de decidir. */
+function VerEnMapa({ p, poligono }: { p: PropuestaValorOutput; poligono: number[][] }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="link" className="h-auto px-0">
+          Ver en el mapa
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{p.descripcion}</DialogTitle>
+          <DialogDescription>{p.motivo}</DialogDescription>
+        </DialogHeader>
+        <MapaPropuestaManzana poligono={poligono} lote={p.lote} region={p.region_id} />
+      </DialogContent>
+    </Dialog>
   )
 }
 

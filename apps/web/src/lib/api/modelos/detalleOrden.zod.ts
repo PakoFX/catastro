@@ -22,6 +22,16 @@ export const DetalleOrden = zod.object({
   "domicilio": zod.string().nullish(),
   "editor_id": zod.int().nullish(),
   "lotes": zod.array(zod.array(zod.array(zod.number()))).describe('Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre.'),
+  "manzana_cercana": zod.union([zod.null(),zod.object({
+  "distancia_m": zod.int(),
+  "id": zod.int(),
+  "numero": zod.string()
+}).describe('Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano.')]).optional(),
+  "propuesta_manzana": zod.union([zod.null(),zod.object({
+  "descripcion": zod.string(),
+  "id": zod.int(),
+  "propuesta_en": zod.iso.datetime({"offset":true})
+}).describe('Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.')]).optional(),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
   "oposicion": zod.union([zod.null(),zod.object({
   "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),

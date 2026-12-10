@@ -19,7 +19,9 @@ public sealed record TarifaCobro(long TarifaId, string Concepto, Dinero Monto);
 public sealed record PropuestaCobroDto(string Estado, Dinero Monto, IReadOnlyList<ConceptoPago> Conceptos, string? Observaciones);
 
 /// <param name="Listo">El expediente está completo y no hay una propuesta viva: el Gestor ya puede proponer.</param>
-public sealed record CobrosTramite(bool Listo, IReadOnlyList<TarifaCobro> Tarifas, PropuestaCobroDto? Propuesta, SugerenciaCobro? Sugerencia);
+/// <param name="OtId">Orden de trabajo del trámite, para ver el trazo antes de decidir (#490).</param>
+/// <param name="Avisos">Lo que no cuadra en la propuesta por autorizar. Solo sugiere: no impide decidir (#490).</param>
+public sealed record CobrosTramite(bool Listo, IReadOnlyList<TarifaCobro> Tarifas, PropuestaCobroDto? Propuesta, SugerenciaCobro? Sugerencia, long? OtId, IReadOnlyList<AvisoCobro> Avisos);
 
 public sealed record SugerenciaCobro(string SuperficieDeclaradaM2, IReadOnlyList<RenglonSugerido> Renglones, Dinero Total);
 public sealed record RenglonSugerido(long TarifaId, int Cantidad, Dinero Importe);
@@ -101,11 +103,22 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         var sugerencia = listo && t.Tipo == TipoTramite.Alta && await tx.SuperficieDeclaradaAlta(t.Id, ct) is > 0 and { } superficie
             ? Sugerir(superficie, tarifas)
             : null;
+        var trazo = t.Tipo == TipoTramite.Alta ? await tx.TrazoDelCobro(t.Id, ct) : null;
         return new CobrosTramite(
             listo,
             [.. tarifas.Select(x => new TarifaCobro(x.TarifaId, x.Descripcion, x.Monto))],
             p is null ? null : new PropuestaCobroDto(p.Orden.Estado.Texto(), p.Orden.Monto, [.. p.Conceptos.Select(c => new ConceptoPago(c.Descripcion, c.Monto))], p.Observaciones),
-            sugerencia);
+            sugerencia,
+            trazo?.OtId,
+            p?.Orden.Estado == EstadoOrdenPago.PorAutorizar && trazo is { } z ? await Avisos(tx, t, z.AreaM2, z.BloquesPropuestos, ct) : []);
+    }
+
+    // #490: el detector solo sugiere. Compara la propuesta con la escritura y con el trazo actual del Gestor.
+    private static async Task<IReadOnlyList<AvisoCobro>> Avisos(PgTx tx, Tramite t, decimal? areaM2, int? propuestos, CancellationToken ct)
+    {
+        var declarada = await tx.SuperficieDeclaradaAlta(t.Id, ct);
+        var segunTrazo = areaM2 is > 0 and { } area ? (await tx.DiferenciaPorSuperficie(t.Id, area, soloPagado: true, ct))?.Cantidad ?? 0 : (int?)null;
+        return RevisionCobro.Avisos(declarada, areaM2, propuestos, segunTrazo);
     }
 
     private static (Concepto Plano, decimal BaseM2, Concepto Adicional, decimal BloqueM2)? TarifasSuperficie(IReadOnlyList<Concepto> tarifas)
@@ -145,10 +158,16 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
     private static async Task ValidarCantidadesAlta(PgTx tx, Tramite t, IReadOnlyList<Concepto> tarifas, IReadOnlyList<RenglonCobro> renglones, CancellationToken ct)
     {
         var pedidos = renglones.Join(tarifas, r => r.TarifaId, tarifa => tarifa.TarifaId, (r, tarifa) => (r.Cantidad, Tarifa: tarifa)).ToArray();
-        if (pedidos.Where(p => p.Tarifa.BaseM2 is not null).Sum(p => (long)p.Cantidad) > 1)
+        var planosBase = pedidos.Where(p => p.Tarifa.BaseM2 is not null).Sum(p => (long)p.Cantidad);
+        if (planosBase > 1)
         {
             throw new Validacion("renglones", "El alta admite como máximo un plano catastral base");
         }
+        if (planosBase == 0 && !await tx.TramiteExento(t.Id, ct))
+        {
+            throw new Validacion("renglones", "La propuesta del alta debe incluir un plano catastral base");
+        }
+
         var adicionales = pedidos.Where(p => p.Tarifa.BloqueM2 is not null).ToArray();
         if (adicionales.Length == 0)
         {
@@ -229,7 +248,11 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
             throw new Conflicto("Devuelve la diferencia o rechaza el plano desde su orden de trabajo");
         }
         p.Orden.Aplicar(decision == DecisionCobro.Autoriza ? new EventoOrden.Autorizar() : new EventoOrden.Cancelar(m!), actor);
-        await tx.DecidirOrden(p.Orden, actor.UsuarioId, reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras), m, ct);
+        // #490: la diferencia se paga en 15 días hábiles (hasta el fin del último); si no, el alta vence sin devolución.
+        var limite = diferencia && decision == DecisionCobro.Autoriza
+            ? PlazosExpediente.InicioDelDia((await tx.Vencimiento(reloj.Hoy(), PlazosExpediente.PlazoDiferencia, ct)).AddDays(1))
+            : reloj.Ahora().AddHours(ServicioPagos.VigenciaOrdenHoras);
+        await tx.DecidirOrden(p.Orden, actor.UsuarioId, limite, m, ct);
         if (decision == DecisionCobro.Devuelve)
         {
             await tx.RegistrarDevolucion(folio, m!, ct); // MIG-9 (#308): queda en el historial del caso
@@ -237,6 +260,7 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
         if (diferencia && decision == DecisionCobro.Autoriza)
         {
             await tx.Encolar(new AvisarTramite(t.Id, EstadoTramite.PorPagar), null, ct);
+            await tx.Encolar(new VencerDiferencia(t.Id), limite, ct);
         }
         if (!diferencia && decision != DecisionCobro.Devuelve)
         {

@@ -110,6 +110,40 @@ public sealed partial class Openpay : IPasarelaPago
         return Registrar(Interpretar((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct)));
     }
 
+    public async Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        const int limite = 100;
+        List<CargoListado> cargos = [];
+        for (var offset = 0; ; offset += limite)
+        {
+            var url = FormattableString.Invariant(
+                $"{Raiz}/charges?creation%5Bgte%5D={desde:yyyy-MM-dd}&creation%5Blte%5D={hasta:yyyy-MM-dd}&limit={limite}&offset={offset}");
+            using var r = await _http.GetAsync(new Uri(url), ct);
+            var cuerpo = await r.Content.ReadAsStringAsync(ct);
+            ValidarRespuesta((int)r.StatusCode, cuerpo);
+            using var pagina = JsonDocument.Parse(cuerpo);
+            foreach (var c in pagina.RootElement.EnumerateArray())
+            {
+                // El comercio puede tener cargos de otras aplicaciones o métodos/estados que Catastro no usa.
+                if (Texto(c, "order_id") is { Length: > 0 } orderId
+                    && Texto(c, "id") is { } id && EsIdentificador(id)
+                    && Texto(c, "currency") == "MXN"
+                    && EnumBd.TryParse<MetodoPago>(Texto(c, "method") ?? "", out var metodo)
+                    && EnumBd.TryParse<EstadoCargo>(Texto(c, "status") ?? "", out _)
+                    && c.TryGetProperty("creation_date", out var fecha) && fecha.TryGetDateTimeOffset(out var creadoEn))
+                {
+                    cargos.Add(new CargoListado(orderId, metodo, creadoEn, InterpretarCargo(c)));
+                }
+            }
+            if (pagina.RootElement.GetArrayLength() < limite)
+            {
+                return cargos;
+            }
+        }
+    }
+
+    internal static DateOnly DiaLocal(DateTimeOffset fecha) => DateOnly.FromDateTime(fecha.ToOffset(TimeSpan.FromHours(-6)).DateTime);
+
     public async Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
     {
         if (!EsIdentificador(openpayId))
@@ -176,6 +210,16 @@ public sealed partial class Openpay : IPasarelaPago
     /// <summary>Traduce estado HTTP + cuerpo a un cargo o a un <see cref="ErrorOpenpay"/>.</summary>
     public static CargoPasarela Interpretar(int estado, string cuerpo)
     {
+        ValidarRespuesta(estado, cuerpo);
+        using var d = JsonDocument.Parse(cuerpo);
+        return InterpretarCargo(d.RootElement);
+    }
+
+    private static string? Texto(JsonElement objeto, string nombre) =>
+        objeto.TryGetProperty(nombre, out var valor) && valor.ValueKind == JsonValueKind.String ? valor.GetString() : null;
+
+    private static void ValidarRespuesta(int estado, string cuerpo)
+    {
         if (estado is < 200 or >= 300)
         {
             try
@@ -195,8 +239,10 @@ public sealed partial class Openpay : IPasarelaPago
             }
             throw new HttpRequestException($"openpay: HTTP {estado} sin cuerpo de error reconocible");
         }
-        using var d = JsonDocument.Parse(cuerpo);
-        var c = d.RootElement;
+    }
+
+    private static CargoPasarela InterpretarCargo(JsonElement c)
+    {
         var status = c.GetProperty("status").GetString() ?? "";
         if (!EnumBd.TryParse<EstadoCargo>(status, out var estadoCargo))
         {
@@ -239,13 +285,15 @@ public sealed partial class Openpay : IPasarelaPago
 /// </summary>
 public sealed class PasarelaFalsa : IPasarelaPago
 {
-    private readonly ConcurrentDictionary<string, (string OrderId, CargoPasarela Cargo)> _cargos = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CargoListado> _cargos = new(StringComparer.Ordinal);
     private readonly Lock _candado = new();
     private long _contador;
 
     public bool DeclinarTarjetas { get; set; }
 
     public bool CompletarTarjetasAlCrear { get; set; }
+
+    public bool CompletarReferenciasAlCrear { get; init; }
 
     public Task<CargoPasarela> Devolver(string openpayId, CancellationToken ct = default)
     {
@@ -262,11 +310,14 @@ public sealed class PasarelaFalsa : IPasarelaPago
             {
                 return false;
             }
-            _cargos[openpayId] = (x.OrderId, x.Cargo with
+            _cargos[openpayId] = x with
             {
-                Estado = estado,
-                Autorizacion = estado == EstadoCargo.Completed ? "801585" : x.Cargo.Autorizacion,
-            });
+                Cargo = x.Cargo with
+                {
+                    Estado = estado,
+                    Autorizacion = estado == EstadoCargo.Completed ? "801585" : x.Cargo.Autorizacion,
+                },
+            };
             return true;
         }
     }
@@ -275,7 +326,7 @@ public sealed class PasarelaFalsa : IPasarelaPago
     public void Sembrar(string orderId, CargoPasarela cargo)
     {
         ArgumentNullException.ThrowIfNull(cargo);
-        _cargos[cargo.OpenpayId] = (orderId, cargo);
+        _cargos[cargo.OpenpayId] = new CargoListado(orderId, MetodoPago.Tienda, DateTimeOffset.UtcNow, cargo);
     }
 
     public Task<CargoPasarela> CrearCargo(SolicitudCargo solicitud, CancellationToken ct = default)
@@ -300,13 +351,15 @@ public sealed class PasarelaFalsa : IPasarelaPago
                 MetodoCargo.Tarjeta when CompletarTarjetasAlCrear => new CargoPasarela(openpayId, EstadoCargo.Completed, s.Monto, Autorizacion: "801585"),
                 MetodoCargo.Tarjeta => new CargoPasarela(openpayId, EstadoCargo.ChargePending, s.Monto,
                     Url3ds: $"https://{Openpay.HostSandbox}/falso/{openpayId}/redirect"),
+                MetodoCargo.Spei or MetodoCargo.Tienda when CompletarReferenciasAlCrear =>
+                    new CargoPasarela(openpayId, EstadoCargo.Completed, s.Monto, Autorizacion: "801585"),
                 MetodoCargo.Spei => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
                     Referencia: n.ToString("D18", CultureInfo.InvariantCulture)),
                 _ => new CargoPasarela(openpayId, EstadoCargo.InProgress, s.Monto,
                     Referencia: $"1010{n:D12}",
                     UrlComprobante: $"https://{Openpay.HostSandbox}/barcode/1010{n:D12}"),
             };
-            _cargos[openpayId] = (s.OrderId, c);
+            _cargos[openpayId] = new CargoListado(s.OrderId, s.Metodo.Metodo, DateTimeOffset.UtcNow, c);
             return Task.FromResult(c);
         }
     }
@@ -315,4 +368,14 @@ public sealed class PasarelaFalsa : IPasarelaPago
         _cargos.TryGetValue(openpayId, out var x)
             ? Task.FromResult(x.Cargo)
             : throw new ErrorOpenpay(404, 1005, "request", "The requested resource doesn't exist");
+
+    public Task<IReadOnlyList<CargoListado>> ListarCargos(DateOnly desde, DateOnly hasta, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlyList<CargoListado>>([.. _cargos.Values.Where(c =>
+        {
+            var dia = Openpay.DiaLocal(c.CreadoEn);
+            return dia >= desde && dia <= hasta;
+        })]);
+    }
 }

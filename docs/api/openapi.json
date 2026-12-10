@@ -2201,6 +2201,111 @@
         }
       }
     },
+    "/api/v1/ordenes-trabajo/{id}/regiones-manzana": {
+      "get": {
+        "tags": [
+          "ordenes"
+        ],
+        "summary": "Regiones para proponer una manzana desde una orden de alta, de la más cercana al punto a la más lejana. Cada región trae su distancia al punto (0 si cae dentro) y el siguiente número de manzana libre. Permisos `predio:trazar:ot` y `valor:proponer:todos`.",
+        "operationId": "regiones_manzana_ot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Longitud del lote o del punto que marcó el ciudadano (WGS84)."
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "description": "Latitud del lote o del punto que marcó el ciudadano (WGS84)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegionManzana"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ordenes-trabajo/{id}/propuestas-manzana": {
       "post": {
         "tags": [
@@ -3190,6 +3295,241 @@
           },
           "429": {
             "description": "Demasiados intentos fallidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vinculaciones": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.\nPermiso `identidad:validar:todos` o `predio:vincular:propios`.",
+        "operationId": "solicitudes_vinculacion",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Solicitudes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SolicitudPorNombre"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-VIN-05: pide que un Gestor revise un predio que coincide con tu nombre pero no con tu CURP o RFC. No da acceso hasta que lo aprueba.\nPermiso `predio:vincular:propios`. Cuenta para el límite de intentos si el folio no corresponde a un predio a tu nombre.",
+        "operationId": "pedir_vinculacion_por_nombre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionVinculacionPorNombre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitud pendiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudPorNombre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una solicitud pendiente para ese predio",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/vinculaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "El Gestor aprueba (se vincula el predio) o rechaza con motivo.\nPermiso `identidad:validar:todos`.",
+        "operationId": "decidir_vinculacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionVinculacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudPorNombre"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5180,6 +5520,25 @@
               "type": "string"
             },
             "required": false
+          },
+          {
+            "name": "gestor",
+            "in": "query",
+            "description": "MIG-4: solo los casos que lleva ese usuario.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": false
+          },
+          {
+            "name": "persona",
+            "in": "query",
+            "description": "MIG-4: CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`.",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -6217,6 +6576,180 @@
           },
           "404": {
             "description": "El trámite no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/consultas-ine": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Consultas de vigencia de la INE del expediente, y si hoy responde el simulador (RF-DOC-03). Permiso `tramite:ver:todos`.",
+        "operationId": "consultas_ine",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultasIne"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso `tramite:ver:todos`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El trámite no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tramites/{folio}/documentos/{id}/consulta-ine": {
+      "post": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "El Gestor pregunta la vigencia de la INE que revisa y compara su CURP y nombre con los de la cuenta.\nNo aprueba ni rechaza, y los datos de la credencial no se guardan. Permiso `documento:revisar:todos`.",
+        "operationId": "consultar_ine",
+        "parameters": [
+          {
+            "name": "folio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "CAT-2026-000123"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del documento",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudConsultaIne"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Lo que respondió el proveedor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaIne"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o es tu propio trámite",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El documento no es una INE o ya no está en revisión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Números, CURP o nombre inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El proveedor no contestó: no se guarda nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7332,6 +7865,176 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "MIG-5: cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar. Queda en la bitácora.\nPermiso `usuario:administrar:todos`.",
+        "operationId": "editar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdicionUsuario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Datos actualizados"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta está dada de baja o es persona moral (su nombre es la razón social)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nombre o celular no válidos, o no viene ninguno",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/{id}/baja": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "dar_de_baja",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudBloqueo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta dada de baja"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o ya está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10524,7 +11227,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula.",
+        "summary": "Destino, suelo, méritos, construcciones y avalúo de la cédula o del alta.",
         "operationId": "captura_cedula",
         "parameters": [
           {
@@ -11401,6 +12104,90 @@
           }
         }
       },
+      "ConsultaIne": {
+        "type": "object",
+        "description": "Lo que respondió el proveedor sobre una INE del expediente (RF-DOC-03). No aprueba ni rechaza.",
+        "required": [
+          "documento_id",
+          "resultado",
+          "simulada",
+          "coincide_curp",
+          "coincide_nombre",
+          "consulto",
+          "consultado_en"
+        ],
+        "properties": {
+          "documento_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resultado": {
+            "type": "string",
+            "description": "`vigente`, `no_vigente` o `no_encontrada`.",
+            "example": "vigente"
+          },
+          "simulada": {
+            "type": "boolean",
+            "description": "La respondió el simulador: no dice nada de una credencial real."
+          },
+          "coincide_curp": {
+            "type": "boolean",
+            "description": "La CURP de la credencial es la de la cuenta que pidió el trámite (o la del titular, si la cuenta es de una empresa)."
+          },
+          "coincide_nombre": {
+            "type": "boolean",
+            "description": "El nombre de la credencial es el de esa misma persona."
+          },
+          "consulto": {
+            "type": "string",
+            "description": "Nombre del Gestor que preguntó."
+          },
+          "consultado_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsultasIne": {
+        "type": "object",
+        "description": "Consultas de vigencia de la INE de un expediente.",
+        "required": [
+          "simulado",
+          "consultas"
+        ],
+        "properties": {
+          "simulado": {
+            "type": "boolean",
+            "description": "Hoy responde el simulador: la pantalla lo avisa antes de preguntar."
+          },
+          "consultas": {
+            "type": "array",
+            "description": "De la más nueva a la más vieja.",
+            "items": {
+              "$ref": "#/components/schemas/ConsultaIne"
+            }
+          }
+        }
+      },
+      "DecisionVinculacion": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar; lo lee el ciudadano."
+          }
+        }
+      },
       "DesglosePredialPago": {
         "type": "object",
         "description": "Componentes monetarios del bimestre guardados al crear la orden. El monto del concepto es el saldo neto. Se omite en órdenes antiguas sin desglose y en cobros distintos del predial.",
@@ -11768,6 +12555,28 @@
                   }
                 },
                 "description": "Borrador: un anillo `[lng, lat]` por lote, sin vértice de cierre."
+              },
+              "manzana_cercana": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ManzanaCercana",
+                    "description": "Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano."
+                  }
+                ]
+              },
+              "propuesta_manzana": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PropuestaManzanaOt",
+                    "description": "Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra."
+                  }
+                ]
               },
               "observaciones": {
                 "type": [
@@ -12947,21 +13756,25 @@
       },
       "OposicionAbierta": {
         "type": "object",
-        "description": "Cambio de propietario pedido sobre un predio tuyo.",
+        "description": "Cambio de propietario pedido sobre un predio tuyo o uno colindante.",
         "required": [
           "folio",
           "clave",
           "comprador",
           "plazo",
-          "opuesta"
+          "opuesta",
+          "vecino"
         ],
         "properties": {
           "clave": {
             "type": "string"
           },
           "comprador": {
-            "type": "string",
-            "description": "Quien dice haber comprado."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quien dice haber comprado. Solo lo ve el dueño del predio; al vecino le llega vacío."
           },
           "folio": {
             "type": "string",
@@ -12975,6 +13788,10 @@
             "type": "string",
             "format": "date",
             "description": "Último día para oponerte."
+          },
+          "vecino": {
+            "type": "boolean",
+            "description": "Lo ves porque tu predio colinda con el del cambio, no porque seas su dueño."
           }
         }
       },
@@ -13214,6 +14031,13 @@
                 "description": "Recibo oficial firmado; llega unos segundos después de que el pago se completa."
               }
             ]
+          },
+          "explicacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490)."
           }
         }
       },
@@ -13290,6 +14114,18 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PeticionVinculacionPorNombre": {
+        "required": [
+          "folio_recibo"
+        ],
+        "type": "object",
+        "properties": {
+          "folio_recibo": {
+            "type": "string",
+            "description": "Folio del último recibo predial del predio."
           }
         }
       },
@@ -13423,6 +14259,29 @@
           "tipo_predio": {
             "type": "string",
             "example": "urbano"
+          }
+        }
+      },
+      "PropuestaManzanaOt": {
+        "type": "object",
+        "description": "Propuesta de manzana de una orden de alta que espera la decisión del Director (#490).",
+        "required": [
+          "id",
+          "descripcion",
+          "propuesta_en"
+        ],
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "example": "Manzana 027 en Región 02-12 · orden 1"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "propuesta_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -13694,6 +14553,47 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "RegionManzana": {
+        "type": "object",
+        "description": "Región donde puede ir la manzana que propone el Gestor (#490). `distancia_m` es 0 si el punto cae dentro; `siguiente_numero` es el que sigue al más alto de la región (con las propuestas pendientes), o el primero libre si ya se llegó a 999; `null` si no queda ninguno.",
+        "required": [
+          "id",
+          "nombre",
+          "distancia_m",
+          "ocupados"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Región 02-28 · AGEB 182-2"
+          },
+          "siguiente_numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 19
+          },
+          "ocupados": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Números que ya tienen manzana o propuesta pendiente en la región.",
+            "example": [1, 2, 3]
           }
         }
       },
@@ -14226,6 +15126,40 @@
           }
         }
       },
+      "EdicionUsuario": {
+        "type": "object",
+        "description": "MIG-5: lo que se omite no cambia. El nombre va completo (nombre y primer apellido); el celular, a 10 dígitos.",
+        "properties": {
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre(s), hasta 100 caracteres."
+          },
+          "primer_apellido": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 100 caracteres."
+          },
+          "segundo_apellido": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 100 caracteres; vacío lo quita."
+          },
+          "celular": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "10 dígitos; vuelve a quedar sin verificar."
+          }
+        }
+      },
       "SolicitudBloqueo": {
         "type": "object",
         "required": [
@@ -14284,6 +15218,36 @@
             "type": "string",
             "description": "Por qué se cancela (obligatorio, mínimo 5 caracteres). Queda en la bitácora.",
             "example": "Cobro duplicado; se devolvió en el panel de Openpay"
+          }
+        }
+      },
+      "SolicitudConsultaIne": {
+        "type": "object",
+        "description": "Lo que el Gestor toma de la credencial. Se usa para preguntar y comparar, y no se guarda.",
+        "required": [
+          "cic",
+          "identificador_ciudadano",
+          "curp",
+          "nombre"
+        ],
+        "properties": {
+          "cic": {
+            "type": "string",
+            "description": "Código de Identificación de Credencial, 9 dígitos.",
+            "example": "900000001"
+          },
+          "identificador_ciudadano": {
+            "type": "string",
+            "description": "Identificador del ciudadano, 9 dígitos.",
+            "example": "000000001"
+          },
+          "curp": {
+            "type": "string",
+            "description": "CURP del frente."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre completo del frente, en cualquier orden."
           }
         }
       },
@@ -15315,6 +16279,29 @@
           }
         }
       },
+      "ManzanaCercana": {
+        "type": "object",
+        "description": "Manzana más cercana al punto declarado; `id` es el de las teselas del mapa.",
+        "required": [
+          "id",
+          "numero",
+          "distancia_m"
+        ],
+        "properties": {
+          "distancia_m": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "numero": {
+            "type": "string",
+            "example": "012"
+          }
+        }
+      },
       "ReciboPredial": {
         "type": "object",
         "description": "Un recibo del predial. `periodo_fin` es el último día del periodo.",
@@ -15494,7 +16481,8 @@
         "type": "object",
         "required": [
           "listo",
-          "tarifas"
+          "tarifas",
+          "avisos"
         ],
         "properties": {
           "listo": {
@@ -15527,6 +16515,38 @@
                 "$ref": "#/components/schemas/SugerenciaCobro"
               }
             ]
+          },
+          "ot_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Orden de trabajo del trámite, para ver el trazo antes de decidir (#490)."
+          },
+          "avisos": {
+            "type": "array",
+            "description": "Lo que no cuadra en la propuesta por autorizar. Solo sugiere: no impide decidir (#490).",
+            "items": {
+              "$ref": "#/components/schemas/AvisoCobro"
+            }
+          }
+        }
+      },
+      "AvisoCobro": {
+        "type": "object",
+        "description": "Algo que no cuadra en un cobro. Solo se sugiere revisarlo: no impide autorizar ni rechazar (#490).",
+        "required": [
+          "clave",
+          "mensaje"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "`superficie` o `bloques`."
+          },
+          "mensaje": {
+            "type": "string"
           }
         }
       },
@@ -15619,6 +16639,13 @@
               "null"
             ],
             "description": "Nombre de la persona del padrón con esa CURP o RFC; `null` si no está."
+          },
+          "renapo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): `coincide`, `nombre_distinto`, `no_encontrada`, `dada_de_baja` o `sin_respuesta`; `null` si aún no se consulta. Con `no_encontrada` o `dada_de_baja` no se puede validar."
           },
           "cuenta_previa": {
             "type": "boolean",
@@ -15833,7 +16860,7 @@
             "items": {
               "$ref": "#/components/schemas/TipoDocumentoCaso"
             },
-            "description": "Lo que el Gestor puede pedir."
+            "description": "Lo que el Gestor puede pedir: los requisitos de este trámite que no consulta el sistema y que aún no están en el expediente (MIG-10)."
           },
           "movimientos": {
             "type": [
@@ -16022,6 +17049,108 @@
             "minLength": 5,
             "maxLength": 2000,
             "description": "Por qué lo suelta; queda en el historial del caso."
+          }
+        }
+      },
+      "SolicitudPorNombre": {
+        "type": "object",
+        "description": "RF-VIN-05 (EVE-8): solicitud para vincular un predio que solo coincide por nombre. La cuenta ve la suya con datos mínimos; los campos de las personas y la clave solo llegan al Gestor (`null` para el ciudadano).",
+        "required": [
+          "id",
+          "estado",
+          "colonia",
+          "tipo_predio",
+          "termina_en",
+          "creada_en",
+          "motivo",
+          "predio",
+          "clave",
+          "cuenta_nombre",
+          "cuenta_curp",
+          "cuenta_correo",
+          "dueno_nombre",
+          "dueno_curp"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `aprobada` o `rechazada`."
+          },
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_predio": {
+            "type": "string"
+          },
+          "termina_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos de la clave catastral."
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo del rechazo, si lo hubo."
+          },
+          "predio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cuenta_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cuenta_curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC que declaró la cuenta."
+          },
+          "cuenta_correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueno_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueno_curp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC del dueño en el padrón."
           }
         }
       },
@@ -16469,6 +17598,42 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "poligono": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Manzana: su contorno `[lng, lat]`, para verla en el mapa antes de decidir."
+          },
+          "lote": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "description": "Manzana propuesta desde una orden de alta: el lote que la originó."
+          },
+          "region_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Manzana: la región (id de las teselas) donde quedaría."
           }
         }
       },
@@ -16716,7 +17881,7 @@
           },
           "enviable": {
             "type": "boolean",
-            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado."
+            "description": "El Gestor ya puede enviarla a firma (BPMN G7): con captura, y pagada o exenta con el expediente aprobado. En el alta, siempre `false`: va con el trazo."
           },
           "tipo_predio": {
             "type": "string"
@@ -16752,6 +17917,13 @@
               "$ref": "#/components/schemas/OpcionCaptura"
             },
             "description": "Terminaciones de obra con su nombre; al final, las capturadas que no están en la lista."
+          },
+          "declarado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "MIG-12 (#311): en el alta, lo que el ciudadano declaró que hay en el terreno (`baldio`, `casa_1`…); `null` en la cédula o si no declaró nada."
           }
         }
       },

@@ -37,7 +37,8 @@ export const PagoTramite = zod.object({
   "cancelado": zod.boolean(),
   "folio": zod.string(),
   "uuid": zod.uuid().describe('UUID público que va en el QR (`/v/{uuid}`).')
-}).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional()
+}).describe('Recibo oficial firmado; llega unos segundos después de que el pago se completa.')]).optional(),
+  "explicacion": zod.string().nullish().describe('Por qué se cobra la diferencia de un alta: el terreno medido es más grande que la escritura (#490).')
 }).describe('Cuánto cuesta el trámite y cómo van sus intentos de pago.')
 
 export type PagoTramite = zod.input<typeof PagoTramite>;

@@ -45,6 +45,7 @@ async function simularApi(page: Page) {
   )
   await page.route('**/api/v1/predios/mios/geometria', (r) => r.fulfill({ json: { type: 'FeatureCollection', features: [] } }))
   await page.route('**/api/v1/predios/mios/oposiciones', (r) => r.fulfill({ json: [] }))
+  await page.route('**/api/v1/predios/vinculaciones', (r) => r.fulfill({ json: [] }))
   await page.route(`**/api/v1/predios/${A}`, (r) => r.fulfill({ json: ficha(A, 'Hidalgo') }))
   await page.route(`**/api/v1/predios/${B}`, (r) => r.fulfill({ json: ficha(B, 'Juárez') }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
@@ -95,6 +96,25 @@ test('RF-MAP-04 · elegir otro predio cambia la ficha sin mover el mapa ni el pa
     await page.getByRole('option', { name: /Juárez 12/ }).click()
     await expect(page.getByRole('heading', { name: 'Juárez 12', level: 2 })).toBeVisible()
   })
+})
+
+test('EVE-14 · la ficha muestra la superficie del plano y, si difiere, también la de la escritura', async ({ page }) => {
+  await simularApi(page)
+  await page.route(`**/api/v1/predios/${B}`, (r) =>
+    r.fulfill({ json: { ...ficha(B, 'Juárez'), superficie_m2: '123.00', superficie_calc_m2: '91.00' } }),
+  )
+  await page.goto('/mis-predios')
+  const ficha1 = page.getByRole('region', { name: 'Hidalgo 12' })
+  await expect(ficha1.getByText('Superficie', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(ficha1.getByText('100.00 m²', { exact: true })).toBeVisible()
+  await expect(ficha1.getByText(/Escritura/)).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: 'Predio', exact: true }).click()
+  await page.getByRole('option', { name: /Juárez 12/ }).click()
+  const ficha2 = page.getByRole('region', { name: 'Juárez 12' })
+  await expect(ficha2.getByText('Superficie del plano')).toBeVisible()
+  await expect(ficha2.getByRole('definition').filter({ hasText: /^91\.00 m²/ })).toBeVisible()
+  await expect(ficha2.getByText('Escritura 123.00 m² · diferencia −32.00 m²')).toBeVisible()
 })
 
 test('RF-MOV-01 · el alta envía la colonia, el punto y la declaración del terreno', async ({ page }) => {
@@ -242,4 +262,75 @@ test('EVE-8 · sin sugerencias el diálogo lo dice en el mismo espacio', async (
   await expect(dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' })).toBeVisible()
   await expect(dialogo.getByText('No encontramos predios a tu CURP o RFC', { exact: false })).toBeVisible()
   await expect(dialogo.getByRole('button', { name: /clave que termina/ })).toHaveCount(0)
+})
+
+const porNombre = (extra: object = {}) => ({
+  id: 3,
+  estado: 'pendiente',
+  colonia: 'Centro',
+  tipo_predio: 'urbano',
+  termina_en: '0008',
+  creada_en: '2026-12-10T10:00:00-06:00',
+  motivo: null,
+  predio: null,
+  clave: null,
+  cuenta_nombre: null,
+  cuenta_curp: null,
+  cuenta_correo: null,
+  dueno_nombre: null,
+  dueno_curp: null,
+  ...extra,
+})
+
+test('EVE-8 · si solo coincide el nombre, se pide revisión al Gestor con el mismo folio, sin mover el diálogo', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+  const enviados: unknown[] = []
+  await page.route('**/api/v1/predios/vinculaciones', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: enviados.length ? [porNombre()] : [] })
+    const cuerpo = r.request().postDataJSON() as { folio_recibo: string }
+    enviados.push(cuerpo)
+    if (cuerpo.folio_recibo !== 'TES-2026-0001234')
+      return r.fulfill({
+        status: 422,
+        contentType: 'application/problem+json',
+        json: { type: 'about:blank', title: 'Datos inválidos', status: 422, campos: { folio_recibo: 'No encontramos un predio con ese folio a tu nombre' } },
+      })
+    return r.fulfill({ status: 201, json: porNombre() })
+  })
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
+  const pedir = dialogo.getByRole('button', { name: 'Pedir revisión al Gestor' })
+  const sugeridos = dialogo.getByRole('region', { name: 'Predios a tu nombre' })
+  await expect(pedir).toBeDisabled() // sin folio no se puede pedir
+
+  await folio.fill('tes-2026-0009999')
+  await sinBrincos(page, { folio, pedir, sugeridos }, async () => {
+    await pedir.click()
+    await expect(dialogo.getByRole('alert').filter({ hasText: 'No encontramos un predio con ese folio a tu nombre' })).toBeVisible()
+  })
+  await folio.fill('TES-2026-0001234')
+  await sinBrincos(page, { folio, pedir, sugeridos }, async () => {
+    await pedir.click()
+    await expect(dialogo.getByRole('status').filter({ hasText: 'Un Gestor está revisando el predio que termina en 0008.' })).toBeVisible()
+  })
+  expect(enviados).toEqual([{ folio_recibo: 'TES-2026-0009999' }, { folio_recibo: 'TES-2026-0001234' }])
+})
+
+test('EVE-8 · el diálogo recuerda la última solicitud por nombre y su motivo de rechazo', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+  await page.route('**/api/v1/predios/vinculaciones', (r) =>
+    r.fulfill({ json: [porNombre({ estado: 'rechazada', motivo: 'La INE no corresponde al dueño' })] }),
+  )
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await expect(dialogo.getByText('El Gestor rechazó el predio que termina en 0008: La INE no corresponde al dueño')).toBeVisible()
 })

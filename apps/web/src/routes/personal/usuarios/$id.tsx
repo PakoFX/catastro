@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -11,12 +11,15 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { DialogoEditarUsuario } from '@/components/usuarios/DialogoEditarUsuario'
 import {
   getDetalleUsuarioQueryOptions,
   getListarUsuariosQueryKey,
   useBloquear,
   useCambiarRol,
+  useDarDeBaja,
   useDesbloquear,
+  useEditarUsuario,
   useReiniciarEfirma,
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
@@ -42,6 +45,8 @@ function DetalleUsuario() {
   const cambiarRol = useCambiarRol()
   const bloquear = useBloquear()
   const desbloquear = useDesbloquear()
+  const editar = useEditarUsuario()
+  const darDeBaja = useDarDeBaja()
   const reiniciarTotp = useReiniciarTotp()
   const reiniciarEfirma = useReiniciarEfirma()
   const [rol, setRol] = useState<string>()
@@ -52,6 +57,10 @@ function DetalleUsuario() {
   const d = detalle.data.data
   const u = d.usuario
   const estado = estadoUsuario(u.estado)
+  const refrescarDetalle = (mensaje: string) => async () => {
+    await queryClient.invalidateQueries({ queryKey: getDetalleUsuarioQueryOptions(id).queryKey })
+    await conAviso(mensaje)()
+  }
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -61,7 +70,15 @@ function DetalleUsuario() {
           <h1 className="font-serif text-h1 font-normal">{u.nombre}</h1>
           <p className="text-muted-foreground">{u.correo}</p>
         </div>
-        <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+        <div className="flex flex-wrap items-center gap-3">
+          <Chip tono={estado.tono}>{estado.etiqueta}</Chip>
+          {/* MIG-7 (#240) */}
+          <Button asChild variant="outline">
+            <Link to="/personal/bitacora" search={{ vista: 'cambios', usuario: u.id, pagina: 1 }}>
+              Ver su actividad
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <Panel titulo="Cuenta">
@@ -81,70 +98,91 @@ function DetalleUsuario() {
         </dl>
       </Panel>
 
-      <Panel titulo="Acciones">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-1.5">
-            <span className="text-sd font-semibold" id="rol-nuevo">Cambiar rol</span>
-            <Select value={rol ?? u.rol.clave} onValueChange={setRol}>
-              <SelectTrigger aria-labelledby="rol-nuevo" className="w-52">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {opcionesRol.map((o) => (
-                  <SelectItem key={o.valor} value={o.valor}>{o.etiqueta}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <DialogoMotivo
-            disparador={<Button disabled={!rol || rol === u.rol.clave}>Aplicar rol</Button>}
-            titulo={`Cambiar a ${opcionesRol.find((o) => o.valor === rol)?.etiqueta}`}
-            descripcion="Se cerrarán todas sus sesiones y entrará con los permisos del rol nuevo."
-            confirmar="Cambiar rol"
-            variante="default"
-            accion={() => cambiarRol.mutateAsync({ id, data: { rol: rol! } }).then(conAviso('Rol actualizado')).then(() => setRol(undefined))}
-          />
-        </div>
-        <div className="flex flex-wrap gap-3 border-t pt-4">
-          {u.estado === 'bloqueado' ? (
+      {u.estado === 'baja' ? (
+        <Panel titulo="Acciones">
+          <p className="text-muted-foreground">La cuenta está dada de baja: conserva su historial y ya no puede entrar ni cambiarse.</p>
+        </Panel>
+      ) : (
+        <Panel titulo="Acciones">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-1.5">
+              <span className="text-sd font-semibold" id="rol-nuevo">Cambiar rol</span>
+              <Select value={rol ?? u.rol.clave} onValueChange={setRol}>
+                <SelectTrigger aria-labelledby="rol-nuevo" className="w-52">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {opcionesRol.map((o) => (
+                    <SelectItem key={o.valor} value={o.valor}>{o.etiqueta}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <DialogoMotivo
-              disparador={<Button variant="outline">Desbloquear</Button>}
-              titulo="Desbloquear la cuenta"
-              descripcion="Podrá iniciar sesión de nuevo; también se limpian los intentos fallidos."
-              confirmar="Desbloquear"
+              disparador={<Button disabled={!rol || rol === u.rol.clave}>Aplicar rol</Button>}
+              titulo={`Cambiar a ${opcionesRol.find((o) => o.valor === rol)?.etiqueta}`}
+              descripcion="Se cerrarán todas sus sesiones y entrará con los permisos del rol nuevo."
+              confirmar="Cambiar rol"
               variante="default"
-              accion={() => desbloquear.mutateAsync({ id }).then(conAviso('Cuenta desbloqueada'))}
+              accion={() => cambiarRol.mutateAsync({ id, data: { rol: rol! } }).then(conAviso('Rol actualizado')).then(() => setRol(undefined))}
             />
-          ) : (
+          </div>
+          <div className="flex flex-wrap gap-3 border-t pt-4">
+            {u.estado === 'bloqueado' ? (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Desbloquear</Button>}
+                titulo="Desbloquear la cuenta"
+                descripcion="Podrá iniciar sesión de nuevo; también se limpian los intentos fallidos."
+                confirmar="Desbloquear"
+                variante="default"
+                accion={() => desbloquear.mutateAsync({ id }).then(conAviso('Cuenta desbloqueada'))}
+              />
+            ) : (
+              <DialogoMotivo
+                disparador={<Button variant="destructive">Bloquear cuenta</Button>}
+                titulo="Bloquear la cuenta"
+                descripcion="Se cierran sus sesiones y no podrá entrar hasta que alguien la desbloquee. El motivo queda en la bitácora."
+                confirmar="Bloquear"
+                minimo={5}
+                accion={(motivo) => bloquear.mutateAsync({ id, data: { motivo } }).then(conAviso('Cuenta bloqueada'))}
+              />
+            )}
+            {u.tiene_totp && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Reiniciar TOTP</Button>}
+                titulo="Reiniciar el segundo factor (TOTP)"
+                descripcion="Se cierran sus sesiones; la proxima vez que entre dara de alta su app autenticadora de nuevo."
+                confirmar="Reiniciar"
+                accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor TOTP reiniciado'))}
+              />
+            )}
+            {u.tiene_efirma && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Reiniciar e.firma</Button>}
+                titulo="Reiniciar la e.firma"
+                descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona debera confirmarla de nuevo al entrar."
+                confirmar="Reiniciar"
+                accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
+              />
+            )}
+          </div>
+          {/* MIG-5 (#237) */}
+          <div className="flex flex-wrap gap-3 border-t pt-4">
+            <DialogoEditarUsuario
+              disparador={<Button variant="outline">Editar datos</Button>}
+              accion={(data) => editar.mutateAsync({ id, data }).then(refrescarDetalle('Datos actualizados'))}
+            />
             <DialogoMotivo
-              disparador={<Button variant="destructive">Bloquear cuenta</Button>}
-              titulo="Bloquear la cuenta"
-              descripcion="Se cierran sus sesiones y no podrá entrar hasta que alguien la desbloquee. El motivo queda en la bitácora."
-              confirmar="Bloquear"
+              disparador={<Button variant="destructive">Dar de baja</Button>}
+              titulo="Dar de baja la cuenta"
+              descripcion="No se deshace. Se cierran sus sesiones y ya no podrá entrar; su historial se conserva y, si es Gestor, sus casos vuelven al reparto. El motivo queda en la bitácora."
+              confirmar="Dar de baja"
               minimo={5}
-              accion={(motivo) => bloquear.mutateAsync({ id, data: { motivo } }).then(conAviso('Cuenta bloqueada'))}
+              accion={(motivo) => darDeBaja.mutateAsync({ id, data: { motivo } }).then(refrescarDetalle('Cuenta dada de baja'))}
             />
-          )}
-          {u.tiene_totp && (
-            <DialogoMotivo
-              disparador={<Button variant="outline">Reiniciar TOTP</Button>}
-              titulo="Reiniciar el segundo factor (TOTP)"
-              descripcion="Se cierran sus sesiones; la proxima vez que entre dara de alta su app autenticadora de nuevo."
-              confirmar="Reiniciar"
-              accion={() => reiniciarTotp.mutateAsync({ id }).then(conAviso('Segundo factor TOTP reiniciado'))}
-            />
-          )}
-          {u.tiene_efirma && (
-            <DialogoMotivo
-              disparador={<Button variant="outline">Reiniciar e.firma</Button>}
-              titulo="Reiniciar la e.firma"
-              descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona debera confirmarla de nuevo al entrar."
-              confirmar="Reiniciar"
-              accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
-            />
-          )}
-        </div>
-      </Panel>
+          </div>
+        </Panel>
+      )}
 
       <Panel titulo={`Permisos del rol (${d.permisos.length})`}>
         <ul className="flex flex-wrap gap-2">

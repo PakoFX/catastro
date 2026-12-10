@@ -32,25 +32,30 @@ import {
   PaginaPredios,
   PropuestaClasificacion,
   Seguimiento,
+  SolicitudPorNombre,
   SugerenciasVinculacion
 } from '../../modelos';
 import type {
   BuscarParams,
   DecisionClasificacion,
   DecisionSeguimiento,
+  DecisionVinculacion,
   DetalleTramiteOutput,
   FichaPredioOutput,
   HistorialPredioOutput,
   MiPredioOutput,
   PaginaPrediosOutput,
+  PeticionVinculacionPorNombre,
   Problema,
   PropuestaClasificacionOutput,
   PropuestasClasificacionParams,
   SeguimientoOutput,
   SolicitudAltaDeOtro,
   SolicitudClasificacion,
+  SolicitudPorNombreOutput,
   SolicitudSeguimiento,
   SolicitudVinculacion,
+  SolicitudesVinculacionParams,
   SugerenciasVinculacionOutput
 } from '../../modelos';
 
@@ -533,6 +538,451 @@ export const useVincular = <TError = globalThis.Error & { info?: Problema; statu
         TContext
       > => {
       return useMutation(getVincularMutationOptions(options), queryClient);
+    }
+    export type solicitudesVinculacionResponse200 = {
+  data: SolicitudPorNombreOutput[]
+  status: 200
+}
+
+export type solicitudesVinculacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type solicitudesVinculacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type solicitudesVinculacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type solicitudesVinculacionResponseSuccess = (solicitudesVinculacionResponse200) & {
+  headers: Headers;
+};
+export type solicitudesVinculacionResponseError = (solicitudesVinculacionResponse401 | solicitudesVinculacionResponse403 | solicitudesVinculacionResponse422) & {
+  headers: Headers;
+};
+
+export const getSolicitudesVinculacionUrl = (params?: SolicitudesVinculacionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/predios/vinculaciones?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/predios/vinculaciones`
+}
+
+/**
+ * @summary Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.
+Permiso `identidad:validar:todos` o `predio:vincular:propios`.
+ */
+export const solicitudesVinculacion = async (params?: SolicitudesVinculacionParams, options?: RequestInit): Promise<solicitudesVinculacionResponseSuccess> => {
+
+  const res = await fetch(getSolicitudesVinculacionUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: solicitudesVinculacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : solicitudesVinculacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(SolicitudPorNombre).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as solicitudesVinculacionResponseSuccess
+}
+
+
+
+
+
+export const getSolicitudesVinculacionQueryKey = (params?: SolicitudesVinculacionParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/vinculaciones`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSolicitudesVinculacionQueryOptions = <TData = Awaited<ReturnType<typeof solicitudesVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: SolicitudesVinculacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesVinculacion>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSolicitudesVinculacionQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof solicitudesVinculacion>>> = ({ signal }) => solicitudesVinculacion(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof solicitudesVinculacion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SolicitudesVinculacionQueryResult = NonNullable<Awaited<ReturnType<typeof solicitudesVinculacion>>>
+export type SolicitudesVinculacionQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.
+Permiso `identidad:validar:todos` o `predio:vincular:propios`.
+ */
+export function useSolicitudesVinculacion<TData = Awaited<ReturnType<typeof solicitudesVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  SolicitudesVinculacionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesVinculacion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof solicitudesVinculacion>>,
+          TError,
+          Awaited<ReturnType<typeof solicitudesVinculacion>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.
+Permiso `identidad:validar:todos` o `predio:vincular:propios`.
+ */
+export function useSolicitudesVinculacion<TData = Awaited<ReturnType<typeof solicitudesVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: SolicitudesVinculacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesVinculacion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof solicitudesVinculacion>>,
+          TError,
+          Awaited<ReturnType<typeof solicitudesVinculacion>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.
+Permiso `identidad:validar:todos` o `predio:vincular:propios`.
+ */
+export function useSolicitudesVinculacion<TData = Awaited<ReturnType<typeof solicitudesVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: SolicitudesVinculacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesVinculacion>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Solicitudes de vinculación por nombre: el Gestor ve todas; la cuenta, las suyas con datos mínimos.
+Permiso `identidad:validar:todos` o `predio:vincular:propios`.
+ */
+export function useSolicitudesVinculacion<TData = Awaited<ReturnType<typeof solicitudesVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: SolicitudesVinculacionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof solicitudesVinculacion>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSolicitudesVinculacionQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type pedirVinculacionPorNombreResponse201 = {
+  data: SolicitudPorNombreOutput
+  status: 201
+}
+
+export type pedirVinculacionPorNombreResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type pedirVinculacionPorNombreResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type pedirVinculacionPorNombreResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type pedirVinculacionPorNombreResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type pedirVinculacionPorNombreResponse429 = {
+  data: Problema
+  status: 429
+}
+
+export type pedirVinculacionPorNombreResponseSuccess = (pedirVinculacionPorNombreResponse201) & {
+  headers: Headers;
+};
+export type pedirVinculacionPorNombreResponseError = (pedirVinculacionPorNombreResponse401 | pedirVinculacionPorNombreResponse403 | pedirVinculacionPorNombreResponse409 | pedirVinculacionPorNombreResponse422 | pedirVinculacionPorNombreResponse429) & {
+  headers: Headers;
+};
+
+export const getPedirVinculacionPorNombreUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/vinculaciones`
+}
+
+/**
+ * @summary RF-VIN-05: pide que un Gestor revise un predio que coincide con tu nombre pero no con tu CURP o RFC. No da acceso hasta que lo aprueba.
+Permiso `predio:vincular:propios`. Cuenta para el límite de intentos si el folio no corresponde a un predio a tu nombre.
+ */
+export const pedirVinculacionPorNombre = async (peticionVinculacionPorNombre: PeticionVinculacionPorNombre, options?: RequestInit): Promise<pedirVinculacionPorNombreResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPedirVinculacionPorNombreUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(peticionVinculacionPorNombre)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: pedirVinculacionPorNombreResponseError['data'], status?: number} = new globalThis.Error();
+    const data : pedirVinculacionPorNombreResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SolicitudPorNombre.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as pedirVinculacionPorNombreResponseSuccess
+}
+
+
+
+
+
+export const getPedirVinculacionPorNombreMutationKey = () => ['pedirVinculacionPorNombre'] as const;
+
+export const getPedirVinculacionPorNombreMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirVinculacionPorNombre>>, TError,PedirVinculacionPorNombreMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof pedirVinculacionPorNombre>>, TError,PedirVinculacionPorNombreMutationVariables, TContext> => {
+
+const mutationKey = getPedirVinculacionPorNombreMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pedirVinculacionPorNombre>>, PedirVinculacionPorNombreMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  pedirVinculacionPorNombre(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PedirVinculacionPorNombreMutationResult = NonNullable<Awaited<ReturnType<typeof pedirVinculacionPorNombre>>>
+    export type PedirVinculacionPorNombreMutationBody = PeticionVinculacionPorNombre
+    export type PedirVinculacionPorNombreMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type PedirVinculacionPorNombreMutationVariables = {data: PeticionVinculacionPorNombre}
+
+    /**
+ * @summary RF-VIN-05: pide que un Gestor revise un predio que coincide con tu nombre pero no con tu CURP o RFC. No da acceso hasta que lo aprueba.
+Permiso `predio:vincular:propios`. Cuenta para el límite de intentos si el folio no corresponde a un predio a tu nombre.
+ */
+export const usePedirVinculacionPorNombre = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pedirVinculacionPorNombre>>, TError,PedirVinculacionPorNombreMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pedirVinculacionPorNombre>>,
+        TError,
+        PedirVinculacionPorNombreMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPedirVinculacionPorNombreMutationOptions(options), queryClient);
+    }
+    export type decidirVinculacionResponse200 = {
+  data: SolicitudPorNombreOutput
+  status: 200
+}
+
+export type decidirVinculacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirVinculacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirVinculacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirVinculacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirVinculacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirVinculacionResponseSuccess = (decidirVinculacionResponse200) & {
+  headers: Headers;
+};
+export type decidirVinculacionResponseError = (decidirVinculacionResponse401 | decidirVinculacionResponse403 | decidirVinculacionResponse404 | decidirVinculacionResponse409 | decidirVinculacionResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirVinculacionUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/vinculaciones/${id}/decision`
+}
+
+/**
+ * @summary El Gestor aprueba (se vincula el predio) o rechaza con motivo.
+Permiso `identidad:validar:todos`.
+ */
+export const decidirVinculacion = async (id: number,
+    decisionVinculacion: DecisionVinculacion, options?: RequestInit): Promise<decidirVinculacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirVinculacionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionVinculacion)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirVinculacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirVinculacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SolicitudPorNombre.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as decidirVinculacionResponseSuccess
+}
+
+
+
+
+
+export const getDecidirVinculacionMutationKey = () => ['decidirVinculacion'] as const;
+
+export const getDecidirVinculacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirVinculacion>>, TError,DecidirVinculacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirVinculacion>>, TError,DecidirVinculacionMutationVariables, TContext> => {
+
+const mutationKey = getDecidirVinculacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirVinculacion>>, DecidirVinculacionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirVinculacion(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirVinculacionMutationResult = NonNullable<Awaited<ReturnType<typeof decidirVinculacion>>>
+    export type DecidirVinculacionMutationBody = DecisionVinculacion
+    export type DecidirVinculacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirVinculacionMutationVariables = {id: number;data: DecisionVinculacion}
+
+    /**
+ * @summary El Gestor aprueba (se vincula el predio) o rechaza con motivo.
+Permiso `identidad:validar:todos`.
+ */
+export const useDecidirVinculacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirVinculacion>>, TError,DecidirVinculacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirVinculacion>>,
+        TError,
+        DecidirVinculacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirVinculacionMutationOptions(options), queryClient);
     }
     export type sugerenciasVinculacionResponse200 = {
   data: SugerenciasVinculacionOutput

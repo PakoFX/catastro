@@ -47,6 +47,9 @@ public sealed record SolicitudValor(
 /// <param name="Afectados">Predios que cambian si se aprueba.</param>
 /// <param name="Estado"><c>por_autorizar</c>, <c>aprobada</c>, <c>devuelta</c> o <c>rechazada</c>.</param>
 /// <param name="Mia">La propuso quien pregunta: no la puede decidir.</param>
+/// <param name="Poligono">Manzana: su contorno <c>[lng, lat]</c>, para verla en el mapa antes de decidir (#490).</param>
+/// <param name="Lote">Manzana propuesta desde una orden de alta: el lote que la originó.</param>
+/// <param name="RegionId">Manzana: la región (id de las teselas) donde quedaría.</param>
 public sealed record PropuestaValor(
     long Id,
     string Tipo,
@@ -57,7 +60,10 @@ public sealed record PropuestaValor(
     string Estado,
     string? MotivoDecision,
     bool Mia,
-    DateTimeOffset PropuestaEn);
+    DateTimeOffset PropuestaEn,
+    double[][]? Poligono = null,
+    double[][]? Lote = null,
+    long? RegionId = null);
 
 /// <param name="Decision"><c>aprueba</c>, <c>devuelve</c> o <c>rechaza</c>.</param>
 public sealed record DecisionValor(string Decision, string? Motivo);
