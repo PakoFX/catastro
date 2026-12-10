@@ -12,12 +12,27 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · axe en las pantallas públicas, del ciudadano y del personal (EQ-3, #254)
+
+- **Qué cambió:** tres pruebas nuevas de accesibilidad (WCAG 2.1 AA con axe), en los dos temas, en escritorio y en teléfono:
+  - `apps/web/e2e/accesibilidad-publico.spec.ts`: ingreso, registro (física y moral), recuperar contraseña, verificar (`/verificar` y `/v/$uuid`), ayuda, privacidad, términos y accesibilidad.
+  - `accesibilidad-ciudadano.spec.ts`: Mis trámites, seguimiento, iniciar trámite (predio, documentos y diálogo de la INE) y pago con sus tres métodos.
+  - `accesibilidad-personal.spec.ts`: bandejas del Gestor y del Director, caso abierto, cobros propuestos y autorizados, conciliación y emisión.
+- **Dos arreglos de contraste que salieron:**
+  - El botón con contorno, al pasar el mouse en tema oscuro, quedaba en 4.17:1. Ahora usa `hover:text-secondary-foreground` (`components/ui/button.tsx`); en tema claro es el mismo guinda.
+  - En el pago con SPEI o en tienda, el formulario de tarjeta atenuado con `opacity-60` dejaba su texto de ayuda en 3.27:1. Ahora se atenúan solo las cajas (`components/pagos/OpcionPago.tsx`).
+- **Toca archivos de otros:** `button.tsx` y `OpcionPago.tsx` (Kat, en lo visual), una clase en cada uno.
+- **Por qué:** issue #254 (EQ-3), casilla de la Fase 10 del `PLAN.md`. Con esto todas las áreas tienen su revisión con axe.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · El ciudadano entra a la portada al iniciar sesión
 
 - **Qué cambió:** al iniciar sesión sin un destino previo, el ciudadano y la persona moral se quedan en la portada (que los saluda por su nombre) en vez de ir directo a Mis predios. Con `volver` (por ejemplo, al elegir un trámite) siguen llegando a donde iban; el personal sigue entrando a su tablero.
 - **Por qué:** decisión de Pako; revierte la parte del ciudadano de PAK-14 (#272).
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <commit>`. No escribe en la base.
+
 ## 2026-12-10 · Pago de demostración desde la web (#246)
 
 - **Qué cambió:** `PASARELA_COMPLETAR=1` completa cargos nuevos de SPEI y tienda al crearlos, solo con la pasarela ficticia en `Development` o `Test`. El pago, el avance del trámite y la emisión del recibo siguen el flujo habitual. En la confirmación de pago de cédula se informa que el Gestor continúa con la captura.
