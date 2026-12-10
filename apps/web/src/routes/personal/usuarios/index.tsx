@@ -64,7 +64,7 @@ function Usuarios() {
       </BarraFiltros>
 
       <MarcoTabla>
-        <Table>
+        <Table aria-label="Usuarios">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Nombre</TableHead>
@@ -79,7 +79,7 @@ function Usuarios() {
             {lista.isPending ? (
               <FilasCargando columnas={6} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={6}>Ningún usuario coincide con los filtros.</FilaMensaje>
             ) : (

@@ -86,7 +86,7 @@ function Bandeja() {
         />
       </BarraFiltros>
       <MarcoTabla>
-        <Table>
+        <Table movil="filas" aria-label="Bandeja de trámites">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Trámite</TableHead>
@@ -102,7 +102,7 @@ function Bandeja() {
             {lista.isPending ? (
               <FilasCargando columnas={7} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={7}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={7} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : datos?.elementos.length === 0 ? (
               <FilaMensaje columnas={7}>No hay trámites con estos filtros.</FilaMensaje>
             ) : (
@@ -112,24 +112,24 @@ function Bandeja() {
                 const urge = dias !== null && dias <= AVISO_DIAS_HABILES
                 return (
                   <TableRow key={t.folio}>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Trámite">
                       <Link to="/personal/bandeja/$folio" params={{ folio: t.folio }} className="font-mono font-semibold text-primary underline">
                         {t.folio}
                       </Link>
                       <span className="block text-sd text-muted-foreground">{TIPOS_TRAMITE[t.tipo] ?? t.tipo}</span>
                     </TableCell>
-                    <TableCell>{t.titular}</TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Titular">{t.titular}</TableCell>
+                    <TableCell etiquetaMovil="Predio">
                       <span className="block">{t.direccion ?? '—'}</span>
                       <span className="font-mono text-sd text-muted-foreground">{formatoClave(t.clave)}</span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Estado">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                       {t.devolucion && <span className="block text-sd text-muted-foreground">Devuelto por el Director: {t.devolucion}</span>}
                     </TableCell>
-                    <TableCell className={t.asignado ? undefined : 'text-muted-foreground'}>{t.asignado ?? 'Sin asignar'}</TableCell>
-                    <TableCell>{formatoFecha(t.fecha_solicitud)}</TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Lo lleva" className={t.asignado ? undefined : 'text-muted-foreground'}>{t.asignado ?? 'Sin asignar'}</TableCell>
+                    <TableCell etiquetaMovil="Recibido">{formatoFecha(t.fecha_solicitud)}</TableCell>
+                    <TableCell etiquetaMovil="Vence">
                       <span className={urge ? 'font-semibold text-destructive' : undefined}>{formatoDia(t.fecha_limite)}</span>
                       {dias !== null && (
                         <span className={`block text-sd ${urge ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>{plazo(dias)}</span>

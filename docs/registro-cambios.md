@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
+
+- **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
+- **Por qué:** poder leer y recorrer los resultados a 375 px y distinguir una consulta fallida de una tabla vacía.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
 
 - **Qué cambió:** se movieron las acciones del caso, la reasignación, la captura y la firma a la columna ancha. El detalle tiene reintento, los datos de la solicitud tienen una tarjeta y los avisos usan texto para el personal.

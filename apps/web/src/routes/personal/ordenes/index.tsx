@@ -45,7 +45,7 @@ function Ordenes() {
         />
       </BarraFiltros>
       <MarcoTabla>
-        <Table>
+        <Table movil="filas" aria-label="Órdenes de trabajo">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Orden</TableHead>
@@ -60,7 +60,7 @@ function Ordenes() {
             {lista.isPending ? (
               <FilasCargando columnas={6} />
             ) : lista.isError ? (
-              <FilaMensaje columnas={6}>{interpretarError(lista.error).message}</FilaMensaje>
+              <FilaMensaje columnas={6} error>{interpretarError(lista.error).message}</FilaMensaje>
             ) : ordenes?.length === 0 ? (
               <FilaMensaje columnas={6}>No hay órdenes con este filtro.</FilaMensaje>
             ) : (
@@ -68,19 +68,19 @@ function Ordenes() {
                 const e = estadoOt(o.estado)
                 return (
                   <TableRow key={o.id}>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Orden">
                       <Link to="/personal/ordenes/$id" params={{ id: o.id }} className="font-mono font-semibold text-primary underline">
                         {folioOt(o.id, o.abierta_en)}
                       </Link>
                       <span className="block text-sd text-muted-foreground">{TIPOS_TRAMITE[o.tipo] ?? o.tipo}</span>
                     </TableCell>
-                    <TableCell className="font-mono">{o.tramite_folio}</TableCell>
-                    <TableCell>{o.titular}</TableCell>
-                    <TableCell>
+                    <TableCell etiquetaMovil="Trámite" className="font-mono">{o.tramite_folio}</TableCell>
+                    <TableCell etiquetaMovil="Titular">{o.titular}</TableCell>
+                    <TableCell etiquetaMovil="Estado">
                       <Chip tono={e.tono} tamano="chico">{e.etiqueta}</Chip>
                     </TableCell>
-                    <TableCell>{formatoFecha(o.abierta_en)}</TableCell>
-                    <TableCell>{o.editor ?? '—'}</TableCell>
+                    <TableCell etiquetaMovil="Abierta">{formatoFecha(o.abierta_en)}</TableCell>
+                    <TableCell etiquetaMovil="Editor">{o.editor ?? '—'}</TableCell>
                   </TableRow>
                 )
               })

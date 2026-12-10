@@ -41,7 +41,7 @@ export function ReporteTramites() {
             </TableHeader>
             <TableBody>
               {consulta.isPending ? <FilasCargando columnas={3} /> : null}
-              {consulta.isError ? <FilaMensaje columnas={3}><span role="alert">No se pudieron cargar los trámites.</span></FilaMensaje> : null}
+              {consulta.isError ? <FilaMensaje columnas={3} error>No se pudieron cargar los trámites.</FilaMensaje> : null}
               {reporte?.desglose.length === 0 ? <FilaMensaje columnas={3}>No hay trámites para mostrar.</FilaMensaje> : null}
               {reporte?.desglose.map((fila) => (
                 <TableRow key={`${fila.tipo}/${fila.estado}`}>

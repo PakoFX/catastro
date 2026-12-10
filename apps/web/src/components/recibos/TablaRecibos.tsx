@@ -14,13 +14,7 @@ export function TablaRecibos({ recibos, estado }: { recibos?: ReciboPredialOutpu
   return (
     <Table
       className="min-w-160 table-fixed"
-      contenedor={{
-        // En el teléfono la tabla se desplaza de lado: con tabIndex se alcanza y se mueve con las flechas (WCAG 2.1.1).
-        tabIndex: 0,
-        role: 'region',
-        'aria-label': 'Recibos del predial',
-        className: 'rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-      }}
+      aria-label="Recibos del predial"
     >
       <TableHeader>
         <TableRow className="hover:bg-transparent">
