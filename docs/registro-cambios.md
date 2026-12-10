@@ -23,7 +23,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** solo la web. La bitácora acepta `?usuario=<id>` y lo manda a `GET /bitacora` y `GET /solicitudes`; el filtro se conserva al cambiar de pestaña. Arriba de la tabla, un renglón reservado (sin brincos) dice «Actividad de …» con «Quitar filtro». Hay un buscador de usuario (`GET /usuarios?q=`, desde 3 letras), el correo de cada renglón lleva a su actividad, y la ficha del usuario tiene «Ver su actividad». Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
 - **Por qué:** issue #240. La API ya filtraba por usuario, pero la pantalla no lo usaba.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `700b16c` (4 commits)
 
 ## 2026-12-10 · La bitácora ya no se bifurca y el verificador marca las ramas (MIG-6, #238)
 
