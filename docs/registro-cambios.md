@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Cantidades y total de cobros propuestos (KAT-23, #303)
+
+- **Qué cambió:** las cantidades empiezan vacías y cada concepto muestra su subtotal. El formulario muestra el total estimado, pide confirmación desde $10,000 MXN y presenta el motivo cuando la API lo devuelve en una propuesta cancelada que admite corrección.
+- **Por qué:** detectar cantidades accidentales antes de enviar la propuesta. El importe definitivo y los topes del trámite los aplica la API.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Tablas accesibles por teclado y en móvil (KAT-14, #196)
 
 - **Qué cambió:** las tablas comparten un contenedor enfocable con nombre y desplazamiento por teclado. Mis trámites, Bandeja y Órdenes muestran filas con etiquetas en móvil. Se agregó un estado de error anunciado y se ajustaron los filtros.
