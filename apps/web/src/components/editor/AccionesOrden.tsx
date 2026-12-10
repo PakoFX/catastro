@@ -15,6 +15,7 @@ import {
   useTrazar,
 } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleOrdenOutput } from '@/lib/api/modelos'
+import { motivoCaso } from '@/lib/motivo'
 import type { Vertice } from '@/lib/ordenes'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
@@ -98,7 +99,7 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
         titulo="Devolver al Gestor"
         descripcion={`El Gestor verá el motivo, pedirá al solicitante lo que haga falta y reenviará ${ot}.`}
         confirmar="Devolver"
-        minimo={10}
+        regla={motivoCaso}
         accion={async (motivo) => {
           await devolver.mutateAsync({ id: orden.id, data: { motivo } })
           toast.success('Devuelto al Gestor')
@@ -130,7 +131,7 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
         titulo="Rechazar en definitiva"
         descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
         confirmar="Rechazar"
-        minimo={5}
+        regla={motivoCaso}
         accion={async (motivo) => {
           await rechazar.mutateAsync({ id: orden.id, data: { motivo } })
           toast.success('Trámite rechazado')

@@ -12,8 +12,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 /**
- * Confirmación de una acción sensible. Con `minimo` pide un motivo (queda en la bitácora);
- * sin él, solo confirma. `accion` lanza; si truena, el error se pinta en el diálogo.
+ * Confirmación de una acción sensible. Con `minimo` (o una `regla` propia) pide un motivo (queda en la bitácora);
+ * sin ellos, solo confirma. `accion` lanza; si truena, el error se pinta en el diálogo.
  */
 export function DialogoMotivo({
   disparador,
@@ -21,6 +21,7 @@ export function DialogoMotivo({
   descripcion,
   confirmar,
   minimo,
+  regla,
   etiqueta = 'Motivo',
   variante = 'destructive',
   accion,
@@ -30,6 +31,8 @@ export function DialogoMotivo({
   descripcion: string
   confirmar: string
   minimo?: number
+  /** Regla propia del motivo, la misma que aplica la API (p. ej. `motivoCaso`, MIG-8); en lugar de `minimo`. */
+  regla?: z.ZodType<string>
   /** Nombre del campo de texto, si no es un motivo. */
   etiqueta?: string
   variante?: ComponentProps<typeof Button>['variant']
@@ -37,7 +40,7 @@ export function DialogoMotivo({
 }) {
   const [abierto, setAbierto] = useState(false)
   const esquema = z.object({
-    motivo: minimo ? z.string().trim().min(minimo, etiqueta === 'Motivo' ? `Explica el motivo en al menos ${minimo} caracteres` : `Escribe al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string(),
+    motivo: regla ?? (minimo ? z.string().trim().min(minimo, etiqueta === 'Motivo' ? `Explica el motivo en al menos ${minimo} caracteres` : `Escribe al menos ${minimo} caracteres`).max(500, 'Máximo 500 caracteres') : z.string()),
   })
   const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { motivo: '' } })
 
@@ -65,7 +68,7 @@ export function DialogoMotivo({
         <Form {...form}>
           <form onSubmit={form.handleSubmit(enviar)} noValidate className="flex flex-col gap-2">
             <ErrorFormulario mensaje={form.formState.errors.root?.message} />
-            {minimo && (
+            {(minimo || regla) && (
               <Campo control={form.control} name="motivo" etiqueta={etiqueta}>
                 {(p) => <Textarea rows={3} {...(p as ComponentProps<'textarea'>)} />}
               </Campo>

@@ -22,6 +22,7 @@ import {
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { CasoTramiteOutput, DetalleTramiteOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoFecha } from '@/lib/formato'
+import { motivoCaso } from '@/lib/motivo'
 
 const MOTIVOS: Record<string, string> = { compra: 'Compra o donación', herencia: 'Herencia', sentencia: 'Sentencia' }
 export const CAUSAS_BAJA: Record<string, string> = {
@@ -119,7 +120,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
             confirmar="Soltar caso"
             variante="default"
-            minimo={5}
+            regla={motivoCaso}
             accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
           />
         ) : (
@@ -227,7 +228,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             titulo="Rechazar en definitiva"
             descripcion="El trámite termina y el solicitante ve el motivo. No se puede reabrir."
             confirmar="Rechazar"
-            minimo={5}
+            regla={motivoCaso}
             accion={async (motivo) => {
               await rechazar.mutateAsync({ folio, data: { motivo } })
               await listo(null, 'Trámite rechazado')
