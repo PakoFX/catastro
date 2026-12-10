@@ -59,20 +59,30 @@ public sealed partial class PgTx
             ct));
 
     private sealed record FilaPropuestaValor(
-        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Mia, DateTime PropuestaEn);
+        long PropuestaId, string Tipo, string Descripcion, string Motivo, DateOnly Desde, int Afectados, string Estado, string? MotivoDecision, bool Mia, DateTime PropuestaEn,
+        string? Poligono, string? Lote, long? RegionId);
+
+    private static double[][]? Anillo(string? json) => json is null ? null : System.Text.Json.JsonSerializer.Deserialize<double[][]>(json);
 
     public async Task<IReadOnlyList<PropuestaValor>> PropuestasValor(string? estado, long? id, CancellationToken ct = default) =>
         [.. (await Conexion.QueryAsync<FilaPropuestaValor>(Cmd(
             """
-            SELECT propuesta_id, tipo, descripcion, motivo, desde, afectados, estado, motivo_decision,
-                   propuesta_por = seguridad.usuario_actual() AS mia, propuesta_en
-              FROM catalogo.propuesta_valor
-             WHERE (@estado::text IS NULL OR estado = @estado) AND (@id::bigint IS NULL OR propuesta_id = @id)
-             ORDER BY propuesta_id DESC LIMIT 200
+            SELECT v.propuesta_id, v.tipo, v.descripcion, v.motivo, v.desde, v.afectados, v.estado, v.motivo_decision,
+                   v.propuesta_por = seguridad.usuario_actual() AS mia, v.propuesta_en,
+                   CASE WHEN v.tipo = 'manzana' THEN ((v.datos ->> 'geojson')::jsonb -> 'coordinates' -> 0)::text END AS poligono,
+                   (SELECT (ST_AsGeoJSON(op.lotes[1], 7)::jsonb -> 'coordinates' -> 0)::text
+                      FROM tramites.ot_predio op
+                     WHERE v.tipo = 'manzana' AND op.ot_id = (v.datos ->> 'ot_id')::bigint AND cardinality(op.lotes) > 0
+                     ORDER BY op.rol DESC LIMIT 1) AS lote,
+                   CASE WHEN v.tipo = 'manzana' THEN (v.datos ->> 'region_id')::bigint END AS region_id
+              FROM catalogo.propuesta_valor v
+             WHERE (@estado::text IS NULL OR v.estado = @estado) AND (@id::bigint IS NULL OR v.propuesta_id = @id)
+             ORDER BY v.propuesta_id DESC LIMIT 200
             """,
             new { estado, id },
             ct))).Select(f => new PropuestaValor(
-                f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn)))];
+                f.PropuestaId, f.Tipo, f.Descripcion, f.Motivo, f.Desde, f.Afectados, f.Estado, f.MotivoDecision, f.Mia, Utc(f.PropuestaEn),
+                Anillo(f.Poligono), Anillo(f.Lote), f.RegionId))];
 
     public Task<string?> DecidirPropuestaValor(long id, string estado, string? motivo, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<string?>(Cmd("SELECT catalogo.decidir_propuesta(@id, @estado, @motivo)", new { id, estado, motivo }, ct));
