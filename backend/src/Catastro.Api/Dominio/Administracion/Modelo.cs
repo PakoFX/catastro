@@ -336,6 +336,20 @@ public sealed record CambioRol(string Rol);
 /// <param name="Motivo">Justificación (5 a 500 caracteres); queda en la bitácora.</param>
 public sealed record SolicitudBloqueo(string Motivo);
 
+/// <summary>#592: una persona pidió que se reactive su cuenta dada de baja.</summary>
+/// <param name="Usuario">Cuenta dada de baja.</param>
+/// <param name="Rol">Clave del rol que tenía.</param>
+/// <param name="Motivo">Por qué la quiere de vuelta, con sus palabras.</param>
+public sealed record SolicitudReactivacionFila(long Id, long Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn)
+{
+    public static SolicitudReactivacionFila De(SolicitudReactivacion s) =>
+        new(s.Id, s.Usuario.Valor, s.Nombre, s.Correo, s.Rol, s.Motivo, s.PedidaEn);
+}
+
+/// <param name="Aprobar"><c>true</c> reactiva la cuenta; <c>false</c> rechaza la solicitud.</param>
+/// <param name="Motivo">Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.</param>
+public sealed record DecisionReactivacion(bool Aprobar, string Motivo);
+
 public sealed record PermisoDescritoDto(string Permiso, string Descripcion)
 {
     public static PermisoDescritoDto De(PermisoDescrito p)

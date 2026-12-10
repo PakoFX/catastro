@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -40,13 +41,20 @@ function Ingreso() {
   const navegar = useNavigate()
   const queryClient = useQueryClient()
   const iniciar = useIniciarSesion()
+  // #592: la API solo dice que la cuenta está dada de baja a quien ya dio la contraseña correcta.
+  const [dadaDeBaja, setDadaDeBaja] = useState(false)
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '', contrasena: '' } })
 
   async function enviar(datos: Datos) {
+    setDadaDeBaja(false)
     try {
       await iniciar.mutateAsync({ data: datos })
     } catch (e) {
       const error = aplicarErrorApi(form, e)
+      if (error.status === 403 && /dada de baja/i.test(error.detalle ?? '')) {
+        setDadaDeBaja(true)
+        form.setError('root', { message: 'La administración dio de baja esta cuenta.' })
+      }
       if (error.status === 401) {
         form.clearErrors('root')
         // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): el aviso cubre los dos casos.
@@ -123,6 +131,13 @@ function Ingreso() {
         ¿Trabajas en el Ayuntamiento? Entra con tu correo institucional; te pediremos tu código de verificación.
       </p>
       <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
+      {dadaDeBaja && (
+        <Button asChild variant="outline">
+          <Link to="/reactivar-cuenta" search={{ token: '' }}>
+            Pedir que reactiven mi cuenta
+          </Link>
+        </Button>
+      )}
     </LayoutAcceso>
   )
 }

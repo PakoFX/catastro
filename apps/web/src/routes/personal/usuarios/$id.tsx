@@ -22,6 +22,7 @@ import {
   useDesbloquear,
   useEditarUsuario,
   useReiniciarEfirma,
+  useReactivarUsuario,
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
@@ -48,6 +49,7 @@ function DetalleUsuario() {
   const desbloquear = useDesbloquear()
   const editar = useEditarUsuario()
   const darDeBaja = useDarDeBaja()
+  const reactivar = useReactivarUsuario()
   const reiniciarTotp = useReiniciarTotp()
   const reiniciarEfirma = useReiniciarEfirma()
   const [rol, setRol] = useState<string>()
@@ -101,7 +103,22 @@ function DetalleUsuario() {
 
       {u.estado === 'baja' ? (
         <Panel titulo="Acciones">
-          <p className="text-muted-foreground">La cuenta está dada de baja: conserva su historial y ya no puede entrar ni cambiarse.</p>
+          <p className="text-muted-foreground">
+            La cuenta está dada de baja: conserva su historial y no puede entrar ni cambiarse. Si la persona lo pide, puedes
+            reactivarla con un motivo.
+          </p>
+          {/* #592 */}
+          <div className="flex flex-wrap gap-3">
+            <DialogoMotivo
+              disparador={<Button>Reactivar cuenta</Button>}
+              titulo="Reactivar la cuenta"
+              descripcion="Podrá entrar de nuevo con su contraseña y le avisaremos por correo. Si era Gestor, sus casos no regresan: ya se repartieron. El motivo queda en la bitácora."
+              confirmar="Reactivar"
+              variante="default"
+              minimo={5}
+              accion={(motivo) => reactivar.mutateAsync({ id, data: { motivo } }).then(refrescarDetalle('Cuenta reactivada'))}
+            />
+          </div>
         </Panel>
       ) : (
         <Panel titulo="Acciones">
@@ -176,7 +193,7 @@ function DetalleUsuario() {
             <DialogoMotivo
               disparador={<Button variant="destructive">Dar de baja</Button>}
               titulo="Dar de baja la cuenta"
-              descripcion="No se deshace. Se cierran sus sesiones y ya no podrá entrar; su historial se conserva y, si es Gestor, sus casos vuelven al reparto. El motivo queda en la bitácora."
+              descripcion="Se cierran sus sesiones y ya no podrá entrar; su historial se conserva y, si es Gestor, sus casos vuelven al reparto. Para algo temporal, mejor bloquéala: reactivarla pide un motivo y sus casos no regresan. El motivo queda en la bitácora."
               confirmar="Dar de baja"
               minimo={5}
               accion={(motivo) => darDeBaja.mutateAsync({ id, data: { motivo } }).then(refrescarDetalle('Cuenta dada de baja'))}

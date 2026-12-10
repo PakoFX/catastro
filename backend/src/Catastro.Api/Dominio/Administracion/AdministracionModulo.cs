@@ -50,6 +50,15 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/usuarios/{id:long}/baja", DarDeBaja).WithName("dar_de_baja")
             .WithSummary("MIG-5: baja lógica con motivo. Cierra sus sesiones, conserva su historial y, si es Gestor, sus casos vuelven al reparto. No se deshace.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapPost("/usuarios/{id:long}/reactivar", Reactivar).WithName("reactivar_usuario")
+            .WithSummary("#592: reactiva una cuenta dada de baja, con motivo y segundo factor reciente; le avisa por correo y cierra su solicitud pendiente.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapGet("/usuarios/reactivaciones", Reactivaciones).WithName("listar_reactivaciones")
+            .WithSummary("#592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva.")
+            .ProducesProblem(401).ProducesProblem(403);
+        g.MapPost("/usuarios/reactivaciones/{id:long}/decision", DecidirReactivacion).WithName("decidir_reactivacion")
+            .WithSummary("#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo y segundo factor reciente; le avisa por correo.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/usuarios/{id:long}/desbloquear", Desbloquear).WithName("desbloquear")
             .WithSummary("Quita el bloqueo administrativo y el temporal por intentos fallidos.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -186,6 +195,29 @@ public sealed class AdministracionModulo : IModulo
         s.ExigirReciente(Usuarios);
         var motivo = Motivo.Nuevo(b.Motivo);
         await ServicioAdministracion.DarDeBaja(pg, s.Ctx, new UsuarioId(id), motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> Reactivar(long id, SolicitudBloqueo b, Sesion s, Pg pg, Configuracion config, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(b.Motivo);
+        await ServicioAdministracion.Reactivar(pg, config.UrlPublica, s.Ctx, new UsuarioId(id), motivo, ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<Lista<SolicitudReactivacionFila>>> Reactivaciones(Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Usuarios);
+        var r = await ServicioAdministracion.Reactivaciones(pg, s.Ctx, ct);
+        return TypedResults.Ok(new Lista<SolicitudReactivacionFila>([.. r.Select(SolicitudReactivacionFila.De)], r.Count));
+    }
+
+    private static async Task<NoContent> DecidirReactivacion(long id, DecisionReactivacion d, Sesion s, Pg pg, Configuracion config, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        var motivo = Motivo.Nuevo(d.Motivo);
+        await ServicioAdministracion.DecidirReactivacion(pg, config.UrlPublica, s.Ctx, id, d.Aprobar, motivo, ct);
         return TypedResults.NoContent();
     }
 

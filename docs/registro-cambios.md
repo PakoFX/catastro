@@ -12,6 +12,29 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Una cuenta dada de baja se puede reactivar: la persona la pide y el Administrador decide (#592)
+
+- **Qué cambió:**
+  - **La persona:**
+    - en `/reactivar-cuenta` escribe su correo, CURP o RFC y le llega un enlace de 24 h;
+    - con el enlace cuenta por qué quiere su cuenta de vuelta y queda una solicitud pendiente (una por cuenta);
+    - el enlace también llega si se registra otra vez con ese correo (en vez de «Ya tienes una cuenta»), y el inicio de sesión ofrece pedirlo cuando la cuenta está dada de baja.
+  - **El Administrador:**
+    - en Usuarios ve las solicitudes y las aprueba o rechaza con motivo;
+    - en la ficha de una cuenta dada de baja tiene «Reactivar cuenta» con motivo.
+    - Las dos acciones piden segundo factor reciente, como la baja, y a la persona le llega la decisión por correo.
+  - **Al reactivarla,** la cuenta vuelve a `verificada`, o a `pendiente` si nunca confirmó su correo. Si era Gestor, sus casos no regresan.
+  - **Migración `0097`:** tabla `seguridad.solicitud_reactivacion` y el propósito `reactivar_cuenta` en `token_un_uso`.
+  - **API:**
+    - `POST /cuentas/reactivacion/enlace` y `POST /cuentas/reactivacion`;
+    - `GET /usuarios/reactivaciones`, `POST /usuarios/reactivaciones/{id}/decision` y `POST /usuarios/{id}/reactivar`.
+- **Por qué:** una cuenta real quedó dada de baja en producción y no había forma de recuperarla: el correo es único, el inicio de sesión la rechazaba y el Administrador no podía desbloquearla ni editarla. Lo toma Eve con el acuerdo de Miguel (usuarios) y de César (cuentas).
+- **Pruebas:**
+  - `ReactivacionPruebas` (3, de punta a punta contra PostGIS), `Reactivacion` en Core, el contrato y las de baja y registro.
+  - e2e `reactivar-cuenta.spec.ts` (5, con axe), más `usuario-baja` y `acceso`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La migración `0097` se queda (no se editan las aplicadas); sin el código, la tabla no se usa.
+
 ## 2026-12-10 · La imagen de la API vuelve a compilar: copia las colonias que embebe el Datagen
 
 - **Qué cambió:** `backend/Dockerfile` copia `db/colonias/` (`osm_poligonos.geojson`, `osm_puntos.geojson` y `sepomex.csv`) antes de compilar.

@@ -14,6 +14,7 @@ import { Paginacion } from '@/components/datos/Paginacion'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { DialogoAltaPersonal } from '@/components/usuarios/DialogoAltaPersonal'
+import { SolicitudesReactivacion } from '@/components/usuarios/SolicitudesReactivacion'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarUsuariosQueryKey, getListarUsuariosQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
@@ -57,6 +58,8 @@ function Usuarios() {
           }}
         />
       </EncabezadoPagina>
+
+      <SolicitudesReactivacion />
 
       <BarraFiltros>
         <FiltroTexto etiqueta="Buscar por nombre o correo" valor={busqueda.q} onCambiar={(q) => filtrar({ q })} placeholder="Ana Pérez, ana@correo.mx" />
