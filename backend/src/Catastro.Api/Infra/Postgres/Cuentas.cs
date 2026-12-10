@@ -401,6 +401,23 @@ public sealed partial class PgTx : IRepoCuentas
         return id is { } v ? new UsuarioId(v) : null;
     }
 
+    public Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM seguridad.solicitud_reactivacion WHERE usuario_id = @u AND estado = 'pendiente')",
+            new { u = id.Valor },
+            ct));
+
+    public async Task<bool> PedirReactivacion(UsuarioId id, string motivo, CancellationToken ct = default) =>
+        // El índice único parcial deja una sola pendiente por cuenta, aunque lleguen dos a la vez.
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            INSERT INTO seguridad.solicitud_reactivacion (usuario_id, motivo)
+            SELECT usuario_id, @motivo FROM seguridad.usuario WHERE usuario_id = @u AND estado = 'baja'
+            ON CONFLICT (usuario_id) WHERE estado = 'pendiente' DO NOTHING
+            """,
+            new { u = id.Valor, motivo },
+            ct)) == 1;
+
     public async Task<CuentaActivada?> MarcarCorreoVerificado(UsuarioId id, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<(string Correo, string Base, string Antes)>(Cmd(

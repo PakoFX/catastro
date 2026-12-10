@@ -204,6 +204,49 @@ public static class Correos
         ("Elegir contraseña nueva", enlace),
         "El enlace vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.").Mensaje(para);
 
+    /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
+    public static EnviarCorreo EnlaceReactivacion(Correo para, string enlace) => new Plantilla(
+        "Tu cuenta está dada de baja · Catastro de Coatzacoalcos",
+        "Tu cuenta está dada de baja",
+        [
+            "Alguien intentó usar tu cuenta del Catastro Municipal, pero la administración la dio de baja.",
+            "Si fuiste tú y la quieres de vuelta, cuéntanos por qué. La administración revisa tu solicitud y te avisa por correo:",
+        ],
+        ("Pedir que reactiven mi cuenta", enlace),
+        "El enlace vence en 24 horas y sirve una sola vez. Si no fuiste tú, ignora este correo: tu cuenta no cambia.").Mensaje(para);
+
+    /// <summary>#592: la solicitud de reactivación ya está con la administración.</summary>
+    public static EnviarCorreo ReactivacionEnRevision(Correo para) => new Plantilla(
+        "Recibimos tu solicitud · Catastro de Coatzacoalcos",
+        "Tu solicitud está en revisión",
+        [
+            "La administración del Catastro Municipal tiene tu solicitud para reactivar tu cuenta.",
+            "Te avisaremos por correo en cuanto la revise. Mientras tanto no necesitas hacer nada más.",
+        ],
+        null,
+        "Si no la pediste, ignora este correo: tu cuenta no cambia.").Mensaje(para);
+
+    /// <summary>#592: el Administrador reactivó la cuenta o rechazó la solicitud.</summary>
+    public static EnviarCorreo ReactivacionDecidida(Correo para, bool aprobada, string motivo, string enlace) => aprobada
+        ? new Plantilla(
+            "Tu cuenta está activa otra vez · Catastro de Coatzacoalcos",
+            "Reactivamos tu cuenta",
+            [
+                "La administración del Catastro Municipal reactivó tu cuenta. Ya puedes iniciar sesión con tu correo y tu contraseña.",
+                $"Motivo: {motivo}",
+            ],
+            ("Iniciar sesión", enlace),
+            "Si no recuerdas tu contraseña, en la pantalla de inicio de sesión puedes elegir una nueva.").Mensaje(para)
+        : new Plantilla(
+            "Sobre tu solicitud · Catastro de Coatzacoalcos",
+            "No reactivamos tu cuenta",
+            [
+                "La administración del Catastro Municipal revisó tu solicitud y decidió no reactivar tu cuenta.",
+                $"Motivo: {motivo}",
+            ],
+            null,
+            "Si crees que es un error, acude a las oficinas del Catastro Municipal.").Mensaje(para);
+
     /// <summary>RF-CTA-11: código que acompaña al enlace de recuperación. El código no va en el asunto.</summary>
     public static EnviarCorreo Codigo(Correo para, string codigo) => new Plantilla(
         "Tu código de verificación · Catastro de Coatzacoalcos",

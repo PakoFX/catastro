@@ -63,6 +63,9 @@ public sealed record NombreEditado(string Nombre, string PrimerApellido, string?
 
 /// <summary>Lo que las reglas necesitan saber del usuario sobre el que se actúa.</summary>
 /// <param name="Rol">Clave de su rol actual.</param>
+/// <summary>#592: una persona pidió que se reactive su cuenta dada de baja; la decide el Administrador.</summary>
+public sealed record SolicitudReactivacion(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
+
 public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
@@ -410,6 +413,18 @@ public static class ReglasAdministracion
         }
     }
 
+    /// <summary>#592: solo se reactiva una cuenta dada de baja.</summary>
+    public static void ValidarReactivacion(Actor actor, Objetivo objetivo)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoASiMismo(actor, objetivo, "reactivar");
+        if (objetivo.Estado != EstadoUsuario.Baja)
+        {
+            throw new Conflicto("La cuenta no está dada de baja");
+        }
+    }
+
     /// <summary>Quita el bloqueo administrativo y también el temporal por intentos.</summary>
     public static void ValidarDesbloqueo(Objetivo objetivo, DateTimeOffset ahora)
     {
@@ -570,6 +585,21 @@ public interface IRepoAdministracion
     Task EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
 
     Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#592: la cuenta dada de baja vuelve a su estado (verificada, o pendiente si nunca confirmó su correo).</summary>
+    Task ReactivarUsuario(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>#592: solicitudes de reactivación sin decidir, de la más antigua a la más nueva.</summary>
+    Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default);
+
+    /// <summary>#592: la solicitud pendiente, bloqueada (<c>FOR UPDATE</c>) para que dos administradores no la decidan a la vez.</summary>
+    Task<SolicitudReactivacion?> ReactivacionPendiente(long id, CancellationToken ct = default);
+
+    /// <summary>#592: cierra la solicitud pendiente de la cuenta (si la hay) con la decisión de quien está en sesión.</summary>
+    Task CerrarReactivacion(UsuarioId usuario, bool aprobada, string motivo, CancellationToken ct = default);
+
+    /// <summary>Correo de la cuenta, para avisarle.</summary>
+    Task<string> CorreoDeUsuario(UsuarioId id, CancellationToken ct = default);
 
     Task QuitarEfirmaUsuario(UsuarioId id, CancellationToken ct = default);
 

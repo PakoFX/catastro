@@ -6,6 +6,7 @@ using Catastro.Core.Catalogos;
 using Catastro.Core.Cuentas;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
+using Catastro.Core.Valores;
 using Requisito = Catastro.Core.Catalogos.Requisito;
 
 namespace Catastro.Api.Dominio.Administracion;
@@ -153,6 +154,59 @@ public static class ServicioAdministracion
         ReglasAdministracion.ValidarDesbloqueo(o, reloj.Ahora());
         await tx.FijarBloqueoUsuario(id, false, ct);
         await tx.RegistrarEventoBitacora("DESBLOQUEAR", Usuario, Id(id), "{}", ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#592: solicitudes de reactivación por decidir.</summary>
+    public static async Task<IReadOnlyList<SolicitudReactivacion>> Reactivaciones<TTx>(IAlmacen<TTx> a, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        return await tx.ReactivacionesPendientes(ct);
+    }
+
+    /// <summary>
+    /// #592: el Administrador aprueba o rechaza, con motivo, la solicitud de una cuenta dada de baja. Al aprobarla, la
+    /// cuenta vuelve a su estado; en los dos casos se le avisa por correo.
+    /// </summary>
+    public static async Task DecidirReactivacion<TTx>(IAlmacen<TTx> a, string urlPublica, Contexto ctx, long solicitud, bool aprobar, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var s = await tx.ReactivacionPendiente(solicitud, ct) ?? throw new NoEncontrado("solicitud");
+        if (aprobar)
+        {
+            var o = await tx.ObjetivoAdmin(s.Usuario, ct) ?? throw new NoEncontrado("usuario");
+            ReglasAdministracion.ValidarReactivacion(actor, o);
+            await tx.ReactivarUsuario(s.Usuario, ct);
+        }
+        await tx.CerrarReactivacion(s.Usuario, aprobar, motivo.Texto, ct);
+        await tx.RegistrarEventoBitacora(aprobar ? "REACTIVAR" : "RECHAZAR_REACTIVACION", Usuario, Id(s.Usuario),
+            Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto, ["solicitud"] = s.Id.ToString(CultureInfo.InvariantCulture) }), ct);
+        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(s.Correo), aprobar, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso"), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>#592: el Administrador reactiva directo una cuenta dada de baja; cierra como aprobada la solicitud que hubiera.</summary>
+    public static async Task Reactivar<TTx>(IAlmacen<TTx> a, string urlPublica, Contexto ctx, UsuarioId id, Motivo motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(motivo);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarReactivacion(actor, o);
+        await tx.ReactivarUsuario(id, ct);
+        await tx.CerrarReactivacion(id, true, motivo.Texto, ct);
+        await tx.RegistrarEventoBitacora("REACTIVAR", Usuario, Id(id), Json(new Dictionary<string, string> { ["motivo"] = motivo.Texto }), ct);
+        await tx.Encolar(Correos.ReactivacionDecidida(Correo.Nuevo(await tx.CorreoDeUsuario(id, ct)), true, motivo.Texto, $"{urlPublica.TrimEnd('/')}/ingreso"), null, ct);
         await tx.Confirmar(ct);
     }
 

@@ -135,6 +135,24 @@ public class AdministracionPruebas
         ReglasAdministracion.ValidarEdicion(O(2), true);
     }
 
+    /// <summary>#592: solo se reactiva una cuenta dada de baja, y nunca la propia; el motivo de la persona tiene un mínimo.</summary>
+    [Fact]
+    public void Reactivacion()
+    {
+        var baja = O(2) with { Estado = EstadoUsuario.Baja };
+        ReglasAdministracion.ValidarReactivacion(A(1), baja);
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(2), baja));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(1), O(2)));
+        Assert.Throws<Conflicto>(() => ReglasAdministracion.ValidarReactivacion(A(1), O(2) with { Estado = EstadoUsuario.Bloqueada }));
+
+        Assert.Equal("Me dieron de baja por error", ReglasReactivacion.Motivo("  Me dieron   de baja\tpor error "));
+        Assert.Equal("motivo", Assert.Throws<Validacion>(() => ReglasReactivacion.Motivo("porfa")).Campo);
+        Assert.Throws<Validacion>(() => ReglasReactivacion.Motivo(null));
+        Assert.Throws<Validacion>(() => ReglasReactivacion.Motivo(new string('a', ReglasReactivacion.MotivoMaximo + 1)));
+        Assert.Equal(TimeSpan.FromHours(24), PropositoToken.ReactivarCuenta.Vigencia());
+        Assert.Equal("reactivar_cuenta", PropositoToken.ReactivarCuenta.Texto());
+    }
+
     [Fact]
     public void DesbloqueoYTotp()
     {

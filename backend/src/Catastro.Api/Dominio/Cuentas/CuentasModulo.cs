@@ -47,6 +47,11 @@ public sealed class CuentasModulo : IModulo
             .ProducesProblem(401);
         g.MapPost("/cuentas/recuperar", SolicitarRecuperacion).WithName("solicitar_recuperacion")
             .WithSummary("Pide el enlace para restablecer la contraseña. Siempre 202: no revela si la cuenta existe.");
+        g.MapPost("/cuentas/reactivacion/enlace", PedirEnlaceReactivacion).WithName("pedir_enlace_reactivacion")
+            .WithSummary("#592: manda a una cuenta dada de baja el enlace para pedir que la reactiven. Siempre 202: no revela si la cuenta existe ni si está dada de baja.");
+        g.MapPost("/cuentas/reactivacion", PedirReactivacion).WithName("pedir_reactivacion")
+            .WithSummary("#592: con el token del enlace, deja la solicitud de reactivación con su motivo; la decide el Administrador.")
+            .Produces(204).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/cuentas/restablecer", Restablecer).WithName("restablecer")
             .WithSummary("Fija la contraseña nueva con el token del enlace y el código del correo, y cierra todas las sesiones.")
             .ProducesProblem(422);
@@ -164,6 +169,32 @@ public sealed class CuentasModulo : IModulo
             await ServicioCuentas.SolicitarRecuperacion(pg, p, anonimo.Ctx, quien, ct);
         }
         return TypedResults.Accepted((string?)null);
+    }
+
+    private static async Task<Accepted> PedirEnlaceReactivacion(
+        SolicitudRecuperacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        IdentificadorAcceso? quien = null;
+        try
+        {
+            quien = IdentificadorAcceso.Nuevo(s.Correo);
+        }
+        catch (ErrorValor)
+        {
+            // Mismo 202: no se revela nada.
+        }
+        if (quien is not null)
+        {
+            await ServicioCuentas.PedirEnlaceReactivacion(pg, p, anonimo.Ctx, quien, ct);
+        }
+        return TypedResults.Accepted((string?)null);
+    }
+
+    private static async Task<NoContent> PedirReactivacion(
+        SolicitudReactivacionCuenta s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
+    {
+        await ServicioCuentas.PedirReactivacion(pg, p, anonimo.Ctx, s.Token, s.Motivo, ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Accepted> EnviarCodigo(

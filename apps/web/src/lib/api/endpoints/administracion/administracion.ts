@@ -30,6 +30,7 @@ import {
   ListaCatalogos,
   ListaEntidades,
   ListaPermisos,
+  ListaReactivaciones,
   ListaRoles,
   ListaSolicitudes,
   ListaTarifas,
@@ -52,12 +53,14 @@ import type {
   CuerpoPermisosRol,
   CuerpoRequisito,
   CuerpoTipoDocumento,
+  DecisionReactivacion,
   DecisionValor,
   EdicionUsuario,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
   ListaEntidadesOutput,
   ListaPermisosOutput,
+  ListaReactivacionesOutput,
   ListaRolesOutput,
   ListaSolicitudesOutput,
   ListaTarifasOutput,
@@ -3843,6 +3846,425 @@ export const useBloquear = <TError = globalThis.Error & { info?: Problema; statu
         TContext
       > => {
       return useMutation(getBloquearMutationOptions(options), queryClient);
+    }
+    export type reactivarUsuarioResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reactivarUsuarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reactivarUsuarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reactivarUsuarioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reactivarUsuarioResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reactivarUsuarioResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type reactivarUsuarioResponseSuccess = (reactivarUsuarioResponse204) & {
+  headers: Headers;
+};
+export type reactivarUsuarioResponseError = (reactivarUsuarioResponse401 | reactivarUsuarioResponse403 | reactivarUsuarioResponse404 | reactivarUsuarioResponse409 | reactivarUsuarioResponse422) & {
+  headers: Headers;
+};
+
+export const getReactivarUsuarioUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/reactivar`
+}
+
+/**
+ * @summary #592: reactiva una cuenta dada de baja, con motivo; le avisa por correo y cierra su solicitud pendiente. Vuelve a `verificada`, o a `pendiente` si nunca confirmó su correo.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const reactivarUsuario = async (id: number,
+    solicitudBloqueo: SolicitudBloqueo, options?: RequestInit): Promise<reactivarUsuarioResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getReactivarUsuarioUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudBloqueo)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reactivarUsuarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reactivarUsuarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: reactivarUsuarioResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reactivarUsuarioResponseSuccess
+}
+
+
+
+
+
+export const getReactivarUsuarioMutationKey = () => ['reactivarUsuario'] as const;
+
+export const getReactivarUsuarioMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reactivarUsuario>>, TError,ReactivarUsuarioMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reactivarUsuario>>, TError,ReactivarUsuarioMutationVariables, TContext> => {
+
+const mutationKey = getReactivarUsuarioMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reactivarUsuario>>, ReactivarUsuarioMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reactivarUsuario(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReactivarUsuarioMutationResult = NonNullable<Awaited<ReturnType<typeof reactivarUsuario>>>
+    export type ReactivarUsuarioMutationBody = SolicitudBloqueo
+    export type ReactivarUsuarioMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReactivarUsuarioMutationVariables = {id: number;data: SolicitudBloqueo}
+
+    /**
+ * @summary #592: reactiva una cuenta dada de baja, con motivo; le avisa por correo y cierra su solicitud pendiente. Vuelve a `verificada`, o a `pendiente` si nunca confirmó su correo.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const useReactivarUsuario = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reactivarUsuario>>, TError,ReactivarUsuarioMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reactivarUsuario>>,
+        TError,
+        ReactivarUsuarioMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReactivarUsuarioMutationOptions(options), queryClient);
+    }
+    export type listarReactivacionesResponse200 = {
+  data: ListaReactivacionesOutput
+  status: 200
+}
+
+export type listarReactivacionesResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type listarReactivacionesResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type listarReactivacionesResponseSuccess = (listarReactivacionesResponse200) & {
+  headers: Headers;
+};
+export type listarReactivacionesResponseError = (listarReactivacionesResponse401 | listarReactivacionesResponse403) & {
+  headers: Headers;
+};
+
+export const getListarReactivacionesUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/reactivaciones`
+}
+
+/**
+ * @summary #592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`.
+ */
+export const listarReactivaciones = async ( options?: RequestInit): Promise<listarReactivacionesResponseSuccess> => {
+
+  const res = await fetch(getListarReactivacionesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listarReactivacionesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listarReactivacionesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaReactivaciones.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as listarReactivacionesResponseSuccess
+}
+
+
+
+
+
+export const getListarReactivacionesQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/usuarios/reactivaciones`
+    ] as const;
+    }
+
+
+export const getListarReactivacionesQueryOptions = <TData = Awaited<ReturnType<typeof listarReactivaciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarReactivaciones>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListarReactivacionesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listarReactivaciones>>> = ({ signal }) => listarReactivaciones({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listarReactivaciones>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListarReactivacionesQueryResult = NonNullable<Awaited<ReturnType<typeof listarReactivaciones>>>
+export type ListarReactivacionesQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary #592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarReactivaciones<TData = Awaited<ReturnType<typeof listarReactivaciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarReactivaciones>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarReactivaciones>>,
+          TError,
+          Awaited<ReturnType<typeof listarReactivaciones>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarReactivaciones<TData = Awaited<ReturnType<typeof listarReactivaciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarReactivaciones>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listarReactivaciones>>,
+          TError,
+          Awaited<ReturnType<typeof listarReactivaciones>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarReactivaciones<TData = Awaited<ReturnType<typeof listarReactivaciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarReactivaciones>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary #592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`. */
+export function useListarReactivaciones<TData = Awaited<ReturnType<typeof listarReactivaciones>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listarReactivaciones>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListarReactivacionesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type decidirReactivacionResponse204 = {
+  data: void
+  status: 204
+}
+
+export type decidirReactivacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type decidirReactivacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type decidirReactivacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type decidirReactivacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type decidirReactivacionResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type decidirReactivacionResponseSuccess = (decidirReactivacionResponse204) & {
+  headers: Headers;
+};
+export type decidirReactivacionResponseError = (decidirReactivacionResponse401 | decidirReactivacionResponse403 | decidirReactivacionResponse404 | decidirReactivacionResponse409 | decidirReactivacionResponse422) & {
+  headers: Headers;
+};
+
+export const getDecidirReactivacionUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/reactivaciones/${id}/decision`
+}
+
+/**
+ * @summary #592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo; le avisa por correo.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const decidirReactivacion = async (id: number,
+    decisionReactivacion: DecisionReactivacion, options?: RequestInit): Promise<decidirReactivacionResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getDecidirReactivacionUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionReactivacion)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: decidirReactivacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : decidirReactivacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: decidirReactivacionResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as decidirReactivacionResponseSuccess
+}
+
+
+
+
+
+export const getDecidirReactivacionMutationKey = () => ['decidirReactivacion'] as const;
+
+export const getDecidirReactivacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirReactivacion>>, TError,DecidirReactivacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decidirReactivacion>>, TError,DecidirReactivacionMutationVariables, TContext> => {
+
+const mutationKey = getDecidirReactivacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decidirReactivacion>>, DecidirReactivacionMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  decidirReactivacion(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecidirReactivacionMutationResult = NonNullable<Awaited<ReturnType<typeof decidirReactivacion>>>
+    export type DecidirReactivacionMutationBody = DecisionReactivacion
+    export type DecidirReactivacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type DecidirReactivacionMutationVariables = {id: number;data: DecisionReactivacion}
+
+    /**
+ * @summary #592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo; le avisa por correo.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const useDecidirReactivacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirReactivacion>>, TError,DecidirReactivacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decidirReactivacion>>,
+        TError,
+        DecidirReactivacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecidirReactivacionMutationOptions(options), queryClient);
     }
     export type desbloquearResponse204 = {
   data: void

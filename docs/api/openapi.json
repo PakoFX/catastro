@@ -856,6 +856,74 @@
         }
       }
     },
+    "/api/v1/cuentas/reactivacion/enlace": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#592: manda a una cuenta dada de baja el enlace para pedir que la reactiven (24 h, un solo uso). Siempre 202: no revela si la cuenta existe ni si está dada de baja.",
+        "operationId": "pedir_enlace_reactivacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRecuperacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Si la cuenta está dada de baja, se envió el enlace a su correo"
+          }
+        }
+      }
+    },
+    "/api/v1/cuentas/reactivacion": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "#592: con el token del enlace, deja la solicitud de reactivación con su motivo; la decide el Administrador.",
+        "operationId": "pedir_reactivacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudReactivacionCuenta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitud recibida; se avisa por correo"
+          },
+          "409": {
+            "description": "La cuenta ya está activa o ya tiene una solicitud en revisión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Enlace inválido, usado o vencido, o motivo muy corto",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cuentas/restablecer": {
       "post": {
         "tags": [
@@ -8290,6 +8358,219 @@
         }
       }
     },
+    "/api/v1/usuarios/{id}/reactivar": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#592: reactiva una cuenta dada de baja, con motivo; le avisa por correo y cierra su solicitud pendiente. Vuelve a `verificada`, o a `pendiente` si nunca confirmó su correo.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "reactivar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudBloqueo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cuenta reactivada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Es tu propia cuenta o no está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/reactivaciones": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#592: solicitudes de reactivación de cuentas dadas de baja, por decidir, de la más antigua a la más nueva. Permiso `usuario:administrar:todos`.",
+        "operationId": "listar_reactivaciones",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaReactivaciones"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usuarios/reactivaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#592: aprueba (reactiva la cuenta) o rechaza la solicitud, con motivo; le avisa por correo.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "decidir_reactivacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id de la solicitud",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionReactivacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Solicitud decidida"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La solicitud no existe o ya se decidió",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta ya no está dada de baja",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/{id}/desbloquear": {
       "post": {
         "tags": [
@@ -15445,6 +15726,104 @@
               "null"
             ],
             "description": "10 dígitos; vuelve a quedar sin verificar."
+          }
+        }
+      },
+      "SolicitudReactivacionCuenta": {
+        "type": "object",
+        "required": [
+          "token",
+          "motivo"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "El del enlace que llegó al correo."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué quiere su cuenta de vuelta (10 a 1000 caracteres).",
+            "example": "Me dieron de baja por error; sigo siendo dueña de mi predio"
+          }
+        }
+      },
+      "SolicitudReactivacionFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "usuario",
+          "nombre",
+          "correo",
+          "rol",
+          "motivo",
+          "pedida_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usuario": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuenta dada de baja."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string",
+            "description": "Clave del rol que tenía.",
+            "example": "CIU"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué la quiere de vuelta, con sus palabras."
+          },
+          "pedida_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ListaReactivaciones": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolicitudReactivacionFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "DecisionReactivacion": {
+        "type": "object",
+        "required": [
+          "aprobar",
+          "motivo"
+        ],
+        "properties": {
+          "aprobar": {
+            "type": "boolean",
+            "description": "`true` reactiva la cuenta; `false` rechaza la solicitud."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Justificación (5 a 500 caracteres); le llega a la persona y queda en la bitácora.",
+            "example": "La persona acreditó que la baja fue un error"
           }
         }
       },

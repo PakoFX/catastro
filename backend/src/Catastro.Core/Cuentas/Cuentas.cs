@@ -183,15 +183,44 @@ public enum PropositoToken
 {
     VerificarCorreo,
     RecuperarPassword,
+
+    /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
+    ReactivarCuenta,
 }
 
 public static class PropositoTokenExtensiones
 {
     public static string Texto(this PropositoToken p) => EnumBd.Texto(p);
 
-    public static TimeSpan Vigencia(this PropositoToken p) => p == PropositoToken.VerificarCorreo
-        ? TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo)
-        : TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar);
+    public static TimeSpan Vigencia(this PropositoToken p) => p switch
+    {
+        PropositoToken.VerificarCorreo => TimeSpan.FromHours(ReglasCuentas.HorasVerificarCorreo),
+        PropositoToken.ReactivarCuenta => TimeSpan.FromHours(ReglasReactivacion.HorasEnlace),
+        _ => TimeSpan.FromMinutes(ReglasCuentas.MinutosRecuperar),
+    };
+}
+
+/// <summary>#592: lo que pide la persona al solicitar que se reactive su cuenta dada de baja.</summary>
+public static class ReglasReactivacion
+{
+    /// <summary>Vigencia del enlace que llega al correo.</summary>
+    public const int HorasEnlace = 24;
+
+    public const int MotivoMinimo = 10;
+
+    public const int MotivoMaximo = 1000;
+
+    /// <summary>El motivo de la persona, sin espacios de más.</summary>
+    public static string Motivo(string? texto)
+    {
+        var limpio = string.Join(' ', (texto ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return limpio.Length switch
+        {
+            < MotivoMinimo => throw new Validacion("motivo", $"Cuéntanos por qué quieres tu cuenta de vuelta (al menos {MotivoMinimo} caracteres)"),
+            > MotivoMaximo => throw new Validacion("motivo", $"El motivo admite hasta {MotivoMaximo} caracteres"),
+            _ => limpio,
+        };
+    }
 }
 
 /// <summary>Un rol tal como lo necesita el alta de personal.</summary>
@@ -284,6 +313,15 @@ public interface IRepoCuentas
 
     /// <summary>Marca usado y devuelve el dueño si existía, no estaba usado y no expiró.</summary>
     Task<UsuarioId?> ConsumirToken(PropositoToken proposito, byte[] tokenHash, DateTimeOffset ahora, CancellationToken ct = default);
+
+    /// <summary>#592: ¿la cuenta ya tiene una solicitud de reactivación sin decidir?</summary>
+    Task<bool> TieneReactivacionPendiente(UsuarioId id, CancellationToken ct = default);
+
+    /// <summary>
+    /// #592: deja la solicitud de reactivación si la cuenta sigue dada de baja y no tiene otra pendiente.
+    /// <c>false</c> si no se guardó.
+    /// </summary>
+    Task<bool> PedirReactivacion(UsuarioId id, string motivo, CancellationToken ct = default);
 
     /// <summary>
     /// Marca el correo como verificado. Devuelve la cuenta solo si con esto se activó (estaba pendiente) y es de un

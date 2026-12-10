@@ -19,6 +19,7 @@ import { Route as PublicoAyudaRouteImport } from './routes/_publico/ayuda'
 import { Route as PublicoIdentidadRouteImport } from './routes/_publico/identidad'
 import { Route as PublicoIngresoRouteImport } from './routes/_publico/ingreso'
 import { Route as PublicoPrivacidadRouteImport } from './routes/_publico/privacidad'
+import { Route as PublicoReactivarCuentaRouteImport } from './routes/_publico/reactivar-cuenta'
 import { Route as PublicoRecibosRouteImport } from './routes/_publico/recibos'
 import { Route as PublicoRecuperarRouteImport } from './routes/_publico/recuperar'
 import { Route as PublicoRegistroRouteImport } from './routes/_publico/registro'
@@ -98,6 +99,11 @@ const PublicoIngresoRoute = PublicoIngresoRouteImport.update({
 const PublicoPrivacidadRoute = PublicoPrivacidadRouteImport.update({
   id: '/privacidad',
   path: '/privacidad',
+  getParentRoute: () => PublicoRouteRoute,
+} as any)
+const PublicoReactivarCuentaRoute = PublicoReactivarCuentaRouteImport.update({
+  id: '/reactivar-cuenta',
+  path: '/reactivar-cuenta',
   getParentRoute: () => PublicoRouteRoute,
 } as any)
 const PublicoRecibosRoute = PublicoRecibosRouteImport.update({
@@ -271,6 +277,7 @@ export interface FileRoutesByFullPath {
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
+  '/reactivar-cuenta': typeof PublicoReactivarCuentaRoute
   '/recibos': typeof PublicoRecibosRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
@@ -312,6 +319,7 @@ export interface FileRoutesByTo {
   '/identidad': typeof PublicoIdentidadRoute
   '/ingreso': typeof PublicoIngresoRoute
   '/privacidad': typeof PublicoPrivacidadRoute
+  '/reactivar-cuenta': typeof PublicoReactivarCuentaRoute
   '/recibos': typeof PublicoRecibosRoute
   '/recuperar': typeof PublicoRecuperarRoute
   '/registro': typeof PublicoRegistroRoute
@@ -356,6 +364,7 @@ export interface FileRoutesById {
   '/_publico/identidad': typeof PublicoIdentidadRoute
   '/_publico/ingreso': typeof PublicoIngresoRoute
   '/_publico/privacidad': typeof PublicoPrivacidadRoute
+  '/_publico/reactivar-cuenta': typeof PublicoReactivarCuentaRoute
   '/_publico/recibos': typeof PublicoRecibosRoute
   '/_publico/recuperar': typeof PublicoRecuperarRoute
   '/_publico/registro': typeof PublicoRegistroRoute
@@ -401,6 +410,7 @@ export interface FileRouteTypes {
     | '/identidad'
     | '/ingreso'
     | '/privacidad'
+    | '/reactivar-cuenta'
     | '/recibos'
     | '/recuperar'
     | '/registro'
@@ -442,6 +452,7 @@ export interface FileRouteTypes {
     | '/identidad'
     | '/ingreso'
     | '/privacidad'
+    | '/reactivar-cuenta'
     | '/recibos'
     | '/recuperar'
     | '/registro'
@@ -485,6 +496,7 @@ export interface FileRouteTypes {
     | '/_publico/identidad'
     | '/_publico/ingreso'
     | '/_publico/privacidad'
+    | '/_publico/reactivar-cuenta'
     | '/_publico/recibos'
     | '/_publico/recuperar'
     | '/_publico/registro'
@@ -596,6 +608,13 @@ declare module '@tanstack/react-router' {
       path: '/privacidad'
       fullPath: '/privacidad'
       preLoaderRoute: typeof PublicoPrivacidadRouteImport
+      parentRoute: typeof PublicoRouteRoute
+    }
+    '/_publico/reactivar-cuenta': {
+      id: '/_publico/reactivar-cuenta'
+      path: '/reactivar-cuenta'
+      fullPath: '/reactivar-cuenta'
+      preLoaderRoute: typeof PublicoReactivarCuentaRouteImport
       parentRoute: typeof PublicoRouteRoute
     }
     '/_publico/recibos': {
@@ -843,6 +862,7 @@ interface PublicoRouteRouteChildren {
   PublicoIdentidadRoute: typeof PublicoIdentidadRoute
   PublicoIngresoRoute: typeof PublicoIngresoRoute
   PublicoPrivacidadRoute: typeof PublicoPrivacidadRoute
+  PublicoReactivarCuentaRoute: typeof PublicoReactivarCuentaRoute
   PublicoRecibosRoute: typeof PublicoRecibosRoute
   PublicoRecuperarRoute: typeof PublicoRecuperarRoute
   PublicoRegistroRoute: typeof PublicoRegistroRoute
@@ -866,6 +886,7 @@ const PublicoRouteRouteChildren: PublicoRouteRouteChildren = {
   PublicoIdentidadRoute: PublicoIdentidadRoute,
   PublicoIngresoRoute: PublicoIngresoRoute,
   PublicoPrivacidadRoute: PublicoPrivacidadRoute,
+  PublicoReactivarCuentaRoute: PublicoReactivarCuentaRoute,
   PublicoRecibosRoute: PublicoRecibosRoute,
   PublicoRecuperarRoute: PublicoRecuperarRoute,
   PublicoRegistroRoute: PublicoRegistroRoute,

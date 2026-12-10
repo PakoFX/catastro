@@ -30,7 +30,15 @@ public static class ServicioCuentas
         // Responde lo mismo haya o no cuenta: quien ya tiene una con ese correo se entera ahí.
         if (await tx.ExisteCorreo(r.Correo, ct))
         {
-            await tx.Encolar(Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
+            // #592: si la cuenta está dada de baja, en vez de recuperar la contraseña se le ofrece pedir que la reactiven.
+            if (await tx.UsuarioPorCorreo(r.Correo, ct) is { Estado: EstadoUsuario.Baja } baja)
+            {
+                await AvisarReactivacion(tx, p, baja, ct);
+            }
+            else
+            {
+                await tx.Encolar(Correos.YaTienesCuenta(r.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
+            }
             await tx.Confirmar(ct);
             return;
         }
@@ -200,6 +208,65 @@ public static class ServicioCuentas
             return;
         }
         await tx.Encolar(Correos.Recuperacion(usuario.Correo, $"{p.UrlPublica}/restablecer?token={token}"), null, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>
+    /// #592: manda a una cuenta dada de baja el enlace para pedir que la reactiven (o, si ya lo pidió, que sigue en
+    /// revisión). No dice si la cuenta existe ni si está dada de baja: el aviso solo llega a su correo.
+    /// </summary>
+    public static async Task PedirEnlaceReactivacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, IdentificadorAcceso quien, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (await tx.UsuarioPorIdentificador(quien, ct) is not { Estado: EstadoUsuario.Baja } usuario)
+        {
+            return;
+        }
+        await AvisarReactivacion(tx, p, usuario, ct);
+        await tx.Confirmar(ct);
+    }
+
+    /// <summary>Un enlace por minuto como máximo, igual que la recuperación: el enlace o el aviso de que ya está en revisión.</summary>
+    private static async Task AvisarReactivacion<TTx>(TTx tx, PuertosCuentas p, Usuario usuario, CancellationToken ct)
+        where TTx : IRepoCuentas, IColaTrabajo
+    {
+        var token = p.Azar.Token();
+        var proposito = PropositoToken.ReactivarCuenta;
+        var ahora = p.Reloj.Ahora();
+        if (!await tx.CrearTokenSiYaEspero(usuario.Id, proposito, Hash.Sha256(token), ahora + proposito.Vigencia(),
+                ahora.AddSeconds(-ReglasCuentas.SegundosEntreRecuperaciones), ct))
+        {
+            return;
+        }
+        await tx.Encolar(await tx.TieneReactivacionPendiente(usuario.Id, ct)
+            ? Correos.ReactivacionEnRevision(usuario.Correo)
+            : Correos.EnlaceReactivacion(usuario.Correo, $"{p.UrlPublica}/reactivar-cuenta?token={token}"), null, ct);
+    }
+
+    /// <summary>#592: con el enlace de su correo, la persona deja su solicitud con el motivo; la decide el Administrador.</summary>
+    public static async Task PedirReactivacion<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, string token, string? motivo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(p);
+        // Antes de gastar el enlace: un motivo corto no lo invalida.
+        var texto = ReglasReactivacion.Motivo(motivo);
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var id = await tx.ConsumirToken(PropositoToken.ReactivarCuenta, Hash.Sha256((token ?? "").Trim()), p.Reloj.Ahora(), ct)
+            ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        var usuario = await tx.UsuarioPorId(id, ct) ?? throw new Validacion("token", "El enlace no es válido o ya venció");
+        if (usuario.Estado != EstadoUsuario.Baja)
+        {
+            throw new Conflicto("Tu cuenta ya está activa: inicia sesión");
+        }
+        if (await tx.TieneReactivacionPendiente(id, ct) || !await tx.PedirReactivacion(id, texto, ct))
+        {
+            throw new Conflicto("Ya tienes una solicitud en revisión; te avisaremos por correo");
+        }
+        await tx.Encolar(Correos.ReactivacionEnRevision(usuario.Correo), null, ct);
         await tx.Confirmar(ct);
     }
 

@@ -158,6 +158,10 @@ public sealed record SesionActual(string Rol, bool Elevada, bool SegundoFactor, 
 /// <param name="Correo">Correo, CURP o RFC de la cuenta (RF-CTA-10).</param>
 public sealed record SolicitudRecuperacion(string Correo);
 
+/// <param name="Token">El del enlace que llegó al correo.</param>
+/// <param name="Motivo">Por qué quiere su cuenta de vuelta (10 a 1000 caracteres).</param>
+public sealed record SolicitudReactivacionCuenta(string Token, string Motivo);
+
 /// <param name="Codigo">Los 6 dígitos que llegaron al correo (RF-CTA-11).</param>
 public sealed record SolicitudRestablecer(string Token, string Codigo, string Contrasena);
 
