@@ -20,13 +20,14 @@ const TIPOS_CON_COBROS = ['alta', 'fusion', 'subdivision']
 
 const enlace = 'w-fit font-semibold text-primary underline underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring'
 
-export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permisos: string[] }) {
+export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM'; permisos: string[] }) {
   const gestor = rol === 'GES'
+  const director = rol === 'DIR'
   const puedeTrazar = gestor && permisos.includes('predio:trazar:ot')
-  const puedeAutorizarTrazo = !gestor && permisos.includes('movimiento:autorizar:todos')
-  const puedeFirmar = !gestor && permisos.includes('cedula:firmar:todos')
-  const puedeAutorizarCobro = !gestor && permisos.includes('cobro:autorizar:todos')
-  const puedeAutorizarValores = !gestor && permisos.includes('valor:autorizar:todos')
+  const puedeAutorizarTrazo = director && permisos.includes('movimiento:autorizar:todos')
+  const puedeFirmar = director && permisos.includes('cedula:firmar:todos')
+  const puedeAutorizarCobro = director && permisos.includes('cobro:autorizar:todos')
+  const puedeAutorizarValores = director && permisos.includes('valor:autorizar:todos')
   const bandeja = useQuery(getBandejaQueryOptions({
     caso: gestor ? 'mios' : undefined,
     abiertos: true,
@@ -34,6 +35,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permiso
     por_pagina: TAMANO_BANDEJA,
   }))
   const casos = bandeja.data?.data.elementos ?? []
+  const hayMasCasos = (bandeja.data?.data.total ?? 0) > casos.length
   const candidatos = puedeAutorizarCobro
     ? casos.filter((t) => TIPOS_CON_COBROS.includes(t.tipo) && ['en_revision', 'por_autorizar'].includes(t.estado))
     : []
@@ -59,6 +61,11 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permiso
   return (
     <section aria-label="Bandeja de trabajo" className="flex flex-col gap-3">
       <div className="grid items-start gap-4 sm:grid-cols-2">
+        {rol === 'ADM' && (
+          <Bloque titulo="Casos recientes" casos={casos} vacio="No hay casos abiertos.">
+            {!hayMasCasos && <Link to="/personal/bandeja" search={{ pagina: 1 }} className={enlace}>Ver bandeja de trámites</Link>}
+          </Bloque>
+        )}
         {gestor && (
           <>
             <Bloque titulo="Mis casos abiertos" casos={casos} vacio="No tienes casos abiertos asignados.">
@@ -98,7 +105,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR'; permiso
         <Bloque titulo={gestor ? 'Vencen pronto o ya vencieron' : 'Casos vencidos'} casos={porVencer}
           vacio={gestor ? 'No tienes casos próximos a vencer ni vencidos.' : 'No hay casos vencidos.'} mostrarPlazo />
       </div>
-      {(bandeja.data?.data.total ?? 0) > casos.length && (
+      {hayMasCasos && (
         <p className="text-sd text-muted-foreground">Resumen de los {casos.length} casos más recientes. <Link to="/personal/bandeja"
           search={{ caso: gestor ? 'mios' : undefined, pagina: 1 }} className={enlace}>Consultar la bandeja completa</Link>.</p>
       )}

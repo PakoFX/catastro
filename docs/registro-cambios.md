@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Tablero de trámites para el Administrador (KAT-29, #503)
+
+- **Qué cambió:** la portada del Administrador muestra los casos abiertos más recientes y los vencidos con las tarjetas del tablero del personal. Desde ahí puede consultar los expedientes y la bandeja general. Los paneles de firma y autorización siguen reservados al Director con el permiso correspondiente.
+- **Por qué:** el Administrador necesita consultar el trabajo de todos los Gestores desde la portada.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · La prueba del reparto ya no falla con otras pruebas en paralelo (#522)
 
 - **Qué cambió:** `RepartoCasosPruebas` corre en una colección de xUnit con `DisableParallelization = true` (`RepartoSinParalelo`): ninguna otra clase corre mientras tanto. No cambia el código del reparto.
