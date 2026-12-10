@@ -66,6 +66,8 @@ public sealed partial class EmisorRecibos(PgSistema pg, IFirmador firmador, IArc
             ["fecha"] = pagado.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture),
             ["tramite"] = datos.TramiteFolio,
             ["total"] = datos.Total.ToString(),
+            ["subtotal"] = datos.Total.ToString(),
+            ["impuestos"] = ImpuestoPago.ParaPdf(datos.TipoTramite),
             ["estado"] = "Pagado",
             ["clave"] = datos.Clave ?? "—",
             ["contribuyente"] = datos.Contribuyente,

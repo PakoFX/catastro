@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desgloseDerechos } from './desglose-pago'
 
 import { sinBrincos } from './sinBrincos'
 
@@ -18,7 +19,7 @@ const detalle = (estado: string) => ({
 })
 const pago = {
   exento: false,
-  monto: '969.98',
+  ...desgloseDerechos('969.98'),
   conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
   orden: { estado: 'pagada', fecha_limite: '2026-11-16T21:39:03Z' },
   cargos: [],

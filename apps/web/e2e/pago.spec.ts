@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { desgloseDerechos } from './desglose-pago'
 
 import { sinBrincos } from './sinBrincos'
 
@@ -26,7 +27,7 @@ const detalle = {
 }
 const sinCargo = {
   exento: false,
-  monto: '969.98',
+  ...desgloseDerechos('969.98'),
   conceptos: [{ descripcion: 'Cédula catastral', monto: '969.98' }],
   orden: null,
   cargos: [],
@@ -83,6 +84,8 @@ test('RF-PAG-09 · muestra el desglose guardado y el saldo de cada bimestre', as
       ...sinCargo,
       orden: conCargo.orden,
       monto: '188.00',
+      subtotal: '188.00',
+      impuestos: [{ nombre: 'IVA', monto: null, motivo: 'impuesto predial' }],
       conceptos: [
         {
           descripcion: 'Predial 2026, bimestre 2',
@@ -97,11 +100,33 @@ test('RF-PAG-09 · muestra el desglose guardado y el saldo de cada bimestre', as
   const orden = page.getByRole('complementary')
   for (const texto of [
     'Importe base', '$100.00', 'Recargos', '$5.50', 'Descuentos', '$3.00',
-    'Abonos anteriores', '$20.00', '$82.50', '$105.50', '$188.00',
+    'Abonos anteriores', '$20.00', '$82.50', '$105.50', 'No aplica (impuesto predial)',
   ]) {
     await expect(orden.getByText(texto, { exact: true })).toBeVisible()
   }
   await expect(orden.getByText('Importe base')).toHaveCount(1)
+  await expect(orden.getByText('$188.00', { exact: true })).toHaveCount(2)
+})
+
+test('RF-PAG-01 · muestra subtotal, IVA no aplicable y total de los derechos', async ({ page }) => {
+  await simularApi(page)
+  await page.goto(RUTA)
+  const orden = page.getByRole('complementary')
+  await expect(orden).toContainText(/Subtotal.*\$969\.98.*Impuestos.*IVA.*No aplica \(derecho municipal\).*Total.*\$969\.98/s)
+})
+
+test('RF-PAG-01 · presenta el impuesto y el total que entrega la API', async ({ page }) => {
+  await simularApi(page, {
+    pagoInicial: {
+      ...sinCargo,
+      conceptos: [{ descripcion: 'Concepto de prueba', monto: '100.00' }],
+      subtotal: '100.00',
+      impuestos: [{ nombre: 'IVA', monto: '16.00', motivo: null }],
+      monto: '116.00',
+    },
+  })
+  await page.goto(RUTA)
+  await expect(page.getByRole('complementary')).toContainText(/Subtotal.*\$100\.00.*Impuestos.*IVA.*\$16\.00.*Total.*\$116\.00/s)
 })
 
 test('RF-PAG-01 · la página no brinca al cargar', async ({ page }) => {
@@ -253,7 +278,7 @@ test('RF-PAG-03 · generar el cargo SPEI no mueve lo que ya estaba', async ({ pa
       spei: opcion(page, /Transferencia SPEI/),
       tienda: opcion(page, /Efectivo en tienda/),
       orden: page.getByRole('heading', { name: 'Orden de pago' }),
-      total: page.getByRole('complementary').getByText('Total'),
+      total: page.getByRole('complementary').getByText('Total', { exact: true }),
     },
     async () => {
       await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
