@@ -19,6 +19,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · El plano del alta no va al Director sin una visita procedente (EVE-4, #216)
+
+- **Qué cambió:**
+  - `POST /ordenes-trabajo/{id}/enviar` de un alta revisa la **visita más reciente** del trámite (`IRepoOrdenes.UltimaVisita`). Sin visita, con la visita pendiente o si resultó improcedente, responde 409 con el motivo (`ReglasOrdenes.MotivoVisita`). Si fue procedente, avanza como antes.
+  - Después de una visita improcedente se puede programar otra; cuenta la última.
+  - El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita y no cambia.
+  - Antes, el trazo y el envío no revisaban la visita, así que el plano llegaba al Director aunque nadie hubiera ido al predio.
+- **Por qué:** RF-MOV-08: «se paga, GES visita y traza, y DIR autoriza el plano».
+- **Pruebas:**
+  - Core: `Eve_4_ElPlanoDelAltaEsperaLaVisita`, con los cuatro casos;
+  - integración `Rf_Edi_AltaDePuntaAPunta`: sin visita, pendiente e improcedente dan 409; con otra visita procedente se envía. `AltaPagada` ahora registra su visita;
+  - toda la integración: 266/266.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos, contrato ni migraciones.
+
 ## 2026-12-09 · Controles y errores de Mis predios (KAT-5, #187)
 
 - **Qué cambió:** Agregar predios se ubica debajo de los controles superiores del mapa en móvil. La lista, el mapa y la ficha muestran su propio error con reintento. Se ajustaron los encabezados, las pestañas y los textos de los diálogos.
