@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Los PNG ya se aceptan al subir documentos (DIO-15, #532)
+
+- **Qué cambió:** `Documentos.TipoArchivo` (`Catastro.Core/Tramites/Documentos.cs`) reconoce el PNG comparando sus 8 bytes de firma (`89 50 4E 47 0D 0A 1A 0A`) directamente. La prueba `ArchivoPorContenido` agrega el caso del PNG.
+- **Por qué:** issue #532. La firma se comparaba con un literal `u8` que empezaba con el escape del byte 0x89; en un literal `u8` eso es el carácter U+0089, que en UTF-8 son dos bytes (`C2 89`). Ningún PNG coincidía y el servidor lo rechazaba con «Solo se aceptan PDF, JPG o PNG». Afectaba el expediente de los trámites y «Mi identidad». Venía desde la migración a C# (#42). Comprobado en local: como `ciu@`, la INE en PNG de una cédula ahora entra (`image/png`, en revisión). Lo tomó Eve con el acuerdo de Diony.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
 
 - **Qué cambió:** e2e nueva `apps/web/e2e/encabezado-tramite.spec.ts` con la API simulada. Revisa que bajo el título de un alta sin dirección ni clave no salgan «·» ni «—», como ciudadano y como personal; que un alta con solo la dirección muestre la dirección sin el punto; y que un trámite con predio siga mostrando dirección y clave.
 - **Por qué:** issue #488. El arreglo ya estaba en `develop` (`70a9831`, de Kat: `FichaTramite.tsx` solo pinta el renglón si hay dirección o clave), pero sin prueba. Con el encabezado de antes, las tres pruebas del alta fallan. Lo tomó Eve con el acuerdo de Kat.
-- **Commit:** `pendiente`.
+- **Commit:** `044e66b`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo es una prueba.
 
 ## 2026-12-10 · El mapa del alta abre con los créditos plegados (#523)
@@ -44,7 +51,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** `POST /tarifas` responde 422 en `unidad_cobro` si la tarifa viene en UMA: la regla está en `NuevaTarifa.Nueva` (`Catastro.Core/Administracion`). Las tarifas en pesos siguen igual. En el contrato y en el cliente de la web solo cambia la descripción de `unidad_cobro`. Pruebas: `Jes_4_TarifaEnUmaNoSePublica` (Core) y un caso más en `Rf_Adm_01_TarifaNuevaConservaHistorial` (integración).
 - **Por qué:** issue #244. El Administrador podía publicar una tarifa en UMA, pero el cobro en línea solo suma pesos (`Cobro.MontoOrden` la rechaza) y no hay un valor vigente de la UMA para convertir; el trámite de esa tarifa se quedaba sin forma de pagar. De las dos salidas del issue se eligió no dejar publicarla, que no inventa un catálogo nuevo. Si un día se cobra en UMA, se agrega el valor vigente y se quita esta regla. Lo tomó Eve con el acuerdo de Jessica y Miguel.
-- **Commit:** `pendiente`.
+- **Commit:** `a68ad8e`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; las tarifas ya publicadas no cambian.
 
 ## 2026-12-10 · Las e2e del editor en teléfono ya no fallan por lentitud del mapa (#484)
