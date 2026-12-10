@@ -19,7 +19,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Notas en [versiones/v1.0.0.md](versiones/v1.0.0.md).
   - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
 - **Por qué:** Pako pidió sacar la 1.0.0 a producción. Antes del release se cerraron todos los issues abiertos.
-- **Commit:** `pendiente`.
+- **Commit:** `fb864a2` (merge del #588).
 - **Cómo revertirlo:** volver a desplegar el SHA de la 0.11.1. Si no arranca sobre el esquema nuevo, restaurar el respaldo que `make desplegar` saca antes de migrar.
 
 ---
