@@ -26,14 +26,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** en «Crear cuenta» y «Restablecer contraseña», al cambiar la contraseña se vuelve a revisar la confirmación (si ya tiene algo escrito), con el hook nuevo `acceso/useRevalidarConfirmacion.ts`. Nuevas e2e en `acceso.spec.ts` para las dos pantallas.
 - **Por qué:** el formulario solo revisaba el campo que cambiaba. Si la confirmación se escribía antes o se corregía la contraseña después, el aviso «no coinciden» se quedaba aunque ya coincidieran, y solo se quitaba al volver a escribir o pegar la confirmación. Las e2e fallan sin el cambio.
-- **Commit:** `pendiente`.
+- **Commit:** `de8d18a8`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Los PNG ya se aceptan al subir documentos (DIO-15, #532)
 
 - **Qué cambió:** `Documentos.TipoArchivo` (`Catastro.Core/Tramites/Documentos.cs`) reconoce el PNG comparando sus 8 bytes de firma (`89 50 4E 47 0D 0A 1A 0A`) directamente. La prueba `ArchivoPorContenido` agrega el caso del PNG.
 - **Por qué:** issue #532. La firma se comparaba con un literal `u8` que empezaba con el escape del byte 0x89; en un literal `u8` eso es el carácter U+0089, que en UTF-8 son dos bytes (`C2 89`). Ningún PNG coincidía y el servidor lo rechazaba con «Solo se aceptan PDF, JPG o PNG». Afectaba el expediente de los trámites y «Mi identidad». Venía desde la migración a C# (#42). Comprobado en local: como `ciu@`, la INE en PNG de una cédula ahora entra (`image/png`, en revisión). Lo tomó Eve con el acuerdo de Diony.
-- **Commit:** `pendiente`.
+- **Commit:** `c3f5127a`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
