@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Las e2e locales ya no dependen de lo que corra en el 8080 o el 3001
+
+- **Qué cambió:** `playwright.config.ts` manda el proxy de `/api` y `/martin` del Vite de las e2e a un puerto cerrado (`PROXY_API` y `PROXY_MARTIN`, leídos en `vite.config.ts`). Lo que una prueba no simula falla igual que en el CI. `bun dev` sigue igual.
+- **Por qué:** KAT-13 fallaba solo en algunas máquinas.
+  - La pantalla pide `/api/v1/predios/clasificaciones`, que la prueba no simula. En local la petición llegaba a lo que hubiera en el 8080 (aquí, otro programa que respondía HTML), Zod lo rechazaba y salía «Error 500». En el CI responde 502 y la pantalla lo tolera.
+  - Además, con la API o Martin de desarrollo encendidos, las e2e locales veían datos reales que el CI no tiene. Por eso la del #524 pasaba aquí y fallaba en el CI.
+- **Pruebas:** suite e2e completa, 578 pasan. Las 2 restantes eran la del #524, ya arreglada con el #579.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · El editor se arma con el estilo del mapa, sin esperar a que se dibuje (#572)
 
 - **Qué cambió:** `MapaEditor.tsx` monta el punto del ciudadano, el dibujo (Terra Draw) y el encuadre en `style.load`, como `SelectorPunto`, y ya no en `load`.
@@ -24,7 +34,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `editor.spec.ts` en teléfono pasa 60 de 60 con `--repeat-each 4 --workers 4`.
   - Editor y accesibilidad pasan 76. KAT-13 falla igual en `develop` en esta máquina, sin relación con este cambio.
 - **Además, `Rf_Map_04_BusquedaPaginadaDelPersonal`:** su colonia de prueba era un cuadro de 5 km en el centro. Al activar un predio se le pone la colonia que cubre su trazo, así que las altas de otras pruebas en paralelo caían ahí y la búsqueda por nombre daba 4 en vez de 3 (tumbó el backend del PR). Ahora es un cuadro de 10 m lejos de la ciudad. `PrediosPruebas` y `OrdenesPruebas` juntas pasan 72.
-- **Commit:** `pendiente`.
+- **Commit:** `63f10f6` (2 commits).
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Orden de pago para un expediente sin cuenta (#245)

@@ -17,6 +17,10 @@ export default defineConfig({
     url: 'http://localhost:5174',
     reuseExistingServer: !process.env.CI,
     env: {
+      // Puerto 9 (discard): cerrado. Sin API ni Martin, como en el CI; antes, en local, la prueba recibía lo que
+      // hubiera en el 8080 (la API de desarrollo u otro programa) y KAT-13 fallaba solo en algunas máquinas.
+      PROXY_API: 'http://127.0.0.1:9',
+      PROXY_MARTIN: 'http://127.0.0.1:9',
       VITE_OPENPAY_MERCHANT_ID: 'mprueba0000000000000',
       VITE_OPENPAY_PUBLIC_KEY: 'pk_prueba00000000000000000000000',
     },
