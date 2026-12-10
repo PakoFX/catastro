@@ -26,7 +26,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** e2e nueva `apps/web/e2e/encabezado-tramite.spec.ts` con la API simulada. Revisa que bajo el título de un alta sin dirección ni clave no salgan «·» ni «—», como ciudadano y como personal; que un alta con solo la dirección muestre la dirección sin el punto; y que un trámite con predio siga mostrando dirección y clave.
 - **Por qué:** issue #488. El arreglo ya estaba en `develop` (`70a9831`, de Kat: `FichaTramite.tsx` solo pinta el renglón si hay dirección o clave), pero sin prueba. Con el encabezado de antes, las tres pruebas del alta fallan. Lo tomó Eve con el acuerdo de Kat.
-- **Commit:** `pendiente`.
+- **Commit:** `044e66b8`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo es una prueba.
 
 ## 2026-12-10 · El mapa del alta abre con los créditos plegados (#523)
