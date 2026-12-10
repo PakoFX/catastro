@@ -145,10 +145,16 @@ public sealed class ServicioCobros(Pg pg, IReloj reloj)
     private static async Task ValidarCantidadesAlta(PgTx tx, Tramite t, IReadOnlyList<Concepto> tarifas, IReadOnlyList<RenglonCobro> renglones, CancellationToken ct)
     {
         var pedidos = renglones.Join(tarifas, r => r.TarifaId, tarifa => tarifa.TarifaId, (r, tarifa) => (r.Cantidad, Tarifa: tarifa)).ToArray();
-        if (pedidos.Where(p => p.Tarifa.BaseM2 is not null).Sum(p => (long)p.Cantidad) > 1)
+        var planosBase = pedidos.Where(p => p.Tarifa.BaseM2 is not null).Sum(p => (long)p.Cantidad);
+        if (planosBase > 1)
         {
             throw new Validacion("renglones", "El alta admite como máximo un plano catastral base");
         }
+        if (planosBase == 0 && !await tx.TramiteExento(t.Id, ct))
+        {
+            throw new Validacion("renglones", "La propuesta del alta debe incluir un plano catastral base");
+        }
+
         var adicionales = pedidos.Where(p => p.Tarifa.BloqueM2 is not null).ToArray();
         if (adicionales.Length == 0)
         {

@@ -939,6 +939,12 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 Se quedan el folio del recibo predial (RF-VIN-02) y el verificador por QR (RF-ADM-03). No entran el chat (S6) ni la asesoría (C7): la comunicación es por observaciones y correo.
 
+#### Alcance de los cobros del alta
+
+- **Propuesta inicial (RF-COB-01).** En el alta no exenta se cotiza una unidad de plano catastral base. Los bloques adicionales se calculan con la superficie declarada y las tarifas vigentes del alta. Una fracción de bloque adicional cuenta como un bloque completo.
+- **Cobro complementario (RF-MOV-08).** Si la superficie validada del trazo genera un importe mayor, se cobra la diferencia después de descontar lo previamente pagado. El Director autoriza el plano una vez pagada la diferencia.
+- **Conceptos del alta.** La cédula catastral se solicita como trámite independiente (RF-TRA-01). El deslinde y el número oficial quedan fuera del cobro automático del alta porque el procedimiento carece de condiciones de aplicación y tarifas configuradas para esos conceptos.
+
 ### 14.3 Cambios en los estados
 
 - **Predial:** `recibido` → `por_pagar` → `pagado` → `emitido`, sin expediente. Se abona todo o nada; si algún bimestre cambió, el cargo queda como discrepancia por devolver.

@@ -370,6 +370,17 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, excesoBloques);
         var mensaje = Texto(problemaBloques.GetProperty("campos"), "renglones");
         Assert.Contains(bloques == 0 ? "no admite bloques" : $"{bloques} bloques adicionales", mensaje, StringComparison.Ordinal);
+
+        if (bloques > 0)
+        {
+            var (sinPlano, problemaSinPlano) = await Pedir(ges, "POST", ruta, new
+            {
+                renglones = new[] { new { tarifa_id = adicional, cantidad = 1 } },
+            });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, sinPlano);
+            Assert.Equal("La propuesta del alta debe incluir un plano catastral base", Texto(problemaSinPlano.GetProperty("campos"), "renglones"));
+        }
+
         Assert.Equal(0L, await Escalar<long>(
             "SELECT count(*) FROM pagos.orden_pago JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
 
