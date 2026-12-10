@@ -11,7 +11,7 @@ export const DetalleTramite = zod.object({
   "asignado": zod.string().nullish().describe('Gestor que lleva el caso (solo para el personal; `null` si está libre).'),
   "clave": zod.string().nullish(),
   "direccion": zod.string().nullish(),
-  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236): motivo con el que el Director devolvió la orden al Gestor; solo para el personal.'),
+  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.'),
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),

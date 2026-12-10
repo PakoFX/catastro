@@ -8,7 +8,7 @@
 import * as zod from 'zod';
 
 export const MovimientoCaso = zod.object({
-  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`.'),
+  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar`, `liberar`, `devolver` (el Director devuelve el caso, con motivo) o `reenviar` (vuelve a esperar al Director).'),
   "de": zod.string().nullish().describe('Gestor que lo llevaba.'),
   "a": zod.string().nullish().describe('Gestor que lo recibe.'),
   "por": zod.string().nullish().describe('Quién lo hizo; `null` si fue el sistema.'),

@@ -29,14 +29,14 @@ export const CasoTramite = zod.object({
   "nombre": zod.string()
 })).describe('Lo que el Gestor puede pedir.'),
   "movimientos": zod.array(zod.object({
-  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar` o `liberar`.'),
+  "tipo": zod.string().describe('`tomar`, `soltar`, `reparto`, `reasignar`, `liberar`, `devolver` (el Director devuelve el caso, con motivo) o `reenviar` (vuelve a esperar al Director).'),
   "de": zod.string().nullish().describe('Gestor que lo llevaba.'),
   "a": zod.string().nullish().describe('Gestor que lo recibe.'),
   "por": zod.string().nullish().describe('Quién lo hizo; `null` si fue el sistema.'),
   "motivo": zod.string().nullish(),
   "creado_en": zod.iso.datetime({"offset":true})
 })).nullish().describe('Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás.'),
-  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236): motivo con el que el Director devolvió la orden de trabajo al Gestor, mientras siga devuelta. Solo para el personal.')
+  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236) y MIG-9 (#308): motivo de la última devolución del Director (cobros, trazo, cédula, constancia o movimiento) mientras el caso no vuelva a él; solo para el personal.')
 })
 
 export type CasoTramite = zod.input<typeof CasoTramite>;
