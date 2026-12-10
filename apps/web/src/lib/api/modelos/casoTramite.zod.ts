@@ -35,7 +35,8 @@ export const CasoTramite = zod.object({
   "por": zod.string().nullish().describe('Quién lo hizo; `null` si fue el sistema.'),
   "motivo": zod.string().nullish(),
   "creado_en": zod.iso.datetime({"offset":true})
-})).nullish().describe('Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás.')
+})).nullish().describe('Historial del caso, del más viejo al más nuevo (ADR-0010). Solo para el personal; `null` para los demás.'),
+  "devolucion": zod.string().nullish().describe('RF-CAS-04 (#236): motivo con el que el Director devolvió la orden de trabajo al Gestor, mientras siga devuelta. Solo para el personal.')
 })
 
 export type CasoTramite = zod.input<typeof CasoTramite>;

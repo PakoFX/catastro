@@ -2575,6 +2575,124 @@ export const useTomarCaso = <TError = globalThis.Error & { info?: Problema; stat
       > => {
       return useMutation(getTomarCasoMutationOptions(options), queryClient);
     }
+    export type reenviarAAutorizacionResponse200 = {
+  data: CasoTramiteOutput
+  status: 200
+}
+
+export type reenviarAAutorizacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type reenviarAAutorizacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type reenviarAAutorizacionResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type reenviarAAutorizacionResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type reenviarAAutorizacionResponseSuccess = (reenviarAAutorizacionResponse200) & {
+  headers: Headers;
+};
+export type reenviarAAutorizacionResponseError = (reenviarAAutorizacionResponse401 | reenviarAAutorizacionResponse403 | reenviarAAutorizacionResponse404 | reenviarAAutorizacionResponse409) & {
+  headers: Headers;
+};
+
+export const getReenviarAAutorizacionUrl = (folio: string,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/caso/reenviar`
+}
+
+/**
+ * @summary RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió.
+ */
+export const reenviarAAutorizacion = async (folio: string, options?: RequestInit): Promise<reenviarAAutorizacionResponseSuccess> => {
+
+  const res = await fetch(getReenviarAAutorizacionUrl(folio),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: reenviarAAutorizacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : reenviarAAutorizacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? CasoTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as reenviarAAutorizacionResponseSuccess
+}
+
+
+
+
+
+export const getReenviarAAutorizacionMutationKey = () => ['reenviarAAutorizacion'] as const;
+
+export const getReenviarAAutorizacionMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarAAutorizacion>>, TError,ReenviarAAutorizacionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof reenviarAAutorizacion>>, TError,ReenviarAAutorizacionMutationVariables, TContext> => {
+
+const mutationKey = getReenviarAAutorizacionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reenviarAAutorizacion>>, ReenviarAAutorizacionMutationVariables> = (props) => {
+          const {folio} = props ?? {};
+
+          return  reenviarAAutorizacion(folio,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReenviarAAutorizacionMutationResult = NonNullable<Awaited<ReturnType<typeof reenviarAAutorizacion>>>
+
+    export type ReenviarAAutorizacionMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type ReenviarAAutorizacionMutationVariables = {folio: string}
+
+    /** @summary RF-CAS-04: el Gestor reenvía al Director la baja o el cambio de propietario que le devolvió. */
+export const useReenviarAAutorizacion = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reenviarAAutorizacion>>, TError,ReenviarAAutorizacionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reenviarAAutorizacion>>,
+        TError,
+        ReenviarAAutorizacionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReenviarAAutorizacionMutationOptions(options), queryClient);
+    }
     export type soltarCasoResponse200 = {
   data: CasoTramiteOutput
   status: 200
