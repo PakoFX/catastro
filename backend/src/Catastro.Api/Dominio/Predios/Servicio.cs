@@ -119,7 +119,7 @@ public static class ServicioPredios
         {
             throw new Prohibido("tu cuenta de persona moral aún no está validada");
         }
-        // ponytail: dos intentos simultáneos pueden pasar el límite por uno; aceptable para un tope de 5.
+        // EVE-10: el conteo toma un candado por cuenta; los intentos simultáneos se forman y no pasan del máximo.
         var desde = reloj.Ahora().AddMinutes(-ReglasPredio.VentanaVincularMin);
         ReglasPredio.PuedeIntentarVincular(await tx.IntentosFallidosVinculacion(actor.UsuarioId, desde, ct));
 

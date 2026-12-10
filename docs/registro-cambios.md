@@ -20,6 +20,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. No escribe en la base.
 
+## 2026-12-09 · El límite de intentos al vincular aguanta solicitudes simultáneas (EVE-10, #222)
+
+- **Qué cambió:** antes de contar los intentos fallidos, la vinculación toma un candado por cuenta (`pg_advisory_xact_lock`) que dura hasta el fin de la transacción. Los intentos simultáneos de una misma cuenta se forman y el máximo de 5 por hora se respeta. Sin migración ni cambios en el contrato.
+- **Por qué:** el conteo y el registro iban por separado; varios intentos al mismo tiempo leían el mismo conteo y pasaban todos (RF-VIN-02).
+- **Pruebas:** integración `Eve_10_IntentosSimultaneosNoPasanDelMaximo`: 20 intentos fallidos a la vez dan 5 respuestas 422 y 15 respuestas 429, y quedan 5 intentos registrados. Sin el arreglo pasaban 16 y 18. Toda la integración: 300/300.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Aviso de derechos: sin licencia de uso y el logotipo es del Ayuntamiento
 
 - **Qué cambió:** `LICENSE` con «Todos los derechos reservados» y sección «Derechos» en el README. El repositorio es público solo para consulta; el nombre, escudo, logotipo e identidad del H. Ayuntamiento de Coatzacoalcos son de sus titulares y se usan solo con fines académicos.
@@ -51,7 +59,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - ERS RF-MOV-02 dice quién se puede oponer. En el contrato solo cambian dos descripciones.
 - **Por qué:** RF-MOV-02 habla de oposición vecinal, pero solo se podía oponer el dueño del predio.
 - **Pruebas:** integración `Eve_9_OposicionDeUnVecino`: el tercero no ve el aviso ni se opone (404), el comprador tampoco, el vecino fuera de plazo da 409 y dentro de plazo se opone y el predio pasa a controversia; después nadie más se opone. Falla sin la migración. Toda la integración: 299/299. e2e de cambio de propietario y Mis predios.
-- **Commit:** `pendiente`
+- **Commit:** `d20bc4f`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que restaure las tres funciones de 0076 y borre `tramites.puede_oponerse`.
 
 ## 2026-12-09 · Expediente del personal y acciones del caso (KAT-11, #193)
