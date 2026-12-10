@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La captura de un caso que lleva otro Gestor se ve en solo lectura (MIG-20, #534)
+
+- **Qué cambió:**
+  - `GET /tramites/{folio}/captura` devuelve `editable=false` si el caso lo lleva otro Gestor. Guardar ya daba 409 «Este caso lo lleva otro Gestor».
+  - La pantalla lo explica: «Lo lleva otro Gestor: solo lectura. La captura la edita <nombre>, que lleva el caso».
+  - Pruebas: `CadaGestorTieneSusCasosYNadieTocaLosDelOtro` revisa la captura de los dos lados, y una e2e nueva en `captura-alta.spec.ts`.
+- **Por qué:** en la prueba con dos Gestores (pedida por Pako para la revisión final), `ges2@` veía «Guardar captura» activo en la cédula de `ges@`, pero al guardar le salía un error.
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
+
 ## 2026-12-10 · El mapa del alta abre con los créditos plegados (#523)
 
 - **Qué cambió:** en `SelectorPunto.tsx` (el mapa para marcar el terreno en «Dar de alta un predio»), los créditos de INEGI y OpenStreetMap arrancan plegados: solo se ve la «i», y con un clic se despliegan. Siguen ahí; solo cambia que no abren solos. Nueva e2e en `mis-predios-mapa.spec.ts`.
@@ -37,7 +47,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** `POST /tarifas` responde 422 en `unidad_cobro` si la tarifa viene en UMA: la regla está en `NuevaTarifa.Nueva` (`Catastro.Core/Administracion`). Las tarifas en pesos siguen igual. En el contrato y en el cliente de la web solo cambia la descripción de `unidad_cobro`. Pruebas: `Jes_4_TarifaEnUmaNoSePublica` (Core) y un caso más en `Rf_Adm_01_TarifaNuevaConservaHistorial` (integración).
 - **Por qué:** issue #244. El Administrador podía publicar una tarifa en UMA, pero el cobro en línea solo suma pesos (`Cobro.MontoOrden` la rechaza) y no hay un valor vigente de la UMA para convertir; el trámite de esa tarifa se quedaba sin forma de pagar. De las dos salidas del issue se eligió no dejar publicarla, que no inventa un catálogo nuevo. Si un día se cobra en UMA, se agrega el valor vigente y se quita esta regla. Lo tomó Eve con el acuerdo de Jessica y Miguel.
-- **Commit:** `pendiente`.
+- **Commit:** `a68ad8e9`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración; las tarifas ya publicadas no cambian.
 
 ## 2026-12-10 · Las e2e del editor en teléfono ya no fallan por lentitud del mapa (#484)
