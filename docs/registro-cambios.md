@@ -85,6 +85,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <commit>`.
 
+## 2026-12-10 · Controles de cuenta y Ayuda
+
+- **Qué cambió:** el encabezado ciudadano muestra el avatar, el nombre de la cuenta y el icono de salida. Ayuda flota abajo a la derecha en Personal. Tras iniciar sesión, el personal vuelve a su área si el enlace de origen pedía una pantalla exclusiva del ciudadano.
+- **Por qué:** unificar los controles de cuenta y evitar el acceso denegado al terminar el segundo factor desde Mis predios.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Acceso directo a Ayuda para el personal (#323)
 
 - **Qué cambió:** la barra del personal suma un enlace de 44 px a Ayuda con nombre accesible y foco visible. El portal y Mis predios conservan sus botones de Ayuda fuera del menú principal.

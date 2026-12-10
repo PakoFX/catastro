@@ -91,7 +91,9 @@ test('al iniciar sesión desde Inicio · lleva a «Mis predios» y la portada sa
   await seQuedaEn(page, '/mis-predios')
   await page.getByRole('link', { name: 'Inicio', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'BIENVENIDO, Ana Pérez', level: 1 })).toBeVisible()
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  const encabezado = page.getByRole('banner')
+  await expect(encabezado.getByText('Ana Pérez', { exact: true })).toBeVisible()
+  await encabezado.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page.getByRole('heading', { name: 'El Catastro de Coatzacoalcos a tu alcance', level: 1 })).toBeVisible()
 })
 
@@ -196,7 +198,7 @@ for (const [rol, nombre] of [
   ['DIR', 'Luis García'],
   ['ADM', 'María Flores'],
 ] as const) {
-  test(`PAK-14 · ${rol} tras iniciar sesión sin volver llega a «/personal»`, async ({ page }) => {
+  test(`PAK-14 · ${rol} completa el segundo factor y llega a «/personal»`, async ({ page }) => {
     let autenticado = false
     let segundoFactor = false
     await page.route('https://api.open-meteo.com/v1/forecast?**', (r) => r.fulfill({ status: 503 }))
@@ -215,7 +217,8 @@ for (const [rol, nombre] of [
       return r.fulfill({ status: 204 })
     })
 
-    await page.goto('/ingreso')
+    await page.goto(rol === 'DIR' ? '/mis-predios?tipo=cedula' : '/ingreso')
+    if (rol === 'DIR') await expect(page).toHaveURL((u) => u.searchParams.get('volver') === '/mis-predios?tipo=cedula')
     await page.getByLabel('Correo, CURP o RFC').fill('personal@coatzacoalcos.gob.mx')
     await page.getByLabel('Contraseña', { exact: true }).fill('contrasena-de-prueba')
     await page.getByRole('button', { name: 'Iniciar sesión' }).click()

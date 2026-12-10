@@ -15,7 +15,7 @@ export function Marco({ children }: { children: ReactNode }) {
         {children}
       </main>
       <PiePagina />
-      <BotonAyuda className="fixed right-4 bottom-4 z-20 sm:right-6 sm:bottom-6" />
+      <BotonAyuda flotante />
     </div>
   )
 }
