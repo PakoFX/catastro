@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La captura y los cobros del alta ya no se duplican en la bandeja (MIG-12)
+
+- **Qué cambió:** en `personal/bandeja/$folio.tsx`, `CapturaCedula` y `CobrosMovimiento` llevaban la misma clave (`key={t.estado}`). Desde MIG-12 los dos se muestran juntos en un alta pagada, y React repetía los paneles en cada refresco: en local llegaron a verse más de 50 «Uso y construcciones del predio». Ahora cada uno tiene su clave (`captura-…` y `cobros-…`).
+  - La e2e `captura-alta.spec.ts` suma una prueba con los dos paneles: falla sin la corrección (57 paneles) y pasa con ella.
+- **Por qué:** lo encontré al revisar en el navegador un alta real (CAT-2026-000013) después de fusionar MIG-12.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>`.
+
 ## 2026-12-10 · El Gestor captura uso y construcciones en la visita del alta (MIG-12, #311)
 
 - **Qué cambió:** el alta usa la misma captura de la cédula (`tramites.captura_cedula`).
@@ -20,7 +28,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Reglas del alta (módulo de Eve, `Dominio/Ordenes/Servicio.cs`):** el trazo de un alta con visita no se envía sin captura ni con el destino «Indefinido»; el alta de oficio no lleva visita y queda igual. Al autorizar el alta, el Director aplica la captura al predio nuevo con `tramites.aplicar_captura`, que la migración `0091_captura_del_alta.sql` amplía de la cédula al alta.
   - **Web:** el caso del alta muestra «Uso y construcciones del predio» con lo declarado.
 - **Por qué:** issue #311. Un alta terminaba en uso «Indefinido» y sin construcciones. Decisión de Pako (2026-12-09): solo vale lo que captura el Gestor.
-- **Commit:** `pendiente` (10 commits)
+- **Commit:** `00e12b62` (10 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. En la base, una migración nueva que devuelva `aplicar_captura` al texto de la 0043; la 0091 aplicada no se edita.
 
 ## 2026-12-10 · Alcance de los cobros del alta (#313)
