@@ -12,11 +12,30 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador administra: ve trámites y casos y los asigna o reasigna (MIG-13 a MIG-16, #451 a #454)
+
+- **Qué cambió:** lo pidió el profe y lo acordó el equipo; el rol se sigue llamando «Administrador».
+  - **Migración `0085_administrador_administra.sql`:**
+    - el ADM recibe `tramite:ver:todos` y `caso:reasignar:todos`;
+    - `fn_permiso_prohibido` y su espejo en Core (`ReglasAdministracion.Prohibidos`) ya no se los niegan, pero le siguen negando `tramite:solicitar`, `cedula`, `movimiento`, `controversia`, `pago`, `recibo`, `cobro`, `identidad` y `valor`;
+    - la RLS de lectura de trámites, predios, movimientos del caso, capturas y revisiones lo incluye;
+    - `reasignar_caso` y `gestores_activos` aceptan DIR y ADM.
+  - **API:** `Reasignar` y `Gestores` aceptan al ADM, con motivo obligatorio. Cada asignación queda en el historial y en la bitácora (`aud_caso_movimiento`).
+  - **Web:**
+    - la Bandeja aparece en el menú del Administrador, con «Reasignar»;
+    - el historial dice «se lo asignó» cuando el caso estaba libre;
+    - pantalla temporal, sin cambios de estilo (Kat decide).
+  - **Documentos:** ADR-0011 (reemplaza al ADR-0010 en lo del Administrador), ERS, BPMN M2 y guía del equipo.
+  - **Al Director no se le quita nada.**
+- **Por qué:** que el Administrador administre de verdad, con la bitácora como control en lugar de prohibírselo.
+- **Commit:** `pendiente` (4 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_permiso_prohibido` de la 0075, `reasignar_caso` y `gestores_activos` de la 0052, las políticas de la 0085 sin `'ADM'`, y borre de `seguridad.rol_permiso` los dos permisos del ADM.
+
 ## 2026-12-10 · El Administrador edita los datos de una cuenta y la da de baja (MIG-5, #237)
 
 - **Qué cambió:** `PATCH /usuarios/{id}` (`editar_usuario`) cambia el nombre de una persona física y el celular, que vuelve a quedar sin verificar; queda en la bitácora como `EDITAR_DATOS`. `POST /usuarios/{id}/baja` (`dar_de_baja`, con segundo factor reciente) es una baja lógica con motivo: `estado = 'baja'`, cierra sus sesiones, queda en la bitácora como `BAJA` y, si es Gestor, el disparador `liberar_casos` (0052) devuelve sus casos al reparto. Nadie se da de baja a sí mismo; una baja no se repite, no se edita y un desbloqueo ya no la deshace. En la web, la ficha del usuario tiene «Editar datos» y «Dar de baja»; dada de baja, la ficha ya no ofrece acciones. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat. Sin migración.
 - **Por qué:** issue #237. Solo se podía cambiar el rol, bloquear y reiniciar factores.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `f142dd2` (4 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Las cuentas dadas de baja mientras tanto se reactivan a mano con `UPDATE seguridad.usuario SET estado = 'verificada' WHERE usuario_id = …`.
 
 ## 2026-12-10 · La bandeja filtra por Gestor y por persona (MIG-4, #239)
