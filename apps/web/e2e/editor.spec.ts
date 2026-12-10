@@ -159,6 +159,30 @@ test('#490 · el primer vértice va al punto que marcó el ciudadano', async ({ 
   await expect(page.getByLabel(/Latitud del vértice 1/)).toHaveValue('18.1551357')
 })
 
+test('#524 · los vértices escritos en la tabla llevan el mapa a su trazo', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], punto: anillo[0], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
+  await page.goto('/personal/ordenes/42')
+  const mapa = page.getByRole('region', { name: /Mapa del trazo/ })
+  const marcador = page.getByLabel('Punto declarado por el ciudadano')
+  await expect(marcador).toBeVisible()
+  const dentro = async () => {
+    const [m, c] = [await mapa.boundingBox(), await marcador.boundingBox()]
+    return !!m && !!c && c.x >= m.x && c.x <= m.x + m.width && c.y >= m.y && c.y <= m.y + m.height
+  }
+  await expect.poll(dentro).toBe(true)
+
+  // Otro terreno, a unos 5 km del punto del ciudadano.
+  const lejos = [[-94.41, 18.1], [-94.4099, 18.1], [-94.4099, 18.0999]]
+  for (let i = 0; i < lejos.length; i++) await page.getByRole('button', { name: 'Agregar vértice' }).click()
+  for (const [i, [lon, lat]] of lejos.entries()) {
+    await page.getByLabel(`Longitud del vértice ${i + 1}`).fill(String(lon))
+    await page.getByLabel(`Longitud del vértice ${i + 1}`).press('Tab')
+    await page.getByLabel(`Latitud del vértice ${i + 1}`).fill(String(lat))
+    await page.getByLabel(`Latitud del vértice ${i + 1}`).press('Tab')
+  }
+  await expect.poll(dentro).toBe(false)
+})
+
 test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {
   await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
   await page.goto('/personal/ordenes/42')
@@ -283,6 +307,11 @@ test('RF-EDI-04 · el Director autoriza el alta y aparece la clave', async ({ pa
   await page.getByRole('dialog').getByRole('button', { name: 'Autorizar' }).click()
   await expect(page.getByText('Clave 0104000010100100700001', { exact: true })).toBeVisible()
   await expect(page.getByText('Autorizada').first()).toBeVisible()
+  // #524: ya autorizada, el panel dice qué quedó en el padrón, no las revisiones vacías.
+  await expect(page.getByText('Superficie autorizada')).toBeVisible()
+  await expect(page.getByText('200.00 m²')).toBeVisible()
+  await expect(page.getByText(/El Director autorizó este trazo/)).toBeVisible()
+  await expect(page.getByText('Área calculada (UTM 15N)')).toHaveCount(0)
 })
 
 test('RF-MOV-05 · la baja llega sin trazo y el Director la autoriza', async ({ page }) => {

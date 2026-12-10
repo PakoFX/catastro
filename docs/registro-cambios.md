@@ -12,11 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El editor lleva el mapa al trazo escrito y muestra lo autorizado (#524)
+
+- **Qué cambió:**
+  - `MapaEditor.tsx`: si los vértices cambian desde la tabla (o al descartar, o los manda el servidor) y el trazo queda fuera de la vista o tan chico que no se ve, el mapa lo encuadra. Lo que se dibuja con el ratón no mueve el mapa.
+  - `ResumenTrazo.tsx` (`TrazoAutorizado`) y `personal/ordenes/$id.tsx`: con la orden cerrada, el panel muestra cada predio resultante con su clave y la superficie autorizada, y avisa que el trazo pasó las revisiones al autorizarse.
+  - `e2e/editor.spec.ts`: prueba nueva del encuadre con vértices escritos, y la de RF-EDI-04 revisa el panel tras autorizar.
+- **Por qué:** issue #524 (Eve, al probar un alta completa en el navegador). El mapa encuadraba una sola vez, así que los vértices escritos en la tabla no lo movían. Tras autorizar, la API ya no manda validación (solo valida con la orden abierta), y el panel salía con «Área calculada —», las revisiones vacías y la superficie trazada rotulada como «Área en escritura». Autorizar vuelve a validar el trazo (`ServicioOrdenes.Autorizar`), así que el aviso es cierto. Lo tomó Eve con el acuerdo de Pako.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-10 · El Administrador ve las consultas de la INE del expediente (DIO-16, #538)
 
 - **Qué cambió:** migración `0095_administrador_ve_consulta_ine.sql`: la política `consulta_ine_ver` de `tramites.consulta_ine` admite también al `ADM`. Consultar sigue siendo solo del Gestor (`consulta_ine_alta` no cambia). `ConsultaInePruebas` revisa que el Administrador vea el historial y que no pueda consultar (403).
 - **Por qué:** issue #538. La 0088 dejó la lectura en `GES` y `DIR`, así que al Administrador la INE le salía «Sin consultar» aunque un Gestor ya la hubiera consultado. Desde la 0086 y la 0094 (ADR-0011), el Administrador ve trámites, expedientes, mapa y recibos como el Director, solo para leer. La web no cambia: el botón «Consultar» solo sale para quien revisa documentos. Lo tomó Eve con el acuerdo de Diony.
-- **Commit:** `pendiente`.
+- **Commit:** `1829b7c`.
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que deje `consulta_ine_ver` solo con `GES` y `DIR` (una migración aplicada no se edita).
 
 ## 2026-12-10 · El aviso «Las contraseñas no coinciden» se quita al corregir la contraseña (CES)
