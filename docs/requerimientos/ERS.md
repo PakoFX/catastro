@@ -603,6 +603,7 @@ stateDiagram-v2
 ```
 
 Los estados del cargo usan los mismos nombres que Openpay para que la conciliación compare sin traducir.
+Si la API solo registró un estado abierto y Openpay ya confirma la devolución, la conciliación registra el estado `refunded` observado. La pasarela pudo completar y devolver el cargo entre dos consultas.
 
 ### 8.4 Predio
 

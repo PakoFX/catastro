@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Recuperación de cargos y devoluciones de Openpay (#242)
+
+- **Qué cambió:** RF-PAG-07 recupera cargos por intervalo de creación y consulta por identificador los pagos completados, además de los abiertos. La bandeja identifica devoluciones externas y el flujo de emisión conserva un recibo por pago. [Ejecución y pruebas](conciliacion-pagos.md).
+- **Por qué:** una respuesta perdida podía dejar la orden pendiente aunque Openpay hubiera cobrado, y una devolución posterior podía pasar inadvertida.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** revertir el código y crear una migración que restablezca la función de la 0017 y la vista de la 0040. Los pagos, recibos y estados registrados durante las corridas se conservan.
+
 ## 2026-12-10 · Se cierra la Fase 10 (estrés y cierre)
 
 - **Qué cambió:** se marca «10. Estrés y cierre» en `PLAN.md` y se anota la decisión en `docs/pruebas-de-carga.md`. Todas sus subtareas ya estaban hechas (k6, corrida de carga documentada, accesibilidad con axe en #483, README).
