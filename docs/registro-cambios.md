@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Búsqueda y controles del visor catastral (KAT-10, #192)
+
+- **Qué cambió:** el visor muestra estados de carga, resultados vacíos y errores con reintento. Se centró el ícono de búsqueda y las capas se pueden plegar en móvil sin tapar el panel.
+- **Por qué:** aclarar el resultado de la búsqueda y dejar accesibles los controles del mapa. Se comprobó que la ficha usa la cédula que ya devuelve la API.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · El Director devuelve al Gestor la baja o el cambio de propietario (MIG-3, #236)
 
 - **Qué cambió:** en la orden de trabajo de una baja o un cambio de propietario, el Director tiene «Devolver al Gestor» con motivo obligatorio (`POST /ordenes-trabajo/{id}/devolver`). La orden pasa al estado nuevo `devuelta` (migración 0076) y el trámite regresa con el Gestor: la baja o lo exento a `en_revision`, y el cambio de propietario pagado a `pagado`, sin otro cobro (§8.1 de la ERS, flecha nueva `pagado → observaciones`). El Gestor ve el motivo en su bandeja y en el panel «Caso», pide al solicitante un documento nuevo (también uno ya aprobado, que se reabre) y, con el expediente aprobado, usa «Reenviar a autorización» (`POST /tramites/{folio}/caso/reenviar`): la misma orden vuelve a `por_autorizar` y no se abre otra. Con una oposición sin resolver no se puede devolver. Si el trámite vence en `observaciones` mientras la orden está devuelta, la orden se cancela con el motivo del vencimiento. Las pantallas son temporales, con componentes existentes y sin cambios de estilo; el diseño lo decide Kat.
