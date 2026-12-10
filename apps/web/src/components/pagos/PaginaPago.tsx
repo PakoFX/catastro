@@ -24,7 +24,7 @@ type Metodo = 'card' | 'bank_account' | 'store'
  * RF-PAG-01..04 (prototipo Pago): elegir método a la izquierda, orden de pago y botón a la
  * derecha. El pago se confirma re-consultando a Openpay, nunca por lo que diga el navegador.
  */
-export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; cargoRetorno?: string; onPagado: () => void }) {
+export function PaginaPago({ folio, tipoTramite, cargoRetorno, onPagado }: { folio: string; tipoTramite: string; cargoRetorno?: string; onPagado: () => void }) {
   const { pago, verificando, yaPague, refrescar, esperaAgotada, volverAConsultar } = usePagoTramite(folio, onPagado)
   const pagar = usePagar(folio)
   const [metodo, setMetodo] = useState<Metodo>(tarjetaDisponible ? 'card' : 'bank_account')
@@ -68,7 +68,7 @@ export function PaginaPago({ folio, cargoRetorno, onPagado }: { folio: string; c
         {pagada ? (
           <>
             <h2 id="pago-confirmado" className="sr-only">Pago confirmado</h2>
-            <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
+            <PagoConfirmado folio={folio} tipoTramite={tipoTramite} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />
           </>
         ) : (
           <>

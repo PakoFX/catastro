@@ -40,7 +40,7 @@ function Pago() {
       ) : !t ? (
         <EsqueletoPago />
       ) : t.estado === 'por_pagar' || emitido ? (
-        <PaginaPago folio={folio} cargoRetorno={id} onPagado={() => detalle.refetch()} />
+        <PaginaPago folio={folio} tipoTramite={t.tipo} cargoRetorno={id} onPagado={() => detalle.refetch()} />
       ) : (
         <p role="status" className="rounded-md bg-muted p-4">
           Este trámite todavía no está listo para pagarse: primero se revisan tus documentos.

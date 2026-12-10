@@ -36,6 +36,12 @@ async function simularApi(page: Page) {
   await page.route('https://js.openpay.mx/**', (r) => r.abort())
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: detalle }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
+    r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
+  )
+  await page.route('**/api/v1/tarifas/vigentes', (r) => r.fulfill({
+    json: { elementos: [{ tipo_tramite: 'cedula', concepto: 'Cédula catastral', monto: '969.98', unidad_cobro: 'MXN', vigencia_desde: '2026-01-01' }], total: 1 },
+  }))
   await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => {
     n++
     return r.fulfill({ json: conRecibo ? { ...pagadoSinRecibo, recibo } : pagadoSinRecibo })

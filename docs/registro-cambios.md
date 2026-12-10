@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Confirmación de pago del alta y vencimiento de tarjeta (#314)
+
+- **Qué cambió:** el mensaje de pago confirmado identifica el trazo y la autorización del plano en un alta, tanto en el expediente como en la página de pago. La cédula y la constancia conservan el mensaje de firma. El formulario escribe el vencimiento como `MM/AA` y comprueba el formato y la vigencia antes de tokenizar.
+- **Por qué:** informar el siguiente paso del trámite y detectar fechas inválidas antes de contactar a la pasarela.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Reasignar sin el mismo Gestor y motivos con sentido (MIG-8, #307)
 
 - **Qué cambió:** `GET /casos/gestores` acepta `folio` y entonces no lista a quien ya lleva ese caso ni a quien lo pidió; reasignar al mismo Gestor responde 422 con `campos.gestor` (antes 409). El motivo de reasignar, soltar, rechazar el trámite o la orden y devolver una orden pide al menos 10 caracteres y dos palabras (`MotivoCaso` en Core; la web usa la misma regla en `lib/motivo.ts` y `DialogoMotivo` acepta una `regla`). Pedir documento, el resultado de la visita, la oposición y la espera siguen igual. Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
