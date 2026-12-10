@@ -137,6 +137,10 @@ public static class ReglasPredio
 /// <param name="Medio"><c>curp</c> o <c>rfc</c>: con qué dato se probó.</param>
 public sealed record Candidato(PredioId PredioId, PersonaId PropietarioId, string Medio);
 
+/// <summary>RF-VIN-05: predio que se sugiere por la CURP o el RFC de la cuenta. Datos mínimos, sin acceso.</summary>
+/// <param name="TerminaEn">Últimos 4 dígitos de la clave catastral (<c>null</c> si aún no tiene).</param>
+public sealed record PredioSugerido(string? Colonia, string TipoPredio, string? TerminaEn);
+
 /// <summary>Fila de «mis predios» (<c>cartografia.v_mis_predios</c>).</summary>
 /// <param name="Propio">Quien consulta es dueño vigente; si no, lo ve por seguimiento, instrumento o vínculo (EVE-1).</param>
 public sealed record PredioMio(
@@ -288,6 +292,9 @@ public interface IRepoPredios
     Task<long> VersionMapa(CancellationToken ct = default);
 
     Task<IReadOnlyList<Colonia>> ColoniasMapa(CancellationToken ct = default);
+
+    /// <summary>RF-VIN-05: la CURP o el RFC con que se sugieren y los predios a ese nombre que la cuenta aún no ve.</summary>
+    Task<(string? Identificador, IReadOnlyList<PredioSugerido> Predios)> PrediosSugeridos(CancellationToken ct = default);
 
     /// <summary>RF-VIN-01/02: predio cuyo propietario tiene esa CURP/RFC y cuyo último recibo predial tiene ese folio.</summary>
     Task<Candidato?> PredioParaVincular(IdPropietario propietario, string folioRecibo, CancellationToken ct = default);

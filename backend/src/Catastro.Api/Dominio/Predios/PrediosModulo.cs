@@ -50,6 +50,10 @@ public sealed class PrediosModulo : IModulo
         predios.MapGet("/{uuid}/geometria", Geometria).WithName("geometria").WithTags("mapa")
             .WithSummary("Geometría GeoJSON de un predio (para acercar y resaltar).")
             .Produces<GeoPredio>(200, GeoJson).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
+        predios.MapGet("/vincular/sugerencias", Sugerencias).WithName("sugerencias_vinculacion").WithTags("predios")
+            .WithSummary("Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.")
+            .WithDescription("Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.")
+            .ProducesProblem(401).ProducesProblem(403);
         predios.MapPost("/vincular", Vincular).WithName("vincular").WithTags("predios")
             .WithSummary("Vincula un predio con la CURP o RFC del propietario y el folio del último recibo predial (RF-VIN-01/02).")
             .WithDescription("5 intentos fallidos en una hora bloquean. Permiso: `predio:vincular:propios`.")
@@ -116,6 +120,13 @@ public sealed class PrediosModulo : IModulo
         ExigirAlguno(s, VerPredios);
         var geos = await ServicioPredios.Geometrias(pg, s.Ctx, Uuid(uuid), ct);
         return Results.Json(GeoPredio.De(geos[^1]), contentType: GeoJson);
+    }
+
+    private static async Task<Ok<SugerenciasVinculacion>> Sugerencias(Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir("predio:vincular:propios");
+        var (identificador, predios) = await ServicioPredios.Sugerencias(pg, s.Ctx, ct);
+        return TypedResults.Ok(new SugerenciasVinculacion(identificador, [.. predios.Select(PredioSugeridoDto.De)]));
     }
 
     private static async Task<Ok<MiPredio>> Vincular(SolicitudVinculacion solicitud, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)

@@ -30,7 +30,8 @@ import {
   HistorialPredio,
   MiPredio,
   PaginaPredios,
-  Seguimiento
+  Seguimiento,
+  SugerenciasVinculacion
 } from '../../modelos';
 import type {
   BuscarParams,
@@ -44,7 +45,8 @@ import type {
   SeguimientoOutput,
   SolicitudAltaDeOtro,
   SolicitudSeguimiento,
-  SolicitudVinculacion
+  SolicitudVinculacion,
+  SugerenciasVinculacionOutput
 } from '../../modelos';
 
 import {
@@ -527,7 +529,157 @@ export const useVincular = <TError = globalThis.Error & { info?: Problema; statu
       > => {
       return useMutation(getVincularMutationOptions(options), queryClient);
     }
-    export type fichaResponse200 = {
+    export type sugerenciasVinculacionResponse200 = {
+  data: SugerenciasVinculacionOutput
+  status: 200
+}
+
+export type sugerenciasVinculacionResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type sugerenciasVinculacionResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type sugerenciasVinculacionResponseSuccess = (sugerenciasVinculacionResponse200) & {
+  headers: Headers;
+};
+export type sugerenciasVinculacionResponseError = (sugerenciasVinculacionResponse401 | sugerenciasVinculacionResponse403) & {
+  headers: Headers;
+};
+
+export const getSugerenciasVinculacionUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/predios/vincular/sugerencias`
+}
+
+/**
+ * @summary Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.
+Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.
+ */
+export const sugerenciasVinculacion = async ( options?: RequestInit): Promise<sugerenciasVinculacionResponseSuccess> => {
+
+  const res = await fetch(getSugerenciasVinculacionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: sugerenciasVinculacionResponseError['data'], status?: number} = new globalThis.Error();
+    const data : sugerenciasVinculacionResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? SugerenciasVinculacion.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as sugerenciasVinculacionResponseSuccess
+}
+
+
+
+
+
+export const getSugerenciasVinculacionQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/predios/vincular/sugerencias`
+    ] as const;
+    }
+
+
+export const getSugerenciasVinculacionQueryOptions = <TData = Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSugerenciasVinculacionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof sugerenciasVinculacion>>> = ({ signal }) => sugerenciasVinculacion({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SugerenciasVinculacionQueryResult = NonNullable<Awaited<ReturnType<typeof sugerenciasVinculacion>>>
+export type SugerenciasVinculacionQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.
+Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.
+ */
+export function useSugerenciasVinculacion<TData = Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof sugerenciasVinculacion>>,
+          TError,
+          Awaited<ReturnType<typeof sugerenciasVinculacion>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.
+Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.
+ */
+export function useSugerenciasVinculacion<TData = Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof sugerenciasVinculacion>>,
+          TError,
+          Awaited<ReturnType<typeof sugerenciasVinculacion>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.
+Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.
+ */
+export function useSugerenciasVinculacion<TData = Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.
+Se vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.
+ */
+export function useSugerenciasVinculacion<TData = Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof sugerenciasVinculacion>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSugerenciasVinculacionQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type fichaResponse200 = {
   data: FichaPredioOutput
   status: 200
 }

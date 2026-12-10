@@ -201,6 +201,20 @@ public sealed record ColoniaMapa(long Id, string Nombre, string CodigoPostal, IR
     }
 }
 
+/// <summary>RF-VIN-05: predios que se sugieren para vincular. No dan acceso: se vinculan con el folio del último recibo.</summary>
+/// <param name="Identificador">CURP o RFC de la cuenta con que coinciden; <c>null</c> si no hay sugerencias.</param>
+public sealed record SugerenciasVinculacion(string? Identificador, PredioSugeridoDto[] Predios);
+
+/// <param name="TerminaEn">Últimos 4 dígitos de la clave catastral.</param>
+public sealed record PredioSugeridoDto(string? Colonia, string TipoPredio, string? TerminaEn)
+{
+    public static PredioSugeridoDto De(PredioSugerido p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return new(p.Colonia, p.TipoPredio, p.TerminaEn);
+    }
+}
+
 /// <summary>RF-VIN-01/02: CURP <b>o</b> RFC del propietario + folio del último recibo predial.</summary>
 public sealed record SolicitudVinculacion(string? Curp, string? Rfc, string FolioRecibo)
 {
