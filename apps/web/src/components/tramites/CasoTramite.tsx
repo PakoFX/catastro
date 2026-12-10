@@ -3,8 +3,10 @@ import { toast } from 'sonner'
 
 import { DialogoFormulario } from '@/components/datos/DialogoFormulario'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import {
   getCasoTramiteQueryKey,
@@ -82,7 +84,9 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
     useReenviarAAutorizacion(),
   ]
   const c = consulta.data?.data
-  if (!c || CERRADOS.includes(t.estado)) return null
+  if (CERRADOS.includes(t.estado)) return null
+  if (consulta.isError) return <ErrorConsulta consulta={consulta} />
+  if (!c) return <Skeleton className="h-36 w-full" />
 
   async function listo(nuevo: CasoTramiteOutput | null, mensaje: string) {
     if (nuevo) queryClient.setQueryData(getCasoTramiteQueryKey(folio), { ...consulta.data!, data: nuevo })
@@ -105,28 +109,26 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
     (trabajable && !devuelto && t.estado === 'en_revision') || (director && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo))
   return (
     <Panel titulo="Caso">
-      {gestor && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-b1">{c.mio ? 'Lo llevas tú.' : c.asignado ? `Lo lleva ${c.asignado}.` : 'Está libre.'}</p>
-          {c.mio ? (
-            <DialogoMotivo
-              disparador={<Button variant="outline">Soltar caso</Button>}
-              titulo="Soltar caso"
-              descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
-              confirmar="Soltar caso"
-              variante="default"
-              minimo={5}
-              accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
-            />
-          ) : (
-            !c.asignado && (
-              <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
-                Tomar caso
-              </Button>
-            )
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-b1">{gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Lo lleva ${c.asignado}.` : 'Está libre.'}</p>
+        {gestor && (c.mio ? (
+          <DialogoMotivo
+            disparador={<Button variant="outline">Soltar caso</Button>}
+            titulo="Soltar caso"
+            descripcion="El caso queda libre para otro Gestor; si nadie lo toma en un día hábil, se reparte solo. El motivo queda en el historial del caso."
+            confirmar="Soltar caso"
+            variante="default"
+            minimo={5}
+            accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
+          />
+        ) : (
+          !c.asignado && (
+            <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
+              Tomar caso
+            </Button>
+          )
+        ))}
+      </div>
       {devuelto && (
         <p className="text-b1">
           <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}

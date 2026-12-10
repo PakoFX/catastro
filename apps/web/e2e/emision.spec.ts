@@ -89,7 +89,7 @@ test('RF-TRA-09 · firmar no mueve el expediente ni el historial', async ({ page
     async () => {
       await firmar.click()
       await page.getByRole('dialog').getByRole('button', { name: 'Firmar y emitir' }).click()
-      await expect(page.getByText('Generando y firmando tu cédula…')).toBeVisible()
+      await expect(page.getByText('Generando y firmando el documento…')).toBeVisible()
     },
   )
 })

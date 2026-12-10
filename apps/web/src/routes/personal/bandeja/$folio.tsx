@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 
 import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
@@ -28,6 +29,19 @@ export const Route = createFileRoute('/personal/bandeja/$folio')({
   component: TramiteBandeja,
 })
 
+const AYUDA_PERSONAL: Record<string, string> = {
+  recibido: 'El expediente está en preparación.',
+  en_revision: 'Expediente pendiente de revisión.',
+  observaciones: 'En espera de correcciones del solicitante.',
+  por_pagar: 'En espera de confirmación del pago.',
+  pagado: 'El pago fue confirmado.',
+  por_autorizar: 'En espera de autorización de Dirección.',
+  emitido: 'Emisión registrada.',
+  rechazado: 'El trámite fue rechazado.',
+  vencido: 'Se agotó el plazo de atención.',
+  cancelado: 'El trámite fue cancelado.',
+}
+
 function TramiteBandeja() {
   const { folio } = Route.useParams()
   const queryClient = useQueryClient()
@@ -52,11 +66,15 @@ function TramiteBandeja() {
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <EnlaceRegreso to="/personal/bandeja">Bandeja de trámites</EnlaceRegreso>
-      {t ? (
+      {detalle.isError ? (
+        <ErrorConsulta consulta={detalle} />
+      ) : t ? (
         <FichaTramite
           tramite={t}
+          ayuda={AYUDA_PERSONAL[t.estado]}
+          audiencia="personal"
           revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
           responsables={<Responsables gestor={t.gestor} director={t.director} />}
           accionesDocumento={(r) =>
@@ -66,19 +84,22 @@ function TramiteBandeja() {
               <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} />
             ) : null
           }
-        >
-          <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
-          {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <ReasignarCaso folio={folio} onCambio={() => detalle.refetch()} />}
-          <HistorialCaso folio={folio} />
-          <DatosCaso folio={folio} />
-          {(edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
-            <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />
+          trabajo={(
+            <>
+              <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+              {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && <ReasignarCaso folio={folio} onCambio={() => detalle.refetch()} />}
+              {(edita || puedeFirmar) && t.tipo === 'cedula' && !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) && (
+                <CapturaCedula key={t.estado} folio={folio} edita={edita} onEnviada={actualizar} />
+              )}
+              {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
+                <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
+              )}
+              {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
+              <DatosCaso folio={folio} />
+              <HistorialCaso folio={folio} />
+            </>
           )}
-          {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
-            <CobrosMovimiento key={t.estado} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
-          )}
-          {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}
-        </FichaTramite>
+        />
       ) : (
         <Skeleton className="h-96 w-full" />
       )}

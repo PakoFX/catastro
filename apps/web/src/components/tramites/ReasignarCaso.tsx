@@ -20,12 +20,12 @@ export function ReasignarCaso({ folio, onCambio }: { folio: string; onCambio: ()
   const elegido = lista.find((g) => String(g.id) === gestor)
 
   return (
-    <Panel titulo="Reasignar caso">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="grid flex-1 gap-1.5">
+    <Panel titulo="Reasignar caso" className="@container min-w-0">
+      <div className="flex flex-col gap-3 @sm:flex-row @sm:items-end">
+        <div className="grid min-w-0 flex-1 gap-1.5">
           <Label htmlFor="reasignar-gestor">Gestor que lo recibe</Label>
           <Select value={gestor} onValueChange={setGestor} disabled={gestores.isPending}>
-            <SelectTrigger id="reasignar-gestor" className="w-full">
+            <SelectTrigger id="reasignar-gestor" className="w-full min-w-0">
               <SelectValue placeholder={gestores.isPending ? 'Cargando…' : 'Elige un Gestor'} />
             </SelectTrigger>
             <SelectContent>
