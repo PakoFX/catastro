@@ -226,6 +226,25 @@ test('RF-VAL-01 · el Director ve el impacto y aprueba', async ({ page }) => {
   expect(decision).toEqual({ decision: 'aprueba', motivo: null })
 })
 
+test('#490 · el Director ve en el mapa la manzana propuesta antes de decidir', async ({ page }) => {
+  await sesion(page, 'DIR', ['valor:autorizar:todos'])
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const anillo = [[-94.5582, 18.1547], [-94.5581, 18.1556], [-94.5587, 18.155], [-94.5583, 18.1548]]
+  await page.route('**/api/v1/valores/propuestas**', (r) => r.fulfill({
+    json: [{
+      id: 1, tipo: 'manzana', descripcion: 'Manzana 026 en Región 02-12 · orden 1', motivo: 'Manzana indicada en el croquis', desde: '2026-12-10',
+      afectados: 0, estado: 'por_autorizar', motivo_decision: null, mia: false, propuesta_en: '2026-12-10T12:00:00Z',
+      poligono: anillo, lote: anillo.slice(0, 3), region_id: 138,
+    }],
+  }))
+  await page.goto('/personal/valores')
+  await page.getByRole('button', { name: 'Ver en el mapa' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Manzana 026 en Región 02-12 · orden 1' })
+  await expect(dialogo.getByRole('img', { name: /Mapa de la manzana propuesta/ })).toBeVisible()
+  await expect(dialogo.getByText('Límite de la región')).toBeVisible()
+  await expect(dialogo.getByText('Lote de la orden')).toBeVisible()
+})
+
 test('RF-TRA-11 · el Gestor captura la cédula y ve el avalúo', async ({ page }) => {
   await sesion(page, 'GES', ['tramite:ver:todos', 'cedula:editar:todos'])
   await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => r.fulfill({ json: tramite('en_revision') }))
