@@ -139,6 +139,7 @@ export * from './listarTarifasParams.zod';
 export * from './listarTrabajosParams.zod';
 export * from './listarUsuariosParams.zod';
 export * from './listarWebhooksParams.zod';
+export * from './manzanaCercana.zod';
 export * from './miIdentidad.zod';
 export * from './miPredio.zod';
 export * from './misTramitesParams.zod';

@@ -58,6 +58,7 @@ export function MapaEditor({
   caja: cajaColonia,
   punto,
   manzana,
+  cercana,
   children,
 }: {
   lotes: Vertice[][]
@@ -69,6 +70,8 @@ export function MapaEditor({
   punto?: number[] | null
   /** Número de la manzana que dio la validación; se ilumina en el mapa. */
   manzana?: string | null
+  /** Id (de las teselas) de la manzana más cercana al punto del ciudadano; se ilumina mientras la validación no dé otra. */
+  cercana?: number | null
   children?: ReactNode
 }) {
   const nodo = useRef<HTMLDivElement>(null)
@@ -176,6 +179,8 @@ export function MapaEditor({
         ]
         id = mapa.queryRenderedFeatures(caja, { layers: ['plano-manzanas'] }).find((f) => String(f.properties.numero) === manzana)?.id
       }
+      // Sin manzana validada, la más cercana al punto del ciudadano orienta el trazo.
+      if (id === undefined && !manzana && cercana != null) id = cercana
       mapa.setFilter('manzana-destino', deManzana(id))
       mapa.setFilter('manzana-destino-borde', deManzana(id))
     }
@@ -184,7 +189,7 @@ export function MapaEditor({
     return () => {
       mapa.off('idle', buscar)
     }
-  }, [mapa, lotes, manzana])
+  }, [mapa, lotes, manzana, cercana])
 
   // Colores del tema (tokens de theme.css), como en MapaPredios.
   useEffect(() => {

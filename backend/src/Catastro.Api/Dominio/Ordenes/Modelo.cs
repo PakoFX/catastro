@@ -164,6 +164,7 @@ public sealed record OposicionOrden(
 /// <param name="Validacion">Cómo valida hoy el borrador (solo con la orden abierta).</param>
 /// <param name="Oposicion">Cambio de propietario: plazo de oposición, oposición y resolución.</param>
 /// <param name="Zona">Cambio de zona: la vigente del predio, la propuesta y el motivo.</param>
+/// <param name="ManzanaCercana">Alta sin manzana: la más cercana (100 m o menos) al punto que marcó el ciudadano.</param>
 public sealed record DetalleOrden(
     long Id,
     string Estado,
@@ -184,7 +185,8 @@ public sealed record DetalleOrden(
     OposicionOrden? Oposicion,
     ZonaOrden? Zona,
     double[]? Punto,
-    string? Terreno)
+    string? Terreno,
+    ManzanaCercana? ManzanaCercana)
 {
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
@@ -203,7 +205,8 @@ public sealed record DetalleOrden(
             d.Oposicion is null ? null : OposicionOrden.De(d.Oposicion),
             d.Zona is { } z ? new ZonaOrden(z.Actual is { } a ? EnumBd.Texto(a) : null, EnumBd.Texto(z.Propuesta), z.Motivo) : null,
             d.Punto,
-            d.Terreno);
+            d.Terreno,
+            d.Cercana);
     }
 }
 
