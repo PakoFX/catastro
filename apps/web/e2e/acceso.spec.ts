@@ -55,6 +55,86 @@ for (const status of [422, 500]) {
   })
 }
 
+test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinicia el cronómetro', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-10T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-12-10T12:00:10Z'))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Revisa tu correo' } }))
+  let reenvios = 0
+  await page.route('**/api/v1/cuentas/reenviar-verificacion', (r) => {
+    reenvios += 1
+    expect(r.request().postDataJSON()).toEqual({ correo: 'ana@correo.mx' })
+    return r.fulfill({ status: 202 })
+  })
+  await page.goto('/registro')
+  await page.getByLabel('Nombre(s)', { exact: true }).fill('Ana')
+  await page.getByLabel('Primer Apellido').fill('Pérez')
+  await page.getByLabel('CURP (18 car.)', { exact: true }).fill('PEGA900101MVZRRN09')
+  await page.getByLabel('Correo Electrónico').fill('ana@correo.mx')
+  await page.getByLabel('Celular (10 dígitos)').fill('9211234567')
+  await page.getByLabel('Contraseña (Mínimo 12 caracteres)', { exact: true }).fill('Catastro2026!')
+  await page.getByLabel('Confirmar contraseña', { exact: true }).fill('Catastro2026!')
+  await page.getByRole('button', { name: 'Completar Registro Catastral' }).click()
+
+  const correo = page.getByLabel('Correo de tu registro')
+  const enviar = page.getByRole('button', { name: 'Enviar otro enlace' })
+  const reloj = page.getByRole('timer')
+  const ingreso = page.getByRole('link', { name: 'Ir a iniciar sesión' })
+  await expect(correo).toHaveValue('ana@correo.mx')
+  await expect(reloj).toHaveText('Puedes reenviar en 02:00.')
+  await expect(enviar).toBeDisabled()
+  await correo.press('Enter')
+  expect(reenvios).toBe(0)
+
+  await sinBrincos(page, { correo, enviar, ingreso }, async () => {
+    await page.clock.fastForward(119_000)
+    await expect(reloj).toHaveText('Puedes reenviar en 00:01.')
+    await expect(enviar).toBeDisabled()
+    await page.clock.fastForward(1_000)
+    await expect(enviar).toBeEnabled()
+  })
+  await sinBrincos(page, { correo, enviar, ingreso }, async () => {
+    await enviar.click()
+    await expect(reloj).toHaveText('Puedes reenviar en 02:00.')
+    await expect(enviar).toBeDisabled()
+    await expect(page.getByText('Si la cuenta está por verificar, te llegará un enlace nuevo.')).toBeVisible()
+  })
+  expect(reenvios).toBe(1)
+})
+
+test('RF-CTA-04 · un reenvío fallido no inicia el cronómetro y el plazo corresponde al correo', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+  await page.route('**/api/v1/cuentas/verificar-correo', (r) => r.fulfill({
+    status: 422, contentType: 'application/problem+json', json: { status: 422, title: 'El enlace ya no es válido' },
+  }))
+  let intentos = 0
+  await page.route('**/api/v1/cuentas/reenviar-verificacion', (r) => {
+    intentos += 1
+    return intentos === 1
+      ? r.fulfill({ status: 500, contentType: 'application/problem+json', json: { status: 500, title: 'No se pudo enviar' } })
+      : r.fulfill({ status: 202 })
+  })
+  await page.goto('/verificar-correo?token=prueba')
+  const correo = page.getByLabel('Correo de tu registro')
+  const enviar = page.getByRole('button', { name: 'Enviar otro enlace' })
+  const reloj = page.getByRole('timer')
+  await correo.fill('ana@correo.mx')
+  await enviar.click()
+  await expect(page.getByText('No se pudo enviar. Intenta de nuevo.', { exact: true })).toBeVisible()
+  await expect(reloj).toBeEmpty()
+  await expect(enviar).toBeEnabled()
+  await enviar.click()
+  await expect(reloj).toHaveText(/Puedes reenviar en \d{2}:\d{2}\./)
+  await expect(enviar).toBeDisabled()
+  await correo.fill('otro@correo.mx')
+  await expect(enviar).toBeEnabled()
+  await expect(reloj).toBeEmpty()
+  await correo.fill('ANA@correo.mx')
+  await expect(reloj).toHaveText(/Puedes reenviar en \d{2}:\d{2}\./)
+  await expect(enviar).toBeDisabled()
+  expect(intentos).toBe(2)
+})
+
 for (const ruta of ['/ingreso', '/registro', '/recuperar', '/restablecer', '/verificar-correo', '/segundo-factor']) {
   test(`KAT-3: ${ruta} es accesible en el tema del dispositivo`, async ({ page }, info) => {
     const movil = info.project.name === 'telefono'
