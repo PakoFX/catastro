@@ -103,7 +103,7 @@ public sealed partial class PgTx : IRepoDevolucion
             new { id = f.TramiteId },
             ct))).Select(v => new VisitaTramite(v.VisitaId, Utc(v.Programada), v.Nota, v.Procede, v.Resultado, v.RealizadaEn is { } r ? Utc(r) : null)).ToList();
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
-            ? [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd("SELECT clave, nombre FROM catalogo.tipo_documento WHERE NOT consulta_sistema ORDER BY nombre", null, ct))]
+            ? await DocumentosPedibles(new TramiteId(f.TramiteId), ct)
             : [];
         // RLS (0052): solo el personal ve el historial del caso.
         var movimientos = f.DatosDePersonal
@@ -140,6 +140,41 @@ public sealed partial class PgTx : IRepoDevolucion
     }
 
     /// <summary><c>false</c> si el tipo no existe, lo consulta el sistema (DIO-13) o ya se había pedido.</summary>
+    /// <summary>
+    /// MIG-10 (#309): lo que el Gestor puede pedir en este trámite. Solo los requisitos de su tipo (y del tipo de persona
+    /// que lo pidió), sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el
+    /// expediente. Con la orden devuelta (RF-CAS-04) sí se ofrecen los aprobados, para reabrirlos.
+    /// </summary>
+    public async Task<IReadOnlyList<TipoDocumentoCaso>> DocumentosPedibles(TramiteId tramite, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd(
+            """
+            SELECT d.clave, d.nombre
+              FROM tramites.tramite t
+              JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo
+              JOIN catalogo.tipo_documento d ON d.tipo_documento_id = r.tipo_documento_id
+              LEFT JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
+              LEFT JOIN padron.persona p ON p.persona_id = u.persona_id
+             WHERE t.tramite_id = @id
+               AND NOT d.consulta_sistema
+               AND (p.tipo_persona IS NULL OR (r.tipo_persona IS NULL OR r.tipo_persona = p.tipo_persona)
+                                              AND (d.aplica_a = 'ambas' OR d.aplica_a::text = p.tipo_persona::text))
+               AND NOT EXISTS (SELECT 1 FROM tramites.documento_solicitado s
+                                WHERE s.tramite_id = t.tramite_id AND s.tipo_documento_id = d.tipo_documento_id)
+               AND NOT EXISTS (
+                   SELECT 1 FROM tramites.documento x
+                    WHERE x.tramite_id = t.tramite_id AND x.tipo_documento_id = d.tipo_documento_id
+                      AND x.estado NOT IN ('rechazado', 'vencido')
+                      AND NOT EXISTS (SELECT 1 FROM tramites.documento n
+                                       WHERE n.tramite_id = x.tramite_id AND n.tipo_documento_id = x.tipo_documento_id
+                                         AND n.documento_id > x.documento_id)
+                      AND NOT (x.estado IN ('aprobado_automatico', 'aprobado_manual')
+                               AND EXISTS (SELECT 1 FROM tramites.orden_trabajo w
+                                            WHERE w.tramite_id = t.tramite_id AND w.estado::text = 'devuelta')))
+             ORDER BY d.nombre
+            """,
+            new { id = tramite.Valor },
+            ct))];
+
     public async Task<bool> PedirDocumento(TramiteId tramite, string clave, string motivo, UsuarioId por, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd(
             """

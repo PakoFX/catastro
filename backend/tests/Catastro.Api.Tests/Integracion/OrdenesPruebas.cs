@@ -412,6 +412,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             .Select(r => Texto(r, "clave")).ToList();
         Assert.Contains("CROQUIS", claves);
         t = await ExpedienteAprobado(cc, ges, t);
+        // MIG-10 (#309): «Pedir documento» no ofrece el recibo predial ni lo que ya está aprobado.
+        var aprobados = t.GetProperty("requisitos").EnumerateArray()
+            .Where(r => r.GetProperty("documento").ValueKind == JsonValueKind.Object).Select(r => Texto(r, "clave")).ToList();
+        var pedibles = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
+        Assert.NotEmpty(aprobados);
+        Assert.Empty(pedibles.Intersect(aprobados.Append("PREDIAL")));
         // RF-COB-01: con el expediente completo nadie traza hasta que se autoriza y se paga.
         Assert.True(Texto(t, "estado") == "en_revision", t.ToString());
         async Task<long> Ordenes() => await Escalar<long>(
@@ -1580,7 +1586,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Contains(folio, (await Pedir(ges, "GET", "/api/v1/tramites?caso=mios&por_pagina=100")).Cuerpo.ToString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "GET", "/api/v1/tramites?caso=otros")).Estado);
         Assert.Equal(JsonValueKind.Null, (await Pedir(cc, "GET", R("/caso"))).Cuerpo.GetProperty("asignado").ValueKind); // el ciudadano no ve quién
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(otro, "POST", R("/documentos-solicitados"), new { clave = "CROQUIS", motivo = "Falta el croquis" })).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(otro, "POST", R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Falta la carta poder" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/caso/soltar"), new { motivo = "Me voy de vacaciones" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(otro, "POST", R("/caso/tomar"))).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(otro, "POST", R("/caso/soltar"), new { motivo = "Lo atiende ventanilla" })).Estado);
@@ -1588,11 +1594,15 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         // RF-CAS-02
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "NO_EXISTE", motivo = "Falta algo" })).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "INE", motivo = "Ya está" })).Estado);
-        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "CROQUIS", motivo = "Para ubicar la colindancia" })).Estado);
+        // MIG-10 (#309): el croquis no es requisito de la cédula; la carta poder sí.
+        var pedibles = (await Pedir(ges, "GET", R("/caso"))).Cuerpo.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
+        Assert.Equal(["CARTA_PODER"], pedibles.Where(x => x is "CARTA_PODER" or "CROQUIS" or "INE" or "PREDIAL").ToList()); // el INE ya está
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "CROQUIS", motivo = "Para ubicar la colindancia" })).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Para ubicar la colindancia" })).Estado);
         (_, t) = await Pedir(cc, "GET", R(""));
         Assert.Equal("observaciones", Texto(t, "estado"));
         Assert.Contains("Para ubicar la colindancia", t.GetProperty("requisitos").ToString(), StringComparison.Ordinal);
-        Assert.Equal("en_revision", Texto(await Subir(cc, folio, "CROQUIS"), "estado"));
+        Assert.Equal("en_revision", Texto(await Subir(cc, folio, "CARTA_PODER"), "estado"));
 
         // RF-CAS-03
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(-1) })).Estado);

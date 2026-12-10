@@ -78,7 +78,7 @@ public sealed class BandejaCasoPruebas(ApiDePrueba api) : IClassFixture<ApiDePru
         var (cGes, _) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (folio, _) = await Cedula(cCiu, ciu);
 
-        var (e, _) = await Post(cGes, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "CROQUIS", motivo = "Falta el croquis" });
+        var (e, _) = await Post(cGes, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "CARTA_PODER", motivo = "Falta la carta poder" });
         Assert.Equal(HttpStatusCode.OK, e);
         var caso = await Get(cGes, $"/api/v1/tramites/{folio}/caso");
         Assert.True(caso.GetProperty("mio").GetBoolean());

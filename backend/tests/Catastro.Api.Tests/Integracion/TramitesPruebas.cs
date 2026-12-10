@@ -395,7 +395,7 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         await Escenario.EnviarARevision(ca, folio);
         (_, var caso) = await Post(ges, $"/api/v1/tramites/{folio}/caso/tomar");
         var pedibles = caso.GetProperty("tipos_documento").EnumerateArray().Select(d => Texto(d, "clave")).ToList();
-        Assert.Contains("CROQUIS", pedibles);
+        Assert.Contains("CARTA_PODER", pedibles); // MIG-10: solo requisitos de la cédula que faltan
         Assert.DoesNotContain("PREDIAL", pedibles);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await Post(ges, $"/api/v1/tramites/{folio}/documentos-solicitados", new { clave = "PREDIAL", motivo = "Trae tu recibo" })).Item1);
