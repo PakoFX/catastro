@@ -7,10 +7,13 @@ using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Cuentas;
+using Catastro.Core.Puertos;
 using Catastro.Core.Valores;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Catastro.Api.Tests.Integracion;
@@ -24,9 +27,32 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 {
     private const string Clave = "una-contrasena-larga";
 
+    /// <summary>La API a la que se pide; <see cref="FijarReloj"/> la cambia por una con la hora fija.</summary>
+    private WebApplicationFactory<Program> fabrica = api;
+
+    /// <summary>Hora fija de la API, si la prueba la fijó; si no, la real.</summary>
+    private DateTimeOffset? horaFija;
+
+    /// <summary>
+    /// #330: las pruebas de TOTP arman sus códigos a partir de la hora. Con la hora real, si la ventana de 30 s
+    /// cambia a media prueba, un código «ya usado» pasa a ser uno nuevo y la API lo acepta. Con la hora fija,
+    /// la API y la prueba están siempre en el mismo paso.
+    /// </summary>
+    private void FijarReloj()
+    {
+        var ahora = DateTimeOffset.UtcNow;
+        horaFija = ahora;
+        fabrica = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<IReloj>(new RelojFijo(ahora))));
+    }
+
+    private sealed class RelojFijo(DateTimeOffset ahora) : IReloj
+    {
+        public DateTimeOffset Ahora() => ahora;
+    }
+
     private HttpClient Cliente(string? cookie = null)
     {
-        var http = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var http = fabrica.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         if (cookie is not null)
         {
             http.DefaultRequestHeaders.Add("Cookie", cookie);
@@ -516,11 +542,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NoContent, (await Login(curp, Clave)).Estado);
     }
 
-    private static string CodigoActual(string secreto) => CodigoEn(secreto, 0);
+    private string CodigoActual(string secreto) => CodigoEn(secreto, 0);
 
-    /// <summary>Código del paso actual + <paramref name="desfase"/>; la ventana acepta ±1.</summary>
-    private static string CodigoEn(string secreto, int desfase) =>
-        Totp.Codigo(Base32.Decodificar(secreto), DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30 + desfase);
+    /// <summary>Código del paso actual (el de <see cref="FijarReloj"/>) + <paramref name="desfase"/>; la ventana acepta ±1.</summary>
+    private string CodigoEn(string secreto, int desfase) =>
+        Totp.Codigo(Base32.Decodificar(secreto), (horaFija ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() / 30 + desfase);
 
     private static async Task<int> IntentosFallidos(UsuarioId id) =>
         await Escenario.Escalar<int>("SELECT intentos_fallidos FROM seguridad.usuario WHERE usuario_id = @id", new { id = id.Valor });
@@ -531,6 +557,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Cta_08_EnrolaVerificaYBloquea()
     {
+        FijarReloj();
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         Assert.False(await SegundoFactor(cookie!));
@@ -617,6 +644,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez()
     {
+        FijarReloj();
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
@@ -641,6 +669,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Cta_08_CodigoSimultaneoEntraUnaVez()
     {
+        FijarReloj();
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;
@@ -660,6 +689,7 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     [Fact]
     public async Task Rf_Cta_08_CincoFallosAlEnrolarBloquean()
     {
+        FijarReloj();
         var u = await Usuario(Rol.Director);
         var (_, cookie) = await Login(u.Correo, Clave);
         var secreto = (await Pedir("POST", "/api/v1/sesiones/actual/totp", cookie)).Cuerpo.GetProperty("secreto").GetString()!;

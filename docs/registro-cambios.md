@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Las pruebas de TOTP ya no dependen de la hora (CES, #330)
+
+- **Qué cambió:** las cuatro pruebas `Rf_Cta_08_*` que usan códigos TOTP corren contra la API con un `IReloj` fijo (`FijarReloj` en `CuentasPruebas`), y arman sus códigos con esa misma hora. Solo cambian las pruebas; la API no.
+- **Por qué:** issue #330. Con la hora real, si la ventana de 30 s cambiaba a media prueba, el código «del paso anterior» ya no era el usado y la API lo aceptaba: `Rf_Cta_08_ElMismoCodigoEntraUnaSolaVez` fallaba a veces en el CI de PR ajenos. Comprobado: pasan 15 de 15 corridas seguidas, y también con la hora de la API atrasada 10 minutos (prueba de que la API usa el reloj fijo).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca la base.
+
 ## 2026-12-09 · Optimiza fotos de las fichas de servicios (KAT-21, #203)
 
 - **Qué cambió:** las fotos de playa, letras de Coatzacoalcos y festival se convirtieron a WebP, con un máximo de 1500 px y menos de 250 KB cada una. Se actualizaron sus importaciones y se quitaron los originales.
