@@ -1,6 +1,11 @@
 # Colonias reales de Coatzacoalcos (datos de origen)
 
-Material para reemplazar las colonias ficticias (k-means con nombres inventados de `Catastro.Datagen/Reales.cs`) por colonias reales. Todavía no se usa en el código.
+Origen de las colonias reales del mapa (#495). `Catastro.Datagen` los lleva dentro del binario y `ColoniasReales.cs` los carga en `make datos`:
+
+- **Con polígono de OSM:** la colonia es ese contorno, recortado al municipio, y lleva su nombre. Si dos se enciman, el más chico se queda el área común. No se cargan los que no tienen manzanas (afueras u otro municipio, como Ixhuatlán del Sureste).
+- **Lo demás:** las manzanas se agrupan por zona, unas 35 por grupo, y cada grupo toma un nombre y un CP reales de SEPOMEX. Primero cuentan los puntos de OSM de la mancha urbana; después, el asentamiento cuyo CP está ubicado más cerca. Su dibujo es aproximado.
+- **Limpieza de SEPOMEX:** se quitan los repetidos con el mismo nombre y CP y los tipos que no son colonias (Zona industrial, Equipamiento, Ejido, Ranchería). Los nombres se comparan sin acentos ni prefijos como «Lic.» o «Coatzacoalcos».
+- **Crédito:** el mapa muestra «Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX».
 
 | Archivo | Qué trae | Fuente |
 | --- | --- | --- |
