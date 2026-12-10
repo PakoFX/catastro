@@ -19,6 +19,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Responsable de la orden de alta y lotes vacíos en 3D (PAK-20, #317)
+
+- **Qué cambió:** las órdenes de alta activas muestran al responsable del caso y permiten que continúe el trazo tras una reasignación. La migración 0072 muestra como lote vacío los predios sin construcciones vigentes y actualiza sus piezas 3D al cambiar la captura.
+- **Por qué:** el Gestor necesita identificar la orden que le corresponde desde que se abre, y la vista 3D debe basarse en las construcciones registradas en el padrón.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Si ya se aplicó la migración 0072, restaurar las funciones y reconstruir la caché de piezas 3D en una migración posterior.
 ## 2026-12-09 · Estados del tablero del personal (KAT-9, #191)
 
 - **Qué cambió:** Inicio muestra indicadores en carga, errores con reintento y accesos para el Gestor según sus permisos. Se ajustó la fecha en móvil y el mensaje cuando no hay indicadores.

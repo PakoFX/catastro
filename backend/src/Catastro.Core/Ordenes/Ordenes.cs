@@ -56,6 +56,7 @@ public sealed class OrdenTrabajo
     public required TipoTramite Tipo { get; init; }
     public required EstadoOt Estado { get; set; }
     public required UsuarioId AbiertaPor { get; init; }
+    public UsuarioId? ResponsableId { get; init; }
     public UsuarioId? EditorId { get; set; }
     public UsuarioId? AutorizadaPor { get; set; }
     public string? Observaciones { get; set; }
@@ -70,7 +71,7 @@ public sealed class OrdenTrabajo
         {
             throw new Prohibido("este paso de la orden de trabajo no te corresponde");
         }
-        if (rol == Rol.Gestor && EditorId is { } e && e != actor.UsuarioId)
+        if (rol == Rol.Gestor && (ResponsableId ?? EditorId) is { } e && e != actor.UsuarioId)
         {
             throw new Prohibido("la orden de trabajo la traza otro gestor");
         }

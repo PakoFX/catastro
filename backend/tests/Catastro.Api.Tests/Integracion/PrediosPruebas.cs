@@ -64,6 +64,17 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return p;
     }
 
+    private static Task CapturarConstrucciones(params long[] ids) => Escenario.Sql(
+        """
+        INSERT INTO catalogo.tipologia_construccion (clave, descripcion)
+        VALUES ('PRU-3D', 'Prueba de volumen') ON CONFLICT DO NOTHING;
+        INSERT INTO cartografia.construccion
+            (predio_id, tipologia_id, estado_conservacion, terminacion_obra, anio_construccion, area_m2, niveles)
+        SELECT p.id, t.tipologia_id, 'bueno', 'terminada', 2020, 40, 1
+          FROM catalogo.tipologia_construccion t CROSS JOIN unnest(@ids) p(id)
+         WHERE t.clave = 'PRU-3D';
+        """, new { ids });
+
     /// <summary>Tesela XYZ que contiene el centroide del predio.</summary>
     private static async Task<string> TeselaDe(long predio, int z)
     {
@@ -130,6 +141,47 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private sealed record Pieza3D(string Caso, int Zoom, string Parte, double Base, double Alto, string Material,
         short Variante, bool Contenida, int Huecos, bool SinCruces, string Huella);
 
+    [Fact]
+    public async Task Rf_Map_03_LoteSinConstruccionVigenteNoTieneVolumen()
+    {
+        var (http, dueno) = await Con(Rol.Ciudadano);
+        using var cliente = http;
+        var (id, uuid) = await PredioActivo(dueno);
+        await Escenario.Sql("UPDATE cartografia.predio SET uso = 'indefinido', superficie_m2 = 6000 WHERE predio_id = @id", new { id });
+        var tesela = await TeselaDe(id, 18);
+
+        async Task LoteVacio()
+        {
+            var geo = await Get(cliente, $"/api/v1/predios/{uuid}/geometria");
+            Assert.Equal(HttpStatusCode.OK, geo.Estado);
+            var p = geo.Json.GetProperty("properties");
+            Assert.Equal("baldio", p.GetProperty("categoria").GetString());
+            Assert.Equal(0, p.GetProperty("niveles").GetInt32());
+            foreach (var fondo in new[] { "plano", "satelital" })
+            {
+                var mvt = await Get(cliente, $"{tesela}?fondo={fondo}");
+                Assert.Equal(HttpStatusCode.OK, mvt.Estado);
+                Assert.True(Contiene(mvt.Cuerpo, uuid));
+                var capas = Encoding.ASCII.GetString(mvt.Cuerpo);
+                Assert.Contains("baldio", capas, StringComparison.Ordinal);
+                Assert.DoesNotContain("cuerpos", capas, StringComparison.Ordinal);
+                Assert.DoesNotContain("partes", capas, StringComparison.Ordinal);
+            }
+            Assert.False(await Uno<bool>("SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id)", new { id }));
+        }
+
+        await LoteVacio();
+        await CapturarConstrucciones(id);
+        var construida = await Get(cliente, $"/api/v1/predios/{uuid}/geometria");
+        Assert.Equal(HttpStatusCode.OK, construida.Estado);
+        Assert.Equal("casa", construida.Json.GetProperty("properties").GetProperty("categoria").GetString());
+        Assert.Contains("cuerpos", Encoding.ASCII.GetString((await Get(cliente, $"{tesela}?fondo=plano")).Cuerpo), StringComparison.Ordinal);
+        Assert.True(await Uno<bool>("SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id)", new { id }));
+
+        await Escenario.Sql("UPDATE cartografia.construccion SET vigente = false WHERE predio_id = @id", new { id });
+        await LoteVacio();
+    }
+
     /// <summary>RF-MAP-07: piezas ilustrativas dentro del lote, con detalle por zoom y fijas por predio.</summary>
     [Fact]
     public async Task Rf_Map_07_VolumenIlustrativoPorCategoria()
@@ -162,6 +214,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE predio_id = @edificio;
             """,
             new { baldio, comercio, publico, obra, enorme, escuela, industria, edificio });
+        await CapturarConstrucciones(comercio, publico, obra, enorme, escuela, industria, edificio);
 
         await using var c = new NpgsqlConnection(UrlDueno);
         async Task<Dictionary<long, (string Categoria, short Niveles, short Variante)>> Leer() =>
@@ -282,6 +335,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         int superficie, string wkt)
     {
         var (id, _) = await PredioActivo(null);
+        await CapturarConstrucciones(id);
         await using var c = new NpgsqlConnection(UrlDueno);
         await c.OpenAsync();
         await using var tx = await c.BeginTransactionAsync();
@@ -412,6 +466,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                         ORDER BY d.u LIMIT 1)
               FROM tesela t WHERE predio_id = @id
             """, new { id, lado, torre, digito });
+        await CapturarConstrucciones(id);
 
         Assert.Equal(cacheado, await Uno<bool>(
             "SELECT EXISTS (SELECT 1 FROM cartografia.pieza_3d WHERE predio_id = @id AND nivel = 'medio' AND material = 'vidrio')",
@@ -457,6 +512,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             SELECT 'urbano', 64, 'construido', geom, '01' FROM cartografia.predio WHERE predio_id = @referencia
             RETURNING predio_id
             """, new { referencia });
+        await CapturarConstrucciones(id);
         await using var c = new NpgsqlConnection(UrlDueno);
         async Task<(bool Medio, bool Alto, double X, double Altura)> Leer() =>
             await c.QuerySingleAsync<(bool, bool, double, double)>(
@@ -532,6 +588,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                    superficie_m2 = 25000, uso = 'comercial', estado_fisico = 'construido'
              WHERE predio_id = @ib;
             """, new { ia, ib, dx, dy });
+        await CapturarConstrucciones(ia, ib);
         var ctx = new Contexto(new Actor(usuario, a, Rol.Ciudadano), Guid.CreateVersion7());
         await using (var tx = await api.Pg.Iniciar(ctx))
         {

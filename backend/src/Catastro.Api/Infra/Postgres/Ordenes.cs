@@ -94,7 +94,7 @@ public sealed partial class PgTx : IRepoOrdenes
             SELECT o.ot_id, o.estado::text AS estado, o.tipo::text AS tipo, t.folio,
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    c.nombre AS colonia, o.fecha_apertura,
-                   nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor
+                   coalesce(nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), ''), eu.correo::text) AS editor
               FROM tramites.orden_trabajo o
               JOIN tramites.tramite t USING (tramite_id)
               JOIN padron.persona pe ON pe.persona_id = t.titular_id
@@ -102,7 +102,9 @@ public sealed partial class PgTx : IRepoOrdenes
                                   ORDER BY predio_id LIMIT 1) op ON true
               LEFT JOIN cartografia.predio p ON p.predio_id = op.predio_id
               LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
-              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
+              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = CASE
+                    WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
+                    THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) ELSE o.editor_id END
               LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
              WHERE o.estado::text = ANY(@estados)
              ORDER BY o.fecha_apertura
@@ -152,8 +154,8 @@ public sealed partial class PgTx : IRepoOrdenes
             """
             SELECT o.ot_id, o.tramite_id, o.estado::text AS estado, o.tipo::text AS tipo, t.folio, t.tipo::text AS tipo_tramite,
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
-                   c.nombre AS colonia, o.fecha_apertura, o.abierta_por, o.editor_id, o.observaciones,
-                   nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), '') AS editor,
+                   c.nombre AS colonia, o.fecha_apertura, o.abierta_por, eu.usuario_id AS editor_id, o.observaciones,
+                   coalesce(nullif(concat_ws(' ', ep.nombres, ep.apellido_paterno), ''), eu.correo::text) AS editor,
                    p.domicilio_declarado, o.tipo_zona::text AS zona_propuesta, o.motivo_zona,
                    coalesce(p.tipo_zona, r.tipo_zona)::text AS zona_actual,
                    ST_XMin(c.geom::box2d) AS x0, ST_YMin(c.geom::box2d) AS y0,
@@ -167,7 +169,9 @@ public sealed partial class PgTx : IRepoOrdenes
               LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
               LEFT JOIN cartografia.manzana zz ON zz.manzana_id = p.manzana_id
               LEFT JOIN cartografia.region r ON r.region_id = zz.region_id
-              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = o.editor_id
+              LEFT JOIN seguridad.usuario eu ON eu.usuario_id = CASE
+                    WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
+                    THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) ELSE o.editor_id END
               LEFT JOIN padron.persona ep ON ep.persona_id = eu.persona_id
              WHERE o.ot_id = @id
             """,
@@ -221,26 +225,32 @@ public sealed partial class PgTx : IRepoOrdenes
         long? EditorId,
         long? AutorizadaPor,
         string? Observaciones,
-        string? Tipo);
+        string Tipo,
+        long? ResponsableId);
 
     public async Task<OrdenTrabajo?> OrdenTrabajoParaActualizar(long id, CancellationToken ct = default)
     {
+        // Bloquea el caso antes de la OT para usar la asignación vigente durante toda la edición.
         var r = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenTrabajo>(Cmd(
             """
-            SELECT ot_id, tramite_id, estado::text AS estado, abierta_por, editor_id, autorizada_por, observaciones,
-                   (SELECT t.tipo::text FROM tramites.tramite t WHERE t.tramite_id = o.tramite_id) AS tipo
-              FROM tramites.orden_trabajo o WHERE ot_id = @id FOR UPDATE
+            SELECT o.ot_id, t.tramite_id, o.estado::text AS estado, o.abierta_por, o.editor_id, o.autorizada_por,
+                   o.observaciones, t.tipo::text AS tipo,
+                   CASE WHEN t.tipo = 'alta' AND o.estado NOT IN ('cerrada', 'cancelada')
+                        THEN coalesce(t.asignado_a, o.editor_id, o.abierta_por) END AS responsable_id
+              FROM tramites.tramite t
+              JOIN tramites.orden_trabajo o USING (tramite_id)
+             WHERE o.ot_id = @id FOR NO KEY UPDATE OF t FOR UPDATE OF o
             """,
             new { id },
             ct));
-        // Sin tipo: el trámite no es visible para este rol (RLS).
-        return r?.Tipo is null ? null : new OrdenTrabajo
+        return r is null ? null : new OrdenTrabajo
         {
             Id = r.OtId,
             TramiteId = new TramiteId(r.TramiteId),
             Tipo = EnumBd.Parse<TipoTramite>(r.Tipo),
             Estado = EnumBd.Parse<EstadoOt>(r.Estado),
             AbiertaPor = new UsuarioId(r.AbiertaPor),
+            ResponsableId = r.ResponsableId is { } responsable ? new UsuarioId(responsable) : null,
             EditorId = r.EditorId is { } e ? new UsuarioId(e) : null,
             AutorizadaPor = r.AutorizadaPor is { } a ? new UsuarioId(a) : null,
             Observaciones = r.Observaciones,
