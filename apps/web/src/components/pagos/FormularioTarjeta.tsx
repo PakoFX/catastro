@@ -71,7 +71,14 @@ export function FormularioTarjeta({ folio, onCargo, onEnviando }: { folio: strin
     <Form {...form}>
       <form id={FORMULARIO_TARJETA} onSubmit={form.handleSubmit(enviar)} noValidate autoComplete="off" className="flex flex-col gap-1">
         <TarjetasAceptadas />
-        <Campo control={form.control} name="numero" etiqueta="Número de tarjeta" inputMode="numeric" autoComplete="cc-number" />
+        <Campo control={form.control} name="numero" etiqueta="Número de tarjeta">
+          {(campo) => (
+            <Input {...campo} inputMode="numeric" autoComplete="cc-number" onChange={(e) => {
+              e.currentTarget.value = digitos(e.currentTarget.value).slice(0, 19).match(/.{1,4}/g)?.join(' ') ?? ''
+              campo.onChange?.(e)
+            }} />
+          )}
+        </Campo>
         <Campo control={form.control} name="titular" etiqueta="Nombre como aparece en la tarjeta" autoComplete="cc-name" />
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <Campo control={form.control} name="vencimiento" etiqueta="Vencimiento">

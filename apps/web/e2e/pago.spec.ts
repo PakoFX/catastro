@@ -21,7 +21,7 @@ const detalle = {
   titular: 'DEMO CIU',
   clave: '0104000010100100200006',
   direccion: 'Benito Juárez 102',
-  eventos: [],
+  eventos: [] as { a: string; creado_en: string }[],
   requisitos: [],
 }
 const sinCargo = {
@@ -46,8 +46,8 @@ const conCargo = { ...sinCargo, orden: { estado: 'pendiente', fecha_limite: '202
 /** API simulado. `esperar` retiene las respuestas del trámite y del pago hasta que se suelte. */
 async function simularApi(
   page: Page,
-  { esperar, pagoInicial = sinCargo, tipo = 'cedula', estado = detalle.estado }: {
-    esperar?: Promise<void>; pagoInicial?: object; tipo?: 'cedula' | 'predial' | 'alta'; estado?: string
+  { esperar, pagoInicial = sinCargo, tipo = 'cedula', estado = detalle.estado, eventos = detalle.eventos }: {
+    esperar?: Promise<void>; pagoInicial?: object; tipo?: 'cedula' | 'predial' | 'alta'; estado?: string; eventos?: { a: string; creado_en: string }[]
   } = {},
 ) {
   let pago = pagoInicial
@@ -55,7 +55,7 @@ async function simularApi(
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: sesion }))
   await page.route(`**/api/v1/tramites/${FOLIO}`, async (r) => {
     await esperar
-    await r.fulfill({ json: { ...detalle, tipo, estado } })
+    await r.fulfill({ json: { ...detalle, tipo, estado, eventos } })
   })
   await page.route(`**/api/v1/tramites/${FOLIO}/caso`, (r) =>
     r.fulfill({ json: { mio: false, falta_aceptar: false, visitas: [], tipos_documento: [] } }),
@@ -155,6 +155,7 @@ for (const caso of [
     await simularApi(page, {
       tipo: caso.tipo,
       estado: caso.estado,
+      eventos: [{ a: 'pagado', creado_en: '2026-12-09T12:00:00Z' }],
       pagoInicial: {
         ...conCargo,
         orden: { ...conCargo.orden, estado: 'pagada' },
@@ -164,10 +165,33 @@ for (const caso of [
     for (const ruta of [RUTA, `/mis-tramites/${FOLIO}`]) {
       await page.goto(ruta)
       await expect(page.getByText(caso.mensaje, { exact: true })).toBeVisible()
+      if (ruta === RUTA) {
+        const pasos = page.getByRole('list', { name: 'Avance del trámite' })
+        const etiquetas = caso.tipo === 'alta'
+          ? ['Datos y documentos', 'Pago', 'Visita y trazo', 'Autorización del plano']
+          : ['Datos del predio', 'Documentos', 'Pago', 'Emisión']
+        await expect(pasos.getByRole('listitem')).toHaveText(etiquetas)
+        await expect(pasos.locator('[aria-current="step"]')).toHaveText(etiquetas[3]!)
+      }
       await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000005/ })).toBeVisible()
     }
   })
 }
+
+test('KAT-25: el alta pagada muestra la visita y el trazo como paso actual', async ({ page }) => {
+  await simularApi(page, { tipo: 'alta', estado: 'pagado' })
+  await page.goto(RUTA)
+  const pasos = page.getByRole('list', { name: 'Avance del trámite' })
+  await expect(pasos.locator('[aria-current="step"]')).toHaveText('Visita y trazo')
+})
+
+test('KAT-25: autorizar los cobros del alta precede al pago', async ({ page }) => {
+  await simularApi(page, { tipo: 'alta', estado: 'por_autorizar' })
+  await page.goto(RUTA)
+  const pasos = page.getByRole('list', { name: 'Avance del trámite' })
+  await expect(pasos.locator('[aria-current="step"]')).toHaveText('Datos y documentos')
+  await expect(page.getByRole('radio', { name: /Tarjeta de cr.dito/ })).toHaveCount(0)
+})
 
 test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
@@ -180,6 +204,7 @@ test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ pa
         setId() {}, setApiKey() {}, setSandboxMode() {},
         deviceData: { setup() { return 'sesion-demo' } },
         token: { create(datos, listo) {
+          document.body.dataset.numeroPrueba = datos.card_number
           document.body.dataset.vencimientoPrueba = datos.expiration_month + '/' + datos.expiration_year
           listo({ data: { id: 'token-demo' } })
         } }
@@ -187,7 +212,9 @@ test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ pa
     ` })
   })
   await page.goto(RUTA)
-  await page.getByLabel('Número de tarjeta').fill('4111111111111111')
+  const numero = page.getByLabel('Número de tarjeta')
+  await numero.fill('4111111111111111')
+  await expect(numero).toHaveValue('4111 1111 1111 1111')
   await page.getByLabel('Nombre como aparece en la tarjeta').fill('Usuario Demo')
   await page.getByLabel('CVV').fill('123')
   const vencimiento = page.getByLabel('Vencimiento')
@@ -208,6 +235,7 @@ test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ pa
   await pagar.click()
   expect((await solicitud).postDataJSON()).toEqual({ metodo: 'card', source_id: 'token-demo', device_session_id: 'sesion-demo' })
   await expect(page.locator('body')).toHaveAttribute('data-vencimiento-prueba', '12/26')
+  await expect(page.locator('body')).toHaveAttribute('data-numero-prueba', '4111111111111111')
 })
 
 test('RF-PAG-03 · generar el cargo SPEI no mueve lo que ya estaba', async ({ page }) => {

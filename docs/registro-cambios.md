@@ -26,6 +26,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Formato de tarjeta y avance del alta (KAT-25, #305)
+
+- **Qué cambió:** el número de tarjeta se muestra en grupos de cuatro y se tokeniza solo con dígitos. El avance del alta indica visita y trazo, seguidos de la autorización del plano.
+- **Por qué:** facilitar la captura y explicar qué sigue después del pago de un alta.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Cambio de clasificación de un predio: el Gestor propone y el Director autoriza (EVE-11, #223)
 
 - **Qué cambió:**
