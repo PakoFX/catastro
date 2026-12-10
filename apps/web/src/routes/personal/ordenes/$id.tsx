@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
 import { Fragment, useDeferredValue, useEffect, useState } from 'react'
 import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
@@ -75,9 +75,7 @@ function Orden() {
   const cambiarLote = (i: number) => (v: Vertice[]) => setLotes((ls) => ls.map((l, j) => (j === i ? v : l)))
   return (
     <div className="flex flex-col gap-4">
-      <Link to="/personal/ordenes" className="flex items-center gap-1 text-sd font-semibold text-primary">
-        <ArrowLeft className="size-4" aria-hidden /> Órdenes de trabajo
-      </Link>
+      <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
       <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
         <MapaEditor
           lotes={manzanaPropuesta ? [manzanaPropuesta] : lotes}

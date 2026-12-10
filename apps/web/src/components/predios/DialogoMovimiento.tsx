@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useSolicitarMovimiento } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
-import { formatoClave } from '@/lib/formato'
+import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { aplicarErrorApi } from '@/lib/formulario'
 
 const TEXTOS = {
@@ -115,7 +115,7 @@ export function DialogoMovimiento({
                   <span className="flex flex-col">
                     <span className="font-mono text-sd">{formatoClave(p.clave)}</span>
                     <span className="text-sd text-muted-foreground">
-                      {[p.calle_frente, p.numero_postal, p.colonia].filter(Boolean).join(' ') || 'Sin dirección'} · {p.superficie_m2} m²
+                      {formatoDireccion(p, { separador: ' ' })} · {p.superficie_m2} m²
                     </span>
                   </span>
                 </label>

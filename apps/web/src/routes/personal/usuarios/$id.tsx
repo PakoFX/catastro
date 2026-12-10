@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
+import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
@@ -55,9 +55,7 @@ function DetalleUsuario() {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Link to="/personal/usuarios" search={{ pagina: 1 }} className="inline-flex w-fit items-center gap-2 text-sd font-semibold text-primary hover:underline">
-        <ArrowLeft className="size-4" aria-hidden /> Usuarios
-      </Link>
+      <EnlaceRegreso to="/personal/usuarios" search={{ pagina: 1 }}>Usuarios</EnlaceRegreso>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-serif text-h1 font-normal">{u.nombre}</h1>

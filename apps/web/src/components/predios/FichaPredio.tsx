@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Chip } from '@/components/datos/Chip'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { FichaPredioOutput } from '@/lib/api/modelos'
-import { formatoClave, formatoDia, formatoPesos, formatoSuperficie, hoyLocal } from '@/lib/formato'
+import { formatoClave, formatoDia, formatoDireccion, formatoPesos, formatoSuperficie, hoyLocal } from '@/lib/formato'
 
 /** Ficha del predio seleccionado (RF-MAP-04). `children` = acciones (trámites). */
 export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; children?: ReactNode }) {
@@ -15,7 +15,7 @@ export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; ch
       <header className="flex items-start justify-between gap-3">
         <div>
           <h2 id="ficha-titulo" className="text-sh1 font-semibold">
-            {ficha.calle_frente ?? 'Sin calle'} {ficha.numero_postal}
+            {formatoDireccion(ficha, { incluirColonia: false })}
           </h2>
           <p className="text-sd text-muted-foreground">
             {ficha.colonia} · CP {ficha.codigo_postal ?? '—'}

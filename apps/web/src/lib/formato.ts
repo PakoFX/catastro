@@ -19,5 +19,23 @@ export const formatoSuperficie = (m2?: string | null) => (m2 ? `${metros.format(
 export const formatoClave = (clave?: string | null) =>
   clave?.replace(/^(\d{2})(\d{3})(\d{4})(\d{2})(\d{3})(\d{3})(\d{2})(\d{2})(\d)$/, '$1 $2 $3 $4 $5 $6 $7 $8 $9') ?? '—'
 
+export type DatosDireccion = {
+  calle_frente?: string | null
+  numero_postal?: string | null
+  colonia?: string | null
+}
+
+/** Dirección corta de un predio, con separador configurable para textos y listados. */
+export const formatoDireccion = (
+  predio?: DatosDireccion | null,
+  opciones: { incluirColonia?: boolean; separador?: string } = {},
+) => {
+  if (!predio) return ''
+  const calle = [predio.calle_frente?.trim(), predio.numero_postal?.trim()].filter(Boolean).join(' ')
+  const partes = [calle]
+  if (opciones.incluirColonia !== false && predio.colonia?.trim()) partes.push(predio.colonia.trim())
+  return partes.filter(Boolean).join(opciones.separador ?? ', ') || 'Sin dirección'
+}
+
 /** Hoy en Coatzacoalcos (UTC−6 fijo), como `AAAA-MM-DD`. */
 export const hoyLocal = () => new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10)

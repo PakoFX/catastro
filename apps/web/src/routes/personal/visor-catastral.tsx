@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { getBuscarQueryOptions, getFichaQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { BuscarParams } from '@/lib/api/modelos/buscarParams.zod'
 import { ZONAS } from '@/lib/ordenes'
+import { formatoDireccion } from '@/lib/formato'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
@@ -162,7 +163,7 @@ function VisorCatastral() {
                       >
                         <span className="font-semibold text-foreground">{item.clave}</span>
                         <span className="text-muted-foreground truncate">
-                          {item.calle_frente} {item.numero_postal} · {item.colonia}
+                          {formatoDireccion(item, { separador: ' · ' })}
                         </span>
                         {item.titular && (
                           <span className="text-primary font-medium text-[11px] truncate">

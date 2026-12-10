@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { MiPredioOutput } from '@/lib/api/modelos'
-import { formatoClave } from '@/lib/formato'
+import { formatoClave, formatoDireccion } from '@/lib/formato'
 
 /** Lista seleccionable de predios; es la vía de teclado y lector de pantalla equivalente al mapa. */
 export function ListaMisPredios({
@@ -31,14 +31,14 @@ export function ListaMisPredios({
       <Select value={actual?.uuid ?? ''} onValueChange={onSeleccionar}>
         <SelectTrigger id={id} className="w-full min-w-0 text-sm">
           <SelectValue placeholder="Selecciona un predio">
-            {actual && <span className="truncate">{direccion(actual)}</span>}
+            {actual && <span className="truncate">{formatoDireccion(actual, { incluirColonia: false })}</span>}
           </SelectValue>
         </SelectTrigger>
         <SelectContent position="popper" align="start" className="w-(--radix-select-trigger-width) min-w-0">
           {predios.map((p) => (
-            <SelectItem key={p.uuid} value={p.uuid} textValue={direccion(p)} className="py-2">
+            <SelectItem key={p.uuid} value={p.uuid} textValue={formatoDireccion(p, { incluirColonia: false })} className="py-2">
               <span className="grid min-w-0 gap-0.5">
-                <span className="truncate font-semibold">{direccion(p)}</span>
+                <span className="truncate font-semibold">{formatoDireccion(p, { incluirColonia: false })}</span>
                 <span className="truncate text-xs text-muted-foreground">
                   {[p.colonia, formatoClave(p.clave)].filter(Boolean).join(' · ')}
                 </span>
@@ -49,8 +49,4 @@ export function ListaMisPredios({
       </Select>
     </div>
   )
-}
-
-function direccion(predio: MiPredioOutput) {
-  return [predio.calle_frente ?? 'Sin calle', predio.numero_postal].filter(Boolean).join(' ')
 }

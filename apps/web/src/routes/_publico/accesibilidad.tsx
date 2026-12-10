@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { SeccionLegal } from '@/components/marco/SeccionLegal'
+import { SeccionInformativa } from '@/components/marco/SeccionInformativa'
 
 export const Route = createFileRoute('/_publico/accesibilidad')({
   head: () => ({ meta: [{ title: 'Accesibilidad · Catastro Coatzacoalcos' }] }),
@@ -18,7 +18,7 @@ function Accesibilidad() {
           Telecomunicaciones y Radiodifusión.
         </p>
       </header>
-      <SeccionLegal titulo="Qué puedes hacer en este sitio">
+      <SeccionInformativa titulo="Qué puedes hacer en este sitio">
         <ul className="flex list-disc flex-col gap-2 pl-6">
           <li>Agrandar el texto hasta 125 % desde la barra superior, o hasta 200 % con el zoom del navegador, sin perder contenido.</li>
           <li>Cambiar a tema oscuro; ambos temas cumplen un contraste mínimo de 4.5:1.</li>
@@ -27,19 +27,19 @@ function Accesibilidad() {
           <li>Llenar formularios sin que la página se mueva al aparecer un error.</li>
           <li>Desactivar animaciones: respetamos la preferencia de movimiento reducido de tu sistema.</li>
         </ul>
-      </SeccionLegal>
-      <SeccionLegal titulo="Limitaciones conocidas">
+      </SeccionInformativa>
+      <SeccionInformativa titulo="Limitaciones conocidas">
         <ul className="flex list-disc flex-col gap-2 pl-6">
           <li>El mapa de predios es visual; toda la información de un predio también está en su ficha en texto.</li>
           <li>Los documentos PDF firmados incluyen texto seleccionable, pero aún no tienen etiquetas de estructura.</li>
         </ul>
-      </SeccionLegal>
-      <SeccionLegal titulo="¿Encontraste una barrera?">
+      </SeccionInformativa>
+      <SeccionInformativa titulo="¿Encontraste una barrera?">
         <p>
           Escríbenos a <a href="mailto:catastro@pakofx.online" className="font-semibold text-primary underline">catastro@pakofx.online</a>{' '}
           o llama al 921 000 0000, ext. 1200. También te atendemos en ventanilla, en el Palacio Municipal.
         </p>
-      </SeccionLegal>
+      </SeccionInformativa>
       <p className="text-sd text-muted-foreground">Última revisión: noviembre de 2026.</p>
     </article>
   )

@@ -3,10 +3,8 @@ import { useState, type ReactNode } from 'react'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SelectorOpciones } from '@/components/datos/SelectorOpciones'
 import { cn } from '@/lib/utils'
-
-const TODOS = '__todos'
 
 /** Barra de filtros en una fila sobre la tabla. */
 export function BarraFiltros({ children }: { children: ReactNode }) {
@@ -51,21 +49,14 @@ export function FiltroOpciones({
   className?: string
 }) {
   return (
-    <div className={cn('grid w-48 gap-1.5', className)}>
-      <Label htmlFor={id}>{etiqueta}</Label>
-      <Select value={valor ?? TODOS} onValueChange={(v) => onCambiar(v === TODOS ? undefined : v)}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={TODOS}>Todos</SelectItem>
-          {opciones.map((o) => (
-            <SelectItem key={o.valor} value={o.valor}>
-              {o.etiqueta}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <SelectorOpciones
+      id={id}
+      etiqueta={etiqueta}
+      valor={valor}
+      opciones={opciones}
+      onCambiar={onCambiar}
+      todos="Todos"
+      className={cn('w-48', className)}
+    />
   )
 }
