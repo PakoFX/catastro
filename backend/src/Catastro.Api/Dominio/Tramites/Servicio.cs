@@ -523,8 +523,8 @@ public static class ServicioTramites
     {
         ArgumentNullException.ThrowIfNull(almacen);
         await using var tx = await almacen.Iniciar(ctx, ct);
-        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-        var d = await tx.DocumentoDelTramite(t.Id, ct);
+        var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+        var d = await tx.DocumentoDelTramite(t, ct);
         await tx.Confirmar(ct);
         return d;
     }
@@ -550,8 +550,8 @@ public static class ServicioTramites
         AcuseTramite? a;
         await using (var tx = await almacen.Iniciar(ctx, ct))
         {
-            var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-            a = await tx.AcuseDelTramite(t.Id, ct);
+            var t = await tx.TramiteVisible(folio, ct) ?? throw new NoEncontrado("trámite");
+            a = await tx.AcuseDelTramite(t, ct);
             await tx.Confirmar(ct);
         }
         return a is null ? throw new NoEncontrado("acuse") : (a.Folio, await archivos.Leer(a.PdfLlave, ct));

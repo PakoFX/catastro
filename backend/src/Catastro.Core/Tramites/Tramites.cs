@@ -390,6 +390,9 @@ public interface IRepoTramites
     /// <summary><c>SELECT … FOR UPDATE</c> por folio: nadie más lo cambia hasta el commit.</summary>
     Task<Tramite?> TramiteParaActualizar(string folio, CancellationToken ct = default);
 
+    /// <summary>El trámite que RLS deja ver, sin candado: para leer. <c>FOR UPDATE</c> también exige la política de UPDATE, y el Administrador solo lee.</summary>
+    Task<TramiteId?> TramiteVisible(string folio, CancellationToken ct = default);
+
     /// <summary>DIO-5: folio y cuándo entró el trámite a observaciones la última vez; <c>null</c> si nunca entró.</summary>
     Task<(string Folio, DateTimeOffset Desde)?> UltimasObservaciones(TramiteId tramite, CancellationToken ct = default);
 
