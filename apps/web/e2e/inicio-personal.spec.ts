@@ -123,7 +123,7 @@ for (const rol of ['GES', 'DIR'] as const) {
     })
     await page.route('**/api/v1/tramites/*/cobros', (peticion) => peticion.fulfill({
       json: {
-        listo: false, tarifas: [],
+        listo: false, tarifas: [], avisos: [],
         propuesta: peticion.request().url().includes('000043')
           ? { estado: 'por_autorizar', monto: '500.00', conceptos: [] }
           : null,

@@ -13,6 +13,7 @@ export * from './agregarDiaBody.zod';
 export * from './altaPersonal.zod';
 export * from './altaPersonalBody.zod';
 export * from './avaluoCaptura.zod';
+export * from './avisoCobro.zod';
 export * from './bandejaParams.zod';
 export * from './bimestreAdeudado.zod';
 export * from './bloquearBody.zod';
