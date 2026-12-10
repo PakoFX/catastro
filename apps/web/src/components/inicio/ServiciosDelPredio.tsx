@@ -3,10 +3,10 @@ import { FileCheck2, FileText, Layers, MapPinOff, PanelsTopLeft, ReceiptText } f
 
 import bandera from '@/assets/ficha-bandera.webp'
 import ciudad from '@/assets/ficha-ciudad-dia.webp'
-import festival from '@/assets/ficha-festival.jpg'
-import letras from '@/assets/ficha-letras-coatza.jpeg'
+import festival from '@/assets/ficha-festival.webp'
+import letras from '@/assets/ficha-letras-coatza.webp'
 import malecon from '@/assets/ficha-malecon.webp'
-import playa from '@/assets/ficha-playa.jpg'
+import playa from '@/assets/ficha-playa.webp'
 import { FichaServicio } from '@/components/inicio/FichaServicio'
 import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
 

@@ -21,7 +21,7 @@ import escollera from '@/assets/banner-ayuda-escollera.webp'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
+import { FICHAS_SERVICIOS, requisitoRepresentacionPredioAjeno } from '@/lib/fichas-servicios'
 
 export const Route = createFileRoute('/_publico/ayuda')({
   head: () => ({ meta: [{ title: 'Preguntas Frecuentes · Catastro Coatzacoalcos' }] }),
@@ -81,7 +81,7 @@ const PREGUNTAS: Pregunta[] = [
           <li>CURP o RFC del titular.</li>
           <li>Plano o croquis con medidas y colindancias de las construcciones existentes.</li>
           <li>Fotografías impresas de las fachadas y exteriores del predio (a color y con fecha).</li>
-          <li>Carta poder simple en caso de acudir mediante representante.</li>
+          <li>{requisitoRepresentacionPredioAjeno}</li>
         </ul>
         <p className="text-sd text-muted-foreground mt-2">
           Para personas morales se adiciona el Acta Constitutiva y el poder notarial del representante legal.

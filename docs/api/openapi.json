@@ -3201,6 +3201,47 @@
         }
       }
     },
+    "/api/v1/predios/vincular/sugerencias": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Predios a la CURP o RFC de la cuenta que aún no ve (RF-VIN-05). Datos mínimos, sin acceso.\nSe vinculan con el folio del último recibo predial. Permiso: `predio:vincular:propios`.",
+        "operationId": "sugerencias_vinculacion",
+        "responses": {
+          "200": {
+            "description": "Predios sugeridos (puede ir vacía)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SugerenciasVinculacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios/{uuid}": {
       "get": {
         "tags": [
@@ -5389,7 +5430,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante cancela un trámite que sigue en «recibido».\nPermiso: ser quien lo solicitó.",
+        "summary": "El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de\nenviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).\nPermiso: ser quien lo solicitó.",
         "operationId": "cancelar",
         "parameters": [
           {
@@ -5444,7 +5485,7 @@
             }
           },
           "409": {
-            "description": "Ya no está en «recibido»",
+            "description": "Ya no se puede cancelar; `detail` dice por qué",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11364,6 +11405,34 @@
           }
         ]
       },
+      "CancelacionTramite": {
+        "type": "object",
+        "description": "Si el solicitante puede cancelar su trámite (DIO-12).",
+        "required": [
+          "puede"
+        ],
+        "properties": {
+          "puede": {
+            "type": "boolean",
+            "description": "Se puede cancelar ahora: en «recibido» siempre; en «en revisión», hasta una hora después de enviarlo, si ningún Gestor lo lleva y no hay cobros propuestos."
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Hora límite para cancelar en «en revisión»; `null` si no la hay o ya no se puede."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué ya no se puede cancelar en «en revisión»."
+          }
+        }
+      },
       "DetalleTramite": {
         "allOf": [
           {
@@ -11409,6 +11478,17 @@
                   "null"
                 ],
                 "description": "Nombre del Director que firmó. Solo para el personal; `null` para los demás."
+              },
+              "cancelacion": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CancelacionTramite",
+                    "description": "Si se puede cancelar; `null` para quien no lo solicitó."
+                  }
+                ]
               }
             }
           }
@@ -12858,6 +12938,36 @@
           }
         }
       },
+      "PredioSugerido": {
+        "type": "object",
+        "description": "RF-VIN-05: predio que se sugiere por la CURP o el RFC de la cuenta. Datos mínimos: no da acceso.",
+        "required": [
+          "colonia",
+          "tipo_predio",
+          "termina_en"
+        ],
+        "properties": {
+          "colonia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Centro Histórico"
+          },
+          "termina_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Últimos 4 dígitos de la clave catastral.",
+            "example": "0008"
+          },
+          "tipo_predio": {
+            "type": "string",
+            "example": "urbano"
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común a todos los endpoints.",
@@ -14033,6 +14143,30 @@
             "type": "string",
             "description": "Clave del tipo de documento (`INE`, `PREDIAL`…).",
             "example": "INE"
+          }
+        }
+      },
+      "SugerenciasVinculacion": {
+        "type": "object",
+        "description": "RF-VIN-05: predios que se sugieren para vincular. Se vinculan con el folio del último recibo predial.",
+        "required": [
+          "identificador",
+          "predios"
+        ],
+        "properties": {
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CURP o RFC de la cuenta con que coinciden; null si no hay sugerencias.",
+            "example": "LOOA531113HTCPBN07"
+          },
+          "predios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PredioSugerido"
+            }
           }
         }
       },

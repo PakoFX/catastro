@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 
 import { SeccionInformativa } from '@/components/marco/SeccionInformativa'
+import { requisitoRepresentacionPredioAjeno } from '@/lib/fichas-servicios'
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
@@ -187,7 +188,7 @@ function PaginaAvisoPrivacidad() {
                       <li>Plano o croquis con medidas de todas las construcciones existentes.</li>
                       <li>Fotografías impresas coincidentes con el plano o croquis presentado (no fotos de interiores).</li>
                       <li>Licencia de construcción (solo para las manifestaciones de construcción).</li>
-                      <li>Carta poder (en caso de no ser el propietario titular).</li>
+                      <li>{requisitoRepresentacionPredioAjeno}</li>
                     </ul>
                   </div>
 
@@ -201,7 +202,7 @@ function PaginaAvisoPrivacidad() {
                       <li>Plano o croquis con medidas de todas las construcciones existentes.</li>
                       <li>Fotografías impresas coincidentes con el plano o croquis presentado (no fotos de interiores).</li>
                       <li>Licencia de construcción (solo para las manifestaciones de construcción).</li>
-                      <li>Carta poder notariada.</li>
+                      <li>{requisitoRepresentacionPredioAjeno}</li>
                       <li>Acta Constitutiva debidamente inscrita.</li>
                     </ul>
                   </div>
@@ -344,7 +345,7 @@ function PaginaAvisoPrivacidad() {
                       <li>Recibo del impuesto predial al corriente (original y copia).</li>
                       <li>Identificación oficial del propietario.</li>
                       <li>RFC o CURP.</li>
-                      <li>Carta poder (en caso de no ser el propietario titular).</li>
+                      <li>{requisitoRepresentacionPredioAjeno}</li>
                     </ul>
                   </div>
 

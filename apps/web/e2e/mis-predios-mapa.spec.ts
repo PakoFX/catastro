@@ -137,3 +137,54 @@ test('RF-TRA · Mis predios muestra solo el trámite elegido y lo conserva al ca
   await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText(/Servicio elegido/)).toHaveCount(0)
 })
+
+test('EVE-8 · RF-VIN-05 · el diálogo sugiere los predios a la CURP de la cuenta sin mover el formulario', async ({ page }) => {
+  await simularApi(page)
+  let responder: () => void = () => {}
+  const listo = new Promise<void>((r) => (responder = r))
+  await page.route('**/api/v1/predios/vincular/sugerencias', async (r) => {
+    await listo
+    await r.fulfill({
+      json: {
+        identificador: 'LOOA531113HTCPBN07',
+        predios: [
+          { colonia: 'Centro', tipo_predio: 'urbano', termina_en: '0008' },
+          { colonia: null, tipo_predio: 'rural', termina_en: null },
+        ],
+      },
+    })
+  })
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  const identificador = dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' })
+  const folio = dialogo.getByRole('textbox', { name: 'Folio del último recibo predial' })
+  const vincular = dialogo.getByRole('button', { name: 'Vincular', exact: true })
+
+  await sinBrincos(page, { identificador, folio, vincular }, async () => {
+    responder()
+    await expect(dialogo.getByText('clave que termina en 0008')).toBeVisible()
+  })
+  await expect(dialogo.getByText('clave que termina en 0008')).toBeVisible()
+  await expect(dialogo.getByText('Colonia sin registrar')).toBeVisible()
+  await expect(dialogo.getByText('aún sin clave')).toBeVisible()
+
+  await dialogo.getByRole('button', { name: /Centro/ }).click()
+  await expect(identificador).toHaveValue('LOOA531113HTCPBN07')
+  await expect(folio).toBeFocused()
+})
+
+test('EVE-8 · sin sugerencias el diálogo lo dice en el mismo espacio', async ({ page }) => {
+  await simularApi(page)
+  await page.route('**/api/v1/predios/vincular/sugerencias', (r) => r.fulfill({ json: { identificador: null, predios: [] } }))
+  await page.goto('/mis-predios')
+  await expect(page.getByRole('heading', { name: 'Hidalgo 12', level: 2 })).toBeVisible({ timeout: 15_000 })
+  await page.getByText('Agregar predios', { exact: true }).click()
+  await page.getByRole('button', { name: 'Vincular predio' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Vincular un predio' })
+  await expect(dialogo.getByRole('textbox', { name: 'CURP o RFC del propietario' })).toBeVisible()
+  await expect(dialogo.getByText('No encontramos predios a tu CURP o RFC', { exact: false })).toBeVisible()
+  await expect(dialogo.getByRole('button', { name: /clave que termina/ })).toHaveCount(0)
+})

@@ -51,10 +51,10 @@ El Director y el personal con permiso tienen además un **visor municipal** (`/p
 | --- | --- |
 | ![Portada pública](docs/capturas/01-portada.jpg) | ![Mis predios del ciudadano](docs/capturas/02-mis-predios.jpg) |
 | Portada pública | Mis predios: lista, ficha y mapa |
-| ![Mis predios en 3D sobre el satelital](docs/capturas/03-mis-predios-3d.jpg) | ![Visor municipal del personal](docs/capturas/04-visor-municipal.jpg) |
-| El mismo predio en 3D sobre el satelital | Visor municipal del personal, por regiones |
+| ![Vista 3D sobre el satelital](docs/capturas/03-vista-3d.jpg) | ![Visor municipal del personal](docs/capturas/04-visor-municipal.jpg) |
+| Vista 3D sobre el satelital: cada predio con su volumen ilustrativo | Visor municipal del personal, por regiones |
 
-Salen de la app local con datos ficticios. Para volver a tomarlas después de un cambio de diseño: `make all` y luego `make capturas`.
+Salen de la app local con datos ficticios. Para volver a tomarlas después de un cambio de diseño: `make all` y luego `make capturas` (con `CAPTURA_3D_BUSCAR=<clave de un predio con edificio>` para acercar la vista 3D).
 
 ---
 
@@ -264,15 +264,15 @@ El detalle, casilla por casilla, está en [`PLAN.md`](PLAN.md).
 
 Cada módulo tiene un dueño; las tareas viven en los [issues](https://github.com/PakoFX/catastro/issues) y el reparto completo está en [`docs/tareas/README.md`](docs/tareas/README.md).
 
-| Quién | Módulos |
-| --- | --- |
-| Pako ([@PakoFX](https://github.com/PakoFX)) | Mapa y 3D, editor cartográfico, valores, estadísticas, despliegue, CI y releases |
-| Kat ([@KatiaChable](https://github.com/KatiaChable)) | Portal y diseño de todas las pantallas |
-| César ([@cesar-trujillo](https://github.com/cesar-trujillo)) | Cuentas y acceso, roles y permisos, firma de documentos |
-| Eve ([@EveAz-c](https://github.com/EveAz-c)) | Vinculación de predios y movimientos catastrales |
-| Diony ([@DionyDRz](https://github.com/DionyDRz)) | Trámites, documentos y validación |
-| Miguel ([@CarMig212](https://github.com/CarMig212)) | Casos y bandeja, administración y bitácora |
-| Jessica ([@JessicaHZ](https://github.com/JessicaHZ)) | Pagos y recibos, verificador público |
+| Quién | Área | Módulos |
+| --- | --- | --- |
+| Pako ([@PakoFX](https://github.com/PakoFX)) | **Cartografía e infraestructura** (GIS · DevOps) | Mapa y 3D, editor cartográfico, valores, estadísticas, despliegue, CI y releases |
+| Kat ([@KatiaChable](https://github.com/KatiaChable)) | **Frontend** (UI/UX) | Portal y diseño de todas las pantallas |
+| César ([@cesar-trujillo](https://github.com/cesar-trujillo)) | **Seguridad y acceso** | Cuentas y acceso, roles y permisos, firma de documentos |
+| Eve ([@EveAz-c](https://github.com/EveAz-c)) | **Padrón y movimientos** | Vinculación de predios y movimientos catastrales |
+| Diony ([@DionyDRz](https://github.com/DionyDRz)) | **Trámites y documentos** | Trámites, documentos y validación |
+| Miguel ([@CarMig212](https://github.com/CarMig212)) | **Operación del personal** | Casos y bandeja, administración y bitácora |
+| Jessica ([@JessicaHZ](https://github.com/JessicaHZ)) | **Pagos** | Pagos y recibos, verificador público |
 
 ¿Quieres colaborar? Lee [`AGENTS.md`](AGENTS.md): cómo se levanta en local, cómo se trabaja (rama → PR → CI en verde → «Rebase and merge») y qué hacer si algo falla.
 

@@ -12,10 +12,24 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Optimiza fotos de las fichas de servicios (KAT-21, #203)
+
+- **Qué cambió:** las fotos de playa, letras de Coatzacoalcos y festival se convirtieron a WebP, con un máximo de 1500 px y menos de 250 KB cada una. Se actualizaron sus importaciones y se quitaron los originales.
+- **Por qué:** aligerar las fichas que aparecen en la portada, especialmente en teléfonos.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Optimización de banners y fichas de servicio (KAT-17, #199)
 
 - **Qué cambió:** seis imágenes JPG se convirtieron a WebP, se actualizaron sus imports y se retiraron los originales; cada WebP queda por debajo de 250 KB.
 - **Por qué:** reducir el peso de descarga de banners y fotografías del portal.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-09 · Requisitos de representación en textos públicos (KAT-23, #368)
+
+- **Qué cambió:** fichas de servicios, Ayuda y aviso de privacidad especifican instrumento público o carta poder notariada para trámites de predios ajenos.
+- **Por qué:** alinear la información pública con los requisitos del expediente y evitar que el ciudadano presente una carta poder simple.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
@@ -26,12 +40,32 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-09 · Áreas del equipo en el README y captura 3D que sí muestra los edificios
+
+- **Qué cambió:** la tabla «Equipo» del README lleva el área de cada quien (Frontend, Cartografía e infraestructura, Seguridad y acceso, Padrón y movimientos, Trámites y documentos, Operación del personal y Pagos). La captura 3D (`docs/capturas/03-vista-3d.jpg`, antes `03-mis-predios-3d.jpg`) se toma en el visor del personal, acercada a un predio con edificio con `CAPTURA_3D_BUSCAR`: los predios del ciudadano demo son baldíos y la vista salía sin volúmenes.
+- **Por qué:** pedido de Pako al revisar la portada del repositorio.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <commit>`.
+
 ## 2026-12-09 · Responsable de la orden de alta y lotes vacíos en 3D (PAK-20, #317)
 
 - **Qué cambió:** las órdenes de alta activas muestran al responsable del caso y permiten que continúe el trazo tras una reasignación. La migración 0072 muestra como lote vacío los predios sin construcciones vigentes y actualiza sus piezas 3D al cambiar la captura.
 - **Por qué:** el Gestor necesita identificar la orden que le corresponde desde que se abre, y la vista 3D debe basarse en las construcciones registradas en el padrón.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`. Si ya se aplicó la migración 0072, restaurar las funciones y reconstruir la caché de piezas 3D en una migración posterior.
+## 2026-12-09 · El ciudadano puede cancelar hasta una hora después de enviar su trámite (DIO-12)
+
+- **Qué cambió:**
+  - `POST /tramites/{folio}/cancelar` también funciona en «En revisión», hasta una hora después del envío y mientras ningún Gestor lleve el caso ni haya cobros propuestos. Si ya no se puede, responde 409 con el motivo. En «Recibido» se cancela siempre, como antes.
+  - La regla está en `Cancelacion.Evaluar` (`Catastro.Core`). La hora sale del historial (el paso de «Recibido» a «En revisión»), sin campo nuevo ni migración. Lo que volvió a revisión desde otro estado ya no se cancela.
+  - El detalle del trámite trae `cancelacion` (`puede`, `hasta`, `motivo`), solo para quien lo solicitó.
+  - Web: el botón dice la hora límite («Puedes cancelarlo hasta las 13:12…») y la pantalla vuelve a consultar cada 30 segundos; si vence o un Gestor toma el caso, en su lugar sale el motivo.
+  - El borrador del predio de un alta queda igual que al cancelar en «Recibido»: sigue `en_tramite`.
+  - Contrato, cliente generado y ERS §8.1 al día. Pruebas: core, integración (`Dio_12_…`) y e2e.
+- **Por qué:** RF-TRA (cancelación). Al pasar a revisión ya no se podía cancelar, aunque nadie lo hubiera visto. Cierra DIO-12 (#294).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración; lo cancelado sigue cancelado.
+
 ## 2026-12-09 · Estados del tablero del personal (KAT-9, #191)
 
 - **Qué cambió:** Inicio muestra indicadores en carga, errores con reintento y accesos para el Gestor según sus permisos. Se ajustó la fecha en móvil y el mensaje cuando no hay indicadores.
@@ -45,6 +79,25 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Por qué:** el issue #271 se revisó contra ADR-0009 y se decidió conservar el comportamiento medido.
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
+
+## 2026-12-09 · Vincular sugiere los predios que están a tu CURP o RFC (EVE-8, parte 1 de #220)
+
+- **Qué cambió:**
+  - Nuevo `GET /api/v1/predios/vincular/sugerencias`, con la migración **0073** (`padron.predios_sugeridos`). Devuelve los predios cuyo dueño vigente tiene la CURP o el RFC que declaró la cuenta.
+  - Solo da datos mínimos: colonia, tipo y los últimos 4 dígitos de la clave. No da acceso: para ver el predio hay que vincularlo con el folio del último recibo (RF-VIN-02).
+  - No sugiere lo que la cuenta ya ve, ni los predios de un dueño que ya probó su identidad con otra cuenta.
+  - El diálogo «Vincular un predio» muestra debajo «Predios a tu nombre». Al elegir uno se llena la CURP o el RFC y el cursor pasa al folio.
+  - La sección mide lo mismo cargando, vacía o con datos, así que el diálogo no se mueve.
+  - El contrato (`openapi.json`) agrega la operación `sugerencias_vinculacion` y los esquemas `SugerenciasVinculacion` y `PredioSugerido`.
+- **Por qué:** RF-VIN-05: «los predios se sugieren por CURP o RFC y se vinculan con el folio».
+- **Falta (parte 2 de #220):** que las coincidencias solo por nombre las decida un Gestor (G10).
+- **Pruebas:**
+  - Integración `Eve_8_SugerenciasPorCurpYRfc`: por CURP y por RFC; sin acceso al predio sugerido; deja de sugerirse al vincularlo; nada si el dueño ya probó su identidad; 403 para el personal. También pasa la prueba del contrato.
+  - e2e en `mis-predios-mapa.spec.ts`: lista, elegir llena el dato, sin brincos al cargar y aviso sin sugerencias, en escritorio y teléfono.
+  - Toda la integración: 277/277. Web: typecheck, 83 unitarias y build.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva con `DROP FUNCTION padron.predios_sugeridos()`. No toca datos.
+
 ## 2026-12-09 · Presentación del repositorio: insignias, equipo, plantilla de PR y política de seguridad
 
 - **Qué cambió:** el README lleva insignias (CI, versión, sitio en línea y stack), un enlace a todas las versiones y la sección «Equipo» con el dueño de cada módulo. Nuevos `.github/pull_request_template.md` (lo que se revisa antes de fusionar) y `SECURITY.md` (las fallas se reportan en privado). En GitHub, fuera del repo: descripción, sitio y temas del «About», y los releases de la v0.5.0 a la v0.11.1 con sus notas de `docs/versiones/`.
@@ -79,7 +132,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La misma prueba revisa que, sin ella, «enviar a revisión» responda 409 y el trámite se quede en «recibido», y que una carta simple se rechace.
   - Toda la integración: 276/276.
 - **Pendiente de otra área:** los textos públicos de la Ayuda y de las fichas de trámites todavía dicen «carta poder simple» (#368, Kat).
-- **Commit:** `pendiente`
+- **Commit:** `9493216`
 - **Cómo revertirlo:** `git revert <hash>` y una migración nueva que regrese el nombre y las condiciones. No borra datos.
 
 ## 2026-12-09 · Proporciones de las pantallas de acceso
@@ -162,7 +215,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Web: panel «Enviar a revisión» en el detalle del trámite; el aviso de arriba dice cuándo ya se puede enviar.
   - Contrato, cliente generado y ERS §8.1 al día. Pruebas: core, integración (`Dio_11_…`), unitaria web y e2e. Las pruebas de otros módulos que daban por hecho el paso automático ahora envían el trámite con `Escenario.EnviarARevision`.
 - **Por qué:** RF-DOC-01 y RF-MOR-04. Quien tramita el predio de otra persona ya no podía subir la carta poder. Cierra DIO-11 (#293).
-- **Commit:** `pendiente`
+- **Commit:** `f814f16`
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración. Al revertir, lo que siga en «Recibido» con todo entregado no avanza solo: hay que subir otro documento o cancelarlo.
 
 ## 2026-12-09 · Páginas legales accesibles en móvil (KAT-4, #186)
@@ -631,29 +684,29 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 - **Qué cambió:** Ayuda aparece en un botón flotante en el portal y junto a los controles en el mapa de Mis predios. El buscador y las categorías se alinean con las preguntas. El contacto usa un fondo dorado tenue y dos botones del mismo ancho.
 - **Por qué:** mantener el acceso a la ayuda sin ocupar espacio en la navegación principal.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Bienvenida y tarjetas alineadas en el inicio del personal
 
 - **Qué cambió:** el inicio del personal saluda con el nombre de la cuenta y presenta la fecha y el clima juntos, arriba a la derecha, en dos fichas compactas separadas por una línea dorada. Las tarjetas del panel tienen la misma altura y el pie se une al contenido sin una línea clara.
 - **Por qué:** identificar la cuenta activa y alinear el panel de indicadores.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Selector de método de verificación alineado
 
 - **Qué cambió:** el panel de segundo factor muestra el título junto al escudo y usa dos opciones del mismo ancho. La opción e.firma explica cómo hacer el primer registro y la de TOTP indica cuándo la app ya está configurada. El encabezado permite cancelar el ingreso y cerrar la sesión pendiente.
 - **Por qué:** facilitar la elección de TOTP o e.firma en escritorio y teléfono.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Bienvenida en la portada al iniciar sesión
 
 - **Qué cambió:** la sesión devuelve el nombre o la razón social de la propia cuenta y la portada lo muestra sobre la fotografía.
 - **Por qué:** identificar la cuenta activa desde Inicio.
-- **Commit:** `pendiente`
-- **Cómo revertirlo:** aplicar `git revert <hash>`.
+- **Commit:** `4eb39d5` (merge `6056603`)
+- **Cómo revertirlo:** `git revert -m 1 6056603`.
 
 ## 2026-12-08 · Seis fichas de servicios en la portada
 

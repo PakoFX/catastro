@@ -85,6 +85,22 @@ public static class ServicioPredios
         return colonias;
     }
 
+    /// <summary>RF-VIN-05: predios a la CURP o RFC de la cuenta que aún no ve; se vinculan con el folio.</summary>
+    public static async Task<(string? Identificador, IReadOnlyList<PredioSugerido> Predios)> Sugerencias<TTx>(IAlmacen<TTx> almacen, Contexto ctx, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPredios
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        if (actor.Rol == Rol.Moral && !await tx.IdentidadProbada(actor.UsuarioId, ct))
+        {
+            throw new Prohibido("tu cuenta de persona moral aún no está validada");
+        }
+        var r = await tx.PrediosSugeridos(ct);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
     /// <summary>
     /// RF-VIN-01/02: vincula por CURP/RFC del propietario + folio del último recibo predial. Cada intento queda
     /// registrado; 5 fallidos en una hora bloquean. El intento fallido se confirma (cuenta para el bloqueo)

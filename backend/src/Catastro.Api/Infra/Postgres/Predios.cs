@@ -314,6 +314,15 @@ public sealed partial class PgTx : IRepoPredios
         return [.. filas.Select(f => new Colonia(f.ColoniaId, f.Nombre, f.CodigoPostal, [f.X0, f.Y0, f.X1, f.Y1]))];
     }
 
+    private sealed record FilaSugerida(string Identificador, string? Colonia, string TipoPredio, string? TerminaEn);
+
+    public async Task<(string? Identificador, IReadOnlyList<PredioSugerido> Predios)> PrediosSugeridos(CancellationToken ct = default)
+    {
+        var filas = (await Conexion.QueryAsync<FilaSugerida>(Cmd(
+            "SELECT identificador, colonia, tipo_predio, termina_en FROM padron.predios_sugeridos()", null, ct))).ToList();
+        return (filas.FirstOrDefault()?.Identificador, [.. filas.Select(f => new PredioSugerido(f.Colonia, f.TipoPredio, f.TerminaEn))]);
+    }
+
     public async Task<Candidato?> PredioParaVincular(IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
     {
         var (curp, rfc) = propietario switch
