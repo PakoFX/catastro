@@ -3242,6 +3242,253 @@
         }
       }
     },
+    "/api/v1/predios/{uuid}/clasificacion": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "RF-MOV-06: el Gestor propone cambiar la clasificación del predio. No cambia hasta que el Director la autoriza.\nPermiso `movimiento:abrir:exento`.",
+        "operationId": "proponer_clasificacion",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudClasificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Propuesta por autorizar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaClasificacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El predio ya tiene una propuesta por autorizar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/clasificaciones": {
+      "get": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "Propuestas de cambio de clasificación, de la más reciente a la más vieja.\nPermiso `movimiento:autorizar:exento` o `movimiento:abrir:exento`.",
+        "operationId": "propuestas_clasificacion",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Propuestas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PropuestaClasificacion"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado desconocido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/predios/clasificaciones/{id}/decision": {
+      "post": {
+        "tags": [
+          "predios"
+        ],
+        "summary": "El Director aprueba (el predio cambia) o rechaza con motivo. Pide segundo factor reciente.\nPermiso `movimiento:autorizar:exento`.",
+        "operationId": "decidir_clasificacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionClasificacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropuestaClasificacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No se puede en el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/predios/{uuid}": {
       "get": {
         "tags": [
@@ -16035,6 +16282,99 @@
           "saldo": {
             "type": "string",
             "example": "500.00"
+          }
+        }
+      },
+      "DecisionClasificacion": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "`aprueba` o `rechaza`."
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorio al rechazar."
+          }
+        }
+      },
+      "PropuestaClasificacion": {
+        "required": [
+          "id",
+          "predio",
+          "anterior",
+          "nueva",
+          "motivo",
+          "estado",
+          "mia",
+          "propuesta_en"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "predio": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "anterior": {
+            "type": "string",
+            "description": "Clasificación que tenía el predio al proponerse."
+          },
+          "nueva": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`por_autorizar`, `aprobada` o `rechazada`."
+          },
+          "motivo_decision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mia": {
+            "type": "boolean",
+            "description": "La propuso quien pregunta: no la puede decidir."
+          },
+          "propuesta_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SolicitudClasificacion": {
+        "required": [
+          "tipo_registro",
+          "motivo"
+        ],
+        "type": "object",
+        "properties": {
+          "tipo_registro": {
+            "type": "string",
+            "description": "`privado`, `dominio_publico_municipal`, `ejido` o `institucion`."
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué cambia; lo lee el Director."
           }
         }
       },
