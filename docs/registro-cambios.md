@@ -12,10 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La migración del Administrador pasa a 0086: dos 0085 rompían el migrador
+
+- **Qué cambió:** `0085_administrador_administra.sql` se renombra a `0086_administrador_administra.sql`, sin cambiar su contenido. La 0085 de EVE-9 (`0085_aviso_de_vecino_sin_comprador.sql`) entró a `develop` minutos antes. Cada PR pasó su CI por separado, pero juntos una base nueva fallaba al migrar (dos versiones 85: `_bt_check_unique` o «la migración 85 cambió después de aplicarse»), y `NingunNumeroDeMigracionSeRepite` fallaba. ADR-0011, la guía y la entrada de MIG-13 ya dicen 0086.
+- **Si ya aplicaste la del Administrador como 85** (solo quien migró entre las 02:20 y este cambio): `make psql` y luego `UPDATE _sqlx_migrations SET version = 86 WHERE version = 85 AND description = 'administrador administra';`, y después `make migrar`, que aplica la 0085 de Eve.
+- **Por qué:** `develop` no migraba desde cero.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** no se revierte: volvería a haber dos 0085. Si hiciera falta, se renombra otra vez a un número libre.
+
 ## 2026-12-10 · El Administrador administra: ve trámites y casos y los asigna o reasigna (MIG-13 a MIG-16, #451 a #454)
 
 - **Qué cambió:** lo pidió el profe y lo acordó el equipo; el rol se sigue llamando «Administrador».
-  - **Migración `0085_administrador_administra.sql`:**
+  - **Migración `0086_administrador_administra.sql`:**
     - el ADM recibe `tramite:ver:todos` y `caso:reasignar:todos`;
     - `fn_permiso_prohibido` y su espejo en Core (`ReglasAdministracion.Prohibidos`) ya no se los niegan, pero le siguen negando `tramite:solicitar`, `cedula`, `movimiento`, `controversia`, `pago`, `recibo`, `cobro`, `identidad` y `valor`;
     - la RLS de lectura de trámites, predios, movimientos del caso, capturas y revisiones lo incluye;
@@ -28,8 +36,8 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Documentos:** ADR-0011 (reemplaza al ADR-0010 en lo del Administrador), ERS, BPMN M2 y guía del equipo.
   - **Al Director no se le quita nada.**
 - **Por qué:** que el Administrador administre de verdad, con la bitácora como control en lugar de prohibírselo.
-- **Commit:** `pendiente` (4 commits)
-- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_permiso_prohibido` de la 0075, `reasignar_caso` y `gestores_activos` de la 0052, las políticas de la 0085 sin `'ADM'`, y borre de `seguridad.rol_permiso` los dos permisos del ADM.
+- **Commit:** `925e02e` (5 commits, con el hash de los PDF)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_permiso_prohibido` de la 0075, `reasignar_caso` y `gestores_activos` de la 0052, las políticas de la 0086 sin `'ADM'`, y borre de `seguridad.rol_permiso` los dos permisos del ADM.
 
 ## 2026-12-10 · Formatos PDF al estilo de las constancias de gob.mx: Montserrat, franja guinda y secciones grises
 
