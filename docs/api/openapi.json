@@ -5415,6 +5415,25 @@
               "type": "string"
             },
             "required": false
+          },
+          {
+            "name": "gestor",
+            "in": "query",
+            "description": "MIG-4: solo los casos que lleva ese usuario.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": false
+          },
+          {
+            "name": "persona",
+            "in": "query",
+            "description": "MIG-4: CURP o RFC exactos del titular o de quien lo pidió; si no es válido, 422 en `persona`.",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
           }
         ],
         "responses": {
