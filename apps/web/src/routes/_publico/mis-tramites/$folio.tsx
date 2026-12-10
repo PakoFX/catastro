@@ -1,3 +1,4 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
@@ -55,7 +56,9 @@ function MiTramite() {
         <ArrowLeft className="size-4" aria-hidden /> Mis trámites
       </Link>
       {/* Se espera también a las tarifas: el recuadro de pago no aparece después y empuja lo de abajo. */}
-      {!t || tarifas.isPending ? (
+      {detalle.isError ? (
+        <ErrorConsulta consulta={detalle} />
+      ) : !t || tarifas.isPending ? (
         <Skeleton className="h-96 w-full" />
       ) : (
         <FichaTramite

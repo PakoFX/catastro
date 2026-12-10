@@ -39,7 +39,7 @@ export function PanelPago({ folio, puedePagar }: { folio: string; puedePagar: bo
     <Panel titulo="Pago">
       <p className="flex justify-between gap-4 font-semibold">
         <span>Total</span>
-        <span className="text-h3">{formatoPesos(p.monto)}</span>
+        <span className="text-sh1">{formatoPesos(p.monto)}</span>
       </p>
       {pagada ? (
         <PagoConfirmado folio={folio} recibo={p.recibo} esperaAgotada={esperaAgotada} onVolverAConsultar={volverAConsultar} />

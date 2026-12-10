@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-09 · Consultas con reintento en trámites, pago, recibos e identidad (KAT-6, #188)
+
+- **Qué cambió:** las pantallas muestran un error con reintento cuando falla la consulta. Identidad y trámites comparten el selector de archivos de hasta 15 MB. Se ajustaron las superficies del pago, el nombre accesible del pago confirmado y el espacio del pago predial.
+- **Por qué:** las consultas fallidas dejaban indicadores de carga permanentes y el selector de Identidad carecía del límite del expediente.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-09 · Controles y errores de Mis predios (KAT-5, #187)
 
 - **Qué cambió:** Agregar predios se ubica debajo de los controles superiores del mapa en móvil. La lista, el mapa y la ficha muestran su propio error con reintento. Se ajustaron los encabezados, las pestañas y los textos de los diálogos.

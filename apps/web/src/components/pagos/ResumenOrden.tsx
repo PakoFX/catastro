@@ -48,7 +48,7 @@ export function ResumenOrden({ folio, pago: p, children }: { folio: string; pago
             )}
           </div>
         ))}
-        <div className="flex justify-between gap-4 border-t pt-2 text-h3 font-semibold">
+        <div className="flex justify-between gap-4 border-t pt-2 text-sh1 font-semibold">
           <dt>Total</dt>
           <dd>{formatoPesos(p.monto)}</dd>
         </div>

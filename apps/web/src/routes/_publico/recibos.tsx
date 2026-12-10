@@ -1,3 +1,4 @@
+import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { Map as Mapa } from 'lucide-react'
@@ -70,8 +71,8 @@ function Recibos() {
         <div className="flex w-full flex-col gap-2 sm:w-80">
           <Label htmlFor="vivienda">Vivienda o lote</Label>
           <Select value={uuid ?? ''} onValueChange={(v) => navegar({ search: { predio: v } })}>
-            <SelectTrigger id="vivienda" className="w-full" aria-describedby="vivienda-ayuda">
-              <SelectValue placeholder="Cargando…" />
+            <SelectTrigger disabled={lista.isError} id="vivienda" className="w-full" aria-describedby="vivienda-ayuda">
+              <SelectValue placeholder={lista.isError ? 'Lista no disponible' : 'Cargando…'} />
             </SelectTrigger>
             <SelectContent>
               {predios?.map((p) => (
@@ -87,23 +88,29 @@ function Recibos() {
         </div>
       </header>
 
-      {uuid && sesion.permisos.includes('pago:pagar:propios') && <PagarPredial key={uuid} predio={uuid} />}
+      {lista.isError ? <ErrorConsulta consulta={lista} /> : (
+        <>
+          {sesion.permisos.includes('pago:pagar:propios') && (
+            <div className="min-h-40">{uuid && <PagarPredial key={uuid} predio={uuid} />}</div>
+          )}
 
-      <HistorialPorAnio
-        key={uuid}
-        predio={uuid}
-        clave={actual?.clave}
-        anio={anio}
-        onCambiarAnio={(a) => navegar({ search: { predio: uuid, anio: a }, replace: true })}
-      />
+          <HistorialPorAnio
+            key={uuid}
+            predio={uuid}
+            clave={actual?.clave}
+            anio={anio}
+            onCambiarAnio={(a) => navegar({ search: { predio: uuid, anio: a }, replace: true })}
+          />
 
-      <div>
-        <Button asChild variant="ghost">
-          <Link to="/mis-predios" search={{ predio: uuid }}>
-            <Mapa aria-hidden /> Ver en el mapa
-          </Link>
-        </Button>
-      </div>
+          <div>
+            <Button asChild variant="ghost">
+              <Link to="/mis-predios" search={{ predio: uuid }}>
+                <Mapa aria-hidden /> Ver en el mapa
+              </Link>
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

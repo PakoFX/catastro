@@ -12,7 +12,7 @@ export function PasosTramite({ actual }: { actual: (typeof PASOS)[number] }) {
           key={p}
           aria-current={n === i ? 'step' : undefined}
           className={cn(
-            'border-t-4 pt-2 text-center text-sd',
+            'rounded-sm border border-border border-t-4 bg-card px-2 py-2 text-center text-sd',
             n <= i ? 'border-primary font-semibold' : 'border-muted text-muted-foreground',
           )}
         >
