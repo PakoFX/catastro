@@ -559,6 +559,7 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - Su orden de trabajo queda `devuelta`; es la misma orden, y vuelve a `por_autorizar` cuando el Gestor la reenvía. Aprobar otra vez el expediente no abre otra orden.
 - El Gestor no edita los datos del trámite: pide al solicitante el documento que haga falta (uno nuevo, o que corrija uno ya aprobado) y el trámite pasa a `observaciones`.
 - Con una oposición sin resolver no se devuelve. El plazo de oposición sigue corriendo y el dueño se puede oponer mientras la orden está devuelta.
+- Si el solicitante no corrige y el trámite vence en `observaciones`, la orden devuelta se cancela con el motivo del vencimiento. Mientras está devuelta nadie rechaza el trámite: el Gestor lo reenvía y el Director decide.
 
 ### 8.2 Documento
 
