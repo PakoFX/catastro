@@ -141,6 +141,28 @@ public sealed partial class PgTx
             new { id = tramite.Valor },
             ct));
 
+    private sealed record FilaTrazoCobro(long OtId, decimal? AreaM2, int? BloquesPropuestos);
+
+    /// <summary>
+    /// #490: la orden de trabajo del trámite, el área del lote que trazó el Gestor y los bloques de superficie adicional
+    /// que trae la propuesta por autorizar. Sirve para enlazar al trazo y avisar al Director si algo no cuadra.
+    /// </summary>
+    public async Task<(long OtId, decimal? AreaM2, int? BloquesPropuestos)?> TrazoDelCobro(TramiteId tramite, CancellationToken ct = default) =>
+        await Conexion.QuerySingleOrDefaultAsync<FilaTrazoCobro>(Cmd(
+            """
+            SELECT ot.ot_id,
+                   (SELECT round(ST_Area(ST_Transform(op.lotes[1], 32615))::numeric, 2) FROM tramites.ot_predio op
+                     WHERE op.ot_id = ot.ot_id AND cardinality(op.lotes) > 0 ORDER BY op.rol DESC LIMIT 1) AS area_m2,
+                   (SELECT coalesce(sum(round(c.monto / nullif(t.monto, 0))), 0)::int
+                      FROM pagos.orden_pago o JOIN pagos.orden_pago_concepto c USING (orden_pago_id)
+                      JOIN catalogo.tarifa t ON t.tarifa_id = c.tarifa_id AND t.bloque_m2 IS NOT NULL
+                     WHERE o.orden_pago_id = (SELECT max(x.orden_pago_id) FROM pagos.orden_pago x
+                                               WHERE x.tramite_id = @id AND x.estado = 'por_autorizar')) AS bloques_propuestos
+              FROM tramites.orden_trabajo ot WHERE ot.tramite_id = @id ORDER BY ot.ot_id DESC LIMIT 1
+            """,
+            new { id = tramite.Valor },
+            ct)) is { } f ? (f.OtId, f.AreaM2, f.BloquesPropuestos) : null;
+
     /// <summary>La orden más reciente del trámite (cualquier estado), bloqueada.</summary>
     public async Task<OrdenPago?> OrdenDelTramite(TramiteId tramite, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<long?>(Cmd(

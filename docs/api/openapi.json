@@ -16474,7 +16474,8 @@
         "type": "object",
         "required": [
           "listo",
-          "tarifas"
+          "tarifas",
+          "avisos"
         ],
         "properties": {
           "listo": {
@@ -16507,6 +16508,38 @@
                 "$ref": "#/components/schemas/SugerenciaCobro"
               }
             ]
+          },
+          "ot_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Orden de trabajo del trámite, para ver el trazo antes de decidir (#490)."
+          },
+          "avisos": {
+            "type": "array",
+            "description": "Lo que no cuadra en la propuesta por autorizar. Solo sugiere: no impide decidir (#490).",
+            "items": {
+              "$ref": "#/components/schemas/AvisoCobro"
+            }
+          }
+        }
+      },
+      "AvisoCobro": {
+        "type": "object",
+        "description": "Algo que no cuadra en un cobro. Solo se sugiere revisarlo: no impide autorizar ni rechazar (#490).",
+        "required": [
+          "clave",
+          "mensaje"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "`superficie` o `bloques`."
+          },
+          "mensaje": {
+            "type": "string"
           }
         }
       },
