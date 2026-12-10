@@ -1226,9 +1226,41 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(duenoHttp, "POST", ruta, new { decision = "retira" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(duenoHttp, "POST", ruta, new { decision = "acepta" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(mor, "GET", $"/api/v1/predios/{uuid}")).Estado);
+        const string Acreditacion = "Instrumento público o carta poder notariada"; // EVE-7: no una carta simple
+        bool PideAcreditacion(JsonElement tr) => tr.GetProperty("requisitos").EnumerateArray()
+            .Any(r => Texto(r, "clave") == "CARTA_PODER" && Texto(r, "nombre") == Acreditacion && r.GetProperty("obligatorio").GetBoolean());
         var (e, t) = await Pedir(mor, "POST", "/api/v1/tramites", new { tipo = "cedula", predio = uuid });
         Assert.True(e == HttpStatusCode.Created, t.ToString());
-        Assert.Contains(t.GetProperty("requisitos").EnumerateArray(), r => Texto(r, "clave") == "CARTA_PODER" && r.GetProperty("obligatorio").GetBoolean());
+        Assert.True(PideAcreditacion(t), t.ToString());
+        var (eNa, constancia) = await Pedir(mor, "POST", "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
+        Assert.True(eNa == HttpStatusCode.Created, constancia.ToString());
+        Assert.True(PideAcreditacion(constancia), constancia.ToString());
+
+        // EVE-7: sin acreditación no se puede mandar a revisión, y el Gestor rechaza una carta simple.
+        {
+            var (ges, _, _) = await Con(api, Rol.Gestor);
+            var folio = Texto(t, "folio");
+            string Doc(JsonElement tr, string clave) => tr.GetProperty("requisitos").EnumerateArray()
+                .Single(r => Texto(r, "clave") == clave).GetProperty("documento").GetProperty("id").GetInt64().ToString(CultureInfo.InvariantCulture);
+            var otros = t.GetProperty("requisitos").EnumerateArray()
+                .Where(r => r.GetProperty("obligatorio").GetBoolean() && Texto(r, "clave") != "CARTA_PODER").Select(r => Texto(r, "clave")).ToList();
+            foreach (var c in otros)
+            {
+                t = await Subir(mor, folio, c);
+            }
+            async Task<string> Estado() => Texto((await Pedir(mor, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado");
+            string EstadoDoc(JsonElement tr, string clave) => Texto(tr.GetProperty("requisitos").EnumerateArray()
+                .Single(r => Texto(r, "clave") == clave).GetProperty("documento"), "estado");
+            var (es, sinAcreditar) = await Pedir(mor, "POST", $"/api/v1/tramites/{folio}/enviar-revision");
+            Assert.True(es == HttpStatusCode.Conflict, sinAcreditar.ToString()); // sin acreditación no llega a revisión
+            Assert.Equal("recibido", await Estado());
+            t = await Subir(mor, folio, "CARTA_PODER");
+            await Escenario.EnviarARevision(mor, folio);
+            var (er, rechazo) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/documentos/{Doc(t, "CARTA_PODER")}/revision", new { aprobar = false, motivo = "Es una carta simple: falta notariarla" });
+            Assert.True(er == HttpStatusCode.OK, rechazo.ToString());
+            Assert.Equal("rechazado", EstadoDoc(rechazo, "CARTA_PODER"));
+            Assert.Equal("en_revision", await Estado()); // con la acreditación rechazada el trámite no sigue
+        }
         // EVE-1: verlo no basta para moverlo. Quien lo sigue no abre fusión, subdivisión ni baja, y «mis predios» se lo marca.
         foreach (var mov in new object[]
                  {
@@ -1253,7 +1285,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, t) = await Pedir(mor, "POST", "/api/v1/tramites/alta-de-otro", alta);
         Assert.True(e == HttpStatusCode.Created, t.ToString());
         Assert.Equal("ROSA CRUZ", Texto(t, "titular"));
-        Assert.Contains(t.GetProperty("requisitos").EnumerateArray(), r => Texto(r, "clave") == "CARTA_PODER" && r.GetProperty("obligatorio").GetBoolean());
+        Assert.True(PideAcreditacion(t), t.ToString());
         Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM padron.persona WHERE curp = @curp", new { curp }));
 
         // Sin validar, una persona moral no sigue predios.
