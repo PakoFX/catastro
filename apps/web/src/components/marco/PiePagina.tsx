@@ -3,34 +3,33 @@ import { Clock, Mail, MapPin, Phone } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import logo from '@/assets/logo-coatzacoalcos.webp'
+import { cn } from '@/lib/utils'
+
+import { contenedor } from './contenedor'
 
 // Datos de contacto ficticios: prototipo académico.
 export function PiePagina() {
   return (
     <footer className="mt-auto border-t-4 border-progress bg-footer-surface text-table-header-foreground">
-      <div className="mx-auto grid w-full max-w-[1800px] gap-10 px-5 py-12 sm:px-8 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr] lg:px-12 2xl:px-16">
+      <div className={cn(contenedor, 'grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]')}>
         <div className="flex flex-col gap-4">
-          <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" className="h-10 w-fit" />
+          <img src={logo} alt="H. Ayuntamiento de Coatzacoalcos" width={1536} height={312} className="h-10 w-auto self-start" />
           <p className="font-serif text-sh1 font-normal">Catastro Municipal de Coatzacoalcos</p>
           <p className="max-w-sm text-sd opacity-90">
             Dirección de Catastro. Las reglas de valuación y vigencia siguen la Ley de Catastro del Estado de Veracruz.
           </p>
         </div>
         <Columna titulo="Trámites">
-          <Enlace href="/">Cédula catastral</Enlace>
-          <Enlace href="/">Constancia de no adeudo</Enlace>
-          <Enlace href="/verificar">Verificar un documento</Enlace>
-          <li>
-            <Link to="/mis-predios" search={{}} className="text-b1 underline-offset-4 hover:underline">
-              Consultar mi predio
-            </Link>
-          </li>
+          <Enlace><Link to="/servicios/$tipo" params={{ tipo: 'cedula' }}>Cédula catastral</Link></Enlace>
+          <Enlace><Link to="/servicios/$tipo" params={{ tipo: 'no_adeudo' }}>Constancia de no adeudo</Link></Enlace>
+          <Enlace><Link to="/verificar">Verificar un documento</Link></Enlace>
+          <Enlace><Link to="/mis-predios" search={{}}>Consultar mi predio</Link></Enlace>
         </Columna>
         <Columna titulo="Información">
-          <Enlace href="/ayuda">Preguntas frecuentes</Enlace>
-          <Enlace href="/privacidad">Aviso de privacidad</Enlace>
-          <Enlace href="/terminos">Términos de uso</Enlace>
-          <Enlace href="/accesibilidad">Accesibilidad</Enlace>
+          <Enlace><Link to="/ayuda">Preguntas frecuentes</Link></Enlace>
+          <Enlace><Link to="/privacidad">Aviso de privacidad</Link></Enlace>
+          <Enlace><Link to="/terminos">Términos de uso</Link></Enlace>
+          <Enlace><Link to="/accesibilidad">Accesibilidad</Link></Enlace>
         </Columna>
         <Columna titulo="Atención">
           <Dato icono={<MapPin />}>
@@ -61,7 +60,7 @@ export function PiePagina() {
         </Columna>
       </div>
       <div className="border-t border-table-header-foreground/25">
-        <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-2 px-5 py-4 text-sd sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12 2xl:px-16">
+        <div className={cn(contenedor, 'flex flex-col gap-2 py-4 text-sd md:flex-row md:items-center md:justify-between')}>
           <p className="opacity-90">© {new Date().getFullYear()} H. Ayuntamiento de Coatzacoalcos</p>
           <p className="font-semibold tracking-wide">PROTOTIPO ACADÉMICO CON DATOS FICTICIOS · SIN VALIDEZ OFICIAL</p>
         </div>
@@ -79,14 +78,9 @@ function Columna({ titulo, children }: { titulo: string; children: ReactNode }) 
   )
 }
 
-function Enlace({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <li>
-      <a href={href} className="text-b1 underline-offset-4 hover:underline">
-        {children}
-      </a>
-    </li>
-  )
+/** KAT-15: enlaces internos con <Link> (navegan sin recargar); el estilo lo pone el renglón. */
+function Enlace({ children }: { children: ReactNode }) {
+  return <li className="text-b1 [&>a]:underline-offset-4 [&>a:hover]:underline">{children}</li>
 }
 
 function Dato({ icono, children }: { icono: ReactNode; children: ReactNode }) {

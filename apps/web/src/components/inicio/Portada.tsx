@@ -6,6 +6,8 @@ import foto from '@/assets/coatzacoalcos-aereo.webp'
 import { inicioTramite } from '@/lib/roles'
 import { consultaSesion } from '@/lib/sesion'
 import { ClimaPortada } from './ClimaPortada'
+import { contenedor } from '@/components/marco/contenedor'
+import { cn } from '@/lib/utils'
 
 const zonaHoraria = 'America/Mexico_City'
 const fechaLarga = new Intl.DateTimeFormat('es-MX', { dateStyle: 'full', timeZone: zonaHoraria })
@@ -19,7 +21,7 @@ export function Portada() {
     <section className="relative isolate flex min-h-[calc(100svh-16rem)] items-center overflow-hidden bg-brand-wine text-white lg:min-h-[calc(100svh-11.25rem)] dark:bg-background" aria-labelledby="portada-titulo">
       <img src={foto} alt="" aria-hidden className="absolute inset-0 -z-20 size-full object-cover object-[center_55%]" fetchPriority="high" />
       <div className="absolute inset-0 -z-10 bg-linear-to-r from-brand-wine/85 via-brand-wine/35 to-transparent dark:from-background/90 dark:via-background/50 dark:to-transparent" />
-      <div className="mx-auto flex w-full max-w-[1800px] flex-col gap-4 px-5 py-8 sm:px-8 sm:py-12 lg:px-12 2xl:px-16">
+      <div className={cn(contenedor, 'flex flex-col gap-4 py-8 sm:py-12')}>
         <span className="w-fit border-b-2 border-progress pb-3 text-sd font-bold uppercase tracking-[0.2em] text-white">Catastro municipal · Coatzacoalcos</span>
         <h1 id="portada-titulo" className="max-w-4xl font-serif text-[clamp(2.25rem,5vw,4.75rem)] leading-[1.05] font-normal tracking-tight wrap-anywhere">
           {sesion ? <>BIENVENIDO{nombre && <>, {nombre}</>}</> : 'El Catastro de Coatzacoalcos a tu alcance'}
@@ -67,7 +69,7 @@ export function FechaPortada({ variante = 'barra' }: { variante?: 'barra' | 'fic
 
   return (
     <div className="bg-footer-surface text-white">
-      <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-3 px-5 py-2.5 sm:px-8 lg:px-12 2xl:px-16">
+      <div className={cn(contenedor, 'flex items-center justify-between gap-3 py-2.5')}>
         <div className="flex min-w-0 items-center gap-2.5">
           <CalendarDays aria-hidden className="size-5 shrink-0 text-progress" />
           <time className="inline-block text-sm leading-snug font-semibold first-letter:uppercase sm:text-base" dateTime={fechaIso.format(hoy)}>

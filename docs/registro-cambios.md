@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Encabezado, pie y banners del portal con tokens, enlaces y márgenes iguales (KAT-15)
+
+- **Qué cambió:**
+  - Encabezado y barra de accesibilidad usan `bg-card` en vez de `bg-white`, y sus botones principales («Iniciar sesión», «Ir al backoffice», «Cancelar inicio de sesión») son `<Button>` del sistema (48 px), no clases a mano.
+  - El botón de tema se llama «Tema oscuro» y dice su estado con `aria-pressed`.
+  - El pie lleva «Cédula catastral» y «Constancia de no adeudo» a `/servicios/cedula` y `/servicios/no_adeudo`, con `<Link>` (sin recargar), y su logo declara `width` y `height`.
+  - `BannerMunicipal` declara las medidas reales del logotipo (1800 × 395).
+  - Nuevo `components/marco/contenedor.ts`: un solo ancho y márgenes laterales para encabezado, pie, portada, Recibos y Mis trámites (antes unos usaban `px-4 sm:px-6`).
+  - `Panel` y `MarcoTabla` pasan a `rounded-2xl` (y `p-6` en `Panel`), como pide la guía.
+  - En oscuro, `--chart-1` y `--chart-2` se intercambian para que la serie 1 sea guinda y la 2 verde, igual que en claro.
+- **Por qué:** issue #197 (KAT-15).
+- **Pruebas:** e2e nueva en `portada.spec.ts` (el pie navega sin recargar y el tema cambia `aria-pressed`); las e2e que buscaban «Cambiar a tema oscuro» usan el nombre nuevo; suite e2e completa.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · «¿Qué hay en el terreno?» del alta con tarjetas, íconos y descripción (KAT-26, #306)
 
 - **Qué cambió:**

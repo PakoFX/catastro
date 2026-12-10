@@ -14,6 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import { formatoClave, formatoDireccion } from '@/lib/formato'
 import { exigirSesion } from '@/lib/sesion-guardia'
+import { contenedor } from '@/components/marco/contenedor'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/_publico/recibos')({
   validateSearch: z.object({
@@ -36,7 +38,7 @@ function Recibos() {
 
   if (lista.isSuccess && predios?.length === 0) {
     return (
-      <div className="mx-auto flex max-w-[1800px] flex-col gap-4 px-4 py-8 sm:px-6">
+      <div className={cn(contenedor, 'flex flex-col gap-4 py-8')}>
         <BannerMunicipal foto={faro} />
         <h1 className="font-serif text-h1">Recibos del predial</h1>
         <p className="text-b1">
@@ -51,7 +53,7 @@ function Recibos() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[1800px] flex-col gap-8 px-4 py-8 sm:px-6">
+    <div className={cn(contenedor, 'flex flex-col gap-8 py-8')}>
       <BannerMunicipal foto={faro} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">

@@ -6,13 +6,15 @@ import logo from '@/assets/logo-institucional-coatzacoalcos.png'
 import logoOscuro from '@/assets/logo-coatzacoalcos.webp'
 import { interpretarError } from '@/lib/api/cliente'
 import { useCerrarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
+import { Button } from '@/components/ui/button'
 import { consultaSesion, esPersonal } from '@/lib/sesion'
+import { cn } from '@/lib/utils'
 
 import { BarraAccesibilidad } from './BarraAccesibilidad'
+import { contenedor } from './contenedor'
 import { CuentaEncabezado } from './CuentaEncabezado'
 
 const enlace = 'rounded-md px-2.5 py-1.5 text-sd font-semibold text-ink transition-colors hover:bg-app-surface hover:text-brand-wine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine [&.active]:bg-app-surface [&.active]:text-brand-wine dark:text-card-foreground dark:hover:bg-secondary dark:hover:text-foreground dark:focus-visible:outline-ring dark:[&.active]:bg-secondary dark:[&.active]:text-foreground'
-const destacado = 'rounded-lg bg-brand-wine px-4 py-2 text-cta text-white transition-colors hover:bg-brand-wine/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-wine dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary-hover dark:focus-visible:outline-ring'
 
 export function Encabezado() {
   const { data } = useQuery(consultaSesion())
@@ -33,10 +35,10 @@ export function Encabezado() {
   })
 
   return (
-    <header className="relative z-10 bg-white text-ink dark:bg-card dark:text-card-foreground">
+    <header className="relative z-10 bg-card text-ink dark:text-card-foreground">
       <BarraAccesibilidad />
-      <div className="bg-white dark:bg-card">
-        <div className="mx-auto flex min-h-16 w-full max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2 sm:px-8 lg:px-12 2xl:px-16">
+      <div className="bg-card">
+        <div className={cn(contenedor, 'flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 py-2')}>
           <Link to="/" className="flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-brand-wine dark:focus-visible:outline-ring">
             <span className="sr-only">Ir al inicio:</span>
             <img src={logo} alt="Gobierno de Coatzacoalcos" width={360} height={79} className="h-auto w-[min(68vw,280px)] dark:hidden" />
@@ -53,14 +55,14 @@ export function Encabezado() {
               </>
             )}
             {personal && !verificando ? (
-              <Link to="/personal" className={destacado}>Ir al backoffice</Link>
+              <Button asChild><Link to="/personal">Ir al backoffice</Link></Button>
             ) : sesion && verificando ? (
-              <button type="button" className={destacado} onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
+              <Button onClick={() => cerrar.mutate()} disabled={cerrar.isPending}>
                 Cancelar inicio de sesión
-              </button>
+              </Button>
             ) : sesion ? (
               <CuentaEncabezado nombre={sesion.nombre?.trim() || 'Mi cuenta'} cerrando={cerrar.isPending} cerrar={() => cerrar.mutate()} />
-            ) : <Link to="/ingreso" className={destacado}>Iniciar sesión</Link>}
+            ) : <Button asChild><Link to="/ingreso">Iniciar sesión</Link></Button>}
           </nav>
         </div>
       </div>
