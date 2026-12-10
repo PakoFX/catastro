@@ -26,6 +26,7 @@ export const DetalleTramite = zod.object({
   "tipo": zod.string(),
   "titular": zod.string()
 }).and(zod.object({
+  "sin_cuenta": zod.boolean().optional().describe('El expediente de ventanilla no tiene una cuenta solicitante asociada.'),
   "eventos": zod.array(zod.object({
   "a": zod.string(),
   "creado_en": zod.iso.datetime({"offset":true}),

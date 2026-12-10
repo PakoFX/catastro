@@ -130,7 +130,7 @@ public sealed partial class PgTx : IRepoTramites
         string Folio,
         string Tipo,
         string Estado,
-        long SolicitanteId,
+        long? SolicitanteId,
         long TitularId,
         long? AtendidoPor,
         long? AutorizadoPor,
@@ -159,7 +159,7 @@ public sealed partial class PgTx : IRepoTramites
             Folio = f.Folio,
             Tipo = EnumBd.Parse<TipoTramite>(f.Tipo),
             Estado = EnumBd.Parse<EstadoTramite>(f.Estado),
-            SolicitanteId = new UsuarioId(f.SolicitanteId),
+            SolicitanteId = f.SolicitanteId is { } solicitante ? new UsuarioId(solicitante) : null,
             TitularId = new PersonaId(f.TitularId),
             AtendidoPor = f.AtendidoPor is { } a ? new UsuarioId(a) : null,
             AutorizadoPor = f.AutorizadoPor is { } z ? new UsuarioId(z) : null,
@@ -363,7 +363,8 @@ public sealed partial class PgTx : IRepoTramites
         bool Tomado,
         bool ConCobros,
         DateTime Ahora,
-        string? Predial);
+        string? Predial,
+        bool SinCuenta);
 
     private sealed record FilaEvento(string? De, string A, string? Motivo, DateTime CreadoEn, string? ActorRol, string? ActorNombre, bool EsSolicitante);
 
@@ -390,7 +391,8 @@ public sealed partial class PgTx : IRepoTramites
                                    WHEN bool_and(pv.exento) THEN 'exento'
                                    ELSE 'al_corriente' END
                          FROM tramites.tramite_predio tp LEFT JOIN cartografia.predio pv ON pv.predio_id = tp.predio_id
-                        WHERE tp.tramite_id = t.tramite_id) END AS predial
+                        WHERE tp.tramite_id = t.tramite_id) END AS predial,
+                   t.solicitante_id IS NULL AS sin_cuenta
             {JoinsResumen}
             WHERE t.folio = @folio
             """,
@@ -424,7 +426,7 @@ public sealed partial class PgTx : IRepoTramites
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
-            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null);
+            f.Predial is { } predial ? EnumBd.Parse<SituacionPredial>(predial) : null, f.SinCuenta);
     }
 }
 

@@ -173,7 +173,7 @@ public sealed class Tramite
     public required string Folio { get; init; }
     public required TipoTramite Tipo { get; set; }
     public required EstadoTramite Estado { get; set; }
-    public required UsuarioId SolicitanteId { get; set; }
+    public required UsuarioId? SolicitanteId { get; set; }
     public required PersonaId TitularId { get; init; }
     public UsuarioId? AtendidoPor { get; set; }
     public UsuarioId? AutorizadoPor { get; set; }
@@ -369,7 +369,8 @@ public sealed record DetalleTramite(
     string? Gestor = null,
     string? Director = null,
     Cancelacion? Cancelacion = null,
-    SituacionPredial? Predial = null);
+    SituacionPredial? Predial = null,
+    bool SinCuenta = false);
 
 /// <summary>DIO-13 (RF-DOC-04): lo que antes probaba el recibo predial y ahora consulta el sistema.</summary>
 public enum SituacionPredial

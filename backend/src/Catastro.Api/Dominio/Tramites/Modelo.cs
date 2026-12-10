@@ -100,7 +100,8 @@ public sealed record DetalleTramiteDto(
     string? Predial,
     string? Devolucion,
     OrdenDelTramite? Orden,
-    bool? Mio)
+    bool? Mio,
+    bool SinCuenta)
 {
     public static DetalleTramiteDto De(DetalleTramite d)
     {
@@ -122,7 +123,8 @@ public sealed record DetalleTramiteDto(
             d.Predial is { } p ? EnumBd.Texto(p) : null,
             r.Devolucion,
             r.Orden,
-            r.Mio);
+            r.Mio,
+            d.SinCuenta);
     }
 }
 
