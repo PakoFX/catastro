@@ -61,6 +61,21 @@ public sealed partial class PgTx : IRepoDevolucion
             ? new TramiteId(id)
             : null;
 
+    /// <summary>MIG-12 (#311): estado de la orden de trabajo más reciente del trámite; <c>null</c> = todavía no tiene.</summary>
+    public Task<string?> EstadoOrden(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            "SELECT estado::text FROM tramites.orden_trabajo WHERE tramite_id = @t ORDER BY ot_id DESC LIMIT 1", new { t = tramite.Valor }, ct));
+
+    /// <summary>MIG-12 (#311): lo que el ciudadano declaró que hay en el terreno al pedir el alta (0079); <c>null</c> = nada.</summary>
+    public Task<string?> TerrenoDeclarado(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<string?>(Cmd(
+            """
+            SELECT p.terreno_declarado FROM tramites.tramite_predio tp JOIN cartografia.predio p USING (predio_id)
+             WHERE tp.tramite_id = @t ORDER BY p.predio_id LIMIT 1
+            """,
+            new { t = tramite.Valor },
+            ct));
+
     /// <summary>RF-CAS-06: <c>ok</c>, o por qué no: <c>prohibido</c>, <c>cerrado</c>, <c>gestor</c>, <c>propio</c> o <c>mismo</c>.</summary>
     public async Task<string> ReasignarCaso(TramiteId tramite, UsuarioId gestor, string motivo, CancellationToken ct = default) =>
         await Conexion.ExecuteScalarAsync<string>(Cmd(
