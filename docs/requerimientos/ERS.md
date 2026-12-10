@@ -124,7 +124,7 @@ Se validan en el dominio y con restricciones `CHECK` en la base de datos, no sol
 
 - Quien captura un movimiento no lo autoriza: `autorizado_por <> capturado_por`.
 - El editor no autoriza sus propios trazos.
-- El administrador no autoriza trámites: ve trámites y reasigna casos (`tramite:ver:todos`, `caso:reasignar:todos`, ADR-0011), pero no pide, firma ni autoriza, y cada asignación queda en la bitácora.
+- El administrador no autoriza trámites: ve trámites y reasigna casos (`tramite:ver:todos`, `caso:reasignar:todos`, ADR-0011) y ve el mapa del personal y los recibos del predio (`predio:ver:todos`, MIG-19), pero no pide, firma ni autoriza, y cada asignación queda en la bitácora.
 - El cajero no puede cancelar un recibo que él mismo emitió sin justificación registrada.
 
 ### 4.3 Implementación
@@ -864,13 +864,13 @@ Aprobado el 28 nov 2026 (ADR-0006) y corregido el 1 dic 2026 (ADR-0007). Entre p
 | MOR | Persona moral / notaría | Sus predios, los que el dueño autoriza y los de sus instrumentos | NOT y las cuentas CIU de persona moral |
 | GES | Gestor de casos | Atiende casos, revisa documentos, traza, propone cobros, captura cédulas, valida personas morales, propone resolver discrepancias y cancelar recibos | VEN y EDI |
 | DIR | Director | Autoriza planos, altas, precios, baja, fusión, subdivisión, cambio de propietario, zonas y valores; firma cédulas y constancias; resuelve controversias; decide discrepancias y cancelaciones; consulta estadísticas | DIR y AUT |
-| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora; ve todos los trámites y casos y los asigna o reasigna con motivo (ADR-0011) | ADM |
+| ADM | Administrador | Usuarios, roles, catálogos, trabajos y bitácora; ve todos los trámites y casos y los asigna o reasigna con motivo, y ve el mapa del personal (ADR-0011) | ADM |
 
 Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Administrador puede darles otro rol. Los roles personalizados cambian de base igual: VEN y EDI a GES; los de base ANA se desactivan.
 
 | Permiso | CIU | MOR | GES | DIR | ADM |
 | --- | --- | --- | --- | --- | --- |
-| Ver predios en mapa | Propios | Propios, autorizados e instrumento | ✔ | ✔ | — |
+| Ver predios en mapa | Propios | Propios, autorizados e instrumento | ✔ | ✔ | ✔ |
 | Solicitar trámites | Propios | Propios, autorizados e instrumento | A nombre de | — | — |
 | Pagar en línea | ✔ | ✔ | — | — | — |
 | Revisar documentos y tomar casos | — | — | ✔ | — | — |
