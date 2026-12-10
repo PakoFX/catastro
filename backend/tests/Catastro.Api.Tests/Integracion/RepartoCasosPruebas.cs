@@ -217,6 +217,8 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await Escenario.Sql("UPDATE tramites.tramite SET estado = 'en_revision' WHERE tramite_id = ANY(@ids)", new { ids = new[] { id1, id2 } });
         Assert.Equal(HttpStatusCode.OK, (await Post(cG1, $"/api/v1/tramites/{deG1}/caso/tomar")).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Post(cG2, $"/api/v1/tramites/{deG2}/caso/tomar")).Estado);
+        var (_, propia) = await Leer(await cG1.GetAsync(U($"/api/v1/tramites/{deG1}/captura")));
+        Assert.True(propia.GetProperty("editable").GetBoolean(), propia.ToString()); // quien lo lleva sí captura
 
         // Lo que el intruso intente sobre el caso ajeno: 409 y el caso sigue con su dueño.
         async Task NoLoToca(HttpClient intruso, string folio, long id, UsuarioId dueno)
@@ -236,6 +238,11 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             }
             var (es, ps) = await Post(intruso, $"/api/v1/tramites/{folio}/caso/soltar", new { motivo = "Me lo quiero quedar yo" });
             Assert.True(es == HttpStatusCode.Conflict, ps.ToString());
+            // MIG-20 (#534): la captura del caso ajeno se ve, pero no se edita.
+            var (ec, pc) = await Leer(await intruso.GetAsync(U($"/api/v1/tramites/{folio}/captura")));
+            Assert.True(ec == HttpStatusCode.OK && !pc.GetProperty("editable").GetBoolean(), pc.ToString());
+            var (eg, pg) = await Leer(await intruso.PutAsync(U($"/api/v1/tramites/{folio}/captura"), JsonContent.Create(new { uso = "habitacional", estado_fisico = "construido", coeficientes = Array.Empty<long>(), construcciones = Array.Empty<object>() })));
+            Assert.True(eg == HttpStatusCode.Conflict, pg.ToString());
             Assert.Equal(dueno.Valor, await Escenario.Escalar<long>("SELECT asignado_a FROM tramites.tramite WHERE tramite_id = @id", new { id }));
             Assert.Equal("en_revision", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE tramite_id = @id", new { id }));
         }
