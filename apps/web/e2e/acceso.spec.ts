@@ -17,6 +17,25 @@ test('KAT-3: el registro cambia de persona con el teclado', async ({ page }) => 
   await expect(page.getByRole('tabpanel', { name: /Persona F.sica/ })).toBeVisible()
 })
 
+for (const [ruta, etiqueta, confirmar] of [
+  ['/registro', 'Contraseña (Mínimo 12 caracteres)', 'Confirmar contraseña'],
+  ['/restablecer?token=prueba', 'Contraseña nueva', 'Repite la contraseña'],
+] as const) {
+  test(`CES: en ${ruta} el aviso de que no coinciden se quita al corregir la contraseña`, async ({ page }) => {
+    await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
+    await page.goto(ruta)
+    const contrasena = page.getByLabel(etiqueta, { exact: true })
+    const confirmacion = page.getByLabel(confirmar, { exact: true })
+    await confirmacion.pressSequentially('Catastro2026!')
+    await contrasena.pressSequentially('Catastro2026')
+    await contrasena.blur()
+    await expect(page.getByText('Las contraseñas no coinciden')).toBeVisible()
+    await contrasena.press('End')
+    await contrasena.pressSequentially('!')
+    await expect(page.getByText('Las contraseñas no coinciden')).toHaveCount(0)
+  })
+}
+
 for (const status of [422, 500]) {
   test(`KAT-3: el error ${status} de recuperacion conserva la posicion del formulario`, async ({ page }) => {
     await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
