@@ -76,6 +76,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `57a1a48`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo toca la web.
 
+## 2026-12-10 · Envío y devolución de la cédula en la firma (KAT-18, #200)
+
+- **Qué cambió:** la confirmación usa «Devolver al Gestor», igual que el botón de la cédula. Las e2e de los pasos G7 y D2 comprueban que el envío requiere autorización de la API y guardar los cambios, y que la devolución deja la captura editable para el Gestor y muestra el motivo.
+- **Por qué:** el rediseño debe conservar el flujo de entrega entre el Gestor y el Director.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Pantallas del personal: un ancho por tipo, estados que faltaban y contraste (KAT-12, #194)
 
 - **Qué cambió:**
