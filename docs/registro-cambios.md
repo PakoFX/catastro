@@ -12,11 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve las consultas de la INE del expediente (DIO-16, #538)
+
+- **Qué cambió:** migración `0095_administrador_ve_consulta_ine.sql`: la política `consulta_ine_ver` de `tramites.consulta_ine` admite también al `ADM`. Consultar sigue siendo solo del Gestor (`consulta_ine_alta` no cambia). `ConsultaInePruebas` revisa que el Administrador vea el historial y que no pueda consultar (403).
+- **Por qué:** issue #538. La 0088 dejó la lectura en `GES` y `DIR`, así que al Administrador la INE le salía «Sin consultar» aunque un Gestor ya la hubiera consultado. Desde la 0086 y la 0094 (ADR-0011), el Administrador ve trámites, expedientes, mapa y recibos como el Director, solo para leer. La web no cambia: el botón «Consultar» solo sale para quien revisa documentos. Lo tomó Eve con el acuerdo de Diony.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` y una migración nueva que deje `consulta_ine_ver` solo con `GES` y `DIR` (una migración aplicada no se edita).
+
 ## 2026-12-10 · Los PNG ya se aceptan al subir documentos (DIO-15, #532)
 
 - **Qué cambió:** `Documentos.TipoArchivo` (`Catastro.Core/Tramites/Documentos.cs`) reconoce el PNG comparando sus 8 bytes de firma (`89 50 4E 47 0D 0A 1A 0A`) directamente. La prueba `ArchivoPorContenido` agrega el caso del PNG.
 - **Por qué:** issue #532. La firma se comparaba con un literal `u8` que empezaba con el escape del byte 0x89; en un literal `u8` eso es el carácter U+0089, que en UTF-8 son dos bytes (`C2 89`). Ningún PNG coincidía y el servidor lo rechazaba con «Solo se aceptan PDF, JPG o PNG». Afectaba el expediente de los trámites y «Mi identidad». Venía desde la migración a C# (#42). Comprobado en local: como `ciu@`, la INE en PNG de una cédula ahora entra (`image/png`, en revisión). Lo tomó Eve con el acuerdo de Diony.
-- **Commit:** `pendiente`.
+- **Commit:** `c3f5127`.
 - **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 
 ## 2026-12-10 · Prueba de que el encabezado de un alta no deja «· —» sueltos (KAT-28, #488)
