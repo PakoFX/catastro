@@ -1340,9 +1340,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     // MIG-12 (#311): en la visita del alta, el Gestor confirma el destino y captura una construcción.
     private static async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> CapturaAlta(HttpClient ges, string folio, string tipoPredio = "urbano", string uso = "habitacional")
     {
-        // La tipología, de las que ofrece la captura: otras pruebas agregan tipologías propias al catálogo.
-        var (_, vista) = await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/captura");
-        var tipologia = vista.GetProperty("tipologias")[0].GetProperty("id").GetInt16();
+        // Una tipología propia, como en Rf_Tra_11: en el CI el catálogo empieza vacío.
+        await Escenario.Sql("INSERT INTO catalogo.tipologia_construccion (clave, descripcion) VALUES ('PRU-CAP', 'Prueba de captura') ON CONFLICT DO NOTHING");
+        var tipologia = await Escalar<short>("SELECT tipologia_id FROM catalogo.tipologia_construccion WHERE clave = 'PRU-CAP'");
         var rural = tipoPredio == "rural";
         return await Pedir(ges, "PUT", $"/api/v1/tramites/{folio}/captura", new
         {
