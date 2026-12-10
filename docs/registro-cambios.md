@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve el mapa del personal y los recibos del predio (MIG-19, #499)
+
+- **Qué cambió:** la migración `0092_administrador_ve_el_mapa.sql` le da `predio:ver:todos` al ADM. La RLS de `cartografia.predio` ya lo incluía (0086).
+  - Ve la búsqueda de predios, las fichas y geometrías ajenas, las teselas, el «Visor cartográfico» (sin candado) y el historial de recibos del predial.
+  - Solo lectura: sin predios propios, y no vincula, traza, autoriza ni cobra.
+  - Prueba nueva: `AdministradorVePruebas`. ADR-0011, ERS (matriz y §4.2) y guía actualizados.
+  - Lo que toca módulos de otros va en sus issues: pruebas del mapa (Pako, #501), prueba de recibos y lectura de cobros (Jessica, #502), portada con tablero (Kat, #503).
+- **Por qué:** Miguel pidió que el Administrador vea todo igual que el Director (solo ver).
+- **Commit:** `pendiente` (3 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva con `DELETE FROM seguridad.rol_permiso` de `predio:ver:todos` para el ADM. La 0092 aplicada no se edita.
+
 ## 2026-12-10 · La captura y los cobros del alta ya no se duplican en la bandeja (MIG-12)
 
 - **Qué cambió:** en `personal/bandeja/$folio.tsx`, `CapturaCedula` y `CobrosMovimiento` llevaban la misma clave (`key={t.estado}`). Desde MIG-12 los dos se muestran juntos en un alta pagada, y React repetía los paneles en cada refresco: en local llegaron a verse más de 50 «Uso y construcciones del predio». Ahora cada uno tiene su clave (`captura-…` y `cobros-…`).
