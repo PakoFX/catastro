@@ -23,7 +23,10 @@ public sealed partial class PgTx : IRepoTramites
         string? Direccion,
         string? Asignado,
         int? DiasHabiles,
-        string? Devolucion);
+        string? Devolucion,
+        long? OrdenId,
+        string? OrdenEstado,
+        bool? Mio);
 
     private static ResumenTramite AResumen(FilaResumen f) => new(
         f.Folio,
@@ -37,7 +40,9 @@ public sealed partial class PgTx : IRepoTramites
         string.IsNullOrEmpty(f.Direccion) ? null : f.Direccion,
         f.Asignado,
         f.DiasHabiles,
-        f.Devolucion);
+        f.Devolucion,
+        f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!) : null,
+        f.Mio);
 
     private const string ColumnasResumen =
         """
@@ -45,7 +50,14 @@ public sealed partial class PgTx : IRepoTramites
         coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
         concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-        """ + AsignadoYPlazo + ", " + Devolucion;
+        """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
+
+    /// <summary>MIG-11 (#310): la orden de trabajo más reciente (de <c>JoinsResumen</c>) y si el caso es de quien consulta.</summary>
+    private const string OrdenYMio =
+        """
+        ow.ot_id AS orden_id, ow.estado AS orden_estado,
+        CASE WHEN seguridad.rol_actual() IN ('GES', 'DIR') THEN coalesce(t.asignado_a = seguridad.usuario_actual(), false) END AS mio
+        """;
 
     /// <summary>
     /// RF-CAS-04 (#236): motivo con el que el Director devolvió al Gestor la orden de trabajo, mientras siga devuelta.
@@ -76,6 +88,9 @@ public sealed partial class PgTx : IRepoTramites
         LEFT JOIN LATERAL (SELECT predio_id FROM tramites.tramite_predio
                             WHERE tramite_id = t.tramite_id ORDER BY predio_id LIMIT 1) tp ON true
         LEFT JOIN cartografia.v_predio_ficha pf ON pf.predio_id = tp.predio_id
+        LEFT JOIN LATERAL (SELECT w.ot_id, w.estado::text AS estado FROM tramites.orden_trabajo w
+                            WHERE w.tramite_id = t.tramite_id ORDER BY w.ot_id DESC LIMIT 1) ow
+               ON seguridad.rol_actual() IN ('GES', 'DIR')
         """;
 
     public async Task<(TramiteId Id, string Folio)> CrearTramite(NuevoTramite nuevo, CancellationToken ct = default)
@@ -330,6 +345,9 @@ public sealed partial class PgTx : IRepoTramites
         string? Asignado,
         int? DiasHabiles,
         string? Devolucion,
+        long? OrdenId,
+        string? OrdenEstado,
+        bool? Mio,
         bool EsMio,
         bool Tomado,
         bool ConCobros,
@@ -349,7 +367,7 @@ public sealed partial class PgTx : IRepoTramites
                    coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
                    concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
-                   {AsignadoYPlazo}, {Devolucion},
+                   {AsignadoYPlazo}, {Devolucion}, {OrdenYMio},
                    coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
                    EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora,
                    -- DIO-13: predio lleva RLS; si quien consulta no ve alguno (el comprador, por ejemplo), no se dice si debe.
@@ -391,7 +409,7 @@ public sealed partial class PgTx : IRepoTramites
             "SELECT gestor, director FROM tramites.responsables_tramite(@id)", new { id = f.TramiteId }, ct));
         var (requisitos, documentos) = await Expediente(folio, ct);
         var resumen = AResumen(new FilaResumen(
-            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion));
+            f.Folio, f.Tipo, f.Estado, f.FechaSolicitud, f.FechaLimite, f.Titular, f.PredioUuid, f.Clave, f.Direccion, f.Asignado, f.DiasHabiles, f.Devolucion, f.OrdenId, f.OrdenEstado, f.Mio));
         // DIO-12: la hora es la de la base, la misma que fecha los eventos.
         var cancelacion = f.EsMio ? Cancelacion.Evaluar(resumen.Estado, eventos, f.Tomado, f.ConCobros, Utc(f.Ahora)) : null;
         return new DetalleTramite(resumen, f.Observaciones, eventos, requisitos, documentos, responsables?.Gestor, responsables?.Director, cancelacion,
