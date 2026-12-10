@@ -236,7 +236,11 @@ public sealed class ManejadorAvisarTramite(Npgsql.NpgsqlDataSource fuente, ICorr
             return;
         }
         var enlace = $"{config.UrlPublica}/mis-tramites/{f.Folio}";
-        if (Correos.AvisoTramite(Correo.Nuevo(f.Correo), f.Folio, EnumBd.Parse<TipoTramite>(f.Tipo), a.Estado, enlace) is { } m)
+        var tipo = EnumBd.Parse<TipoTramite>(f.Tipo);
+        // #490: la orden por pagar de un alta ya pagada es la diferencia por superficie; se avisa distinto.
+        var diferencia = a.Estado == EstadoTramite.PorPagar && tipo == TipoTramite.Alta
+            && await Infra.Postgres.PgTx.DiferenciaDelAlta(c, null, a.TramiteId.Valor, ct) is not null;
+        if (Correos.AvisoTramite(Correo.Nuevo(f.Correo), f.Folio, tipo, a.Estado, enlace, diferencia) is { } m)
         {
             await correos.Enviar(m, ct);
         }

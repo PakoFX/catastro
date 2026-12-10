@@ -27,7 +27,8 @@ public abstract record Conciliacion
 }
 
 /// <summary>Cuánto se paga y qué intentos lleva.</summary>
-public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo);
+/// <param name="Explicacion">Por qué se cobra la diferencia de un alta (#490).</param>
+public sealed record EstadoPago(bool Exento, IReadOnlyList<Concepto> Conceptos, Dinero Monto, OrdenPago? Orden, IReadOnlyList<CargoResumen> Cargos, ReciboEmitido? Recibo, string? Explicacion = null);
 
 public sealed record ReporteConciliacionPagos(IReadOnlyList<Discrepancia> Discrepancias, IReadOnlyList<string> Cancelaciones, long CargosAbiertos, DateTimeOffset? Siguiente);
 
@@ -301,8 +302,9 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         }
         var conceptos = orden is null ? await ConceptosDe(tx, t, ct) : await tx.ConceptosDeOrden(orden.Id, ct);
         var cargos = orden is null ? [] : await tx.Cargos(orden.Id, ct);
+        var explicacion = orden is not null && t.Tipo == TipoTramite.Alta ? RevisionCobro.Explicacion(await tx.DiferenciaDelAlta(t.Id, ct)) : null;
         await tx.Confirmar(ct);
-        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo);
+        return new EstadoPago(exento, conceptos, orden?.Monto ?? Cobro.MontoOrden(conceptos), orden, cargos, recibo, explicacion);
     }
 
     /// <summary>PDF del recibo oficial del trámite (lo ve quien ve el trámite): (folio, bytes).</summary>

@@ -50,4 +50,30 @@ public static class RevisionCobro
     }
 
     private static string Bloques(int n) => n == 1 ? "bloque" : "bloques";
+
+    private static string Medida(decimal m2) => m2.ToString("#,##0.##", Mx);
+
+    /// <summary>
+    /// #490: por qué se le cobra la diferencia al solicitante. La misma frase va en su orden de pago y en el correo.
+    /// Null si los datos no alcanzan para explicarla.
+    /// </summary>
+    public static string? Explicacion(DiferenciaSuperficie? d) =>
+        d is { MedidaM2: > 0, BaseM2: > 0, BloqueM2: > 0, Bloques: > 0 }
+            ? (d.DeclaradaM2 is > 0 and { } declarada
+                ? $"Catastro midió tu terreno y tiene {Medida(d.MedidaM2)} m²; tu escritura dice {Medida(declarada)} m². "
+                : $"Catastro midió tu terreno y tiene {Medida(d.MedidaM2)} m². ")
+              + $"El plano catastral incluye hasta {Medida(d.BaseM2)} m² y cada {Medida(d.BloqueM2)} m² de más se cobran aparte: "
+              + (d.Bloques == 1
+                ? "por eso se cobra 1 bloque más, que no estaba en tu primer pago. "
+                : $"por eso se cobran {d.Bloques} bloques más, que no estaban en tu primer pago. ")
+              + "Cuando lo pagues, la Dirección de Catastro podrá autorizar tu alta."
+            : null;
 }
+
+/// <summary>Datos con que se explica el cobro de la diferencia de un alta (RF-MOV-08).</summary>
+/// <param name="DeclaradaM2">Superficie de la escritura.</param>
+/// <param name="MedidaM2">Superficie del lote que trazó el Gestor.</param>
+/// <param name="BaseM2">Lo que incluye el plano catastral.</param>
+/// <param name="BloqueM2">Tamaño de cada bloque adicional.</param>
+/// <param name="Bloques">Bloques que trae la orden de la diferencia.</param>
+public sealed record DiferenciaSuperficie(decimal? DeclaradaM2, decimal MedidaM2, decimal BaseM2, decimal BloqueM2, int Bloques);
