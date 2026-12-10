@@ -12,6 +12,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · La bitácora ya no se bifurca y el verificador marca las ramas (MIG-6, #238)
+
+- **Qué cambió:** migración `0084_bitacora_sin_ramas.sql`. El disparador `fn_bitacora_hash` enlazaba cada fila con la de id más alto, pero el id se asigna antes del candado: con transacciones concurrentes dos filas quedaban enlazadas a la misma (una rama en la operación normal). Ahora la nueva tabla `auditoria.bitacora_cabeza` guarda el hash de la última fila insertada y el disparador la mueve bajo el mismo candado. `verificar_bitacora()` marca rota toda fila posterior a la migración que no sea el primer sucesor de su hash anterior; las filas viejas se encadenaron con la regla anterior y sus ramas no cuentan.
+- **Por qué:** issue #238. Una rama insertada a mano pasaba como válida.
+- **Commit:** `pendiente` (2 commits)
+- **Cómo revertirlo:** `git revert <primero>^..<último>` y una migración nueva que restaure `fn_bitacora_hash` de la 0001 (con `SET TimeZone = 'UTC'`) y `verificar_bitacora` de la 0032, y borre `auditoria.bitacora_cabeza`. Las filas escritas mientras tanto siguen siendo válidas.
+
 ## 2026-12-10 · «Pedir documento» ofrece solo lo que aplica al trámite (MIG-10, #309)
 
 - **Qué cambió:** la lista `tipos_documento` del caso (y lo que acepta `POST /documentos-solicitados`) son ahora los requisitos de ese tipo de trámite según el catálogo `requisito_tramite` y el tipo de persona que lo pidió, sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el expediente. Con la orden devuelta (MIG-3) sí aparecen los aprobados, para reabrirlos. Un documento que no aplica responde 422 en `clave`; uno ya entregado sigue respondiendo 409. Sin cambios de pantalla.
