@@ -19,6 +19,13 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `pendiente`
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Recorte del adorno del menú de Personal
+
+- **Qué cambió:** el motivo decorativo se recorta dentro de su propia capa para que solo el contenido del menú determine si necesita desplazamiento.
+- **Por qué:** eliminar las barras que aparecían por el adorno fuera del panel.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Logo neutro del proyecto para el comercio de Openpay sandbox
 
 - **Qué cambió:** `docs/identidad/proyecto/logo-comercio.png` (210×120 px, el tamaño que pide Openpay): pin de mapa en el guinda del tema con «Catastro · Coatzacoalcos · Prototipo académico». Sin el escudo ni el logotipo del Ayuntamiento.
