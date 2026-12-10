@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Versión 1.0.0 a producción
+
+- **Qué cambió:**
+  - Se libera la 1.0.0 (`release/1.0.0` → `main`) con todo lo que entró a `develop` desde la 0.11.1: 188 PR y las migraciones `0059` a `0096`.
+  - Notas en [versiones/v1.0.0.md](versiones/v1.0.0.md).
+  - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
+- **Por qué:** Pako pidió sacar la 1.0.0 a producción. Antes del release se cerraron todos los issues abiertos.
+- **Commit:** `fb864a2` (merge del #588).
+- **Cómo revertirlo:** volver a desplegar el SHA de la 0.11.1. Si no arranca sobre el esquema nuevo, restaurar el respaldo que `make desplegar` saca antes de migrar.
+
+---
+
 ## 2026-12-10 · Las gráficas usan los mismos colores por serie en claro y en oscuro (#197)
 
 - **Qué cambió:** en el tema oscuro, `--chart-1` y `--chart-2` se intercambian. La serie 1 queda guinda y la 2 verde, igual que en claro, en su versión clara.
