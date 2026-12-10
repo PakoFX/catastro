@@ -20,7 +20,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Reglas del alta (módulo de Eve, `Dominio/Ordenes/Servicio.cs`):** el trazo de un alta con visita no se envía sin captura ni con el destino «Indefinido»; el alta de oficio no lleva visita y queda igual. Al autorizar el alta, el Director aplica la captura al predio nuevo con `tramites.aplicar_captura`, que la migración `0091_captura_del_alta.sql` amplía de la cédula al alta.
   - **Web:** el caso del alta muestra «Uso y construcciones del predio» con lo declarado.
 - **Por qué:** issue #311. Un alta terminaba en uso «Indefinido» y sin construcciones. Decisión de Pako (2026-12-09): solo vale lo que captura el Gestor.
-- **Commit:** `pendiente` (8 commits)
+- **Commit:** `pendiente` (10 commits)
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. En la base, una migración nueva que devuelva `aplicar_captura` al texto de la 0043; la 0091 aplicada no se edita.
 
 ## 2026-12-10 · Alcance de los cobros del alta (#313)
