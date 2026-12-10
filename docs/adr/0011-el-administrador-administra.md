@@ -31,7 +31,8 @@ En la revisión, el profe pidió que el Administrador **administre de verdad**: 
 - **Lo que sigue siendo del Director:** firmar cédulas y constancias, autorizar movimientos, planos, precios y valores, resolver controversias, devolver y rechazar.
 - **Lo que el ADM sigue sin recibir:** `tramite:solicitar`, `cedula`, `movimiento`, `controversia`, `pago`, `recibo`, `cobro`, `identidad` ni `valor`. Lo revisan `fn_permiso_prohibido` en la base y su espejo `ReglasAdministracion.Prohibidos` en Core, que deben coincidir.
 - **Lo que sigue siendo del Gestor:** tomar, soltar y trabajar el caso.
-- **No ve el mapa** (`predio:ver:todos`) ni los recibos. No se pidió, y así no cambian los módulos de predios y pagos. Ve el predio de cada trámite por la RLS.
+- **Ve el mapa del personal y los recibos del predio, como el Director** (MIG-19, migración 0094). Miguel lo pidió el 2026-12-10: recibe `predio:ver:todos` (búsqueda, fichas, teselas e historial de recibos del predial). Solo lectura: no tiene predios propios ni vincula, traza, autoriza o cobra.
+  - Al principio quedó fuera para no cambiar predios ni pagos. Lo que toca a otros módulos va en sus issues: las pruebas del mapa (Pako, #501), las de recibos y la lectura de cobros (Jessica, #502) y la portada con tablero (Kat, #503).
 
 ## Alternativas descartadas
 
