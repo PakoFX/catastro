@@ -36,6 +36,18 @@ function plazo(dias: number) {
   return dias === 1 ? 'Queda 1 día hábil' : `Quedan ${dias} días hábiles`
 }
 
+/**
+ * MIG-11 (#310): en un movimiento con plano, el trámite queda «por autorizar» desde que se paga; el paso real lo dice
+ * su orden de trabajo. Baja, cambio de propietario y de zona no se trazan: su «Por autorizar» es el real.
+ */
+function pasoTramite(t: { estado: string; tipo: string; orden?: { estado: string } | null }) {
+  if (t.estado === 'por_autorizar' && t.orden && ['alta', 'fusion', 'subdivision'].includes(t.tipo)) {
+    if (['abierta', 'en_trazo'].includes(t.orden.estado)) return { etiqueta: 'Por trazar', tono: 'aviso' as const }
+    if (t.orden.estado === 'por_autorizar') return { etiqueta: 'Plano por autorizar', tono: 'info' as const }
+  }
+  return estadoTramite(t.estado)
+}
+
 function Bandeja() {
   const { pagina = 1, estado, tipo, caso } = Route.useSearch()
   const navegar = Route.useNavigate()
@@ -95,7 +107,7 @@ function Bandeja() {
               <FilaMensaje columnas={7}>No hay trámites con estos filtros.</FilaMensaje>
             ) : (
               datos?.elementos.map((t) => {
-                const e = estadoTramite(t.estado)
+                const e = pasoTramite(t)
                 const dias = t.dias_habiles ?? null
                 const urge = dias !== null && dias <= AVISO_DIAS_HABILES
                 return (
