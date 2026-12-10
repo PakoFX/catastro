@@ -201,7 +201,10 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
       lote: anillo,
       poligono: [[-94.4588, 18.1451], ...anillo.slice(1)],
     })
-    actual = orden('en_trazo', { validacion: sinManzana })
+    actual = orden('en_trazo', {
+      validacion: sinManzana,
+      propuesta_manzana: { id: 1, descripcion: 'Manzana 087 en Región 01-06 · orden 42', propuesta_en: '2026-12-10T12:00:00Z' },
+    })
     return r.fulfill({ json: actual })
   })
   await page.goto('/personal/ordenes/42')
@@ -232,9 +235,13 @@ test('PAK-19 · un alta sin manzana permite proponer su perímetro y retomar el 
   await page.getByRole('option', { name: '087' }).click()
   await dialogo.getByLabel('Motivo').fill('Manzana indicada en el croquis')
   await dialogo.getByRole('button', { name: 'Enviar propuesta' }).click()
-  await expect(page.getByText('Manzana propuesta al Director')).toBeVisible()
+  // En teléfono (WebGL por software) el mapa redibuja tras cerrar el diálogo y el aviso tarda en salir.
+  await expect(page.getByText('Manzana propuesta al Director')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByLabel(/Longitud del vértice 1 \(Vértices \(WGS84/)).toHaveValue('-94.4587000')
   await expect(enviarLote).toBeDisabled()
+  // #490: con la propuesta pendiente no se vuelve a proponer.
+  await expect(page.getByText('Propuesta enviada: Manzana 087 en Región 01-06 · orden 42')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Proponer manzana nueva' })).toHaveCount(0)
   aprobada = true
   await page.getByRole('button', { name: 'Revalidar lote' }).click()
   await expect(enviarLote).toBeEnabled()

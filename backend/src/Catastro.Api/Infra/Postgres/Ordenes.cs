@@ -223,6 +223,16 @@ public sealed partial class PgTx : IRepoOrdenes
                 AnillosOrden(p.Contorno), AnillosOrden(p.Lotes)))
             .ToList();
         var oposicion = await OposicionDeTramite(new TramiteId(r.TramiteId), ct);
+        var propuesta = await Conexion.QuerySingleOrDefaultAsync<FilaPropuestaManzanaOt>(Cmd(
+            """
+            SELECT propuesta_id AS id, descripcion, propuesta_en
+              FROM catalogo.propuesta_valor
+             WHERE tipo = 'manzana' AND estado = 'por_autorizar' AND datos ->> 'ot_id' = @id::text
+             ORDER BY propuesta_id DESC
+             LIMIT 1
+            """,
+            new { id },
+            ct));
         double[]? caja = (r.X0, r.Y0, r.X1, r.Y1) is (double a, double b, double c, double d) ? [a, b, c, d] : null;
         double[]? punto = (r.Px, r.Py) is (double x, double y) ? [x, y] : null;
         var zona = (r.ZonaPropuesta, r.MotivoZona) is (string z, string motivo)
@@ -243,8 +253,11 @@ public sealed partial class PgTx : IRepoOrdenes
             r.TerrenoDeclarado,
             (r.CercanaId, r.CercanaNumero, r.CercanaDistancia) is (long mid, string num, int dist)
                 ? new ManzanaCercana(mid, num, dist)
-                : null);
+                : null,
+            propuesta is null ? null : new PropuestaManzanaOt(propuesta.Id, propuesta.Descripcion, Utc(propuesta.PropuestaEn)));
     }
+
+    private sealed record FilaPropuestaManzanaOt(long Id, string Descripcion, DateTime PropuestaEn);
 
     private sealed record FilaOrdenTrabajo(
         long OtId,
