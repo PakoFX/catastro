@@ -12,6 +12,12 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El Administrador ve la actividad de un usuario en la bitácora (MIG-7, #240)
+
+- **Qué cambió:** solo la web. La bitácora acepta `?usuario=<id>` y lo manda a `GET /bitacora` y `GET /solicitudes`; el filtro se conserva al cambiar de pestaña. Arriba de la tabla, un renglón reservado (sin brincos) dice «Actividad de …» con «Quitar filtro». Hay un buscador de usuario (`GET /usuarios?q=`, desde 3 letras), el correo de cada renglón lleva a su actividad, y la ficha del usuario tiene «Ver su actividad». Pantalla temporal, sin cambios de estilo; el diseño lo decide Kat.
+- **Por qué:** issue #240. La API ya filtraba por usuario, pero la pantalla no lo usaba.
+- **Commit:** `pendiente` (2 commits)
+
 ## 2026-12-10 · «Pedir documento» ofrece solo lo que aplica al trámite (MIG-10, #309)
 
 - **Qué cambió:** la lista `tipos_documento` del caso (y lo que acepta `POST /documentos-solicitados`) son ahora los requisitos de ese tipo de trámite según el catálogo `requisito_tramite` y el tipo de persona que lo pidió, sin los que consulta el sistema (DIO-13), sin los ya pedidos y sin los que ya están en el expediente. Con la orden devuelta (MIG-3) sí aparecen los aprobados, para reabrirlos. Un documento que no aplica responde 422 en `clave`; uno ya entregado sigue respondiendo 409. Sin cambios de pantalla.
