@@ -25,8 +25,10 @@ import {
 } from '@/lib/api/endpoints/tramites/tramites'
 import type { DetalleTramiteOutput } from '@/lib/api/modelos'
 import { consultaSesion } from '@/lib/sesion'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/bandeja/$folio')({
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['tramite:ver:todos']),
   head: ({ params }) => ({ meta: [{ title: `${params.folio} · Backoffice Catastro` }] }),
   component: TramiteBandeja,
 })

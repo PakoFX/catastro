@@ -12,12 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Las pantallas del personal sin permiso mandan a «Sin permiso» (#647)
+
+- **Qué cambió:**
+  - **Pantallas del personal:** abiertas por URL sin su permiso, ahora mandan a `/error/403` en vez de armarse con «No tienes permiso para esta operación» adentro, botones CSV y PDF y un «Reintentar» que no servía. Con eso el Gestor ya no ve «Nueva cuenta de personal».
+  - **Cada una pide el mismo permiso que su API:** estadísticas (`estadistica:ver:todos`), bitácora (`bitacora:leer:todos`), catálogos y tarifas (`catalogo:administrar:todos`), usuarios, ficha de usuario y roles (`usuario:administrar:todos`), trabajos (`trabajo:administrar:todos`), webhooks (`webhook:leer:todos`), zonas y valores (proponer o autorizar), identidades (`identidad:validar:todos`), bandeja y expediente (`tramite:ver:todos`) y orden de trabajo (los cinco permisos de `OrdenesModulo.Ver`, en `PERMISOS_ORDENES`). La lista de órdenes acepta además abrir o autorizar altas exentas y validar identidades, porque ahí también se hacen esas tareas (`PERMISOS_LISTA_ORDENES`).
+  - La bandeja, las órdenes y la ficha de usuario no estaban en el issue, pero tenían el mismo problema.
+  - **Pruebas que simulaban sesiones irreales:** `estados-personal` usaba permisos que no existen (`usuario:ver:todos`, `catalogo:ver:todos`…) y `reasignar-caso` abría el expediente sin `tramite:ver:todos`, que la API exige. Ahora usan permisos reales.
+- **Por qué:** lo encontró Pako en la revisión de QA. Así ya lo hacían conciliación y el visor catastral.
+- **Pruebas:** e2e `permisos-pantallas-personal.spec.ts`: cada ruta con un rol sin permiso termina en `/error/403` (Gestor, Director, Administrador y un rol creado sin trámites), y con permiso se abre, incluida la lista de órdenes solo con permisos de altas exentas o de identidades. Suite e2e completa en local.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-10 · Datos sintéticos: el bimestre en curso ya no trae recargos (#646)
 
 - **Qué cambió:** Datagen contaba el bimestre en curso (2026-6, que vence el 31 dic) como un bimestre de atraso y le ponía 2 % de recargo. Ahora el atraso del último bimestre es 0, y cada bimestre anterior lleva un bimestre menos de recargo que antes.
 - **Por qué:** lo encontró la revisión de QA del 10 dic (#646). En la base había 36,885 bimestres 2026-6 con recargo antes de vencer (RF-PAG-09).
 - **Pruebas:** `DatagenPruebas.ReservadosYAdeudo`: el último bimestre sin recargo y el anterior adeudado con recargo.
-- **Commit:** `pendiente`.
+- **Commit:** `2c4a6dc`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo cambia las bases que se generen después; las que ya tienen datos se quedan igual.
 
 ## 2026-12-10 · Editor: vértices inválidos, salir sin guardar y vértices en línea (#652)
@@ -30,7 +41,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - e2e `editor.spec.ts`: vértice inválido, «Seguir editando» y «Salir sin guardar».
   - Unitaria en `importar-trazo.test.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `02a16f2`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-10 · Estadísticas de trámites con rango de fechas y sin cancelados en los tiempos (#653)
@@ -44,7 +55,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `EstadisticasPruebas.Rf_Est_06`: el cancelado no cuenta; mediana y promedio de 1.5.
   - e2e `estadisticas.spec.ts`: rango inválido, aplicar, quitar y enlaces de descarga.
-- **Commit:** `pendiente`.
+- **Commit:** `08a2556`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`.
 ## 2026-12-10 · Textos del editor y de valores, y 404 con problem+json (#654)
 
@@ -57,7 +68,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `OrdenesPruebas.RutaInexistenteDaProblemJson`.
   - Unitaria en `importar-trazo.test.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `59c8d43`.
 - **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-10 · El buscador de predios no distingue acentos y el visor avisa y pagina (#651)
 
@@ -73,7 +84,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - `PrediosPruebas.Rf_Map_04` busca sin acentos y con acentos de más, y `q=a%00b` da 422.
   - Unitarias de `FiltroPredios` en `Catastro.Core.Tests`.
   - e2e `visor-mapa.spec.ts` (búsqueda corta, URL y «Ver más»).
-- **Commit:** `pendiente`.
+- **Commit:** `68323af`.
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. La función de la `0099` se queda; no estorba.
 
 ## 2026-12-10 · El registro avisa si el correo, la CURP o el celular ya tienen cuenta (#606)
@@ -91,7 +102,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `CuentasPruebas` (nueva `Registro_CurpCelularYRfcRepetidos`; ajustadas RF-CTA-01, 02, 13 y la del RFC repetido, que antes esperaba 201), `ReactivacionPruebas` y `CorreosCuentaPruebas`: 107 de 107 con identidad, administración y contrato. Las pruebas que registran usan `Escenario.CelularUnico()`.
   - e2e `registro-duplicados.spec.ts` (con axe), `acceso` y `accesibilidad-publico`.
-- **Commit:** `pendiente`.
+- **Commit:** `94132a0` (2 commits).
 - **Cómo revertirlo:** `git revert <hash>`; el registro vuelve a responder igual exista o no la cuenta.
 
 ## 2026-12-10 · Contribuyentes por estado de pago del predial en Estadísticas (#597)

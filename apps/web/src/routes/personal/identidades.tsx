@@ -22,9 +22,11 @@ import {
 } from '@/lib/api/endpoints/cuentas/cuentas'
 import { formatoFecha } from '@/lib/formato'
 import { ESTADOS_IDENTIDAD, renapo } from '@/lib/identidad'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/identidades')({
   validateSearch: z.object({ buscar: z.string().optional().catch(undefined), cuenta: z.coerce.number().int().optional().catch(undefined) }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['identidad:validar:todos']),
   head: () => ({ meta: [{ title: 'Identidades por validar · Backoffice Catastro' }] }),
   component: Identidades,
 })

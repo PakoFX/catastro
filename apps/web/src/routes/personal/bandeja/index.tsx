@@ -16,6 +16,7 @@ import { getBandejaQueryOptions, getGestoresActivosQueryOptions } from '@/lib/ap
 import { curp, rfc } from '@/lib/esquemas/comunes'
 import { consultaSesion } from '@/lib/sesion'
 import { formatoClave, formatoDia, formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { ESTADOS_TRAMITE, TIPOS_TRAMITE, estadoTramite } from '@/lib/tramites'
 
 const POR_PAGINA = 20
@@ -31,6 +32,7 @@ export const Route = createFileRoute('/personal/bandeja/')({
     gestor: z.coerce.number().int().positive().optional().catch(undefined),
     persona: persona.optional().catch(undefined),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['tramite:ver:todos']),
   head: () => ({ meta: [{ title: 'Bandeja de trámites · Backoffice Catastro' }] }),
   component: Bandeja,
 })

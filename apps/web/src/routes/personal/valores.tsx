@@ -32,6 +32,7 @@ import { formatoDia, hoyLocal } from '@/lib/formato'
 import { importarArchivoTrazo, MAX_BYTES_ARCHIVO } from '@/lib/importar-trazo'
 import type { Vertice } from '@/lib/ordenes'
 import { consultaSesion } from '@/lib/sesion'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 
 const ESTADOS = {
   por_autorizar: { etiqueta: 'Por autorizar', tono: 'info' },
@@ -42,6 +43,7 @@ const ESTADOS = {
 
 export const Route = createFileRoute('/personal/valores')({
   validateSearch: z.object({ estado: z.enum(['por_autorizar', 'aprobada', 'devuelta', 'rechazada']).optional().catch(undefined) }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['valor:proponer:todos', 'valor:autorizar:todos']),
   head: () => ({ meta: [{ title: 'Zonas y valores · Backoffice Catastro' }] }),
   component: Valores,
 })

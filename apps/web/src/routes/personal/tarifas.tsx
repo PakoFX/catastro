@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarTarifasQueryKey, getListarTarifasQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoPesos } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { TIPOS_TRAMITE as TRAMITES } from '@/lib/tramites'
 
 const POR_PAGINA = 20
@@ -25,6 +26,7 @@ export const Route = createFileRoute('/personal/tarifas')({
     tipo_tramite: z.string().optional().catch(undefined),
     pagina: z.coerce.number().int().min(1).catch(1),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['catalogo:administrar:todos']),
   head: () => ({ meta: [{ title: 'Tarifas · Backoffice Catastro' }] }),
   component: Tarifas,
 })

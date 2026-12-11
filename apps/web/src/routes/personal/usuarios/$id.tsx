@@ -27,10 +27,12 @@ import {
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 export const Route = createFileRoute('/personal/usuarios/$id')({
   params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['usuario:administrar:todos']),
   head: () => ({ meta: [{ title: 'Usuario · Backoffice Catastro' }] }),
   component: DetalleUsuario,
 })

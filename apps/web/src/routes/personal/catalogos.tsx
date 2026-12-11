@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import { getListarCatalogosQueryKey, getListarCatalogosQueryOptions, getVerCatalogoQueryKey, getVerCatalogoQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
+import { exigirPermiso } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
 const POR_PAGINA = 25
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/personal/catalogos')({
     clave: z.string().optional().catch(undefined),
     pagina: z.coerce.number().int().min(1).optional().catch(undefined),
   }),
+  beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['catalogo:administrar:todos']),
   head: () => ({ meta: [{ title: 'Catálogos · Backoffice Catastro' }] }),
   component: Catalogos,
 })
