@@ -737,7 +737,7 @@ public sealed partial class PgTx
 
     /// <summary><c>false</c> si ese pago ya tenía recibo (otra corrida ganó): no se inserta nada.</summary>
     public async Task<bool> GuardarRecibo(
-        PagoId pago, TramiteId tramite, PredioId? predio, Guid uuid, string folio, string pdfLlave, byte[] pdfSha256,
+        PagoId pago, TramiteId tramite, PredioId? predio, Guid uuid, string folio, string tipoRecibo, string pdfLlave, byte[] pdfSha256,
         CargaFirmada carga, byte[] firma, short llaveId, UsuarioId firmadoPor, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(carga);
@@ -773,9 +773,9 @@ public sealed partial class PgTx
             """
             INSERT INTO pagos.recibo_oficial
                 (codigo_verificacion, folio, pago_id, tipo_recibo, firma_autoridad, pdf_storage_key, documento_emitido_id)
-            VALUES (@uuid, @folio, @pago, 'Derechos catastrales', 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
+            VALUES (@uuid, @folio, @pago, @tipoRecibo, 'Dirección de Catastro (firma electrónica Ed25519)', @pdfLlave, @documento)
             """,
-            new { uuid, folio, pago = pago.Valor, pdfLlave, documento },
+            new { uuid, folio, pago = pago.Valor, tipoRecibo, pdfLlave, documento },
             ct));
         // RF-PAG-09: el folio del recibo es el dato con que el dueño vincula su predio.
         await Conexion.ExecuteAsync(Cmd(

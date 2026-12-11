@@ -100,6 +100,9 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var pago = await bd.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @id", new { id });
         var (emisor, _) = await EmisorDePrueba();
         var recibo = await emisor.Emitir(new PagoId(pago));
+        // #645: el recibo del predial es de impuesto, no de derechos.
+        var (_, recibos) = await Get(ca, $"/api/v1/tramites/{folio}/recibos");
+        Assert.Equal("Impuesto predial", Assert.Single(recibos.EnumerateArray()).GetProperty("tipo_recibo").GetString());
         using var anonimo = api.CreateClient();
         Assert.Equal("vigente", (await Get(anonimo, $"/api/v1/verificar/{recibo.Uuid}")).Item2.GetProperty("resultado").GetString());
 

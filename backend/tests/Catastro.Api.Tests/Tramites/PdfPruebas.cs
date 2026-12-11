@@ -166,6 +166,8 @@ public class PdfPruebas
             "http://localhost:5173/v/01a1d405-582f-7a5c-aa4b-0cc1dec0070d", "pruebas");
         Assert.Equal(importe.ToString(), datos["subtotal"]!.GetValue<string>());
         Assert.Equal("derecho municipal", Assert.Single(datos["impuestos"]!.AsArray())!["motivo"]!.GetValue<string>());
+        Assert.Equal("Derechos catastrales", datos["tipo_recibo"]!.GetValue<string>());
+        Assert.Equal("Impuesto predial", EmisorRecibos.TipoRecibo(TipoTramite.Predial));
 
         var pdf = await Motor.Recibo(datos);
         Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
