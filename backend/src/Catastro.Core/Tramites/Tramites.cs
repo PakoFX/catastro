@@ -312,6 +312,14 @@ public static class DiasHabiles
         return fecha;
     }
 
+    /// <summary>#628: horario de atención, en hora de Coatzacoalcos: lunes a viernes hábiles de 8:00 a 15:00.</summary>
+    public static bool EnHorario(DateTimeOffset local, IReadOnlySet<DateOnly> inhabiles)
+    {
+        ArgumentNullException.ThrowIfNull(inhabiles);
+        return local.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)
+            && !inhabiles.Contains(DateOnly.FromDateTime(local.DateTime)) && local.Hour is >= 8 and < 15;
+    }
+
     /// <summary>Días naturales que se piden al calendario de una vez.</summary>
     public const int Tramo = 45;
 
@@ -452,6 +460,9 @@ public interface IRepoTramites
 
     /// <summary>RF-CAS-01: Gestor que lo lleva.</summary>
     Task<UsuarioId?> CasoAsignado(TramiteId tramite, CancellationToken ct = default);
+
+    /// <summary>Nombre de quien lleva el caso, para decírselo a otro Gestor; <c>null</c> si está libre.</summary>
+    Task<string?> NombreAsignado(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>RF-CAS-01: el Gestor toma un caso libre; queda como <c>tomar</c> en el historial del caso.</summary>
     Task AsignarCaso(TramiteId tramite, UsuarioId a, CancellationToken ct = default);

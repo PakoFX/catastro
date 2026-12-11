@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import {
+  AvisoCaso,
   CapturaCedula,
   CasoTramite,
   ConsultaIne,
@@ -37,6 +38,7 @@ import {
   RequisitoServicio
 } from '../../modelos';
 import type {
+  AvisoCasoOutput,
   BandejaParams,
   CapturaCedulaOutput,
   CasoTramiteOutput,
@@ -3549,7 +3551,144 @@ export const useReasignarCaso = <TError = globalThis.Error & { info?: Problema; 
       > => {
       return useMutation(getReasignarCasoMutationOptions(options), queryClient);
     }
-    export type gestoresActivosResponse200 = {
+    export type avisosCasosResponse200 = {
+  data: AvisoCasoOutput[]
+  status: 200
+}
+
+export type avisosCasosResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type avisosCasosResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type avisosCasosResponseSuccess = (avisosCasosResponse200) & {
+  headers: Headers;
+};
+export type avisosCasosResponseError = (avisosCasosResponse401 | avisosCasosResponse403) & {
+  headers: Headers;
+};
+
+export const getAvisosCasosUrl = () => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/casos/avisos`
+}
+
+/**
+ * @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`.
+ */
+export const avisosCasos = async ( options?: RequestInit): Promise<avisosCasosResponseSuccess> => {
+
+  const res = await fetch(getAvisosCasosUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: avisosCasosResponseError['data'], status?: number} = new globalThis.Error();
+    const data : avisosCasosResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(AvisoCaso).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as avisosCasosResponseSuccess
+}
+
+
+
+
+
+export const getAvisosCasosQueryKey = () => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/casos/avisos`
+    ] as const;
+    }
+
+
+export const getAvisosCasosQueryOptions = <TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAvisosCasosQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof avisosCasos>>> = ({ signal }) => avisosCasos({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AvisosCasosQueryResult = NonNullable<Awaited<ReturnType<typeof avisosCasos>>>
+export type AvisosCasosQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof avisosCasos>>,
+          TError,
+          Awaited<ReturnType<typeof avisosCasos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof avisosCasos>>,
+          TError,
+          Awaited<ReturnType<typeof avisosCasos>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary RF-CAS-05 y RF-CAS-06: casos que le asignaron o le quitaron al Gestor en los últimos 3 días. Permiso `documento:revisar:todos`. */
+export function useAvisosCasos<TData = Awaited<ReturnType<typeof avisosCasos>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof avisosCasos>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAvisosCasosQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type gestoresActivosResponse200 = {
   data: GestorCasoOutput[]
   status: 200
 }

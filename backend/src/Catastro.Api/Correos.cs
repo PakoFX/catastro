@@ -184,10 +184,23 @@ public static class Correos
         [$"Escribe este código en tu trámite {folio} para aceptar la solicitud de la constancia:", codigo],
         null, "Vence en 30 minutos. Si no pediste la constancia, ignora este correo.").Mensaje(para);
 
+    /// <summary>#683: al Gestor, cuando le asignan o le quitan un caso. El motivo se lee dentro del sistema.</summary>
+    public static EnviarCorreo CasoMovido(Correo para, string folio, bool recibe, string enlace) => new Plantilla(
+        $"{(recibe ? "Te asignaron un caso" : "Un caso pasó a otro Gestor")} · {folio}", recibe ? "Te asignaron un caso" : "Un caso pasó a otro Gestor",
+        [recibe ? $"Ahora llevas el trámite {folio}." : $"Ya no llevas el trámite {folio}: lo tiene otro Gestor.",
+         "El motivo está en el historial del caso."],
+        ("Ver el caso", enlace), "Recibes este aviso porque atiendes trámites en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
     /// <summary>RF-CAS-03: fecha de la visita. El domicilio no viaja por correo.</summary>
     public static EnviarCorreo Visita(Correo para, string folio, string cuando, string enlace) => new Plantilla(
         $"Programamos una visita · {folio}", "Programamos una visita",
         [$"Visitaremos el predio de tu trámite {folio} el {cuando} (hora de Coatzacoalcos)."],
+        ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
+    /// <summary>#628: la visita no procedió. Lo que se encontró se lee dentro del sistema.</summary>
+    public static EnviarCorreo VisitaNoProcede(Correo para, string folio, string enlace) => new Plantilla(
+        $"La visita no procedió · {folio}", "La visita no procedió",
+        [$"En la visita del trámite {folio} el predio no coincidió con lo que se pidió.", "Entra a ver qué se encontró; te avisaremos si hace falta otra visita."],
         ("Ver mi trámite", enlace), "Recibes este aviso porque iniciaste el trámite en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
 
     /// <summary>

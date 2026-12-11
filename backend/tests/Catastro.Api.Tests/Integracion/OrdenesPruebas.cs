@@ -583,6 +583,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await Visita(ges, folio, procede: null);
         Assert.Equal("La visita al predio aún no tiene resultado", await EnviarSinVisita());
         var pendiente = (await Pedir(ges, "GET", $"/api/v1/tramites/{folio}/caso")).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @pendiente", new { pendiente });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/visitas/{pendiente}/resultado", new { procede = false, resultado = "No había nadie" })).Estado);
         Assert.StartsWith("La visita al predio resultó improcedente", await EnviarSinVisita(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: true); // otra visita, ahora procedente
@@ -1663,11 +1664,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private static async Task Visita(HttpClient ges, string folio, bool? procede)
     {
         var r = $"/api/v1/tramites/{folio}";
-        var (e, v) = await Pedir(ges, "POST", $"{r}/visitas", new { fecha = DateTimeOffset.UtcNow.AddDays(1), nota = "Medición en sitio" });
+        var (e, v) = await Pedir(ges, "POST", $"{r}/visitas", new { fecha = Escenario.HoraHabil(1), nota = "Medición en sitio" });
         Assert.True(e == HttpStatusCode.OK, v.ToString());
         if (procede is { } p)
         {
             var id = (await Pedir(ges, "GET", $"{r}/caso")).Cuerpo.GetProperty("visitas").EnumerateArray().Max(x => x.GetProperty("id").GetInt64());
+            await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @id", new { id }); // ya llegó el día
             (e, v) = await Pedir(ges, "POST", $"{r}/visitas/{id}/resultado", new { procede = p, resultado = p ? "Coincide con la escritura" : "El terreno no coincide" });
             Assert.True(e == HttpStatusCode.OK, v.ToString());
         }
@@ -2169,10 +2171,22 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
 
         // RF-CAS-03
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(-1) })).Estado);
-        var (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(3), nota = "Por la mañana" });
+        var (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = Escenario.HoraHabil(3), nota = "Por la mañana" });
         Assert.True(e == HttpStatusCode.OK, v.ToString());
-        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/visitas"), new { fecha = DateTimeOffset.UtcNow.AddDays(4) })).Estado);
+        // #628: ni fuera del horario ni en fin de semana; antes de su fecha se mueve, pero no se registra el resultado.
+        var habil = Escenario.HoraHabil(4);
+        foreach (var fuera in new[] { habil.AddHours(-3), habil.AddHours(5), habil.AddDays(6 - (int)habil.DayOfWeek) })
+        {
+            var (ef, vf) = await Pedir(ges, "POST", R("/visitas"), new { fecha = fuera });
+            Assert.True(ef == HttpStatusCode.UnprocessableEntity && vf.GetProperty("campos").TryGetProperty("fecha", out _), $"{fuera}: {vf}");
+        }
+        (e, v) = await Pedir(ges, "POST", R("/visitas"), new { fecha = habil });
+        Assert.True(e == HttpStatusCode.OK, v.ToString());
+        Assert.Equal(habil, Assert.Single(v.GetProperty("visitas").EnumerateArray()).GetProperty("programada").GetDateTimeOffset());
         var id = (await Pedir(cc, "GET", R("/caso"))).Cuerpo.GetProperty("visitas")[0].GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = false, resultado = "No se ha ido" })).Estado);
+        await Escenario.Sql("UPDATE tramites.visita SET programada = now() - interval '1 hour' WHERE visita_id = @id", new { id });
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", R("/visitas"), new { fecha = habil })).Estado); // primero el resultado
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = true, resultado = "Coincide con la escritura" })).Estado);
         Assert.Equal(HttpStatusCode.NotFound, (await Pedir(ges, "POST", R($"/visitas/{id}/resultado"), new { procede = true, resultado = "Otra vez" })).Estado);
 

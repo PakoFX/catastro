@@ -214,6 +214,18 @@ public static class Escenario
         return t;
     }
 
+    /// <summary>Las 10:00 (hora de Coatzacoalcos) del primer día de lunes a viernes a partir de hoy más <paramref name="dias"/>.</summary>
+    public static DateTimeOffset HoraHabil(int dias)
+    {
+        var hoy = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-6));
+        var f = new DateTimeOffset(hoy.Year, hoy.Month, hoy.Day, 10, 0, 0, hoy.Offset).AddDays(dias);
+        while (f.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || (f.Month, f.Day) is (12, 25) or (1, 1))
+        {
+            f = f.AddDays(1);
+        }
+        return f;
+    }
+
     /// <summary>Cliente HTTP con la cookie de sesión de un usuario nuevo del rol dado.</summary>
     public static async Task<(HttpClient Http, UsuarioId Usuario)> ClienteCon(ApiDePrueba api, Rol rol)
     {

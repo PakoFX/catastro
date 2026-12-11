@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Casos: avisos al reasignar, el reparto no se detiene y reglas de las visitas (#683, #630, #628)
+
+- **Qué cambió:**
+  - **Avisos (#683):** al repartir o reasignar un caso se manda un correo al Gestor que lo recibe y otro al que lo pierde, y el inicio del Gestor tiene «Asignaciones recientes» (`GET /casos/avisos`, los últimos 3 días). Al trabajar un caso ajeno se dice quién lo lleva.
+  - **Reparto (#630):** se confirmó que una corrida que falla deja el reparto sin agenda. El worker comprueba cada 10 minutos que haya una corrida viva y, si no, la agenda.
+  - **Visitas (#628):** solo en días hábiles de 8:00 a 15:00 (el horario que publica el portal); antes de su fecha se pueden mover, pero no registrar el resultado. Si una visita no procede, se avisa al solicitante y el trámite conserva su estado, pero no va al Director hasta que otra proceda.
+- **Por qué:** los Gestores no se enteraban de sus casos, una sola falla apagaba el reparto para siempre y se registraban visitas antes de hacerlas.
+- **Decisión:** una visita que no procede no manda a observaciones: un trámite ya pagado quedaría con un plazo de 15 días que lo vence sin devolución, por algo que el ciudadano no corrige subiendo un documento.
+- **Migraciones:** `0120_avisos_de_casos.sql` y `0121_reparto_no_se_detiene.sql`.
+- **Pruebas:** `RepartoCasosPruebas`, `OrdenesPruebas` y `casos-conflictos.spec.ts` (e2e).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que quite el disparador `avisar_caso`.
+
 ## 2026-12-11 · Dos personas sobre el mismo trámite: se dice qué pasó y la pantalla se actualiza (#682, #684, #706)
 
 - **Qué cambió:**

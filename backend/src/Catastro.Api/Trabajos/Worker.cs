@@ -129,13 +129,32 @@ public sealed partial class Worker(NpgsqlDataSource fuente, IEnumerable<IManejad
         return true;
     }
 
+    private static readonly TimeSpan CadaCuanto = TimeSpan.FromMinutes(10);
+
+    /// <summary>#630: si el reparto de casos se quedó sin corrida viva (falló hasta agotarse o se descartó), la agenda.</summary>
+    public async Task AsegurarPeriodicos(CancellationToken ct)
+    {
+        if (!_manejadores.ContainsKey("repartir_casos"))
+        {
+            return;
+        }
+        await using var c = await fuente.OpenConnectionAsync(ct);
+        await c.ExecuteAsync(new CommandDefinition("SELECT tramites.asegurar_reparto()", cancellationToken: ct));
+    }
+
     /// <summary>Bucle del worker: vacía la cola y duerme 2 s cuando no hay nada.</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var revision = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (DateTimeOffset.UtcNow - revision >= CadaCuanto)
+                {
+                    revision = DateTimeOffset.UtcNow;
+                    await AsegurarPeriodicos(stoppingToken);
+                }
                 if (await UnaVez(stoppingToken))
                 {
                     continue;
