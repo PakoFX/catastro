@@ -132,9 +132,18 @@ public static class ServicioOrdenes
         await using var tx = await almacen.Iniciar(ctx, ct);
         var ids = new List<PredioId>();
         PersonaId? titular = null;
+        var encontrados = new List<PredioParaTramite>();
         foreach (var uuid in predios)
         {
-            var p = await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio");
+            encontrados.Add(await tx.PredioParaTramite(uuid, ct) ?? throw new NoEncontrado("predio"));
+        }
+        // #637: en orden de id, para que dos fusiones con los mismos predios en distinto orden no se esperen entre sí.
+        foreach (var id in encontrados.Select(e => e.PredioId.Valor).Distinct().Order())
+        {
+            await tx.BloquearPredio($"predio:{id}", ct);
+        }
+        foreach (var p in encontrados)
+        {
             // EVE-1: ver el predio (seguirlo, tenerlo por instrumento o haberlo vinculado) no basta para moverlo.
             if (!await tx.EsDuenoVigente(p.PredioId, ct))
             {
@@ -655,6 +664,8 @@ public static class ServicioOrdenes
             throw new Validacion("transmite", "Escribe la CURP o el RFC de quien te transmite su parte");
         }
         await using var tx = await almacen.Iniciar(ctx, ct);
+        // #637: dos solicitudes del mismo cambio a la vez ya no crean dos trámites.
+        await tx.BloquearPredio($"clave:{valida.Valor}", ct);
         var r = await tx.PredioParaCambio(valida.Valor, transmite, ct) switch
         {
             PredioCompra.Recibida ok => ok,
