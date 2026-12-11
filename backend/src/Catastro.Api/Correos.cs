@@ -209,6 +209,14 @@ public static class Correos
             "Recibes este aviso porque tienes un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
     }
 
+    /// <summary>#638: alguien con los datos del dueño quiere vincular su predio; nada se muestra hasta que acepte.</summary>
+    public static EnviarCorreo PermisoDeVinculo(Correo para, string clave, string enlace) => new Plantilla(
+        "Piden permiso para ver tu predio", "Piden permiso para ver tu predio",
+        [$"Alguien que conoce tus datos y el folio de tu recibo pidió vincular tu predio {clave} a su cuenta.",
+         "No verá nada hasta que lo aceptes desde Mis predios. Si no sabes quién es, recházalo."],
+        ("Ir a Mis predios", enlace),
+        "Recibes este aviso porque tienes un predio a tu nombre en el Catastro Municipal de Coatzacoalcos.").Mensaje(para);
+
     /// <summary>RF-MOV-09: la controversia sigue abierta.</summary>
     public static EnviarCorreo Controversia(Correo para, string folio, DateOnly? hasta, string enlace) => new Plantilla(
         $"Tu trámite está en controversia · {folio}", "Tu trámite está en controversia",

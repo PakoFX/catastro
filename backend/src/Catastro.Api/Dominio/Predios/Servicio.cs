@@ -104,10 +104,11 @@ public static class ServicioPredios
     /// <summary>
     /// RF-VIN-01/02: vincula por CURP/RFC del propietario + folio del último recibo predial. Cada intento queda
     /// registrado; 5 fallidos en una hora bloquean. El intento fallido se confirma (cuenta para el bloqueo)
-    /// aunque la respuesta sea error.
+    /// aunque la respuesta sea error. #638: si los datos son de otra persona, se le pide permiso al dueño y regresa
+    /// <c>null</c>; como al seguir un predio ajeno (RF-MOR-03), no se muestra nada hasta que acepte.
     /// </summary>
-    public static async Task<PredioMio> Vincular<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoPredios
+    public static async Task<PredioMio?> Vincular<TTx>(IAlmacen<TTx> almacen, IReloj reloj, string urlPublica, Contexto ctx, IdPropietario propietario, string folioRecibo, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoPredios, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -131,9 +132,30 @@ public static class ServicioPredios
                 "folio_recibo",
                 "Los datos no coinciden con ningún predio. Revisa la CURP/RFC y el folio del último recibo");
         }
-        await tx.VincularPredio(actor.PersonaId, candidato, ct);
         // RF-CTA-13: conocer el folio de un recibo propio prueba la identidad de quien ya estaba en el padrón.
-        if (await tx.DeclaroSer(actor.UsuarioId, candidato.PropietarioId, ct) is var (declarado, padron))
+        var declaro = await tx.DeclaroSer(actor.UsuarioId, candidato.PropietarioId, ct);
+        if (declaro is null && !await tx.EsMiPersona(candidato.PropietarioId, ct))
+        {
+            // Ya lo ve (es copropietario, o el dueño ya aceptó): no hay nada que pedir.
+            var visto = await tx.MiPredio(candidato.PredioId, ct);
+            if (visto is null)
+            {
+                var (no, avisos) = await tx.PedirVinculo(propietario, folioRecibo.Trim(), ct);
+                if (no is not null)
+                {
+                    throw new Conflicto(no);
+                }
+                foreach (var (correo, clave) in avisos)
+                {
+                    await tx.Encolar(Correos.PermisoDeVinculo(correo, clave, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+                }
+            }
+            await tx.RegistrarIntentoVinculacion(actor.UsuarioId, true, ct);
+            await tx.Confirmar(ct);
+            return visto;
+        }
+        await tx.VincularPredio(actor.PersonaId, candidato, ct);
+        if (declaro is var (declarado, padron))
         {
             if (!Nombres.Coinciden(declarado, padron))
             {

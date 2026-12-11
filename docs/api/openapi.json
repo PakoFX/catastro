@@ -3601,6 +3601,9 @@
               }
             }
           },
+          "202": {
+            "description": "Los datos son de otra persona: se le pidió permiso al dueño"
+          },
           "401": {
             "description": "",
             "content": {
@@ -3613,6 +3616,16 @@
           },
           "403": {
             "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El dueño no aceptó, o tu nombre no coincide con el del padrón",
             "content": {
               "application/problem+json": {
                 "schema": {
