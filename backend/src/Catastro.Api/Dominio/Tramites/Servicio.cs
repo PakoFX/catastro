@@ -125,8 +125,8 @@ public static class ServicioTramites
     }
 
     /// <summary>Antes de subir nada: es el solicitante, ve el predio, el trámite admite documentos y pide ese tipo.</summary>
-    private static async Task<Tramite> ValidarSubida<TTx>(TTx tx, Actor actor, string folio, string clave, CancellationToken ct)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
+    private static async Task<Subida> ValidarSubida<TTx>(TTx tx, Actor actor, string folio, string clave, CancellationToken ct)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
     {
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         if (t.SolicitanteId != actor.UsuarioId)
@@ -138,10 +138,19 @@ public static class ServicioTramites
         {
             throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no recibe documentos");
         }
+        var deOficio = await tx.EsDeOficio(t.Id, ct);
+        var antesDelEnvio = AntesDelEnvio(t, deOficio);
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
-        Documentos.PuedeSubir(requisitos, vigentes, clave);
-        return t;
+        return new Subida(t, deOficio, antesDelEnvio, Documentos.PuedeSubir(requisitos, vigentes, clave, antesDelEnvio));
     }
+
+    /// <summary>
+    /// #635: en «recibido» el solicitante todavía arma su expediente: lo que sube espera en «pendiente» y lo puede
+    /// reemplazar o quitar hasta enviarlo. Lo que abre el Gestor de oficio avanza solo al completarse, sin envío.
+    /// </summary>
+    private static bool AntesDelEnvio(Tramite t, bool deOficio) => t.Estado == EstadoTramite.Recibido && !deOficio;
+
+    private sealed record Subida(Tramite Tramite, bool DeOficio, bool AntesDelEnvio, DocumentoExpediente? Reemplaza);
 
     /// <summary>
     /// DIO-6: cuánto espera <c>limpiar_archivo</c> antes de revisar si el documento quedó registrado. De sobra para una
@@ -182,13 +191,16 @@ public static class ServicioTramites
         {
             await archivos.Guardar(llave, mime, datos, ct);
             await using var tx2 = await almacen.Iniciar(ctx, ct);
-            var t = await ValidarSubida(tx2, actor, folio, clave, ct);
-            // Sin validadores automáticos todavía (RF-DOC-03): el sistema lo manda a revisión manual.
-            var validando = Documentos.Aplicar(EstadoDocumento.Pendiente, new EventoDocumento.TomarValidacion(), null);
-            var estado = Documentos.Aplicar(validando.Estado, new EventoDocumento.EnviarARevision(), null).Estado;
+            var (t, deOficio, antesDelEnvio, reemplaza) = await ValidarSubida(tx2, actor, folio, clave, ct);
+            // #635: antes del envío espera en «pendiente»; después (observaciones, de oficio) va directo a revisión
+            // manual, porque todavía no hay validadores automáticos (RF-DOC-03).
+            var estado = antesDelEnvio ? EstadoDocumento.Pendiente : Documentos.AlEnviar(EstadoDocumento.Pendiente).Estado;
+            if (reemplaza is not null)
+            {
+                await Quitar(tx2, reemplaza.Id, ct);
+            }
             await tx2.RegistrarDocumento(new NuevoDocumento(t.Id, estado, clave, llave, sha256, mime, datos.Length), ct);
             var (requisitos, vigentes) = await tx2.Expediente(folio, ct);
-            var deOficio = await tx2.EsDeOficio(t.Id, ct);
             if (Documentos.Situacion(requisitos, vigentes).Completo && (t.Estado == EstadoTramite.Observaciones || deOficio))
             {
                 var cambio = t.Estado == EstadoTramite.Recibido
@@ -237,6 +249,38 @@ public static class ServicioTramites
     }
 
     /// <summary>
+    /// #635: antes de enviar el expediente, el solicitante quita un documento que subió por error. Su archivo lo
+    /// borra después el trabajo <c>limpiar_archivo</c>, cuando ya ninguna fila lo usa.
+    /// </summary>
+    public static async Task<DetalleTramite> QuitarDocumento<TTx>(IAlmacen<TTx> almacen, Contexto ctx, string folio, DocumentoId documento, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
+    {
+        ArgumentNullException.ThrowIfNull(almacen);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await almacen.Iniciar(ctx, ct);
+        var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.SolicitanteId != actor.UsuarioId)
+        {
+            throw new Prohibido("solo quien solicitó el trámite quita sus documentos");
+        }
+        await ExigirAccesoAlPredio(tx, t, ct);
+        var (_, vigentes) = await tx.Expediente(folio, ct);
+        Documentos.PuedeQuitar(vigentes.FirstOrDefault(d => d.Id == documento), AntesDelEnvio(t, await tx.EsDeOficio(t.Id, ct)));
+        await Quitar(tx, documento, ct);
+        var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
+        await tx.Confirmar(ct);
+        return d;
+    }
+
+    private static async Task Quitar<TTx>(TTx tx, DocumentoId documento, CancellationToken ct)
+        where TTx : IRepoDocumentos, IColaTrabajo
+    {
+        var llave = await tx.QuitarDocumento(documento, ct) ?? throw CambioMientras();
+        await tx.Encolar(new LimpiarArchivo(llave), DateTimeOffset.UtcNow, ct);
+    }
+
+    /// <summary>
     /// DIO-11 (RF-DOC-01, RF-MOR-04): el solicitante manda su expediente a revisión cuando ya subió lo obligatorio y
     /// los opcionales que necesite (por ejemplo, la carta poder). Hasta entonces sigue en «recibido» y puede cancelar.
     /// El reparto de casos (RF-CAS-05) cuenta desde este envío, que es el último evento del trámite.
@@ -264,6 +308,11 @@ public static class ServicioTramites
         if (await tx.FaltaAceptar(t.Id, ct))
         {
             throw new Conflicto("Primero acepta tu solicitud con el código que llega a tu correo");
+        }
+        // #635: lo que esperaba en «pendiente» entra a revisión hasta ahora.
+        foreach (var p in vigentes.Where(v => v.Estado == EstadoDocumento.Pendiente && requisitos.Any(r => r.Clave == v.Clave)))
+        {
+            await tx.GuardarEstadoDocumento(p.Id, Documentos.AlEnviar(p.Estado), ct);
         }
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {

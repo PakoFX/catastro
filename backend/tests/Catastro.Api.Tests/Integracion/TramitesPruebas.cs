@@ -253,6 +253,51 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         }
     }
 
+    /// <summary>
+    /// #635: antes de enviar el expediente, el solicitante reemplaza o quita lo que subió; queda solo el último archivo
+    /// y nada llega a revisión hasta el envío. Después ya no se toca.
+    /// </summary>
+    [Fact]
+    public async Task Doc_635_AntesDelEnvioSeReemplazaOSeQuita()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, _) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        string Ruta(long id) => $"/api/v1/tramites/{folio}/documentos/{id}";
+
+        (_, t) = await Subir(ca, folio, "INE", Pdf);
+        var primera = Documento(t, "INE").GetProperty("id").GetInt64();
+        var otra = "%PDF-1.4\n% la buena\n"u8.ToArray();
+        (e, t) = await Subir(ca, folio, "INE", otra);
+        Assert.True(e == HttpStatusCode.OK, t.ToString());
+        var ine = Documento(t, "INE").GetProperty("id").GetInt64();
+        Assert.NotEqual(primera, ine);
+        Assert.Equal("pendiente", Documento(t, "INE").GetProperty("estado").GetString());
+        // La primera ya no existe; el archivo que queda es el último.
+        Assert.Equal(HttpStatusCode.NotFound, (await ca.GetAsync(U(Ruta(primera) + "/archivo"))).StatusCode);
+        Assert.Equal(otra, await (await ca.GetAsync(U(Ruta(ine) + "/archivo"))).Content.ReadAsByteArrayAsync());
+
+        // Quitar: solo el solicitante; otro ni lo ve.
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        var escritura = Documento(t, "ESCRITURA").GetProperty("id").GetInt64();
+        Assert.Equal(HttpStatusCode.NotFound, (await cb.DeleteAsync(U(Ruta(escritura)))).StatusCode);
+        (e, t) = await Leer(await ca.DeleteAsync(U(Ruta(escritura))));
+        Assert.True(e == HttpStatusCode.OK, t.ToString());
+        Assert.Equal(JsonValueKind.Null, Documento(t, "ESCRITURA").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await ca.DeleteAsync(U(Ruta(escritura)))).StatusCode);
+
+        // Al enviar, todo entra a revisión; desde ahí ya no se reemplaza ni se quita.
+        (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
+        t = await Escenario.EnviarARevision(ca, folio);
+        Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
+        Assert.Equal("en_revision_manual", Documento(t, "ESCRITURA").GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await ca.DeleteAsync(U(Ruta(ine)))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
+    }
+
     [Fact]
     public async Task Rf_Doc_05_ExpedienteDePuntaAPunta()
     {
@@ -273,8 +318,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
 
         (e, t) = await Subir(ca, folio, "INE", Pdf);
         Assert.Equal((HttpStatusCode.OK, "recibido"), (e, t.GetProperty("estado").GetString()));
-        Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
+        // #635: espera el envío en «pendiente».
+        Assert.Equal("pendiente", Documento(t, "INE").GetProperty("estado").GetString());
         // Ventanilla no revisa mientras falte algo.
         var ine = Documento(t, "INE").GetProperty("id").GetInt64();
         string Revision(long id) => $"/api/v1/tramites/{folio}/documentos/{id}/revision";
@@ -282,6 +327,8 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         (_, t) = await Subir(ca, folio, "ESCRITURA", Pdf);
         Assert.Equal("recibido", t.GetProperty("estado").GetString()); // DIO-11: no pasa solo
         t = await Escenario.EnviarARevision(ca, folio);
+        Assert.Equal("en_revision_manual", Documento(t, "INE").GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Subir(ca, folio, "INE", Pdf)).Item1);
 
         // El archivo: lo ve el solicitante y ventanilla; nadie más.
         var archivo = await ven.GetAsync(U($"/api/v1/tramites/{folio}/documentos/{ine}/archivo"));

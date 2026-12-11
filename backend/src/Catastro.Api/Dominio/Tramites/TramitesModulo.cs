@@ -75,6 +75,9 @@ public sealed class TramitesModulo : IModulo
             .WithSummary("El solicitante sube un documento del expediente (multipart: tipo y archivo).")
             .Accepts<IFormFile>("multipart/form-data").DisableAntiforgery()
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
+        g.MapDelete("/{folio}/documentos/{id:long}", QuitarDocumento).WithName("quitar_documento")
+            .WithSummary("Antes de enviar el expediente a revisión, el solicitante quita un documento que subió (#635). Para cambiarlo basta con subir otro del mismo tipo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapPost("/{folio}/enviar-revision", EnviarARevision).WithName("enviar_a_revision")
             .WithSummary("El solicitante manda a revisión un trámite en «recibido» con los documentos obligatorios completos.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
@@ -171,6 +174,12 @@ public sealed class TramitesModulo : IModulo
         using var m = new MemoryStream();
         await archivo.CopyToAsync(m, ct);
         return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.SubirDocumento(pg, archivos, s.Ctx, folio, tipo, m.ToArray(), ct)));
+    }
+
+    private static async Task<Ok<DetalleTramiteDto>> QuitarDocumento(string folio, long id, Sesion s, Pg pg, CancellationToken ct)
+    {
+        s.Exigir(Subir);
+        return TypedResults.Ok(DetalleTramiteDto.De(await ServicioTramites.QuitarDocumento(pg, s.Ctx, folio, new DocumentoId(id), ct)));
     }
 
     private static async Task<Ok<DetalleTramiteDto>> EnviarARevision(string folio, Sesion s, Pg pg, CancellationToken ct)

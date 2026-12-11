@@ -143,6 +143,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:** e2e `permisos-pantallas-personal.spec.ts`: cada ruta con un rol sin permiso termina en `/error/403` (Gestor, Director, Administrador y un rol creado sin trámites), y con permiso se abre, incluida la lista de órdenes solo con permisos de altas exentas o de identidades. Suite e2e completa en local.
 - **Commit:** `11b3a35`.
 - **Cómo revertirlo:** `git revert <hash>`.
+## 2026-12-10 · Antes de enviar el expediente, el ciudadano cambia o quita lo que subió (#635)
+
+- **Qué cambió:**
+  - En «recibido», lo que sube el solicitante queda en «pendiente» (la web dice «Sin enviar») y ya no en «en revisión manual». Pasa a revisión hasta que lo envía con «Enviar a revisión».
+  - Mientras tanto lo puede **reemplazar** (subir otro del mismo tipo borra el anterior y queda solo el último) o **quitar**: `DELETE /tramites/{folio}/documentos/{id}`, con botón «Quitar» en el renglón. El archivo que sobra lo borra `limpiar_archivo`.
+  - Ya enviado, o en lo que abre el Gestor de oficio, todo sigue como antes: se sube directo a revisión y no se quita.
+  - Migración **0103**: políticas `documento_envio` (el solicitante pasa sus documentos a revisión al enviar) y `documento_quitar` (borrar solo lo propio en «pendiente» de un trámite en «recibido»), la bitácora registra también los borrados, y los documentos de trámites que siguen en «recibido» vuelven a «pendiente».
+- **Por qué:** issue #635 (RF-DOC-01, RF-DOC-02). Si el ciudadano subía el archivo equivocado, el documento quedaba «en revisión» sin que nadie lo hubiera mandado y la única salida era cancelar y empezar de nuevo.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La 0103 se queda: antes de revertir, pasar a `en_revision_manual` los documentos en «pendiente» de trámites en «recibido», porque con el código anterior el envío no los mueve.
+
 ## 2026-12-10 · Datos sintéticos: el bimestre en curso ya no trae recargos (#646)
 
 - **Qué cambió:** Datagen contaba el bimestre en curso (2026-6, que vence el 31 dic) como un bimestre de atraso y le ponía 2 % de recargo. Ahora el atraso del último bimestre es 0, y cada bimestre anterior lleva un bimestre menos de recargo que antes.

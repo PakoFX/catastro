@@ -244,8 +244,8 @@ public class DocumentosPruebas
         var s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.EnRevisionManual)]);
         Assert.Equal(["PREDIAL"], s.Faltan);
         Assert.False(s.Completo);
-        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "ACTA"));
-        Assert.Throws<Conflicto>(() => Documentos.PuedeSubir(r, [Doc("INE", EstadoDocumento.EnRevisionManual)], "INE"));
+        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "ACTA", false));
+        Assert.Throws<Conflicto>(() => Documentos.PuedeSubir(r, [Doc("INE", EstadoDocumento.EnRevisionManual)], "INE", false));
 
         s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.EnRevisionManual), Doc("PREDIAL", EstadoDocumento.EnRevisionManual)]);
         Assert.True(s.Completo);
@@ -254,10 +254,31 @@ public class DocumentosPruebas
         s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.Rechazado)]);
         Assert.False(s.Dictamen);
         Assert.Equal("PREDIAL: Ilegible", s.Observaciones);
-        Documentos.PuedeSubir(r, [Doc("PREDIAL", EstadoDocumento.Rechazado)], "PREDIAL");
+        Assert.Null(Documentos.PuedeSubir(r, [Doc("PREDIAL", EstadoDocumento.Rechazado)], "PREDIAL", false));
 
         s = Documentos.Situacion(r, [Doc("INE", EstadoDocumento.AprobadoManual), Doc("PREDIAL", EstadoDocumento.AprobadoManual)]);
         Assert.True(s.Dictamen);
+    }
+
+    /// <summary>#635: antes de enviar el expediente, lo que espera en «pendiente» se reemplaza o se quita; después, no.</summary>
+    [Fact]
+    public void Doc_635_AntesDelEnvioSeReemplazaOSeQuita()
+    {
+        static DocumentoExpediente Doc(EstadoDocumento estado) => new(new DocumentoId(7), "INE", estado, "image/jpeg", 10, null, DateTimeOffset.MinValue);
+        Requisito[] r = [new("INE", "INE", true, null)];
+
+        Assert.Equal(new DocumentoId(7), Documentos.PuedeSubir(r, [Doc(EstadoDocumento.Pendiente)], "INE", antesDelEnvio: true)?.Id);
+        Documentos.PuedeQuitar(Doc(EstadoDocumento.Pendiente), antesDelEnvio: true);
+
+        // Ya enviado (o de oficio): lo que está en revisión no se toca.
+        Assert.Throws<Conflicto>(() => Documentos.PuedeSubir(r, [Doc(EstadoDocumento.Pendiente)], "INE", antesDelEnvio: false));
+        Assert.Throws<Conflicto>(() => Documentos.PuedeSubir(r, [Doc(EstadoDocumento.EnRevisionManual)], "INE", antesDelEnvio: true));
+        Assert.Throws<Conflicto>(() => Documentos.PuedeQuitar(Doc(EstadoDocumento.Pendiente), antesDelEnvio: false));
+        Assert.Throws<Conflicto>(() => Documentos.PuedeQuitar(Doc(EstadoDocumento.Rechazado), antesDelEnvio: true));
+        Assert.Throws<NoEncontrado>(() => Documentos.PuedeQuitar(null, antesDelEnvio: true));
+
+        // Al enviar entra a revisión manual.
+        Assert.Equal(EstadoDocumento.EnRevisionManual, Documentos.AlEnviar(EstadoDocumento.Pendiente).Estado);
     }
 
     /// <summary>RF-DOC-04: un documento que el trámite ya no pide (se quitó del catálogo) no lo detiene.</summary>
@@ -280,7 +301,7 @@ public class DocumentosPruebas
         Assert.True(s.Dictamen);
 
         // Y ya no se puede subir.
-        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "PREDIAL"));
+        Assert.Throws<Validacion>(() => Documentos.PuedeSubir(r, [], "PREDIAL", false));
     }
 }
 

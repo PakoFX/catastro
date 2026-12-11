@@ -195,8 +195,12 @@ public static class Documentos
             [.. pedidos.Where(d => d.Estado == EstadoDocumento.Rechazado).Select(d => (d.Clave, d.MotivoRechazo ?? ""))]);
     }
 
-    /// <summary>Se sube un tipo que el trámite pide y que no esté ya aprobado o en revisión.</summary>
-    public static void PuedeSubir(IReadOnlyList<Requisito> requisitos, IReadOnlyList<DocumentoExpediente> vigentes, string clave)
+    /// <summary>
+    /// Se sube un tipo que el trámite pide y que no esté ya aprobado o en revisión. Antes de enviar el expediente
+    /// (<paramref name="antesDelEnvio"/>), lo que espera en «pendiente» se puede reemplazar (#635): devuelve ese
+    /// documento, que se quita al subir el nuevo; <c>null</c> si no hay nada que reemplazar.
+    /// </summary>
+    public static DocumentoExpediente? PuedeSubir(IReadOnlyList<Requisito> requisitos, IReadOnlyList<DocumentoExpediente> vigentes, string clave, bool antesDelEnvio)
     {
         ArgumentNullException.ThrowIfNull(requisitos);
         ArgumentNullException.ThrowIfNull(vigentes);
@@ -209,11 +213,36 @@ public static class Documentos
         {
             throw new Conflicto("Ese documento ya fue aprobado");
         }
+        if (antesDelEnvio && d is { Estado: EstadoDocumento.Pendiente })
+        {
+            return d;
+        }
         if (d is not null && d.Estado.Entregado())
         {
             throw new Conflicto("Ese documento ya está en revisión");
         }
+        return null;
     }
+
+    /// <summary>
+    /// #635: antes de enviar el expediente, el solicitante quita un documento que subió por error. Solo lo que
+    /// espera en «pendiente»: lo que ya se revisa o se revisó se queda en el historial.
+    /// </summary>
+    public static void PuedeQuitar(DocumentoExpediente? documento, bool antesDelEnvio)
+    {
+        if (documento is null)
+        {
+            throw new NoEncontrado("documento");
+        }
+        if (!antesDelEnvio || documento.Estado != EstadoDocumento.Pendiente)
+        {
+            throw new Conflicto("Solo se quita un documento antes de enviar el expediente a revisión");
+        }
+    }
+
+    /// <summary>Al enviar el expediente, lo que esperaba en «pendiente» pasa a revisión manual (sin validadores automáticos aún).</summary>
+    public static CambioDocumento AlEnviar(EstadoDocumento estado) =>
+        Aplicar(Aplicar(estado, new EventoDocumento.TomarValidacion(), null).Estado, new EventoDocumento.EnviarARevision(), null);
 }
 
 public interface IRepoDocumentos
@@ -222,6 +251,9 @@ public interface IRepoDocumentos
     Task<(IReadOnlyList<Requisito> Requisitos, IReadOnlyList<DocumentoExpediente> Vigentes)> Expediente(string folio, CancellationToken ct = default);
 
     Task<DocumentoId> RegistrarDocumento(NuevoDocumento nuevo, CancellationToken ct = default);
+
+    /// <summary>#635: borra un documento en «pendiente» y devuelve la llave de su archivo; <c>null</c> si no se borró (RLS).</summary>
+    Task<string?> QuitarDocumento(DocumentoId id, CancellationToken ct = default);
 
     /// <summary>Solo si es de ese trámite (bloquea la fila).</summary>
     Task<Documento?> DocumentoParaActualizar(TramiteId tramite, DocumentoId id, CancellationToken ct = default);
