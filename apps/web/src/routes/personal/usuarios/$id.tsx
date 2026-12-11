@@ -2,13 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { DialogoMotivo } from '@/components/datos/DialogoMotivo'
 import { Panel } from '@/components/datos/Panel'
+import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,11 +27,14 @@ import {
   useReiniciarTotp,
 } from '@/lib/api/endpoints/administracion/administracion'
 import { formatoFecha } from '@/lib/formato'
+import { idDeRuta } from '@/lib/parametros'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 import { estadoUsuario, useOpcionesRol } from '@/lib/usuarios'
 
 export const Route = createFileRoute('/personal/usuarios/$id')({
-  params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  params: { parse: (p) => ({ id: idDeRuta(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  // #648: el 404 de un id inválido va en el lugar de la pantalla, dentro del marco del personal.
+  notFoundComponent: () => <PaginaError codigo="404" />,
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, ['usuario:administrar:todos']),
   head: () => ({ meta: [{ title: 'Usuario · Backoffice Catastro' }] }),
   component: DetalleUsuario,

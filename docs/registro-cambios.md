@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Un id inválido en la URL muestra 404 dentro del backoffice (#648)
+
+- **Qué cambió:**
+  - **Rutas con `$id`:** `/personal/ordenes/$id` y `/personal/usuarios/$id` validan el id con `idDeRuta` (`lib/parametros.ts`). Si no es entero positivo (`abc`, `-1`, `0`, `1.5`) lanzan `notFound()` y se ve «No encontramos esta página». Antes, el `params.parse` lanzaba un error, salía `PathParamError` en la consola y la pantalla «Algo salió mal» (500) en el marco público.
+  - **Dentro del backoffice:** cada ruta con `$id` tiene su propio 404, que va en el lugar de la pantalla, y `/personal` tiene el suyo para las rutas que no existen (como `/personal/no-existe`). Así el aviso se ve con la barra y el menú del personal, una sola vez. Sin el 404 de la ruta hija, el `notFound()` subía a `/personal` y su aviso reemplazaba el marco completo.
+  - **Las demás rutas con parámetro ya estaban bien:** `servicios.$tipo` ya lanzaba `notFound()`, `error.$codigo` cae en 404, `v.$uuid` limpia el código y los `$folio` no validan: un folio que no existe lo contesta la API y la pantalla lo dice.
+- **Por qué:** lo encontró Pako en la revisión de QA.
+- **Pruebas:** e2e `parametro-invalido.spec.ts`: las URL del issue y otras con id inválido muestran 404 con el menú del personal y sin `PathParamError`; un id válido sigue abriendo la ficha.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-11 · Las pantallas del personal sin permiso mandan a «Sin permiso» (#647)
 
 - **Qué cambió:**
@@ -21,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Pruebas que simulaban sesiones irreales:** `estados-personal` usaba permisos que no existen (`usuario:ver:todos`, `catalogo:ver:todos`…) y `reasignar-caso` abría el expediente sin `tramite:ver:todos`, que la API exige. Ahora usan permisos reales.
 - **Por qué:** lo encontró Pako en la revisión de QA. Así ya lo hacían conciliación y el visor catastral.
 - **Pruebas:** e2e `permisos-pantallas-personal.spec.ts`: cada ruta con un rol sin permiso termina en `/error/403` (Gestor, Director, Administrador y un rol creado sin trámites), y con permiso se abre, incluida la lista de órdenes solo con permisos de altas exentas o de identidades. Suite e2e completa en local.
-- **Commit:** `pendiente`.
+- **Commit:** `11b3a35`.
 - **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-10 · Datos sintéticos: el bimestre en curso ya no trae recargos (#646)
 
