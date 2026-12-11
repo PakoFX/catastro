@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Devolver un cobro duplicado del predial ya no revierte el abono y emitir recibo sustituto si se devuelve el primero (#761)
+
+- **Qué cambió:**
+  - `AnularPorReembolso` (`Infra/Postgres/Pagos.cs`) ahora limpia `folio_recibo` cuando se cancela su recibo, pero solo revierte `padron.historial_predial` si el pago devuelto cubría la orden (`p.monto = o.monto`) y ya no queda otro pago `completed` por el monto de la orden ni un recibo vigente. Si otro pago completado sigue cubriendo la orden sin recibo vigente, devuelve ese `PagoId` para emitir su recibo sustituto.
+  - `ActualizarCargo` (`Dominio/Pagos/Servicio.cs`) bloquea `pagos.orden_pago` (`OrdenParaActualizar`) antes de anular por reembolso para serializar devoluciones simultáneas sobre la misma orden, encola `RefrescarAdeudos` cuando el predial sí se revierte y encola `EmitirRecibo` cuando queda un pago sustituto sin recibo.
+- **Por qué:** regresión detectada tras #643 (#761, RF-PAG-11): al devolver en Openpay un cobro duplicado del predial, los bimestres volvían a aparecer con adeudo aunque el primer pago y su recibo seguían vigentes.
+- **Pruebas:** `PagosPruebas` (3 nuevas contra PostGIS): devolución de cobro duplicado sin revertir predial ni cancelar recibo vigente; secuencia completa devolviendo el primer pago, emitiendo el recibo sustituto del segundo y devolviendo después el segundo; y conciliaciones simultáneas de ambos reembolsos sobre la misma orden.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Una identidad rechazada por error ya tiene salida: el Gestor la reabre con motivo (#763)
 
 - **Qué cambió:**
