@@ -69,7 +69,8 @@ public sealed record ResultadoVisita(bool Procede, string Resultado);
 public sealed record OposicionVentanilla(string Identificador, string Motivo);
 
 /// <param name="Tipo"><c>pruebas</c> (con fecha límite) o <c>juez</c>.</param>
-public sealed record EsperaControversia(string Tipo, string Motivo, DateOnly? Hasta);
+/// <param name="OposicionId">Cuál oposición; hace falta si hay varias sin resolver.</param>
+public sealed record EsperaControversia(string Tipo, string Motivo, DateOnly? Hasta, long? OposicionId = null);
 
 /// <summary>RF-CAS-01..04: bandeja del Gestor, documentos pedidos, visitas y rechazo definitivo.</summary>
 public sealed class CasosModulo : IModulo
@@ -220,7 +221,7 @@ public sealed class CasosModulo : IModulo
     private static async Task<NoContent> Esperar(long id, EsperaControversia c, Sesion s, ServicioCasos casos, CancellationToken ct)
     {
         s.Exigir("controversia:resolver:todos");
-        await casos.PonerEnEspera(s.Ctx, id, c.Tipo, c.Motivo, c.Hasta, ct);
+        await casos.PonerEnEspera(s.Ctx, id, c.OposicionId, c.Tipo, c.Motivo, c.Hasta, ct);
         return TypedResults.NoContent();
     }
 }
@@ -533,7 +534,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
         exigir(ot.Tipo);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
-        if (d.Oposicion is { Opuesta: not null, AFavor: null })
+        if (d.Oposicion is { EnControversia: true })
         {
             throw new Conflicto("Resuelve primero la controversia");
         }
@@ -575,9 +576,9 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         await using var tx = await pg.Iniciar(ctx, ct);
         var ot = await tx.OrdenTrabajoParaActualizar(id, ct) ?? throw new NoEncontrado("orden de trabajo");
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
-        if (d.Oposicion is { Opuesta: not null, AFavor: null })
+        if (d.Oposicion is { EnControversia: true })
         {
-            throw new Conflicto("El propietario se opuso: resuelve la controversia antes de devolverlo");
+            throw new Conflicto("Hay una oposición sin resolver: resuelve la controversia antes de devolverlo");
         }
         ot.Aplicar(new EventoOt.Devolver(m), actor, false);
         var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
@@ -630,7 +631,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         await tx.Confirmar(ct);
     }
 
-    public async Task PonerEnEspera(Contexto ctx, long id, string tipo, string motivo, DateOnly? hasta, CancellationToken ct)
+    public async Task PonerEnEspera(Contexto ctx, long id, long? oposicionId, string tipo, string motivo, DateOnly? hasta, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var m = Motivo(motivo);
@@ -645,7 +646,8 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         await using var tx = await pg.Iniciar(ctx, ct);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw new NoEncontrado("orden de trabajo");
         var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
-        if (t.Estado != EstadoTramite.PorAutorizar || !await tx.PonerEnEspera(t.Id, tipo, m, tipo == "pruebas" ? hasta : null, ct))
+        var oposicion = (d.Oposicion ?? throw new Conflicto("No hay una controversia por resolver")).PorResolver(oposicionId);
+        if (t.Estado != EstadoTramite.PorAutorizar || !await tx.PonerEnEspera(oposicion.Id, tipo, m, tipo == "pruebas" ? hasta : null, ct))
         {
             throw new Conflicto("No hay una controversia por resolver");
         }

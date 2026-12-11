@@ -36,7 +36,7 @@ export function AvisoOposiciones() {
                 </>
               )}
               {o.opuesta
-                ? 'Ya hay una oposición registrada; el Director resolverá.'
+                ? 'Ya registraste tu oposición; el Director resolverá.'
                 : o.vecino
                   ? `Si el cambio te afecta, oponte a más tardar el ${formatoDia(o.plazo)}.`
                   : `Si no lo vendiste o el cambio te afecta, oponte a más tardar el ${formatoDia(o.plazo)}.`}

@@ -13346,6 +13346,14 @@
           },
           "motivo": {
             "type": "string"
+          },
+          "oposicion_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuál oposición; hace falta si hay varias sin resolver."
           }
         }
       },
@@ -14994,36 +15002,50 @@
       "OposicionOrden": {
         "required": [
           "plazo",
-          "plazo_vencido"
+          "plazo_vencido",
+          "oposiciones"
         ],
         "type": "object",
         "properties": {
           "plazo": {
             "type": "string",
-            "description": "Último día para que el propietario se oponga.",
+            "description": "Último día para oponerse.",
             "format": "date"
           },
           "plazo_vencido": {
             "type": "boolean"
           },
+          "oposiciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OposicionRecibida"
+            },
+            "description": "Las que llegaron, una por persona."
+          }
+        }
+      },
+      "OposicionRecibida": {
+        "required": [
+          "id",
+          "opuesta_por",
+          "motivo",
+          "opuesta_en"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
           "opuesta_por": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Propietario que se opuso, su motivo y cuándo."
+            "type": "string",
+            "description": "Quien se opuso, su motivo y cuándo."
           },
           "motivo": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "opuesta_en": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "format": "date-time"
           },
           "a_favor": {
@@ -18398,6 +18420,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "oposicion_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Cuál oposición; hace falta si hay varias sin resolver."
           }
         }
       },

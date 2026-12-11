@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · En un cambio de propietario se puede oponer más de una persona, y el plazo se respeta completo (#639)
+
+- **Qué cambió:**
+  - Cada dueño o vecino se opone una vez; antes, la primera oposición les cerraba el paso a los demás.
+  - El Director no autoriza hasta que venza el plazo y todas las oposiciones estén resueltas a favor del comprador. Antes, resolver una bastaba para autorizar el mismo día.
+  - El Director resuelve cada oposición por separado. El predio sigue en controversia mientras quede una; si una se resuelve a favor del propietario, el trámite se rechaza.
+  - **API:** en `GET /ordenes-trabajo/{id}`, `oposicion` trae la lista `oposiciones`; `controversia` y `controversia/espera` aceptan `oposicion_id`, obligatorio si hay varias sin resolver.
+- **Datos:** la migración 0107 pasa las oposiciones a `tramites.oposicion_presentada`; `tramites.oposicion` se queda con el plazo.
+- **Por qué:** RF-MOV-02 y RF-MOV-09; lo encontró Pako en la revisión de QA.
+- **Pruebas:** unitarias e integración `Rf_Mov_02_*`; e2e `oposiciones.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>` no basta: la migración quita columnas. Hay que regresarlas con otra migración, y solo cabría una oposición por trámite.
+
 ## 2026-12-10 · Los plazos de oposición terminan a medianoche de México, no a las 18:00 (#640)
 
 - **Qué cambió:**

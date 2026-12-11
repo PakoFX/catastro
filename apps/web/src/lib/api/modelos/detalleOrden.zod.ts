@@ -40,16 +40,19 @@ export const DetalleOrden = zod.object({
 }).describe('Propuesta de manzana de la orden que espera la decisión del Director; mientras exista no se propone otra.')]).optional(),
   "observaciones": zod.string().nullish().describe('Motivo del último regreso del Director.'),
   "oposicion": zod.union([zod.null(),zod.object({
-  "plazo": zod.iso.date().describe('Último día para que el propietario se oponga.'),
+  "plazo": zod.iso.date().describe('Último día para oponerse.'),
   "plazo_vencido": zod.boolean(),
-  "opuesta_por": zod.string().nullish().describe('Propietario que se opuso, su motivo y cuándo.'),
-  "motivo": zod.string().nullish(),
-  "opuesta_en": zod.iso.datetime({"offset":true}).nullish(),
+  "oposiciones": zod.array(zod.object({
+  "id": zod.int(),
+  "opuesta_por": zod.string().describe('Quien se opuso, su motivo y cuándo.'),
+  "motivo": zod.string(),
+  "opuesta_en": zod.iso.datetime({"offset":true}),
   "a_favor": zod.string().nullish().describe('`comprador` o `propietario`, cuando el Director ya resolvió.'),
   "motivo_resolucion": zod.string().nullish(),
   "espera": zod.string().nullish(),
   "espera_motivo": zod.string().nullish(),
   "espera_hasta": zod.iso.date().nullish()
+})).describe('Las que llegaron, una por persona.')
 }).describe('Cambio de propietario: plazo de oposición, oposición y resolución.')]).optional(),
   "predios": zod.array(zod.object({
   "clave": zod.string().nullish(),

@@ -722,35 +722,43 @@ public sealed partial class PgTx : IRepoPropiedad
     private sealed record FilaOrdenOposicion(
         DateOnly Plazo,
         bool Vencido,
+        long? Id,
+        string? Por,
         string? Motivo,
         DateTime? OpuestaEn,
         string? AFavor,
         string? MotivoResolucion,
         string? Espera,
         string? EsperaMotivo,
-        DateOnly? EsperaHasta,
-        string Por);
+        DateOnly? EsperaHasta);
 
     public async Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default)
     {
-        var o = await Conexion.QuerySingleOrDefaultAsync<FilaOrdenOposicion>(Cmd(
+        var filas = (await Conexion.QueryAsync<FilaOrdenOposicion>(Cmd(
             """
-            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido, o.motivo, o.opuesta_en, o.a_favor,
-                   o.motivo_resolucion, o.espera, o.espera_motivo, o.espera_hasta,
-                   concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por
+            SELECT o.plazo, o.plazo < catalogo.hoy() AS vencido, x.oposicion_id AS id,
+                   concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno, pe.razon_social) AS por,
+                   x.motivo, x.opuesta_en, x.a_favor, x.motivo_resolucion, x.espera, x.espera_motivo, x.espera_hasta
               FROM tramites.oposicion o
-              LEFT JOIN padron.persona pe ON pe.persona_id = o.persona_id
+              LEFT JOIN tramites.oposicion_presentada x USING (tramite_id)
+              LEFT JOIN padron.persona pe ON pe.persona_id = x.persona_id
              WHERE o.tramite_id = @tramite
+             ORDER BY x.oposicion_id
             """,
             new { tramite = tramite.Valor },
-            ct));
-        if (o is null)
-        {
-            return null;
-        }
-        var opuesta = (o.Motivo, o.OpuestaEn) is (string motivo, DateTime en) ? new Opuesta(o.Por, motivo, Utc(en)) : null;
-        return new Oposicion(o.Plazo, o.Vencido, opuesta, o.AFavor is null ? null : EnumBd.Parse<AFavor>(o.AFavor), o.MotivoResolucion,
-            (o.Espera, o.EsperaMotivo) is (string tipo, string porque) ? new Espera(tipo, porque, o.EsperaHasta) : null);
+            ct))).ToList();
+        return filas is [var o, ..]
+            ? new Oposicion(o.Plazo, o.Vencido, [.. filas.Where(x => x.Id is not null).Select(x => new OposicionPresentada(
+                x.Id!.Value, x.Por!, x.Motivo!, Utc(x.OpuestaEn!.Value), x.AFavor is null ? null : EnumBd.Parse<AFavor>(x.AFavor), x.MotivoResolucion,
+                (x.Espera, x.EsperaMotivo) is (string tipo, string porque) ? new Espera(tipo, porque, x.EsperaHasta) : null))])
+            : null;
+    }
+
+    public async Task<Oposicion?> OposicionParaResolver(TramiteId tramite, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd(
+            "SELECT 1 FROM tramites.oposicion WHERE tramite_id = @tramite FOR UPDATE", new { tramite = tramite.Valor }, ct));
+        return await OposicionDeTramite(tramite, ct);
     }
 
     public Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default) =>
@@ -763,18 +771,18 @@ public sealed partial class PgTx : IRepoPropiedad
                 "SELECT folio, clave, comprador, plazo, opuesta, vecino FROM tramites.oposiciones_pendientes()", null, ct)))
             .Select(o => new OposicionPendiente(o.Folio, o.Clave, o.Comprador, o.Plazo, o.Opuesta, o.Vecino))];
 
-    public Task GuardarResolucion(TramiteId tramite, Oposicion oposicion, UsuarioId usuario, CancellationToken ct = default)
+    public Task GuardarResolucion(OposicionPresentada oposicion, UsuarioId usuario, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(oposicion);
         return Conexion.ExecuteAsync(Cmd(
             """
-            UPDATE tramites.oposicion
+            UPDATE tramites.oposicion_presentada
                SET a_favor = @aFavor, motivo_resolucion = @motivo, resuelta_por = @usuario, resuelta_en = now()
-             WHERE tramite_id = @tramite AND a_favor IS NULL
+             WHERE oposicion_id = @id AND a_favor IS NULL
             """,
             new
             {
-                tramite = tramite.Valor,
+                id = oposicion.Id,
                 aFavor = oposicion.AFavor is { } a ? EnumBd.Texto(a) : null,
                 motivo = oposicion.MotivoResolucion,
                 usuario = usuario.Valor,
