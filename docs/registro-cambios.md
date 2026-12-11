@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Un carácter NUL en el texto da 422 «Hay caracteres no válidos» en toda la API, no 500 (#691)
+
+- **Qué cambió:** el convertidor `TextoSinNul` (en las opciones JSON de toda la API) rechaza cualquier texto del cuerpo con `\u0000`: 422 con el campo donde viene y el mensaje «Hay caracteres no válidos». Un middleware hace lo mismo con la consulta (`?q=%00`).
+- **Por qué:** PostgreSQL no acepta ese carácter en `text`; el inicio de sesión, el registro, la recuperación, la vinculación y el alta respondían 500. #651 solo lo había arreglado en el buscador de predios.
+- **Pruebas:** `CaracterNulPruebas` (6): los cinco endpoints del issue y una consulta. Fallan sin la corrección.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-10 · CI más rápido: e2e en 8 partes con 3 workers y la base de pruebas arranca mientras se compila
 
 - **Qué cambió:**

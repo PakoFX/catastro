@@ -169,6 +169,16 @@ app.UseExceptionHandler();
 // #654: las respuestas de error sin cuerpo (una ruta que no existe o un id que no cumple `{id:long}`) salen como problem+json.
 app.UseStatusCodePages();
 app.UsarSolicitudId();
+// #691: un NUL en la consulta (?q=%00) es 422 antes de llegar a la base; en el cuerpo lo rechaza TextoSinNul.
+app.Use(async (http, siguiente) =>
+{
+    if (http.Request.Query.FirstOrDefault(q => q.Value.Any(v => v?.Contains('\0', StringComparison.Ordinal) == true)) is { Key: { } campo })
+    {
+        await Problemas.Escribir(http, Problemas.De(new Catastro.Core.Validacion(campo, Problemas.CaracteresNoValidos)));
+        return;
+    }
+    await siguiente(http);
+});
 app.UseCors();
 app.UseRouting();
 app.UseRequestTimeouts();
