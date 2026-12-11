@@ -15,7 +15,7 @@
 | | |
 | --- | --- |
 | **En producción** | https://pakofx.online |
-| **Versión** | `1.0.0` ([notas](docs/versiones/v1.0.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
+| **Versión** | `1.1.0` ([notas](docs/versiones/v1.1.0.md) · [todas las versiones](https://github.com/PakoFX/catastro/releases)) |
 | **Fuente de verdad** | [`docs/requerimientos/ERS.md`](docs/requerimientos/ERS.md) |
 | **Plan por fases** | [`PLAN.md`](PLAN.md) |
 

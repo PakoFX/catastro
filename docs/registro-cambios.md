@@ -12,6 +12,20 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Versión 1.1.0 a producción, con las colonias del INE
+
+- **Qué cambió:**
+  - Se libera la 1.1.0 (`release/1.1.0` → `main`) con todo lo que entró a `develop` desde la 1.0.0: 116 commits y las migraciones `0097` a `0130`.
+  - Notas en [versiones/v1.1.0.md](versiones/v1.1.0.md).
+  - La versión sube en los `.csproj`, `package.json`, `openapi.json` y el cliente generado.
+  - Nuevo `db/scripts/reasignar_colonias.sql`: cambia, en una base con datos, las colonias por las de `db/colonias/colonias.geojson` en una sola transacción. Cada predio toma la colonia de su manzana y cada tramo la más cercana, igual que `make datos`, y después se borran las anteriores.
+- **Por qué:** Pako pidió subir todo a producción, con las colonias nuevas. `make datos` no regenera una base que ya tiene datos.
+- **Pruebas:** las 30 migraciones y el script se ensayaron sobre una copia de la base de producción del 11 de diciembre.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** volver a desplegar el SHA de la 1.0.0. Las colonias anteriores, y el esquema si hiciera falta, vuelven con el respaldo `/root/respaldos/catastro-antes-1.1.0-20261211-0959.dump` de la VPS.
+
+---
+
 ## 2026-12-11 · El Director ve todos sus cobros por autorizar, no solo los de 8 casos recientes (#826)
 
 - **Qué cambió:**
