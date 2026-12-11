@@ -140,7 +140,8 @@ public static class Documentos
             case (EstadoDocumento.EnRevisionManual, EventoDocumento.AprobarManual or EventoDocumento.AprobarAlAutorizar):
                 a = EstadoDocumento.AprobadoManual;
                 break;
-            case (EstadoDocumento.EnRevisionManual, EventoDocumento.Rechazar r):
+            // #766: lo aprobado también se rechaza con su motivo, si el Gestor se equivocó (el servicio exige el trámite en revisión).
+            case (EstadoDocumento.EnRevisionManual or EstadoDocumento.AprobadoAutomatico or EstadoDocumento.AprobadoManual, EventoDocumento.Rechazar r):
                 var motivo = (r.Motivo ?? "").Trim();
                 return motivo.Length == 0
                     ? throw new Validacion("motivo", "El motivo de rechazo es obligatorio")

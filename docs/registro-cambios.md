@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Aprobar un documento y pedir uno ya tienen vuelta (#766)
+
+- **Qué cambió:**
+  - **Rechazar lo aprobado:** un documento aprobado (a mano o por el sistema) se puede rechazar con su motivo mientras el trámite siga «en revisión» (`Documentos.Aplicar` acepta `Rechazar` desde `aprobado_*`). No se puede si los cobros están con el Director. Al terminar de revisar, el trámite pasa a observaciones como con cualquier rechazo.
+  - **Retirar lo pedido:** `DELETE /api/v1/tramites/{folio}/documentos-solicitados/{clave}` (`retirar_documento`) borra la petición del Gestor mientras el solicitante no haya subido nada de ese tipo desde que se pidió (409 si ya lo subió). Si el trámite quedó en observaciones por esa petición y no queda otra cosa que corregir, vuelve a «en revisión» con el evento nuevo `RetirarPeticion`. La migración 0135 da el permiso de borrar y la política `solicitado_retirar` (solo el Gestor, solo sin entrega). `CasoTramite` trae `retirables`.
+  - **Web:** «Aprobar» abre una confirmación; lo aprobado muestra «Rechazar» mientras el trámite está en revisión; el caso tiene «Retirar documento pedido».
+- **Por qué:** aprobar era un clic sin confirmar y sin regreso, y un documento pedido por error dejaba al solicitante obligado a subir algo o al trámite vencido.
+- **Pruebas:** `DocumentosPruebas.LoAprobadoSeRechazaConMotivo`, `DocumentosPruebas.RetirarLaPeticionRegresaARevision`, `TramitesPruebas.Doc_766_LoAprobadoSeRechazaMientrasSigaEnRevision` y `TramitesPruebas.Doc_766_LoPedidoPorErrorSeRetiraYVuelveARevision`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert` del commit. La migración 0135 se deshace con otra que quite la política `solicitado_retirar` y el `GRANT DELETE`; las peticiones ya retiradas no regresan.
+
 ## 2026-12-11 · En el alta, las «entre calles» ya no ofrecen la calle que ya se eligió
 
 - **Qué cambió:** en «Dar de alta un predio» (`components/predios/DialogoAlta.tsx`), «Entre la calle» y «Y la calle» ya no listan la calle del predio ni la que se eligió en la otra. Si después se elige como calle del predio una que ya estaba como «entre calle», esa vuelve a «Sin especificar». La regla «Elige calles distintas» se queda como respaldo.

@@ -113,12 +113,14 @@ function TramiteBandeja() {
           captura={capturaCedula ? { titulo: 'Captura de la cédula', contenido: <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />, primero: t.estado !== 'en_revision' || expedienteAprobado(t.requisitos) } : undefined}
           accionesDocumento={(r) => {
             const enRevision = puedeRevisar && t.estado === 'en_revision' && r.documento?.estado === 'en_revision_manual'
+            // #766: lo aprobado por error se rechaza con su motivo mientras el trámite siga en revisión.
+            const aprobado = puedeRevisar && t.estado === 'en_revision' && ['aprobado_manual', 'aprobado_automatico'].includes(r.documento?.estado ?? '')
             return (
               <>
                 {exento && r.clave === 'DOCUMENTO_EXENTO' && t.estado === 'recibido' ? (
                   <SubirDocumento folio={folio} clave={r.clave} nombre={r.nombre} onSubido={actualizar} />
-                ) : enRevision && r.documento ? (
-                  <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} tramite={t} onRevisado={actualizar} onConflicto={recargar} />
+                ) : (enRevision || aprobado) && r.documento ? (
+                  <RevisarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} clave={r.clave} aprobado={aprobado} tramite={t} onRevisado={actualizar} onConflicto={recargar} />
                 ) : null}
                 {puedeVerTodo && r.clave === 'INE' && r.documento && <ConsultaIne folio={folio} documento={r.documento} consulta={enRevision} />}
               </>

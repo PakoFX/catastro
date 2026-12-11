@@ -305,6 +305,79 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.DoesNotContain("CARTA_PODER", motivo, StringComparison.Ordinal);
     }
 
+    /// <summary>Una cédula con la INE y la escritura entregadas y enviada a revisión.</summary>
+    private async Task<(HttpClient Ciudadano, string Folio, JsonElement Tramite)> CedulaEnRevision()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.Equal(HttpStatusCode.Created, e);
+        var folio = t.GetProperty("folio").GetString()!;
+        foreach (var clave in new[] { "INE", "ESCRITURA" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, clave, Pdf)).Item1);
+        }
+        return (ca, folio, await Escenario.EnviarARevision(ca, folio));
+    }
+
+    /// <summary>#766: un documento aprobado por error se rechaza con su motivo mientras el trámite siga en revisión.</summary>
+    [Fact]
+    public async Task Doc_766_LoAprobadoSeRechazaMientrasSigaEnRevision()
+    {
+        var (_, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string Revision(string clave) => $"/api/v1/tramites/{folio}/documentos/{Documento(t, clave).GetProperty("id").GetInt64()}/revision";
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, Revision("INE"), new { aprobar = true })).Item1);
+        // Aprobarlo otra vez sigue siendo un conflicto; rechazarlo sin motivo, no.
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Revision("INE"), new { aprobar = true })).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(ges, Revision("INE"), new { aprobar = false, motivo = " " })).Item1);
+        var (er, r) = await Post(ges, Revision("INE"), new { aprobar = false, motivo = "La copia no se lee" });
+        Assert.True(er == HttpStatusCode.OK, r.ToString());
+        Assert.Equal("rechazado", Texto(Documento(r, "INE"), "estado"));
+        Assert.Equal("en_revision", Texto(r, "estado"));
+
+        // Revisado lo demás, el trámite pasa a observaciones con el motivo; ahí ya no se revisa nada.
+        var (ee, r2) = await Post(ges, Revision("ESCRITURA"), new { aprobar = true, titular_documento = Texto(t, "titular") });
+        Assert.True(ee == HttpStatusCode.OK, r2.ToString());
+        Assert.Equal("observaciones", Texto(r2, "estado"));
+        Assert.Contains("La copia no se lee", Texto(r2.GetProperty("eventos").EnumerateArray().Last(), "motivo"), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Conflict, (await Post(ges, Revision("ESCRITURA"), new { aprobar = false, motivo = "Me equivoqué" })).Item1);
+    }
+
+    /// <summary>
+    /// #766: el documento pedido por error se retira mientras el solicitante no suba nada; sin otra cosa que corregir,
+    /// el trámite vuelve a revisión.
+    /// </summary>
+    [Fact]
+    public async Task Doc_766_LoPedidoPorErrorSeRetiraYVuelveARevision()
+    {
+        var (ca, folio, t) = await CedulaEnRevision();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        string R(string s) => $"/api/v1/tramites/{folio}{s}";
+        Task<HttpResponseMessage> Retirar(HttpClient h, string clave) => h.DeleteAsync(U(R($"/documentos-solicitados/{clave}")));
+
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R($"/documentos/{Documento(t, "INE").GetProperty("id").GetInt64()}/revision"), new { aprobar = true })).Item1);
+        var (ep, caso) = await Post(ges, R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Falta la carta poder" });
+        Assert.True(ep == HttpStatusCode.OK, caso.ToString());
+        Assert.Equal("CARTA_PODER", Texto(Assert.Single(caso.GetProperty("retirables").EnumerateArray()), "clave"));
+        Assert.Equal("observaciones", Texto((await Get(ges, R(""))).Item2, "estado"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Retirar(ca, "CARTA_PODER")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Retirar(ges, "CROQUIS")).StatusCode);
+        var (er, r) = await Leer(await Retirar(ges, "carta_poder"));
+        Assert.True(er == HttpStatusCode.OK, r.ToString());
+        Assert.Empty(r.GetProperty("retirables").EnumerateArray());
+        var (_, d) = await Get(ges, R(""));
+        Assert.Equal("en_revision", Texto(d, "estado"));
+        Assert.DoesNotContain(d.GetProperty("requisitos").EnumerateArray(), x => Texto(x, "condicion") == "Falta la carta poder");
+
+        // Lo que el solicitante ya subió no se retira: si no sirve, se rechaza.
+        Assert.Equal(HttpStatusCode.OK, (await Post(ges, R("/documentos-solicitados"), new { clave = "CARTA_PODER", motivo = "Ahora sí falta la carta" })).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, folio, "CARTA_PODER", Pdf)).Item1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Retirar(ges, "CARTA_PODER")).StatusCode);
+    }
+
     /// <summary>#636: un archivo vacío o de más de 15 MB dice qué tiene, no «formato no válido» ni «no se pudo leer».</summary>
     [Fact]
     public async Task Doc_636_SubidaVaciaOGrandeDiceQueTiene()

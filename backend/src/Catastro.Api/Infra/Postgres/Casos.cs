@@ -168,6 +168,9 @@ public sealed partial class PgTx : IRepoDevolucion
         IReadOnlyList<TipoDocumentoCaso> tipos = f.DatosDePersonal
             ? await DocumentosPedibles(new TramiteId(f.TramiteId), ct)
             : [];
+        IReadOnlyList<TipoDocumentoCaso> retirables = f.DatosDePersonal
+            ? await DocumentosRetirables(new TramiteId(f.TramiteId), ct)
+            : [];
         // RLS (0052): solo el personal ve el historial del caso.
         var movimientos = f.DatosDePersonal
             ? (await Conexion.QueryAsync<FilaMovimientoCaso>(Cmd(
@@ -199,7 +202,8 @@ public sealed partial class PgTx : IRepoDevolucion
             visitas,
             tipos,
             movimientos,
-            f.DatosDePersonal ? f.Devolucion : null);
+            f.DatosDePersonal ? f.Devolucion : null,
+            retirables);
     }
 
     /// <summary><c>false</c> si el tipo no existe, lo consulta el sistema (DIO-13) o ya se había pedido.</summary>
@@ -247,6 +251,77 @@ public sealed partial class PgTx : IRepoDevolucion
             """,
             new { id = tramite.Valor, clave, motivo, por = por.Valor },
             ct)) == 1;
+
+    /// <summary>
+    /// #766: lo que pidió el Gestor y el solicitante todavía no sube (nada de ese tipo desde que se pidió): se puede retirar.
+    /// </summary>
+    public async Task<IReadOnlyList<TipoDocumentoCaso>> DocumentosRetirables(TramiteId tramite, CancellationToken ct = default) =>
+        [.. await Conexion.QueryAsync<TipoDocumentoCaso>(Cmd(
+            $"""
+            SELECT d.clave, d.nombre
+              FROM tramites.documento_solicitado s
+              JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE s.tramite_id = @id AND {SinEntrega}
+             ORDER BY d.nombre
+            """,
+            new { id = tramite.Valor },
+            ct))];
+
+    /// <summary>
+    /// #766: borra la petición. <c>sin_peticion</c> si ese documento no se pidió; <c>entregado</c> si ya subieron uno
+    /// desde que se pidió; <c>ok</c> si se retiró.
+    /// </summary>
+    public async Task<string> RetirarPeticion(TramiteId tramite, string clave, CancellationToken ct = default)
+    {
+        // El trámite ya está bloqueado (TramiteParaActualizar): nadie más sube ni pide mientras tanto.
+        var entregado = await Conexion.ExecuteScalarAsync<bool?>(Cmd(
+            $"""
+            SELECT NOT ({SinEntrega})
+              FROM tramites.documento_solicitado s
+              JOIN catalogo.tipo_documento d USING (tipo_documento_id)
+             WHERE s.tramite_id = @id AND d.clave = @clave
+            """,
+            new { id = tramite.Valor, clave },
+            ct));
+        if (entregado is not { } e)
+        {
+            return "sin_peticion";
+        }
+        if (e)
+        {
+            return "entregado";
+        }
+        await Conexion.ExecuteAsync(Cmd(
+            """
+            DELETE FROM tramites.documento_solicitado s
+             USING catalogo.tipo_documento d
+             WHERE d.tipo_documento_id = s.tipo_documento_id AND s.tramite_id = @id AND d.clave = @clave
+            """,
+            new { id = tramite.Valor, clave },
+            ct));
+        return "ok";
+    }
+
+    /// <summary>
+    /// #766: el trámite está en observaciones porque el Gestor pidió un documento (la última vez que entró ahí fue con
+    /// «Falta un documento»), no porque algo se rechazó, venció o lo regresó el Director.
+    /// </summary>
+    public Task<bool> ObservadoPorPeticion(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT coalesce((SELECT e.motivo LIKE 'Falta un documento: %'
+                               FROM tramites.tramite_evento e
+                              WHERE e.tramite_id = @id AND e.a_estado = 'observaciones'
+                              ORDER BY e.evento_id DESC LIMIT 1), false)
+            """,
+            new { id = tramite.Valor },
+            ct));
+
+    private const string SinEntrega = """
+        NOT EXISTS (SELECT 1 FROM tramites.documento x
+                     WHERE x.tramite_id = s.tramite_id AND x.tipo_documento_id = s.tipo_documento_id
+                       AND x.subido_en >= s.pedido_en)
+        """;
 
     /// <summary>La visita sin resultado y para cuándo es; <c>null</c> si no hay.</summary>
     public async Task<(long Id, DateTimeOffset Programada)?> VisitaPendiente(TramiteId tramite, CancellationToken ct = default) =>
