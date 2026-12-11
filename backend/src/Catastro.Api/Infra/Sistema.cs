@@ -41,6 +41,7 @@ public static class Json
         o.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
         o.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false));
         o.Converters.Add(new FechaUtc());
+        o.Converters.Add(new TextoSinNul());
         // jsonb reordena las llaves: el discriminador "tipo" de la cola puede no venir primero.
         o.AllowOutOfOrderMetadataProperties = true;
         o.RespectNullableAnnotations = true;
@@ -61,6 +62,30 @@ public static class Json
             },
         };
         return o;
+    }
+}
+
+/// <summary>
+/// #691: PostgreSQL no acepta el carácter NUL (<c>\u0000</c>) en <c>text</c>; un texto que lo trae daba 500 al llegar a la
+/// base. Al leer el cuerpo se rechaza con 422 en el campo donde viene («Hay caracteres no válidos»).
+/// </summary>
+public sealed class TextoSinNul : JsonConverter<string>
+{
+    /// <summary>El mensaje con el que <see cref="Problemas.Desenvolver"/> reconoce el error.</summary>
+    public const string Mensaje = "texto con NUL";
+
+    public override bool HandleNull => false;
+
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var texto = reader.GetString()!;
+        return texto.Contains('\0', StringComparison.Ordinal) ? throw new JsonException(Mensaje) : texto;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value);
     }
 }
 
