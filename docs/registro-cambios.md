@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · «Mi identidad» en el menú, con «Regresar», y su aviso en «Mis trámites» y en el inicio (#687)
+
+- **Qué cambió:**
+  - **Menú:** «Mi identidad» aparece en el menú principal de ciudadanos y personas morales.
+  - **`/identidad`:** tiene «Regresar» (o «Mis predios» si se abrió directo). Ya enviada, la página dice qué sigue según el estado («Los revisa un Gestor y te avisamos por correo…», validada o rechazada) en vez de repetir «vincula uno… o valida tu identidad aquí».
+  - **`AvisoIdentidad`:** también sale arriba de «Mis trámites» y en el inicio. En revisión dice «los revisa un Gestor y te avisamos por correo». Solo consulta la identidad con una sesión de ciudadano o persona moral; antes del cambio, ponerlo en el inicio habría pedido `/cuentas/identidad` también al personal (403).
+  - **Mis trámites:** una página fuera de rango (`?pagina=99999`) lleva a la última válida en vez de decir «Aún no has solicitado trámites» y «Página 99999 de 1».
+- **Por qué:** lo notó Pako en la segunda revisión de QA (#687): después de subir los documentos no había forma de regresar y el estado no se veía fuera de `/identidad`. La validación de identidad es un estado de la cuenta y no un trámite (sin folio, plazo ni cobro, RF-CTA-13), así que no va en la lista de trámites: va como aviso.
+- **Pruebas:** e2e `identidad-navegacion.spec.ts`: el aviso de «Mis trámites» lleva a «Mi identidad» y «Regresar» vuelve; el menú tiene «Mi identidad»; el inicio muestra el aviso; el personal no lo ve ni consulta la identidad; `?pagina=99999` lleva a la página 1. `permisos-ui.spec.ts` ya cuenta «Mi identidad» en el menú del ciudadano.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Conciliación y Zonas y valores muestran el estado y los botones sin desplazar la tabla (#695)
 
 - **Qué cambió:**
@@ -19,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Zonas y valores** (`/personal/valores`): «Cambio» parte sus renglones y en teléfono cada propuesta es una tarjeta con Desde, Predios que cambian, Estado y los botones del Director.
 - **Por qué:** lo encontró Pako en la segunda revisión de QA (#695). A 390 px solo se veía «Cambio» y quedaban fuera el estado y Aprobar, Devolver y Rechazar; a 1280 px la conciliación cortaba «Motivo» y escondía Aceptar y Devolver.
 - **Pruebas:** e2e `tablas-personal.spec.ts`: a 390 y 1280 px los botones del Director de las dos pantallas caben en la ventana sin desplazar la tabla, «Proponer solución» no se encima sobre el motivo y el «Todo cuadra…» se lee completo en teléfono. Sin el arreglo fallan todas.
-- **Commit:** `pendiente`.
+- **Commit:** `dc55999`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-11 · Sin «Reintentar» en 404 y 403, el pago de un folio que no existe avisa y un doble clic pide un solo trámite (#650)
