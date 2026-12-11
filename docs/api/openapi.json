@@ -5610,6 +5610,16 @@
             }
           },
           {
+            "name": "concepto",
+            "in": "query",
+            "description": "#860: solo las versiones de ese concepto (historial), sin distinguir mayúsculas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "Cédula catastral"
+          },
+          {
             "name": "pagina",
             "in": "query",
             "required": false,
@@ -5745,6 +5755,97 @@
       }
     },
     "/api/v1/tarifas/{id}": {
+      "put": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Corrige en su lugar una versión de tarifa que todavía no entra en vigor (#860):\nmonto y primer día, sin publicar otra. La versión anterior termina el día que\nesta empieza. Queda en la bitácora. Permiso `catalogo:administrar:todos`.",
+        "operationId": "editar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudEdicionTarifa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TarifaFila"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya entró en vigor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Monto o fecha fuera de rango",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "administracion"
@@ -5885,6 +5986,69 @@
           },
           "422": {
             "description": "Datos por corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas/conceptos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la\nsiguiente programada. Permiso `catalogo:administrar:todos`.",
+        "operationId": "conceptos_tarifa",
+        "parameters": [
+          {
+            "name": "tipo_tramite",
+            "in": "query",
+            "description": "cedula, no_adeudo, alta…",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaConceptosTarifa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro inválido",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18065,6 +18229,102 @@
           }
         }
       },
+      "ConceptoTarifaFila": {
+        "type": "object",
+        "description": "#860: un concepto de tarifa por renglón.",
+        "required": [
+          "tipo_tramite",
+          "concepto",
+          "versiones"
+        ],
+        "properties": {
+          "concepto": {
+            "type": "string",
+            "example": "Cédula catastral"
+          },
+          "programada": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TarifaFila"
+              }
+            ],
+            "description": "La siguiente versión que todavía no empieza."
+          },
+          "tipo_tramite": {
+            "type": "string",
+            "example": "cedula"
+          },
+          "ultimo_dia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Si la última versión tiene fin: el último día que se cobra. Después, el concepto no tiene precio."
+          },
+          "versiones": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cuántas versiones tiene, contando la vigente y la programada.",
+            "example": 2
+          },
+          "vigente": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TarifaFila"
+              }
+            ],
+            "description": "La versión que rige hoy; `null` si hoy no tiene precio."
+          }
+        }
+      },
+      "ListaConceptosTarifa": {
+        "type": "object",
+        "required": [
+          "elementos",
+          "total"
+        ],
+        "properties": {
+          "elementos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConceptoTarifaFila"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total que cumple el filtro (no solo esta página).",
+            "example": 1
+          }
+        }
+      },
+      "SolicitudEdicionTarifa": {
+        "type": "object",
+        "description": "#860: corrige una versión que todavía no entra en vigor, sin publicar otra.",
+        "required": [
+          "monto",
+          "vigente_desde"
+        ],
+        "properties": {
+          "monto": {
+            "type": "string",
+            "description": "Texto decimal con hasta dos decimales.",
+            "example": "1015.50"
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date",
+            "description": "Desde hoy en adelante, entre el inicio de la versión anterior y el de la siguiente."
+          }
+        }
+      },
       "SolicitudFinTarifa": {
         "type": "object",
         "required": [
@@ -18076,6 +18336,13 @@
             "format": "date",
             "description": "Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.",
             "example": "2026-12-31"
+          },
+          "retirar": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "#860: confirma que el concepto se retira. Es la última versión: después de `ultimo_dia` el concepto no tiene precio y nadie puede pagarlo. Sin esto, 422 en `retirar`."
           }
         }
       },

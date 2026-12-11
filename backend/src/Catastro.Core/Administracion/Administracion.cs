@@ -762,7 +762,20 @@ public interface IRepoBitacora
 
 public interface IRepoTarifas
 {
-    Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, Paginacion pag, CancellationToken ct = default);
+    /// <param name="concepto">#860: solo las versiones de ese concepto (sin distinguir mayúsculas).</param>
+    Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, string? concepto, Paginacion pag, CancellationToken ct = default);
+
+    /// <summary>#860: todas las versiones, para agruparlas por concepto (son decenas, no miles).</summary>
+    Task<IReadOnlyList<Tarifa>> TodasLasTarifas(TipoTramite? tipo, CancellationToken ct = default);
+
+    /// <summary>#860: la versión del mismo concepto que termina el día que empieza <paramref name="t"/>.</summary>
+    Task<Tarifa?> TarifaAnterior(Tarifa t, CancellationToken ct = default);
+
+    /// <summary>
+    /// #860: corrige en su lugar una versión programada (monto y primer día) y mueve el fin de la anterior a ese día,
+    /// en el orden que no traslapa.
+    /// </summary>
+    Task EditarTarifa(Tarifa t, Dinero monto, DateOnly desde, CancellationToken ct = default);
 
     Task<IReadOnlyList<Tarifa>> TarifasVigentes(DateOnly hoy, CancellationToken ct = default);
 

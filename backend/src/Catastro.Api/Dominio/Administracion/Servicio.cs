@@ -463,14 +463,40 @@ public static class ServicioAdministracion
         return r;
     }
 
-    public static async Task<Pagina<Tarifa>> Tarifas<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, Paginacion p, CancellationToken ct = default)
+    public static async Task<Pagina<Tarifa>> Tarifas<TTx>(
+        IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly? vigentesEn, string? concepto, Paginacion p, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTarifas
     {
         ArgumentNullException.ThrowIfNull(a);
         await using var tx = await a.Iniciar(ctx, ct);
-        var r = await tx.ListarTarifas(tipo, vigentesEn, p, ct);
+        var r = await tx.ListarTarifas(tipo, vigentesEn, concepto, p, ct);
         await tx.Confirmar(ct);
         return r;
+    }
+
+    /// <summary>#860: un renglón por concepto, con la versión que rige hoy y la siguiente programada.</summary>
+    public static async Task<IReadOnlyList<ConceptoTarifa>> ConceptosTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, TipoTramite? tipo, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var r = ConceptoTarifa.Agrupar(await tx.TodasLasTarifas(tipo, ct), hoy);
+        await tx.Confirmar(ct);
+        return r;
+    }
+
+    /// <summary>#860: corrige en su lugar una versión que todavía no entra en vigor; la anterior termina el día que esta empieza.</summary>
+    public static async Task<Tarifa> EditarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, Dinero monto, DateOnly desde, DateOnly hoy, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTarifas
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        await using var tx = await a.Iniciar(ctx, ct);
+        var t = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        ReglasTarifa.ValidarEdicion(t, await tx.TarifaAnterior(t, ct), monto, desde, hoy);
+        await tx.EditarTarifa(t, monto, desde, ct);
+        var editada = await tx.TarifaParaCambiar(id, ct) ?? throw new NoEncontrado("tarifa");
+        await tx.Confirmar(ct);
+        return editada;
     }
 
     public static async Task<IReadOnlyList<Tarifa>> TarifasVigentes<TTx>(IAlmacen<TTx> a, IReloj reloj, Contexto ctx, CancellationToken ct = default)
@@ -520,8 +546,11 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
-    /// <summary>#625: le pone fin a una versión sin fecha de fin; después de <paramref name="ultimoDia"/> el concepto deja de cobrarse.</summary>
-    public static async Task CerrarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly ultimoDia, DateOnly hoy, CancellationToken ct = default)
+    /// <summary>
+    /// #625: le pone fin a una versión sin fecha de fin; después de <paramref name="ultimoDia"/> el concepto deja de cobrarse.
+    /// #860: solo con <paramref name="retirar"/>, la confirmación de que el concepto se retira.
+    /// </summary>
+    public static async Task CerrarTarifa<TTx>(IAlmacen<TTx> a, Contexto ctx, long id, DateOnly ultimoDia, bool retirar, DateOnly hoy, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoTarifas
     {
         ArgumentNullException.ThrowIfNull(a);
@@ -540,6 +569,8 @@ public static class ServicioAdministracion
         {
             throw new Validacion("ultimo_dia", "El último día de cobro no puede ser antes del inicio de la vigencia");
         }
+        // #860: la versión sin fin es la última de su concepto: sin relevo, el concepto se queda sin precio.
+        ReglasTarifa.ValidarFin(t, ultimoDia, retirar);
         await tx.CerrarTarifa(t.Id, hasta, ct);
         await tx.Confirmar(ct);
     }

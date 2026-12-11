@@ -14,6 +14,7 @@ export const listarTarifasParamsPorPaginaMax = 100;
 export const ListarTarifasParams = zod.object({
   "tipo_tramite": zod.string().optional(),
   "vigentes": zod.boolean().optional(),
+  "concepto": zod.string().optional(),
   "pagina": zod.int().min(1).optional(),
   "por_pagina": zod.int().min(1).max(listarTarifasParamsPorPaginaMax).optional()
 })
