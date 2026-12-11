@@ -72,9 +72,12 @@ public class TramitesPruebas
             }
         }
         var estados = Enum.GetValues<EstadoTramite>();
-        // §8.1: 13 flechas con estos eventos, la cancelación en revisión (DIO-12) y «pagado → observaciones»
-        // del movimiento devuelto (RF-CAS-04, #236).
-        Assert.Equal(15, estados.Sum(e => eventos.Count(v => Valida(e, v))));
+        // §8.1: 13 flechas con estos eventos, la cancelación en revisión (DIO-12), «pagado → observaciones»
+        // del movimiento devuelto (RF-CAS-04, #236) y el rechazo del Gestor desde observaciones y por pagar (#764).
+        Assert.Equal(17, estados.Sum(e => eventos.Count(v => Valida(e, v))));
+        Assert.Equal(EstadoTramite.Rechazado, MaquinaTramite.Aplicar(EstadoTramite.Observaciones, EventoTramite.Rechazar));
+        Assert.Equal(EstadoTramite.Rechazado, MaquinaTramite.Aplicar(EstadoTramite.PorPagar, EventoTramite.Rechazar));
+        Assert.False(Valida(EstadoTramite.Pagado, EventoTramite.Rechazar)); // ya pagado lo decide el Director
         foreach (var e in estados.Where(e => e.EsFinal()))
         {
             Assert.All(eventos, v => Assert.False(Valida(e, v)));

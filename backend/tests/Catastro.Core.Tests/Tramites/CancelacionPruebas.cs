@@ -45,12 +45,18 @@ public sealed class CancelacionPruebas
         Assert.False(EnRevision(10, eventos: corregido).Puede);
     }
 
+    /// <summary>#764: en los demás estados nunca; mientras el trámite sigue abierto, dice por qué y qué hacer.</summary>
     [Fact]
-    public void Dio_12_EnLosDemasEstadosNunca()
+    public void Dio_12_EnLosDemasEstadosNuncaYDiceQueHacer()
     {
         foreach (var e in Enum.GetValues<EstadoTramite>().Except([EstadoTramite.Recibido, EstadoTramite.EnRevision]))
         {
-            Assert.Equal(new Cancelacion(false), Cancelacion.Evaluar(e, Enviado, false, false, Envio));
+            var c = Cancelacion.Evaluar(e, Enviado, false, false, Envio);
+            Assert.False(c.Puede);
+            Assert.Null(c.Hasta);
+            Assert.True(e.EsFinal() == c.Motivo is null, $"{e}: {c.Motivo}");
         }
+        Assert.Contains("ventanilla", Cancelacion.Evaluar(EstadoTramite.Observaciones, Enviado, false, false, Envio).Motivo, StringComparison.Ordinal);
+        Assert.Contains("ventanilla", Cancelacion.Evaluar(EstadoTramite.PorPagar, Enviado, false, false, Envio).Motivo, StringComparison.Ordinal);
     }
 }
