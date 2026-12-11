@@ -12,6 +12,16 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · `pagos.recibo_oficial` protegido con RLS por rol y lista blanca de columnas (#811)
+
+- **Qué cambió:**
+  - **Base (`0136_rls_recibo_oficial.sql`):** activa `ENABLE ROW LEVEL SECURITY` en `pagos.recibo_oficial` con políticas por operación: lectura para `GES`/`DIR`/`ADM` (todos), `CIU`/`MOR` (solo recibos de sus trámites vía RLS de `pagos.pago`) y sistema (`app.sistema = 'si'`), sin acceso sin sesión; `INSERT` solo para sistema; `UPDATE` para sistema, `DIR` y `GES` (solo recibos vigentes); `DELETE` bloqueado para todos. Agrega el trigger `BEFORE UPDATE` `pagos.fn_recibo_campos_permitidos()` con lista blanca sobre `to_jsonb` (`GES` solo puede modificar `cancelacion_motivo`, `cancelacion_pedida_por`, `cancelacion_pedida_en`; `DIR` solo cancelación, rechazo de solicitud y `observaciones`; cualquier otro cambio lanza `P0020`). Los disparadores y funciones `SECURITY DEFINER` quedan fuera de la RLS.
+  - **Worker (`Dominio/Pagos/AvisoRecibo.cs`):** `ManejadorAvisarReciboCancelado` pasa a usar `PgSistema` (`Contexto.Sistema()`) en lugar de `NpgsqlDataSource` directo, para ejecutar su consulta dentro del contexto de sistema sujeto a RLS.
+- **Por qué:** auditoría de permisos (ERS §11, RF-PAG-06, #811): `pagos.recibo_oficial` carecía de RLS y dependía solo de los filtros de la API.
+- **Pruebas:** `PagosPruebas.Rls_ReciboOficial` contra `DATABASE_URL` (`catastro_app`) con `set_config(..., true)` por transacción (verifica `SELECT`, `INSERT`, `UPDATE` con lista blanca `P0020`, `DELETE` e intentos de evasión con `app.sistema = 'si'`) y regresión completa de `PagosPruebas` (32/32 contra PostGIS).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La política y el trigger de la migración `0136` se pueden revertir con `DROP TRIGGER`/`DROP POLICY`/`DISABLE ROW LEVEL SECURITY`.
+
 ## 2026-12-11 · Aprobar un documento y pedir uno ya tienen vuelta (#766)
 
 - **Qué cambió:**

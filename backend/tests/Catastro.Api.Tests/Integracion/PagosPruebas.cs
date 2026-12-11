@@ -1395,7 +1395,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'avisar_recibo_cancelado' AND (payload ->> 'recibo_id')::bigint = @id",
             new { id = reciboId }));
         var correos = new CorreosEnMemoria();
-        var aviso = new ManejadorAvisarReciboCancelado(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>());
+        var aviso = new ManejadorAvisarReciboCancelado(api.Services.GetRequiredService<PgSistema>(), correos, api.Services.GetRequiredService<Configuracion>());
         await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None);
         var correoSolicitante = await c.ExecuteScalarAsync<string>(
             "SELECT u.correo::text FROM tramites.tramite t JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id WHERE t.folio = @folio", new { folio });
@@ -1465,7 +1465,7 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await using var c = Dueno();
         var reciboId = await c.ExecuteScalarAsync<long>("SELECT recibo_id FROM pagos.recibo_oficial WHERE folio = @f", new { f = recibo.Folio });
         var correos = new CorreosEnMemoria();
-        var aviso = new ManejadorAvisarReciboCancelado(api.Fuente, correos, api.Services.GetRequiredService<Configuracion>());
+        var aviso = new ManejadorAvisarReciboCancelado(api.Services.GetRequiredService<PgSistema>(), correos, api.Services.GetRequiredService<Configuracion>());
 
         await aviso.Ejecutar(new AvisarReciboCancelado(reciboId), CancellationToken.None); // sigue vigente
         Assert.Empty(correos.Enviados);
@@ -1582,5 +1582,173 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         }
         var (ciudadano, _) = await Escenario.ClienteCon(api, Rol.Ciudadano);
         Assert.Equal(HttpStatusCode.Forbidden, (await Get(ciudadano, "/api/v1/webhooks")).Item1);
+    }
+
+    /// <summary>
+    /// #811: <c>pagos.recibo_oficial</c> aplica RLS por rol y lista blanca de columnas modificables para GES y DIR
+    /// usando la conexión real de la aplicación (<c>catastro_app</c>) con <c>set_config(..., true)</c> por transacción.
+    /// </summary>
+    [Fact]
+    public async Task Rls_ReciboOficial()
+    {
+        async Task<(long Usuario, long PagoId, long ReciboId)> EmitirReciboDe(Rol rol)
+        {
+            var (http, usuario) = await Escenario.ClienteCon(api, rol);
+            using var _ = http;
+            var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(usuario));
+            await Escenario.AsignarClave(predioId);
+            var (_, t) = await Post(http, "/api/v1/tramites", new { tipo = "cedula", predio });
+            var folio = t.GetProperty("folio").GetString()!;
+            await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_pagar' WHERE folio = @folio", new { folio });
+            var (_, spei) = await Pagar(http, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" });
+            var openpayId = spei.GetProperty("openpay_id").GetString()!;
+            Falsa.FijarEstado(openpayId, EstadoCargo.Completed);
+            await Pagos.ConciliarCargo(Contexto.Sistema(), openpayId, CancellationToken.None);
+            await using var d = Dueno();
+            var pagoId = await d.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @openpayId", new { openpayId });
+            var (emisor, _) = await EmisorDePrueba();
+            var recibo = await emisor.Emitir(new PagoId(pagoId));
+            var reciboId = await d.ExecuteScalarAsync<long>("SELECT recibo_id FROM pagos.recibo_oficial WHERE folio = @f", new { f = recibo.Folio });
+            return (usuario.Valor, pagoId, reciboId);
+        }
+
+        var (ciuA, _, recA) = await EmitirReciboDe(Rol.Ciudadano);
+        var (ciuB, _, recB) = await EmitirReciboDe(Rol.Ciudadano);
+        var (mor, _, recMor) = await EmitirReciboDe(Rol.Moral);
+        var (_, _, recCancelado) = await EmitirReciboDe(Rol.Ciudadano);
+        var (_, gestor) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (_, director) = await Escenario.ClienteCon(api, Rol.Director);
+        var todos = new[] { recA, recB, recMor }.OrderBy(x => x).ToArray();
+
+        // Un pago completado sin recibo todavía (para probar INSERT) y un recibo ya cancelado (para probar USING de GES).
+        var (httpExtra, usuExtra) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        using var _extra = httpExtra;
+        var (predioExtra, claveExtra) = await Escenario.Predio(await Escenario.PersonaDe(usuExtra));
+        await Escenario.AsignarClave(predioExtra);
+        var (_, tExtra) = await Post(httpExtra, "/api/v1/tramites", new { tipo = "cedula", predio = claveExtra });
+        var folioExtra = tExtra.GetProperty("folio").GetString()!;
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_pagar' WHERE folio = @folio", new { folio = folioExtra });
+        var (_, speiExtra) = await Pagar(httpExtra, $"/api/v1/tramites/{folioExtra}/pagos", Nueva(), new { metodo = "bank_account" });
+        var opExtra = speiExtra.GetProperty("openpay_id").GetString()!;
+        Falsa.FijarEstado(opExtra, EstadoCargo.Completed);
+        await Pagos.ConciliarCargo(Contexto.Sistema(), opExtra, CancellationToken.None);
+        await using var dueno = Dueno();
+        var pagoSinRecibo = await dueno.ExecuteScalarAsync<long>("SELECT pago_id FROM pagos.pago WHERE openpay_id = @opExtra", new { opExtra });
+        await dueno.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET cancelado_en = now(), cancelado_por = @dir, motivo_cancelacion = 'Cancelado de prueba' WHERE recibo_id = @recCancelado",
+            new { dir = director.Valor, recCancelado });
+
+        async Task<T> Como<T>(string rol, long? usuario, bool sistema, Func<NpgsqlConnection, NpgsqlTransaction, Task<T>> que)
+        {
+            await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL")!));
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync(
+                "SELECT set_config('app.usuario_id', @u, true), set_config('app.rol', @rol, true), set_config('app.sistema', @s, true)",
+                new { u = usuario?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", rol, s = sistema ? "si" : "" }, tx);
+            return await que(c, tx);
+        }
+
+        Task<List<long>> Ve(string rol, long? usuario = null, bool sistema = false) => Como(rol, usuario, sistema, async (c, tx) =>
+            (await c.QueryAsync<long>("SELECT recibo_id FROM pagos.recibo_oficial WHERE recibo_id = ANY (@todos) ORDER BY 1", new { todos }, tx)).ToList());
+
+        // 1) SELECT: aislamiento estricto por rol y sin evasión con app.sistema = 'si'.
+        Assert.Equal([recA], await Ve("CIU", ciuA));
+        Assert.Equal([recB], await Ve("CIU", ciuB));
+        Assert.Equal([recMor], await Ve("MOR", mor));
+        foreach (var personal in new[] { "GES", "DIR", "ADM" })
+        {
+            Assert.Equal(todos, await Ve(personal));
+        }
+        Assert.Equal(todos, await Ve("", sistema: true));
+        Assert.Empty(await Ve(""));
+        Assert.Equal([recA], await Ve("CIU", ciuA, sistema: true));
+        Assert.Empty(await Ve("CIU", null, sistema: true));
+
+        // 2) INSERT: solo el sistema; ningún rol humano ni combinado con app.sistema = 'si'.
+        const string alta =
+            """
+            INSERT INTO pagos.recibo_oficial (pago_id, tipo_recibo, firma_autoridad, pdf_storage_key)
+            VALUES (@pagoSinRecibo, 'Derechos catastrales', 'Firma prueba', 'emitidos/recibos/prueba-rls.pdf')
+            """;
+        foreach (var (rol, usuario, sis) in new (string, long?, bool)[]
+        {
+            ("CIU", ciuA, false), ("MOR", mor, false), ("GES", gestor.Valor, false), ("DIR", director.Valor, false),
+            ("ADM", null, false), ("", null, false), ("CIU", ciuA, true), ("GES", gestor.Valor, true), ("DIR", director.Valor, true),
+        })
+        {
+            var e = await Assert.ThrowsAsync<PostgresException>(() => Como(rol, usuario, sis, (c, tx) => c.ExecuteAsync(alta, new { pagoSinRecibo }, tx)));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
+        }
+        Assert.Equal(1, await Como("", null, true, (c, tx) => c.ExecuteAsync(alta, new { pagoSinRecibo }, tx)));
+
+        // 3) UPDATE: CIU, MOR, ADM y sin sesión no actualizan filas (ni con app.sistema = 'si').
+        const string cambioMotivo = "UPDATE pagos.recibo_oficial SET observaciones = 'x' WHERE recibo_id = @recA";
+        foreach (var (rol, usuario, sis) in new (string, long?, bool)[]
+        {
+            ("CIU", ciuA, false), ("MOR", mor, false), ("ADM", null, false), ("", null, false), ("CIU", ciuA, true), ("ADM", null, true),
+        })
+        {
+            Assert.Equal(0, await Como(rol, usuario, sis, (c, tx) => c.ExecuteAsync(cambioMotivo, new { recA }, tx)));
+        }
+
+        // GES: solo puede solicitar cancelación sobre recibos vigentes; cualquier otra columna falla con P0020.
+        Assert.Equal(1, await Como("GES", gestor.Valor, false, (c, tx) => c.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET cancelacion_motivo = 'Error de captura', cancelacion_pedida_por = @g, cancelacion_pedida_en = now() WHERE recibo_id = @recA",
+            new { g = gestor.Valor, recA }, tx)));
+        Assert.Equal(0, await Como("GES", gestor.Valor, false, (c, tx) => c.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET cancelacion_motivo = 'Intento en cancelado', cancelacion_pedida_por = @g, cancelacion_pedida_en = now() WHERE recibo_id = @recCancelado",
+            new { g = gestor.Valor, recCancelado }, tx)));
+        foreach (var sqlProhibidoGes in new[]
+        {
+            "UPDATE pagos.recibo_oficial SET folio = 'REC-FAKE-1' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET pago_id = @pagoSinRecibo WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET tipo_recibo = 'Otro' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET pdf_storage_key = 'otro.pdf' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET observaciones = 'Nota' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET cancelado_en = now(), motivo_cancelacion = 'Directo' WHERE recibo_id = @recA",
+        })
+        {
+            var e = await Assert.ThrowsAsync<PostgresException>(() => Como("GES", gestor.Valor, false, (c, tx) => c.ExecuteAsync(sqlProhibidoGes, new { recA, pagoSinRecibo }, tx)));
+            Assert.Equal("P0020", e.SqlState);
+        }
+        var eGesSis = await Assert.ThrowsAsync<PostgresException>(() => Como("GES", gestor.Valor, true, (c, tx) => c.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET folio = 'REC-FAKE-2' WHERE recibo_id = @recA", new { recA }, tx)));
+        Assert.Equal("P0020", eGesSis.SqlState);
+
+        // DIR: puede cancelar y anotar observaciones, pero no tocar campos inmutables del recibo (ni con app.sistema = 'si').
+        Assert.Equal(1, await Como("DIR", director.Valor, false, (c, tx) => c.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET cancelado_en = now(), cancelado_por = @d, motivo_cancelacion = 'Autorizado', observaciones = 'Ok' WHERE recibo_id = @recA",
+            new { d = director.Valor, recA }, tx)));
+        foreach (var sqlProhibidoDir in new[]
+        {
+            "UPDATE pagos.recibo_oficial SET folio = 'REC-FAKE-3' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET tipo_recibo = 'Otro' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET pdf_storage_key = 'otro.pdf' WHERE recibo_id = @recA",
+            "UPDATE pagos.recibo_oficial SET pago_id = @pagoSinRecibo WHERE recibo_id = @recA",
+        })
+        {
+            var e = await Assert.ThrowsAsync<PostgresException>(() => Como("DIR", director.Valor, false, (c, tx) => c.ExecuteAsync(sqlProhibidoDir, new { recA, pagoSinRecibo }, tx)));
+            Assert.Equal("P0020", e.SqlState);
+        }
+        var eDirSis = await Assert.ThrowsAsync<PostgresException>(() => Como("DIR", director.Valor, true, (c, tx) => c.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET folio = 'REC-FAKE-4' WHERE recibo_id = @recA", new { recA }, tx)));
+        Assert.Equal("P0020", eDirSis.SqlState);
+
+        // Sistema: puede actualizar por reembolso/devolución.
+        Assert.Equal(1, await Como("", null, true, (c, tx) => c.ExecuteAsync(
+            "UPDATE pagos.recibo_oficial SET cancelado_en = now(), motivo_cancelacion = 'Cargo devuelto en Openpay' WHERE recibo_id = @recA",
+            new { recA }, tx)));
+
+        // 4) DELETE: bloqueado para todos los roles, incluido DIR y sistema.
+        foreach (var (rol, usuario, sis) in new (string, long?, bool)[]
+        {
+            ("CIU", ciuA, false), ("GES", gestor.Valor, false), ("DIR", director.Valor, false), ("ADM", null, false), ("", null, true), ("", null, false),
+        })
+        {
+            var e = await Assert.ThrowsAsync<PostgresException>(() => Como(rol, usuario, sis, (c, tx) => c.ExecuteAsync(
+                "DELETE FROM pagos.recibo_oficial WHERE recibo_id = @recA", new { recA }, tx)));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
+        }
     }
 }
