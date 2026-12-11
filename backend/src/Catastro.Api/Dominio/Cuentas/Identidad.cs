@@ -16,7 +16,18 @@ public sealed record DocumentoIdentidad(string Clave, string Nombre, DateTimeOff
 /// <param name="Estado"><c>sin_enviar</c>, <c>por_revisar</c>, <c>observada</c>, <c>validada</c> o <c>rechazada</c>.</param>
 public sealed record MiIdentidad(bool Probada, string TipoPersona, string Estado, string? Motivo, IReadOnlyList<DocumentoIdentidad> Documentos);
 
-public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string Nombre, string? Identificador, string Correo, string Estado, DateTimeOffset? EnviadaEn);
+/// <param name="Decidio">#721: nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); <c>null</c> si nadie ha decidido.</param>
+/// <param name="DecididaEn">Cuándo decidió.</param>
+public sealed record IdentidadResumen(
+    long UsuarioId,
+    string TipoPersona,
+    string Nombre,
+    string? Identificador,
+    string Correo,
+    string Estado,
+    DateTimeOffset? EnviadaEn,
+    string? Decidio,
+    DateTimeOffset? DecididaEn);
 
 /// <param name="Representante">Quien representa a la persona moral.</param>
 /// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>

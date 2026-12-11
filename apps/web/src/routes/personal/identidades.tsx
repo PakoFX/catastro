@@ -22,7 +22,7 @@ import {
   useDecidirIdentidad,
 } from '@/lib/api/endpoints/cuentas/cuentas'
 import { formatoFecha } from '@/lib/formato'
-import { ESTADOS_IDENTIDAD, renapo } from '@/lib/identidad'
+import { ESTADOS_IDENTIDAD, renapo, ultimaDecision } from '@/lib/identidad'
 import { exigirPermiso } from '@/lib/sesion-guardia'
 
 export const Route = createFileRoute('/personal/identidades')({
@@ -73,6 +73,8 @@ function Identidades() {
                     {f.tipo_persona === 'moral' ? 'Persona moral' : 'Persona física'} · {f.correo}
                   </span>
                   <span className="text-sd text-muted-foreground">{f.enviada_en ? `Enviada el ${formatoFecha(f.enviada_en)}` : 'Sin documentos enviados'}</span>
+                  {/* #721 */}
+                  {f.decidio && <span className="text-sd text-muted-foreground">{ultimaDecision(f.estado)} {f.decidio} · {formatoFecha(f.decidida_en)}</span>}
                 </button>
               </li>
             ))}

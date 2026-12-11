@@ -19021,6 +19021,21 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "decidio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); `null` si nadie ha decidido (#721)."
+          },
+          "decidida_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo decidió (#721)."
           }
         }
       },

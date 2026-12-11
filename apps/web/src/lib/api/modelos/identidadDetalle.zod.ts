@@ -15,7 +15,9 @@ export const IdentidadDetalle = zod.object({
   "identificador": zod.string().nullish(),
   "correo": zod.string(),
   "estado": zod.string(),
-  "enviada_en": zod.iso.datetime({"offset":true}).nullish()
+  "enviada_en": zod.iso.datetime({"offset":true}).nullish(),
+  "decidio": zod.string().nullish().describe('Nombre del Gestor de la última decisión (validar, pedir corrección o rechazar); `null` si nadie ha decidido (#721).'),
+  "decidida_en": zod.iso.datetime({"offset":true}).nullish().describe('Cuándo decidió (#721).')
 }),
   "representante": zod.string().nullish().describe('Quien representa a la persona moral.'),
   "en_padron": zod.string().nullish().describe('Nombre de la persona del padrón con esa CURP o RFC; `null` si no está.'),

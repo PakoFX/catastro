@@ -1355,14 +1355,22 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
         await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
         await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
-        var (g1, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (g1, primero) = await Escenario.ClienteCon(api, Rol.Gestor);
         var (g2, _) = await Escenario.ClienteCon(api, Rol.Gestor);
-        var id = JsonElement.Parse(await g1.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")))[0].GetProperty("usuario_id").GetInt64();
+        async Task<JsonElement> Tarjeta() => JsonElement.Parse(await g2.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")))[0];
+        var id = (await Tarjeta()).GetProperty("usuario_id").GetInt64();
+        // #721: sin decisión, la tarjeta no dice quién.
+        Assert.Equal(JsonValueKind.Null, (await Tarjeta()).GetProperty("decidio").ValueKind);
         var detalle = U($"/api/v1/identidades/{id}");
         var decision = U($"/api/v1/identidades/{id}/decision");
         var vista = JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("revision").GetInt64();
 
         Assert.Equal(HttpStatusCode.OK, (await g1.PostAsJsonAsync(decision, new { decision = "observa", motivo = "La INE no se lee", revision = vista })).StatusCode);
+        // #721: la lista dice qué Gestor decidió y cuándo.
+        Assert.Equal(
+            await Escenario.Escalar<string>("SELECT concat_ws(' ', p.nombres, p.apellido_paterno, p.apellido_materno) FROM seguridad.usuario u JOIN padron.persona p USING (persona_id) WHERE u.usuario_id = @u", new { u = primero.Valor }),
+            (await Tarjeta()).GetProperty("decidio").GetString());
+        Assert.InRange((await Tarjeta()).GetProperty("decidida_en").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddMinutes(2));
         var segunda = await g2.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = vista });
 
         Assert.Equal(HttpStatusCode.Conflict, segunda.StatusCode);
