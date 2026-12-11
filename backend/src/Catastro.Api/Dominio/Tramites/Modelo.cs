@@ -150,7 +150,8 @@ public sealed record ConsultaTramites(
         // DIO (#607): con filtro de estado se incluyen los cerrados (cancelado, emitido…), como dice la bandeja.
         Abiertos ?? (abiertosPorOmision && Estado is null),
         Paginacion.Nueva(Pagina, PorPagina),
-        Caso is null or "libres" or "mios" or "devueltos" ? Caso : throw new Validacion("caso", "Elige libres, mios o devueltos"),
+        // RF-COB-01 (#705): «cobros», los que esperan que el Director autorice sus cobros.
+        Caso is null or "libres" or "mios" or "devueltos" or "cobros" ? Caso : throw new Validacion("caso", "Elige libres, mios, devueltos o cobros"),
         Gestor is null or > 0 ? Gestor : throw new Validacion("gestor", "Elige un Gestor"),
         PersonaValida(Persona));
 

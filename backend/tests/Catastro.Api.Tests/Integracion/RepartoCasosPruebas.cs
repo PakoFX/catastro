@@ -95,6 +95,41 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(HttpStatusCode.Conflict, (await Post(cGes, $"/api/v1/tramites/{pp}/rechazar", new { motivo = "Ya estaba rechazado, se intenta de nuevo" })).Estado);
     }
 
+    /// <summary>
+    /// RF-COB-01 (#705): `caso=cobros` trae todos los trámites con cobros por autorizar, no solo los recientes; el que ya
+    /// tiene su orden autorizada (pendiente de pago) no sale.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cob_01_LaBandejaFiltraTodosLosCobrosPorAutorizar()
+    {
+        var (cDir, _) = await Escenario.ClienteCon(api, Rol.Director);
+        var ges = await Escenario.Usuario(Rol.Gestor);
+        var (cCiu, ciu) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var folios = new List<string>();
+        for (var i = 0; i < 13; i++)
+        {
+            folios.Add((await Cedula(cCiu, ciu)).Folio);
+        }
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'en_revision', asignado_a = @g, asignado_en = now() WHERE folio = ANY(@folios);
+            INSERT INTO pagos.orden_pago (tramite_id, order_id, monto, fecha_limite, estado, propuesta_por)
+            SELECT tramite_id, 'CAT-705-' || folio || '-' || @sufijo, 250.00, now() + interval '72 hours',
+                   CASE WHEN folio = @autorizado THEN 'pendiente' ELSE 'por_autorizar' END::catalogo.estado_orden_pago, @g
+              FROM tramites.tramite WHERE folio = ANY(@folios);
+            """,
+            new { g = ges.Valor, folios = folios.ToArray(), autorizado = folios[^1], sufijo = Guid.CreateVersion7().ToString("N") });
+        var curp = await Escenario.Escalar<string>(
+            "SELECT p.curp FROM padron.persona p JOIN seguridad.usuario u USING (persona_id) WHERE u.usuario_id = @u", new { u = ciu.Valor });
+
+        var (e, pagina) = await Leer(await cDir.GetAsync(U($"/api/v1/tramites?caso=cobros&persona={curp}&por_pagina=100")));
+        Assert.Equal(HttpStatusCode.OK, e);
+        Assert.Equal(12, pagina.GetProperty("total").GetInt64());
+        var vistos = pagina.GetProperty("elementos").EnumerateArray().Select(t => t.GetProperty("folio").GetString()!).ToHashSet();
+        Assert.Equal(folios.Take(12).ToHashSet(), vistos);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Leer(await cDir.GetAsync(U("/api/v1/tramites?caso=otros")))).Estado);
+    }
+
     [Fact]
     public async Task LoQueNadieTomaEnUnDiaHabilVaAlGestorConMenosCasos()
     {

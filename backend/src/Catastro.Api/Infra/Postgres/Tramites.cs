@@ -343,7 +343,10 @@ public sealed partial class PgTx : IRepoTramites
               AND (NOT @abiertos OR t.estado NOT IN ('emitido', 'rechazado', 'vencido', 'cancelado'))
               AND CASE @caso::text WHEN 'libres' THEN t.asignado_a IS NULL
                                    WHEN 'mios' THEN t.asignado_a = seguridad.usuario_actual()
-                                   WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL ELSE true END
+                                   WHEN 'devueltos' THEN tramites.devolucion_pendiente(t.tramite_id) IS NOT NULL
+                                   WHEN 'cobros' THEN EXISTS (SELECT 1 FROM pagos.orden_pago o
+                                                               WHERE o.tramite_id = t.tramite_id AND o.estado = 'por_autorizar')
+                                   ELSE true END
               AND (@gestor::bigint IS NULL OR t.asignado_a = @gestor)
               AND (@persona::text IS NULL
                    OR t.titular_id IN (SELECT pe.persona_id FROM padron.persona pe WHERE pe.curp = @persona OR pe.rfc = @persona)

@@ -6297,7 +6297,7 @@
           {
             "name": "caso",
             "in": "query",
-            "description": "`libres`, `mios` o `devueltos` (MIG-9: los que el Director devolvió y siguen sin reenviarse).",
+            "description": "`libres`, `mios`, `devueltos` (MIG-9: los que el Director devolvió y siguen sin reenviarse) o `cobros` (RF-COB-01, #705: los que tienen cobros por autorizar).",
             "schema": {
               "type": "string"
             },
