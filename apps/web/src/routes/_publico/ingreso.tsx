@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Lock } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -16,6 +17,7 @@ import { useIniciarSesion } from '@/lib/api/endpoints/cuentas/cuentas'
 import { IniciarSesionBody } from '@/lib/api/modelos'
 import { identificador } from '@/lib/esquemas/comunes'
 import { aplicarErrorApi } from '@/lib/formulario'
+import { MAX_INTENTOS, MINUTOS_BLOQUEO, conFallo, cuentaRegresiva, estadoIntentos, guardarIntentos, leerIntentos, sinFallos } from '@/lib/intentos-ingreso'
 import { consultaSesion } from '@/lib/sesion'
 import { destinoConSesion } from '@/lib/roles'
 import { saltarSiHaySesion } from '@/lib/sesion-guardia'
@@ -47,6 +49,17 @@ function Ingreso() {
   // #622: igual con la que nunca confirmó su correo: aquí mismo puede pedir otro enlace.
   const [porVerificar, setPorVerificar] = useState<string | null>(null)
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '', contrasena: '' } })
+  // Intentos que quedan con lo escrito en «Correo, CURP o RFC» (lib/intentos-ingreso: la API no lo dice).
+  const [intentos, setIntentos] = useState(leerIntentos)
+  const [ahora, setAhora] = useState(Date.now)
+  const identificadorEscrito = form.watch('correo')
+  const { restantes, bloqueadaHasta } = estadoIntentos(intentos, identificadorEscrito, ahora)
+  // Mientras está bloqueada, el reloj avanza cada segundo: el botón cuenta lo que falta y se libera a su hora.
+  useEffect(() => {
+    if (bloqueadaHasta === null) return
+    const reloj = setInterval(() => setAhora(Date.now()), 1000)
+    return () => clearInterval(reloj)
+  }, [bloqueadaHasta])
 
   async function enviar(datos: Datos) {
     setDadaDeBaja(false)
@@ -54,6 +67,7 @@ function Ingreso() {
     try {
       await iniciar.mutateAsync({ data: datos })
     } catch (e) {
+      const momento = Date.now()
       const error = aplicarErrorApi(form, e)
       if (error.status === 403 && /dada de baja/i.test(error.detalle ?? '')) {
         setDadaDeBaja(true)
@@ -65,19 +79,29 @@ function Ingreso() {
       }
       if (error.status === 401) {
         form.clearErrors('root')
-        // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): el aviso cubre los dos casos.
-        form.setError(
-          'contrasena',
-          {
-            // #621: si otra cuenta declaró la misma CURP o RFC, solo se entra con el correo. Se dice siempre, exista o no.
-            message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos y a su correo le llega un aviso.'
-              + (datos.correo.includes('@') ? '' : ' Si entras con tu CURP o RFC, prueba con tu correo.'),
-          },
-          { shouldFocus: true },
-        )
+        // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): la cuenta de intentos la lleva la pantalla.
+        const nuevos = conFallo(intentos, datos.correo, momento)
+        guardarIntentos(nuevos)
+        setIntentos(nuevos)
+        setAhora(momento)
+        const quedan = estadoIntentos(nuevos, datos.correo, momento).restantes
+        if (quedan > 0) {
+          form.setError(
+            'contrasena',
+            {
+              // #621: si otra cuenta declaró la misma CURP o RFC, solo se entra con el correo. Se dice siempre, exista o no.
+              // Cuántos intentos quedan lo dice la línea junto al botón.
+              message: 'Los datos de acceso no coinciden.' + (datos.correo.includes('@') ? '' : ' Si entras con tu CURP o RFC, prueba con tu correo.'),
+            },
+            { shouldFocus: true },
+          )
+        }
       }
       return
     }
+    const limpios = sinFallos(intentos, datos.correo)
+    guardarIntentos(limpios)
+    setIntentos(limpios)
     await queryClient.invalidateQueries({ queryKey: consultaSesion().queryKey })
     const { data: sesion } = await queryClient.fetchQuery(consultaSesion())
     const destino = destinoConSesion(sesion, volver)
@@ -134,8 +158,24 @@ function Ingreso() {
             </Link>
             . Tus datos se usan solo para trámites catastrales.
           </p>
-          <Button type="submit" className="mt-2 w-full" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? 'Entrando…' : 'Iniciar sesión'}
+          {bloqueadaHasta !== null ? (
+            // Texto fijo para el lector de pantalla; la cuenta regresiva va en el botón, que no se anuncia a cada segundo.
+            <p role="alert" className="mt-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sd text-destructive">
+              <span className="font-semibold">Ya no puedes intentar con esta cuenta.</span> Por seguridad se bloqueó {MINUTOS_BLOQUEO} minutos y
+              a su correo le llegó un aviso. Podrás volver a intentar a las {new Date(bloqueadaHasta).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '')}.
+            </p>
+          ) : restantes < MAX_INTENTOS && (
+            <p className="mt-2 text-sd font-semibold text-destructive">
+              {restantes === 1 ? 'Te queda 1 intento' : `Te quedan ${restantes} intentos`} antes de que la cuenta se bloquee {MINUTOS_BLOQUEO} minutos.
+            </p>
+          )}
+          <Button type="submit" className="mt-2 w-full" disabled={form.formState.isSubmitting || bloqueadaHasta !== null}>
+            {bloqueadaHasta !== null ? (
+              <>
+                <Lock aria-hidden />
+                Bloqueada · <span className="font-mono tabular-nums">{cuentaRegresiva(bloqueadaHasta - ahora)}</span>
+              </>
+            ) : form.formState.isSubmitting ? 'Entrando…' : 'Iniciar sesión'}
           </Button>
         </form>
       </Form>
