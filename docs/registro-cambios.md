@@ -12,12 +12,30 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El registro avisa si el correo, la CURP o el celular ya tienen cuenta (#606)
+
+- **Qué cambió:**
+  - **Correo con cuenta:** la pantalla de registro lo dice en el campo («Este correo ya está registrado en otra cuenta…»), no se crea otra y a la dueña le llega «Ya tienes una cuenta». Si esa cuenta está dada de baja, le llega el enlace para pedir la reactivación (#592).
+  - **CURP ya probada por otra cuenta:** igual, en el campo de la CURP, y a la dueña le llega «Intentaron crear otra cuenta con tu CURP».
+  - **CURP solo declarada (sin probar):** el registro sigue (RF-CTA-13: nadie aparta una CURP ajena), pero la pantalla lo señala y a la otra cuenta le llega el aviso.
+  - **Persona moral:** la CURP del representante no cuenta.
+  - **Celular repetido:** no detiene el registro, solo se señala al terminar. No se manda correo.
+  - **API:** `POST /cuentas` responde 422 con `campos.correo` o `campos.curp`. `CuentaCreada` trae `celular_en_otra_cuenta` y `curp_en_otra_cuenta`.
+  - **ERS:** RF-CTA-01 y RF-CTA-13 lo dicen.
+  - **Formularios:** `aplicarErrorApi` pone el foco solo en el primer campo con error de la API. Antes lo ponía en cada uno, y al pasar al siguiente el anterior se revalidaba y perdía su error.
+- **Por qué:** lo pidió el profe. Antes el registro respondía igual exista o no el correo, para no revelar qué cuentas existen. Lo de la CURP solo declarada se decidió con Eve para que un impostor no pueda bloquearle la cuenta a la dueña. Lo toma Eve con el acuerdo de César.
+- **Pruebas:**
+  - `CuentasPruebas` (nueva `Registro_CurpRepetidaSeAvisaYElCelularSoloSeSenala`; ajustadas RF-CTA-01, 02 y 13), `ReactivacionPruebas` y `CorreosCuentaPruebas`: 107 de 107 con identidad, administración y contrato.
+  - e2e `registro-duplicados.spec.ts` (con axe), `acceso` y `accesibilidad-publico`: 74 de 74.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; el registro vuelve a responder igual exista o no la cuenta.
+
 ## 2026-12-10 · Contribuyentes por estado de pago del predial en Estadísticas (#597)
 
 - **Qué cambió:** agrega `GET /api/v1/estadisticas/contribuyentes-predial` (JSON, `/csv` y `/pdf`) y la pestaña **Contribuyentes** en `/personal/estadisticas` con tarjetas por grupo (*Al corriente*, *Vencidos (< 1 año)*, *1 año*, *2 a 4 años* y *5 años*), mapa temático por colonia y tabla paginada filtrable. El cálculo agrupa por contribuyente titular y aplica la regla de prescripción de 30 bimestres (RF-PAG-09).
 - **Por qué:** petición del profe (RF-EST-04 y RF-PAG-09) para ver cuántos contribuyentes, predios y monto hay en cada nivel de atraso del predial con exportación CSV/PDF y vista en mapa.
 - **Pruebas:** unitarias en `Catastro.Core.Tests` (`Rf_Est_04_ClasificaGrupoPorAntiguedadEnBimestres`), integración en `EstadisticasPruebas` (agrupación, prescripción, CSV, PDF y 422) y e2e en `estadisticas.spec.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `e6132a4` (2 commits, desde `ddc0377`).
 - **Cómo revertirlo:** `git revert <hash>` y `make openapi`. No requiere migración.
 
 ## 2026-12-10 · El Administrador ve los correos de cada cuenta y los intentos de registro con su correo (#598)
@@ -32,7 +50,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `CorreosCuentaPruebas` (2, contra PostGIS): tipos, estados de enlaces, que no salga el token ni el html, 403 a otros roles y 404.
   - e2e `correos-cuenta.spec.ts` con axe, más `usuario-baja`, `reactivar-cuenta` y `bitacora-usuario`.
-- **Commit:** `pendiente`.
+- **Commit:** `2473bf2`.
 - **Cómo revertirlo:** `git revert <hash>`. El índice de la `0098` se queda; no estorba.
 
 ## 2026-12-10 · El Administrador ve los trámites cancelados en la bandeja (#607)

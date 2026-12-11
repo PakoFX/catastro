@@ -106,6 +106,7 @@ public static class Correos
     private const string AsuntoVerificacion = "Verifica tu correo · Catastro de Coatzacoalcos";
     private const string AsuntoBienvenida = "Bienvenido al Catastro de Coatzacoalcos";
     private const string AsuntoYaTienesCuenta = "Ya tienes una cuenta · Catastro de Coatzacoalcos";
+    private const string AsuntoIntentoConTuCurp = "Intentaron registrarse con tu CURP · Catastro de Coatzacoalcos";
     private const string AsuntoRecuperacion = "Restablece tu contraseña · Catastro de Coatzacoalcos";
     private const string AsuntoCodigo = "Tu código de verificación · Catastro de Coatzacoalcos";
     private const string AsuntoEnlaceReactivacion = "Tu cuenta está dada de baja · Catastro de Coatzacoalcos";
@@ -121,7 +122,7 @@ public static class Correos
     public static string Tipo(string asunto) => asunto switch
     {
         AsuntoVerificacion or AsuntoBienvenida => "verificacion",
-        AsuntoYaTienesCuenta => "intento_registro",
+        AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
         AsuntoRecuperacion or AsuntoCodigo => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
@@ -168,6 +169,14 @@ public static class Correos
         ["Alguien intentó crear una cuenta con tus datos, pero ya tienes una en el Catastro Municipal.", "Si fuiste tú, inicia sesión con tu correo o elige una contraseña nueva:"],
         ("Recuperar mi contraseña", enlace),
         "Si no fuiste tú, ignora este correo: tu cuenta no cambió.").Mensaje(para);
+
+    /// <summary>#606: alguien intentó crear otra cuenta con la CURP de esta persona. No dice quién ni con qué correo.</summary>
+    public static EnviarCorreo IntentoConTuCurp(Correo para, string enlace) => new Plantilla(
+        AsuntoIntentoConTuCurp,
+        "Intentaron crear otra cuenta con tu CURP",
+        ["Alguien intentó crear una cuenta nueva en el Catastro Municipal con tu CURP, pero tú ya tienes una con este correo.", "Si fuiste tú, inicia sesión con tu correo o tu CURP, o elige una contraseña nueva:"],
+        ("Recuperar mi contraseña", enlace),
+        "Si no fuiste tú, tu cuenta no cambió y no se creó otra. Si crees que alguien usa tus datos, acude a las oficinas del Catastro Municipal.").Mensaje(para);
 
     /// <summary>RF-TRA-12: código para aceptar la constancia. El código no va en el asunto.</summary>
     public static EnviarCorreo Aceptacion(Correo para, string folio, string codigo) => new Plantilla(

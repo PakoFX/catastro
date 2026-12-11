@@ -12,7 +12,9 @@ export function aplicarErrorApi<T extends FieldValues>(form: UseFormReturn<T>, e
   const campos = Object.entries(error.campos)
   const propios = campos.filter(([campo]) => conocidos.has(campo.split('.')[0]!))
   const ajenos = campos.filter(([campo]) => !conocidos.has(campo.split('.')[0]!)).map(([, mensaje]) => mensaje)
-  for (const [campo, mensaje] of propios) form.setError(campo as Path<T>, { message: mensaje }, { shouldFocus: true })
+  // Solo el primero recibe el foco: si se le diera a cada uno, al pasar al siguiente el anterior se revalida (modo
+  // onTouched) y pierde el error de la API.
+  propios.forEach(([campo, mensaje], i) => form.setError(campo as Path<T>, { message: mensaje }, { shouldFocus: i === 0 }))
   if (ajenos.length) form.setError('root', { message: ajenos.join(' ') })
   else if (propios.length === 0) form.setError('root', { message: error.detalle ?? error.message })
   return error

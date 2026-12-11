@@ -1,7 +1,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { Building2, CircleCheck, CircleX, MailCheck, ShieldCheck, User } from 'lucide-react'
+import { AlertTriangle, Building2, CircleCheck, CircleX, MailCheck, ShieldCheck, User } from 'lucide-react'
 import { useId } from 'react'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
@@ -151,6 +151,12 @@ export function Registro() {
   }
 
   if (registrar.isSuccess) {
+    // #606: lo repetido que no detiene el registro se señala aquí (el correo y la CURP probada se marcan en su campo).
+    const creada = registrar.data.data
+    const avisos = [
+      creada.curp_en_otra_cuenta && 'Esa CURP también aparece en otra cuenta. Le avisamos por correo; si no eres tú, acude al Catastro.',
+      creada.celular_en_otra_cuenta && 'Ese celular ya está registrado en otra cuenta.',
+    ].filter((a): a is string => Boolean(a))
     return (
       <LayoutAcceso>
         <div role="status" className="flex flex-col items-center gap-4 py-6 text-center">
@@ -160,6 +166,16 @@ export function Registro() {
             Te enviamos un enlace a <strong className="text-foreground">{form.getValues('correo')}</strong> para confirmar tu
             cuenta. Vence en 24 horas.
           </p>
+          {avisos.length > 0 && (
+            <ul className="flex w-full flex-col gap-2 text-left" aria-label="Avisos del registro">
+              {avisos.map((a) => (
+                <li key={a} className="flex items-start gap-2 rounded-lg bg-warning-bg px-3 py-2 text-sd text-warning-fg">
+                  <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  {a}
+                </li>
+              ))}
+            </ul>
+          )}
           <ReenviarEnlace correoEnviado={form.getValues('correo')} />
           <Button asChild variant="outline">
             <Link to="/ingreso">Ir a iniciar sesión</Link>
