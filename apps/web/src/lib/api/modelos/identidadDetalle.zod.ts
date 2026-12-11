@@ -22,7 +22,7 @@ export const IdentidadDetalle = zod.object({
   "renapo": zod.string().nullish().describe('RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): `coincide`, `nombre_distinto`, `no_encontrada`, `dada_de_baja` o `sin_respuesta`; `null` si aún no se consulta. Con `no_encontrada` o `dada_de_baja` no se puede validar.'),
   "cuenta_previa": zod.boolean().describe('Esa persona ya tiene una cuenta: esta no se puede validar.'),
   "motivo": zod.string().nullish(),
-  "revision": zod.int().describe('Qué versión de los documentos se está viendo; va en la decisión.'),
+  "revision": zod.int().describe('Qué versión se está viendo: cambia con cada documento, envío y decisión; va en la decisión.'),
   "documentos": zod.array(zod.object({
   "clave": zod.string().describe('`INE`, `ACTA_CONSTITUTIVA`, `PODER` o `CONSTANCIA_RFC`.'),
   "nombre": zod.string(),
