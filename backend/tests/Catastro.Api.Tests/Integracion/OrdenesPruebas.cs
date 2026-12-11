@@ -2176,13 +2176,28 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(e == HttpStatusCode.Created, t.ToString());
         var folio = Texto(t, "folio");
         Assert.Equal("DOCUMENTO_EXENTO", Texto(Assert.Single(t.GetProperty("requisitos").EnumerateArray()), "clave"));
-        Assert.Equal("por_autorizar", Texto(await Subir(ges, folio, "DOCUMENTO_EXENTO"), "estado"));
+        // #692: con el documento espera el trazo en «pagado»; aún no hay nada que autorizar.
+        Assert.Equal("pagado", Texto(await Subir(ges, folio, "DOCUMENTO_EXENTO"), "estado"));
         var ot = await OtDe(ges, folio);
         var (_, mx, my) = await Manzana();
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"/api/v1/ordenes-trabajo/{ot}/trazo", new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 10, my + 10) } })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/ordenes-trabajo/{ot}/enviar")).Estado);
+        Task<string> Estado() => Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio });
+        Assert.Equal("por_autorizar", await Estado());
+        // El Director lo regresa: vuelve con el Gestor, que lo reenvía. Con el trazo enviado ya no se cancela.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        var (er, regreso) = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/regresar", new { motivo = "Corrige el lindero norte" });
+        Assert.True(er == HttpStatusCode.OK, regreso.ToString());
+        Assert.Equal("pagado", await Estado());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", $"/api/v1/ordenes-trabajo/{ot}/enviar")).Estado);
         var (e2, d) = await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{ot}/autorizar");
         Assert.True(e2 == HttpStatusCode.OK, d.ToString());
+        // Al autorizar, el Director aprueba el documento; queda en el historial de revisiones.
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT doc.estado = 'aprobado_manual' AND EXISTS (SELECT 1 FROM tramites.documento_revision r WHERE r.documento_id = doc.documento_id)
+              FROM tramites.documento doc JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @folio
+            """, new { folio }));
         Assert.True(await Escalar<bool>(
             """
             SELECT p.exento AND p.estado = 'activo' AND NOT pe.provisional AND pe.rfc = @rfc
@@ -2192,6 +2207,56 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """,
             new { folio, rfc }));
         Assert.Equal(0L, await Escalar<long>("SELECT count(*) FROM pagos.orden_pago JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }));
+    }
+
+    /// <summary>#692 (RF-MOV-10): el Gestor que abrió el alta exenta la cancela antes de enviar el trazo; nadie más.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rf_Mov_10_ElGestorCancelaSuAltaExenta(bool conTrazo)
+    {
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (otro, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        async Task<string> Abrir()
+        {
+            var (e, t) = await Pedir(ges, "POST", "/api/v1/tramites/alta-exenta", new
+            {
+                tipo_predio = "urbano",
+                superficie_m2 = "64",
+                domicilio = "Parque central",
+                tipo_registro = "ejido",
+                titular = new { razon_social = "Ejido de prueba", rfc = Escenario.RfcMoralUnico(), nombre = "Comisaria", primer_apellido = "Ejidal", curp = Escenario.CurpUnica().Valor },
+            });
+            Assert.True(e == HttpStatusCode.Created, t.ToString());
+            return Texto(await Subir(ges, Texto(t, "folio"), "DOCUMENTO_EXENTO"), "folio");
+        }
+        var folio = await Abrir();
+        var ot = await OtDe(ges, folio);
+        if (conTrazo)
+        {
+            var (_, mx, my) = await Manzana();
+            Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "PUT", $"/api/v1/ordenes-trabajo/{ot}/trazo", new { poligonos = new[] { await Rect(mx + 2, my + 2, mx + 10, my + 10) } })).Estado);
+        }
+        // Lo que dice el detalle es lo que hace el servidor.
+        Assert.True((await Pedir(ges, "GET", $"/api/v1/tramites/{folio}")).Cuerpo.GetProperty("cancelacion").GetProperty("puede").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(otro, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/cancelar")).Estado);
+        var (c, cancelado) = await Pedir(ges, "POST", $"/api/v1/tramites/{folio}/cancelar");
+        Assert.True(c == HttpStatusCode.OK, cancelado.ToString());
+        Assert.Equal("cancelado", Texto(cancelado, "estado"));
+        Assert.True(await Escalar<bool>(
+            """
+            SELECT o.estado = 'cancelada' AND p.estado = 'baja'
+              FROM tramites.tramite t JOIN tramites.orden_trabajo o USING (tramite_id)
+              JOIN tramites.tramite_predio USING (tramite_id) JOIN cartografia.predio p USING (predio_id)
+             WHERE t.folio = @folio
+            """, new { folio }));
+
+        // El Director todavía puede rechazarla antes de que llegue el trazo.
+        var rechazada = await Abrir();
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{await OtDe(ges, rechazada)}/rechazar", new { motivo = "No es un bien ejidal" })).Estado);
+        Assert.Equal("rechazado", await Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio = rechazada }));
     }
 
     /// <summary>RF-MOR-03..05: se sigue un predio solo con permiso del dueño; la cédula de un predio ajeno pide carta poder.</summary>

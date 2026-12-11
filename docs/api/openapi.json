@@ -6527,7 +6527,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de\nenviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).\nPermiso: ser quien lo solicitó.",
+        "summary": "El solicitante cancela un trámite en «recibido», o en «en revisión» hasta una hora después de\nenviarlo, si ningún Gestor lo lleva y no hay cobros propuestos (DIO-12).\nEl Gestor, el alta exenta que abrió, hasta que envía el trazo (RF-MOV-10).\nPermiso: ser quien lo solicitó.",
         "operationId": "cancelar",
         "parameters": [
           {

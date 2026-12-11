@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
 using Catastro.Core;
 using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
@@ -80,7 +81,7 @@ public static class ServicioTramites
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         var antes = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
-        var cambio = t.Transicionar(EventoTramite.Cancelar, actor, null);
+        var cambio = t.Transicionar(t.Estado == EstadoTramite.Pagado ? EventoTramite.CancelarExento : EventoTramite.Cancelar, actor, null);
         if (antes.Cancelacion is not { Puede: true })
         {
             throw new Conflicto(antes.Cancelacion?.Motivo ?? "Este trámite ya no se puede cancelar");
@@ -88,6 +89,16 @@ public static class ServicioTramites
         if (!await tx.GuardarEstadoTramite(t, cambio, ct))
         {
             throw CambioMientras();
+        }
+        // RF-MOV-10 (#692): el alta exenta cierra también su orden de trabajo y su borrador de predio.
+        if (tx is PgTx pg && await tx.EsDeOficio(t.Id, ct))
+        {
+            if (antes.Resumen.Orden is { } orden && await pg.OrdenTrabajoParaActualizar(orden.Id, ct) is { } ot)
+            {
+                ot.CancelarPorSolicitante("La canceló el Gestor que abrió el alta");
+                await pg.GuardarOrdenTrabajo(ot, ct);
+            }
+            await pg.CerrarBorradores(t.Id, ct);
         }
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
@@ -212,10 +223,10 @@ public static class ServicioTramites
                 }
                 if (deOficio)
                 {
-                    // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director ve el documento al autorizar el plano.
+                    // RF-MOV-10: sin cobro ni revisión de otro Gestor; el Director aprueba el documento al autorizar el trazo.
                     await tx2.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
                     var abierto = await tx2.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
-                    if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, null, null), ct))
+                    if (!await tx2.GuardarEstadoTramite(abierto, abierto.Transicionar(EventoTramite.AbrirExento, actor, null), ct))
                     {
                         throw CambioMientras();
                     }

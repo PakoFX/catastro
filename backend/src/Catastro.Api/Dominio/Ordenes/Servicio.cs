@@ -423,6 +423,12 @@ public static class ServicioOrdenes
                     throw new Conflicto(sinCaptura);
                 }
             }
+            // #692 (ERS §14.3): el bien exento pasa a «por autorizar» con el trazo, no antes.
+            else if (t.Estado == EstadoTramite.Pagado
+                && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.EnviarTrazo, actor, null), ct))
+            {
+                throw CambioMientras();
+            }
             // RF-MOV-08: si mide más de lo pagado, la diferencia llega al Director como propuesta de cobro.
             if (await tx.TramiteExento(t.Id, ct))
             {
@@ -437,13 +443,17 @@ public static class ServicioOrdenes
 
     public static Task<DetalleOt> Regresar<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, string motivo, Action<TipoTramite> exigir, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoOrdenes, IRepoTramites, IRepoDevolucion =>
-        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, _) =>
+        ConOt(almacen, ctx, id, new EventoOt.Regresar(motivo), async (tx, d, actor) =>
         {
             await tx.RegistrarDevolucion(d.Resumen.TramiteFolio, motivo, ct); // MIG-9 (#308): historial del caso
             // La diferencia sin pagar era de ese trazo: al corregirlo se propone otra.
             if (d.TipoTramite == TipoTramite.Alta && tx is PgTx pg && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
             {
                 await pg.ExpirarOrdenes(t.Id, ct);
+                if (await tx.EsDeOficio(t.Id, ct) && !await tx.GuardarEstadoTramite(t, t.Transicionar(EventoTramite.DevolverTrazo, actor, motivo), ct))
+                {
+                    throw CambioMientras();
+                }
             }
         }, ct, exigir);
 
@@ -490,6 +500,14 @@ public static class ServicioOrdenes
                     throw new Conflicto(duda);
                 }
                 t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+            }
+            // RF-MOV-10 (#692): al bien exento nadie le revisó el documento; al autorizar, el Director lo aprueba.
+            if (d.TipoTramite == TipoTramite.Alta && tx is PgTx expediente && await tx.EsDeOficio(t.Id, ct))
+            {
+                foreach (var doc in (await expediente.Expediente(folio, ct)).Vigentes.Where(x => x.Estado == EstadoDocumento.EnRevisionManual))
+                {
+                    await expediente.GuardarEstadoDocumento(doc.Id, Documentos.Aplicar(doc.Estado, new EventoDocumento.AprobarAlAutorizar(), actor), ct);
+                }
             }
             if (d.TipoTramite == TipoTramite.Baja)
             {
