@@ -23,7 +23,7 @@ const catalogos = {
 }
 const diasInhabiles = { clave: 'dia_inhabil', nombre: 'Días inhábiles', columnas: ['fecha', 'motivo'], elementos: [['2026-12-25', 'Navidad']], total: 1 }
 const roles = {
-  elementos: [{ clave: 'GES', nombre: 'Gestor', descripcion: 'Revisa trámites', sistema: true, base: 'GES', usuarios: 2, permisos: [{ permiso: 'tramite:ver:todos', descripcion: 'Ver trámites' }] }],
+  elementos: [{ clave: 'GES', nombre: 'Gestor', descripcion: 'Revisa trámites', sistema: true, base: 'GES', usuarios: 2, permisos: [{ permiso: 'tramite:ver:todos', descripcion: 'Ver trámites', no_lo_reciben: [] }] }],
   total: 1,
 }
 const identidades = [{ usuario_id: 7, nombre: 'DEMO CIU', identificador: 'XAXX010101HNEXXXA4', tipo_persona: 'fisica', correo: 'ciu@demo.catastro.example', estado: 'en_revision', enviada_en: null }]

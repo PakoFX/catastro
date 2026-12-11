@@ -16284,12 +16284,23 @@
         "type": "object",
         "required": [
           "permiso",
-          "descripcion"
+          "descripcion",
+          "no_lo_reciben"
         ],
         "properties": {
           "descripcion": {
             "type": "string",
             "example": "Ver todos los predios"
+          },
+          "no_lo_reciben": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Bases de rol que nunca reciben este permiso, por separación de funciones (RF-ROL-02).",
+            "example": [
+              "DIR"
+            ]
           },
           "permiso": {
             "type": "string",
