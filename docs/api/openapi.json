@@ -13742,6 +13742,13 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "falta_para_enviar": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla."
+              },
               "calle_declarada": {
                 "oneOf": [
                   {

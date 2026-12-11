@@ -577,7 +577,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         {
             var (ev, r) = await Pedir(ges, "POST", Ruta("/enviar"));
             Assert.True(ev == HttpStatusCode.Conflict, r.ToString());
-            return r.GetProperty("detail").GetString()!;
+            var motivo = r.GetProperty("detail").GetString()!;
+            // El detalle de la orden lo dice desde que se abre, igual que el envío.
+            Assert.Equal(motivo, Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "falta_para_enviar"));
+            return motivo;
         }
         Assert.StartsWith("Falta la visita al predio", await EnviarSinVisita(), StringComparison.Ordinal);
         await Visita(ges, folio, procede: null);
@@ -596,7 +599,8 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await CapturaAlta(ges, folio, uso: "indefinido")).Estado);
         Assert.StartsWith("Confirma el destino", await EnviarSinVisita(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await CapturaAlta(ges, folio)).Estado);
-        Assert.Equal("en_trazo", Texto((await Pedir(ges, "GET", Ruta(""))).Cuerpo, "estado"));
+        var lista = (await Pedir(ges, "GET", Ruta(""))).Cuerpo;
+        Assert.Equal(("en_trazo", JsonValueKind.Null), (Texto(lista, "estado"), lista.GetProperty("falta_para_enviar").ValueKind));
         (e, d) = await Pedir(ges, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
         Assert.Equal("por_autorizar", Texto(await OrdenEnBandeja(), "estado")); // plano por autorizar

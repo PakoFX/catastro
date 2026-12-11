@@ -18,6 +18,7 @@ export const DetalleOrden = zod.object({
   "tramite_folio": zod.string()
 }).and(zod.object({
   "abierta_por": zod.int(),
+  "falta_para_enviar": zod.string().nullish().describe('Con la orden en trazo y a quien traza: lo que falta en el trámite (visita, captura) para poder enviarla.'),
   "calle_declarada": zod.union([zod.null(),zod.object({
   "calle": zod.string().nullish().describe('Calle del catálogo; null si la escribió como referencia (va en el domicilio).'),
   "calle_del_trazo": zod.string().nullish().describe('Calle del tramo más cercano al lote trazado: la que tendrá el predio al activarse.'),
