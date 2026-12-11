@@ -113,7 +113,7 @@ public sealed record PaginaPredios(IReadOnlyList<PredioBuscado> Elementos, long 
 /// Filtros de <c>GET /predios</c>. Llegan como texto y se leen a mano: un número mal formado es 422 en <c>q</c>,
 /// como el rechazo de <c>Query</c> en Rust (y no el 400 genérico del enlazado).
 /// </summary>
-/// <param name="Q">Clave (prefijo, solo dígitos), titular, calle o colonia.</param>
+/// <param name="Q">Clave (prefijo, solo dígitos), titular, calle o colonia, sin importar acentos. Hasta 100 caracteres.</param>
 /// <param name="Colonia"><c>id</c> de <c>GET /colonias</c>.</param>
 /// <param name="Pagina">Desde 1 (por omisión 1).</param>
 /// <param name="PorPagina">1 a 100 (por omisión 20).</param>

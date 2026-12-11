@@ -39,6 +39,9 @@ public class PrediosPruebas
         Assert.Equal((null, 40L), (f.Texto, f.Desplazamiento));
         Assert.Throws<Validacion>(() => FiltroPredios.Nuevo(null, null, 0, 20));
         Assert.Throws<Validacion>(() => FiltroPredios.Nuevo(null, null, 1, 101));
+        Assert.Equal("García", FiltroPredios.Nuevo(" García ", null, 1, 20).Texto);
+        Assert.Throws<Validacion>(() => FiltroPredios.Nuevo("a\0b", null, 1, 20));
+        Assert.Throws<Validacion>(() => FiltroPredios.Nuevo(new string('a', FiltroPredios.MaxTexto + 1), null, 1, 20));
         ReglasPredio.PuedeIntentarVincular(4);
         Assert.Throws<DemasiadosIntentos>(() => ReglasPredio.PuedeIntentarVincular(5));
     }

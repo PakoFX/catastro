@@ -41,6 +41,49 @@ test('RF-MAP-04 — el visor busca por filtros sin texto', async ({ page }) => {
   expect(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 })
 
+test('#651 — el visor avisa si la búsqueda es corta, la guarda en la URL y muestra más resultados', async ({ page }) => {
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
+  await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))
+  await page.route('**/martin/**', (r) => r.fulfill({ status: 204 }))
+  const busqueda = /\/api\/v1\/predios(?:\?|$)/
+  const pedidos: URLSearchParams[] = []
+  await page.route(busqueda, (r) => {
+    const params = new URL(r.request().url()).searchParams
+    pedidos.push(params)
+    const cuantos = Number(params.get('por_pagina'))
+    const elementos = Array.from({ length: Math.min(cuantos, 12) }, (_, i) => ({
+      uuid: `01a26083-0000-7000-8000-${String(i).padStart(12, '0')}`,
+      clave: `01040000101001007${String(i).padStart(5, '0')}`,
+      colonia: 'Centro', calle_frente: 'Malecón', numero_postal: String(i + 1), titular: 'GARCÍA', uso: 'habitacional', estado: 'activo',
+    }))
+    return r.fulfill({ json: { elementos, total: 12 } })
+  })
+  await page.goto('/personal/visor-catastral')
+  const caja = page.getByRole('searchbox')
+
+  await caja.fill('ab')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Escribe al menos 3 letras o números para buscar.')
+  expect(pedidos).toHaveLength(0)
+
+  await caja.fill('Garcia')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await expect(page.getByText('Resultados: 5 de 12')).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('q')).toBe('Garcia')
+  expect(pedidos.at(-1)?.get('q')).toBe('Garcia')
+
+  await page.getByRole('button', { name: 'Ver más resultados' }).click()
+  await expect(page.getByText('Resultados (12):')).toBeVisible()
+  expect(pedidos.at(-1)?.get('por_pagina')).toBe('15')
+  await expect(page.getByRole('button', { name: 'Ver más resultados' })).toHaveCount(0)
+
+  // Al recargar, la búsqueda sigue en la caja y en los resultados.
+  await page.reload()
+  await expect(caja).toHaveValue('Garcia')
+  await expect(page.getByText('Resultados: 5 de 12')).toBeVisible()
+})
+
 test('RF-MAP · el mapa del visor llena el área de contenido y el panel flota encima', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: director }))
   await page.route('**/api/v1/tiles/**', (r) => r.fulfill({ status: 204 }))

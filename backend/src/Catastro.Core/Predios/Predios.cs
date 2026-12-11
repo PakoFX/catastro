@@ -214,6 +214,7 @@ public sealed record Colonia(long Id, string Nombre, string CodigoPostal, IReadO
 public sealed record FiltroPredios
 {
     public const uint MaxPorPagina = 100;
+    public const int MaxTexto = 100;
 
     public string? Texto { get; }
     public long? ColoniaId { get; }
@@ -239,6 +240,14 @@ public sealed record FiltroPredios
             throw new Validacion("por_pagina", "Entre 1 y 100 resultados por página");
         }
         var t = texto?.Trim();
+        if (t is { Length: > MaxTexto })
+        {
+            throw new Validacion("q", $"Escribe a lo más {MaxTexto} caracteres");
+        }
+        if (t is not null && t.Any(char.IsControl))
+        {
+            throw new Validacion("q", "La búsqueda tiene caracteres no válidos");
+        }
         return new FiltroPredios(string.IsNullOrEmpty(t) ? null : t, coloniaId, pagina, porPagina, zona, uso, tipoRegistro);
     }
 
