@@ -48,6 +48,101 @@ public sealed partial class PgTx : IRepoEstadisticas
         public decimal? PromedioDias { get; init; }
     }
 
+    private sealed class FilaGrupoPredial
+    {
+        public string Grupo { get; init; } = "";
+        public long Contribuyentes { get; init; }
+        public long Predios { get; init; }
+        public decimal MontoAdeudado { get; init; }
+    }
+
+    private sealed class FilaColoniaGrupoPredial
+    {
+        public long? ColoniaId { get; init; }
+        public string Colonia { get; init; } = "";
+        public long Contribuyentes { get; init; }
+        public long Predios { get; init; }
+        public decimal MontoAdeudado { get; init; }
+    }
+
+    private sealed class FilaContribuyentePredial
+    {
+        public string Nombre { get; init; } = "";
+        public string Colonia { get; init; } = "";
+        public long Predios { get; init; }
+        public int BimestresAdeudo { get; init; }
+        public int AntiguedadBimestres { get; init; }
+        public string Grupo { get; init; } = "";
+        public decimal MontoAdeudado { get; init; }
+        public long Total { get; init; }
+    }
+
+    private const string CteContribuyentesPredial = """
+        WITH adeudo_predio AS (
+            SELECT h.predio_id,
+                   coalesce(sum(h.saldo), 0) AS saldo,
+                   count(*)::int AS bimestres,
+                   min(h.ejercicio * 6 + h.periodo - 1) AS min_bimestre
+              FROM padron.historial_predial h
+             WHERE h.saldo > 0
+               AND NOT padron.predial_prescrito(h.ejercicio, h.periodo, @hoy)
+             GROUP BY h.predio_id
+        ),
+        predios_titular AS (
+            SELECT p.predio_id,
+                   t.persona_id,
+                   t.nombre,
+                   p.colonia_id,
+                   coalesce(c.nombre, 'Sin colonia') AS colonia,
+                   CASE WHEN p.exento THEN 0::numeric ELSE coalesce(a.saldo, 0) END AS saldo_predio,
+                   CASE WHEN p.exento THEN 0 ELSE coalesce(a.bimestres, 0) END AS bimestres_adeudo,
+                   CASE WHEN p.exento OR a.min_bimestre IS NULL THEN 0
+                        ELSE greatest(@bimestreActual - a.min_bimestre + 1, 1) END AS antiguedad_bimestres
+              FROM cartografia.predio p
+              JOIN LATERAL (
+                  SELECT pp.persona_id,
+                         coalesce(pe.razon_social,
+                                  concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS nombre
+                    FROM padron.propietario_predio pp
+                    JOIN padron.persona pe ON pe.persona_id = pp.persona_id
+                   WHERE pp.predio_id = p.predio_id AND upper_inf(pp.vigencia)
+                   ORDER BY pp.porcentaje DESC, pp.vinculo_id
+                   LIMIT 1
+              ) t ON true
+              LEFT JOIN cartografia.colonia c ON c.colonia_id = p.colonia_id
+              LEFT JOIN adeudo_predio a ON a.predio_id = p.predio_id
+             WHERE p.estado = 'activo'
+        ),
+        contribuyentes_base AS (
+            SELECT persona_id,
+                   nombre,
+                   (array_agg(colonia ORDER BY saldo_predio DESC, predio_id))[1] AS colonia,
+                   count(*) AS predios,
+                   sum(bimestres_adeudo)::int AS bimestres_adeudo,
+                   max(antiguedad_bimestres)::int AS antiguedad_bimestres,
+                   coalesce(sum(saldo_predio), 0) AS monto_adeudado
+              FROM predios_titular
+             GROUP BY persona_id, nombre
+        ),
+        contribuyentes AS (
+            SELECT persona_id,
+                   nombre,
+                   colonia,
+                   predios,
+                   bimestres_adeudo,
+                   antiguedad_bimestres,
+                   monto_adeudado,
+                   CASE
+                       WHEN antiguedad_bimestres <= 0 THEN 'al_corriente'
+                       WHEN antiguedad_bimestres < 6 THEN 'vencidos'
+                       WHEN antiguedad_bimestres < 12 THEN 'un_anio'
+                       WHEN antiguedad_bimestres < 30 THEN 'dos_anios'
+                       ELSE 'cinco_anios'
+                   END AS grupo
+              FROM contribuyentes_base
+        )
+        """;
+
     public async Task<(IReadOnlyList<CoberturaColonia> Colonias, IReadOnlyList<CalleServicios> Calles)> ServiciosEstadisticas(
         FiltroServicios filtro, CancellationToken ct = default)
     {
@@ -102,6 +197,65 @@ public sealed partial class PgTx : IRepoEstadisticas
             """,
             ArgumentosFiltroEstadisticas(filtro), ct));
         return [.. filas.Select(f => new AdeudoColonia(f.ColoniaId, f.Colonia, f.PrediosConAdeudo, f.PrediosTotales, Dinero.Nuevo(f.MontoAdeudado)))];
+    }
+
+    public async Task<ReporteContribuyentesPredial> ContribuyentesPredialEstadisticas(
+        GrupoAdeudoPredial? grupo, Pagina? pagina, DateOnly hoy, CancellationToken ct = default)
+    {
+        var bimestreActual = hoy.Year * 6 + (hoy.Month - 1) / 2;
+        var grupoTexto = grupo is { } g ? EnumBd.Texto(g) : null;
+        var args = new
+        {
+            hoy,
+            bimestreActual,
+            grupo = grupoTexto,
+            limite = pagina?.Limite,
+            desplazamiento = pagina?.Desplazamiento,
+        };
+
+        var resumenFilas = (await Conexion.QueryAsync<FilaGrupoPredial>(Cmd(
+            $"""
+            {CteContribuyentesPredial}
+            SELECT grupo, count(*) AS contribuyentes, coalesce(sum(predios), 0) AS predios,
+                   coalesce(sum(monto_adeudado), 0) AS monto_adeudado
+              FROM contribuyentes
+             GROUP BY grupo
+            """, args, ct))).ToDictionary(f => EnumBd.Parse<GrupoAdeudoPredial>(f.Grupo));
+
+        var grupos = GruposAdeudoPredial.Todos.Select(k => resumenFilas.TryGetValue(k, out var f)
+            ? new ResumenGrupoPredial(k, f.Contribuyentes, f.Predios, Dinero.Nuevo(f.MontoAdeudado))
+            : new ResumenGrupoPredial(k, 0, 0, Dinero.Cero)).ToList();
+
+        var colonias = (await Conexion.QueryAsync<FilaColoniaGrupoPredial>(Cmd(
+            $"""
+            {CteContribuyentesPredial}
+            SELECT p.colonia_id, p.colonia, count(DISTINCT p.persona_id) AS contribuyentes,
+                   count(*) AS predios, coalesce(sum(p.saldo_predio), 0) AS monto_adeudado
+              FROM predios_titular p
+              JOIN contribuyentes c USING (persona_id)
+             WHERE (@grupo::text IS NULL OR c.grupo = @grupo)
+             GROUP BY p.colonia_id, p.colonia
+             ORDER BY monto_adeudado DESC, contribuyentes DESC, p.colonia, p.colonia_id
+            """, args, ct))).Select(c => new ColoniaGrupoPredial(
+            c.ColoniaId, c.Colonia, c.Contribuyentes, c.Predios, Dinero.Nuevo(c.MontoAdeudado))).ToList();
+
+        var paginacionSql = pagina is null ? "" : " LIMIT @limite OFFSET @desplazamiento";
+        var filas = (await Conexion.QueryAsync<FilaContribuyentePredial>(Cmd(
+            $"""
+            {CteContribuyentesPredial}
+            SELECT nombre, colonia, predios, bimestres_adeudo, antiguedad_bimestres, grupo, monto_adeudado,
+                   count(*) OVER () AS total
+              FROM contribuyentes
+             WHERE (@grupo::text IS NULL OR grupo = @grupo)
+             ORDER BY monto_adeudado DESC, antiguedad_bimestres DESC, nombre ASC{paginacionSql}
+            """, args, ct))).AsList();
+
+        var total = filas.Count > 0 ? filas[0].Total : 0;
+        var elementos = filas.Select(f => new ContribuyenteAdeudoPredial(
+            f.Nombre, f.Colonia, f.Predios, f.BimestresAdeudo, f.AntiguedadBimestres,
+            EnumBd.Parse<GrupoAdeudoPredial>(f.Grupo), Dinero.Nuevo(f.MontoAdeudado))).ToList();
+
+        return new(grupo, grupos, colonias, elementos, total);
     }
 
     public async Task<IReadOnlyList<RecaudacionMesMetodo>> RecaudacionEstadisticas(PeriodoRecaudacion periodo, CancellationToken ct = default)

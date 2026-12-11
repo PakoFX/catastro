@@ -13,6 +13,7 @@ import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { CoberturaColonias } from '@/components/estadisticas/CoberturaColonias'
 import { MapaCobertura } from '@/components/estadisticas/MapaCobertura'
 import { ReporteAdeudo } from '@/components/estadisticas/ReporteAdeudo'
+import { ReporteContribuyentesPredial, type GrupoPredialClave } from '@/components/estadisticas/ReporteContribuyentesPredial'
 import { ReporteRecaudacion } from '@/components/estadisticas/ReporteRecaudacion'
 import { ReporteTramites } from '@/components/estadisticas/ReporteTramites'
 import { Button } from '@/components/ui/button'
@@ -26,11 +27,13 @@ const USOS = [
   { valor: 'comercial', etiqueta: 'Comercial' },
   { valor: 'industrial', etiqueta: 'Industrial' },
 ]
-const pestanas = z.enum(['servicios', 'adeudo', 'recaudacion', 'tramites'])
+const pestanas = z.enum(['servicios', 'adeudo', 'contribuyentes', 'recaudacion', 'tramites'])
+const gruposPredial = z.enum(['al_corriente', 'vencidos', 'un_anio', 'dos_anios', 'cinco_anios'])
 const busqueda = z.object({
   pestana: pestanas.optional().catch(undefined),
   zona: z.enum(['urbana', 'suburbana', 'rural']).optional().catch(undefined),
   uso: z.enum(['habitacional', 'comercial', 'industrial']).optional().catch(undefined),
+  grupo: gruposPredial.optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/personal/estadisticas')({
@@ -43,7 +46,7 @@ export const Route = createFileRoute('/personal/estadisticas')({
 const TABLERO = 4
 
 function Estadisticas() {
-  const { pestana } = Route.useSearch()
+  const { pestana, grupo } = Route.useSearch()
   const navegar = useNavigate({ from: Route.fullPath })
 
   return (
@@ -56,14 +59,21 @@ function Estadisticas() {
           void navegar({ search: (s) => ({ ...s, pestana: siguiente }) })
         }}
       >
-        <TabsList aria-label="Reportes de estadísticas" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit sm:grid-cols-4">
+        <TabsList aria-label="Reportes de estadísticas" className="grid w-full grid-cols-2 gap-1 group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit sm:grid-cols-5">
           <TabsTrigger value="servicios" className="min-h-10">Servicios</TabsTrigger>
           <TabsTrigger value="adeudo" className="min-h-10">Adeudo</TabsTrigger>
+          <TabsTrigger value="contribuyentes" className="min-h-10">Contribuyentes</TabsTrigger>
           <TabsTrigger value="recaudacion" className="min-h-10">Recaudación</TabsTrigger>
           <TabsTrigger value="tramites" className="min-h-10">Trámites</TabsTrigger>
         </TabsList>
         <TabsContent value="servicios"><Servicios /></TabsContent>
         <TabsContent value="adeudo"><ReporteAdeudo /></TabsContent>
+        <TabsContent value="contribuyentes">
+          <ReporteContribuyentesPredial
+            grupo={grupo}
+            onCambiarGrupo={(g?: GrupoPredialClave) => void navegar({ search: (s) => ({ ...s, pestana: 'contribuyentes', grupo: g }) })}
+          />
+        </TabsContent>
         <TabsContent value="recaudacion"><ReporteRecaudacion /></TabsContent>
         <TabsContent value="tramites"><ReporteTramites /></TabsContent>
       </Tabs>

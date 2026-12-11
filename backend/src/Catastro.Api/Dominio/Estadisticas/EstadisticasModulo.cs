@@ -51,6 +51,19 @@ public sealed class EstadisticasModulo : IModulo
             .Produces(200, contentType: "application/pdf")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
 
+        var contribuyentes = estadisticas.MapGroup("/contribuyentes-predial");
+        contribuyentes.MapGet("", ContribuyentesPredial).WithName("estadisticas_contribuyentes_predial")
+            .WithSummary("Contribuyentes por estado de pago del predial: al corriente, vencidos, 1, 2 a 4 y 5 años (RF-EST-04, RF-PAG-09).")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        contribuyentes.MapGet("/csv", ContribuyentesPredialCsv).WithName("estadisticas_contribuyentes_predial_csv")
+            .WithSummary("Lista de contribuyentes por estado de pago del predial en CSV (RF-EST-03/04).")
+            .Produces<string>(200, "text/csv")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        contribuyentes.MapGet("/pdf", ContribuyentesPredialPdf).WithName("estadisticas_contribuyentes_predial_pdf")
+            .WithSummary("Reporte de contribuyentes por estado de pago del predial en PDF (RF-EST-03/04).")
+            .Produces(200, contentType: "application/pdf")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+
         var recaudacion = estadisticas.MapGroup("/recaudacion");
         recaudacion.MapGet("", Recaudacion).WithName("estadisticas_recaudacion")
             .WithSummary("Pagos confirmados por mes y método (RF-EST-05).")
@@ -125,6 +138,36 @@ public sealed class EstadisticasModulo : IModulo
         var ahora = reloj.Ahora().ToOffset(Tramites.EmisorDocumentos.HoraLocal);
         var pdf = await typst.ReporteEstadisticas(ServicioEstadisticas.DatosReporte(r, filtro, ahora), ct);
         return MostrarPdf(res, "adeudo-por-colonia.pdf", pdf);
+    }
+
+    private static async Task<Ok<EstadisticasContribuyentesPredial>> ContribuyentesPredial(
+        [AsParameters] ConsultaContribuyentesPredial q, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Permiso);
+        var r = await ServicioEstadisticas.ContribuyentesPredial(pg, s.Ctx, q.GrupoFiltro(), q.Paginado(), reloj.Hoy(), ct);
+        return TypedResults.Ok(r);
+    }
+
+    private static async Task<IResult> ContribuyentesPredialCsv(
+        [AsParameters] ConsultaContribuyentesPredial q, Sesion s, Pg pg, IReloj reloj, HttpResponse res, CancellationToken ct)
+    {
+        s.Exigir(Permiso);
+        var grupo = q.GrupoFiltro();
+        var r = await ServicioEstadisticas.ContribuyentesPredial(pg, s.Ctx, grupo, null, reloj.Hoy(), ct);
+        var archivo = grupo is { } g ? $"contribuyentes-predial-{Catastro.Core.EnumBd.Texto(g)}.csv" : "contribuyentes-predial.csv";
+        return DescargarCsv(res, archivo, ServicioEstadisticas.Csv(r));
+    }
+
+    private static async Task<IResult> ContribuyentesPredialPdf(
+        [AsParameters] ConsultaContribuyentesPredial q, Sesion s, Pg pg, Typst typst, IReloj reloj, HttpResponse res, CancellationToken ct)
+    {
+        s.Exigir(Permiso);
+        var grupo = q.GrupoFiltro();
+        var r = await ServicioEstadisticas.ContribuyentesPredial(pg, s.Ctx, grupo, null, reloj.Hoy(), ct);
+        var ahora = reloj.Ahora().ToOffset(Tramites.EmisorDocumentos.HoraLocal);
+        var pdf = await typst.ReporteEstadisticas(ServicioEstadisticas.DatosReporte(r, grupo, ahora), ct);
+        var archivo = grupo is { } g ? $"contribuyentes-predial-{Catastro.Core.EnumBd.Texto(g)}.pdf" : "contribuyentes-predial.pdf";
+        return MostrarPdf(res, archivo, pdf);
     }
 
     private static async Task<Ok<EstadisticasRecaudacion>> Recaudacion(
