@@ -60,8 +60,8 @@ export const ESTILO: StyleSpecification = {
       tiles: [martin('colonias')],
       minzoom: 10,
       maxzoom: 20,
-      // #495: contornos y nombres de OpenStreetMap (ODbL); los demás nombres y los CP, del catálogo de SEPOMEX.
-      attribution: 'Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX',
+      // Contornos, nombres y CP de la Base Geográfica Digital del INE; las orillas, de localidades y DENUE del INEGI.
+      attribution: 'Colonias: INE e INEGI',
     },
     etiquetas: { type: 'vector', tiles: [martin('etiquetas')], minzoom: 10, maxzoom: 20 },
     manzanas: {

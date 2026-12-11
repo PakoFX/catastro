@@ -1,22 +1,25 @@
 # Colonias reales de Coatzacoalcos (datos de origen)
 
-Origen de las colonias reales del mapa (#495). `Catastro.Datagen` los lleva dentro del binario y `ColoniasReales.cs` los carga en `make datos`:
+`colonias.geojson` trae las 205 colonias del municipio, cada una con su polígono (EPSG:4326), nombre, tipo de asentamiento, código postal y fuente. `Catastro.Datagen` lo lleva dentro del binario y `ColoniasReales.cs` lo carga en `make datos`: recorta cada colonia al municipio y asigna cada manzana a la colonia que la contiene (la que queda fuera, por el ajuste a las calles, va a la más cercana).
 
-- **Con polígono de OSM:** la colonia es ese contorno, recortado al municipio, y lleva su nombre. Si dos se enciman, el más chico se queda el área común. No se cargan los que no tienen manzanas (afueras u otro municipio, como Ixhuatlán del Sureste).
-- **Lo demás:** las manzanas se agrupan por zona, unas 35 por grupo, y cada grupo toma un nombre y un CP reales de SEPOMEX. Primero cuentan los puntos de OSM de la mancha urbana; después, el asentamiento cuyo CP está ubicado más cerca. Su dibujo es aproximado.
-- **Limpieza de SEPOMEX:** se quitan los repetidos con el mismo nombre y CP y los tipos que no son colonias (Zona industrial, Equipamiento, Ejido, Ranchería). Los nombres se comparan sin acentos ni prefijos como «Lic.» o «Coatzacoalcos».
-- **Crédito:** el mapa muestra «Colonias: © colaboradores de OpenStreetMap (ODbL) y SEPOMEX».
-
-| Archivo | Qué trae | Fuente |
+| Fuente | Colonias | Qué aporta |
 | --- | --- | --- |
-| `osm_poligonos.geojson` | 36 polígonos con nombre (`place=neighbourhood/village`, `landuse=residential`), EPSG:4326 | OpenStreetMap, extracto de Geofabrik `mexico-latest.osm.pbf` (10 dic 2026), recortado a la caja -94.56,18.02 / -94.28,18.22 |
-| `osm_puntos.geojson` | 31 puntos con nombre (`place=suburb/neighbourhood/hamlet/village`), sobre todo congregaciones de las afueras | Igual que arriba |
-| `sepomex.csv` | 163 asentamientos con tipo y código postal, sin geometría | Espejos públicos del catálogo de SEPOMEX (columna `fuente`); no se cotejó con el catálogo oficial |
+| INE, Base Geográfica Digital de Veracruz, capa `COLONIA` (corte de febrero de 2021, municipio 41 del INE) | 195 | Contorno, nombre, tipo y CP. Cubre el 96 % de las manzanas del Marco Geoestadístico 2025. |
+| INEGI, Directorio Estadístico Nacional de Unidades Económicas (nombre del asentamiento de cada negocio) + manzanas del Marco Geoestadístico 2025 | 6 | Orillas sin polígono del INE: Complejo Morelos, Mundo Nuevo, Andrés Manuel López Obrador… El contorno es el de sus manzanas. |
+| INEGI, localidades del Marco Geoestadístico 2025 | 4 | Congregaciones de las afueras (Allende, La Cangrejera, La Guadalupana). |
+
+Así cubren las 5 463 manzanas sin traslaparse.
+
+## Cómo se armó
+
+1. **INE:** la capa `COLONIA` del archivo `30veracruz.zip` (espejo de datos abiertos en datamx.io; cartografia.ine.mx no respondía), de UTM 14N a EPSG:4326 y recortada al municipio. Si dos colonias se enciman, la más chica se queda el área común.
+2. **Huecos:** las manzanas que el INE no cubre toman la colonia de DENUE o la localidad de INEGI que las contiene, sin el área que ya es del INE. Si se llama igual que una colonia del INE vecina (a 50 m o menos), se le suma a esa.
+3. **Una colonia por nombre:** las piezas con el mismo nombre que se tocan (o, como «Del Panteón», con el mismo CP) se unen. Quedan con el mismo nombre las que están separadas y tienen otro CP, como «Ejidal».
+4. **Nombres:** si el nombre coincide con el catálogo de SEPOMEX de Coatzacoalcos se toma su escritura (con acentos); si no, el del INE en mayúsculas y minúsculas. El catálogo solo se consultó: no se guarda en el repo porque su licencia no permite redistribuirlo.
 
 ## Lo que hay que saber
 
-- **Cobertura parcial:** OSM solo tiene contorno de unas 30 colonias de la ciudad (Centro, Puerto México, Petrolera, Las Américas, Adolfo López Mateos, Lázaro Cárdenas, Manuel Ávila Camacho, Playa Sol, Puerto Esmeralda…). El resto de la mancha urbana no tiene polígono en ninguna fuente abierta.
-- **La caja de recorte toca otros municipios:** hay que descartar lo que caiga fuera del límite municipal (por ejemplo, Ixhuatlán del Sureste).
-- **INEGI no sirve aquí:** la «Delimitación de Colonias y otros Asentamientos Humanos 2025» de Veracruz solo trae 10 municipios (Xalapa, Veracruz, Boca del Río, Tuxpan…); Coatzacoalcos no está.
-- **`sepomex.csv` necesita limpieza:** un duplicado («Santa María», 96536, como Colonia y como Fraccionamiento) y tipos que no son colonias (Zona industrial, Equipamiento, Ejido, Ranchería).
-- **Licencia:** los datos de OSM son ODbL; donde se muestren hay que poner «© colaboradores de OpenStreetMap».
+- **Es de 2021:** faltan colonias más nuevas que SEPOMEX sí tiene (El Peñón, Playeros, Las Islas, Sotavento, Rincón Grande…). Cuando cartografia.ine.mx vuelva a responder, el corte más reciente se procesa igual.
+- **El INE tiene más que SEPOMEX:** 205 contra los 158 asentamientos del catálogo postal. El INE divide colonias por sección electoral (Benito Juárez Norte y Sur, Rancho Alegre I y II…) y trae unidades habitacionales que SEPOMEX junta.
+- **No es oficial del Ayuntamiento:** son delimitaciones del INE para fines electorales. Sirven para ubicar predios, no para resolver límites en disputa.
+- **Crédito:** el mapa muestra «Colonias: INE e INEGI».
