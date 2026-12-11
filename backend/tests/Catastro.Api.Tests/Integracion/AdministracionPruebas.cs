@@ -650,9 +650,9 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, tipo)).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", "/api/v1/catalogos/tipo_documento", c, tipo)).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", $"/api/v1/catalogos/tipo_documento/{clave}", c,
-            new { nombre = "Comprobante de domicilio reciente", aplica_a = "fisica", requiere_ambos_lados = false, validador = "nada" })).Estado); // validador desconocido
+            new { nombre = $"Comprobante de domicilio reciente {clave}", aplica_a = "fisica", requiere_ambos_lados = false, validador = "nada" })).Estado); // validador desconocido
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", $"/api/v1/catalogos/tipo_documento/{clave}", c,
-            new { nombre = "Comprobante de domicilio reciente", aplica_a = "fisica", requiere_ambos_lados = false })).Estado);
+            new { nombre = $"Comprobante de domicilio reciente {clave}", aplica_a = "fisica", requiere_ambos_lados = false })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("PUT", "/api/v1/catalogos/requisito_tramite", c,
             new { tipo_tramite = "no_adeudo", documento = clave, obligatorio = false, condicion = "Si el domicilio cambió" })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("PUT", "/api/v1/catalogos/requisito_tramite", c,
