@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La bitácora tiene RLS (#769)
+
+- **Qué cambió:** migración 0137: `auditoria.bitacora` tiene RLS.
+  - **Leer:** solo quien tiene `bitacora:leer:todos` en su rol, con `auditoria.fn_lee_bitacora()`.
+  - **Registrar un evento de dominio:** solo a nombre de quien hace la petición, o del sistema.
+  - **Lo que no cambia:** los disparadores de auditoría son del dueño de la tabla y no pasan por la RLS, así que la cadena de hashes sigue completa. UPDATE y DELETE siguen prohibidos.
+- **Por qué:** la bitácora solo la protegían los filtros de la API; la ERS pide RLS en las tablas con datos de personas (#769). La prueba que la leía sin usuario ya la corrigió Eve en #817.
+- **Pruebas:** `AdministracionPruebas.Rf_Adm_02_BitacoraConRls` (el ADM la lee, el Gestor no, y nadie inserta a nombre de otro) y la verificación íntegra de la bitácora.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <primero>^..<último>` (2 commits) y una migración nueva con `ALTER TABLE auditoria.bitacora DISABLE ROW LEVEL SECURITY`. La 0137 no se edita.
+
 ## 2026-12-11 · El ingreso dice cuántos intentos quedan y, bloqueada la cuenta, cuenta los minutos en el botón
 
 - **Qué cambió:**
@@ -20,7 +31,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - La API responde igual a una contraseña mal escrita, a una cuenta que no existe y a una bloqueada (RF-CTA-10), así que no dice cuántos intentos quedan. La pantalla lleva la cuenta en el navegador (`lib/intentos-ingreso.ts`, en `localStorage`) con la misma regla del servidor: 5 fallos seguidos bloquean 15 minutos y luego vuelve a contar desde cero. Pasa igual exista la cuenta o no, y guarda solo una huella del correo, CURP o RFC, no el texto. El bloqueo de verdad lo sigue haciendo el servidor.
 - **Por qué:** comentario de revisión: al poner una contraseña incorrecta seguía marcando el mismo número de intentos y no decía que la cuenta ya estaba bloqueada.
 - **Pruebas:** unitarias `intentos-ingreso.test.ts` (los intentos bajan, al quinto se bloquea 15 minutos, cada cuenta aparte, no guarda el correo y la cuenta regresiva); e2e `intentos-ingreso.spec.ts` (con reloj simulado: los cuatro avisos, el bloqueo con «Bloqueada · 15:00» → «13:55», recargar, otra cuenta y el fin del bloqueo).
-- **Commit:** `pendiente`.
+- **Commit:** `de380c1`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo web; lo guardado en `localStorage` (`catastro.intentos-ingreso`) se ignora.
 
 ## 2026-12-11 · Versión 1.1.1 a producción
