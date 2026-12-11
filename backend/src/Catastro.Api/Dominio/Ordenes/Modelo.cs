@@ -200,6 +200,9 @@ public sealed record DetalleOrden(
     PropuestaManzanaOt? PropuestaManzana,
     CalleDeclarada? CalleDeclarada)
 {
+    /// <summary>Con la orden en trazo, lo que falta en el trámite (visita, captura) para poder enviarla; <c>null</c> si nada.</summary>
+    public string? FaltaParaEnviar { get; init; }
+
     public static DetalleOrden De(DetalleOt d, ValidacionOt? v)
     {
         ArgumentNullException.ThrowIfNull(d);

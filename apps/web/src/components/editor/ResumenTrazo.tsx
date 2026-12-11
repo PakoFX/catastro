@@ -12,27 +12,33 @@ export function ResumenTrazo({
   referencia,
   rotulo,
   subdivision,
-  traza = true,
+  aviso,
 }: {
   validacion?: ValidacionTrazoOutput | null
   referencia: string
   /** «Área en escritura», «Suma de los predios», «Predio madre». */
   rotulo: string
   subdivision: boolean
-  /** #654: quien traza ve que no puede autorizar lo suyo; el Director, qué revisar antes de autorizar. */
-  traza?: boolean
+  /** Qué sigue para quien mira: trazar, autorizar o esperar. Un problema del trazo lo reemplaza. */
+  aviso: string
 }) {
-  const diferencia = v ? (Math.abs(Number(v.area_m2) - Number(referencia)) / Number(referencia)) * 100 : undefined
+  const diferencia = v && Number(referencia) > 0 ? (Math.abs(Number(v.area_m2) - Number(referencia)) / Number(referencia)) * 100 : undefined
+  // Un contorno que se cruza consigo mismo no se compara con nada más: el resto de las revisiones queda pendiente, no en rojo.
+  const cruzado = !!v?.lotes?.some((l) => !l.valida)
+  const r = cruzado ? undefined : v
   const revisiones: [string, boolean | undefined][] = [
-    ['Dentro del límite municipal', v?.dentro_municipio],
+    ['El contorno no se cruza consigo mismo', v ? !cruzado : undefined],
+    ['Dentro del límite municipal', r?.dentro_municipio],
     [
-      v?.manzana ? `Dentro de la manzana ${v.manzana}` : v?.sector_rural ? `Sector rural ${v.sector_rural} al autorizar` : 'Dentro de una manzana',
-      v ? !!(v.manzana || v.sector_rural) : undefined,
+      r?.manzana ? `Dentro de la manzana ${r.manzana}` : r?.sector_rural ? `Sector rural ${r.sector_rural} al autorizar` : 'Dentro de una manzana',
+      r ? !!(r.manzana || r.sector_rural) : undefined,
     ],
-    [v?.traslape ? `Se encima con el predio ${v.traslape}` : 'Sin traslape con predios activos', v ? !v.traslape : undefined],
+    [r?.traslape ? `Se encima con el predio ${r.traslape}` : 'Sin traslape con predios activos', r ? !r.traslape : undefined],
   ]
   if (subdivision)
-    revisiones.push(['Lotes dentro del predio madre', v?.dentro_origen ?? undefined], ['La suma de los lotes cuadra con la madre', v?.cuadra ?? undefined])
+    revisiones.push(['Lotes dentro del predio madre', r?.dentro_origen ?? undefined], ['La suma de los lotes cuadra con la madre', r?.cuadra ?? undefined])
+  // Mucha diferencia contra la escritura no impide enviar (la medida real manda), pero se dice antes de hacerlo.
+  const muyDistinta = !subdivision && diferencia !== undefined && diferencia > 10
   return (
     <>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-b1">
@@ -41,8 +47,13 @@ export function ResumenTrazo({
         <dt className="text-muted-foreground">{rotulo}</dt>
         <dd className="text-right font-mono">{m2(referencia)}</dd>
         <dt className="text-muted-foreground">Diferencia</dt>
-        <dd className="text-right font-mono">{diferencia === undefined ? '—' : `${diferencia.toFixed(1)} %`}</dd>
+        <dd className={`text-right font-mono ${muyDistinta ? 'font-semibold text-warning-fg' : ''}`}>{diferencia === undefined ? '—' : `${diferencia.toFixed(1)} %`}</dd>
       </dl>
+      {muyDistinta && (
+        <p className="text-sd text-warning-fg">
+          El área difiere más de 10 % de la referencia. Confirma las medidas con la visita o el croquis antes de enviar.
+        </p>
+      )}
       <ul className="flex flex-col gap-2 text-sd" aria-live="polite">
         {revisiones.map(([texto, ok], i) => (
           <li key={i} className="flex items-center gap-2">
@@ -60,10 +71,7 @@ export function ResumenTrazo({
       </ul>
       <p role="status" className="flex min-h-[calc(2lh+1.5rem)] gap-2 rounded-md border border-info-fg/30 bg-info-bg p-3 text-sd text-info-fg">
         <Info className="size-5 shrink-0" aria-hidden />
-        {v?.problema ??
-          (traza
-            ? 'El trazo queda en borrador hasta que el Director lo autorice. No puedes autorizar tus propios trazos.'
-            : 'Revisa el área y las revisiones antes de autorizar el trazo.')}
+        {v?.problema ?? aviso}
       </p>
     </>
   )
