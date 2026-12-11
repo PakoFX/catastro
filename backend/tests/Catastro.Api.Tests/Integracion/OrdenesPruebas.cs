@@ -1199,6 +1199,48 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return new Caso(predio, folio, ot, v, vc, c, cc);
     }
 
+    /// <summary>#701 (RF-MOV-11): con predial pendiente el trámite no se atora; el Gestor lo manda a observaciones con el motivo.</summary>
+    [Fact]
+    public async Task Rf_Mov_11_ConPredialPendienteVaAObservaciones()
+    {
+        var (_, _, v) = await Con(api, Rol.Ciudadano);
+        var (cc, _, _) = await Con(api, Rol.Ciudadano);
+        var (ges, _, _) = await Con(api, Rol.Gestor);
+        var (predio, _) = await Escenario.Predio(v);
+        await Escenario.AsignarClave(predio);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @predio", new { predio });
+        await Escenario.Sql(
+            "INSERT INTO padron.historial_predial (predio_id, ejercicio, periodo, importe_base, pagado) VALUES (@predio, 2026, 1, 300, 0)", new { predio });
+
+        // Al pedirlo no se dice si el predio debe: eso es del dueño.
+        var (e, t) = await Pedir(cc, "POST", "/api/v1/tramites/cambio-propietario", new { clave });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        Assert.DoesNotContain("predial pendiente", t.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        var folio = Texto(t, "folio");
+        var claves = t.GetProperty("requisitos").EnumerateArray().Where(r => r.GetProperty("obligatorio").GetBoolean()).Select(r => Texto(r, "clave")).ToList();
+        foreach (var c in claves)
+        {
+            await Subir(cc, folio, c);
+        }
+        t = await Escenario.EnviarARevision(cc, folio);
+        var documentos = t.GetProperty("requisitos").EnumerateArray()
+            .Where(r => r.GetProperty("documento") is { ValueKind: JsonValueKind.Object })
+            .Select(r => r.GetProperty("documento").GetProperty("id").GetInt64()).ToList();
+        string Revision(long d) => $"/api/v1/tramites/{folio}/documentos/{d}/revision";
+        foreach (var d in documentos[..^1])
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Revision(d), new { aprobar = true })).Estado);
+        }
+        var (ea, aprobar) = await Pedir(ges, "POST", Revision(documentos[^1]), new { aprobar = true });
+        Assert.True(ea == HttpStatusCode.Conflict, aprobar.ToString());
+        Assert.Contains("Hay predial pendiente: rechaza el documento", aprobar.ToString(), StringComparison.Ordinal);
+        (e, t) = await Pedir(ges, "POST", Revision(documentos[^1]), new { aprobar = false, motivo = "El predio tiene predial pendiente" });
+        Assert.True((e, Texto(t, "estado")) == (HttpStatusCode.OK, "observaciones"), t.ToString());
+        (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
+        Assert.Contains("El predio tiene predial pendiente", t.ToString(), StringComparison.Ordinal);
+    }
+
     private static async Task<(string Estado, long[] Propietarios)> PredioCambio(long id)
     {
         await using var c = Dueno();

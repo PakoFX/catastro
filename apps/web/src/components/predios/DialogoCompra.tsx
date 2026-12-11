@@ -54,7 +54,7 @@ export function DialogoCompra({ onSolicitado }: { onSolicitado: (t: DetalleTrami
           <DialogTitle>Cambio de propietario</DialogTitle>
           <DialogDescription>
             Subes tu identificación y la escritura inscrita, la adjudicación o la sentencia; el Gestor las revisa, pagas y el dueño anterior tiene 15
-            días hábiles para oponerse antes de que el Director autorice.
+            días hábiles para oponerse antes de que el Director autorice. El predial debe estar pagado: confírmalo antes con el dueño.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

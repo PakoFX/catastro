@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El cambio de propietario con predial pendiente ya no se atora (#701)
+
+- **Qué cambió:** al aprobar el último documento de un predio con adeudo, el Gestor recibe qué hacer: rechazarlo con ese motivo, que manda el trámite a observaciones y le avisa al solicitante (migración `0114_aviso_de_predial_en_cambio.sql`). La ventana «Cambio de propietario» avisa desde el inicio que el predial debe estar pagado. La regla queda en la ERS (RF-MOV-11).
+- **Por qué:** el 409 decía solo «Hay predial pendiente» y el trámite se quedaba en revisión sin que nadie le dijera nada al comprador. Al pedirlo no se dice si *ese* predio debe, porque RF-MOV-11 no deja mostrarle datos de un predio ajeno.
+- **Pruebas:** `OrdenesPruebas.Rf_Mov_11_ConPredialPendienteVaAObservaciones`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>` y una migración que regrese `motivo_no_cambio` a la versión de 0048. No toca datos.
+
 ## 2026-12-11 · La fusión acepta vecinos separados por unos centímetros (#700)
 
 - **Qué cambió:** la migración `0113_fusion_tolera_huecos.sql` agrega `cartografia.union_predios`, que une los predios y cierra los huecos de hasta 0.1 m sin encimarse con otros vecinos. La usan la regla de colindancia (`motivo_no_movimiento`), la unión que se le propone al Gestor y la validación del trazo (`DiferenciaConUnion`).
