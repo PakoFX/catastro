@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router'
 
+import { PaginaError } from '@/components/errores/PaginaError'
 import { BotonAyuda } from '@/components/marco/BotonAyuda'
 import { BarraPersonal } from '@/components/personal/BarraPersonal'
 import { MenuPersonal } from '@/components/personal/MenuPersonal'
@@ -8,6 +9,8 @@ import { exigirPersonal } from '@/lib/sesion-guardia'
 export const Route = createFileRoute('/personal')({
   beforeLoad: ({ context, location }) => exigirPersonal(context.queryClient, location.href),
   component: Personal,
+  // #648: una ruta del backoffice que no existe se ve dentro de su marco, con la barra y el menú.
+  notFoundComponent: () => <PaginaError codigo="404" />,
 })
 
 function Personal() {

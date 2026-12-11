@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
 import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
-import { z } from 'zod'
 
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
@@ -14,6 +13,7 @@ import { PanelOposicion } from '@/components/editor/PanelOposicion'
 import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
 import { ResumenTrazo, TrazoAutorizado } from '@/components/editor/ResumenTrazo'
 import { TablaVertices } from '@/components/editor/TablaVertices'
+import { PaginaError } from '@/components/errores/PaginaError'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,6 +21,7 @@ import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQ
 import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
 import { formatoClave } from '@/lib/formato'
 import { consultaSesion } from '@/lib/sesion'
+import { idDeRuta } from '@/lib/parametros'
 import { ROTULO_REFERENCIA, estadoOt, faltaManzanaParaProponer, folioOt, zona, type Vertice } from '@/lib/ordenes'
 import { PERMISOS_ORDENES } from '@/lib/roles'
 import { exigirPermiso } from '@/lib/sesion-guardia'
@@ -28,7 +29,9 @@ import { etiquetaTerreno } from '@/lib/terreno'
 import { TIPOS_TRAMITE } from '@/lib/tramites'
 
 export const Route = createFileRoute('/personal/ordenes/$id')({
-  params: { parse: (p) => ({ id: z.coerce.number().int().positive().parse(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  params: { parse: (p) => ({ id: idDeRuta(p.id) }), stringify: (p) => ({ id: String(p.id) }) },
+  // #648: el 404 de un id inválido va en el lugar de la pantalla, dentro del marco del personal.
+  notFoundComponent: () => <PaginaError codigo="404" />,
   beforeLoad: ({ context }) => exigirPermiso(context.sesion, PERMISOS_ORDENES),
   head: ({ params }) => ({ meta: [{ title: `Orden ${params.id} · Editor cartográfico` }] }),
   component: Orden,
