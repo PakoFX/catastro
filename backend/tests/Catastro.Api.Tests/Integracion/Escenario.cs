@@ -59,6 +59,9 @@ public static class Escenario
     /// RFC de persona moral (12 caracteres) único por llamada: 3 letras + 6 dígitos de fecha + 3 alfanuméricos.
     /// Usa el prefijo "ZZZ" (reservado a pruebas) para no colisionar con RFCs reales.
     /// </summary>
+    /// <summary>#606: un celular que ninguna otra cuenta tiene (el registro rechaza los repetidos).</summary>
+    public static string CelularUnico() => $"22{Random.Shared.Next(100_000_000):D8}";
+
     public static string RfcMoralUnico()
     {
         var r = Random.Shared;

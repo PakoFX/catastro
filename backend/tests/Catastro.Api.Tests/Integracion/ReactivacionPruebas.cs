@@ -193,7 +193,7 @@ public sealed class ReactivacionPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             primer_apellido = "pérez",
             curp = Escenario.CurpUnica().Valor,
             correo = u.Correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = Clave,
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, estado);

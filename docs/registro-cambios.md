@@ -19,14 +19,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **CURP ya probada por otra cuenta:** igual, en el campo de la CURP, y a la dueña le llega «Intentaron crear otra cuenta con tu CURP».
   - **CURP solo declarada (sin probar):** el registro sigue (RF-CTA-13: nadie aparta una CURP ajena), pero la pantalla lo señala y a la otra cuenta le llega el aviso.
   - **Persona moral:** la CURP del representante no cuenta.
-  - **Celular repetido:** no detiene el registro, solo se señala al terminar. No se manda correo.
-  - **API:** `POST /cuentas` responde 422 con `campos.correo` o `campos.curp`. `CuentaCreada` trae `celular_en_otra_cuenta` y `curp_en_otra_cuenta`.
+  - **Celular o RFC con cuenta:** tampoco dejan seguir; la pantalla lo dice en su campo para que se escriba otro. No se manda correo. El RFC cuenta igual el de la persona física que el de la empresa.
+  - **API:** `POST /cuentas` responde 422 con `campos.correo`, `campos.curp`, `campos.celular` o `campos.rfc`. `CuentaCreada` trae `curp_en_otra_cuenta`.
   - **ERS:** RF-CTA-01 y RF-CTA-13 lo dicen.
   - **Formularios:** `aplicarErrorApi` pone el foco solo en el primer campo con error de la API. Antes lo ponía en cada uno, y al pasar al siguiente el anterior se revalidaba y perdía su error.
 - **Por qué:** lo pidió el profe. Antes el registro respondía igual exista o no el correo, para no revelar qué cuentas existen. Lo de la CURP solo declarada se decidió con Eve para que un impostor no pueda bloquearle la cuenta a la dueña. Lo toma Eve con el acuerdo de César.
 - **Pruebas:**
-  - `CuentasPruebas` (nueva `Registro_CurpRepetidaSeAvisaYElCelularSoloSeSenala`; ajustadas RF-CTA-01, 02 y 13), `ReactivacionPruebas` y `CorreosCuentaPruebas`: 107 de 107 con identidad, administración y contrato.
-  - e2e `registro-duplicados.spec.ts` (con axe), `acceso` y `accesibilidad-publico`: 74 de 74.
+  - `CuentasPruebas` (nueva `Registro_CurpCelularYRfcRepetidos`; ajustadas RF-CTA-01, 02, 13 y la del RFC repetido, que antes esperaba 201), `ReactivacionPruebas` y `CorreosCuentaPruebas`: 107 de 107 con identidad, administración y contrato. Las pruebas que registran usan `Escenario.CelularUnico()`.
+  - e2e `registro-duplicados.spec.ts` (con axe), `acceso` y `accesibilidad-publico`.
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`; el registro vuelve a responder igual exista o no la cuenta.
 

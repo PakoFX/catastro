@@ -87,7 +87,7 @@ test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinic
   await page.clock.install({ time: new Date('2026-12-10T12:00:00Z') })
   await page.clock.pauseAt(new Date('2026-12-10T12:00:10Z'))
   await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ status: 401 }))
-  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Revisa tu correo', celular_en_otra_cuenta: false, curp_en_otra_cuenta: false } }))
+  await page.route('**/api/v1/cuentas', (r) => r.fulfill({ status: 201, json: { estado: 'pendiente', mensaje: 'Revisa tu correo', curp_en_otra_cuenta: false } }))
   let reenvios = 0
   await page.route('**/api/v1/cuentas/reenviar-verificacion', (r) => {
     reenvios += 1

@@ -19,9 +19,10 @@ public static class ServicioCuentas
     /// <summary>
     /// RF-CTA-01/02/03/04: cuenta pendiente + token de verificación + correo en la cola.
     /// #606 (petición del profe): si el correo ya tiene cuenta, o la CURP ya la probó otra cuenta, no se crea otra: la
-    /// pantalla lo dice en cada campo (422) y a la dueña le llega un aviso. Una CURP solo declarada por otra cuenta no
-    /// detiene el registro (RF-CTA-13: nadie aparta una CURP ajena), pero se avisa en la respuesta y a esa cuenta. La CURP
-    /// del representante de una persona moral no cuenta. El celular repetido tampoco detiene: solo se avisa.
+    /// pantalla lo dice en cada campo (422) y a la dueña le llega un aviso. Un celular o un RFC que ya están en otra cuenta
+    /// también detienen el registro, sin correo. Una CURP solo declarada por otra cuenta no lo detiene (RF-CTA-13: nadie
+    /// aparta una CURP ajena), pero se avisa en la respuesta y a esa cuenta. La CURP del representante de una persona
+    /// moral no cuenta.
     /// </summary>
     public static async Task<ResultadoRegistro> Registrar<TTx>(IAlmacen<TTx> almacen, PuertosCuentas p, Contexto ctx, Registro r, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoCuentas, IColaTrabajo
@@ -63,13 +64,20 @@ public static class ServicioCuentas
                 await tx.Encolar(Correos.IntentoConTuCurp(porCurp.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
             }
         }
+        if (await tx.ExisteCelular(r.Celular, ct))
+        {
+            campos["celular"] = "Este celular ya está registrado en otra cuenta. Escribe otro número.";
+        }
+        if ((r.PersonaMoral?.Rfc ?? r.PersonaFisica?.Rfc) is { } rfc && await tx.RfcEnOtraCuenta(rfc, ct))
+        {
+            campos["rfc"] = "Este RFC ya está registrado en otra cuenta. Revisa que esté bien escrito.";
+        }
         if (campos.Count > 0)
         {
             // Los avisos a la dueña salen aunque el registro no proceda.
             await tx.Confirmar(ct);
             throw new ValidacionCampos(campos);
         }
-        var celularRepetido = await tx.ExisteCelular(r.Celular, ct);
         // RF-CTA-13: no se consulta el padrón, así el registro no dice si una CURP o un RFC están ahí ni aparta su cuenta.
         var id = await tx.CrearCuentaProvisional(
             new NuevaCuenta(r.PersonaFisica, r.PersonaMoral, r.Correo, r.Celular, hash, (r.EsPersonaMoral ? Rol.Moral : Rol.Ciudadano).Clave()), ct);
@@ -80,7 +88,7 @@ public static class ServicioCuentas
         // RF-CTA-05: la CURP declarada (la de la persona o la del representante) se confirma con RENAPO desde la cola.
         await tx.Encolar(new ConsultarCurp(id.Valor), null, ct);
         await tx.Confirmar(ct);
-        return new ResultadoRegistro(celularRepetido, curpRepetida);
+        return new ResultadoRegistro(curpRepetida);
     }
 
     /// <summary>

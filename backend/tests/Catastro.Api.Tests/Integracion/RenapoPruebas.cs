@@ -75,7 +75,7 @@ public sealed class RenapoPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             primer_apellido = "pérez",
             curp = Escenario.CurpUnica().Valor,
             correo,
-            celular = "229 123 4567",
+            celular = Escenario.CelularUnico(),
             contrasena = "una-contrasena-larga",
         });
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
