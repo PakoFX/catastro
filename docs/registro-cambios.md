@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Director ve todos sus cobros por autorizar, no solo los de 8 casos recientes (#826)
+
+- **Qué cambió:**
+  - **Inicio del Director:** «Cobros por autorizar» sale de una sola consulta, `GET /tramites?caso=cobros&abiertos=true`: lista los primeros 5 y enlaza a «Ver los N cobros por autorizar» con el `total`. Antes consultaba `GET /tramites/{folio}/cobros` de solo 8 casos recientes: un cobro más viejo no aparecía y la pantalla decía «Se verificaron hasta 8 casos recientes».
+  - **Bandeja:** pestaña «Cobros por autorizar» (`caso=cobros`) para quien tiene `cobro:autorizar:todos`; `caso` acepta `cobros` en la URL.
+- **Depende de:** la API de #705 (Miguel), que agrega `caso=cobros` a `GET /tramites`; sin ella responde 422.
+- **Por qué:** RF-COB-01; viene de #705 (#826).
+- **Pruebas:** e2e `inicio-personal.spec.ts` (con 12 cobros simulados, el tablero dice 12, ya no consulta caso por caso y la pestaña los lista todos) y `administrador-bandeja.spec.ts` (la pestaña la ve el Director, no el Gestor).
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · Avisos del trámite: «ya puedes descargar» sale con el archivo, textos exactos y sin cuentas de baja (#770)
 
 - **Qué cambió:**
@@ -21,7 +32,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Los avisos del trámite, del recibo cancelado y los de casos (`CorreoSolicitante`) ya no van a cuentas dadas de baja o bloqueadas, como los de oposición y vínculo.
 - **Por qué:** el correo podía llegar antes que el PDF (y si el PDF fallaba y se reintentaba, el aviso ya había salido), y los textos culpaban a Ventanilla de cambios que no hizo.
 - **Pruebas:** `PagosPruebas.Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste`, `Pak_770_ElPredialPagadoSeAvisaConSuRecibo` y `EmisionPruebas.Rf_Tra_05_CedulaYConstanciaFirmadasPorElDirector`.
-- **Commit:** `pendiente`
+- **Commit:** `3c12f21`.
 - **Cómo revertirlo:** `git revert <hash>`. Los avisos que ya estén en la cola se mandan igual.
 
 ## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)

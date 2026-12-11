@@ -29,7 +29,7 @@ export const Route = createFileRoute('/personal/bandeja/')({
     pagina: z.coerce.number().int().min(1).optional().catch(undefined),
     estado: z.string().optional().catch(undefined),
     tipo: z.string().optional().catch(undefined),
-    caso: z.enum(['libres', 'mios', 'devueltos']).optional().catch(undefined),
+    caso: z.enum(['libres', 'mios', 'devueltos', 'cobros']).optional().catch(undefined),
     gestor: z.coerce.number().int().positive().optional().catch(undefined),
     persona: persona.optional().catch(undefined),
   }),
@@ -69,7 +69,7 @@ function Bandeja() {
   return (
     <AnchoPagina tipo="datos">
       <EncabezadoPagina titulo="Bandeja de trámites" descripcion="Trámites abiertos, del más reciente al más viejo. Con filtro de estado se incluyen los cerrados." />
-      <PestanasCaso caso={caso} gestor={sesion?.rol === 'GES'} />
+      <PestanasCaso caso={caso} gestor={sesion?.rol === 'GES'} cobros={(sesion?.permisos ?? []).includes('cobro:autorizar:todos')} />
       <BarraFiltros>
         <FiltroOpciones
           id="estado"
