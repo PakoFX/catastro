@@ -26,7 +26,8 @@ export function AccionesMisPredios({
       <summary className="cursor-pointer rounded-lg border border-transparent bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-ring">
         Agregar predios
       </summary>
-      <div className="absolute top-full left-0 mt-2 grid w-64 gap-2 rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:justify-start">
+      {/* #773: el menú no pasa del ancho de la pantalla y los botones bajan de renglón en vez de cortarse. */}
+      <div className="absolute top-full left-0 mt-2 grid w-80 max-w-[calc(100vw-1.5rem)] gap-2 rounded-lg border bg-card p-3 shadow-md lg:inset-auto lg:right-0 lg:bottom-full lg:mb-2 [&>button]:h-auto [&>button]:min-h-12 [&>button]:justify-start [&>button]:px-4 [&>button]:py-2 [&>button]:text-left [&>button]:whitespace-normal">
         {puedeAlta && (
           <>
             <DialogoAlta onSolicitado={onSolicitado} />

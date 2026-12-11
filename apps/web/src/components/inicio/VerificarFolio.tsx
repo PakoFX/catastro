@@ -21,6 +21,7 @@ export function VerificarFolio() {
       </div>
       <form
         className="flex max-w-full flex-wrap items-end gap-3"
+        noValidate
         onSubmit={(evento) => {
           evento.preventDefault()
           const codigo = codigoQr.safeParse(new FormData(evento.currentTarget).get('codigo'))
@@ -30,7 +31,7 @@ export function VerificarFolio() {
       >
         <div className="grid min-w-0 flex-1 gap-2">
           <Label htmlFor="codigo-portada">Enlace o código del QR</Label>
-          <Input id="codigo-portada" name="codigo" required autoComplete="off" spellCheck={false} aria-invalid={error} aria-describedby="error-codigo-portada" />
+          <Input id="codigo-portada" name="codigo" aria-required autoComplete="off" spellCheck={false} aria-invalid={error} aria-describedby="error-codigo-portada" />
           <p id="error-codigo-portada" role="alert" className="min-h-5 text-sd">
             {error && 'Pega el enlace o el código del QR.'}
           </p>

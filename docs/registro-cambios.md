@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Interfaz en teléfono: el menú «Agregar predios» cabe, el encabezado ocupa dos renglones y «Verificar» habla español (#773)
+
+- **Qué cambió:**
+  - **Menú «Agregar predios» (Mis predios):** mide hasta 20 rem sin pasar del ancho de la pantalla, y sus botones bajan de renglón en vez de cortarse por la derecha (escritorio y 360 px).
+  - **Encabezado del ciudadano en teléfono:** sigue el patrón de la barra del personal. Logotipo (más bajo) y cuenta en un renglón; los enlaces, en una tira de abajo que se desliza de lado. Antes ocupaba tres renglones. En teléfono la cuenta va sin el círculo del avatar y con el nombre más corto (se corta con «…»); también en la barra del personal. Desde 768 px se ve igual que antes.
+  - **«Verificar» en la portada:** el formulario lleva `noValidate` y el campo ya no es `required` nativo, así que vacío muestra el mensaje propio («Pega el enlace o el código del QR.») en vez del globo del navegador en inglés.
+  - El punto 4 del issue (aviso «Inclina el mapa» y botón de Ayuda en el visor) queda para otra rama.
+- **Por qué:** lo encontró la auditoría en vivo de Pako (#773).
+- **Pruebas:** e2e nueva `interfaz-telefono.spec.ts` (8 de 8; las 8 fallan sin el cambio): botones del menú dentro de la pantalla y sin texto cortado a 360 y 1280 px, encabezado de máximo 160 px a 360 px con logotipo y cuenta en un renglón y los enlaces en otro, sin desbordamiento horizontal, y «Verificar» vacío con el mensaje propio y `validationMessage` vacío. Specs existentes del encabezado, Mis predios, verificador, portada, segundo factor, marco del personal y accesibilidad: 291 de 292 en la primera corrida (`iniciar-tramite` esperaba ver el nombre de la cuenta en teléfono; se corrigió el encabezado para mostrarlo) y 190 de 190 al repetir las afectadas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · Estadísticas en teléfono: la cobertura enseña los cuatro servicios y no hace una página de 9,000 px
 
 - **Qué cambió:**
