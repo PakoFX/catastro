@@ -49,7 +49,7 @@ for (const rol of ['GES', 'DIR', 'ADM'] as const) {
   })
 }
 
-test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado', async ({ page }) => {
+test('#323, #686: Ayuda flota en la esquina inferior derecha de Personal y abre con el teclado la del personal', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (peticion) => peticion.fulfill({
     json: { rol: 'ADM', nombre: 'Personal demo', elevada: true, segundo_factor: true, tiene_efirma: false, permisos: permisosPorRol.ADM },
   }))
@@ -58,7 +58,7 @@ test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el
   const barra = page.getByRole('banner')
   const ayuda = page.getByRole('link', { name: 'Ayuda', exact: true })
   await expect(barra.getByRole('link', { name: 'Ayuda', exact: true })).toHaveCount(0)
-  await expect(ayuda).toHaveAttribute('href', '/ayuda')
+  await expect(ayuda).toHaveAttribute('href', '/personal/ayuda')
   await expect(ayuda).toHaveCSS('position', 'fixed')
   const margen = page.viewportSize()!.width >= 640 ? '24px' : '16px'
   await expect(ayuda).toHaveCSS('right', margen)
@@ -67,5 +67,5 @@ test('#323: Ayuda flota en la esquina inferior derecha de Personal y abre con el
   await expect(ayuda).toBeFocused()
   await expect(ayuda).toHaveCSS('outline-width', '2px')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL((url) => url.pathname === '/ayuda')
+  await expect(page).toHaveURL((url) => url.pathname === '/personal/ayuda')
 })
