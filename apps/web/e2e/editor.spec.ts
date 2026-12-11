@@ -184,6 +184,33 @@ test('#524 · los vértices escritos en la tabla llevan el mapa a su trazo', asy
   await expect.poll(dentro, { timeout: 15_000 }).toBe(false)
 })
 
+test('#652 · un vértice inválido vuelve al valor anterior y salir con cambios pide confirmación', async ({ page }) => {
+  await simularApi(page, editor, orden('abierta', { lotes: [], punto: [-94.5591382, 18.1551357] }))
+  await page.goto('/personal/ordenes/42')
+  await page.getByRole('button', { name: 'Agregar vértice' }).click()
+  const latitud = page.getByLabel(/Latitud del vértice 1/)
+  await expect(latitud).toHaveValue('18.1551357')
+  for (const basura of ['abc', 'NaN', '99999', '-1e400']) {
+    await latitud.fill(basura)
+    await latitud.press('Tab')
+    await expect(latitud).toHaveValue('18.1551357')
+    await expect(page.getByRole('status').filter({ hasText: 'La latitud del vértice 1 debe ser un número entre -90 y 90' })).toBeVisible()
+  }
+
+  // El trazo a medias no se ha guardado: salir pide confirmación y «Seguir editando» se queda.
+  await page.getByRole('link', { name: 'Órdenes de trabajo' }).first().click()
+  const dialogo = page.getByRole('dialog', { name: '¿Salir sin guardar el trazo?' })
+  await expect(dialogo).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Seguir editando' }).click()
+  await expect(dialogo).toBeHidden()
+  await expect(page).toHaveURL(/\/personal\/ordenes\/42$/)
+  await expect(latitud).toHaveValue('18.1551357')
+
+  await page.getByRole('link', { name: 'Órdenes de trabajo' }).first().click()
+  await dialogo.getByRole('button', { name: 'Salir sin guardar' }).click()
+  await expect(page).toHaveURL(/\/personal\/ordenes$/)
+})
+
 test('#490 · sin punto del ciudadano, el primer vértice va al centro de lo que se ve', async ({ page }) => {
   await simularApi(page, editor, orden('abierta', { lotes: [], caja_colonia: [-94.4599, 18.1439, -94.4575, 18.1463] }))
   await page.goto('/personal/ordenes/42')

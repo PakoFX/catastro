@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Editor: vértices inválidos, salir sin guardar y vértices en línea (#652)
+
+- **Qué cambió:**
+  - **Tabla de vértices:** si se escribe algo que no es una coordenada (`abc`, `NaN`, `99999`, `-1e400`), la celda vuelve al valor anterior y avisa debajo de la tabla. Antes se quedaba con el texto mientras el mapa y el área usaban el valor viejo. Acepta coma decimal.
+  - **Salir sin guardar:** con cambios al trazo que no se han guardado, salir del editor (enlace, Atrás o cerrar la pestaña) pide confirmación: «Seguir editando» o «Salir sin guardar». El servidor solo guarda trazos válidos, así que antes el trazo a medias se perdía sin avisar.
+  - **Importar:** tres o más vértices casi en línea (menos de 1 m²) dicen «Los vértices están casi en línea: el trazo no encierra un área.», en vez de pasar en el cliente y que el servidor dijera «se cruza consigo mismo».
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#652).
+- **Pruebas:**
+  - e2e `editor.spec.ts`: vértice inválido, «Seguir editando» y «Salir sin guardar».
+  - Unitaria en `importar-trazo.test.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-10 · Estadísticas de trámites con rango de fechas y sin cancelados en los tiempos (#653)
 
 - **Qué cambió:**
