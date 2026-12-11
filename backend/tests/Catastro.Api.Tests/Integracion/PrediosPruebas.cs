@@ -486,9 +486,11 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             UPDATE cartografia.predio
                SET geom = ST_Multi(ST_Transform(ST_Expand(ST_Transform(ST_Centroid(t.geom), 32615), @lado / 2.0), 4326)),
                    superficie_m2 = 300, uso = 'habitacional', tipo_registro = 'privado', estado_fisico = 'construido',
+                   -- #743: con torre solo ~1 de cada 48 uuid sirve; con 256 candidatos a veces no quedaba ninguno (NULL).
+                   -- Con 4096, quedarse sin candidato es imposible en la práctica; ×10000 evita choques entre predios.
                    tramo_frente_id = NULL, nivel = '01', digito_verificador = @digito, uuid_publico = (
-                       SELECT d.u FROM generate_series(1, 256) i
-                        CROSS JOIN LATERAL (SELECT ('01932457-7900-7000-8000-' || lpad((@id * 1000 + i)::text, 12, '0'))::uuid AS u) d
+                       SELECT d.u FROM generate_series(1, 4096) i
+                        CROSS JOIN LATERAL (SELECT ('01932457-7900-7000-8000-' || lpad((@id * 10000 + i)::text, 12, '0'))::uuid AS u) d
                         CROSS JOIN LATERAL (SELECT abs(hashtext(d.u::text)::bigint) AS n) h
                         WHERE (h.n % 12 = 0) = @torre AND (h.n / 10000) % 4 = 0
                         ORDER BY d.u LIMIT 1)

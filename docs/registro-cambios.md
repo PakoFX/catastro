@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La prueba del detalle 3D de edificios ya no falla a veces por un uuid nulo (#743)
+
+- **Qué cambió:** `Rf_Map_07_DetalleMedioEnSatelitalDesdeZ16` busca el `uuid_publico` de la torre entre 4 096 candidatos (antes 256), espaciados ×10 000 por predio para que no choquen entre predios.
+- **Por qué:** con `torre` solo sirve más o menos 1 de cada 48. Medido sobre 3 000 predios, 13 se quedaban sin candidato (0.43 %): la subconsulta daba `NULL` y la prueba fallaba en el CI según el predio que le tocara. Con 4 096, ninguno se queda sin candidato (el que menos tiene, 49).
+- **Pruebas:** la misma prueba, sus 4 variantes, tres veces seguidas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca la prueba.
+
 ## 2026-12-11 · Para ligar el predio de otra persona, el dueño tiene que aceptar (#638)
 
 - **Qué cambió:**
