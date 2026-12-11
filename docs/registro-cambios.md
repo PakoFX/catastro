@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Registro e inicio de sesión: límites de avisos e intentos y salidas para quien no podía entrar (#621, #622, #623, #680, #767, #779)
+
+- **Qué cambió:**
+  - **CURP repetida (#621):** las cuentas dadas de baja ya no estorban al entrar o recuperar con CURP o RFC. Si dos cuentas en uso declaran la misma, cada quien entra con su correo, y `/ingreso` lo sugiere siempre, exista o no la cuenta.
+  - **Correo sin confirmar (#622):** restablecer la contraseña también confirma el correo, y `/ingreso` ofrece reenviar el enlace.
+  - **Datos del registro (#623):** nombres de hasta 100 caracteres y razón social de hasta 200, sin caracteres ocultos ni renglones; el celular no empieza con 0 y la contraseña no es un solo carácter repetido. Igual en la API y en la web.
+  - **Cuenta de baja (#680):** recuperar manda el enlace para pedir que la reactiven.
+  - **Límites (#767):** un aviso cada 15 minutos por cuenta cuando alguien se registra con su correo o su CURP; 30 registros cada 10 minutos y 60 inicios de sesión por minuto por IP (429). La API ya lee la IP real detrás de Caddy (`X-Forwarded-For`), también para la bitácora y los accesos.
+  - **Ráfagas (#779):** la contraseña se revisa sin transacción abierta y con un tope de cálculos a la vez; si se acaban las conexiones, la API responde 503 y no 500.
+- **Por qué:** auditorías de Pako del 10 y 11 dic y una prueba que fallaba a veces en el CI.
+- **Qué no entra:** cuando la CURP es ambigua no se prueba la contraseña contra cada cuenta: habría que decidir a cuál se le cuenta el fallo. El límite por IP vive en memoria: se reinicia con la API.
+- **Pruebas:** `CuentasPruebas` (nuevas para cada ticket), `ValoresPruebas` y e2e en `acceso.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. La columna de la migración 0129 se queda, sin uso.
+
 ## 2026-12-11 · Acuse de recibo también en alta, cambio de propietario, fusión, subdivisión y baja (#677)
 
 - **Qué cambió:**
@@ -23,7 +38,6 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:** `AcusePruebas.Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse` (integración: el alta y la subdivisión encolan su acuse, se emite, se descarga y el verificador lo reconoce), `AcuseFormatoPruebas` y `Catastro.Core.Tests/Tramites/AcusePruebas` (unitarias) y `e2e/acuse-recibo.spec.ts`.
 - **Commit:** `pendiente`.
 - **Cómo revertirlo:** `git revert <hash>`. Los acuses que ya se emitieron se quedan.
-
 
 ## 2026-12-11 · Pago: al generar una referencia se oculta el selector, se muestra en pantalla y se permite cambiar de método (#690)
 

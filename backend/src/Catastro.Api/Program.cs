@@ -107,6 +107,8 @@ s.AddCors(o => o.AddDefaultPolicy(p => p
 s.Configure<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>(o => o.Limits.MaxRequestBodySize = 16 * 1024 * 1024);
 s.AddRequestTimeouts(o => o.DefaultPolicy = new() { Timeout = TimeSpan.FromSeconds(30), TimeoutStatusCode = 408 });
 
+s.AgregarLimitePorIp();
+
 // Base de datos: catastro_app (RLS aplica) y catastro_publico (solo el verificador).
 s.AddSingleton(_ => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.DatabaseUrl)));
 s.AddKeyedSingleton("publico", (_, _) => NpgsqlDataSource.Create(Entorno.CadenaNpgsql(config.DatabaseUrlPublico)));
@@ -165,6 +167,7 @@ app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
 // Y avisa de lo que haría que un pago «no termine» en silencio: llave de firma, webhook y worker.
 AvisosArranque.Revisar(Environment.GetEnvironmentVariable, File.Exists, config,
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AvisosArranque)));
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 // #654: las respuestas de error sin cuerpo (una ruta que no existe o un id que no cumple `{id:long}`) salen como problem+json.
 app.UseStatusCodePages();
@@ -183,6 +186,7 @@ app.UseCors();
 app.UseRouting();
 app.UseRequestTimeouts();
 app.UsarAuditoria();
+app.UseRateLimiter();
 
 app.MapOpenApi("/api/v1/openapi.json");
 app.UseSwaggerUI(o =>

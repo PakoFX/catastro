@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { interpretarError } from '@/lib/api/cliente'
 import { useEnviarCodigo, useRestablecer } from '@/lib/api/endpoints/cuentas/cuentas'
-import { codigoTotp } from '@/lib/esquemas/comunes'
+import { codigoTotp, contrasenaNueva } from '@/lib/esquemas/comunes'
 import { useEspera } from '@/lib/espera'
 import { aplicarErrorApi } from '@/lib/formulario'
 
@@ -26,7 +26,7 @@ export const Route = createFileRoute('/_publico/restablecer')({
 const esquema = z
   .object({
     codigo: codigoTotp,
-    contrasena: z.string().min(12, 'Usa al menos 12 caracteres').max(128, 'Máximo 128 caracteres'),
+    contrasena: contrasenaNueva,
     confirmacion: z.string(),
   })
   .refine((d) => d.contrasena === d.confirmacion, { path: ['confirmacion'], message: 'Las contraseñas no coinciden' })

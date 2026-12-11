@@ -145,9 +145,9 @@ Son 59 requerimientos en 10 módulos (con la adición del Visor Catastral Munici
 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
-| RF-CTA-01 | Registro de persona física (nombre, apellidos, CURP, RFC opcional, correo, celular). Si el correo ya tiene cuenta, la pantalla de registro lo dice y a la dueña le llega un aviso por correo; lo mismo con una CURP ya probada por otra cuenta (la del representante de una persona moral no cuenta). Un celular o un RFC que ya tiene otra cuenta tampoco dejan seguir: la pantalla lo dice en su campo, sin correo (petición del profe, 10 dic 2026, #606) | M |
+| RF-CTA-01 | Registro de persona física (nombre, apellidos, CURP, RFC opcional, correo, celular). Si el correo ya tiene cuenta, la pantalla de registro lo dice y a la dueña le llega un aviso por correo; lo mismo con una CURP ya probada por otra cuenta (la del representante de una persona moral no cuenta). Un celular o un RFC que ya tiene otra cuenta tampoco dejan seguir: la pantalla lo dice en su campo, sin correo (petición del profe, 10 dic 2026, #606). A cada cuenta le llega un aviso de esos cada 15 minutos, y desde una misma IP se aceptan 30 registros cada 10 minutos y 60 inicios de sesión por minuto (#767). El nombre admite 100 caracteres y la razón social 200, sin caracteres ocultos; el celular no empieza con 0 (#623) | M |
 | RF-CTA-02 | Registro de persona moral (razón social, RFC de 12, representante con CURP) | M |
-| RF-CTA-03 | Contraseña de al menos 12 caracteres, hash Argon2id | M |
+| RF-CTA-03 | Contraseña de al menos 12 caracteres, que no sean uno solo repetido, hash Argon2id | M |
 | RF-CTA-04 | Verificación de correo con enlace de 24 h y de celular con código de 6 dígitos | M |
 | RF-CTA-05 | Validación de CURP: estructura, dígito verificador, coherencia con fecha y sexo, y consulta a RENAPO vía proveedor (Didit). La consulta corre en la cola después del registro; si RENAPO no tiene la CURP o está dada de baja, la identidad no se puede validar; si el nombre no coincide o el proveedor no responde, decide el Gestor | M |
 | RF-CTA-06 | Bloqueo tras 5 intentos fallidos | M |
@@ -922,8 +922,8 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 | --- | --- | --- | --- |
 | RF-ROL-01 | Los cinco roles de 14.1 en permisos, RLS, `CHECK` y menús, con las cuentas convertidas | M1, M2 | 11 |
 | RF-ROL-02 | Separación de funciones de 14.1, con pruebas por rol | M2 | 11 |
-| RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe | S1, S3 | 12 |
-| RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
+| RF-CTA-10 | Iniciar sesión y recuperar contraseña con correo, CURP o RFC; mismo mensaje si la cuenta no existe. Si dos cuentas en uso declaran la misma CURP o RFC, cada quien entra con su correo (#621). Recuperar una cuenta dada de baja manda el enlace para pedir que la reactiven (#680) | S1, S3 | 12 |
+| RF-CTA-11 | Para recuperar la contraseña, además del enlace, código de 6 dígitos por correo en lugar del celular (3 envíos y 5 intentos por enlace). Restablecer la contraseña también confirma el correo (#622). Al registrarse basta el enlace: un código al mismo correo no prueba nada más. Sustituye la parte del celular de RF-CTA-04 y RF-CTA-07 | S2, S3 | 12 |
 | RF-CTA-12 | Persona física y moral son cuentas separadas, cada una con su correo | S1 | 12 |
 | RF-CTA-13 | Registrarse no consulta ni aparta nada del padrón: la cuenta nace con una persona provisional y se une a la suya al probar quién es con el folio de un recibo propio, con un Gestor o al autorizarse su primera alta o cambio de propietario. Varias cuentas pueden declarar la misma CURP o RFC; la primera que lo prueba se queda con esa identidad, y desde entonces esa CURP ya no abre otra cuenta (RF-CTA-01). Si solo está declarada, el registro sigue pero la pantalla lo señala y a la otra cuenta le llega un aviso (#606) | S2 | 12 |
 | RF-VIN-05 | Los predios se sugieren por CURP o RFC y se vinculan con el folio; las coincidencias solo por nombre (mismo nombre del dueño en el padrón, otra CURP o RFC, con el folio del último recibo) las decide un Gestor, que aprueba o rechaza con motivo | S2, G10 | 12 |
