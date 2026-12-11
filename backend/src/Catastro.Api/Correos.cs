@@ -282,12 +282,14 @@ public static class Correos
         "Si no la pediste, ignora este correo: tu cuenta no cambia.").Mensaje(para);
 
     /// <summary>#592: el Administrador reactivó la cuenta o rechazó la solicitud.</summary>
-    public static EnviarCorreo ReactivacionDecidida(Correo para, bool aprobada, string motivo, string enlace) => aprobada
+    public static EnviarCorreo ReactivacionDecidida(Correo para, bool aprobada, string motivo, string enlace, bool bloqueada = false) => aprobada
         ? new Plantilla(
             AsuntoReactivada,
             "Reactivamos tu cuenta",
             [
-                "La administración del Catastro Municipal reactivó tu cuenta. Ya puedes iniciar sesión con tu correo y tu contraseña.",
+                bloqueada
+                    ? "La administración del Catastro Municipal reactivó tu cuenta, pero sigue bloqueada como antes de la baja. Para poder entrar, acude al Catastro."
+                    : "La administración del Catastro Municipal reactivó tu cuenta. Ya puedes iniciar sesión con tu correo y tu contraseña.",
                 $"Motivo: {motivo}",
             ],
             ("Iniciar sesión", enlace),

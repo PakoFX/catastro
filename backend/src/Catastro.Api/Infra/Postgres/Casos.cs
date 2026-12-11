@@ -213,7 +213,7 @@ public sealed partial class PgTx : IRepoDevolucion
             """
             SELECT d.clave, d.nombre
               FROM tramites.tramite t
-              JOIN catalogo.requisito_tramite r ON r.tipo_tramite = t.tipo
+              JOIN tramites.requisito_del_tramite r ON r.tramite_id = t.tramite_id
               JOIN catalogo.tipo_documento d ON d.tipo_documento_id = r.tipo_documento_id
               LEFT JOIN seguridad.usuario u ON u.usuario_id = t.solicitante_id
               LEFT JOIN padron.persona p ON p.persona_id = u.persona_id

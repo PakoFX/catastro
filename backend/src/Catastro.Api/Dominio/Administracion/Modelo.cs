@@ -285,17 +285,25 @@ public sealed record AltaPersonal(string Nombre, string PrimerApellido, string? 
 public sealed record PersonalCreado(long Id);
 
 /// <summary>MIG-5 (#237): lo que se omite no cambia. El nombre va completo (nombre y primer apellido); el celular, a 10 dígitos.</summary>
-public sealed record EdicionUsuario(string? Nombre, string? PrimerApellido, string? SegundoApellido, string? Celular)
+public sealed partial record EdicionUsuario(string? Nombre, string? PrimerApellido, string? SegundoApellido, string? Celular)
 {
+    // #632: letras con espacios, punto, guion y apóstrofo.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\p{L}[\p{L}\p{M} .'’\-]*$")]
+    private static partial System.Text.RegularExpressions.Regex DeNombre();
+
+    /// <summary>Mayúsculas y sin espacios de más, como en el alta.</summary>
+    private static string Limpio(string? s) =>
+        string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
     public (NombreEditado? Nombre, string? Celular) Validar()
     {
         var errores = new SortedDictionary<string, string>(StringComparer.Ordinal);
         NombreEditado? nombre = null;
         if (Nombre is not null || PrimerApellido is not null || SegundoApellido is not null)
         {
-            var n = (Nombre ?? "").Trim();
-            var p = (PrimerApellido ?? "").Trim();
-            var m = (SegundoApellido ?? "").Trim();
+            var n = Limpio(Nombre);
+            var p = Limpio(PrimerApellido);
+            var m = Limpio(SegundoApellido);
             if (n.Length is 0 or > 100)
             {
                 errores["nombre"] = "Escribe el nombre (hasta 100 caracteres)";
@@ -307,6 +315,13 @@ public sealed record EdicionUsuario(string? Nombre, string? PrimerApellido, stri
             if (m.Length > 100)
             {
                 errores["segundo_apellido"] = "El segundo apellido tiene hasta 100 caracteres";
+            }
+            foreach (var (campo, valor) in new[] { ("nombre", n), ("primer_apellido", p), ("segundo_apellido", m) })
+            {
+                if (valor.Length > 0 && !DeNombre().IsMatch(valor))
+                {
+                    errores.TryAdd(campo, "Usa solo letras, espacios, punto, guion y apóstrofo");
+                }
             }
             nombre = new NombreEditado(n, p, m.Length == 0 ? null : m);
         }

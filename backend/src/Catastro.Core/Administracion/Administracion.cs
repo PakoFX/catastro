@@ -609,12 +609,14 @@ public interface IRepoAdministracion
     Task DarDeBajaUsuario(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>MIG-5 (#237): cambia el nombre (persona física) y el celular, que vuelve a quedar sin verificar.</summary>
-    Task EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
+    /// <remarks><c>false</c> si los datos ya eran esos.</remarks>
+    Task<bool> EditarDatosUsuario(UsuarioId id, NombreEditado? nombre, string? celular, CancellationToken ct = default);
 
     Task QuitarTotpUsuario(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>#592: la cuenta dada de baja vuelve a su estado (verificada, o pendiente si nunca confirmó su correo).</summary>
-    Task ReactivarUsuario(UsuarioId id, CancellationToken ct = default);
+    /// <remarks><c>true</c> si vuelve bloqueada, como estaba antes de la baja (#631).</remarks>
+    Task<bool> ReactivarUsuario(UsuarioId id, CancellationToken ct = default);
 
     /// <summary>#592: solicitudes de reactivación sin decidir, de la más antigua a la más nueva.</summary>
     Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default);
