@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import type { Vertice } from '@/lib/ordenes'
 
+/** #652: menos de 1 m² es un trazo degenerado (vértices en línea), no un predio. */
+const AREA_MINIMA_M2 = 1
 export const MAX_BYTES_ARCHIVO = 1024 * 1024 // 1 MB
 export const MAX_VERTICES_TOTALES = 500
 
@@ -399,8 +401,11 @@ function validarPoligonos(
       errores.push(decir('el trazo tiene vértices fuera del municipio de Coatzacoalcos.'))
     }
 
+    // #652: tres vértices casi en línea no se cruzan, pero tampoco encierran nada (el servidor lo rechaza como cruce).
     if (repetido < 0 && distintos >= 3 && tieneAutointerseccion(pol.vertices)) {
       errores.push(decir('el polígono se cruza consigo mismo.'))
+    } else if (repetido < 0 && distintos >= 3 && pol.superficieM2 < AREA_MINIMA_M2) {
+      errores.push(decir('los vértices están casi en línea: el trazo no encierra un área.'))
     }
   }
 

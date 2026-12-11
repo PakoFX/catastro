@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, useBlocker } from '@tanstack/react-router'
 import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 
@@ -15,6 +15,7 @@ import { PropuestaManzana } from '@/components/editor/PropuestaManzana'
 import { ResumenTrazo, TrazoAutorizado } from '@/components/editor/ResumenTrazo'
 import { TablaVertices } from '@/components/editor/TablaVertices'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getDetalleOrdenQueryKey, getDetalleOrdenQueryOptions, getListarOrdenesQueryKey, validarTrazo } from '@/lib/api/endpoints/ordenes/ordenes'
 import type { CalleDeclaradaOutput, DetalleOrdenOutput } from '@/lib/api/modelos'
@@ -62,6 +63,9 @@ function Orden() {
   const lote = lotes.length === 1 ? lotes[0] : undefined
   const proponeManzana = editable && o?.tipo === 'alta' && permisos.includes('valor:proponer:todos')
   const faltaManzana = !!lote && validacionActual && faltaManzanaParaProponer(validacion)
+  // #652: el servidor solo guarda trazos válidos; salir con cambios sin guardar los perdía sin avisar.
+  const sinGuardar = editable && JSON.stringify(lotes) !== JSON.stringify(o?.lotes ?? [])
+  const salida = useBlocker({ shouldBlockFn: () => sinGuardar, enableBeforeUnload: () => sinGuardar, withResolver: true })
 
   async function actualizar(nuevo: DetalleOrdenOutput) {
     queryClient.setQueryData(getDetalleOrdenQueryKey(id), { ...detalle.data!, data: nuevo })
@@ -89,6 +93,20 @@ function Orden() {
   const cambiarLote = (i: number) => (v: Vertice[]) => setLotes((ls) => ls.map((l, j) => (j === i ? v : l)))
   return (
     <div className="flex flex-col gap-4">
+      <Dialog open={salida.status === 'blocked'} onOpenChange={(abierto) => !abierto && salida.reset?.()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>¿Salir sin guardar el trazo?</DialogTitle>
+            <DialogDescription>
+              Los cambios al trazo no se han guardado. Si sales, se pierden.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => salida.reset?.()}>Seguir editando</Button>
+            <Button variant="destructive" onClick={() => salida.proceed?.()}>Salir sin guardar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <EnlaceRegreso to="/personal/ordenes">Órdenes de trabajo</EnlaceRegreso>
       <div className="grid grid-cols-1 gap-4 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
         <MapaEditor

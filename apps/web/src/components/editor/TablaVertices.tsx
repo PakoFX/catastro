@@ -1,4 +1,5 @@
 import { Plus, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -26,12 +27,22 @@ export function TablaVertices({
   /** #490: dónde va el primer vértice si la tabla está vacía (el punto del ciudadano o el centro de la vista). */
   inicio?: () => Vertice | undefined
 }) {
-  // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior. Si el texto no
-  // cambió, no se toca: el valor guardado puede traer más decimales que los que se muestran.
-  const fijar = (i: number, eje: 0 | 1, texto: string) => {
-    if (texto === mostrar(vertices[i]![eje])) return
+  const [aviso, setAviso] = useState<string>()
+  // Se confirma al salir de la celda; un valor fuera de rango vuelve al anterior y se avisa (#652: antes la celda se
+  // quedaba con el texto inválido mientras el mapa y el área usaban el valor anterior). Si el texto no cambió, no se
+  // toca: el valor guardado puede traer más decimales que los que se muestran.
+  const fijar = (i: number, eje: 0 | 1, campo: HTMLInputElement) => {
+    const anterior = mostrar(vertices[i]![eje])
+    const texto = campo.value.trim().replace(',', '.')
+    if (texto === anterior) return
     const n = Number(texto)
-    if (texto.trim() === '' || !Number.isFinite(n) || Math.abs(n) > (eje === 0 ? 180 : 90)) return
+    const limite = eje === 0 ? 180 : 90
+    if (texto === '' || !Number.isFinite(n) || Math.abs(n) > limite) {
+      campo.value = anterior
+      setAviso(`La ${eje === 0 ? 'longitud' : 'latitud'} del vértice ${i + 1} debe ser un número entre -${limite} y ${limite}; se dejó el valor anterior.`)
+      return
+    }
+    setAviso(undefined)
     onCambiar(vertices.map((v, j) => (j === i ? (eje === 0 ? [n, v[1]] : [v[0], n]) : v)))
   }
   // Nuevo vértice: a medio camino entre el último y el primero (o junto al único que haya). El primero, donde se está
@@ -80,7 +91,7 @@ export function TablaVertices({
                         defaultValue={mostrar(valor)}
                         inputMode="decimal"
                         aria-label={`${eje === 1 ? 'Latitud' : 'Longitud'} del vértice ${i + 1} (${titulo})`}
-                        onBlur={(e) => fijar(i, eje, e.target.value)}
+                        onBlur={(e) => fijar(i, eje, e.currentTarget)}
                         className={celda}
                       />
                     ) : (
@@ -100,6 +111,7 @@ export function TablaVertices({
           </TableBody>
         </Table>
       </div>
+      <p role="status" className="text-sd text-destructive empty:hidden">{aviso}</p>
       {editable && (
         <Button variant="ghost" size="sm" className="self-start" onClick={agregar}>
           <Plus aria-hidden /> Agregar vértice
