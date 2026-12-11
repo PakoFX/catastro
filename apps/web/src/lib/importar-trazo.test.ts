@@ -65,6 +65,10 @@ describe('CSV', () => {
   ])('avisa el problema: %#', (texto, esperado) => {
     expect(parsearCsv(texto).errores.join(' ')).toContain(esperado)
   })
+  test('#654: con un solo trazo el aviso empieza con mayúscula', () => {
+    expect(parsearCsv('lon,lat\n-94.45,18.13\n-94.449,18.131\n-94.449,18.13\n-94.45,18.131').errores).toContain('El polígono se cruza consigo mismo.')
+    expect(parsearCsv('lon,lat\n-94.45,18.13\n-94.449,18.13').errores).toContain('El trazo tiene menos de 3 vértices distintos.')
+  })
   test('la cantidad de lotes depende de la orden', () => {
     expect(parsearCsv(`lon,lat\n${CUADRO}`, { minLotes: 2 }).errores.join(' ')).toContain('al menos 2')
   })

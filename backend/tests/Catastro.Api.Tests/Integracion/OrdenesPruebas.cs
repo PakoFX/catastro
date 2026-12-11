@@ -55,6 +55,21 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         return (http, u, await Escenario.PersonaDe(u));
     }
 
+    /// <summary>#654: un id que no cumple la restricción de la ruta da 404 con <c>problem+json</c>, no un cuerpo vacío.</summary>
+    [Theory]
+    [InlineData("/api/v1/ordenes-trabajo/abc")]
+    [InlineData("/api/v1/ordenes-trabajo/1.5")]
+    [InlineData("/api/v1/no-existe")]
+    public async Task RutaInexistenteDaProblemJson(string ruta)
+    {
+        var (http, _, _) = await Con(api, Rol.Gestor);
+        using var r = await http.GetAsync(U(ruta));
+        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+        var cuerpo = JsonElement.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Equal(404, cuerpo.GetProperty("status").GetInt32());
+    }
+
     private static async Task<JsonElement> Subir(HttpClient http, string folio, string tipo)
     {
         using var form = new MultipartFormDataContent("XLIMITEX") { { new StringContent(tipo), "tipo" } };

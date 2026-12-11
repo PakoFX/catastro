@@ -172,7 +172,7 @@ function Orden() {
               {o.estado === 'cerrada' ? (
                 <TrazoAutorizado predios={o.predios.filter((p) => p.rol === 'resultado')} />
               ) : (
-                <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} />
+                <ResumenTrazo validacion={validacion} referencia={String(referencia_m2)} rotulo={ROTULO_REFERENCIA[o.tipo] ?? 'Referencia'} subdivision={subdivision} traza={editable} />
               )}
               {proponeManzana && !dibujandoManzana && (
                 <div className="flex flex-wrap gap-2">

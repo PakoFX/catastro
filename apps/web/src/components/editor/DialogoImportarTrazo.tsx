@@ -19,8 +19,10 @@ function mensajesServidor(v: ValidacionTrazoOutput): string[] {
       lista.push(varios ? `Lote ${i + 1}: se encima con el predio ${lote.traslape}.` : `Se encima con el predio ${lote.traslape}.`)
     }
   })
+  // #654: el servidor repite el traslape en `problema` («El trazo se encima con el predio X»); no se dice dos veces.
   const problema = v.problema
-  if (problema && !lista.some((m) => m.includes(problema))) {
+  const repiteTraslape = v.lotes.some((l) => l.traslape && problema?.includes(l.traslape))
+  if (problema && !repiteTraslape && !lista.some((m) => m.includes(problema))) {
     lista.push(problema)
   }
   return lista

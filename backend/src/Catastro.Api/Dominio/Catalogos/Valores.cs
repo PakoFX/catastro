@@ -227,7 +227,9 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
                     throw new Validacion("servicio", "Elige un servicio");
                 }
                 datos = new JsonObject { ["colonia_id"] = c.Objetivo, ["servicio"] = c.Servicio, ["disponible"] = c.Disponible ?? true };
-                descripcion = $"{nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {c.Servicio.Replace('_', ' ')}";
+                // #654: con acentos, como en Estadísticas («con energía eléctrica», no «con energia electrica»).
+                var servicio = EnumBd.TryParse<Catastro.Core.Estadisticas.Servicio>(c.Servicio, out var sv) ? Catastro.Core.Estadisticas.Servicios.Nombre(sv).ToLowerInvariant() : c.Servicio.Replace('_', ' ');
+                descripcion = $"{nombre}: {((c.Disponible ?? true) ? "con" : "sin")} {servicio}";
                 break;
             case "manzana":
                 (datos, descripcion) = await DatosManzana(tx, c.Objetivo, nombre, c.Numero, ServicioOrdenes.Poligono(c.Poligono ?? []), ct);
