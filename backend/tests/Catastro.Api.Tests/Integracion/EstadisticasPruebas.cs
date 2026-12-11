@@ -423,9 +423,11 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal(totalSql, desglose.Sum(f => f.GetProperty("tramites").GetInt64()));
         var abiertos = Assert.Single(desglose, f => f.GetProperty("estado").GetString() == "en_revision");
         Assert.Equal("cedula", abiertos.GetProperty("tipo").GetString());
-        Assert.Equal(totalSql - abiertos.GetProperty("tramites").GetInt64(), cuerpo.GetProperty("terminados_con_tiempo").GetInt64());
-        Assert.Equal(2m, cuerpo.GetProperty("mediana_dias").GetDecimal());
-        Assert.Equal(3m, cuerpo.GetProperty("promedio_dias").GetDecimal());
+        // #653: el cancelado (6 días) no cuenta para los tiempos de atención; solo el emitido (1) y el rechazado (2).
+        var cancelados = Assert.Single(desglose, f => f.GetProperty("estado").GetString() == "cancelado").GetProperty("tramites").GetInt64();
+        Assert.Equal(totalSql - abiertos.GetProperty("tramites").GetInt64() - cancelados, cuerpo.GetProperty("terminados_con_tiempo").GetInt64());
+        Assert.Equal(1.5m, cuerpo.GetProperty("mediana_dias").GetDecimal());
+        Assert.Equal(1.5m, cuerpo.GetProperty("promedio_dias").GetDecimal());
 
         var (invalido, error) = await Get(dir, $"{Reportes}/tramites?desde=2000-03-02&hasta=2000-03-01");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalido);

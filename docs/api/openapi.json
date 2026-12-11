@@ -1022,7 +1022,7 @@
           "estadisticas"
         ],
         "summary": "Adeudo predial por colonia y total (RF-EST-04).",
-        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "description": "Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_adeudo",
         "parameters": [
           {
@@ -1094,7 +1094,7 @@
           "estadisticas"
         ],
         "summary": "Adeudo predial por colonia en CSV (RF-EST-04).",
-        "description": "Cuenta los predios del padr?n que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
+        "description": "Cuenta los predios del padrón que coinciden con el filtro. Suma los saldos positivos de la vista de adeudo, que excluye los bimestres prescritos. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_adeudo_csv",
         "parameters": [
           {
@@ -1454,14 +1454,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Pagos confirmados por mes y m?todo (RF-EST-05).",
-        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "summary": "Pagos confirmados por mes y método (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_recaudacion",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisión, 11 meses antes de hasta.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1472,7 +1472,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "description": "Último mes inclusive (YYYY-MM). Por omisión, el mes actual en America/Mexico_City.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1530,14 +1530,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Recaudaci?n por mes y m?todo en CSV (RF-EST-05).",
-        "description": "Agrupa los pagos con estado completed por mes local de confirmaci?n en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
+        "summary": "Recaudación por mes y método en CSV (RF-EST-05).",
+        "description": "Agrupa los pagos con estado completed por mes local de confirmación en America/Mexico_City. Incluye los meses con pagos confirmados. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_recaudacion_csv",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisión, 11 meses antes de hasta.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1548,7 +1548,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "description": "Último mes inclusive (YYYY-MM). Por omisión, el mes actual en America/Mexico_City.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1612,7 +1612,7 @@
           {
             "name": "desde",
             "in": "query",
-            "description": "Primer mes inclusive (YYYY-MM). Por omisi?n, 11 meses antes de hasta.",
+            "description": "Primer mes inclusive (YYYY-MM). Por omisión, 11 meses antes de hasta.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1623,7 +1623,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "?ltimo mes inclusive (YYYY-MM). Por omisi?n, el mes actual en America/Mexico_City.",
+            "description": "Último mes inclusive (YYYY-MM). Por omisión, el mes actual en America/Mexico_City.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1686,14 +1686,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Conteos de tr?mites por tipo y estado y tiempos de atenci?n (RF-EST-06).",
-        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "summary": "Conteos de trámites por tipo y estado y tiempos de atención (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_tramites",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin límite inferior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1703,7 +1703,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin límite superior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1760,14 +1760,14 @@
         "tags": [
           "estadisticas"
         ],
-        "summary": "Conteos y tiempos de atenci?n de tr?mites en CSV (RF-EST-06).",
-        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide d?as de 24 horas desde la solicitud hasta el ?ltimo evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
+        "summary": "Conteos y tiempos de atención de trámites en CSV (RF-EST-06).",
+        "description": "Filtra la fecha de solicitud en America/Mexico_City. Mide días de 24 horas desde la solicitud hasta el último evento del estado final actual: emitido, rechazado, vencido o cancelado. Permiso estadistica:ver:todos.",
         "operationId": "estadisticas_tramites_csv",
         "parameters": [
           {
             "name": "desde",
             "in": "query",
-            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin límite inferior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1777,7 +1777,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin límite superior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1840,7 +1840,7 @@
           {
             "name": "desde",
             "in": "query",
-            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin l?mite inferior.",
+            "description": "Fecha local de solicitud inicial inclusive (YYYY-MM-DD). Sin valor, sin límite inferior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1850,7 +1850,7 @@
           {
             "name": "hasta",
             "in": "query",
-            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin l?mite superior.",
+            "description": "Fecha local de solicitud final inclusive (YYYY-MM-DD). Sin valor, sin límite superior.",
             "required": false,
             "schema": {
               "type": "string",
@@ -7719,7 +7719,7 @@
             }
           },
           "422": {
-            "description": "M?todo o correo inv?lido, o clave reutilizada con otra solicitud",
+            "description": "Método o correo inválido, o clave reutilizada con otra solicitud",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7854,7 +7854,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Lista los recibos oficiales del tr?mite, incluidos los cancelados.",
+        "summary": "Lista los recibos oficiales del trámite, incluidos los cancelados.",
         "operationId": "recibos_tramite",
         "parameters": [
           {
@@ -7869,7 +7869,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Recibos por fecha de emisi?n descendente. Lista vac?a si todav?a no hay recibos.",
+            "description": "Recibos por fecha de emisión descendente. Lista vacía si todavía no hay recibos.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7902,7 +7902,7 @@
             }
           },
           "404": {
-            "description": "El tr?mite no existe o no es visible.",
+            "description": "El trámite no existe o no es visible.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7919,7 +7919,7 @@
         "tags": [
           "pagos"
         ],
-        "summary": "Descarga el PDF original del recibo oficial identificado por su folio dentro del tr?mite.",
+        "summary": "Descarga el PDF original del recibo oficial identificado por su folio dentro del trámite.",
         "operationId": "recibo_tramite_por_folio",
         "parameters": [
           {
@@ -7977,7 +7977,7 @@
             }
           },
           "404": {
-            "description": "El tr?mite no es visible o el recibo o su PDF no est?n disponibles.",
+            "description": "El trámite no es visible o el recibo o su PDF no están disponibles.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13968,7 +13968,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Tr?mites en estado final con evento de cierre utilizable para los tiempos de atenci?n."
+            "description": "Trámites emitidos, rechazados o vencidos con evento de cierre utilizable para los tiempos de atención. Los cancelados no cuentan."
           },
           "mediana_dias": {
             "type": [
@@ -13976,7 +13976,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+            "description": "Días de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
           },
           "promedio_dias": {
             "type": [
@@ -13984,7 +13984,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "D?as de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
+            "description": "Días de 24 horas con dos decimales. Null si no hay cierres con fecha registrada."
           },
           "desglose": {
             "type": "array",
