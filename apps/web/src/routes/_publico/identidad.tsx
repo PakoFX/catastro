@@ -7,6 +7,7 @@ import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { Panel } from '@/components/datos/Panel'
 import { SelectorArchivo } from '@/components/tramites/SelectorArchivo'
+import { DialogoIne } from '@/components/tramites/SubirIne'
 import { Skeleton } from '@/components/ui/skeleton'
 import { interpretarError } from '@/lib/api/cliente'
 import { getMiIdentidadQueryKey, getMiIdentidadQueryOptions, useSubirDocumentoIdentidad } from '@/lib/api/endpoints/cuentas/cuentas'
@@ -42,8 +43,12 @@ function MiIdentidad() {
       const r = await subir.mutateAsync({ data: { tipo: clave, archivo } })
       queryClient.setQueryData(getMiIdentidadQueryKey(), { ...consulta.data!, data: r.data })
       toast.success(`${nombre}: recibido`)
+      return true
     } catch (e) {
-      toast.error(interpretarError(e).message)
+      // #679: el título es genérico («Hay datos por corregir»); el motivo viene en `campos` (422) o en el detalle (409).
+      const error = interpretarError(e)
+      toast.error(error.campos.archivo ?? Object.values(error.campos)[0] ?? error.detalle ?? error.message)
+      return false
     }
   }
 
@@ -78,11 +83,20 @@ function MiIdentidad() {
                     <span className="font-semibold">{d.nombre}</span>
                     <span className="text-sd text-muted-foreground">{d.subido_en ? `Recibido el ${formatoFecha(d.subido_en)}` : 'Falta'}</span>
                   </span>
-                  {abierta && <SelectorArchivo nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} onElegir={(a) => void enviar(d.clave, d.nombre, a)} />}
+                  {abierta &&
+                    (d.clave === 'INE' ? (
+                      <DialogoIne nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} subir={(a) => enviar(d.clave, d.nombre, a)} />
+                    ) : (
+                      <SelectorArchivo nombre={d.nombre} reemplazo={!!d.subido_en} ocupado={subir.isPending} onElegir={(a) => void enviar(d.clave, d.nombre, a)} />
+                    ))}
                 </li>
               ))}
             </ul>
-            <p className="text-sd text-muted-foreground">PDF, JPG o PNG de hasta 15 MB. Al completarlos pasan a revisión.</p>
+            <p className="text-sd text-muted-foreground">
+              {i.estado === 'por_revisar'
+                ? 'PDF, JPG o PNG de hasta 15 MB. Si cambias un archivo, reemplaza al anterior y conservas tu lugar en la fila.'
+                : 'PDF, JPG o PNG de hasta 15 MB. Al completarlos pasan a revisión.'}
+            </p>
           </Panel>
         </>
       )}

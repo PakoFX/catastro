@@ -1267,6 +1267,57 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.OK, (await g2.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = nueva })).StatusCode);
     }
 
+    /// <summary>
+    /// #679: en revisión, subir otra vez la INE la reemplaza. Queda una sola fila, el archivo viejo se manda a borrar y
+    /// la persona no baja al final de la fila. Un Gestor que veía la versión anterior recibe 409 (#678).
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_13_SubirDeNuevoEnRevisionReemplazaSinPerderElLugar()
+    {
+        var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+        var (_, cookie) = await Login(correo, Clave);
+        async Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Subir(byte[] archivo)
+        {
+            using var http = Cliente(cookie);
+            using var form = new MultipartFormDataContent { { new StringContent("INE"), "tipo" }, { new ByteArrayContent(archivo), "archivo", "ine.pdf" } };
+            var r = await http.PostAsync(U("/api/v1/cuentas/identidad/documentos"), form);
+            return (r.StatusCode, JsonElement.Parse(await r.Content.ReadAsStringAsync()));
+        }
+        Task<string[]> Llaves() => Escenario.Escalar<string[]>(
+            "SELECT coalesce(array_agg(d.storage_key), '{}') FROM seguridad.documento_identidad d JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext",
+            new { correo });
+        Task<DateTime> EnviadaEn() => Escalar<DateTime>(
+            "SELECT v.enviada_en FROM seguridad.validacion_identidad v JOIN seguridad.usuario u USING (usuario_id) WHERE u.correo = @correo::citext", correo);
+
+        Assert.Equal("por_revisar", (await Subir("%PDF-1.4 primera"u8.ToArray())).Cuerpo.GetProperty("estado").GetString());
+        var primera = Assert.Single(await Llaves());
+        var enviada = await EnviadaEn();
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
+        var vista = JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64();
+
+        var (estado, cuerpo) = await Subir("%PDF-1.4 segunda"u8.ToArray());
+        Assert.Equal(HttpStatusCode.OK, estado);
+        Assert.Equal("por_revisar", cuerpo.GetProperty("estado").GetString());
+        var segunda = Assert.Single(await Llaves());
+        Assert.NotEqual(primera, segunda);
+        Assert.Equal(enviada, await EnviadaEn());
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE tipo = 'limpiar_archivo' AND payload->>'llave' = @llave AND ejecutar_en <= now()",
+            new { llave = primera }));
+        var decision = await ges.PostAsJsonAsync(U($"/api/v1/identidades/{id}/decision"), new { decision = "valida", motivo = "INE original", revision = vista });
+        Assert.Equal(HttpStatusCode.Conflict, decision.StatusCode);
+        Assert.Contains("Los documentos cambiaron", await decision.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        // Un archivo que no es PDF, JPG ni PNG dice por qué y no toca lo que ya estaba.
+        var (rechazo, problema) = await Subir("MZ ejecutable"u8.ToArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rechazo);
+        Assert.Equal("Solo se aceptan PDF, JPG o PNG", problema.GetProperty("campos").GetProperty("archivo").GetString());
+        Assert.Equal(segunda, Assert.Single(await Llaves()));
+    }
+
     /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>
     [Fact]
     public async Task CrearCuentaConRolInexistenteFalla()
