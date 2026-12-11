@@ -219,10 +219,16 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
             await archivos.Guardar(llave, mime, datos, ct);
             await using var tx2 = await pg.Iniciar(ctx, ct);
             var f = await Puede(tx2);
+            // #679: el documento nuevo reemplaza al anterior; el archivo viejo se borra en cuanto confirme.
+            foreach (var vieja in await tx2.QuitarDocumentoIdentidad(u, clave, ct))
+            {
+                await tx2.Encolar(new LimpiarArchivo(vieja), reloj.Ahora(), ct);
+            }
             await tx2.GuardarDocumentoIdentidad(u, clave, llave, SHA256.HashData(datos), mime, datos.Length, ct);
             var subidos = await tx2.DocumentosIdentidad(u, ct);
-            // Observada: basta con subir de nuevo lo corregido para volver a revisión.
-            if (Requeridos(f.TipoPersona).All(subidos.ContainsKey))
+            // Observada: basta con subir de nuevo lo corregido para volver a revisión. En revisión, cambiar un archivo
+            // no la manda al final de la fila (#679); si un Gestor la está viendo, su decisión recibe 409 (#678).
+            if (f.Estado != "por_revisar" && Requeridos(f.TipoPersona).All(subidos.ContainsKey))
             {
                 await tx2.EnviarIdentidad(u, ct);
             }
