@@ -130,6 +130,21 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             f.BloqueadoHasta is { } b ? Utc(b) : null, f.SesionesActivas, f.Permisos);
     }
 
+    public async Task<bool> EsUltimoAdministrador(UsuarioId id, CancellationToken ct = default)
+    {
+        await Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtext('seguridad.administradores'))", null, ct));
+        return await Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            WITH activos AS (
+                SELECT u.usuario_id FROM seguridad.usuario u JOIN seguridad.rol r USING (rol_id)
+                 WHERE r.base = 'ADM' AND u.estado = 'verificada')
+            SELECT EXISTS (SELECT 1 FROM activos WHERE usuario_id = @id)
+               AND NOT EXISTS (SELECT 1 FROM activos WHERE usuario_id <> @id)
+            """,
+            new { id = id.Valor },
+            ct));
+    }
+
     public async Task<Objetivo?> ObjetivoAdmin(UsuarioId id, CancellationToken ct = default)
     {
         var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmObjetivo>(Cmd(

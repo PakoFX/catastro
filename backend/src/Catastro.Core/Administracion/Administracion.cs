@@ -594,6 +594,12 @@ public interface IRepoAdministracion
     /// <summary>Bloquea la fila (<c>FOR UPDATE</c>) para que dos administradores no choquen.</summary>
     Task<Objetivo?> ObjetivoAdmin(UsuarioId id, CancellationToken ct = default);
 
+    /// <summary>
+    /// #626: si la cuenta es el único Administrador activo. Toma un candado para que dos administradores que se quitan
+    /// el rol (o se dan de baja o se bloquean) a la vez no se dejen el uno al otro sin nadie.
+    /// </summary>
+    Task<bool> EsUltimoAdministrador(UsuarioId id, CancellationToken ct = default);
+
     Task AsignarRolUsuario(UsuarioId id, string clave, CancellationToken ct = default);
 
     /// <summary><c>true</c> = bloqueo administrativo; <c>false</c> = vuelve a su estado previo y limpia intentos.</summary>
