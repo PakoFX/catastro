@@ -144,6 +144,16 @@ public sealed class OrdenTrabajo
         Estado = ConMotivo(motivo, EstadoOt.Cancelada);
     }
 
+    /// <summary>RF-MOV-10 (#692): el Gestor canceló el alta de un bien exento antes de enviar el trazo.</summary>
+    public void CancelarPorSolicitante(string motivo)
+    {
+        if (Estado is not (EstadoOt.Abierta or EstadoOt.EnTrazo))
+        {
+            throw new TransicionInvalida("orden de trabajo", EnumBd.Texto(Estado), "cancelar");
+        }
+        Estado = ConMotivo(motivo, EstadoOt.Cancelada);
+    }
+
     private EstadoOt ConMotivo(string motivo, EstadoOt a)
     {
         var m = motivo.Trim();

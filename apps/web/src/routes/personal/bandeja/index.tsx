@@ -51,7 +51,7 @@ function plazo(dias: number) {
  * su orden de trabajo. Baja, cambio de propietario y de zona no se trazan: su «Por autorizar» es el real.
  */
 function pasoTramite(t: { estado: string; tipo: string; orden?: { estado: string } | null }) {
-  if (t.estado === 'por_autorizar' && t.orden && ['alta', 'fusion', 'subdivision'].includes(t.tipo)) {
+  if (['pagado', 'por_autorizar'].includes(t.estado) && t.orden && ['alta', 'fusion', 'subdivision'].includes(t.tipo)) {
     if (['abierta', 'en_trazo'].includes(t.orden.estado)) return { etiqueta: 'Por trazar', tono: 'aviso' as const }
     if (t.orden.estado === 'por_autorizar') return { etiqueta: 'Plano por autorizar', tono: 'info' as const }
   }

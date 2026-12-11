@@ -91,11 +91,12 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
     /// <summary>
     /// Con el Gestor (BPMN G7): ya enviada a firma no se toca; si el Director la devuelve, se vuelve a editar.
     /// En el alta (MIG-12) se captura en la visita: con el trámite «por autorizar» (desde que se abre la orden) y la orden
-    /// abierta o en trazo. Antes del pago no hay visita; con el plano en manos del Director, ya no.
+    /// abierta o en trazo (el alta de oficio, en «pagado»). Antes del pago no hay visita; con el plano en manos del Director, ya no.
     /// </summary>
     private static async Task<bool> Editable(PgTx tx, Tramite t, CancellationToken ct) =>
         t.Tipo == TipoTramite.Alta
-            ? t.Estado == EstadoTramite.PorAutorizar && await tx.EstadoOrden(t.Id, ct) is "abierta" or "en_trazo"
+            ? (t.Estado == EstadoTramite.PorAutorizar || t.Estado == EstadoTramite.Pagado && await tx.EsDeOficio(t.Id, ct))
+                && await tx.EstadoOrden(t.Id, ct) is "abierta" or "en_trazo"
             : t.Estado is EstadoTramite.EnRevision or EstadoTramite.PorPagar or EstadoTramite.Pagado;
 
     /// <summary>
@@ -230,7 +231,11 @@ public sealed class ServicioCaptura(Pg pg, IReloj reloj)
                 ? "El trazo ya está con el Director; ya no se captura"
                 : $"El trámite está en «{t.Estado.Texto()}»; ya no se captura");
         }
-        await ServicioCasos.Llevar(tx, t, actor, ct);
+        // RF-MOV-10: el bien exento lo captura quien lo abrió; lo revisa el Director.
+        if (t.SolicitanteId != actor.UsuarioId || !await tx.EsDeOficio(t.Id, ct))
+        {
+            await ServicioCasos.Llevar(tx, t, actor, ct);
+        }
         var (tipo, _) = await tx.PredioParaCaptura(t.Id, ct) ?? throw new NoEncontrado("predio del trámite");
         var limpio = d with { Coeficientes = d.Coeficientes ?? [], Construcciones = d.Construcciones ?? [] };
         var (coeficientes, tipologias) = await tx.CatalogoCaptura(ct);

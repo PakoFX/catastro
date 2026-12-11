@@ -57,7 +57,7 @@ function Lista({
  * BPMN G7: con la captura guardada, el Gestor la envía a firma (la API dice cuándo con `enviable`).
  * MIG-12 (#311): en el alta es la captura de la visita; va con el trazo y se aplica cuando el Director autoriza el plano.
  */
-export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edita: boolean; onEnviada?: (d: DetalleTramiteOutput) => Promise<void> }) {
+export function CapturaCedula({ folio, edita, deOficio = false, onEnviada }: { folio: string; edita: boolean; deOficio?: boolean; onEnviada?: (d: DetalleTramiteOutput) => Promise<void> }) {
   const queryClient = useQueryClient()
   const consulta = useQuery(getCapturaCedulaQueryOptions(folio))
   const tramite = useQuery(getDetalleQueryOptions(folio)).data?.data
@@ -124,7 +124,7 @@ export function CapturaCedula({ folio, edita, onEnviada }: { folio: string; edit
         }}
       >
         {fijo && <SoloLectura estado={estado} edita={edita} alta={alta} deOtro={deOtro} />}
-        {alta && (
+        {alta && !deOficio && (
           <p className="text-sd text-muted-foreground">
             El ciudadano declaró: {etiquetaTerreno(c.declarado) ?? 'nada'}. Solo vale lo que captures en la visita.
           </p>

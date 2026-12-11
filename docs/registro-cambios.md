@@ -12,6 +12,21 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · El alta de un bien municipal, ejido o institución espera su trazo y se puede cancelar (#692)
+
+- **Qué cambió:**
+  - **Estados (ERS §14.3):** con el documento, el alta exenta pasa a `pagado` mientras el Gestor la traza, y a `por_autorizar` cuando envía el trazo. Si el Director lo regresa, vuelve a `pagado`. Antes saltaba a `por_autorizar` sin nada que autorizar.
+  - **Documento:** el Director lo aprueba al autorizar el trazo y queda en el historial de revisiones (migración 0105).
+  - **Cancelar:** el Gestor que la abrió la cancela desde el detalle mientras el trazo no esté con el Director; se cierran la orden y el borrador del predio. `cancelacion.puede` dice lo mismo que el servidor.
+  - **Reparto:** las altas exentas no se reparten a otro Gestor.
+  - **Pantalla:** sin «Cobros», sin «El ciudadano declaró» y sin los botones del caso que daban 403 a quien la abrió; el diálogo ya pide la colonia (opcional).
+- **Datos:** la migración 0105 regresa a `pagado` las altas exentas atoradas en `por_autorizar` sin trazo enviado (CAT-2026-000031).
+- **Por qué:** lo encontró Pako en la segunda revisión de QA.
+- **Pruebas:** integración `Rf_Mov_10_*`; e2e `alta-exenta.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`; las altas que la migración regresó a `pagado` hay que pasarlas a mano.
+
+
 ## 2026-12-10 · CI más rápido: las e2e prueban el build y se reparten en 6
 
 - **Qué cambió:**

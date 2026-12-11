@@ -5,6 +5,7 @@ import { CasoTramite, DatosCaso } from '@/components/tramites/CasoTramite'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
 import { OrdenVentanilla } from '@/components/pagos/OrdenVentanilla'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
+import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { CapturaCedula } from '@/components/tramites/CapturaCedula'
 import { ConsultaIne } from '@/components/tramites/ConsultaIne'
 import { CobrosMovimiento } from '@/components/tramites/CobrosMovimiento'
@@ -61,6 +62,8 @@ function TramiteBandeja() {
   const autoriza = permisos.includes('cobro:autorizar:todos')
   const reasigna = permisos.includes('caso:reasignar:todos')
   const t = detalle.data?.data
+  // RF-MOV-10: el alta que abre el Gestor (bien municipal, ejido o institución) es la única que pide este documento.
+  const deOficio = !!t?.requisitos.some((r) => r.clave === 'DOCUMENTO_EXENTO')
 
   async function actualizar(nuevo: DetalleTramiteOutput) {
     queryClient.setQueryData(getDetalleQueryKey(folio), { ...detalle.data, data: nuevo })
@@ -78,7 +81,7 @@ function TramiteBandeja() {
       ) : t ? (
         <FichaTramite
           tramite={t}
-          ayuda={AYUDA_PERSONAL[t.estado]}
+          ayuda={deOficio && t.estado === 'pagado' ? 'Sin cobro: falta trazar el predio y enviarlo a Dirección.' : AYUDA_PERSONAL[t.estado]}
           audiencia="personal"
           revisionesDocumento={puedeVerTodo ? <RevisionesDocumento folio={folio} /> : undefined}
           responsables={<Responsables gestor={t.gestor} director={t.director} />}
@@ -98,6 +101,7 @@ function TramiteBandeja() {
           trabajo={(
             <>
               <CasoTramite tramite={t} gestor={puedeRevisar} director={puedeFirmar} onCambio={() => detalle.refetch()} />
+              {exento && deOficio && <CancelarTramite tramite={t} onCancelado={actualizar} />}
               {sesion?.rol === 'GES' && permisos.includes('pago:referencia:todos') && t.sin_cuenta && (t.mio || !t.asignado) && (
                 <OrdenVentanilla folio={folio}
                   pagable={t.estado === 'por_pagar' || (t.tipo === 'alta' && t.estado === 'por_autorizar')}
@@ -106,10 +110,10 @@ function TramiteBandeja() {
               {reasigna && !['emitido', 'rechazado', 'vencido', 'cancelado'].includes(t.estado) && (
                 <ReasignarCaso folio={folio} asignado={t.asignado} onCambio={() => detalle.refetch()} />
               )}
-              {(edita || puedeFirmar) && (t.tipo === 'cedula' ? !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) : t.tipo === 'alta' && ['por_autorizar', 'emitido'].includes(t.estado)) && (
-                <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} onEnviada={actualizar} />
+              {(edita || puedeFirmar) && (t.tipo === 'cedula' ? !['recibido', 'observaciones', 'cancelado', 'vencido'].includes(t.estado) : t.tipo === 'alta' && ['por_autorizar', 'emitido', ...(deOficio ? ['pagado'] : [])].includes(t.estado)) && (
+                <CapturaCedula key={`captura-${t.estado}`} folio={folio} edita={edita} deOficio={deOficio} onEnviada={actualizar} />
               )}
-              {(propone || autoriza) && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
+              {(propone || autoriza) && !deOficio && ['alta', 'fusion', 'subdivision'].includes(t.tipo) && (
                 <CobrosMovimiento key={`cobros-${t.estado}`} folio={folio} propone={propone} autoriza={autoriza} onCambio={() => detalle.refetch()} />
               )}
               {puedeFirmar && t.estado === 'por_autorizar' && ['cedula', 'no_adeudo'].includes(t.tipo) && <FirmaDirector tramite={t} onCambio={actualizar} />}

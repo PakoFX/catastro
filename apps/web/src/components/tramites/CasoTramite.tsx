@@ -100,7 +100,9 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
       (e) => toast.error(interpretarError(e).message),
     )
 
-  const trabajable = gestor && (c.mio || !c.asignado)
+  // RF-MOV-10: quien abrió el alta de un bien exento la traza, pero nadie atiende su propio trámite: la API daría 403.
+  const propio = gestor && t.cancelacion != null
+  const trabajable = gestor && !propio && (c.mio || !c.asignado)
   const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
   const pendiente = c.visitas.find((v) => v.procede == null)
   const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
@@ -112,7 +114,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   return (
     <Panel titulo="Caso">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="wrap-anywhere text-b1">{gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
+        <p className="wrap-anywhere text-b1">{propio && !c.asignado ? 'Lo abriste tú.' : gestor && c.mio ? 'Lo llevas tú.' : c.asignado ? `Gestor asignado: ${c.asignado}.` : gestor ? 'Está libre.' : 'El caso aún no tiene Gestor asignado.'}</p>
         {gestor && (c.mio ? (
           <DialogoMotivo
             disparador={<Button variant="outline">Soltar caso</Button>}
@@ -124,7 +126,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             accion={async (motivo) => listo((await soltar.mutateAsync({ folio, data: { motivo } })).data, 'Caso libre')}
           />
         ) : (
-          !c.asignado && (
+          !propio && !c.asignado && (
             <Button disabled={tomar.isPending} onClick={() => directo(tomar.mutateAsync({ folio }), 'El caso es tuyo')}>
               Tomar caso
             </Button>
@@ -136,7 +138,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
           <span className="font-semibold">El Director lo devolvió:</span> {c.devolucion}
         </p>
       )}
-      {gestor && !c.mio && c.asignado && (
+      {gestor && !propio && !c.mio && c.asignado && (
         <p className="text-sd text-muted-foreground">
           Puedes aprobar o rechazar los documentos del expediente sin tomar el caso; el responsable sigue siendo {c.asignado}.
         </p>
