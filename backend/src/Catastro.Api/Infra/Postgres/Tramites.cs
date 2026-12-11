@@ -264,6 +264,9 @@ public sealed partial class PgTx : IRepoTramites
 
     private sealed record FilaPredioTramite(long PredioId, long TitularId);
 
+    public Task BloquearPredio(string llave, CancellationToken ct = default) =>
+        Conexion.ExecuteAsync(Cmd("SELECT pg_advisory_xact_lock(hashtext('tramite_predio'), hashtext(@llave))", new { llave }, ct));
+
     public Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default) =>
         // RLS limita a los trámites que el actor ve; el de un copropietario no choca. Basta para cédula/no adeudo.
         Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(

@@ -799,6 +799,35 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(Texto(tr, "estado") == "emitido", tr.ToString());
     }
 
+    /// <summary>#633/#637: varias solicitudes iguales a la vez (doble clic) crean un solo trámite; las demás, 409.</summary>
+    [Fact]
+    public async Task SolicitudesSimultaneasCreanUnSoloTramite()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (compradorHttp, _, _) = await Con(api, Rol.Ciudadano);
+        async Task<HttpStatusCode[]> AlMismoTiempo(int n, Func<Task<(HttpStatusCode Estado, JsonElement Cuerpo)>> pedir) =>
+            [.. (await Task.WhenAll(Enumerable.Range(0, n).Select(_ => pedir()))).Select(r => r.Estado)];
+        void UnoYElRestoConflicto(HttpStatusCode[] estados)
+        {
+            Assert.Equal(1, estados.Count(e => e == HttpStatusCode.Created));
+            Assert.All(estados.Where(e => e != HttpStatusCode.Created), e => Assert.Equal(HttpStatusCode.Conflict, e));
+        }
+
+        var (cedulaId, cedula) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(cedulaId);
+        UnoYElRestoConflicto(await AlMismoTiempo(6, () => Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "cedula", predio = cedula })));
+
+        var (bajaId, baja) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(bajaId);
+        UnoYElRestoConflicto(await AlMismoTiempo(5, () =>
+            Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "baja", predios = new[] { baja }, causa = "duplicado" })));
+
+        var (vendidoId, _) = await Escenario.Predio(ciu);
+        await Escenario.AsignarClave(vendidoId);
+        var clave = await Escalar<string>("SELECT clave_catastral::text FROM cartografia.predio WHERE predio_id = @vendidoId", new { vendidoId });
+        UnoYElRestoConflicto(await AlMismoTiempo(4, () => Pedir(compradorHttp, "POST", "/api/v1/tramites/cambio-propietario", new { clave })));
+    }
+
     /// <summary>RF-MOV-05 (movimientos.rs): baja sin adeudo y sin trazo; quien abrió la OT no la autoriza.</summary>
     [Fact]
     public async Task Rf_Mov_05_BajaSinAdeudoYSinTrazo()

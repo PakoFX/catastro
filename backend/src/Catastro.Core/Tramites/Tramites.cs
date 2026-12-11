@@ -449,6 +449,12 @@ public interface IRepoTramites
     /// <summary>#634: la cuenta actual ve (RLS) todos los predios del trámite, sin dar de baja.</summary>
     Task<bool> VePrediosDelTramite(TramiteId tramite, CancellationToken ct = default);
 
+    /// <summary>
+    /// #633/#637: forma en fila a quienes piden un trámite sobre el mismo predio (candado hasta el fin de la transacción).
+    /// Sin él, un doble clic revisaba «¿hay uno abierto?» dos veces antes de que existiera alguno y creaba dos.
+    /// </summary>
+    Task BloquearPredio(string llave, CancellationToken ct = default);
+
     /// <summary>RF-TRA-02: el predio tiene algún bimestre con saldo pendiente que aún no prescribe (30 bimestres).</summary>
     Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default);
 
