@@ -350,8 +350,8 @@ public static class ServicioTramites
     /// Ventanilla aprueba o rechaza un documento (RF-DOC-05). Al revisar el último, el trámite pasa solo:
     /// todo aprobado → por pagar (o por autorizar si es exento o es un movimiento); algo rechazado → observaciones.
     /// </summary>
-    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos
+    public static async Task<DetalleTramite> RevisarDocumento<TTx>(IAlmacen<TTx> almacen, IReloj reloj, string urlPublica, Contexto ctx, string folio, DocumentoId documento, EventoDocumento evento, string? titularDocumento = null, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos, IRepoAperturaMovimientos, IColaTrabajo
     {
         ArgumentNullException.ThrowIfNull(almacen);
         ArgumentNullException.ThrowIfNull(reloj);
@@ -410,10 +410,8 @@ public static class ServicioTramites
                 if (await tx.TramiteExento(t.Id, ct))
                 {
                     // Exento: no hay pago que esperar; el plazo de oposición corre desde hoy.
-                    var hoy = reloj.Hoy();
-                    var limite = await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct);
                     await tx.AbrirOrdenTrabajo(t.Id, t.Tipo, actor.UsuarioId, ct);
-                    await tx.AbrirOposicion(t.Id, limite, ct);
+                    await AbrirOposicion(tx, t.Id, reloj.Hoy(), urlPublica, ct);
                     cambio = t.Transicionar(EventoTramite.AprobarExento, actor, null);
                     break;
                 }
@@ -447,6 +445,20 @@ public static class ServicioTramites
         var d = await tx.DetalleTramite(folio, ct) ?? throw new NoEncontrado("trámite");
         await tx.Confirmar(ct);
         return d;
+    }
+
+    /// <summary>
+    /// RF-MOV-02: abre el plazo de oposición de un cambio de propietario, pagado o exento, y avisa por correo a quien
+    /// se puede oponer (EVE-12, #760). Los avisos salen por la cola, en la misma transacción.
+    /// </summary>
+    internal static async Task AbrirOposicion<TTx>(TTx tx, TramiteId tramite, DateOnly hoy, string urlPublica, CancellationToken ct)
+        where TTx : IRepoTramites, IRepoAperturaMovimientos, IColaTrabajo
+    {
+        await tx.AbrirOposicion(tramite, await tx.Vencimiento(hoy, DiasHabiles.PlazoOposicion, ct), ct);
+        foreach (var (correo, clave, plazo, vecino) in await tx.AvisosOposicion(tramite, ct))
+        {
+            await tx.Encolar(Correos.AvisoOposicion(correo, clave, plazo, vecino, $"{urlPublica.TrimEnd('/')}/mis-predios"), null, ct);
+        }
     }
 
     /// <summary>RF-DOC-07: revisiones manuales del expediente, si quien pide ve el trámite (RLS).</summary>

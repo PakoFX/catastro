@@ -1185,8 +1185,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     private sealed record Caso(long Predio, string Folio, long Ot, PersonaId Vendedor, HttpClient VendedorHttp, PersonaId Comprador, HttpClient CompradorHttp);
 
     /// <summary>Predio con clave del vendedor; el comprador pide el cambio y ventanilla aprueba (cambio_propietario.rs::caso).</summary>
-    /// <param name="antesDePagar">Se llama con el predio y su dueño justo antes de pagar, cuando se abre el plazo de oposición.</param>
-    private async Task<Caso> CasoCambio(HttpClient ven, Func<long, PersonaId, Task>? antesDePagar = null)
+    /// <param name="antesDePagar">Se llama con el predio y su dueño justo antes de que se abra el plazo de oposición.</param>
+    /// <param name="exento">El predio no paga: el plazo se abre al aprobar el expediente.</param>
+    private async Task<Caso> CasoCambio(HttpClient ven, Func<long, PersonaId, Task>? antesDePagar = null, bool exento = false)
     {
         var (vc, _, v) = await Con(api, Rol.Ciudadano);
         var (cc, _, c) = await Con(api, Rol.Ciudadano);
@@ -1218,14 +1219,25 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(claves.Contains("INE") && claves.Contains("ESCRITURA"), t.ToString());
 
         var folio = Texto(t, "folio");
-        t = await ExpedienteAprobado(cc, ven, t);
-        Assert.True(Texto(t, "estado") == "por_pagar", t.ToString());
-        Assert.Equal("Hay un cambio de propietario en curso", await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
-        if (antesDePagar is not null)
+        if (exento)
         {
-            await antesDePagar(predio, v);
+            await Escenario.Sql("UPDATE cartografia.predio SET tipo_registro = 'ejido' WHERE predio_id = @predio", new { predio });
+            if (antesDePagar is not null)
+            {
+                await antesDePagar(predio, v);
+            }
         }
-        await Pagar(cc, folio);
+        t = await ExpedienteAprobado(cc, ven, t);
+        Assert.True(Texto(t, "estado") == (exento ? "por_autorizar" : "por_pagar"), t.ToString());
+        Assert.Equal("Hay un cambio de propietario en curso", await Escalar<string?>("SELECT cartografia.motivo_no_movimiento('baja', ARRAY[@predio]::bigint[])", new { predio }));
+        if (!exento)
+        {
+            if (antesDePagar is not null)
+            {
+                await antesDePagar(predio, v);
+            }
+            await Pagar(cc, folio);
+        }
         Assert.True(await Escalar<int>(
             "SELECT plazo - catalogo.hoy() FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }) >= 19, "15 días hábiles");
         var ot = await Escalar<long>(
@@ -1443,9 +1455,12 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     /// <summary>
     /// EVE-12 (RF-MOV-02): al abrir el plazo se encola un correo para el dueño con cuenta y para el vecino con cuenta;
     /// ninguno para el comprador, para un vecino que no ve sus predios en la web ni para un copropietario sin cuenta.
+    /// #760: igual si el cambio se pagó que si el predio es exento.
     /// </summary>
-    [Fact]
-    public async Task Eve_12_AvisoDeOposicionPorCorreo()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Eve_12_AvisoDeOposicionPorCorreo(bool exento)
     {
         var (ven, _, _) = await Con(api, Rol.Gestor);
         var (_, _, vecinoId) = await Con(api, Rol.Ciudadano);
@@ -1475,7 +1490,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
                 SELECT persona_id, @predio, 'copropietario', 40 FROM p
                 """,
                 new { curp = Escenario.CurpUnica().Valor, predio });
-        });
+        }, exento);
         async Task<string[]> Asuntos(PersonaId persona)
         {
             await using var c = Dueno();

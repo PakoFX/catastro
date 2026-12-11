@@ -539,6 +539,9 @@ public interface IRepoAperturaMovimientos
     /// <summary>RF-MOV-02: desde hoy corre el plazo para que el propietario se oponga.</summary>
     Task AbrirOposicion(TramiteId tramite, DateOnly plazo, CancellationToken ct = default);
 
+    /// <summary>EVE-12: a quién se le avisa que puede oponerse, con la clave, el plazo y si es vecino.</summary>
+    Task<IReadOnlyList<(Valores.Correo Correo, string Clave, DateOnly Plazo, bool Vecino)>> AvisosOposicion(TramiteId tramite, CancellationToken ct = default);
+
     /// <summary>Por qué un cambio de propietario no puede seguir; <c>null</c> si puede.</summary>
     Task<string?> MotivoNoCambio(TramiteId tramite, CancellationToken ct = default);
 
