@@ -13,6 +13,25 @@ public enum EstadoUsuario
     Baja,
 }
 
+/// <summary>#772: qué pasó al pedir un código de recuperación.</summary>
+public enum ResultadoCodigo
+{
+    /// <summary>Se guardó el código; hay que mandarlo a <see cref="EnvioCodigo.Correo"/>.</summary>
+    Enviado,
+
+    /// <summary>El último código salió hace poco: hay que esperar <see cref="EnvioCodigo.EsperaSegundos"/>.</summary>
+    Espera,
+
+    /// <summary>El enlace ya gastó sus envíos de código.</summary>
+    Agotado,
+
+    /// <summary>El enlace no existe, venció, se usó, se anuló o gastó sus intentos.</summary>
+    NoSirve,
+}
+
+/// <summary>#772: resultado de pedir un código.</summary>
+public sealed record EnvioCodigo(ResultadoCodigo Resultado, Correo? Correo = null, int EsperaSegundos = 0);
+
 /// <summary>#768: desde dónde llegó un inicio de sesión. El agente se recorta a 256 caracteres.</summary>
 public sealed record OrigenAcceso(System.Net.IPAddress? Ip, string? Agente)
 {
@@ -305,10 +324,11 @@ public interface IRepoCuentas
     Task<Usuario?> UsuarioPorIdentificador(IdentificadorAcceso id, CancellationToken ct = default);
 
     /// <summary>
-    /// RF-CTA-11: guarda el código de un enlace de recuperación vigente y dice a qué correo mandarlo. <c>null</c> si el
-    /// enlace no sirve o ya gastó sus envíos.
+    /// RF-CTA-11: guarda el código de un enlace de recuperación vigente y dice a qué correo mandarlo. Si el enlace no
+    /// sirve, ya gastó sus envíos o el último código salió hace menos de <see cref="ReglasCuentas.SegundosEntreCodigos"/>
+    /// segundos (#772), no guarda nada y dice por qué.
     /// </summary>
-    Task<Correo?> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
+    Task<EnvioCodigo> FijarCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);
 
     /// <summary>RF-CTA-11: usa el enlace solo con el código correcto; si no, cuenta el intento.</summary>
     Task<UsoCodigo> ConsumirTokenConCodigo(byte[] tokenHash, byte[] codigoHash, DateTimeOffset ahora, CancellationToken ct = default);

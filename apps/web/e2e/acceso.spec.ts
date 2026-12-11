@@ -125,7 +125,7 @@ test('RF-CTA-04 · después del registro el reenvío espera dos minutos y reinic
     await enviar.click()
     await expect(reloj).toHaveText('Puedes reenviar en 02:00.')
     await expect(enviar).toBeDisabled()
-    await expect(page.getByText('Si la cuenta está por verificar, te llegará un enlace nuevo.')).toBeVisible()
+    await expect(page.getByText('Si la cuenta está por verificar, te llegará un enlace nuevo y el anterior dejará de servir.')).toBeVisible()
   })
   expect(reenvios).toBe(1)
 })

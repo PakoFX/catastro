@@ -563,24 +563,95 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.NoContent, (await Login(u.Correo, Clave)).Estado);
     }
 
-    /// <summary>RF-CTA-11: tres envíos por enlace, solo vale el último código y no sirve con otro enlace.</summary>
+    /// <summary>Hace como si el último código del enlace se hubiera mandado hace más de un minuto (#772).</summary>
+    private static Task PasarEsperaDeCodigo(string token) => Escenario.Sql(
+        "UPDATE seguridad.token_un_uso SET codigo_enviado_en = codigo_enviado_en - interval '2 minutes' WHERE token_hash = sha256(convert_to(@token, 'UTF8'))",
+        new { token });
+
+    private async Task<long> CodigosEnviados(string correo) =>
+        await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", correo);
+
+    /// <summary>
+    /// RF-CTA-11: tres envíos por enlace con 60 s entre ellos (#772), solo vale el último código y no sirve con otro
+    /// enlace. Pedir un enlace nuevo anula el anterior, con todo y su código.
+    /// </summary>
     [Fact]
     public async Task Rf_Cta_11_TresEnviosYCodigoLigadoASuEnlace()
     {
         var u = await Usuario(Rol.Ciudadano);
         var token = await EnlaceRecuperacion(u.Correo, u.Correo);
-        for (var i = 0; i < 4; i++)
+        await PedirCodigo(token, u.Correo);
+        for (var i = 0; i < 2; i++)
         {
+            await PasarEsperaDeCodigo(token);
             await PedirCodigo(token, u.Correo);
         }
-        Assert.Equal(3, await Escalar<long>("SELECT count(*) FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Tu código%'", u.Correo));
-        var codigo = await PedirCodigo(token, u.Correo);
+        Assert.Equal(3, await CodigosEnviados(u.Correo));
+        var codigo = System.Text.RegularExpressions.Regex.Match(
+            await Escalar<string>("SELECT payload->>'texto' FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo ORDER BY trabajo_id DESC LIMIT 1", u.Correo),
+            @"\b\d{6}\b").Value;
+        // El cuarto ya no sale, y la respuesta lo dice.
+        await PasarEsperaDeCodigo(token);
+        var (agotado, problema) = await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token });
+        Assert.Equal(HttpStatusCode.Conflict, agotado);
+        Assert.Contains("Pide un enlace nuevo", problema.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(3, await CodigosEnviados(u.Correo));
+
         await PasarVentanaDeRecuperacion(u.Id);
         var otro = await EnlaceRecuperacion(u.Correo, u.Correo);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(otro, codigo, "otra-contrasena-nueva")).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(token, codigo, "otra-contrasena-nueva")).Estado);
-        // Un enlace que no existe responde igual y no manda nada.
-        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token = "no-existe" })).Estado);
+        // #772: el enlace nuevo anuló el anterior: su código ya no sirve y tampoco manda otro.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Restablecer(token, codigo, "otra-contrasena-nueva")).Estado);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token })).Estado);
+        var nuevo = await PedirCodigo(otro, u.Correo);
+        Assert.Equal(HttpStatusCode.NoContent, (await Restablecer(otro, nuevo, "otra-contrasena-nueva")).Estado);
+        // Un enlace que no existe dice que no sirve y no manda nada.
+        var (noExiste, p) = await Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token = "no-existe" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noExiste);
+        Assert.True(p.GetProperty("campos").TryGetProperty("token", out _), p.ToString());
+    }
+
+    /// <summary>#772: un doble clic (o cinco a la vez) en «Enviar código» manda un solo código y dice cuánto esperar.</summary>
+    [Fact]
+    public async Task Rf_Cta_11_ClicsSeguidosMandanUnSoloCodigo()
+    {
+        var u = await Usuario(Rol.Ciudadano);
+        var token = await EnlaceRecuperacion(u.Correo, u.Correo);
+        var respuestas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Pedir("POST", "/api/v1/cuentas/restablecer/codigo", null, new { token })));
+        Assert.All(respuestas, r => Assert.Equal(HttpStatusCode.Accepted, r.Estado));
+        Assert.Equal(1, respuestas.Count(r => r.Cuerpo.GetProperty("enviado").GetBoolean()));
+        Assert.All(respuestas, r => Assert.InRange(r.Cuerpo.GetProperty("espera_segundos").GetInt32(), 1, 60));
+        Assert.Equal(1, await CodigosEnviados(u.Correo));
+
+        // Pasado el minuto, sí sale otro.
+        await PasarEsperaDeCodigo(token);
+        await PedirCodigo(token, u.Correo);
+        Assert.Equal(2, await CodigosEnviados(u.Correo));
+    }
+
+    /// <summary>
+    /// #772: reenviar la verificación anula el enlace anterior. Ya verificada la cuenta, el enlace viejo dice que el correo
+    /// ya está confirmado (#681), sin cambiar nada.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_04_ReenviarAnulaElEnlaceAnterior()
+    {
+        var correo = $"{Guid.CreateVersion7():N}@correo.mx";
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp = Escenario.CurpUnica().Valor, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+        var viejo = Token(await UltimoHtmlPara(correo));
+        await Escenario.Sql("UPDATE seguridad.token_un_uso SET expira = expira - interval '5 minutes' WHERE usuario_id = (SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext)", new { correo });
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir("POST", "/api/v1/cuentas/reenviar-verificacion", null, new { correo })).Estado);
+        var nuevo = Token(await UltimoHtmlPara(correo));
+        Assert.NotEqual(viejo, nuevo);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = viejo })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Login(correo, Clave)).Estado); // sigue sin verificar
+        var (ok, cuerpo) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = nuevo });
+        Assert.Equal(HttpStatusCode.OK, ok);
+        Assert.False(cuerpo.GetProperty("ya_verificado").GetBoolean());
+        var (despues, otra) = await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = viejo });
+        Assert.Equal(HttpStatusCode.OK, despues);
+        Assert.True(otra.GetProperty("ya_verificado").GetBoolean());
     }
 
     /// <summary>RF-CTA-10: se entra y se recupera con CURP o RFC; el enlace llega al correo de la cuenta.</summary>
@@ -1452,11 +1523,11 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await tx.RegistrarFalloAcceso(id, ahora);
         Assert.Throws<Prohibido>(() => tx.UsuarioPorCorreo(correo).Result!.PuedeIntentar(ahora));
 
-        // Token: se consume una sola vez y no después de expirar.
+        // Token: se consume una sola vez y no después de expirar. #772: el más nuevo anula al anterior.
         var (bueno, viejo) = (Hash.Sha256($"bueno-{id}"), Hash.Sha256($"viejo-{id}"));
         var p = PropositoToken.VerificarCorreo;
-        await tx.CrearToken(id, p, bueno, ahora + p.Vigencia());
         await tx.CrearToken(id, p, viejo, ahora.AddMinutes(-1));
+        await tx.CrearToken(id, p, bueno, ahora + p.Vigencia());
         Assert.Equal(id, await tx.ConsumirToken(p, bueno, ahora));
         Assert.Null(await tx.ConsumirToken(p, bueno, ahora));
         Assert.Null(await tx.ConsumirToken(p, viejo, ahora));

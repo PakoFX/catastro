@@ -56,7 +56,8 @@ public sealed class CuentasModulo : IModulo
             .WithSummary("Fija la contraseña nueva con el token del enlace y el código del correo, y cierra todas las sesiones.")
             .ProducesProblem(422);
         g.MapPost("/cuentas/restablecer/codigo", EnviarCodigo).WithName("enviar_codigo")
-            .WithSummary("Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.");
+            .WithSummary("Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos). #772: 202 dice si se mandó y cuánto esperar para otro; 409 si ya se gastaron los envíos; 422 si el enlace ya no sirve.")
+            .ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/sesiones/actual/totp", IniciarTotp).WithName("iniciar_totp")
             .WithSummary("Genera un secreto TOTP para enrolar la app autenticadora (aún no se guarda).")
             .ProducesProblem(409);
@@ -196,11 +197,11 @@ public sealed class CuentasModulo : IModulo
         return TypedResults.NoContent();
     }
 
-    private static async Task<Accepted> EnviarCodigo(
+    private static async Task<Accepted<EnvioDeCodigo>> EnviarCodigo(
         SolicitudVerificacion s, Anonimo anonimo, Pg pg, PuertosCuentas p, CancellationToken ct)
     {
-        await ServicioCuentas.EnviarCodigo(pg, p, anonimo.Ctx, s.Token, ct);
-        return TypedResults.Accepted((string?)null);
+        var (enviado, espera) = await ServicioCuentas.EnviarCodigo(pg, p, anonimo.Ctx, s.Token, ct);
+        return TypedResults.Accepted((string?)null, new EnvioDeCodigo(enviado, espera));
     }
 
     private static async Task<NoContent> Restablecer(
