@@ -223,6 +223,28 @@ public class DocumentosPruebas
         Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(EstadoDocumento.Rechazado, new EventoDocumento.Vencer(), null));
     }
 
+    /// <summary>#766: lo aprobado por error se rechaza con su motivo; aprobarlo otra vez no.</summary>
+    [Theory]
+    [InlineData(EstadoDocumento.AprobadoManual)]
+    [InlineData(EstadoDocumento.AprobadoAutomatico)]
+    public void LoAprobadoSeRechazaConMotivo(EstadoDocumento aprobado)
+    {
+        Assert.Throws<Validacion>(() => Documentos.Aplicar(aprobado, new EventoDocumento.Rechazar(""), Ven));
+        var c = Documentos.Aplicar(aprobado, new EventoDocumento.Rechazar("No era el documento"), Ven);
+        Assert.Equal((EstadoDocumento.Rechazado, "No era el documento"), (c.Estado, c.MotivoRechazo));
+        Assert.Throws<TransicionInvalida>(() => Documentos.Aplicar(aprobado, new EventoDocumento.AprobarManual(), Ven));
+        Assert.Throws<Prohibido>(() => Documentos.Aplicar(aprobado, new EventoDocumento.Rechazar("No era"), null));
+    }
+
+    /// <summary>#766: solo el Gestor retira la petición y solo desde observaciones regresa a revisión.</summary>
+    [Fact]
+    public void RetirarLaPeticionRegresaARevision()
+    {
+        Assert.Equal(EstadoTramite.EnRevision, MaquinaTramite.Aplicar(EstadoTramite.Observaciones, EventoTramite.RetirarPeticion));
+        Assert.Throws<TransicionInvalida>(() => MaquinaTramite.Aplicar(EstadoTramite.PorPagar, EventoTramite.RetirarPeticion));
+        Assert.Equal(new Quien.DelRol(Rol.Gestor), EventoTramite.RetirarPeticion.Quien(TipoTramite.Cedula));
+    }
+
     [Fact]
     public void ArchivoPorContenido()
     {

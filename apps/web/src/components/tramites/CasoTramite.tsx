@@ -14,6 +14,7 @@ import {
   getCasoTramiteQueryOptions,
   useOponerseEnVentanilla,
   usePedirDocumento,
+  useRetirarDocumento,
   useProgramarVisita,
   useRechazarTramite,
   useRegistrarVisita,
@@ -76,10 +77,11 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const { folio } = t
   const queryClient = useQueryClient()
   const consulta = useQuery(getCasoTramiteQueryOptions(folio))
-  const [tomar, soltar, pedir, programar, registrar, rechazar, oponerse, reenviar] = [
+  const [tomar, soltar, pedir, retirar, programar, registrar, rechazar, oponerse, reenviar] = [
     useTomarCaso(),
     useSoltarCaso(),
     usePedirDocumento(),
+    useRetirarDocumento(),
     useProgramarVisita(),
     useRegistrarVisita(),
     useRechazarTramite(),
@@ -195,6 +197,18 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
               { nombre: 'motivo', etiqueta: 'Para qué se necesita', tipo: 'area', minimo: 5 },
             ]}
             accion={conConflicto(async (v: Record<string, string>) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido'))}
+          />
+        )}
+        {/* #766: lo pedido por error se retira mientras el solicitante no haya subido nada. */}
+        {trabajable && ['en_revision', 'observaciones'].includes(t.estado) && (c.retirables?.length ?? 0) > 0 && (
+          <DialogoFormulario
+            disparador={<Button variant="outline">Retirar documento pedido</Button>}
+            titulo="Retirar un documento pedido"
+            descripcion="Solo lo que el solicitante todavía no sube. Si no queda nada más por corregir, el trámite vuelve a revisión."
+            confirmar="Retirar"
+            variante="destructive"
+            campos={[{ nombre: 'clave', etiqueta: 'Documento', tipo: 'opciones', opciones: (c.retirables ?? []).map((d) => ({ valor: d.clave, etiqueta: d.nombre })) }]}
+            accion={conConflicto(async (v: Record<string, string>) => listo((await retirar.mutateAsync({ folio, clave: v.clave! })).data, 'Petición retirada'))}
           />
         )}
         {trabajable && llevaVisita && (!pendiente || porLlegar) && (

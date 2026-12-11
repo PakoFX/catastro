@@ -67,6 +67,8 @@ test('#684 · revisar un documento de un caso libre avisa que ahora lo llevas', 
   await page.goto(`/personal/bandeja/${FOLIO}`)
   await expect(page.getByText('Está libre.')).toBeVisible()
   await page.getByRole('button', { name: 'Aprobar Predial' }).click()
+  // #766: aprobar se confirma.
+  await page.getByRole('dialog').getByRole('button', { name: 'Aprobar' }).click()
   await expect(page.getByText('El caso estaba libre: ahora lo llevas tú')).toBeVisible()
   await expect(page.getByText('Lo llevas tú.', { exact: true })).toBeVisible()
 })

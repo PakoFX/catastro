@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Aprobar un documento y pedir uno ya tienen vuelta (#766)
+
+- **Qué cambió:**
+  - **Rechazar lo aprobado:** un documento aprobado (a mano o por el sistema) se puede rechazar con su motivo mientras el trámite siga «en revisión» (`Documentos.Aplicar` acepta `Rechazar` desde `aprobado_*`). No se puede si los cobros están con el Director. Al terminar de revisar, el trámite pasa a observaciones como con cualquier rechazo.
+  - **Retirar lo pedido:** `DELETE /api/v1/tramites/{folio}/documentos-solicitados/{clave}` (`retirar_documento`) borra la petición del Gestor mientras el solicitante no haya subido nada de ese tipo desde que se pidió (409 si ya lo subió). Si el trámite quedó en observaciones por esa petición y no queda otra cosa que corregir, vuelve a «en revisión» con el evento nuevo `RetirarPeticion`. La migración 0131 da el permiso de borrar y la política `solicitado_retirar` (solo el Gestor, solo sin entrega). `CasoTramite` trae `retirables`.
+  - **Web:** «Aprobar» abre una confirmación; lo aprobado muestra «Rechazar» mientras el trámite está en revisión; el caso tiene «Retirar documento pedido».
+- **Por qué:** aprobar era un clic sin confirmar y sin regreso, y un documento pedido por error dejaba al solicitante obligado a subir algo o al trámite vencido.
+- **Pruebas:** `DocumentosPruebas.LoAprobadoSeRechazaConMotivo`, `DocumentosPruebas.RetirarLaPeticionRegresaARevision`, `TramitesPruebas.Doc_766_LoAprobadoSeRechazaMientrasSigaEnRevision` y `TramitesPruebas.Doc_766_LoPedidoPorErrorSeRetiraYVuelveARevision`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert` del commit. La migración 0131 se deshace con otra que quite la política `solicitado_retirar` y el `GRANT DELETE`; las peticiones ya retiradas no regresan.
+
 ## 2026-12-11 · El ciudadano elimina su cuenta y puede registrarse otra vez con los mismos datos (#837)
 
 - **Qué cambió:**
@@ -23,7 +34,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Módulo de César (Cuentas):** `Dominio/Cuentas/{CuentasModulo,Servicio,Modelo}.cs`, `Infra/Postgres/Cuentas.cs`, `IRepoCuentas`, `Correos.cs`, `_publico/identidad.tsx` y `seguridad.probar_identidad`. Lo tomó Miguel porque César estaba con otros flujos (pedido de Pako).
 - **Por qué:** Evelyn pidió que una persona pueda eliminar su cuenta y crear otra con los mismos datos; la baja del Administrador es reversible y no libera la CURP ni el correo (#837).
 - **Pruebas:** `EliminarCuentaPruebas` (trámite abierto → 409; contraseña errónea → 422 y cuenta el intento; elimina, cierra sesión, ya no entra, llega el correo y la bitácora; el Administrador la ve eliminada y no la reactiva; se registra otra vez con el mismo correo, CURP y celular y, al probar su identidad, queda con la misma persona; con TOTP pide segundo factor; el personal no se elimina), `AdministracionPruebas.Reactivacion` y e2e `eliminar-cuenta.spec.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `b9bab5d`.
 - **Cómo revertirlo:** `git revert <primero>^..<último>` (3 commits). La migración 0133 no se revierte sola: las cuentas ya eliminadas siguen en `baja` con el correo cambiado.
 
 ---
