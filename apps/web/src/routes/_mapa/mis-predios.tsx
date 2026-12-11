@@ -17,12 +17,14 @@ import { ListaMisPredios } from '@/components/predios/ListaMisPredios'
 import { TramitesDelPredio } from '@/components/predios/TramitesDelPredio'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getMiIdentidadQueryKey } from '@/lib/api/endpoints/cuentas/cuentas'
 import { getMisGeometriasQueryKey, getMisGeometriasQueryOptions } from '@/lib/api/endpoints/mapa/mapa'
 import { getFichaQueryOptions, getMisPrediosQueryKey, getMisPrediosQueryOptions } from '@/lib/api/endpoints/predios/predios'
 import type { DetalleTramiteOutput, MiPredioOutput } from '@/lib/api/modelos'
 import { tipoServicio } from '@/lib/fichas-servicios'
 import { useConsultaMedios } from '@/lib/pantalla'
 import { PERMISOS_MIS_PREDIOS, puedeAbrirServicio } from '@/lib/roles'
+import { consultaSesion } from '@/lib/sesion'
 import { exigirSesion } from '@/lib/sesion-guardia'
 import { cn } from '@/lib/utils'
 
@@ -68,7 +70,9 @@ function MisPredios() {
   }
 
   async function vinculado(p: MiPredioOutput) {
-    await Promise.all([getMisPrediosQueryKey(), getMisGeometriasQueryKey()].map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+    // Vincular puede probar la identidad: sin refrescarla, el aviso «valida tu identidad» se quedaba hasta recargar.
+    const claves = [getMisPrediosQueryKey(), getMisGeometriasQueryKey(), getMiIdentidadQueryKey(), consultaSesion().queryKey]
+    await Promise.all(claves.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
     seleccionar(p.uuid)
     toast.success('Predio vinculado')
   }
