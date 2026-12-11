@@ -113,7 +113,15 @@ function DetalleUsuario() {
         </dl>
       </Panel>
 
-      {u.estado === 'baja' ? (
+      {d.eliminada_en ? (
+        // #837: la eliminó su dueño; no se reactiva. Si quiere volver, se registra otra vez.
+        <Panel titulo="Acciones">
+          <p className="text-muted-foreground">
+            Su dueño eliminó esta cuenta el {formatoFecha(d.eliminada_en)}. Conserva su historial, pero no se reactiva: si la persona quiere volver, se
+            registra otra vez con sus datos.
+          </p>
+        </Panel>
+      ) : u.estado === 'baja' ? (
         <Panel titulo="Acciones">
           <p className="text-muted-foreground">
             La cuenta está dada de baja: conserva su historial y no puede entrar ni cambiarse. Si la persona lo pide, puedes
