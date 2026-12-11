@@ -7,6 +7,7 @@ using Catastro.Core.Pagos;
 using Catastro.Core.Puertos;
 using Catastro.Core.Tramites;
 using Catastro.Core.Valores;
+using Npgsql;
 
 namespace Catastro.Api.Dominio.Pagos;
 
@@ -438,6 +439,30 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
         Contexto ctx, string folio, MetodoCargo metodo, Correo? correoVentanilla, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        // #642: los cargos de un trámite se crean de uno en uno. Sin esto, dos SPEI en paralelo pasaban los dos la revisión
+        // de «¿hay una referencia viva?» antes de que existiera alguna y quedaban dos CLABE vivas para la misma orden.
+        // Candado de sesión en una conexión aparte: no deja ninguna transacción abierta mientras se llama a Openpay.
+        await using var candado = await pg.Fuente.OpenConnectionAsync(ct);
+        await using (var bloquear = new NpgsqlCommand("SELECT pg_advisory_lock(hashtext('cargo_tramite'), hashtext($1))", candado))
+        {
+            bloquear.Parameters.Add(new NpgsqlParameter { Value = folio });
+            bloquear.CommandTimeout = 60;
+            await bloquear.ExecuteNonQueryAsync(ct);
+        }
+        try
+        {
+            return await CrearCargoTramiteFormado(ctx, folio, metodo, correoVentanilla, ct);
+        }
+        finally
+        {
+            await using var soltar = new NpgsqlCommand("SELECT pg_advisory_unlock_all()", candado);
+            await soltar.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task<(CargoPasarela Cargo, MetodoPago Metodo)> CrearCargoTramiteFormado(
+        Contexto ctx, string folio, MetodoCargo metodo, Correo? correoVentanilla, CancellationToken ct)
+    {
         var actor = ctx.ExigirActor();
         OrdenPago orden;
         long intentos;

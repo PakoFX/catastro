@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Pagos: dos SPEI a la vez ya no dejan dos CLABE vivas (#642)
+
+- **Qué cambió:** los cargos de un trámite se crean de uno en uno, con un candado de sesión de PostgreSQL por folio (`pg_advisory_lock`) en una conexión aparte. El candado se toma antes de revisar si hay una referencia viva y se suelta después de registrar el cargo. No deja ninguna transacción abierta mientras se llama a Openpay.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#642). Cinco pagos en paralelo daban dos SPEI con el mismo `order_id` en Openpay; el sandbox no rechaza el repetido. Si el ciudadano pagaba las dos CLABE, se cobraba doble.
+- **Pendiente:** cancelar en Openpay las referencias que sigan vivas cuando la orden se paga por otro método. La pasarela no tiene esa operación; queda en el issue.
+- **Pruebas:** `PagosPruebas.Rf_Pag_03_SpeiEnParaleloDejaUnaSolaReferencia`: 5 SPEI a la vez dan la misma referencia. Sin el candado, falla.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
 ## 2026-12-10 · La búsqueda por calle de `Rf_Map_04` ya no recibe predios de otras pruebas
 
 - **Qué cambió:** la calle de prueba de `PrediosPruebas.Rf_Map_04` pasa al mismo cuadro de 10 m, lejos de la ciudad, donde ya estaba su colonia (#572, #651).
