@@ -7,6 +7,7 @@ import { z } from 'zod'
 
 import { CampoContrasena } from '@/components/acceso/CampoContrasena'
 import { ErrorFormulario } from '@/components/acceso/ErrorFormulario'
+import { ReenviarEnlace } from '@/components/acceso/ReenviarEnlace'
 import { LayoutAcceso } from '@/components/acceso/LayoutAcceso'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -43,10 +44,13 @@ function Ingreso() {
   const iniciar = useIniciarSesion()
   // #592: la API solo dice que la cuenta está dada de baja a quien ya dio la contraseña correcta.
   const [dadaDeBaja, setDadaDeBaja] = useState(false)
+  // #622: igual con la que nunca confirmó su correo: aquí mismo puede pedir otro enlace.
+  const [porVerificar, setPorVerificar] = useState<string | null>(null)
   const form = useForm<Datos>({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: '', contrasena: '' } })
 
   async function enviar(datos: Datos) {
     setDadaDeBaja(false)
+    setPorVerificar(null)
     try {
       await iniciar.mutateAsync({ data: datos })
     } catch (e) {
@@ -55,12 +59,20 @@ function Ingreso() {
         setDadaDeBaja(true)
         form.setError('root', { message: 'La administración dio de baja esta cuenta.' })
       }
+      if (error.status === 403 && /verifica tu correo/i.test(error.detalle ?? '')) {
+        setPorVerificar(datos.correo.includes('@') ? datos.correo : '')
+        form.setError('root', { message: 'Confirma tu correo antes de iniciar sesión. Si ya no tienes el enlace, pide otro.' })
+      }
       if (error.status === 401) {
         form.clearErrors('root')
         // La API no distingue una cuenta bloqueada de datos incorrectos (RF-CTA-10): el aviso cubre los dos casos.
         form.setError(
           'contrasena',
-          { message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos y a su correo le llega un aviso.' },
+          {
+            // #621: si otra cuenta declaró la misma CURP o RFC, solo se entra con el correo. Se dice siempre, exista o no.
+            message: 'Los datos de acceso no coinciden. Tras 5 intentos fallidos, la cuenta se bloquea 15 minutos y a su correo le llega un aviso.'
+              + (datos.correo.includes('@') ? '' : ' Si entras con tu CURP o RFC, prueba con tu correo.'),
+          },
           { shouldFocus: true },
         )
       }
@@ -131,6 +143,7 @@ function Ingreso() {
         ¿Trabajas en el Ayuntamiento? Entra con tu correo institucional; te pediremos tu código de verificación.
       </p>
       <ErrorFormulario className="min-h-0 empty:hidden" mensaje={form.formState.errors.root?.message} />
+      {porVerificar !== null && <ReenviarEnlace correoInicial={porVerificar} />}
       {dadaDeBaja && (
         <Button asChild variant="outline">
           <Link to="/reactivar-cuenta" search={{ token: '' }}>

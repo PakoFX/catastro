@@ -54,7 +54,8 @@ public static partial class Problemas
         TransicionInvalida t => new("conflicto-estado", "La operación no es posible en el estado actual", 409, t.Message),
         Conflicto c => new("conflicto-estado", "La operación no es posible en el estado actual", 409, c.Motivo),
         DemasiadosIntentos d => new("demasiadas-solicitudes", "Demasiados intentos", 429, d.Motivo),
-        NoDisponible => new("no-disponible", "El servicio no está disponible, intenta en unos minutos", 503),
+        // #779: sin conexiones libres (o la base no contesta a tiempo): es pasajero, no un error de la API.
+        NoDisponible or Npgsql.NpgsqlException { InnerException: TimeoutException } => new("no-disponible", "El servicio no está disponible, intenta en unos minutos", 503),
         _ => new("interno", "Ocurrió un error, intenta de nuevo", 500),
     };
 

@@ -21,13 +21,18 @@ const clave = (correo: string) => `verificacion:${normalizar(correo)}`
  * correo se guarda en la pestaña (recargar no la reinicia) y el aviso dice lo que de verdad pasa: el enlace nuevo
  * anula el anterior, y si se pidió otro hace menos de 2 minutos no sale uno más.
  */
-export function ReenviarEnlace({ correoEnviado }: { correoEnviado?: string }) {
+export function ReenviarEnlace({ correoEnviado, correoInicial }: {
+  /** Al que se le acaba de mandar uno: empieza con la espera. */
+  correoEnviado?: string
+  /** Solo llena el campo. */
+  correoInicial?: string
+}) {
   const relojId = useId()
   // Recién registrada, el primer enlace acaba de salir: la espera empieza ya (una sola vez por correo).
   useState(() => {
     if (correoEnviado && !leerEspera(clave(correoEnviado))) guardarEspera(clave(correoEnviado), Date.now() + ESPERA_S * 1000)
   })
-  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: correoEnviado ?? '' } })
+  const form = useForm({ resolver: zodResolver(esquema), mode: 'onTouched', defaultValues: { correo: correoEnviado ?? correoInicial ?? '' } })
   const correoActual = normalizar(form.watch('correo'))
   const espera = useEspera(clave(correoActual))
   const reenviar = useReenviarVerificacion({ mutation: { onSuccess: () => espera.esperar(ESPERA_S) } })

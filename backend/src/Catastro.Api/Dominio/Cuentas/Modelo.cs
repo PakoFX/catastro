@@ -51,13 +51,19 @@ public sealed record SolicitudRegistro(
 
         var correo = Campo("correo", () => Core.Valores.Correo.Nuevo(Correo ?? ""));
         var celular = Campo("celular", () => Core.Valores.Celular.Nuevo(Celular ?? ""));
-        var contrasena = Campo("contrasena", () => Core.Valores.Contrasena.Nueva(Contrasena ?? ""));
+        var contrasena = Campo("contrasena", () => Core.Valores.Contrasena.Elegida(Contrasena ?? ""));
+
+        // #623: sin caracteres ocultos y con un tope de largo.
+        Campo("nombre", () => Core.Valores.Nombre.Limpio(Nombre, Core.Valores.Nombre.MaximoPersona));
+        Campo("primer_apellido", () => Core.Valores.Nombre.Limpio(PrimerApellido, Core.Valores.Nombre.MaximoPersona));
+        Campo("segundo_apellido", () => Core.Valores.Nombre.Limpio(SegundoApellido, Core.Valores.Nombre.MaximoPersona));
 
         var esMoral = string.Equals(TipoPersona?.Trim(), "moral", StringComparison.OrdinalIgnoreCase);
 
         if (esMoral)
         {
             var razon = (RazonSocial ?? "").Trim();
+            Campo("razon_social", () => Core.Valores.Nombre.Limpio(razon, Core.Valores.Nombre.MaximoRazonSocial));
             if (razon.Length == 0)
             {
                 errores["razon_social"] = "La razón social es obligatoria";

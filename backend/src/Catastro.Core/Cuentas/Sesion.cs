@@ -17,6 +17,9 @@ public static class ReglasCuentas
 
     /// <summary>#772: espera entre dos envíos de código con el mismo enlace; un doble clic ya no gasta los envíos.</summary>
     public const int SegundosEntreCodigos = 60;
+
+    /// <summary>#767: un aviso por cuenta en este lapso cuando alguien se registra con su correo o su CURP.</summary>
+    public const int MinutosEntreAvisosRegistro = 15;
     public const int MaxIntentosCodigo = 5;
 }
 
