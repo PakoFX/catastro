@@ -130,8 +130,9 @@ public sealed class OrdenesModulo : IModulo
     private static async Task<Ok<DetalleOrden>> Detalle(long id, Sesion s, Pg pg, CancellationToken ct)
     {
         ExigirAlguno(s, Ver);
-        var (d, v) = await ServicioOrdenes.Detalle(pg, s.Ctx, id, ct);
-        return TypedResults.Ok(DetalleOrden.De(d, v));
+        // Quien traza ve desde que abre la orden lo que falta (visita, captura) para poder enviarla.
+        var (d, v, falta) = await ServicioOrdenes.DetalleParaEditar(pg, s.Ctx, id, s.Tiene(TrazarPermiso), ct);
+        return TypedResults.Ok(DetalleOrden.De(d, v) with { FaltaParaEnviar = falta });
     }
 
     private static async Task<Ok<ValidacionTrazoDto>> Validar(long id, Trazo t, Sesion s, Pg pg, CancellationToken ct)

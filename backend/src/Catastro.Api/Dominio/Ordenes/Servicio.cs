@@ -288,17 +288,55 @@ public static class ServicioOrdenes
         return l;
     }
 
+    /// <summary>
+    /// Lo que falta en el trámite (no en el trazo) para que el plano vaya al Director, o <c>null</c>. Lo usan «Enviar» y el
+    /// detalle de la orden, que lo avisa desde que se abre en vez de esperar al envío.
+    /// </summary>
+    private static async Task<string?> FaltaParaEnviar<TTx>(TTx tx, Tramite t, CancellationToken ct)
+        where TTx : IRepoOrdenes, IRepoTramites
+    {
+        // #628: la fusión y la subdivisión no exigen visita, pero si se hizo y no procedió, el plano no va al Director.
+        if (t.Tipo != TipoTramite.Alta)
+        {
+            return await tx.UltimaVisita(t.Id, ct) == EstadoVisita.Improcedente ? ReglasOrdenes.MotivoVisita(EstadoVisita.Improcedente) : null;
+        }
+        // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
+        // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
+        if (await tx.EsDeOficio(t.Id, ct))
+        {
+            return null;
+        }
+        // MIG-12 (#311): en la visita el Gestor confirma el destino y captura las construcciones; sin eso el plano no va.
+        return ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct))
+            ?? (tx is PgTx captura ? await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) : null);
+    }
+
     /// <summary>La orden y, si tiene borrador abierto, cómo valida hoy (otro predio pudo aparecer entretanto).</summary>
     public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion)> Detalle<TTx>(IAlmacen<TTx> almacen, Contexto ctx, long id, CancellationToken ct = default)
-        where TTx : ITransaccion, IRepoOrdenes
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
+    {
+        var (d, v, _) = await DetalleParaEditar(almacen, ctx, id, conFalta: false, ct);
+        return (d, v);
+    }
+
+    /// <summary>Como <see cref="Detalle"/> y, con la orden en trazo, lo que falta en el trámite para poder enviarla.</summary>
+    public static async Task<(DetalleOt Detalle, ValidacionOt? Validacion, string? Falta)> DetalleParaEditar<TTx>(
+        IAlmacen<TTx> almacen, Contexto ctx, long id, bool conFalta = true, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoOrdenes, IRepoTramites
     {
         ArgumentNullException.ThrowIfNull(almacen);
         await using var tx = await almacen.Iniciar(ctx, ct);
         var d = await tx.DetalleOrdenTrabajo(id, ct) ?? throw SinOrden();
         var abierta = d.Resumen.Estado is not (EstadoOt.Cerrada or EstadoOt.Cancelada);
         var v = abierta && d.Lotes().Count > 0 ? await ValidarEn(tx, d, Poligonos(d.Lotes()), ct) : null;
+        string? falta = null;
+        if (conFalta && d.Resumen.Estado is EstadoOt.Abierta or EstadoOt.EnTrazo && Cobro.SeProponen(d.TipoTramite)
+            && await tx.TramiteParaActualizar(d.Resumen.TramiteFolio, ct) is { } t)
+        {
+            falta = await FaltaParaEnviar(tx, t, ct);
+        }
         await tx.Confirmar(ct);
-        return (d, v);
+        return (d, v, falta);
     }
 
     /// <summary>Validación en vivo mientras el editor dibuja; no guarda nada.</summary>
@@ -432,24 +470,9 @@ public static class ServicioOrdenes
             {
                 return;
             }
-            // #628: la fusión y la subdivisión no exigen visita, pero si se hizo y no procedió, el plano no va al Director.
-            if (t.Tipo != TipoTramite.Alta && await tx.UltimaVisita(t.Id, ct) == EstadoVisita.Improcedente)
+            if (await FaltaParaEnviar(tx, t, ct) is { } pendiente)
             {
-                throw new Conflicto(ReglasOrdenes.MotivoVisita(EstadoVisita.Improcedente)!);
-            }
-            // RF-MOV-08 (EVE-4): el Gestor visita y luego traza; sin visita procedente el plano no va al Director.
-            // El alta de oficio de un bien municipal, ejido o institución (RF-MOV-10) no lleva visita.
-            if (t.Tipo == TipoTramite.Alta && !await tx.EsDeOficio(t.Id, ct))
-            {
-                if (ReglasOrdenes.MotivoVisita(await tx.UltimaVisita(t.Id, ct)) is { } sinVisita)
-                {
-                    throw new Conflicto(sinVisita);
-                }
-                // MIG-12 (#311): en la visita el Gestor confirma el destino y captura las construcciones; sin eso el plano no va.
-                if (tx is PgTx captura && await Tramites.ServicioCaptura.MotivoSinCaptura(captura, t.Id, ct) is { } sinCaptura)
-                {
-                    throw new Conflicto(sinCaptura);
-                }
+                throw new Conflicto(pendiente);
             }
             // #692 y #702 (ERS §14.3): pasa a «por autorizar» con el trazo, no antes.
             if (t.Estado == EstadoTramite.Pagado

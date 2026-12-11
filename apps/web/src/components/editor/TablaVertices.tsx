@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { Vertice } from '@/lib/ordenes'
 
+/** Longitud y latitud que acepta la API (la misma caja que valida las colonias y el punto del alta). */
+const RANGO: Record<0 | 1, [number, number]> = { 0: [-95.5, -93.5], 1: [17, 19] }
+
 // 7 decimales ≈ 1 cm: la precisión con la que se valida el trazo contra la manzana (RF-EDI-03).
 const mostrar = (n: number) => n.toFixed(7)
 const celda = 'h-8 w-full min-w-28 rounded-sm border border-input bg-background px-1.5 font-mono text-sd'
@@ -36,10 +39,11 @@ export function TablaVertices({
     const texto = campo.value.trim().replace(',', '.')
     if (texto === anterior) return
     const n = Number(texto)
-    const limite = eje === 0 ? 180 : 90
-    if (texto === '' || !Number.isFinite(n) || Math.abs(n) > limite) {
+    // Solo decimales escritos tal cual («1e1» no) y dentro de la región que acepta la API alrededor de Coatzacoalcos.
+    const [min, max] = RANGO[eje]
+    if (!/^-?\d{1,3}(\.\d+)?$/.test(texto) || n < min || n > max) {
       campo.value = anterior
-      setAviso(`La ${eje === 0 ? 'longitud' : 'latitud'} del vértice ${i + 1} debe ser un número entre -${limite} y ${limite}; se dejó el valor anterior.`)
+      setAviso(`La ${eje === 0 ? 'longitud' : 'latitud'} del vértice ${i + 1} debe estar entre ${min} y ${max} (Coatzacoalcos y alrededores); se dejó el valor anterior.`)
       return
     }
     setAviso(undefined)
@@ -77,7 +81,7 @@ export function TablaVertices({
           <TableBody>
             {vertices.length === 0 && (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={editable ? 4 : 3} className="text-muted-foreground">
+                <TableCell colSpan={editable ? 4 : 3} className="whitespace-normal text-muted-foreground">
                   {editable ? 'Traza el polígono en el mapa o agrega los vértices aquí.' : 'Sin trazo.'}
                 </TableCell>
               </TableRow>
