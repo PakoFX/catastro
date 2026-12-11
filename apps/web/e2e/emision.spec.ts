@@ -80,6 +80,15 @@ test('RF-TRA-08 · la cédula aparece en su lugar cuando el worker termina', asy
   await expect(page.getByRole('link', { name: /Descargar cédula/ })).toHaveAttribute('href', `/api/v1/tramites/${FOLIO}/documento-emitido/pdf`)
 })
 
+test('#703 · sin llave de firma, el Director ve por qué no puede firmar y sí puede devolver', async ({ page }) => {
+  await simularApi(page, { ...director, tiene_llave_firma: false }, { estado: 'por_autorizar', listo: new Promise<void>(() => {}) })
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  const firmar = page.getByRole('button', { name: 'Firmar y emitir' })
+  await expect(firmar).toBeDisabled()
+  await expect(firmar).toHaveAccessibleDescription(/te falta tu llave de firma\. Pide al Administrador/)
+  await expect(page.getByRole('button', { name: 'Devolver al Gestor' })).toBeEnabled()
+})
+
 test('RF-TRA-09 · firmar no mueve el expediente ni el historial', async ({ page }) => {
   await simularApi(page, director, { estado: 'por_autorizar', listo: new Promise<void>(() => {}) })
   await page.goto(`/personal/bandeja/${FOLIO}`)

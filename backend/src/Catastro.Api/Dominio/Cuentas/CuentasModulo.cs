@@ -139,10 +139,10 @@ public sealed class CuentasModulo : IModulo
         return TypedResults.NoContent();
     }
 
-    private static async Task<Ok<SesionActual>> SesionActual(Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<SesionActual>> SesionActual(Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
     {
-        var (permisos, tieneEfirma, nombre) = await ServicioCuentas.SesionActual(pg, s.Ctx, s.Actor.UsuarioId, ct);
-        return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())], nombre));
+        var (permisos, tieneEfirma, nombre, llave) = await ServicioCuentas.SesionActual(pg, llavero, s.Ctx, s.Actor.UsuarioId, ct);
+        return TypedResults.Ok(new SesionActual(s.Actor.Rol.Clave(), s.Elevada, s.SegundoFactor, tieneEfirma, [.. permisos.Select(x => x.ToString())], nombre, llave));
     }
 
     private static async Task<NoContent> CerrarSesion(Sesion s, Pg pg, HttpContext http, CancellationToken ct)

@@ -293,6 +293,7 @@ public sealed record UsuarioFila(long Id, string Nombre, string Correo, RolRef R
 /// <param name="BloqueadoHasta">Fin del bloqueo temporal por intentos, si lo hay.</param>
 /// <param name="SesionesActivas">Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min).</param>
 /// <param name="Permisos">Permisos de su rol.</param>
+/// <param name="TieneLlaveFirma">#703: si el Director puede firmar con su llave; <c>null</c> en los demás roles.</param>
 public sealed record UsuarioDetalleDto(
     UsuarioFila Usuario,
     bool CorreoVerificado,
@@ -300,12 +301,13 @@ public sealed record UsuarioDetalleDto(
     short IntentosFallidos,
     DateTimeOffset? BloqueadoHasta,
     long SesionesActivas,
-    IReadOnlyList<string> Permisos)
+    IReadOnlyList<string> Permisos,
+    bool? TieneLlaveFirma)
 {
-    public static UsuarioDetalleDto De(UsuarioDetalle d)
+    public static UsuarioDetalleDto De(UsuarioDetalle d, bool? tieneLlaveFirma)
     {
         ArgumentNullException.ThrowIfNull(d);
-        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos);
+        return new(UsuarioFila.De(d.Resumen), d.CorreoVerificado, d.CelularVerificado, d.IntentosFallidos, d.BloqueadoHasta, d.SesionesActivas, d.Permisos, tieneLlaveFirma);
     }
 }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Catastro.Api.Dominio.Cuentas;
+using Catastro.Api.Infra;
 using Catastro.Api.Infra.Postgres;
 using Catastro.Api.Sesiones;
 using Catastro.Core;
@@ -70,6 +71,9 @@ public sealed class AdministracionModulo : IModulo
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapDelete("/usuarios/{id:long}/efirma", ReiniciarEfirma).WithName("reiniciar_efirma")
             .WithSummary("Quita la e.firma registrada para que la persona la vuelva a confirmar; cierra sus sesiones.")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/usuarios/{id:long}/llave-firma", GenerarLlaveFirma).WithName("generar_llave_firma")
+            .WithSummary("#703: genera en el servidor la llave con la que el Director firma documentos. 409 si no es Director o ya tiene una vigente.")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         g.MapGet("/roles", ListarRoles).WithName("listar_roles")
             .WithSummary("Los roles (los 8 de sistema y los creados) con sus permisos y cuántas cuentas tiene cada uno.")
@@ -166,10 +170,11 @@ public sealed class AdministracionModulo : IModulo
         return TypedResults.Ok(new Lista<UsuarioFila>([.. r.Elementos.Select(UsuarioFila.De)], r.Total));
     }
 
-    private static async Task<Ok<UsuarioDetalleDto>> DetalleUsuario(long id, Sesion s, Pg pg, CancellationToken ct)
+    private static async Task<Ok<UsuarioDetalleDto>> DetalleUsuario(long id, Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
     {
         s.Exigir(Usuarios);
-        return TypedResults.Ok(UsuarioDetalleDto.De(await ServicioAdministracion.DetalleUsuario(pg, s.Ctx, new UsuarioId(id), ct)));
+        var (detalle, llave) = await ServicioAdministracion.DetalleUsuario(pg, llavero, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.Ok(UsuarioDetalleDto.De(detalle, llave));
     }
 
     private static async Task<Created<PersonalCreado>> AltaPersonalRuta(AltaPersonal a, Sesion s, Pg pg, PuertosCuentas puertos, CancellationToken ct)
@@ -261,6 +266,13 @@ public sealed class AdministracionModulo : IModulo
     {
         s.ExigirReciente(Usuarios);
         await ServicioAdministracion.ReiniciarEfirma(pg, s.Ctx, new UsuarioId(id), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> GenerarLlaveFirma(long id, Sesion s, Pg pg, Llavero llavero, CancellationToken ct)
+    {
+        s.ExigirReciente(Usuarios);
+        await ServicioAdministracion.GenerarLlaveFirma(pg, llavero, s.Ctx, new UsuarioId(id), ct);
         return TypedResults.NoContent();
     }
 

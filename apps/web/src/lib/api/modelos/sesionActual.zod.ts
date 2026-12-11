@@ -13,7 +13,8 @@ export const SesionActual = zod.object({
   "permisos": zod.array(zod.string()),
   "rol": zod.string(),
   "segundo_factor": zod.boolean().describe('TOTP confirmado en esta sesión; sin él el personal no puede operar.'),
-  "tiene_efirma": zod.boolean().describe('La cuenta tiene una e.firma (certificado de prueba) registrada.')
+  "tiene_efirma": zod.boolean().describe('La cuenta tiene una e.firma (certificado de prueba) registrada.'),
+  "tiene_llave_firma": zod.boolean().nullish().describe('Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703).')
 })
 
 export type SesionActual = zod.input<typeof SesionActual>;

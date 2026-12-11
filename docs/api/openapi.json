@@ -13047,6 +13047,72 @@
         }
       }
     },
+    "/api/v1/usuarios/{id}/llave-firma": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#703: genera en el servidor la llave con la que el Director firma documentos.\nPermiso `usuario:administrar:todos` con segundo factor reciente.",
+        "operationId": "generar_llave_firma",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Llave generada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es Director, ya tiene una llave vigente o el servidor no puede guardarla",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/{id}/efirma": {
       "delete": {
         "tags": [
@@ -17070,6 +17136,13 @@
           "tiene_efirma": {
             "type": "boolean",
             "description": "La cuenta tiene una e.firma (certificado de prueba) registrada."
+          },
+          "tiene_llave_firma": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703)."
           }
         }
       },
@@ -18274,6 +18347,13 @@
             "type": "integer",
             "format": "int64",
             "description": "Sesiones vigentes (no revocadas, no expiradas, con uso en los últimos 30 min)."
+          },
+          "tiene_llave_firma": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Si el Director puede firmar documentos con su llave; `null` en los demás roles (#703)."
           },
           "usuario": {
             "$ref": "#/components/schemas/UsuarioFila"

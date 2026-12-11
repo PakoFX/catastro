@@ -15,10 +15,13 @@ import { TIPOS_TRAMITE } from '@/lib/tramites'
 /** Paso «Firma del Director» (prototipo Revisión): firmar y emitir, o regresar con motivo (BPMN D2: la cédula, al Gestor). */
 export function FirmaDirector({
   tramite: t,
+  sinLlave,
   onCambio,
   onConflicto,
 }: {
   tramite: DetalleTramiteOutput
+  /** #703: sin llave no puede firmar; devolver el trámite sí. */
+  sinLlave: boolean
   onCambio: (d: DetalleTramiteOutput) => Promise<void>
   /** Vuelve a cargar el trámite y regresa cómo quedó. */
   onConflicto: () => Promise<DetalleTramiteOutput | undefined>
@@ -44,9 +47,14 @@ export function FirmaDirector({
   return (
     <Panel titulo="Firma del Director">
       <p className="text-sd text-muted-foreground">Pagado y con expediente aprobado. Al firmar se emite la {documento} con tu llave.</p>
+      {sinLlave && (
+        <p id="sin-llave" className="text-sd font-semibold">
+          Todavía no puedes firmar: te falta tu llave de firma. Pide al Administrador que la genere desde tu cuenta, en Usuarios.
+        </p>
+      )}
       <DialogoMotivo
         disparador={
-          <Button>
+          <Button disabled={sinLlave} aria-describedby={sinLlave ? 'sin-llave' : undefined}>
             <PenLine aria-hidden /> Firmar y emitir
           </Button>
         }

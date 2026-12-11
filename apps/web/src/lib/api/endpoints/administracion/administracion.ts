@@ -6070,6 +6070,127 @@ export const useAnularValor = <TError = globalThis.Error & { info?: Problema; st
       > => {
       return useMutation(getAnularValorMutationOptions(options), queryClient);
     }
+    export type generarLlaveFirmaResponse204 = {
+  data: void
+  status: 204
+}
+
+export type generarLlaveFirmaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type generarLlaveFirmaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type generarLlaveFirmaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type generarLlaveFirmaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type generarLlaveFirmaResponseSuccess = (generarLlaveFirmaResponse204) & {
+  headers: Headers;
+};
+export type generarLlaveFirmaResponseError = (generarLlaveFirmaResponse401 | generarLlaveFirmaResponse403 | generarLlaveFirmaResponse404 | generarLlaveFirmaResponse409) & {
+  headers: Headers;
+};
+
+export const getGenerarLlaveFirmaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/llave-firma`
+}
+
+/**
+ * @summary #703: genera en el servidor la llave con la que el Director firma documentos.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const generarLlaveFirma = async (id: number, options?: RequestInit): Promise<generarLlaveFirmaResponseSuccess> => {
+
+  const res = await fetch(getGenerarLlaveFirmaUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: generarLlaveFirmaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : generarLlaveFirmaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: generarLlaveFirmaResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as generarLlaveFirmaResponseSuccess
+}
+
+
+
+
+
+export const getGenerarLlaveFirmaMutationKey = () => ['generarLlaveFirma'] as const;
+
+export const getGenerarLlaveFirmaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generarLlaveFirma>>, TError,GenerarLlaveFirmaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof generarLlaveFirma>>, TError,GenerarLlaveFirmaMutationVariables, TContext> => {
+
+const mutationKey = getGenerarLlaveFirmaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generarLlaveFirma>>, GenerarLlaveFirmaMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  generarLlaveFirma(id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerarLlaveFirmaMutationResult = NonNullable<Awaited<ReturnType<typeof generarLlaveFirma>>>
+
+    export type GenerarLlaveFirmaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type GenerarLlaveFirmaMutationVariables = {id: number}
+
+    /**
+ * @summary #703: genera en el servidor la llave con la que el Director firma documentos.
+Permiso `usuario:administrar:todos` con segundo factor reciente.
+ */
+export const useGenerarLlaveFirma = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generarLlaveFirma>>, TError,GenerarLlaveFirmaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generarLlaveFirma>>,
+        TError,
+        GenerarLlaveFirmaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerarLlaveFirmaMutationOptions(options), queryClient);
+    }
     export type reiniciarEfirmaResponse204 = {
   data: void
   status: 204

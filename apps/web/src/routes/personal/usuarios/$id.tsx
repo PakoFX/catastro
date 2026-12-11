@@ -23,6 +23,7 @@ import {
   useDarDeBaja,
   useDesbloquear,
   useEditarUsuario,
+  useGenerarLlaveFirma,
   useReiniciarEfirma,
   useReactivarUsuario,
   useReiniciarTotp,
@@ -60,6 +61,7 @@ function DetalleUsuario() {
   const reactivar = useReactivarUsuario()
   const reiniciarTotp = useReiniciarTotp()
   const reiniciarEfirma = useReiniciarEfirma()
+  const generarLlave = useGenerarLlaveFirma()
   const [rol, setRol] = useState<string>()
   const opcionesRol = useOpcionesRol()
 
@@ -97,6 +99,7 @@ function DetalleUsuario() {
           <Dato t="Rol">{u.rol.nombre}</Dato>
           <Dato t="Segundo factor (TOTP)">{u.tiene_totp ? 'Activo' : 'Sin activar'}</Dato>
           <Dato t="e.firma">{u.tiene_efirma ? 'Registrada' : 'Sin registrar'}</Dato>
+          {d.tiene_llave_firma != null && <Dato t="Llave de firma">{d.tiene_llave_firma ? 'Vigente' : 'Sin generar'}</Dato>}
           <Dato t="Correo verificado">{d.correo_verificado ? 'Sí' : 'No'}</Dato>
           <Dato t="Celular verificado">{d.celular_verificado ? 'Sí' : 'No'}</Dato>
           <Dato t="Último acceso">{formatoFecha(u.ultimo_acceso)}</Dato>
@@ -189,6 +192,17 @@ function DetalleUsuario() {
                 descripcion="Se elimina el certificado registrado y se cierran sus sesiones; la persona deberá confirmarla de nuevo al entrar."
                 confirmar="Reiniciar"
                 accion={() => reiniciarEfirma.mutateAsync({ id }).then(conAviso('e.firma reiniciada'))}
+              />
+            )}
+            {/* #703: sin llave, el Director no puede firmar. */}
+            {d.tiene_llave_firma === false && (
+              <DialogoMotivo
+                disparador={<Button variant="outline">Generar llave de firma</Button>}
+                titulo="Generar la llave de firma"
+                descripcion="Con ella el Director firma cédulas y constancias. Queda guardada en el servidor y vale 2 años."
+                confirmar="Generar"
+                variante="default"
+                accion={() => generarLlave.mutateAsync({ id }).then(refrescarDetalle('Llave de firma generada'))}
               />
             )}
           </div>
