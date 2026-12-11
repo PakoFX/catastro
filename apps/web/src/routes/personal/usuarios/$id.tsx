@@ -12,6 +12,7 @@ import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CorreosDeLaCuenta } from '@/components/usuarios/CorreosDeLaCuenta'
 import { DialogoEditarUsuario } from '@/components/usuarios/DialogoEditarUsuario'
 import {
   getDetalleUsuarioQueryOptions,
@@ -201,6 +202,8 @@ function DetalleUsuario() {
           </div>
         </Panel>
       )}
+
+      <CorreosDeLaCuenta id={id} />
 
       <Panel titulo={`Permisos del rol (${d.permisos.length})`}>
         <ul className="flex flex-wrap gap-2">

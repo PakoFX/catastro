@@ -8571,6 +8571,69 @@
         }
       }
     },
+    "/api/v1/usuarios/{id}/correos": {
+      "get": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "#598: los correos que se le mandaron a la cuenta (solo el asunto) y sus enlaces de un solo uso, sin el token. Permiso `usuario:administrar:todos`.",
+        "operationId": "correos_de_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id del usuario",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorreosCuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o sin segundo factor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usuarios/{id}/reactivar": {
       "post": {
         "tags": [
@@ -16117,6 +16180,125 @@
             "type": "string",
             "description": "Por qué quiere su cuenta de vuelta (10 a 1000 caracteres).",
             "example": "Me dieron de baja por error; sigo siendo dueña de mi predio"
+          }
+        }
+      },
+      "CorreosCuenta": {
+        "type": "object",
+        "description": "#598: lo que se le mandó a una cuenta por correo y sus enlaces de un solo uso.",
+        "required": [
+          "correos",
+          "enlaces"
+        ],
+        "properties": {
+          "correos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorreoCuentaFila"
+            }
+          },
+          "enlaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnlaceCuentaFila"
+            }
+          }
+        }
+      },
+      "CorreoCuentaFila": {
+        "type": "object",
+        "required": [
+          "id",
+          "asunto",
+          "tipo",
+          "enviado_en",
+          "estado"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "asunto": {
+            "type": "string",
+            "description": "Asunto del correo; el cuerpo no se muestra porque lleva enlaces y códigos."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "verificacion",
+              "intento_registro",
+              "acceso",
+              "reactivacion",
+              "invitacion",
+              "tramite"
+            ],
+            "description": "intento_registro: alguien quiso registrarse con su correo."
+          },
+          "enviado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "en_curso",
+              "terminado",
+              "fallido",
+              "descartado"
+            ],
+            "description": "Envío en la cola."
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "EnlaceCuentaFila": {
+        "type": "object",
+        "required": [
+          "proposito",
+          "expira",
+          "estado"
+        ],
+        "properties": {
+          "proposito": {
+            "type": "string",
+            "enum": [
+              "verificar_correo",
+              "recuperar_password",
+              "reactivar_cuenta"
+            ]
+          },
+          "expira": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "usado",
+              "vencido",
+              "vigente"
+            ]
           }
         }
       },

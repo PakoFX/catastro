@@ -66,6 +66,13 @@ public sealed record NombreEditado(string Nombre, string PrimerApellido, string?
 /// <summary>#592: una persona pidió que se reactive su cuenta dada de baja; la decide el Administrador.</summary>
 public sealed record SolicitudReactivacion(long Id, UsuarioId Usuario, string Nombre, string Correo, string Rol, string Motivo, DateTimeOffset PedidaEn);
 
+/// <summary>#598: un correo que el sistema le mandó a la cuenta. Solo el asunto: nunca el cuerpo, que lleva enlaces y códigos.</summary>
+/// <param name="Estado">Estado del envío en la cola: pendiente, en_curso, terminado, fallido o descartado.</param>
+public sealed record CorreoEnviado(long Id, string Asunto, DateTimeOffset EnviadoEn, string Estado, DateTimeOffset? TerminadoEn, string? Error);
+
+/// <summary>#598: un enlace de un solo uso de la cuenta (verificación, recuperación o reactivación). Nunca el token.</summary>
+public sealed record EnlaceCuenta(string Proposito, DateTimeOffset Expira, DateTimeOffset? UsadoEn);
+
 public sealed record Objetivo(UsuarioId Id, string Rol, EstadoUsuario Estado, DateTimeOffset? BloqueadoHasta, bool TieneTotp, bool TieneEfirma, bool TieneNotaria, bool EsMoral = false);
 
 /// <summary>Justificación de un bloqueo: queda en la bitácora.</summary>
@@ -591,6 +598,12 @@ public interface IRepoAdministracion
 
     /// <summary>#592: solicitudes de reactivación sin decidir, de la más antigua a la más nueva.</summary>
     Task<IReadOnlyList<SolicitudReactivacion>> ReactivacionesPendientes(CancellationToken ct = default);
+
+    /// <summary>#598: los últimos correos que se le mandaron a la cuenta, del más nuevo al más viejo.</summary>
+    Task<IReadOnlyList<CorreoEnviado>> CorreosDeUsuario(UsuarioId id, int limite, CancellationToken ct = default);
+
+    /// <summary>#598: los últimos enlaces de un solo uso de la cuenta, del más nuevo al más viejo.</summary>
+    Task<IReadOnlyList<EnlaceCuenta>> EnlacesDeUsuario(UsuarioId id, int limite, CancellationToken ct = default);
 
     /// <summary>#592: la solicitud pendiente, bloqueada (<c>FOR UPDATE</c>) para que dos administradores no la decidan a la vez.</summary>
     Task<SolicitudReactivacion?> ReactivacionPendiente(long id, CancellationToken ct = default);
