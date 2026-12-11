@@ -54,12 +54,22 @@ public static class ServicioCuentas
         {
             var probada = await tx.UsuarioConCurpProbada(r.Persona!.Curp, ct);
             var porCurp = probada ?? await tx.UsuarioConCurpDeclarada(r.Persona!.Curp, ct);
-            if (probada is not null)
+            if (probada is { Estado: EstadoUsuario.Baja })
+            {
+                // #619: la identidad es de una cuenta dada de baja. No se abre otra (los predios y trámites son de esa
+                // persona): se le manda al correo de esa cuenta el enlace para pedir que la reactiven (#592).
+                campos["curp"] = "Esta CURP es de una cuenta dada de baja. Enviamos al correo de esa cuenta un enlace para pedir que la reactiven.";
+            }
+            else if (probada is not null)
             {
                 campos["curp"] = "Esta CURP ya está registrada en otra cuenta. Si es tuya, inicia sesión o recupera tu contraseña.";
             }
             curpRepetida = porCurp is not null;
-            if (porCurp is not null && porCurp.Id != porCorreo?.Id)
+            if (porCurp is { Estado: EstadoUsuario.Baja } && porCurp.Id != porCorreo?.Id)
+            {
+                await AvisarReactivacion(tx, p, porCurp, ct);
+            }
+            else if (porCurp is not null && porCurp.Id != porCorreo?.Id)
             {
                 await tx.Encolar(Correos.IntentoConTuCurp(porCurp.Correo, $"{p.UrlPublica}/recuperar"), null, ct);
             }
