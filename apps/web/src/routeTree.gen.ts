@@ -29,6 +29,7 @@ import { Route as PublicoTerminosRouteImport } from './routes/_publico/terminos'
 import { Route as PublicoVerificarRouteImport } from './routes/_publico/verificar'
 import { Route as PublicoVerificarCorreoRouteImport } from './routes/_publico/verificar-correo'
 import { Route as PersonalIndexRouteImport } from './routes/personal/index'
+import { Route as PersonalAyudaRouteImport } from './routes/personal/ayuda'
 import { Route as PersonalBitacoraRouteImport } from './routes/personal/bitacora'
 import { Route as PersonalCatalogosRouteImport } from './routes/personal/catalogos'
 import { Route as PersonalConciliacionRouteImport } from './routes/personal/conciliacion'
@@ -149,6 +150,11 @@ const PublicoVerificarCorreoRoute = PublicoVerificarCorreoRouteImport.update({
 const PersonalIndexRoute = PersonalIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => PersonalRouteRoute,
+} as any)
+const PersonalAyudaRoute = PersonalAyudaRouteImport.update({
+  id: '/ayuda',
+  path: '/ayuda',
   getParentRoute: () => PersonalRouteRoute,
 } as any)
 const PersonalBitacoraRoute = PersonalBitacoraRouteImport.update({
@@ -286,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/terminos': typeof PublicoTerminosRoute
   '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/ayuda': typeof PersonalAyudaRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
@@ -328,6 +335,7 @@ export interface FileRoutesByTo {
   '/terminos': typeof PublicoTerminosRoute
   '/verificar': typeof PublicoVerificarRoute
   '/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/ayuda': typeof PersonalAyudaRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
@@ -373,6 +381,7 @@ export interface FileRoutesById {
   '/_publico/terminos': typeof PublicoTerminosRoute
   '/_publico/verificar': typeof PublicoVerificarRoute
   '/_publico/verificar-correo': typeof PublicoVerificarCorreoRoute
+  '/personal/ayuda': typeof PersonalAyudaRoute
   '/personal/bitacora': typeof PersonalBitacoraRoute
   '/personal/catalogos': typeof PersonalCatalogosRoute
   '/personal/conciliacion': typeof PersonalConciliacionRoute
@@ -419,6 +428,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/verificar'
     | '/verificar-correo'
+    | '/personal/ayuda'
     | '/personal/bitacora'
     | '/personal/catalogos'
     | '/personal/conciliacion'
@@ -461,6 +471,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/verificar'
     | '/verificar-correo'
+    | '/personal/ayuda'
     | '/personal/bitacora'
     | '/personal/catalogos'
     | '/personal/conciliacion'
@@ -505,6 +516,7 @@ export interface FileRouteTypes {
     | '/_publico/terminos'
     | '/_publico/verificar'
     | '/_publico/verificar-correo'
+    | '/personal/ayuda'
     | '/personal/bitacora'
     | '/personal/catalogos'
     | '/personal/conciliacion'
@@ -678,6 +690,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/personal/'
       preLoaderRoute: typeof PersonalIndexRouteImport
+      parentRoute: typeof PersonalRouteRoute
+    }
+    '/personal/ayuda': {
+      id: '/personal/ayuda'
+      path: '/ayuda'
+      fullPath: '/personal/ayuda'
+      preLoaderRoute: typeof PersonalAyudaRouteImport
       parentRoute: typeof PersonalRouteRoute
     }
     '/personal/bitacora': {
@@ -909,6 +928,7 @@ const PublicoRouteRouteWithChildren = PublicoRouteRoute._addFileChildren(
 )
 
 interface PersonalRouteRouteChildren {
+  PersonalAyudaRoute: typeof PersonalAyudaRoute
   PersonalBitacoraRoute: typeof PersonalBitacoraRoute
   PersonalCatalogosRoute: typeof PersonalCatalogosRoute
   PersonalConciliacionRoute: typeof PersonalConciliacionRoute
@@ -930,6 +950,7 @@ interface PersonalRouteRouteChildren {
 }
 
 const PersonalRouteRouteChildren: PersonalRouteRouteChildren = {
+  PersonalAyudaRoute: PersonalAyudaRoute,
   PersonalBitacoraRoute: PersonalBitacoraRoute,
   PersonalCatalogosRoute: PersonalCatalogosRoute,
   PersonalConciliacionRoute: PersonalConciliacionRoute,

@@ -1,6 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import {
-  ChevronDown,
   Clock,
   CreditCard,
   FileCheck,
@@ -18,10 +17,11 @@ import {
 import { Children, isValidElement, useId, useMemo, useState, type ReactNode } from 'react'
 
 import escollera from '@/assets/banner-ayuda-escollera.webp'
+import { PreguntaFrecuente } from '@/components/ayuda/PreguntaFrecuente'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { FICHAS_SERVICIOS, requisitoRepresentacionPredioAjeno } from '@/lib/fichas-servicios'
+import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
 
 export const Route = createFileRoute('/_publico/ayuda')({
   head: () => ({ meta: [{ title: 'Preguntas Frecuentes · Catastro Coatzacoalcos' }] }),
@@ -73,18 +73,14 @@ const PREGUNTAS: Pregunta[] = [
     pregunta: '¿Cuáles son los requisitos para solicitar la cédula catastral?',
     respuesta: (
       <div className="space-y-2">
-        <p>Para personas físicas se requiere:</p>
+        <p>Se suben en línea, en el expediente del trámite:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Copia de escritura o título de propiedad debidamente inscrito en el Registro Público.</li>
-          <li>Recibo del impuesto predial al corriente (sin adeudos).</li>
-          <li>Identificación oficial con fotografía (INE o pasaporte vigente).</li>
-          <li>CURP o RFC del titular.</li>
-          <li>Plano o croquis con medidas y colindancias de las construcciones existentes.</li>
-          <li>Fotografías impresas de las fachadas y exteriores del predio (a color y con fecha).</li>
-          <li>{requisitoRepresentacionPredioAjeno}</li>
+          {FICHAS_SERVICIOS.cedula.requisitos.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
         </ul>
         <p className="text-sd text-muted-foreground mt-2">
-          Para personas morales se adiciona el Acta Constitutiva y el poder notarial del representante legal.
+          No necesitas el recibo del predial: el sistema ya consulta lo que pagaste y lo que se debe.
         </p>
       </div>
     ),
@@ -187,11 +183,11 @@ const PREGUNTAS: Pregunta[] = [
   {
     id: 'validez-oficial',
     categoria: 'validacion',
-    pregunta: '¿Los documentos descargados tienen la misma validez que los expedidos en ventanilla?',
+    pregunta: '¿Los documentos descargados tienen validez oficial?',
     destacada: true,
     respuesta: (
       <p>
-        <strong>Sí, tienen plena validez oficial y legal.</strong> Los certificados y cédulas emitidos digitalmente cuentan con <strong>Firma Electrónica Avanzada</strong> de la persona titular de la Dirección de Catastro Municipal, sello criptográfico institucional de tiempo y código bidimensional QR verificable en tiempo real, conforme a la <em>Ley de Firma Electrónica del Estado de Veracruz</em> y el <em>Código de Procedimientos Administrativos</em>.
+        <strong>No.</strong> Este portal es un <strong>prototipo académico con datos ficticios</strong>: las cédulas y constancias llevan firma electrónica y un código QR que puedes verificar aquí, pero no tienen validez oficial ni sustituyen a los documentos que expide el Ayuntamiento.
       </p>
     ),
   },
@@ -435,22 +431,9 @@ function PaginaAyuda() {
         ) : (
           <div className="flex flex-col gap-3">
             {preguntasFiltradas.map((item) => (
-              <details
-                data-categoria={item.categoria}
-                key={item.id}
-                className="group rounded-lg border border-border bg-card shadow-sm transition-colors open:bg-card/95 open:ring-1 open:ring-border"
-              >
-                <summary className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-lg p-4 font-medium text-foreground transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
-                    <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-secondary text-secondary-foreground text-sd font-bold">
-                      ?
-                    </span>
-                    <span className="self-center text-b1 font-semibold text-foreground">{item.pregunta}</span>
-                  <ChevronDown aria-hidden className="mt-1 size-5 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-                </summary>
-                <div className="border-t border-border/60 pt-3 pr-4 pb-5 pl-14 text-b1 text-muted-foreground sm:pr-5 sm:pl-15">
-                  {item.respuesta}
-                </div>
-              </details>
+              <PreguntaFrecuente key={item.id} pregunta={item.pregunta} categoria={item.categoria}>
+                {item.respuesta}
+              </PreguntaFrecuente>
             ))}
           </div>
         )}
