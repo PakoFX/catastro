@@ -38,10 +38,18 @@ public sealed partial class PgTx
             new { u = u.Valor },
             ct))).ToDictionary(f => f.Clave, f => (DateTimeOffset)Utc(f.SubidoEn));
 
-    /// <summary>Cambia con cada documento que se sube.</summary>
+    /// <summary>
+    /// Cambia con cada documento que se sube y con cada envío o decisión (#678): el último documento más la versión de la
+    /// validación. Las dos solo crecen, así que la suma también.
+    /// </summary>
     public Task<long> RevisionIdentidad(UsuarioId u, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<long>(Cmd(
-            "SELECT coalesce(max(documento_id), 0) FROM seguridad.documento_identidad WHERE usuario_id = @u", new { u = u.Valor }, ct));
+            """
+            SELECT coalesce((SELECT max(documento_id) FROM seguridad.documento_identidad WHERE usuario_id = @u), 0)
+                 + coalesce((SELECT version FROM seguridad.validacion_identidad WHERE usuario_id = @u), 0)
+            """,
+            new { u = u.Valor },
+            ct));
 
     public Task GuardarDocumentoIdentidad(UsuarioId u, string clave, string llave, byte[] sha, string mime, int bytes, CancellationToken ct = default) =>
         Conexion.ExecuteAsync(Cmd(
@@ -56,7 +64,8 @@ public sealed partial class PgTx
         Conexion.ExecuteAsync(Cmd(
             """
             INSERT INTO seguridad.validacion_identidad (usuario_id, estado) VALUES (@u, 'por_revisar')
-            ON CONFLICT (usuario_id) DO UPDATE SET estado = 'por_revisar', motivo = NULL, revisada_por = NULL, revisada_en = NULL, enviada_en = now()
+            ON CONFLICT (usuario_id) DO UPDATE SET estado = 'por_revisar', motivo = NULL, revisada_por = NULL, revisada_en = NULL, enviada_en = now(),
+                                                  version = validacion_identidad.version + 1
             """,
             new { u = u.Valor },
             ct));
@@ -133,7 +142,8 @@ public sealed partial class PgTx
             INSERT INTO seguridad.validacion_identidad (usuario_id, estado, motivo, revisada_por, revisada_en)
             VALUES (@u, @estado, @motivo, @por, now())
             ON CONFLICT (usuario_id) DO UPDATE
-               SET estado = excluded.estado, motivo = excluded.motivo, revisada_por = excluded.revisada_por, revisada_en = now()
+               SET estado = excluded.estado, motivo = excluded.motivo, revisada_por = excluded.revisada_por, revisada_en = now(),
+                   version = validacion_identidad.version + 1
             """,
             new { u = u.Valor, estado, motivo, por = por.Valor },
             ct));

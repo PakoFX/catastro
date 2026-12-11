@@ -13,6 +13,7 @@ import { BarraFiltros, FiltroTexto } from '@/components/datos/Filtro'
 import { Panel } from '@/components/datos/Panel'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { interpretarError } from '@/lib/api/cliente'
 import {
   getIdentidadQueryKey,
   getIdentidadQueryOptions,
@@ -160,7 +161,11 @@ function Cuenta({ id }: { id: number }) {
               variante={x.decision === 'rechaza' ? 'destructive' : 'default'}
               minimo={5}
               accion={async (motivo) => {
-                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo, revision: d.revision } })
+                // #678: si otro Gestor ya decidió o cambiaron los documentos (409), se recarga para ver lo nuevo.
+                const r = await decidir.mutateAsync({ id, data: { decision: x.decision, motivo, revision: d.revision } }).catch(async (e: unknown) => {
+                  if (interpretarError(e).status === 409) await queryClient.invalidateQueries({ queryKey: getIdentidadQueryKey(id) })
+                  throw e
+                })
                 queryClient.setQueryData(getIdentidadQueryKey(id), { ...consulta.data!, data: r.data })
                 await queryClient.invalidateQueries({ queryKey: [getIdentidadesQueryKey()[0]] })
                 toast.success('Decisión guardada')

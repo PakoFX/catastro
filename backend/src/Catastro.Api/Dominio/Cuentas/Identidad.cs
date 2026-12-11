@@ -20,7 +20,7 @@ public sealed record IdentidadResumen(long UsuarioId, string TipoPersona, string
 
 /// <param name="Representante">Quien representa a la persona moral.</param>
 /// <param name="EnPadron">Nombre de la persona del padrón con esa CURP o RFC; <c>null</c> si no está.</param>
-/// <param name="Revision">Qué versión de los documentos se está viendo; va en la decisión.</param>
+/// <param name="Revision">Qué versión se está viendo: cambia con cada documento, envío y decisión; va en la decisión.</param>
 /// <param name="CuentaPrevia">Esa persona ya tiene una cuenta: esta no se puede validar.</param>
 /// <param name="Renapo">
 /// RF-CTA-05: qué dijo RENAPO de la CURP (la de la persona o la del representante): <c>coincide</c>,
@@ -308,9 +308,12 @@ public sealed class ServicioIdentidad(Pg pg, IArchivos archivos, Configuracion c
         {
             throw new Conflicto("La solicitud ya fue rechazada");
         }
+        // #678: la revisión también cambia con cada decisión; la fila de la cuenta ya está bloqueada (Identidad).
         if (await tx.RevisionIdentidad(u, ct) != revision)
         {
-            throw new Conflicto("Los documentos cambiaron; vuelve a revisarlos");
+            throw new Conflicto(f.Estado == "observada"
+                ? "Otro Gestor ya decidió sobre esta identidad; vuelve a revisarla"
+                : "Los documentos cambiaron; vuelve a revisarlos");
         }
         var completos = Requeridos(f.TipoPersona).All((await tx.DocumentosIdentidad(u, ct)).ContainsKey);
         if (estado == "validada" && f.TipoPersona == "moral" && !completos)
