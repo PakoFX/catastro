@@ -453,6 +453,17 @@ public sealed class PagosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal("{}", (await c.QuerySingleAsync<(string Tipo, string Cuerpo)>(consulta, new { id = otro })).Cuerpo);
     }
 
+    /// <summary>#642: cinco SPEI a la vez (cada uno con su Idempotency-Key) dejan una sola CLABE viva.</summary>
+    [Fact]
+    public async Task Rf_Pag_03_SpeiEnParaleloDejaUnaSolaReferencia()
+    {
+        var (ca, folio, _) = await TramitePorPagar();
+        var respuestas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
+            Pagar(ca, $"/api/v1/tramites/{folio}/pagos", Nueva(), new { metodo = "bank_account" })));
+        Assert.All(respuestas, r => Assert.True(r.Item1 == HttpStatusCode.Created, r.Item2.ToString()));
+        Assert.Single(respuestas.Select(r => r.Item2.GetProperty("openpay_id").GetString()).Distinct());
+    }
+
     [Fact]
     public async Task Rf_Pag_05_ConciliacionAvanzaYNuncaRetrocede()
     {
