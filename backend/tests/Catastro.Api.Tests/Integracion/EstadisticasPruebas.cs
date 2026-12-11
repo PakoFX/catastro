@@ -281,9 +281,9 @@ public sealed class EstadisticasPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             var nombre = $"Contrib {marca} {sufijo}";
             var persona = await Escenario.Escalar<long>(
                 """
-                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno)
-                VALUES ('fisica', @nombre, 'Prueba') RETURNING persona_id
-                """, new { nombre });
+                INSERT INTO padron.persona (tipo_persona, nombres, apellido_paterno, curp)
+                VALUES ('fisica', @nombre, 'Prueba', @curp) RETURNING persona_id
+                """, new { nombre, curp = Escenario.CurpUnica().Valor });
             var (predio, _) = await Escenario.Predio(new PersonaId(persona));
             await Escenario.AsignarClave(predio);
             foreach (var (atraso, saldo) in adeudos)
