@@ -1373,6 +1373,132 @@ export const useSubirDocumento = <TError = globalThis.Error & { info?: Problema;
       > => {
       return useMutation(getSubirDocumentoMutationOptions(options), queryClient);
     }
+    export type quitarDocumentoResponse200 = {
+  data: DetalleTramiteOutput
+  status: 200
+}
+
+export type quitarDocumentoResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type quitarDocumentoResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type quitarDocumentoResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type quitarDocumentoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type quitarDocumentoResponseSuccess = (quitarDocumentoResponse200) & {
+  headers: Headers;
+};
+export type quitarDocumentoResponseError = (quitarDocumentoResponse401 | quitarDocumentoResponse403 | quitarDocumentoResponse404 | quitarDocumentoResponse409) & {
+  headers: Headers;
+};
+
+export const getQuitarDocumentoUrl = (folio: string,
+    id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tramites/${folio}/documentos/${id}`
+}
+
+/**
+ * @summary El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).
+Solo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.
+Permiso `documento:subir:propios`.
+ */
+export const quitarDocumento = async (folio: string,
+    id: number, options?: RequestInit): Promise<quitarDocumentoResponseSuccess> => {
+
+  const res = await fetch(getQuitarDocumentoUrl(folio,id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: quitarDocumentoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : quitarDocumentoResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? DetalleTramite.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as quitarDocumentoResponseSuccess
+}
+
+
+
+
+
+export const getQuitarDocumentoMutationKey = () => ['quitarDocumento'] as const;
+
+export const getQuitarDocumentoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarDocumento>>, TError,QuitarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof quitarDocumento>>, TError,QuitarDocumentoMutationVariables, TContext> => {
+
+const mutationKey = getQuitarDocumentoMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quitarDocumento>>, QuitarDocumentoMutationVariables> = (props) => {
+          const {folio,id} = props ?? {};
+
+          return  quitarDocumento(folio,id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuitarDocumentoMutationResult = NonNullable<Awaited<ReturnType<typeof quitarDocumento>>>
+
+    export type QuitarDocumentoMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type QuitarDocumentoMutationVariables = {folio: string;id: number}
+
+    /**
+ * @summary El solicitante quita un documento que subió, antes de enviar el expediente a revisión (#635).
+Solo lo que espera en «pendiente» de un trámite en «recibido»; para cambiarlo basta con subir otro del mismo tipo.
+Permiso `documento:subir:propios`.
+ */
+export const useQuitarDocumento = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quitarDocumento>>, TError,QuitarDocumentoMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof quitarDocumento>>,
+        TError,
+        QuitarDocumentoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getQuitarDocumentoMutationOptions(options), queryClient);
+    }
     export type archivoDocumentoResponse200 = {
   data: Blob
   status: 200

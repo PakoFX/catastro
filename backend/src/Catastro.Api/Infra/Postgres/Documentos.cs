@@ -97,6 +97,13 @@ public sealed partial class PgTx : IRepoDocumentos
         return id;
     }
 
+    public Task<string?> QuitarDocumento(DocumentoId id, CancellationToken ct = default) =>
+        Conexion.QuerySingleOrDefaultAsync<string?>(Cmd(
+            // La política documento_quitar (RLS) deja borrar solo lo propio en «pendiente» de un trámite en «recibido».
+            "DELETE FROM tramites.documento WHERE documento_id = @id AND estado = 'pendiente' RETURNING storage_key",
+            new { id = id.Valor },
+            ct));
+
     private sealed record FilaParaVencer(long DocumentoId, long TramiteId, short TipoDocumentoId, string Estado, DateOnly? FechaVigencia, string Folio, string Nombre);
 
     public async Task<DocumentoParaVencer?> DocumentoParaVencer(DocumentoId id, CancellationToken ct = default)

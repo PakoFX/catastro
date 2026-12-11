@@ -11,6 +11,7 @@ import { CancelarTramite } from '@/components/tramites/CancelarTramite'
 import { DatosCaso } from '@/components/tramites/CasoTramite'
 import { EnviarARevision } from '@/components/tramites/EnviarARevision'
 import { FichaTramite } from '@/components/tramites/FichaTramite'
+import { QuitarDocumento } from '@/components/tramites/QuitarDocumento'
 import { SubirDocumento } from '@/components/tramites/SubirDocumento'
 import { SubirIne } from '@/components/tramites/SubirIne'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -81,9 +82,16 @@ function MiTramite() {
           ayuda={puedeSubir && t.estado === 'recibido' && completo && !porAceptar ? 'Ya puedes enviarlo a revisión cuando quieras.' : undefined}
           accionesDocumento={(r) => {
             const estado = r.documento?.estado
-            if (!puedeSubir || !recibeDocumentos || (estado && estado !== 'rechazado' && estado !== 'vencido')) return null
+            // #635: antes de enviarlo, lo que espera en «pendiente» se cambia o se quita.
+            const sinEnviar = t.estado === 'recibido' && estado === 'pendiente'
+            if (!puedeSubir || !recibeDocumentos || (estado && !sinEnviar && estado !== 'rechazado' && estado !== 'vencido')) return null
             const Subir = r.clave === 'INE' ? SubirIne : SubirDocumento
-            return <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+            return (
+              <>
+                <Subir folio={folio} clave={r.clave} nombre={r.nombre} reemplazo={!!estado} onSubido={actualizar} />
+                {sinEnviar && r.documento && <QuitarDocumento folio={folio} id={r.documento.id} nombre={r.nombre} onQuitado={actualizar} />}
+              </>
+            )
           }}
         >
           {vePagos && cobrable(t.tipo) && ['por_pagar', 'pagado', 'por_autorizar', 'emitido'].includes(t.estado) && (
