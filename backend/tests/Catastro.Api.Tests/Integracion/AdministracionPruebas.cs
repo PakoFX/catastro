@@ -270,6 +270,37 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
     }
 
+    /// <summary>#769: la bitácora tiene RLS. Solo la lee quien tiene `bitacora:leer:todos`, y nadie registra eventos a nombre de otro.</summary>
+    [Fact]
+    public async Task Rf_Adm_02_BitacoraConRls()
+    {
+        var (yo, cookie) = await Adm();
+        var ges = await CrearUsuario(Rol.Gestor);
+        // Algo que leer: un evento de dominio del ADM.
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", $"/api/v1/usuarios/{ges.Id}/sesiones", cookie)).Estado);
+
+        async Task<long> Cuenta(long usuario, Rol rol)
+        {
+            await using var c = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL")!));
+            await c.OpenAsync();
+            await using var tx = await c.BeginTransactionAsync();
+            await c.ExecuteAsync("SELECT set_config('app.usuario_id', @u, true), set_config('app.rol', @r, true)",
+                new { u = usuario.ToString(CultureInfo.InvariantCulture), r = EnumBd.Texto(rol) }, tx);
+            return await c.ExecuteScalarAsync<long>("SELECT count(*) FROM auditoria.bitacora", transaction: tx);
+        }
+        Assert.True(await Cuenta(yo.Id, Rol.Administrador) > 0);
+        Assert.Equal(0, await Cuenta(ges.Id, Rol.Gestor));
+
+        await using var app = new NpgsqlConnection(Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL")!));
+        await app.OpenAsync();
+        await using var t = await app.BeginTransactionAsync();
+        await app.ExecuteAsync("SELECT set_config('app.usuario_id', @u, true)", new { u = ges.Id.ToString(CultureInfo.InvariantCulture) }, t);
+        var e = await Assert.ThrowsAsync<PostgresException>(() => app.ExecuteAsync(
+            "INSERT INTO auditoria.bitacora (usuario_id, accion, entidad, entidad_id, hash) VALUES (@otro, 'FALSO', 'x', 'x', '\\x00'::bytea)",
+            new { otro = yo.Id }, t));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, e.SqlState);
+    }
+
     /// <summary>#769: «Cerrar sesiones» saca a la persona sin bloquearla; nadie cierra las suyas por aquí.</summary>
     [Fact]
     public async Task Rf_Adm_01_CerrarSesionesSinBloquear()
