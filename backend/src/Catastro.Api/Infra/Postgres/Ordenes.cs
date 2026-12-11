@@ -656,7 +656,12 @@ public sealed partial class PgTx : IRepoOrdenes
     {
         await MarcarOrdenTrabajo(ot, ct);
         var rechazo = await RechazoOrden(() => Conexion.ExecuteAsync(Cmd(
-            $"UPDATE cartografia.predio SET geom = ST_Multi({GeomOrden}) WHERE predio_id = @predio",
+            $"""
+            -- #702: la superficie de la escritura era la del lote original; ahora vale la del trazo.
+            UPDATE cartografia.predio
+               SET geom = ST_Multi({GeomOrden}), superficie_m2 = round(ST_Area(ST_Transform({GeomOrden}, 32615))::numeric, 2)
+             WHERE predio_id = @predio
+            """,
             new { geojson, predio = predio.Valor },
             ct)));
         if (rechazo is not null)

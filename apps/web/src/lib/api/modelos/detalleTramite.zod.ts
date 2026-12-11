@@ -15,7 +15,8 @@ export const DetalleTramite = zod.object({
   "mio": zod.boolean().nullish().describe('MIG-11 (#310): el caso lo lleva quien consulta; `null` para quien no es del personal.'),
   "orden": zod.union([zod.null(),zod.object({
   "id": zod.int(),
-  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.')
+  "estado": zod.string().describe('`abierta`, `en_trazo`, `por_autorizar`, `devuelta`, `cerrada` o `cancelada`.'),
+  "oposicion_hasta": zod.iso.date().nullish().describe('Cambio de propietario: último día para oponerse, mientras no venza; antes no se autoriza.')
 }).describe('MIG-11 (#310): la orden de trabajo más reciente del trámite; solo para el personal.')]).optional(),
   "dias_habiles": zod.int().nullish().describe('Días hábiles que faltan para la fecha límite: 0 si vence hoy, negativo si ya pasó; `null` si el trámite terminó.'),
   "estado": zod.string(),

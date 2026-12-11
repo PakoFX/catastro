@@ -547,7 +547,7 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
         ot.Aplicar(new EventoOt.Cancelar(m), actor, d.Lotes().Count > 0);
         await tx.GuardarOrdenTrabajo(ot, ct);
         var t = await Tramite(tx, d.Resumen.TramiteFolio, ct);
-        await Guardar(tx, t, t.Transicionar(t.Estado == EstadoTramite.Pagado && await tx.EsDeOficio(t.Id, ct) ? EventoTramite.DenegarExento : EventoTramite.Denegar, actor, m), ct);
+        await Guardar(tx, t, t.Transicionar(t.Estado == EstadoTramite.Pagado ? EventoTramite.DenegarSinTrazo : EventoTramite.Denegar, actor, m), ct);
         if (t.Tipo == TipoTramite.Alta)
         {
             await tx.CerrarBorradores(t.Id, ct);

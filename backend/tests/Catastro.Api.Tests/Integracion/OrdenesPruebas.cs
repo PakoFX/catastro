@@ -500,7 +500,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(0L, await Ordenes());
         await Pagar(cc, folio);
         (_, t) = await Pedir(cc, "GET", $"/api/v1/tramites/{folio}");
-        Assert.True(Texto(t, "estado") == "por_autorizar", t.ToString());
+        Assert.True(Texto(t, "estado") == "pagado", t.ToString()); // #702: falta la visita y el trazo
         Assert.Equal(1L, await Ordenes());
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/tramites/{folio}/firmar")).Estado); // el alta se autoriza desde su OT
 
@@ -599,6 +599,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         (e, d) = await Pedir(ges, "POST", Ruta("/enviar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "por_autorizar"), d.ToString());
         Assert.Equal("por_autorizar", Texto(await OrdenEnBandeja(), "estado")); // plano por autorizar
+        Assert.Equal("por_autorizar", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(HttpStatusCode.Conflict, (await CapturaAlta(ges, folio)).Estado); // con el plano en manos del Director ya no se captura
 
         // --- El Director regresa y luego autoriza (RF-ROL-02) --------------------
@@ -614,6 +615,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "en_trazo"), d.ToString());
         Assert.Equal("Ajusta el frente", Texto(d, "observaciones"));
         Assert.Equal("Ajusta el frente", (await Devuelto(ges, folio)).Devolucion); // MIG-9 (#308)
+        Assert.Equal("pagado", Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{folio}")).Cuerpo, "estado"));
         Assert.Equal(HttpStatusCode.OK, (await Pedir(ges, "POST", Ruta("/enviar"))).Estado);
         Assert.Equal(((string?)null, "devolver: Es un solo plano | reenviar | devolver: Ajusta el frente | reenviar"), await Devuelto(ges, folio));
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
@@ -673,6 +675,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         await ExpedienteAprobado(cc, ven, t);
         await Cobrar(cc, ven, dir, Texto(t, "folio"));
 
+        // #702: pagada, sigue en «pagado» hasta que se envía el trazo.
+        async Task<string> Estado() => Texto((await Pedir(cc, "GET", $"/api/v1/tramites/{Texto(t, "folio")}")).Cuerpo, "estado");
+        Assert.Equal("pagado", await Estado());
+
         // La unión propuesta es un solo polígono y se puede autorizar tal cual.
         var id = await OtDe(ven, Texto(t, "folio"));
         string Ruta(string s) => $"/api/v1/ordenes-trabajo/{id}{s}";
@@ -683,6 +689,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         (e, d) = await Pedir(ven, "POST", Ruta("/enviar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
+        Assert.Equal("por_autorizar", await Estado());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", Ruta("/regresar"), new { motivo = "Revisa el frente" })).Estado);
+        Assert.Equal("pagado", await Estado());
+        Assert.Equal(HttpStatusCode.OK, (await Pedir(ven, "POST", Ruta("/enviar"))).Estado);
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
         await using var dueno = Dueno();
@@ -694,6 +704,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """,
             new { id });
         Assert.Equal((1, 0), (partes, huecos));
+        Assert.Equal(area, await Escalar<double>("SELECT superficie_m2::float8 FROM cartografia.predio p JOIN tramites.ot_predio x USING (predio_id) WHERE x.ot_id = @id AND p.estado = 'activo'", new { id })); // #702
         Assert.Equal(200.0, area, 0.5); // los 20 m de frente; el trazo viaja redondeado a 1 cm
         Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @cId", new { cId }));
     }
@@ -1207,6 +1218,10 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
              WHERE t.folio = @folio AND o.estado = 'por_autorizar'
             """,
             new { folio });
+        // #702: la bandeja dice hasta cuándo se espera la oposición; al solicitante no le llega la orden.
+        (_, t) = await Pedir(ven, "GET", $"/api/v1/tramites/{folio}");
+        Assert.Equal(await Escalar<string>("SELECT max(plazo)::text FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio }),
+            Texto(t.GetProperty("orden"), "oposicion_hasta"));
         return new Caso(predio, folio, ot, v, vc, c, cc);
     }
 
