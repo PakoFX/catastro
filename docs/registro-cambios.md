@@ -12,6 +12,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La Bandeja filtra todos los trámites con cobros por autorizar (#705)
+
+- **Qué cambió:** `GET /tramites` acepta `caso=cobros`: devuelve los trámites con una orden de pago «por autorizar», todos y paginados, con su `total`.
+- **Por qué:** el tablero del Director solo revisaba los cobros de los 8 casos más recientes; un cobro propuesto más viejo nunca le aparecía (RF-COB-01).
+- **Falta (Kat, #826):** que el tablero y las pestañas de la Bandeja usen el filtro.
+- **Pruebas:** `RepartoCasosPruebas.Rf_Cob_01_LaBandejaFiltraTodosLosCobrosPorAutorizar`: 12 cobros propuestos → aparecen los 12, y el que ya se autorizó no.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · El Gestor rechaza con motivo un trámite en «observaciones» o «por pagar» (#764)
 
 - **Qué cambió:**
