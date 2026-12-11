@@ -129,7 +129,7 @@ public sealed class CasosModulo : IModulo
             .WithSummary("RF-CAS-03: registra el resultado de una visita.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/rechazar", Rechazar).WithName("rechazar_tramite")
-            .WithSummary("RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.")
+            .WithSummary("RF-CAS-04: rechazo definitivo. El Gestor, en revisión, observaciones o por pagar (#764; su orden de pago expira); el Director, una cédula o constancia por firmar.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapPost("/oposicion-ventanilla", Oponerse).WithName("oponerse_en_ventanilla")
             .WithSummary("RF-MOV-09: el Gestor registra la oposición que el dueño presenta en persona.")
@@ -573,7 +573,13 @@ public sealed class ServicioCasos(Pg pg, IReloj reloj, Configuracion config)
             {
                 throw new Conflicto("El Director te devolvió este trámite: corrígelo y reenvíalo; el rechazo definitivo lo decide él");
             }
+            var porPagar = t.Estado == EstadoTramite.PorPagar;
             cambio = t.Transicionar(EventoTramite.Rechazar, actor, m);
+            if (porPagar)
+            {
+                // #764: la CLABE SPEI o la referencia de tienda deja de cobrarse; un cobro tardío queda como discrepancia (#642).
+                await tx.ExpirarOrdenes(t.Id, ct);
+            }
         }
         await Guardar(tx, t, cambio, ct);
         if (t.Tipo == TipoTramite.Alta)
