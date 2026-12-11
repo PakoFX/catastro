@@ -45,13 +45,15 @@ public sealed partial class PgTx : IRepoTramites
         f.OrdenId is { } o ? new OrdenDelTramite(o, f.OrdenEstado!) : null,
         f.Mio);
 
+    /// <remarks>#689: el predio de un alta aún no tiene calle oficial; su dirección es el domicilio que declaró quien la pidió.</remarks>
     private const string ColumnasResumen =
         """
         t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud, t.fecha_limite,
         """ + "\n" + Titular + ",\n" +
         """
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-        concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+        coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
+                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
         """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
 
     /// <summary>
@@ -406,7 +408,8 @@ public sealed partial class PgTx : IRepoTramites
                    t.fecha_limite, t.observaciones,
                    {Titular},
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
-                   concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
+                   coalesce(nullif(concat_ws(' ', pf.calle_frente, pf.numero_postal), ''),
+                 (SELECT d.domicilio_declarado FROM cartografia.predio d WHERE d.predio_id = pf.predio_id)) AS direccion,
                    {AsignadoYPlazo}, {Devolucion}, {OrdenYMio},
                    coalesce(t.solicitante_id = seguridad.usuario_actual(), false) AS es_mio, t.asignado_a IS NOT NULL AS tomado,
                    EXISTS (SELECT 1 FROM pagos.orden_pago o WHERE o.tramite_id = t.tramite_id) AS con_cobros, now() AS ahora,
