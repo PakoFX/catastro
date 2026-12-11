@@ -87,4 +87,56 @@ public sealed class AcusePruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(("vigente", "acuse", acuse.Folio), (v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString(), v.GetProperty("folio").GetString()));
         Assert.Equal(JsonValueKind.Null, v.GetProperty("vigente_hasta").ValueKind);
     }
+
+    /// <summary>#677: el alta y los movimientos también encolan su acuse, y sale con el nombre del trámite y sin clave si no la hay.</summary>
+    [Fact]
+    public async Task Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse()
+    {
+        var dueno = Entorno.CadenaNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL_MIGRACIONES")!);
+        await using var conexion = new NpgsqlConnection(dueno);
+        var (_, dir) = await Escenario.ClienteCon(api, Rol.Director);
+        var correoDir = await conexion.ExecuteScalarAsync<string>("SELECT correo::text FROM seguridad.usuario WHERE usuario_id = @u", new { u = dir.Valor });
+        var kid = $"prueba-{Guid.CreateVersion7():N}";
+        var ruta = Path.Combine(Path.GetTempPath(), $"{kid}.key");
+        await LlaveLocal.Registrar(dueno, ruta, kid, correoDir!, TextWriter.Null);
+        var firmador = LlaveLocal.DesdeArchivo(ruta, kid);
+        File.Delete(ruta);
+        var emisor = new EmisorAcuses(
+            api.Services.GetRequiredService<PgSistema>(), firmador, api.Services.GetRequiredService<IArchivos>(),
+            new Typst(NullLogger<Typst>.Instance), api.Services.GetRequiredService<Configuracion>(), NullLogger<EmisorAcuses>.Instance);
+
+        var (ca, a) = await Escenario.ClienteCon(api, Rol.Ciudadano);
+        var (predioId, predio) = await Escenario.Predio(await Escenario.PersonaDe(a));
+        await Escenario.AsignarClave(predioId);
+        var colonia = await conexion.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
+            VALUES (@nombre, 'colonia', '96400', ST_Multi(ST_Transform(ST_MakeEnvelope(330000, 2000000, 331000, 2001000, 32615), 4326)))
+            RETURNING colonia_id
+            """,
+            new { nombre = $"Colonia acuse {Guid.CreateVersion7():N}" });
+
+        var solicitudes = new (string Ruta, object Cuerpo, string Tipo)[]
+        {
+            ("/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "123", colonia_id = colonia, domicilio = "Calle Prueba 12" }, "Alta de predio"),
+            ("/api/v1/tramites/movimiento", new { tipo = "subdivision", predios = new[] { predio } }, "Subdivisión de predio"),
+        };
+        foreach (var (rutaSolicitud, cuerpo, tipo) in solicitudes)
+        {
+            var (e, t) = await Leer(await ca.PostAsync(U(rutaSolicitud), JsonContent.Create(cuerpo)));
+            Assert.True(e == HttpStatusCode.Created, $"{tipo}: {t}");
+            var folio = t.GetProperty("folio").GetString()!;
+            var tramite = await conexion.ExecuteScalarAsync<long>("SELECT tramite_id FROM tramites.tramite WHERE folio = @folio", new { folio });
+            Assert.True(await conexion.ExecuteScalarAsync<bool>(
+                "SELECT EXISTS (SELECT 1 FROM auditoria.cola_trabajo WHERE tipo = 'emitir_acuse' AND (payload->>'tramite_id')::bigint = @tramite)",
+                new { tramite }), $"{tipo}: el acuse va al outbox al pedir el trámite");
+
+            var acuse = await emisor.Emitir(new TramiteId(tramite));
+            var pdf = await ca.GetAsync(U($"/api/v1/tramites/{folio}/acuse/pdf"));
+            Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
+            using var anonimo = api.CreateClient();
+            var (ev, v) = await Leer(await anonimo.GetAsync(U($"/api/v1/verificar/{acuse.Uuid}")));
+            Assert.Equal((HttpStatusCode.OK, "vigente", "acuse"), (ev, v.GetProperty("resultado").GetString(), v.GetProperty("tipo").GetString()));
+        }
+    }
 }

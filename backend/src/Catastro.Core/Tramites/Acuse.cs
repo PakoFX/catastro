@@ -37,8 +37,12 @@ public sealed record AcuseTramite(string Folio, Guid Uuid, string PdfLlave);
 
 public static class Acuses
 {
-    /// <summary>Solo la cédula y la constancia, que se piden en línea, llevan acuse de recibo.</summary>
-    public static bool LlevaAcuse(this TipoTramite tipo) => tipo is TipoTramite.Cedula or TipoTramite.NoAdeudo;
+    /// <summary>
+    /// RF-TRA-03 (#677): toda solicitud que pide alguien lleva acuse de recibo: cédula, constancia, alta, cambio de
+    /// propietario, fusión, subdivisión y baja. El cambio de zona y el predial los abre el propio Catastro.
+    /// </summary>
+    public static bool LlevaAcuse(this TipoTramite tipo) => tipo is TipoTramite.Cedula or TipoTramite.NoAdeudo or TipoTramite.Alta
+        or TipoTramite.CambioPropietario or TipoTramite.Fusion or TipoTramite.Subdivision or TipoTramite.Baja;
 
     /// <summary>Folio del acuse: el del trámite con prefijo <c>ACU-</c> (uno por trámite).</summary>
     public static string Folio(string tramiteFolio) => $"ACU-{tramiteFolio}";
