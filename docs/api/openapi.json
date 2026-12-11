@@ -15054,6 +15054,13 @@
             "type": "string",
             "example": "activo"
           },
+          "movimiento_folio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra."
+          },
           "numero_postal": {
             "type": [
               "string",

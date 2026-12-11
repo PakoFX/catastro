@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Movimientos: nadie se transmite a sí mismo, el folio acepta minúsculas y no se ofrecen acciones que se rechazan (#641)
+
+- **Qué cambió:**
+  - `POST /tramites/cambio-propietario` responde 422 en `transmite` si la CURP o el RFC son de quien lo pide;
+  - el folio del recibo se busca en mayúsculas al ligar un predio (por CURP/RFC o por nombre);
+  - `GET /predios/mios` trae `movimiento_folio`, y con una fusión, subdivisión o baja abierta la web muestra su folio en lugar de los botones.
+- **Decisión:** en copropiedad, la baja la puede pedir cualquiera de los dueños, como hasta ahora. Solo procede por una causa administrativa (duplicado, error, vía pública o sentencia) y la autoriza el Director. Queda en la ERS (RF-MOV-05).
+- **Pruebas:** `Rf_Mov_11_TransmiteSoloUnaParteYQuitaAccesos`, `Rf_Vin_02_VincularConCurpYFolio`, `Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos` y e2e en `movimiento.spec.ts`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No toca datos.
+
 ## 2026-12-11 · El cambio de propietario con predial pendiente ya no se atora (#701)
 
 - **Qué cambió:** al aprobar el último documento de un predio con adeudo, el Gestor recibe qué hacer: rechazarlo con ese motivo, que manda el trámite a observaciones y le avisa al solicitante (migración `0114_aviso_de_predial_en_cambio.sql`). La ventana «Cambio de propietario» avisa desde el inicio que el predial debe estar pagado. La regla queda en la ERS (RF-MOV-11).

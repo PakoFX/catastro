@@ -15,6 +15,7 @@ export const MiPredio = zod.object({
   "clave": zod.string().nullish(),
   "colonia": zod.string().nullish(),
   "estado": zod.string(),
+  "movimiento_folio": zod.string().nullish().describe('Folio de la fusión, subdivisión o baja en curso; mientras siga abierta no se pide otra.'),
   "numero_postal": zod.string().nullish(),
   "propio": zod.boolean().describe('Quien consulta es dueño vigente. Solo el dueño abre fusión, subdivisión o baja; el resto lo ve por seguimiento, instrumento notarial o vínculo.'),
   "superficie_m2": zod.string(),
