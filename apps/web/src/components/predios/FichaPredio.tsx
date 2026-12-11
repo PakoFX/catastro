@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Chip } from '@/components/datos/Chip'
+import { CLASIFICACIONES } from '@/components/predios/Clasificaciones'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { FichaPredioOutput } from '@/lib/api/modelos'
 import { formatoClave, formatoDia, formatoDireccion, formatoPesos, formatoSuperficie, hoyLocal } from '@/lib/formato'
@@ -46,7 +47,8 @@ export function FichaPredio({ ficha, children }: { ficha?: FichaPredioOutput; ch
         </Dato>
         <Dato termino="Valor de suelo">{ficha.valor_suelo_m2 ? `${formatoPesos(ficha.valor_suelo_m2)} / m²` : '—'}</Dato>
         <Dato termino="Predial">
-          {ficha.exento ? 'Exento' : ficha.al_corriente ? 'Al corriente' : `Adeudo ${formatoPesos(ficha.saldo_predial)}`}
+          {/* #696: de qué tipo es el exento (bien municipal, ejido o institución). */}
+          {ficha.exento ? `Exento · ${CLASIFICACIONES[ficha.tipo_registro] ?? ficha.tipo_registro}` : ficha.al_corriente ? 'Al corriente' : `Adeudo ${formatoPesos(ficha.saldo_predial)}`}
         </Dato>
       </dl>
 

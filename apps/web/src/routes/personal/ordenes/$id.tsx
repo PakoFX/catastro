@@ -5,7 +5,7 @@ import { Fragment, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { Chip } from '@/components/datos/Chip'
 import { EnlaceRegreso } from '@/components/datos/EnlaceRegreso'
 import { ErrorConsulta } from '@/components/datos/ErrorConsulta'
-import { AccionesDirector, AccionesEditor } from '@/components/editor/AccionesOrden'
+import { AccionesDirector, AccionesEditor, RechazarOrden } from '@/components/editor/AccionesOrden'
 import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { ExpedienteOrden } from '@/components/editor/ExpedienteOrden'
 import { MapaEditor } from '@/components/editor/MapaEditor'
@@ -54,7 +54,10 @@ function Orden() {
   const centroVista = useRef<Vertice | undefined>(undefined)
 
   const editable = !!o && permisos.includes('predio:trazar:ot') && ['abierta', 'en_trazo'].includes(o.estado)
-  const autoriza = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos') && o.estado === 'por_autorizar'
+  const decide = !!o && permisos.includes(o.tipo === 'alta' ? 'movimiento:autorizar:alta' : 'movimiento:autorizar:todos')
+  const autoriza = decide && o.estado === 'por_autorizar'
+  // #696: el Director también rechaza una OT que sigue abierta o en trazo.
+  const rechazaAbierta = decide && ['abierta', 'en_trazo'].includes(o.estado)
   // Validación en vivo (RF-EDI-03): una consulta por cada trazo distinto; la última respuesta se queda mientras llega la nueva.
   const pendientes = useDeferredValue(lotes)
   const enVivo = useQuery({
@@ -261,6 +264,11 @@ function Orden() {
             />
           )}
           {autoriza && <AccionesDirector orden={o} onCambio={actualizar} />}
+          {rechazaAbierta && (
+            <div className="mt-auto flex flex-wrap gap-3">
+              <RechazarOrden orden={o} />
+            </div>
+          )}
           {/* Al final: llega después que la orden y así no empuja el panel al cargar. */}
           {!baja && (editable || autoriza) && <ExpedienteOrden folio={o.tramite_folio} />}
         </aside>

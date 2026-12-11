@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { Upload } from 'lucide-react'
 import { z } from 'zod'
 
 import { AnchoPagina } from '@/components/datos/AnchoPagina'
@@ -13,11 +14,10 @@ import { FilaMensaje, FilasCargando } from '@/components/datos/EstadoTabla'
 import { BarraFiltros, FiltroOpciones } from '@/components/datos/Filtro'
 import { MarcoTabla } from '@/components/datos/MarcoTabla'
 import { Panel } from '@/components/datos/Panel'
+import { DialogoImportarTrazo } from '@/components/editor/DialogoImportarTrazo'
 import { MapaPropuestaManzana } from '@/components/mapa/MapaPropuestaManzana'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { interpretarError } from '@/lib/api/cliente'
 import {
@@ -29,7 +29,6 @@ import {
 } from '@/lib/api/endpoints/administracion/administracion'
 import type { CatalogoValoresOutput, PropuestaValorOutput, SolicitudValor } from '@/lib/api/modelos'
 import { formatoDia, hoyLocal } from '@/lib/formato'
-import { importarArchivoTrazo, MAX_BYTES_ARCHIVO } from '@/lib/importar-trazo'
 import type { Vertice } from '@/lib/ordenes'
 import { consultaSesion } from '@/lib/sesion'
 import { exigirPermiso } from '@/lib/sesion-guardia'
@@ -204,7 +203,7 @@ function Proponer() {
           titulo="Valor de suelo"
           descripcion="Se aplica a las calles de la colonia."
           confirmar="Proponer"
-          campos={[{ nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'opciones', opciones: opciones(catalogo.colonias) }, valor, desde, motivo]}
+          campos={[{ nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'buscable', opciones: opciones(catalogo.colonias) }, valor, desde, motivo]}
           accion={(v) => enviar({ ...base, tipo: 'suelo', objetivo: Number(v.objetivo), valor_m2: v.valor_m2!, desde: v.desde!, motivo: v.motivo! })}
         />
         <DialogoFormulario
@@ -221,7 +220,7 @@ function Proponer() {
           descripcion="Vale desde que se aprueba."
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'opciones', opciones: opciones(catalogo.regiones) },
+            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'buscable', opciones: opciones(catalogo.regiones) },
             {
               nombre: 'tipo_zona',
               etiqueta: 'Zona',
@@ -242,7 +241,7 @@ function Proponer() {
           descripcion="Vale desde que se aprueba."
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'opciones', opciones: opciones(catalogo.colonias) },
+            { nombre: 'objetivo', etiqueta: 'Colonia', tipo: 'buscable', opciones: opciones(catalogo.colonias) },
             {
               nombre: 'servicio',
               etiqueta: 'Servicio',
@@ -270,29 +269,20 @@ function Proponer() {
   )
 }
 
-/** La manzana se trae de un archivo KML o CSV; el servidor revisa que no se encime ni salga de su región. */
+/**
+ * La manzana se trae de un archivo KML o CSV (o del cuadro de construcción pegado), con vista previa; el servidor
+ * revisa que no se encime ni salga de su región. #696: antes era un `<input type="file">` sin forma de botón.
+ */
 function Manzana({ catalogo, enviar }: { catalogo: CatalogoValoresOutput; enviar: (region: number, numero: number, poligono: Vertice[], motivo: string) => Promise<void> }) {
   const [poligono, setPoligono] = useState<Vertice[]>()
-  const [error, setError] = useState('')
-
-  async function leer(archivo?: File) {
-    setPoligono(undefined)
-    setError('')
-    if (!archivo) return
-    const r = importarArchivoTrazo(
-      { nombre: archivo.name, contenido: archivo.size > MAX_BYTES_ARCHIVO ? '' : await archivo.text(), bytes: archivo.size },
-      { lotesEsperados: 1 },
-    )
-    if (r.errores.length || !r.poligonos[0]) setError(r.errores[0] ?? 'El archivo no trae un polígono')
-    else setPoligono(r.poligonos[0].vertices as Vertice[])
-  }
 
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="grid gap-1.5">
-        <Label htmlFor="archivo-manzana">Nueva manzana (KML o CSV)</Label>
-        <Input id="archivo-manzana" type="file" accept=".kml,.csv" onChange={(e) => void leer(e.target.files?.[0])} />
-      </div>
+      <DialogoImportarTrazo lotesEsperados={1} titulo="Importar manzana" onAplicar={(lotes) => setPoligono(lotes[0])}>
+        <Button type="button" variant="outline">
+          <Upload aria-hidden /> Importar manzana (KML o CSV)
+        </Button>
+      </DialogoImportarTrazo>
       {poligono && (
         <DialogoFormulario
           disparador={<Button variant="outline">Proponer manzana</Button>}
@@ -300,16 +290,13 @@ function Manzana({ catalogo, enviar }: { catalogo: CatalogoValoresOutput; enviar
           descripcion={`Polígono de ${poligono.length} vértices.`}
           confirmar="Proponer"
           campos={[
-            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'opciones', opciones: opciones(catalogo.regiones) },
+            { nombre: 'objetivo', etiqueta: 'Región', tipo: 'buscable', opciones: opciones(catalogo.regiones) },
             { nombre: 'numero', etiqueta: 'Número', tipo: 'number' },
             { nombre: 'motivo', etiqueta: 'Motivo', tipo: 'area', minimo: 5 },
           ]}
           accion={(v) => enviar(Number(v.objetivo), Math.trunc(Number(v.numero)), poligono, v.motivo!)}
         />
       )}
-      <p role="alert" className="min-h-5 w-full text-sd text-destructive">
-        {error}
-      </p>
     </div>
   )
 }

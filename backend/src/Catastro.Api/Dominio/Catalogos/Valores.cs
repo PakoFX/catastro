@@ -239,6 +239,11 @@ public sealed class ServicioValores(Pg pg, IReloj reloj)
         }
         // Zonas, servicios y manzanas valen desde que se aprueban: no hay con qué programarlas.
         var desde = c.Tipo is "suelo" or "construccion" ? c.Desde : reloj.Hoy();
+        // #696: lo mismo que revisa decidir_propuesta al aprobar, ahora al proponer; antes daba 409 hasta aprobar.
+        if (c.Tipo is "suelo" or "construccion" && await tx.UltimoInicioValor(c.Tipo, c.Objetivo, ct) is { } ultimo && ultimo >= desde)
+        {
+            throw new Validacion("desde", $"Ya hay un valor aprobado desde el {ultimo:dd/MM/yyyy}; elige una fecha posterior");
+        }
         var id = await tx.CrearPropuestaValor(c.Tipo, datos.ToJsonString(), descripcion, motivo, desde, actor.UsuarioId, ct);
         var p = (await tx.PropuestasValor(null, id, ct)).Single();
         await tx.Confirmar(ct);

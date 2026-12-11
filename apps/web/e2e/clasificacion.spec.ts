@@ -34,6 +34,14 @@ test('EVE-11 · RF-MOV-06 · el Gestor propone cambiar la clasificación de un p
   await page.route('**/api/v1/predios?*', (r) =>
     r.fulfill({ json: { total: 1, elementos: [{ uuid: propuesta().predio, clave: CLAVE, estado: 'activo', uso: 'habitacional', titular: null, colonia: null, calle_frente: null, numero_postal: null }] } }),
   )
+  await page.route(`**/api/v1/predios/${propuesta().predio}`, (r) =>
+    r.fulfill({
+      json: {
+        uuid: propuesta().predio, clave: CLAVE, tipo_registro: 'privado', titular: 'GARCÍA LÓPEZ ANA', estado: 'activo', exento: false, al_corriente: true,
+        saldo_predial: '0.00', superficie_m2: '200.00', tipo_predio: 'urbano', uso: 'habitacional', valor_autorizado: true,
+      },
+    }),
+  )
   await page.route('**/api/v1/predios/*/clasificacion', (r) => {
     enviada = r.request().postDataJSON()
     return r.fulfill({ status: 201, json: propuesta({ mia: true }) })
@@ -52,7 +60,9 @@ test('EVE-11 · RF-MOV-06 · el Gestor propone cambiar la clasificación de un p
   await expect(dialogo.getByText('No hay un predio activo con esa clave')).toBeVisible()
   expect(enviada).toBeNull()
 
+  // #696: con la clave completa se ve la clasificación de hoy y el titular antes de proponer.
   await dialogo.getByLabel('Clave catastral').fill(CLAVE)
+  await expect(dialogo.getByRole('status')).toHaveText('Hoy: Privado · Titular: GARCÍA LÓPEZ ANA')
   await dialogo.getByRole('button', { name: 'Proponer' }).click()
   await expect(dialogo).toBeHidden()
   expect(enviada).toEqual({ tipo_registro: 'institucion', motivo: 'Es la primaria federal de la colonia' })

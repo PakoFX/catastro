@@ -427,3 +427,20 @@ test('RF-EDI-06 · el cuadro de construcción se pega desde Excel', async ({ pag
   await expect(dialogo.getByText('Sin encabezado: se leyó como X, Y en UTM 15N')).toBeVisible()
   await expect(dialogo.getByRole('button', { name: 'Usar este trazo' })).toBeEnabled()
 })
+
+// #696: el Director rechaza una OT que sigue abierta; antes solo veía el aviso de revisar el área, sin botones.
+test('#696 · el Director rechaza una OT abierta', async ({ page }) => {
+  await simularApi(page, autorizador, orden('abierta', { lotes: [], validacion: null }))
+  let rechazo: unknown = null
+  await page.route('**/api/v1/ordenes-trabajo/42/rechazar', (r) => {
+    rechazo = r.request().postDataJSON()
+    return r.fulfill({ status: 204 })
+  })
+  await page.goto('/personal/ordenes/42')
+  await expect(page.getByRole('button', { name: 'Autorizar' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Rechazar' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Rechazar en definitiva' })
+  await dialogo.getByRole('textbox').fill('Se abrió por error: el predio ya existe')
+  await dialogo.getByRole('button', { name: 'Rechazar' }).click()
+  await expect.poll(() => rechazo).toEqual({ motivo: 'Se abrió por error: el predio ya existe' })
+})

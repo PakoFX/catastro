@@ -66,7 +66,6 @@ export function AccionesEditor({ orden, lotes, listo, onCambio, onDescartar }: {
 export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutput; onCambio: Cambio }) {
   const autorizar = useAutorizarOrden()
   const regresar = useRegresarOrden()
-  const rechazar = useRechazarOrden()
   const devolver = useDevolverOrden()
   const queryClient = useQueryClient()
   const ot = `la orden ${orden.id}`
@@ -122,22 +121,34 @@ export function AccionesDirector({ orden, onCambio }: { orden: DetalleOrdenOutpu
           toast.success('Trazo regresado al editor')
         }}
       />}
-      <DialogoMotivo
-        disparador={
-          <Button variant="outline" className="text-destructive">
-            <Ban aria-hidden /> Rechazar
-          </Button>
-        }
-        titulo="Rechazar en definitiva"
-        descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
-        confirmar="Rechazar"
-        regla={motivoCaso}
-        accion={async (motivo) => {
-          await rechazar.mutateAsync({ id: orden.id, data: { motivo } })
-          toast.success('Trámite rechazado')
-          await queryClient.invalidateQueries()
-        }}
-      />
+      <RechazarOrden orden={orden} />
     </div>
+  )
+}
+
+/**
+ * Director: rechaza en definitiva. #696: también en una OT abierta o en trazo; sin el botón, un alta abierta por error
+ * se quedaba atorada aunque el servidor sí la rechaza.
+ */
+export function RechazarOrden({ orden }: { orden: DetalleOrdenOutput }) {
+  const rechazar = useRechazarOrden()
+  const queryClient = useQueryClient()
+  return (
+    <DialogoMotivo
+      disparador={
+        <Button variant="outline" className="text-destructive">
+          <Ban aria-hidden /> Rechazar
+        </Button>
+      }
+      titulo="Rechazar en definitiva"
+      descripcion="El trámite termina. Si se cobró y el plano no se hizo, el pago se devuelve."
+      confirmar="Rechazar"
+      regla={motivoCaso}
+      accion={async (motivo) => {
+        await rechazar.mutateAsync({ id: orden.id, data: { motivo } })
+        toast.success('Trámite rechazado')
+        await queryClient.invalidateQueries()
+      }}
+    />
   )
 }
