@@ -2,7 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { AlertTriangle, Building2, CircleCheck, CircleX, MailCheck, ShieldCheck, User } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useForm, useWatch, type Control } from 'react-hook-form'
 import { z } from 'zod'
 
@@ -110,8 +110,29 @@ function ConfirmacionContrasena({ control }: { control: Control<Datos> }) {
   )
 }
 
+/** #772: a qué correo se mandó el enlace; así «Revisa tu correo» sigue ahí si se recarga la página. */
+const CLAVE_ENVIADO = 'catastro:registro-enviado'
+const leerEnviado = () => {
+  try {
+    return sessionStorage.getItem(CLAVE_ENVIADO)
+  } catch {
+    return null
+  }
+}
+
 export function Registro() {
-  const registrar = useRegistrar()
+  const [enviadoAntes, setEnviadoAntes] = useState(leerEnviado)
+  const registrar = useRegistrar({
+    mutation: {
+      onSuccess: (_, { data }) => {
+        try {
+          sessionStorage.setItem(CLAVE_ENVIADO, data.correo)
+        } catch {
+          // Sin almacenamiento: la pantalla solo dura hasta recargar.
+        }
+      },
+    },
+  })
   const form = useForm<Datos, unknown, z.output<typeof esquema>>({
     resolver: zodResolver(esquema),
     mode: 'onTouched',
@@ -150,10 +171,11 @@ export function Registro() {
     }
   }
 
-  if (registrar.isSuccess) {
+  if (registrar.isSuccess || enviadoAntes) {
+    const correoEnviado = registrar.isSuccess ? form.getValues('correo') : enviadoAntes!
     // #606: el correo, el celular, el RFC y la CURP probada repetidos se marcan en su campo y no dejan seguir; una CURP
     // solo declarada en otra cuenta sí deja registrarse, y se señala aquí.
-    const avisos = registrar.data.data.curp_en_otra_cuenta
+    const avisos = registrar.data?.data.curp_en_otra_cuenta
       ? ['Esa CURP también aparece en otra cuenta. Le avisamos por correo; si no eres tú, acude al Catastro.']
       : []
     return (
@@ -162,7 +184,7 @@ export function Registro() {
           <MailCheck className="size-14 text-primary" aria-hidden />
           <h1 className="font-serif text-h2 font-normal">Revisa tu correo</h1>
           <p className="text-muted-foreground">
-            Te enviamos un enlace a <strong className="text-foreground">{form.getValues('correo')}</strong> para confirmar tu
+            Te enviamos un enlace a <strong className="text-foreground">{correoEnviado}</strong> para confirmar tu
             cuenta. Vence en 24 horas.
           </p>
           {avisos.length > 0 && (
@@ -175,10 +197,25 @@ export function Registro() {
               ))}
             </ul>
           )}
-          <ReenviarEnlace correoEnviado={form.getValues('correo')} />
+          <ReenviarEnlace correoEnviado={correoEnviado} />
           <Button asChild variant="outline">
             <Link to="/ingreso">Ir a iniciar sesión</Link>
           </Button>
+          {!registrar.isSuccess && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(CLAVE_ENVIADO)
+                } catch {
+                  // Nada que borrar.
+                }
+                setEnviadoAntes(null)
+              }}
+            >
+              Crear otra cuenta
+            </Button>
+          )}
         </div>
       </LayoutAcceso>
     )

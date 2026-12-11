@@ -109,6 +109,7 @@ export * from './editarTipoDocumentoBody.zod';
 export * from './editarUsuarioBody.zod';
 export * from './enlaceCuentaFila.zod';
 export * from './enviarCodigoBody.zod';
+export * from './envioDeCodigo.zod';
 export * from './esperaControversia.zod';
 export * from './esperarControversiaBody.zod';
 export * from './estadisticasAdeudo.zod';

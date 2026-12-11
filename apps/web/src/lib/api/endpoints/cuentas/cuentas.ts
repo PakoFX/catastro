@@ -27,6 +27,7 @@ import type {
 import {
   CorreoVerificado,
   CuentaCreada,
+  EnvioDeCodigo,
   IdentidadDetalle,
   IdentidadResumen,
   MiIdentidad,
@@ -41,6 +42,7 @@ import type {
   CorreoVerificadoOutput,
   CuentaCreadaOutput,
   DecisionIdentidad,
+  EnvioDeCodigoOutput,
   IdentidadDetalleOutput,
   IdentidadResumenOutput,
   IdentidadesParams,
@@ -662,14 +664,26 @@ export const useRestablecer = <TError = globalThis.Error & { info?: Problema; st
       return useMutation(getRestablecerMutationOptions(options), queryClient);
     }
     export type enviarCodigoResponse202 = {
-  data: void
+  data: EnvioDeCodigoOutput
   status: 202
+}
+
+export type enviarCodigoResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type enviarCodigoResponse422 = {
+  data: Problema
+  status: 422
 }
 
 export type enviarCodigoResponseSuccess = (enviarCodigoResponse202) & {
   headers: Headers;
 };
-;
+export type enviarCodigoResponseError = (enviarCodigoResponse409 | enviarCodigoResponse422) & {
+  headers: Headers;
+};
 
 export const getEnviarCodigoUrl = () => {
 
@@ -680,7 +694,8 @@ export const getEnviarCodigoUrl = () => {
 }
 
 /**
- * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve.
+ * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos).
+#772: 202 dice si se mandó y cuánto esperar para pedir otro; 409 si el enlace ya gastó sus envíos; 422 si el enlace ya no sirve (venció, se usó o se pidió otro más nuevo).
  */
 export const enviarCodigo = async (solicitudVerificacion: SolicitudVerificacion, options?: RequestInit): Promise<enviarCodigoResponseSuccess> => {
 
@@ -707,17 +722,18 @@ const res = await fetch(getEnviarCodigoUrl(),
   }
 )
 
-
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
-    const err: globalThis.Error & {info?: any, status?: number} = new globalThis.Error();
-    const data  = body ? JSON.parse(body) : {}
+    const err: globalThis.Error & {info?: enviarCodigoResponseError['data'], status?: number} = new globalThis.Error();
+    const data : enviarCodigoResponseError['data'] = body ? JSON.parse(body) : {}
     err.info = data;
     err.status = res.status;
     throw err;
   }
-  const data: enviarCodigoResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? EnvioDeCodigo.parse(parsedBody) : parsedBody
   return { data, status: res.status, headers: res.headers } as enviarCodigoResponseSuccess
 }
 
@@ -727,7 +743,7 @@ const res = await fetch(getEnviarCodigoUrl(),
 
 export const getEnviarCodigoMutationKey = () => ['enviarCodigo'] as const;
 
-export const getEnviarCodigoMutationOptions = <TError = globalThis.Error & { info?: unknown; status?: number },
+export const getEnviarCodigoMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext> => {
 
@@ -756,11 +772,14 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type EnviarCodigoMutationResult = NonNullable<Awaited<ReturnType<typeof enviarCodigo>>>
     export type EnviarCodigoMutationBody = SolicitudVerificacion
-    export type EnviarCodigoMutationError = globalThis.Error & { info?: unknown; status?: number }
+    export type EnviarCodigoMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type EnviarCodigoMutationVariables = {data: SolicitudVerificacion}
 
-    /** @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 5 intentos). Siempre 202: no revela si el enlace sirve. */
-export const useEnviarCodigo = <TError = globalThis.Error & { info?: unknown; status?: number },
+    /**
+ * @summary Manda al correo el código de 6 dígitos del enlace (3 envíos, 60 s entre envíos, 5 intentos).
+#772: 202 dice si se mandó y cuánto esperar para pedir otro; 409 si el enlace ya gastó sus envíos; 422 si el enlace ya no sirve (venció, se usó o se pidió otro más nuevo).
+ */
+export const useEnviarCodigo = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enviarCodigo>>, TError,EnviarCodigoMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof enviarCodigo>>,
