@@ -78,9 +78,24 @@ const menus = [
   },
   {
     rol: 'ADM', permisos: ['usuario:administrar:todos', 'tramite:ver:todos', 'caso:reasignar:todos', 'predio:ver:todos'],
-    enlaces: ['Inicio', 'Visor cartográfico', 'Bandeja de trámites', 'Usuarios y roles'],
+    enlaces: ['Inicio', 'Visor cartográfico', 'Bandeja de trámites', 'Órdenes de trabajo', 'Usuarios y roles'],
   },
 ]
+
+test('#816 · el Administrador llega a «Órdenes de trabajo» desde el menú y la lista no le ofrece acciones', async ({ page }) => {
+  await sesion(page, 'ADM', menus[2].permisos)
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  await page.route('https://api.open-meteo.com/v1/forecast?**', (r) => r.fulfill({ status: 503 }))
+  await page.route('**/api/v1/ordenes-trabajo**', (r) => r.fulfill({ json: [] }))
+  await page.goto('/personal')
+  const menu = page.getByRole('navigation', { name: 'Secciones' })
+  await menu.getByRole('link', { name: 'Órdenes de trabajo' }).click()
+  await expect(page).toHaveURL(/\/personal\/ordenes$/)
+  await expect(page.getByRole('heading', { name: 'Órdenes de trabajo', level: 1 })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Órdenes de trabajo' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('main').getByRole('button', { name: /Cambiar clasificación|Bien municipal/ })).toHaveCount(0)
+})
 
 for (const { rol, permisos, enlaces } of menus) {
   test(`#604 · ${rol} solo ve accesos habilitados por sus permisos`, async ({ page }) => {

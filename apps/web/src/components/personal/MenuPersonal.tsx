@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import {
   BarChart3,
   BookOpenCheck,
+  ClipboardList,
   Coins,
   FileSearch,
   Inbox,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react'
 
 import motivoCoatzacoalcos from '@/assets/motivo-coatzacoalcos.webp'
+import { PERMISOS_LISTA_ORDENES } from '@/lib/roles'
 
 // Cada sección aparece solo si el rol tiene su permiso (seguridad.rol_permiso). La API vuelve a exigirlo.
 type Ruta =
@@ -37,7 +39,18 @@ type Ruta =
   | '/personal/bitacora'
   | '/personal/estadisticas'
 
-const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta: Ruta; search?: { estado: string; tipo?: string } }[] = [
+type Seccion = {
+  titulo: string
+  icono: LucideIcon
+  /** Uno solo o cualquiera de una lista. */
+  permiso?: string | readonly string[]
+  ruta: Ruta
+  search?: { estado: string; tipo?: string }
+  /** Se omite si otra entrada visible ya lleva a la misma ruta (#816). */
+  respaldo?: boolean
+}
+
+const SECCIONES: Seccion[] = [
   { titulo: 'Inicio', icono: LayoutDashboard, ruta: '/personal' },
   { titulo: 'Visor cartográfico', icono: Map, permiso: 'predio:ver:todos', ruta: '/personal/visor-catastral' },
   { titulo: 'Bandeja de trámites', icono: Inbox, permiso: 'tramite:ver:todos', ruta: '/personal/bandeja' },
@@ -45,6 +58,8 @@ const SECCIONES: { titulo: string; icono: LucideIcon; permiso?: string; ruta: Ru
   { titulo: 'Firma de cédulas', icono: BookOpenCheck, permiso: 'cedula:firmar:todos', ruta: '/personal/bandeja', search: { estado: 'por_autorizar', tipo: 'cedula' } },
   { titulo: 'Editor cartográfico', icono: MapPinned, permiso: 'predio:trazar:ot', ruta: '/personal/ordenes' },
   { titulo: 'Autorización de trazos', icono: MapPinned, permiso: 'movimiento:autorizar:todos', ruta: '/personal/ordenes', search: { estado: 'por_autorizar' } },
+  // #816: quien solo puede leer la lista (el Administrador) también la encuentra; los mismos permisos que pide la ruta.
+  { titulo: 'Órdenes de trabajo', icono: ClipboardList, permiso: PERMISOS_LISTA_ORDENES, ruta: '/personal/ordenes', respaldo: true },
   { titulo: 'Identidades por validar', icono: UserCheck, permiso: 'identidad:validar:todos', ruta: '/personal/identidades' },
   { titulo: 'Proponer zonas y valores', icono: Coins, permiso: 'valor:proponer:todos', ruta: '/personal/valores' },
   { titulo: 'Autorizar zonas y valores', icono: Coins, permiso: 'valor:autorizar:todos', ruta: '/personal/valores' },
@@ -65,9 +80,11 @@ const EnlaceSeccion = createLink(function Enlace({ actual, ...props }: Component
 
 export function MenuPersonal({ permisos }: { permisos: string[] }) {
   const veBandeja = permisos.includes('tramite:ver:todos')
-  const visibles = SECCIONES.filter(({ permiso, ruta }) => (
-    (!permiso || permisos.includes(permiso)) && (ruta !== '/personal/bandeja' || veBandeja)
+  const permitidas = SECCIONES.filter(({ permiso, ruta }) => (
+    (!permiso || (typeof permiso === 'string' ? permisos.includes(permiso) : permiso.some((p) => permisos.includes(p))))
+    && (ruta !== '/personal/bandeja' || veBandeja)
   ))
+  const visibles = permitidas.filter((s) => !s.respaldo || !permitidas.some((o) => o !== s && !o.respaldo && o.ruta === s.ruta))
   const { pathname, search } = useLocation()
   const rutaActual = pathname.replace(/\/$/, '')
   const enRuta = visibles.filter((s) => (

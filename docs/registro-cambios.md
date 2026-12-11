@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Administrador encuentra «Órdenes de trabajo» en el menú (#816)
+
+- **Qué cambió:** el menú del personal tiene la entrada «Órdenes de trabajo» (`/personal/ordenes`, icono de portapapeles) para quien tenga cualquiera de `PERMISOS_LISTA_ORDENES`, los mismos con que la ruta deja entrar. Se omite si otra entrada ya lleva ahí: el Gestor sigue viendo solo «Editor cartográfico» y el Director solo «Autorización de trazos». En `MenuPersonal`, `permiso` acepta una lista (cualquiera de ellos) y la entrada `respaldo` cede ante otra de la misma ruta.
+- **Por qué:** el Administrador podía leer las órdenes (la API le da 200), pero el menú no se lo ofrecía. Punto 2 de la auditoría de Pako (#769 → #816).
+- **Pruebas:** e2e `permisos-ui.spec.ts`: el menú del ADM incluye «Órdenes de trabajo» y los de GES y DIR quedan igual; el ADM entra desde el menú, la entrada queda marcada y la lista no le ofrece «Cambiar clasificación» ni el alta de bien municipal.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo web.
+
 ## 2026-12-11 · Avisos del trámite: «ya puedes descargar» sale con el archivo, textos exactos y sin cuentas de baja (#770)
 
 - **Qué cambió:**
@@ -21,7 +29,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - Los avisos del trámite, del recibo cancelado y los de casos (`CorreoSolicitante`) ya no van a cuentas dadas de baja o bloqueadas, como los de oposición y vínculo.
 - **Por qué:** el correo podía llegar antes que el PDF (y si el PDF fallaba y se reintentaba, el aviso ya había salido), y los textos culpaban a Ventanilla de cambios que no hizo.
 - **Pruebas:** `PagosPruebas.Pak_770_ElPagoSeAvisaCuandoElReciboYaExiste`, `Pak_770_ElPredialPagadoSeAvisaConSuRecibo` y `EmisionPruebas.Rf_Tra_05_CedulaYConstanciaFirmadasPorElDirector`.
-- **Commit:** `pendiente`
+- **Commit:** `3c12f21`.
 - **Cómo revertirlo:** `git revert <hash>`. Los avisos que ya estén en la cola se mandan igual.
 
 ## 2026-12-11 · La base cuida quién ve y quién cambia a los dueños de los predios (#813)
