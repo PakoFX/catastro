@@ -507,7 +507,7 @@ public sealed partial class PgTx : IRepoOrdenes
         ArgumentNullException.ThrowIfNull(predios);
         var r = await Conexion.QuerySingleAsync<(decimal Falta, decimal Sobra)>(Cmd(
             $"""
-            WITH u AS (SELECT ST_Transform(ST_Union(geom), 32615) AS g FROM cartografia.predio WHERE predio_id = ANY (@ids)),
+            WITH u AS MATERIALIZED (SELECT ST_Transform(cartografia.union_predios(@ids), 32615) AS g),
                  t AS (SELECT ST_Transform({GeomOrden}, 32615) AS g)
             SELECT round(coalesce(ST_Area(ST_Difference(u.g, t.g)), 0)::numeric, 2) AS falta,
                    round(coalesce(ST_Area(ST_Difference(t.g, u.g)), ST_Area(t.g))::numeric, 2) AS sobra

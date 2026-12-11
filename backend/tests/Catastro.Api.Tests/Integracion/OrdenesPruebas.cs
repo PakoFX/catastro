@@ -639,6 +639,54 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(clave, Texto(tr, "clave"));
     }
 
+    /// <summary>#700: en la cartografía los vecinos quedan a unos centímetros; la fusión cierra ese hueco y no más.</summary>
+    [Fact]
+    public async Task Rf_Mov_03_LaFusionCierraElHuecoEntreVecinos()
+    {
+        var (cc, _, ciu) = await Con(api, Rol.Ciudadano);
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (manzana, mx, my) = await Manzana();
+        var (cx, cy) = (mx + 25, my + 25);
+        var (_, a) = await PredioEn(manzana, ciu, cx - 10, cy - 5, cx, cy + 5);
+        var (_, b) = await PredioEn(manzana, ciu, cx + 0.03, cy - 5, cx + 10, cy + 5);
+        var (cId, c) = await PredioEn(manzana, ciu, cx + 10.15, cy - 5, cx + 20, cy + 5); // a 15 cm: ya no colinda
+        Task<(HttpStatusCode, JsonElement)> Fusionar(params Guid[] predios) =>
+            Pedir(cc, "POST", "/api/v1/tramites/movimiento", new { tipo = "fusion", predios });
+
+        var (e, t) = await Fusionar(b, c);
+        Assert.True(e == HttpStatusCode.UnprocessableEntity, t.ToString());
+        Assert.Contains("no colindan", t.ToString(), StringComparison.Ordinal);
+        (e, t) = await Fusionar(a, b);
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        await ExpedienteAprobado(cc, ven, t);
+        await Cobrar(cc, ven, dir, Texto(t, "folio"));
+
+        // La unión propuesta es un solo polígono y se puede autorizar tal cual.
+        var id = await OtDe(ven, Texto(t, "folio"));
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{id}{s}";
+        var (_, d) = await Pedir(ven, "GET", Ruta(""));
+        Assert.True(d.GetProperty("lotes").GetArrayLength() == 1, d.ToString());
+        Assert.True(d.GetProperty("validacion").GetProperty("valida").GetBoolean(), d.ToString());
+        (e, d) = await Pedir(ven, "PUT", Ruta("/trazo"), new { poligonos = d.GetProperty("lotes") });
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+        (e, d) = await Pedir(ven, "POST", Ruta("/enviar"));
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+        (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+        await using var dueno = Dueno();
+        var (partes, huecos, area) = await dueno.QuerySingleAsync<(int, int, double)>(
+            """
+            SELECT ST_NumGeometries(p.geom), ST_NumInteriorRings(ST_GeometryN(p.geom, 1)), p.superficie_calc_m2::float8
+              FROM cartografia.predio p JOIN tramites.ot_predio x USING (predio_id)
+             WHERE x.ot_id = @id AND p.estado = 'activo'
+            """,
+            new { id });
+        Assert.Equal((1, 0), (partes, huecos));
+        Assert.Equal(200.0, area, 0.5); // los 20 m de frente; el trazo viaja redondeado a 1 cm
+        Assert.Equal("activo", await Escalar<string>("SELECT estado::text FROM cartografia.predio WHERE predio_id = @cId", new { cId }));
+    }
+
     /// <summary>RF-MOV-03/04, RF-EDI-05 (movimientos.rs): fusión de dos predios y subdivisión del resultado.</summary>
     [Fact]
     public async Task Rf_Mov_03_04_FusionYSubdivision()
