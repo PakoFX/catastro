@@ -199,6 +199,8 @@ public sealed partial class PgTx : IRepoEstadisticas
                   LEFT JOIN cartografia.manzana m ON m.manzana_id = p.manzana_id
                   LEFT JOIN cartografia.region r ON r.region_id = m.region_id
                   LEFT JOIN padron.mv_adeudo_predio a USING (predio_id)
+                 -- Como «Predios activos»: un predio en trámite o dado de baja no cuenta para el adeudo.
+                 WHERE p.estado = 'activo'
             )
             SELECT colonia_id, colonia, count(*) FILTER (WHERE saldo > 0) AS predios_con_adeudo,
                    count(*) AS predios_totales, sum(saldo) AS monto_adeudado

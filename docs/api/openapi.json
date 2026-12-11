@@ -19468,6 +19468,13 @@
             ],
             "description": "Por qué se devolvió, rechazó o anuló."
           },
+          "actual": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por autorizar: lo que rige hoy para lo mismo («$1,200.00 por m²», «zona urbana», «44 de 53 tramos con el servicio»)."
+          },
           "anulable": {
             "type": "boolean",
             "description": "Valor de suelo o de construcción aprobado que aún no entra en vigor: el Director lo puede anular."
@@ -19482,6 +19489,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "propuesta_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la propuso."
           },
           "poligono": {
             "type": [

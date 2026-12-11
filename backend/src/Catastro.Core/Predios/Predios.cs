@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Catastro.Core.Estadisticas;
 using Catastro.Core.Valores;
 
@@ -212,7 +213,7 @@ public sealed record Volumen3D(string Categoria, short Niveles, short Variante);
 public sealed record Colonia(long Id, string Nombre, string CodigoPostal, IReadOnlyList<double> Bbox);
 
 /// <summary>Búsqueda del personal: <see cref="Texto"/> por clave (prefijo), titular, calle o colonia.</summary>
-public sealed record FiltroPredios
+public sealed partial record FiltroPredios
 {
     public const uint MaxPorPagina = 100;
     public const int MaxTexto = 100;
@@ -255,6 +256,19 @@ public sealed record FiltroPredios
     public long Desplazamiento => (long)(Pagina - 1) * PorPagina;
 
     /// <summary>
+    /// Lo que se compara con calles, colonias y titulares: sin «Col.», «Colonia» ni «Fracc.» al principio, porque así se
+    /// escribe la colonia pero no así se guarda. Si no queda nada, el texto tal cual.
+    /// </summary>
+    public string? TextoBuscado =>
+        Texto is { } t && Prefijo().Replace(t, "", 1).Trim() is { Length: > 0 } sin ? sin : Texto;
+
+    [GeneratedRegex(@"^(?:col(?:onia)?\.?|fracc?(?:ionamiento)?\.?)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Prefijo();
+
+    [GeneratedRegex(@"\s*(?:,|#|\b(?:no|n[uú]m(?:ero)?)\.?)\s*(?=\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AntesDelNumero();
+
+    /// <summary>
     /// #717: la clave a buscar como prefijo, sin separadores. La ficha la muestra con espacios
     /// (<c>01 040 0001 65 …</c>) y hay quien la escribe con guiones; solo vale si el texto no trae más que dígitos,
     /// espacios y guiones.
@@ -272,7 +286,8 @@ public sealed record FiltroPredios
     {
         get
         {
-            var t = Texto;
+            // «Hidalgo #152», «Hidalgo, 152» y «Hidalgo No. 152» son «Hidalgo 152».
+            var t = Texto is null ? null : AntesDelNumero().Replace(Texto, " ").Trim();
             var i = t?.LastIndexOf(' ') ?? -1;
             if (t is null || i < 1)
             {

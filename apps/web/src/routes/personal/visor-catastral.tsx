@@ -22,6 +22,8 @@ import { cn } from '@/lib/utils'
 
 // #651: lo mismo que acepta la API; con menos de 3 letras no se busca y se avisa.
 const MIN_BUSQUEDA = 3
+/** Letras y números del texto: dos emojis o «--» no cuentan para el mínimo. */
+const utiles = (t: string) => (t.match(/[\p{L}\p{N}]/gu) ?? []).length
 const MAX_BUSQUEDA = 100
 const POR_PAGINA = 5
 // #716: lo que tapa el panel, para que el mapa centre el predio en lo libre. A la izquierda en pantalla ancha
@@ -29,6 +31,7 @@ const POR_PAGINA = 5
 const MARGEN_ANCHO = { top: 0, right: 0, bottom: 0, left: 432 }
 const MARGEN_ANGOSTO = { top: 0, right: 0, bottom: 320, left: 0 }
 const MARGEN_PLEGADO = { top: 56, right: 0, bottom: 0, left: 0 }
+const MARGEN_ACOSTADO = { top: 0, right: 0, bottom: 0, left: 336 }
 
 const filtros = BuscarParams.pick({ zona: true, uso: true, tipo_registro: true })
 const USOS = [
@@ -39,7 +42,7 @@ const USOS = [
 ]
 const REGISTROS = [
   { valor: 'privado', etiqueta: 'Privado' },
-  { valor: 'dominio_publico_municipal', etiqueta: 'Dominio público municipal' },
+  { valor: 'dominio_publico_municipal', etiqueta: 'Bien municipal' },
   { valor: 'ejido', etiqueta: 'Ejido' },
   { valor: 'institucion', etiqueta: 'Institución' },
 ]
@@ -68,6 +71,7 @@ function VisorCatastral() {
   const [vacia, setVacia] = useState(false)
   const [acercado, setAcercado] = useState(false)
   const ancho = useConsultaMedios('(min-width: 64rem)')
+  const acostado = useConsultaMedios('(orientation: landscape)')
   const fichaRef = useRef<HTMLDivElement>(null)
 
   const seleccionar = (uuid: string) => {
@@ -86,7 +90,7 @@ function VisorCatastral() {
     if (predio) fichaRef.current?.scrollIntoView({ block: 'start' })
   }, [predio, ficha.status])
 
-  const q = consultaActiva.length >= MIN_BUSQUEDA ? consultaActiva : undefined
+  const q = utiles(consultaActiva) >= MIN_BUSQUEDA ? consultaActiva : undefined
   const hayBusqueda = Boolean(q || zona || uso || tipo_registro)
   const resultadosBusqueda = useQuery({
     ...getBuscarQueryOptions({ q, zona, uso, tipo_registro, por_pagina: cuantos }),
@@ -101,7 +105,7 @@ function VisorCatastral() {
   const ejecutarBusqueda = (e: React.FormEvent) => {
     e.preventDefault()
     const texto = busqueda.trim()
-    const corta = texto.length > 0 && texto.length < MIN_BUSQUEDA
+    const corta = texto.length > 0 && utiles(texto) < MIN_BUSQUEDA
     setMuyCorta(corta)
     // #716: «Buscar» sin texto ni filtros no hacía nada; ahora dice qué escribir.
     const sinNada = texto.length === 0 && !zona && !uso && !tipo_registro
@@ -121,16 +125,17 @@ function VisorCatastral() {
         predioSeleccionado={predio}
         onSeleccionarPredio={seleccionar}
         onAcercar={() => setAcercado(true)}
-        margen={!abierto ? MARGEN_PLEGADO : ancho ? MARGEN_ANCHO : MARGEN_ANGOSTO}
+        // Con el teléfono acostado el panel va a la izquierda (abajo tapaba casi todo el mapa y el predio quedaba fuera).
+        margen={!abierto ? MARGEN_PLEGADO : ancho ? MARGEN_ANCHO : acostado ? MARGEN_ACOSTADO : MARGEN_ANGOSTO}
         className="absolute inset-0 rounded-none border-0"
       />
       {/* Capa transparente: deja pasar el ratón al mapa salvo sobre el panel. */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 lg:justify-start lg:p-4">
+      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-2 pb-8 max-lg:landscape:justify-start max-lg:landscape:pb-2 lg:justify-start lg:p-4">
         <section
           aria-labelledby="titulo-visor"
           className={cn(
-            'pointer-events-auto flex max-h-1/2 flex-col gap-4 overflow-y-auto rounded-md border border-border bg-background/95 shadow-lg backdrop-blur-sm lg:max-h-full',
-            abierto ? 'w-full p-4 lg:w-100 lg:p-5' : 'w-fit self-start',
+            'pointer-events-auto flex max-h-1/2 flex-col gap-4 overflow-y-auto rounded-md border border-border bg-background/95 shadow-lg backdrop-blur-sm max-lg:landscape:max-h-full lg:max-h-full',
+            abierto ? 'w-full p-4 max-lg:landscape:w-80 lg:w-100 lg:p-5' : 'w-fit self-start',
           )}
         >
           <header className="flex items-start justify-between gap-2">

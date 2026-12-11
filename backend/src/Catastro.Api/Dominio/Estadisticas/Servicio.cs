@@ -127,7 +127,7 @@ public static class ServicioEstadisticas
         {
             foreach (var metodo in mes.Metodos)
             {
-                s.Append(inv, $"{mes.Mes},{metodo.Metodo},{metodo.Pagos},{metodo.Monto.ComoTexto()}\r\n");
+                s.Append(inv, $"{mes.Mes},{Celda(Metodo(metodo.Metodo))},{metodo.Pagos},{metodo.Monto.ComoTexto()}\r\n");
             }
         }
         s.Append(inv, $"Total,,{r.TotalPagos},{r.MontoTotal.ComoTexto()}\r\n");
@@ -141,7 +141,8 @@ public static class ServicioEstadisticas
         var inv = CultureInfo.InvariantCulture;
         foreach (var f in r.Desglose)
         {
-            s.Append(inv, $"{f.Tipo},{f.Estado},{f.Tramites},,,\r\n");
+            // Lo mismo que el PDF: «Alta de predio», «Por autorizar», no los códigos de la base.
+            s.Append(inv, $"{Celda(Etiqueta(f.Tipo))},{Celda(Etiqueta(f.Estado))},{f.Tramites},,,\r\n");
         }
         s.Append(inv, $"Total,,{r.TotalTramites},{r.TerminadosConTiempo},{r.MedianaDias:0.00},{r.PromedioDias:0.00}\r\n");
         return s.ToString();
@@ -226,7 +227,7 @@ public static class ServicioEstadisticas
             ["Mes", "Método", "Pagos", "Monto"],
             r.Meses.SelectMany(m => m.Metodos.Select(p => new[]
             {
-                m.Mes, p.Metodo switch { "card" => "Tarjeta", "bank_account" => "Transferencia SPEI", "store" => "Pago en tienda", _ => p.Metodo },
+                m.Mes, Metodo(p.Metodo),
                 p.Pagos.ToString(inv), Monto(p.Monto.ComoTexto()),
             }).Append([m.Mes, "Subtotal", m.Pagos.ToString(inv), Monto(m.Monto.ComoTexto())])),
             ["Total", "", r.TotalPagos.ToString(inv), Monto(r.MontoTotal.ComoTexto())],
@@ -250,6 +251,14 @@ public static class ServicioEstadisticas
                 ["Promedio (días)", r.PromedioDias?.ToString("0.00", inv) ?? "Sin datos"],
             ]);
     }
+
+    private static string Metodo(string metodo) => metodo switch
+    {
+        "card" => "Tarjeta",
+        "bank_account" => "Transferencia SPEI",
+        "store" => "Pago en tienda",
+        _ => metodo,
+    };
 
     private static string Etiqueta(string clave) => clave switch
     {

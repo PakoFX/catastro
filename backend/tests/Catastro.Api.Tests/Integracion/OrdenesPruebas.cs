@@ -2721,6 +2721,14 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var (e, p) = await Pedir(ges, "POST", Ruta, Suelo("250.50", hoy));
         Assert.True(e == HttpStatusCode.Created, p.ToString());
         var id = p.GetProperty("id").GetInt64();
+        // El Director compara contra lo que rige hoy y ve quién la propuso.
+        Assert.Equal("$100.00 por m²", Texto(p, "actual"));
+        Assert.False(string.IsNullOrWhiteSpace(Texto(p, "propuesta_por")), p.ToString());
+        // La misma propuesta otra vez (doble clic, dos personas) no se duplica; una fecha absurda tampoco pasa.
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(ges, "POST", Ruta, Suelo("250.50", hoy))).Estado);
+        var (lejana, pl) = await Pedir(ges, "POST", Ruta, Suelo("250.50", new DateOnly(9999, 12, 31)));
+        Assert.True(lejana == HttpStatusCode.UnprocessableEntity, pl.ToString());
+        Assert.Contains($"31/12/{hoy.Year + 1}", pl.GetProperty("campos").GetProperty("desde").GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ges, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "rechaza" })).Estado);
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "rechaza", motivo = "Sin sustento" })).Estado);
@@ -2782,7 +2790,9 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"{Ruta}/{id}/anulacion", Anulacion("Ya está vigente"))).Estado);
 
         // Servicio y manzana.
-        id = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo.GetProperty("id").GetInt64();
+        var servicio = (await Pedir(ges, "POST", Ruta, new { tipo = "servicio", objetivo = colonia, servicio = "pavimento", disponible = true, desde = hoy, motivo = "Obra terminada" })).Cuerpo;
+        id = servicio.GetProperty("id").GetInt64();
+        Assert.Equal(("Servicio en la colonia Colonia valores: con pavimento", "0 de 1 tramos con el servicio"), (Texto(servicio, "descripcion"), Texto(servicio, "actual")));
         // Propuesta de días atrás: al aprobarse vale desde la aprobación, no desde que se propuso.
         await c.ExecuteAsync("UPDATE catalogo.propuesta_valor SET desde = desde - 5 WHERE propuesta_id = @id", new { id });
         Assert.Equal(HttpStatusCode.OK, (await Pedir(dir, "POST", $"{Ruta}/{id}/decision", new { decision = "aprueba" })).Estado);
