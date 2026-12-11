@@ -57,7 +57,8 @@ export function SubirIne({
   function elegirPdf(archivo?: File) {
     if (pdf.current) pdf.current.value = ''
     if (!archivo) return
-    if (archivo.size > 15 * 1024 * 1024) toast.error('El archivo pasa de 15 MB')
+    if (archivo.size === 0) toast.error('El archivo está vacío; elige otro')
+    else if (archivo.size > 15 * 1024 * 1024) toast.error('El archivo pasa de 15 MB')
     else void enviar(archivo)
   }
 

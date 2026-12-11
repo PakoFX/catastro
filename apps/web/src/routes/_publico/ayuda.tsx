@@ -19,6 +19,7 @@ import { Children, isValidElement, useId, useMemo, useState, type ReactNode } fr
 import escollera from '@/assets/banner-ayuda-escollera.webp'
 import { PreguntaFrecuente } from '@/components/ayuda/PreguntaFrecuente'
 import { BannerMunicipal } from '@/components/marco/BannerMunicipal'
+import { DocumentosDelCatalogo } from '@/components/servicios/DocumentosDelCatalogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FICHAS_SERVICIOS } from '@/lib/fichas-servicios'
@@ -74,11 +75,8 @@ const PREGUNTAS: Pregunta[] = [
     respuesta: (
       <div className="space-y-2">
         <p>Se suben en línea, en el expediente del trámite:</p>
-        <ul className="list-disc pl-5 space-y-1">
-          {FICHAS_SERVICIOS.cedula.requisitos.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
+        {/* #636: los mismos documentos que pide el catálogo (y la ficha del servicio). */}
+        <DocumentosDelCatalogo tipo="cedula" extra={FICHAS_SERVICIOS.cedula.requisitos} className="list-disc pl-5 space-y-1" />
         <p className="text-sd text-muted-foreground mt-2">
           No necesitas el recibo del predial: el sistema ya consulta lo que pagaste y lo que se debe.
         </p>

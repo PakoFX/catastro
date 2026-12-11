@@ -6852,6 +6852,51 @@
         }
       }
     },
+    "/api/v1/tramites/requisitos": {
+      "get": {
+        "tags": [
+          "tramites"
+        ],
+        "summary": "Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).\nSolo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.",
+        "operationId": "requisitos_servicio",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "cedula"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequisitoServicio"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ese tipo de trámite no existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tramites/{folio}/documentos/{id}": {
       "delete": {
         "tags": [
@@ -17260,6 +17305,40 @@
           "vigente": {
             "type": "boolean",
             "description": "Rige hoy (hora de Coatzacoalcos)."
+          }
+        }
+      },
+      "RequisitoServicio": {
+        "type": "object",
+        "description": "Un documento que pide el catálogo para un tipo de trámite (#636).",
+        "required": [
+          "nombre",
+          "obligatorio",
+          "condicion",
+          "para"
+        ],
+        "properties": {
+          "condicion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo se pide, si no siempre."
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Identificación oficial (INE)"
+          },
+          "obligatorio": {
+            "type": "boolean"
+          },
+          "para": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`fisica`, `moral` o null si lo piden las dos.",
+            "example": "moral"
           }
         }
       },

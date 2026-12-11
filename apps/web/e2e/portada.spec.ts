@@ -50,6 +50,9 @@ test('las fichas de Inicio son tarjetas legibles en tema claro y oscuro, en una 
 test('las seis fichas de servicios se leen y enlazan desde la portada', async ({ page }) => {
   await page.route('**/api/v1/sesiones/actual', (ruta) => ruta.fulfill({ status: 401 }))
   await page.route('**/api/v1/tarifas/vigentes', (ruta) => ruta.fulfill({ json: { elementos: [], total: 0 } }))
+  // #636: los documentos de la ficha salen del catálogo.
+  await page.route('**/api/v1/tramites/requisitos?*', (ruta) =>
+    ruta.fulfill({ json: [{ nombre: 'Croquis de localización', obligatorio: true, condicion: null, para: null }] }))
   await page.goto('/')
 
   const fichas = page.getByRole('region', { name: 'Trámites en línea' })

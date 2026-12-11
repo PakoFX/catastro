@@ -212,6 +212,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `f0d4b69`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · Subidas con aviso claro, fichas de servicio desde el catálogo y «y copropietario» en el trámite (#636)
+
+- **Qué cambió:**
+  - Subidas: un envío de más de 16 MB (Kestrel lo corta con 413) responde «El archivo debe pesar hasta 15 MB» en lugar de «No se pudo leer el envío», y uno vacío dice «El archivo está vacío; elige otro» en lugar de «Solo se aceptan PDF, JPG o PNG». El expediente del trámite usa la misma lectura del envío que «Mi identidad» (`Subida.Leer`), y la web avisa del archivo vacío antes de subirlo.
+  - `GET /tramites/requisitos?tipo=…` (público): los documentos que el catálogo pide hoy para un tipo de trámite, sin los que dependen del motivo ni los que el sistema consulta solo. Las fichas de `/servicios/{tipo}` y la pregunta de requisitos de la Ayuda los listan de ahí (`DocumentosDelCatalogo`); en `lib/fichas-servicios.ts` solo queda lo que no es un documento.
+  - RF-VIN-04: en la cédula y la constancia de un predio en copropiedad, el titular del trámite (detalle, listas y acuse) lleva «y copropietario(s)», como la ficha.
+- **Por qué:** issue #636 (RF-DOC-01, RF-DOC-04, RF-VIN-04).
+- **Fuera de este cambio:** «Reintentar» en un 404 ya lo quitó Kat en #650; la alta exenta atorada es de Pako; aceptar un `%PDF-` seguido de basura queda igual (revisar el final de cada formato rompería los archivos de prueba de todo el backend).
+- **Toca archivos de otros:** `Dominio/Cuentas/Identidad.cs` (César: el aviso de 15 MB en `Subida.Leer`), `lib/fichas-servicios.ts`, `routes/_publico/servicios.$tipo.tsx`, `routes/_publico/ayuda.tsx`, su prueba unitaria, `e2e/portada.spec.ts` y `e2e/ayuda-personal.spec.ts` (Kat: la lista de documentos sale del catálogo; el diseño no cambia).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
 ## 2026-12-11 · En celular y tableta, Ayuda, los créditos del mapa y el aviso del editor ya no tapan contenido (#649)
 
 - **Qué cambió:**

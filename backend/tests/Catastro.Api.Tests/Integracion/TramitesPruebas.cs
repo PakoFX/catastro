@@ -275,6 +275,60 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.DoesNotContain("CARTA_PODER", motivo, StringComparison.Ordinal);
     }
 
+    /// <summary>#636: un archivo vacío o de más de 15 MB dice qué tiene, no «formato no válido» ni «no se pudo leer».</summary>
+    [Fact]
+    public async Task Doc_636_SubidaVaciaOGrandeDiceQueTiene()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, predio) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        var folio = t.GetProperty("folio").GetString()!;
+
+        var (e1, r1) = await Subir(ca, folio, "INE", []);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e1);
+        Assert.Equal("El archivo está vacío; elige otro", r1.GetProperty("campos").GetProperty("archivo").GetString());
+        var grande = new byte[30 * 1024 * 1024];
+        "%PDF-1.4\n"u8.CopyTo(grande);
+        var (e2, r2) = await Subir(ca, folio, "INE", grande);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, e2);
+        Assert.Equal("El archivo debe pesar hasta 15 MB", r2.GetProperty("campos").GetProperty("archivo").GetString());
+    }
+
+    /// <summary>#636 (RF-DOC-01): las fichas públicas leen del catálogo lo que pide cada trámite, sin sesión.</summary>
+    [Fact]
+    public async Task Doc_636_RequisitosDelServicioSalenDelCatalogo()
+    {
+        using var anonimo = api.CreateClient();
+        var (e, r) = await Get(anonimo, "/api/v1/tramites/requisitos?tipo=cedula");
+        Assert.Equal(HttpStatusCode.OK, e);
+        var nombres = r.EnumerateArray().Select(x => x.GetProperty("nombre").GetString()!).ToArray();
+        Assert.Contains(nombres, n => n.Contains("INE", StringComparison.Ordinal));
+        Assert.Contains(nombres, n => n.Contains("Escritura", StringComparison.Ordinal));
+        // El recibo predial lo consulta el sistema (RF-DOC-04): no se pide.
+        Assert.DoesNotContain(nombres, n => n.Contains("predial", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Get(anonimo, "/api/v1/tramites/requisitos?tipo=nada")).Item1);
+    }
+
+    /// <summary>#636 (RF-VIN-04): en un predio en copropiedad, el trámite dice «y copropietario» como la ficha.</summary>
+    [Fact]
+    public async Task Doc_636_CopropiedadDiceYCopropietario()
+    {
+        var (ca, a) = await Ciudadano();
+        var (_, b) = await Ciudadano();
+        var (id, predio) = await Escenario.Predio(a);
+        await Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio SET porcentaje = 60, tipo_vinculo = 'copropietario' WHERE predio_id = @id;
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@b, @id, 'copropietario', 40);
+            """,
+            new { id, b = b.Valor });
+        var (e, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio });
+        Assert.True(e == HttpStatusCode.Created, t.ToString());
+        Assert.EndsWith(" y copropietario", Texto(t, "titular"), StringComparison.Ordinal);
+        var (_, d) = await Get(ca, $"/api/v1/tramites/{t.GetProperty("folio").GetString()}");
+        Assert.EndsWith(" y copropietario", Texto(d, "titular"), StringComparison.Ordinal);
+    }
+
     /// <summary>RF-DOC-04: la cédula y la constancia no piden el recibo predial; el sistema ya consulta el predial.</summary>
     [Fact]
     public async Task Rf_Doc_04_ExpedienteNoPideReciboPredial()

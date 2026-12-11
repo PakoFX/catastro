@@ -33,7 +33,8 @@ import {
   DocumentoEmitido,
   DocumentoRevision,
   GestorCaso,
-  PaginaTramites
+  PaginaTramites,
+  RequisitoServicio
 } from '../../modelos';
 import type {
   BandejaParams,
@@ -54,6 +55,8 @@ import type {
   Problema,
   Regreso,
   RegresoDirector,
+  RequisitoServicioOutput,
+  RequisitosServicioParams,
   ResultadoVisita,
   RevisionDocumento,
   SolicitudConsultaIne,
@@ -1375,7 +1378,159 @@ export const useSubirDocumento = <TError = globalThis.Error & { info?: Problema;
       > => {
       return useMutation(getSubirDocumentoMutationOptions(options), queryClient);
     }
-    export type quitarDocumentoResponse200 = {
+    export type requisitosServicioResponse200 = {
+  data: RequisitoServicioOutput[]
+  status: 200
+}
+
+export type requisitosServicioResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type requisitosServicioResponseSuccess = (requisitosServicioResponse200) & {
+  headers: Headers;
+};
+export type requisitosServicioResponseError = (requisitosServicioResponse422) & {
+  headers: Headers;
+};
+
+export const getRequisitosServicioUrl = (params: RequisitosServicioParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/tramites/requisitos?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/tramites/requisitos`
+}
+
+/**
+ * @summary Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).
+Solo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.
+ */
+export const requisitosServicio = async (params: RequisitosServicioParams, options?: RequestInit): Promise<requisitosServicioResponseSuccess> => {
+
+  const res = await fetch(getRequisitosServicioUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: requisitosServicioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : requisitosServicioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? zod.array(RequisitoServicio).parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as requisitosServicioResponseSuccess
+}
+
+
+
+
+
+export const getRequisitosServicioQueryKey = (params?: RequisitosServicioParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tramites/requisitos`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getRequisitosServicioQueryOptions = <TData = Awaited<ReturnType<typeof requisitosServicio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params: RequisitosServicioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof requisitosServicio>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRequisitosServicioQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof requisitosServicio>>> = ({ signal }) => requisitosServicio(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof requisitosServicio>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RequisitosServicioQueryResult = NonNullable<Awaited<ReturnType<typeof requisitosServicio>>>
+export type RequisitosServicioQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).
+Solo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.
+ */
+export function useRequisitosServicio<TData = Awaited<ReturnType<typeof requisitosServicio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RequisitosServicioParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof requisitosServicio>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof requisitosServicio>>,
+          TError,
+          Awaited<ReturnType<typeof requisitosServicio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).
+Solo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.
+ */
+export function useRequisitosServicio<TData = Awaited<ReturnType<typeof requisitosServicio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RequisitosServicioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof requisitosServicio>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof requisitosServicio>>,
+          TError,
+          Awaited<ReturnType<typeof requisitosServicio>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).
+Solo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.
+ */
+export function useRequisitosServicio<TData = Awaited<ReturnType<typeof requisitosServicio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RequisitosServicioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof requisitosServicio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Documentos que el catálogo pide hoy para un tipo de trámite (`?tipo=cedula`). Público: las fichas de los servicios (#636).
+Solo los generales: lo que se pide por motivo (exento, herencia…) y lo que el sistema consulta solo no aparece.
+ */
+export function useRequisitosServicio<TData = Awaited<ReturnType<typeof requisitosServicio>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: RequisitosServicioParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof requisitosServicio>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRequisitosServicioQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type quitarDocumentoResponse200 = {
   data: DetalleTramiteOutput
   status: 200
 }

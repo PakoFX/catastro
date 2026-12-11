@@ -48,10 +48,23 @@ public sealed partial class PgTx : IRepoTramites
     private const string ColumnasResumen =
         """
         t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud, t.fecha_limite,
-        coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+        """ + "\n" + Titular + ",\n" +
+        """
         pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
         concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
         """ + AsignadoYPlazo + ", " + Devolucion + ", " + OrdenYMio;
+
+    /// <summary>
+    /// #636 (RF-VIN-04): el titular del trámite. En la cédula y la constancia de un predio en copropiedad lleva
+    /// «y copropietario(s)», como la ficha del predio (<c>pf</c>, de <c>JoinsResumen</c>).
+    /// </summary>
+    private const string Titular =
+        """
+        coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno))
+            || CASE WHEN t.tipo IN ('cedula', 'no_adeudo') AND pf.titular_id = t.titular_id AND pf.copropietarios > 0
+                    THEN CASE WHEN pf.copropietarios = 1 THEN ' y copropietario' ELSE ' y copropietarios' END
+                    ELSE '' END AS titular
+        """;
 
     /// <summary>MIG-11 (#310): la orden de trabajo más reciente (de <c>JoinsResumen</c>) y si el caso es de quien consulta.</summary>
     private const string OrdenYMio =
@@ -391,7 +404,7 @@ public sealed partial class PgTx : IRepoTramites
             $"""
             SELECT t.tramite_id, t.folio, t.tipo::text AS tipo, t.estado::text AS estado, t.fecha_solicitud,
                    t.fecha_limite, t.observaciones,
-                   coalesce(pe.razon_social, concat_ws(' ', pe.nombres, pe.apellido_paterno, pe.apellido_materno)) AS titular,
+                   {Titular},
                    pf.uuid_publico AS predio_uuid, pf.clave_catastral::text AS clave,
                    concat_ws(' ', pf.calle_frente, pf.numero_postal) AS direccion,
                    {AsignadoYPlazo}, {Devolucion}, {OrdenYMio},
