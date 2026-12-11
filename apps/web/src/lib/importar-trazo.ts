@@ -382,24 +382,25 @@ function validarPoligonos(
 
   const varios = validados.length > 1
   for (const { poligono: pol, originales } of validados) {
-    const prefijo = varios ? `${pol.nombre}: ` : ''
+    // #654: con un solo trazo el mensaje empieza con mayúscula; con varios, después del nombre del lote.
+    const decir = (texto: string) => (varios ? `${pol.nombre}: ${texto}` : texto.charAt(0).toUpperCase() + texto.slice(1))
 
     const repetido = indiceVerticeRepetidoSeguido(originales)
     if (repetido >= 0) {
-      errores.push(`${prefijo}hay vértices repetidos seguidos (vértices ${repetido + 1} y ${repetido + 2}).`)
+      errores.push(decir(`hay vértices repetidos seguidos (vértices ${repetido + 1} y ${repetido + 2}).`))
     }
 
     const distintos = contarVerticesDistintos(pol.vertices)
     if (distintos < 3) {
-      errores.push(`${prefijo}tiene menos de 3 vértices distintos.`)
+      errores.push(decir('el trazo tiene menos de 3 vértices distintos.'))
     }
 
     if (pol.vertices.some((v) => !estaDentroMunicipio(v))) {
-      errores.push(`${prefijo}tiene vértices fuera del municipio de Coatzacoalcos.`)
+      errores.push(decir('el trazo tiene vértices fuera del municipio de Coatzacoalcos.'))
     }
 
     if (repetido < 0 && distintos >= 3 && tieneAutointerseccion(pol.vertices)) {
-      errores.push(`${prefijo}el polígono se cruza consigo mismo.`)
+      errores.push(decir('el polígono se cruza consigo mismo.'))
     }
   }
 

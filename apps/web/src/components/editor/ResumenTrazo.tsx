@@ -12,12 +12,15 @@ export function ResumenTrazo({
   referencia,
   rotulo,
   subdivision,
+  traza = true,
 }: {
   validacion?: ValidacionTrazoOutput | null
   referencia: string
   /** «Área en escritura», «Suma de los predios», «Predio madre». */
   rotulo: string
   subdivision: boolean
+  /** #654: quien traza ve que no puede autorizar lo suyo; el Director, qué revisar antes de autorizar. */
+  traza?: boolean
 }) {
   const diferencia = v ? (Math.abs(Number(v.area_m2) - Number(referencia)) / Number(referencia)) * 100 : undefined
   const revisiones: [string, boolean | undefined][] = [
@@ -57,7 +60,10 @@ export function ResumenTrazo({
       </ul>
       <p role="status" className="flex min-h-[calc(2lh+1.5rem)] gap-2 rounded-md border border-info-fg/30 bg-info-bg p-3 text-sd text-info-fg">
         <Info className="size-5 shrink-0" aria-hidden />
-        {v?.problema ?? 'El trazo queda en borrador hasta que el Director lo autorice. No puedes autorizar tus propios trazos.'}
+        {v?.problema ??
+          (traza
+            ? 'El trazo queda en borrador hasta que el Director lo autorice. No puedes autorizar tus propios trazos.'
+            : 'Revisa el área y las revisiones antes de autorizar el trazo.')}
       </p>
     </>
   )

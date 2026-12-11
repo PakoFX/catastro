@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Textos del editor y de valores, y 404 con problem+json (#654)
+
+- **Qué cambió:**
+  - **Importar trazo:** el traslape ya no se dice dos veces, y con un solo trazo los avisos empiezan con mayúscula («El polígono se cruza consigo mismo.», «El trazo tiene menos de 3 vértices distintos.»).
+  - **Editor:** el Director ya no ve «No puedes autorizar tus propios trazos»; ve «Revisa el área y las revisiones antes de autorizar el trazo».
+  - **Valores:** las propuestas de servicios dicen «con energía eléctrica» o «sin alumbrado», con los nombres de Estadísticas.
+  - **API:** una ruta que no existe, o un id que no cumple la restricción (`/ordenes-trabajo/abc`), responde 404 con `application/problem+json` en vez de un cuerpo vacío (`UseStatusCodePages`).
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#654).
+- **Pruebas:**
+  - `OrdenesPruebas.RutaInexistenteDaProblemJson`.
+  - Unitaria en `importar-trazo.test.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
 ## 2026-12-10 · El buscador de predios no distingue acentos y el visor avisa y pagina (#651)
 
 - **Qué cambió:**

@@ -166,6 +166,8 @@ app.Services.GetService<Catastro.Core.Pagos.IPasarelaPago>();
 AvisosArranque.Revisar(Environment.GetEnvironmentVariable, File.Exists, config,
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AvisosArranque)));
 app.UseExceptionHandler();
+// #654: las respuestas de error sin cuerpo (una ruta que no existe o un id que no cumple `{id:long}`) salen como problem+json.
+app.UseStatusCodePages();
 app.UsarSolicitudId();
 app.UseCors();
 app.UseRouting();
