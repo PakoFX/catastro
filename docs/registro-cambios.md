@@ -12,6 +12,18 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Dos Gestores ya no deciden uno encima del otro sobre la misma identidad (#678)
+
+- **Qué cambió:**
+  - **Revisión de la identidad:** la que manda «Validar», «Pedir corrección» o «Rechazar» ahora también cambia con cada envío y cada decisión, no solo al subir un documento. Columna nueva `seguridad.validacion_identidad.version` (migración 0109). La revisión es el último documento más esa versión.
+  - **Decisión vieja:** quien decide sobre algo que ya cambió recibe 409. El mensaje es «Otro Gestor ya decidió sobre esta identidad; vuelve a revisarla», o «Los documentos cambiaron», si lo que cambió fueron los documentos.
+  - **Pantalla:** `/personal/identidades` se recarga con el 409 para mostrar lo que se decidió.
+- **Por qué:** lo encontró la segunda revisión de QA del 10 dic (#678, RF-CTA-13). Si un Gestor pedía corrección y otro, sin recargar, validaba, la cuenta quedaba validada y se mandaban dos correos contradictorios.
+- **Pruebas:**
+  - `CuentasPruebas.Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro`: la segunda decisión da 409, la identidad sigue observada y sale un solo correo. Con la revisión nueva ya se puede decidir.
+  - e2e `identidad-decision-doble.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La columna `version` se queda en la base, sin efecto.
 ## 2026-12-11 · Un carácter NUL en el texto da 422 «Hay caracteres no válidos» en toda la API, no 500 (#691)
 
 - **Qué cambió:** el convertidor `TextoSinNul` (en las opciones JSON de toda la API) rechaza cualquier texto del cuerpo con `\u0000`: 422 con el campo donde viene y el mensaje «Hay caracteres no válidos». Un middleware hace lo mismo con la consulta (`?q=%00`).

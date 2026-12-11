@@ -1238,6 +1238,35 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await ges.PostAsJsonAsync(decision, new { decision = "valida", motivo = "otra vez", revision = 0 })).StatusCode);
     }
 
+    /// <summary>#678: dos Gestores abren la misma identidad; el segundo ya no valida encima de la corrección del primero.</summary>
+    [Fact]
+    public async Task Rf_Cta_13_DosGestoresNoDecidenEncimaUnoDelOtro()
+    {
+        var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+        await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+        await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+        var (g1, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var (g2, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        var id = JsonElement.Parse(await g1.GetStringAsync(U($"/api/v1/identidades?buscar={curp}")))[0].GetProperty("usuario_id").GetInt64();
+        var detalle = U($"/api/v1/identidades/{id}");
+        var decision = U($"/api/v1/identidades/{id}/decision");
+        var vista = JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("revision").GetInt64();
+
+        Assert.Equal(HttpStatusCode.OK, (await g1.PostAsJsonAsync(decision, new { decision = "observa", motivo = "La INE no se lee", revision = vista })).StatusCode);
+        var segunda = await g2.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = vista });
+
+        Assert.Equal(HttpStatusCode.Conflict, segunda.StatusCode);
+        Assert.Contains("Otro Gestor ya decidió", await segunda.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal("observada", JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("resumen").GetProperty("estado").GetString());
+        Assert.False(await Escalar<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE correo = @correo::citext", correo));
+        Assert.Equal(1, await Escalar<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND (payload->>'asunto' LIKE 'Corrige tus documentos%' OR payload->>'asunto' LIKE 'Validamos tu identidad%')", correo));
+        // Con la revisión nueva ya se puede decidir.
+        var nueva = JsonElement.Parse(await g2.GetStringAsync(detalle)).GetProperty("revision").GetInt64();
+        Assert.NotEqual(vista, nueva);
+        Assert.Equal(HttpStatusCode.OK, (await g2.PostAsJsonAsync(decision, new { decision = "valida", motivo = "INE original en ventanilla", revision = nueva })).StatusCode);
+    }
+
     /// <summary>Con un rol que no está en la base (falta migrar), el alta falla en vez de decir que la creó.</summary>
     [Fact]
     public async Task CrearCuentaConRolInexistenteFalla()
