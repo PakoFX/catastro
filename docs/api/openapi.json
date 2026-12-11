@@ -11420,7 +11420,7 @@
         "tags": [
           "tramites"
         ],
-        "summary": "RF-CAS-04: rechazo definitivo. El Gestor, en revisión; el Director, una cédula o constancia por firmar.",
+        "summary": "RF-CAS-04: rechazo definitivo. El Gestor, en revisión, observaciones o por pagar (#764; su orden de pago expira); el Director, una cédula o constancia por firmar.",
         "operationId": "rechazar_tramite",
         "parameters": [
           {
