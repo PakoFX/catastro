@@ -267,24 +267,211 @@ test('JES-9 · valida y formatea el vencimiento antes de tokenizar', async ({ pa
   await expect(page.locator('body')).toHaveAttribute('data-numero-prueba', '4111111111111111')
 })
 
-test('RF-PAG-03 · generar el cargo SPEI no mueve lo que ya estaba', async ({ page }) => {
+test('RF-PAG-03 · generar el cargo SPEI oculta el selector y muestra la CLABE en pantalla', async ({ page }) => {
   await simularApi(page)
   await page.goto(RUTA)
   await page.getByRole('radio', { name: /Transferencia SPEI/ }).check()
-  await sinBrincos(
-    page,
-    {
-      titulo: page.getByRole('heading', { name: '¿Cómo quieres pagar?' }),
-      spei: opcion(page, /Transferencia SPEI/),
-      tienda: opcion(page, /Efectivo en tienda/),
-      orden: page.getByRole('heading', { name: 'Orden de pago' }),
-      total: page.getByRole('complementary').getByText('Total', { exact: true }),
-    },
-    async () => {
-      await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
-      await expect(page.getByText('000000000000000001')).toBeVisible()
-    },
-  )
+  await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+  await expect(page.getByText('000000000000000001')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '¿Cómo quieres pagar?' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Pagar \$969\.98/ })).toHaveCount(0)
+  await expect(page.getByText('Generamos tu CLABE para transferencia SPEI')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pago en curso' })).toBeInViewport()
+  await expect(page.getByText('000000000000000001')).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Usar otra forma de pago' })).toBeVisible()
   // RF-PAG-01: con la orden pendiente se puede imprimir.
   await expect(page.getByRole('link', { name: /Orden de pago/ })).toHaveAttribute('href', '/api/v1/tramites/CAT-2026-000005/orden-pago')
+})
+
+test('RF-PAG-03 · generar referencia en tienda funciona en móvil y deja las instrucciones en pantalla', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await simularApi(page)
+  const cargoTienda = {
+    openpay_id: 'trtienda0000000000002',
+    metodo: 'store',
+    estado: 'in_progress',
+    monto: '969.98',
+    referencia: '9988776655443322',
+    url_comprobante: 'https://sandbox-dashboard.openpay.mx/paynet-pdf/demo',
+    creado_en: '2026-11-13T21:45:00Z',
+  }
+  let estadoPago: object = sinCargo
+  await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: estadoPago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, (r) => {
+    estadoPago = { ...sinCargo, orden: conCargo.orden, cargos: [cargoTienda] }
+    return r.fulfill({ status: 201, json: { ...cargoTienda, url_3ds: null } })
+  })
+  await page.goto(RUTA)
+  await page.getByRole('radio', { name: /Efectivo en tienda/ }).check()
+  await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+
+  await expect(page.getByText('Generamos tu referencia para pagar en tienda')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '¿Cómo quieres pagar?' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Pagar \$969\.98/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Pago en curso' })).toBeInViewport()
+  await expect(page.getByText('9988776655443322')).toBeInViewport()
+  await expect(page.getByRole('link', { name: /Ver código de barras/ })).toBeVisible()
+})
+
+test('RF-PAG-03 · cambiar de forma de pago reutiliza referencias abiertas y elige deterministamente el cargo activo', async ({ page }) => {
+  const cargoTienda = {
+    openpay_id: 'trtienda0000000000002',
+    metodo: 'store',
+    estado: 'in_progress',
+    monto: '969.98',
+    referencia: '9988776655443322',
+    url_comprobante: 'https://sandbox-dashboard.openpay.mx/paynet-pdf/demo',
+    creado_en: '2026-11-13T21:45:00Z',
+  }
+  await simularApi(page, { pagoInicial: conCargo })
+  let estadoPago: typeof conCargo = conCargo
+  let solicitudesPost = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: estadoPago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, (r) => {
+    solicitudesPost++
+    // El backend devuelve los cargos ordenados por pago_id DESC (el más reciente primero).
+    estadoPago = { ...conCargo, cargos: [cargoTienda, cargo] }
+    return r.fulfill({ status: 201, json: { ...cargoTienda, url_3ds: null } })
+  })
+
+  await page.goto(RUTA)
+  await expect(page.getByRole('heading', { name: 'Pago en curso' })).toBeVisible()
+  await expect(page.getByText('000000000000000001')).toBeVisible()
+
+  // Abrir selector: preselecciona un método distinto a SPEI (tarjeta) sin generar cargos.
+  await page.getByRole('button', { name: 'Usar otra forma de pago' }).click()
+  await expect(page.getByRole('heading', { name: '¿Cómo quieres pagar?' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: /Tarjeta de crédito/ })).toBeChecked()
+  await expect(page.getByRole('note').filter({ hasText: 'cancelará localmente' })).toBeVisible()
+  expect(solicitudesPost).toBe(0)
+
+  // Volver al pago en curso: reutiliza instrucciones existentes sin llamar al backend ni duplicar toast.
+  await page.getByRole('button', { name: 'Volver al pago en curso' }).click()
+  await expect(page.getByText('000000000000000001')).toBeVisible()
+  await expect(page.getByText('Generamos tu CLABE para transferencia SPEI')).toHaveCount(0)
+  expect(solicitudesPost).toBe(0)
+
+  // Elegir SPEI de nuevo y pulsar Pagar: reutiliza la CLABE existente sin POST adicional.
+  await page.getByRole('button', { name: 'Usar otra forma de pago' }).click()
+  await page.getByRole('radio', { name: /Transferencia SPEI/ }).check()
+  await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+  await expect(page.getByText('000000000000000001')).toBeVisible()
+  expect(solicitudesPost).toBe(0)
+
+  // Generar tienda: 1 POST nuevo y muestra las instrucciones de tienda (cargoActivoId = trtienda...).
+  await page.getByRole('button', { name: 'Usar otra forma de pago' }).click()
+  await page.getByRole('radio', { name: /Efectivo en tienda/ }).check()
+  await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+  expect(solicitudesPost).toBe(1)
+  await expect(page.getByText('9988776655443322')).toBeVisible()
+  await expect(page.getByText('000000000000000001')).toHaveCount(0)
+
+  // Al recargar con ambos cargos abiertos (SPEI viejo y tienda más reciente), muestra el más reciente.
+  await page.reload()
+  await expect(page.getByText('9988776655443322')).toBeVisible()
+  await expect(page.getByText('000000000000000001')).toHaveCount(0)
+})
+
+test('RF-PAG-02 · cambiar de SPEI a tarjeta y completar el pago muestra Pago confirmado', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
+  await simularApi(page, { pagoInicial: conCargo })
+  await page.route('https://js.openpay.mx/**', (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        window.OpenPay = {
+          setId() {}, setApiKey() {}, setSandboxMode() {},
+          deviceData: { setup() { return 'sesion-demo' } },
+          token: { create(_datos, listo) { listo({ data: { id: 'token-demo' } }) } }
+        }
+      `,
+    }),
+  )
+  let estadoPago: object = conCargo
+  await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: estadoPago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, (r) => {
+    estadoPago = {
+      ...conCargo,
+      orden: { ...conCargo.orden, estado: 'pagada' },
+      cargos: [
+        { ...cargo, estado: 'cancelled' },
+        { openpay_id: 'trtarjeta000000000003', metodo: 'card', estado: 'completed', monto: '969.98', referencia: null, url_comprobante: null, creado_en: '2026-11-13T21:50:00Z' },
+      ],
+      recibo: { folio: 'REC-2026-0000099', uuid: '01a1d405-582f-7a5c-aa4b-0cc1dec0060d', cancelado: false },
+    }
+    return r.fulfill({
+      status: 201,
+      json: { openpay_id: 'trtarjeta000000000003', metodo: 'card', estado: 'completed', monto: '969.98', referencia: null, url_comprobante: null, url_3ds: null },
+    })
+  })
+
+  await page.goto(RUTA)
+  await expect(page.getByText('000000000000000001')).toBeVisible()
+  await page.getByRole('button', { name: 'Usar otra forma de pago' }).click()
+  await page.getByLabel('Número de tarjeta').fill('4111111111111111')
+  await page.getByLabel('Nombre como aparece en la tarjeta').fill('Usuario Demo')
+  await page.getByLabel('Vencimiento').fill('1226')
+  await page.getByLabel('CVV').fill('123')
+
+  const solicitud = page.waitForRequest((r) => r.url().endsWith(`/tramites/${FOLIO}/pagos`) && r.method() === 'POST')
+  await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+  expect((await solicitud).postDataJSON()).toEqual({ metodo: 'card', source_id: 'token-demo', device_session_id: 'sesion-demo' })
+
+  await expect(page.getByRole('link', { name: /Recibo oficial REC-2026-0000099/ })).toBeVisible()
+  await expect(page.getByText('000000000000000001')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Pago en curso' })).toHaveCount(0)
+})
+
+test('RF-PAG-02 · tarjeta en charge_pending no muestra Pago confirmado ni recarga el trámite antes de confirmarse', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'))
+  await simularApi(page, { pagoInicial: conCargo })
+  await page.route('https://js.openpay.mx/**', (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: `
+        window.OpenPay = {
+          setId() {}, setApiKey() {}, setSandboxMode() {},
+          deviceData: { setup() { return 'sesion-demo' } },
+          token: { create(_datos, listo) { listo({ data: { id: 'token-demo' } }) } }
+        }
+      `,
+    }),
+  )
+  let consultasDetalle = 0
+  await page.route(`**/api/v1/tramites/${FOLIO}`, (r) => {
+    consultasDetalle++
+    return r.fulfill({ json: detalle })
+  })
+  const cargoPendiente = {
+    openpay_id: 'trtarjeta000000000004',
+    metodo: 'card',
+    estado: 'charge_pending',
+    monto: '969.98',
+    referencia: null,
+    url_comprobante: null,
+    creado_en: '2026-11-13T21:55:00Z',
+  }
+  let estadoPago: object = conCargo
+  await page.route(`**/api/v1/tramites/${FOLIO}/pago`, (r) => r.fulfill({ json: estadoPago }))
+  await page.route(`**/api/v1/tramites/${FOLIO}/pagos`, (r) => {
+    estadoPago = { ...conCargo, orden: { ...conCargo.orden, estado: 'pendiente' }, cargos: [cargoPendiente, cargo] }
+    return r.fulfill({ status: 201, json: { ...cargoPendiente, url_3ds: null } })
+  })
+
+  await page.goto(RUTA)
+  await expect(page.getByText('000000000000000001')).toBeVisible()
+  const detalleAntesDePagar = consultasDetalle
+
+  await page.getByRole('button', { name: 'Usar otra forma de pago' }).click()
+  await page.getByLabel('Número de tarjeta').fill('4111111111111111')
+  await page.getByLabel('Nombre como aparece en la tarjeta').fill('Usuario Demo')
+  await page.getByLabel('Vencimiento').fill('1226')
+  await page.getByLabel('CVV').fill('123')
+  await page.getByRole('button', { name: /Pagar \$969\.98/ }).click()
+
+  await expect(page.getByRole('heading', { name: 'Pago en curso' })).toBeVisible()
+  await expect(page.getByText('Por autorizar')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Pago confirmado' })).toHaveCount(0)
+  await expect(page.getByText('000000000000000001')).toHaveCount(0)
+  expect(consultasDetalle).toBe(detalleAntesDePagar)
 })
