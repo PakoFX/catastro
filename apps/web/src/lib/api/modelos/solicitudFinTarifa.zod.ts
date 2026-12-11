@@ -8,7 +8,8 @@
 import * as zod from 'zod';
 
 export const SolicitudFinTarifa = zod.object({
-  "ultimo_dia": zod.iso.date().describe('Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.')
+  "ultimo_dia": zod.iso.date().describe('Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.'),
+  "retirar": zod.boolean().nullish().describe('#860: confirma que el concepto se retira. Es la última versión: después de `ultimo_dia` el concepto no tiene precio y nadie puede pagarlo. Sin esto, 422 en `retirar`.')
 })
 
 export type SolicitudFinTarifa = zod.input<typeof SolicitudFinTarifa>;

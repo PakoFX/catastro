@@ -690,16 +690,18 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
                lower(t.vigencia) AS desde, upper(t.vigencia) AS hasta
         """;
 
-    public async Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, Paginacion pag, CancellationToken ct = default)
+    public async Task<Pagina<Tarifa>> ListarTarifas(TipoTramite? tipo, DateOnly? vigentesEn, string? concepto, Paginacion pag, CancellationToken ct = default)
     {
         var args = new
         {
             tipo = tipo is { } t ? EnumBd.Texto(t) : null,
             vigentes = vigentesEn,
+            concepto,
             limite = pag.Limite,
             desplazamiento = pag.Desplazamiento,
         };
-        const string donde = " WHERE (@tipo::text IS NULL OR t.tipo_tramite::text = @tipo) AND (@vigentes::date IS NULL OR t.vigencia @> @vigentes::date)";
+        const string donde = " WHERE (@tipo::text IS NULL OR t.tipo_tramite::text = @tipo) AND (@vigentes::date IS NULL OR t.vigencia @> @vigentes::date)"
+            + " AND (@concepto::text IS NULL OR lower(t.concepto) = lower(@concepto))";
         var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM catalogo.tarifa t" + donde, args, ct));
         var filas = await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
             $"""
@@ -712,6 +714,48 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             args,
             ct));
         return new Pagina<Tarifa>([.. filas.Select(f => f.Dominio())], total);
+    }
+
+    public async Task<IReadOnlyList<Tarifa>> TodasLasTarifas(TipoTramite? tipo, CancellationToken ct = default) =>
+        [.. (await Conexion.QueryAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+             WHERE @tipo::text IS NULL OR t.tipo_tramite::text = @tipo
+            """,
+            new { tipo = tipo is { } x ? EnumBd.Texto(x) : null },
+            ct))).Select(f => f.Dominio())];
+
+    public async Task<Tarifa?> TarifaAnterior(Tarifa t, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        var f = await Conexion.QuerySingleOrDefaultAsync<FilaAdmTarifa>(Cmd(
+            $"""
+            SELECT {ColumnasAdmTarifa}
+              FROM catalogo.tarifa t
+             WHERE t.tipo_tramite::text = @tipo AND t.concepto = @concepto AND upper(t.vigencia) = @desde::date
+               FOR UPDATE
+            """,
+            new { tipo = EnumBd.Texto(t.TipoTramite), concepto = t.Concepto, desde = t.Desde },
+            ct));
+        return f?.Dominio();
+    }
+
+    public Task EditarTarifa(Tarifa t, Dinero monto, DateOnly desde, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        // La exclusión de traslapes no es diferible: si la versión se adelanta, primero se recorta la anterior; si se
+        // atrasa, primero se mueve la versión y luego se alarga la anterior.
+        const string anterior =
+            """
+            UPDATE catalogo.tarifa SET vigencia = daterange(lower(vigencia), @desde::date)
+             WHERE tipo_tramite::text = @tipo AND concepto = @concepto AND upper(vigencia) = @viejo::date;
+            """;
+        const string propia = "UPDATE catalogo.tarifa SET monto = @monto, vigencia = daterange(@desde::date, upper(vigencia)) WHERE tarifa_id = @id;";
+        return Conexion.ExecuteAsync(Cmd(
+            desde < t.Desde ? anterior + propia : propia + anterior,
+            new { id = t.Id, tipo = EnumBd.Texto(t.TipoTramite), concepto = t.Concepto, viejo = t.Desde, desde, monto = monto.ComoDecimal },
+            ct));
     }
 
     public async Task<IReadOnlyList<Tarifa>> TarifasVigentes(DateOnly hoy, CancellationToken ct = default) =>

@@ -253,9 +253,11 @@ public sealed record ConsultaAccesos(
 
 /// <param name="TipoTramite">cedula, no_adeudo, alta…</param>
 /// <param name="Vigentes"><c>true</c> = solo las vigentes hoy.</param>
+/// <param name="Concepto">#860: solo las versiones de ese concepto (historial), sin distinguir mayúsculas.</param>
 public sealed record ConsultaTarifas(
     [property: FromQuery(Name = "tipo_tramite")] string? TipoTramite,
     [property: FromQuery(Name = "vigentes")] string? Vigentes,
+    [property: FromQuery(Name = "concepto")] string? Concepto,
     [property: FromQuery(Name = "pagina")] string? Pagina,
     [property: FromQuery(Name = "por_pagina")] string? PorPagina)
 {
@@ -530,7 +532,54 @@ public sealed record TarifaVigente(string TipoTramite, string Concepto, Dinero M
 }
 
 /// <summary>#625: el último día que se cobra (inclusivo, como <c>vigencia_hasta</c> en la lista).</summary>
-public sealed record SolicitudFinTarifa(DateOnly UltimoDia);
+/// <param name="Retirar">#860: confirma que el concepto se retira y se queda sin precio después de <c>ultimo_dia</c>.</param>
+public sealed record SolicitudFinTarifa(DateOnly UltimoDia, bool? Retirar);
+
+/// <summary>#860: tipo de trámite de la lista por concepto.</summary>
+public sealed record ConsultaConceptosTarifa([property: FromQuery(Name = "tipo_tramite")] string? TipoTramite)
+{
+    internal TipoTramite? Validar()
+    {
+        var e = new Errores();
+        var tipo = Query.Enum<TipoTramite>(e, "tipo_tramite", TipoTramite);
+        e.Terminar();
+        return tipo;
+    }
+}
+
+/// <summary>#860: un concepto de tarifa por renglón.</summary>
+/// <param name="Vigente">La versión que rige hoy; <c>null</c> si hoy no tiene precio.</param>
+/// <param name="Programada">La siguiente versión que todavía no empieza.</param>
+/// <param name="UltimoDia">Si la última versión tiene fin: el último día que se cobra. Después, el concepto no tiene precio.</param>
+/// <param name="Versiones">Cuántas versiones tiene, contando la vigente y la programada.</param>
+public sealed record ConceptoTarifaFila(string TipoTramite, string Concepto, TarifaFila? Vigente, TarifaFila? Programada, DateOnly? UltimoDia, int Versiones)
+{
+    public static ConceptoTarifaFila De(ConceptoTarifa c, DateOnly hoy)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return new(
+            EnumBd.Texto(c.TipoTramite), c.Concepto, c.Vigente is { } v ? TarifaFila.De(v, hoy) : null, c.Programada is { } p ? TarifaFila.De(p, hoy) : null,
+            c.Ultima.Hasta?.AddDays(-1), c.Versiones);
+    }
+}
+
+/// <summary>#860: corrige una versión que todavía no entra en vigor, sin publicar otra.</summary>
+/// <param name="Monto">Importe exacto como texto decimal (nunca flotante).</param>
+/// <param name="VigenteDesde">Desde hoy en adelante, entre el inicio de la versión anterior y el de la siguiente.</param>
+public sealed record SolicitudEdicionTarifa(string Monto, DateOnly VigenteDesde)
+{
+    internal Dinero Validar()
+    {
+        try
+        {
+            return Dinero.Parse(Monto ?? "");
+        }
+        catch (ErrorValor v)
+        {
+            throw Validacion.En("monto", v);
+        }
+    }
+}
 
 /// <summary>
 /// Versión nueva de una tarifa. Si ya hay una vigente del mismo concepto, se cierra el día anterior a

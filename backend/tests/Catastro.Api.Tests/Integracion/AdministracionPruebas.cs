@@ -557,7 +557,11 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var fin = $"/api/v1/tarifas/{primera}/fin";
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(-1)) })).Estado);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(4)) })).Estado);
-        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(9)) })).Estado);
+        // #860: es la última versión; sin la confirmación de que el concepto se retira, no se cierra.
+        var (er, pr) = await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(9)) });
+        Assert.True(er == HttpStatusCode.UnprocessableEntity && pr.GetProperty("campos").TryGetProperty("retirar", out _), pr.ToString());
+        Assert.Equal([(primera, (string?)null)], await Versiones());
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(9)), retirar = true })).Estado);
         Assert.Equal([(primera, F(hoy.AddDays(9)))], await Versiones());
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", fin, cookie, new { ultimo_dia = F(hoy.AddDays(12)) })).Estado);
 
@@ -576,6 +580,80 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", $"/api/v1/tarifas/{primera}", ges)).Estado);
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("POST", fin, ges, new { ultimo_dia = F(hoy.AddDays(9)) })).Estado);
+    }
+
+    /// <summary>
+    /// #860: una versión programada se corrige en su lugar (monto y primer día) y la anterior se ajusta; la lista por
+    /// concepto da un renglón con la programada y el historial filtra por concepto. Lo vigente no se toca, ni por la API
+    /// ni directo en la base, y la corrección queda en la bitácora. Todo con fechas futuras para no cambiar el cobro.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Adm_01_TarifaProgramadaSeEditaEnSuLugar()
+    {
+        var (_, cookie) = await Adm();
+        var concepto = $"Copia de plano {Guid.CreateVersion7():N}";
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-6));
+        string F(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        async Task<long> Publicar(string monto, DateOnly desde)
+        {
+            var (e, t) = await Pedir("POST", "/api/v1/tarifas", cookie, new { tipo_tramite = "alta", concepto, monto, vigente_desde = F(desde) });
+            Assert.True(e == HttpStatusCode.Created, t.ToString());
+            return t.GetProperty("id").GetInt64();
+        }
+        async Task<List<(long Id, string Monto, string Desde, string? Hasta)>> Historial() =>
+            [.. Elementos((await Get($"/api/v1/tarifas?concepto={Uri.EscapeDataString(concepto.ToUpperInvariant())}&por_pagina=100", cookie)).Cuerpo)
+                .Select(t => (t.GetProperty("id").GetInt64(), t.GetProperty("monto").GetString()!, t.GetProperty("vigencia_desde").GetString()!, t.GetProperty("vigencia_hasta").GetString()))];
+        async Task<(HttpStatusCode, JsonElement)> Editar(long id, string monto, DateOnly desde) =>
+            await Pedir("PUT", $"/api/v1/tarifas/{id}", cookie, new { monto, vigente_desde = F(desde) });
+
+        var primera = await Publicar("100.00", hoy.AddDays(5));
+        var segunda = await Publicar("120.00", hoy.AddDays(20));
+
+        // Adelantarla: la anterior termina un día antes del nuevo inicio. Sigue habiendo dos versiones.
+        var (e1, t1) = await Editar(segunda, "130.00", hoy.AddDays(15));
+        Assert.True(e1 == HttpStatusCode.OK, t1.ToString());
+        Assert.Equal(("130.00", F(hoy.AddDays(15))), (t1.GetProperty("monto").GetString(), t1.GetProperty("vigencia_desde").GetString()));
+        Assert.Equal([(segunda, "130.00", F(hoy.AddDays(15)), null), (primera, "100.00", F(hoy.AddDays(5)), F(hoy.AddDays(14)))], await Historial());
+        // Atrasarla: la anterior se alarga.
+        Assert.Equal(HttpStatusCode.OK, (await Editar(segunda, "130.00", hoy.AddDays(25))).Item1);
+        Assert.Equal(F(hoy.AddDays(24)), (await Historial())[1].Hasta);
+
+        // Entre la anterior y la siguiente, y nunca en el pasado.
+        var (e2, p2) = await Editar(segunda, "130.00", hoy.AddDays(5));
+        Assert.True(e2 == HttpStatusCode.UnprocessableEntity && p2.GetProperty("campos").TryGetProperty("vigente_desde", out _), p2.ToString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Editar(primera, "100.00", hoy.AddDays(25))).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Editar(primera, "100.00", hoy.AddDays(-1))).Item1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Editar(primera, "1.005", hoy.AddDays(6))).Item1);
+        Assert.Equal(HttpStatusCode.OK, (await Editar(primera, "95.00", hoy.AddDays(2))).Item1);
+        Assert.Equal(HttpStatusCode.NotFound, (await Editar(long.MaxValue, "1.00", hoy.AddDays(2))).Item1);
+
+        // Un renglón por concepto: hoy todavía no tiene precio; la programada es la primera.
+        var (ec, conceptos) = await Pedir("GET", "/api/v1/tarifas/conceptos?tipo_tramite=alta", cookie);
+        Assert.Equal(HttpStatusCode.OK, ec);
+        var renglon = Elementos(conceptos).Single(c => c.GetProperty("concepto").GetString() == concepto);
+        Assert.Equal(JsonValueKind.Null, renglon.GetProperty("vigente").ValueKind);
+        Assert.Equal((primera, 2, JsonValueKind.Null), (renglon.GetProperty("programada").GetProperty("id").GetInt64(), renglon.GetProperty("versiones").GetInt32(), renglon.GetProperty("ultimo_dia").ValueKind));
+
+        // La corrección queda en la bitácora.
+        Assert.True(await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.bitacora WHERE entidad = 'catalogo.tarifa' AND entidad_id = @id::text AND accion = 'UPDATE'", new { id = segunda }) >= 2);
+
+        // Lo que ya entró en vigor no se edita: 409 por la API y error del trigger directo en la base.
+        await using var c = Dueno();
+        var pasada = await c.ExecuteScalarAsync<long>(
+            "INSERT INTO catalogo.tarifa (tipo_tramite, concepto, monto, vigencia) VALUES ('alta', @concepto, 1.00, daterange('2026-01-01', '2026-01-02')) RETURNING tarifa_id",
+            new { concepto = $"{concepto} pasada" });
+        Assert.Equal(HttpStatusCode.Conflict, (await Editar(pasada, "2.00", hoy.AddDays(30))).Item1);
+        var trigger = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync("UPDATE catalogo.tarifa SET monto = 2 WHERE tarifa_id = @pasada", new { pasada }));
+        Assert.Equal("P0007", trigger.SqlState);
+        trigger = await Assert.ThrowsAsync<PostgresException>(() => c.ExecuteAsync(
+            "UPDATE catalogo.tarifa SET vigencia = daterange('2026-01-01', upper(vigencia)) WHERE tarifa_id = @segunda", new { segunda }));
+        Assert.Equal("P0007", trigger.SqlState); // una programada no se mueve al pasado
+
+        // Sin el permiso de catálogos, nada.
+        var ges = await Sesion((await CrearUsuario(Rol.Gestor)).Id, true);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("PUT", $"/api/v1/tarifas/{segunda}", ges, new { monto = "1.00", vigente_desde = F(hoy.AddDays(30)) })).Estado);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("GET", "/api/v1/tarifas/conceptos", ges)).Estado);
     }
 
     /// <summary>RF-ADM-01: alta de personal sin contraseña utilizable; el enlace del correo la fija.</summary>

@@ -31,6 +31,7 @@ import {
   ListaAccesosSospechosos,
   ListaBitacora,
   ListaCatalogos,
+  ListaConceptosTarifa,
   ListaEntidades,
   ListaPermisos,
   ListaReactivaciones,
@@ -52,6 +53,7 @@ import type {
   AnulacionValor,
   CambioRol,
   CatalogoValoresOutput,
+  ConceptosTarifaParams,
   CorreosCuentaOutput,
   CuerpoDiaInhabil,
   CuerpoNuevoRol,
@@ -65,6 +67,7 @@ import type {
   ListaAccesosSospechososOutput,
   ListaBitacoraOutput,
   ListaCatalogosOutput,
+  ListaConceptosTarifaOutput,
   ListaEntidadesOutput,
   ListaPermisosOutput,
   ListaReactivacionesOutput,
@@ -84,6 +87,7 @@ import type {
   PropuestasValorParams,
   ResumenPanelOutput,
   SolicitudBloqueo,
+  SolicitudEdicionTarifa,
   SolicitudFinTarifa,
   SolicitudTarifa,
   SolicitudValor,
@@ -3193,6 +3197,150 @@ export const usePublicarTarifa = <TError = globalThis.Error & { info?: Problema;
       > => {
       return useMutation(getPublicarTarifaMutationOptions(options), queryClient);
     }
+    export type editarTarifaResponse200 = {
+  data: TarifaFilaOutput
+  status: 200
+}
+
+export type editarTarifaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type editarTarifaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type editarTarifaResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type editarTarifaResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type editarTarifaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type editarTarifaResponseSuccess = (editarTarifaResponse200) & {
+  headers: Headers;
+};
+export type editarTarifaResponseError = (editarTarifaResponse401 | editarTarifaResponse403 | editarTarifaResponse404 | editarTarifaResponse409 | editarTarifaResponse422) & {
+  headers: Headers;
+};
+
+export const getEditarTarifaUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/tarifas/${id}`
+}
+
+/**
+ * @summary Corrige en su lugar una versión de tarifa que todavía no entra en vigor (#860):
+monto y primer día, sin publicar otra. La versión anterior termina el día que
+esta empieza. Queda en la bitácora. Permiso `catalogo:administrar:todos`.
+ */
+export const editarTarifa = async (id: number,
+    solicitudEdicionTarifa: SolicitudEdicionTarifa, options?: RequestInit): Promise<editarTarifaResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getEditarTarifaUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solicitudEdicionTarifa)
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: editarTarifaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : editarTarifaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? TarifaFila.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as editarTarifaResponseSuccess
+}
+
+
+
+
+
+export const getEditarTarifaMutationKey = () => ['editarTarifa'] as const;
+
+export const getEditarTarifaMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTarifa>>, TError,EditarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof editarTarifa>>, TError,EditarTarifaMutationVariables, TContext> => {
+
+const mutationKey = getEditarTarifaMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof editarTarifa>>, EditarTarifaMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  editarTarifa(id,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EditarTarifaMutationResult = NonNullable<Awaited<ReturnType<typeof editarTarifa>>>
+    export type EditarTarifaMutationBody = SolicitudEdicionTarifa
+    export type EditarTarifaMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type EditarTarifaMutationVariables = {id: number;data: SolicitudEdicionTarifa}
+
+    /**
+ * @summary Corrige en su lugar una versión de tarifa que todavía no entra en vigor (#860):
+monto y primer día, sin publicar otra. La versión anterior termina el día que
+esta empieza. Queda en la bitácora. Permiso `catalogo:administrar:todos`.
+ */
+export const useEditarTarifa = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof editarTarifa>>, TError,EditarTarifaMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof editarTarifa>>,
+        TError,
+        EditarTarifaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEditarTarifaMutationOptions(options), queryClient);
+    }
     export type cancelarTarifaResponse204 = {
   data: void
   status: 204
@@ -3457,7 +3605,169 @@ export const useCerrarTarifa = <TError = globalThis.Error & { info?: Problema; s
       > => {
       return useMutation(getCerrarTarifaMutationOptions(options), queryClient);
     }
-    export type tarifasVigentesResponse200 = {
+    export type conceptosTarifaResponse200 = {
+  data: ListaConceptosTarifaOutput
+  status: 200
+}
+
+export type conceptosTarifaResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type conceptosTarifaResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type conceptosTarifaResponse422 = {
+  data: Problema
+  status: 422
+}
+
+export type conceptosTarifaResponseSuccess = (conceptosTarifaResponse200) & {
+  headers: Headers;
+};
+export type conceptosTarifaResponseError = (conceptosTarifaResponse401 | conceptosTarifaResponse403 | conceptosTarifaResponse422) & {
+  headers: Headers;
+};
+
+export const getConceptosTarifaUrl = (params?: ConceptosTarifaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${entorno.VITE_API_URL}/api/v1/tarifas/conceptos?${stringifiedParams}` : `${entorno.VITE_API_URL}/api/v1/tarifas/conceptos`
+}
+
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export const conceptosTarifa = async (params?: ConceptosTarifaParams, options?: RequestInit): Promise<conceptosTarifaResponseSuccess> => {
+
+  const res = await fetch(getConceptosTarifaUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: conceptosTarifaResponseError['data'], status?: number} = new globalThis.Error();
+    const data : conceptosTarifaResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const parsedBody = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data = contentType.includes('json') ? ListaConceptosTarifa.parse(parsedBody) : parsedBody
+  return { data, status: res.status, headers: res.headers } as conceptosTarifaResponseSuccess
+}
+
+
+
+
+
+export const getConceptosTarifaQueryKey = (params?: ConceptosTarifaParams,) => {
+    return [
+    `${entorno.VITE_API_URL}/api/v1/tarifas/conceptos`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getConceptosTarifaQueryOptions = <TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getConceptosTarifaQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof conceptosTarifa>>> = ({ signal }) => conceptosTarifa(params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ConceptosTarifaQueryResult = NonNullable<Awaited<ReturnType<typeof conceptosTarifa>>>
+export type ConceptosTarifaQueryError = globalThis.Error & { info?: Problema; status?: number }
+
+
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params: undefined |  ConceptosTarifaParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof conceptosTarifa>>,
+          TError,
+          Awaited<ReturnType<typeof conceptosTarifa>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof conceptosTarifa>>,
+          TError,
+          Awaited<ReturnType<typeof conceptosTarifa>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Un renglón por concepto de tarifa (#860), con la versión que rige hoy y la
+siguiente programada. Permiso `catalogo:administrar:todos`.
+ */
+export function useConceptosTarifa<TData = Awaited<ReturnType<typeof conceptosTarifa>>, TError = globalThis.Error & { info?: Problema; status?: number }>(
+ params?: ConceptosTarifaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof conceptosTarifa>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getConceptosTarifaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type tarifasVigentesResponse200 = {
   data: ListaTarifasVigentesOutput
   status: 200
 }
