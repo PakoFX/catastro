@@ -915,6 +915,7 @@ Las cuentas se convierten sin perder historial. Las de ANA se desactivan; el Adm
 
 - Nadie autoriza lo que capturó, propuso o trazó.
 - Nadie confirma un cobro a mano: lo hace Openpay. GES no autoriza, firma ni decide; DIR no traza ni captura.
+- Ningún rol del personal recibe permisos de una cuenta sobre lo suyo (`…:propios` ni `…:instrumento`): pagar o vincular es del ciudadano y la persona moral.
 - ADM no pide, firma ni autoriza trámites, ni recibe permisos de cédulas, movimientos, controversias, pagos, recibos, cobros, identidades ni valores. Ve todo para leer (trámites, expedientes con la INE y sus consultas, mapa y recibos) y reasigna casos; no valida identidades ni consulta la INE. El control es la bitácora (ADR-0011). GES no reasigna casos.
 
 ### 14.2 Requerimientos
