@@ -760,7 +760,8 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         var coloniaNombre = $"Colonia Pública {marca}";
         // #572: un cuadro de 10 m lejos de la ciudad. Al activar un predio se le pone la colonia que cubre su trazo; con 5 km
         // en el centro, las altas de otras pruebas en paralelo caían aquí y la búsqueda por nombre daba 4 en vez de 3.
-        // Los predios de esta prueba reciben la colonia a mano.
+        // Los predios de esta prueba reciben la colonia a mano. La calle va en el mismo cuadro: en el centro, los predios
+        // que otras pruebas activan cerca la tomaban como frente y la búsqueda por calle daba 4.
         var colonia = await Uno<long>(
             """
             INSERT INTO cartografia.colonia (nombre, tipo_asentamiento, codigo_postal, geom)
@@ -772,7 +773,7 @@ public sealed class PrediosPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
             """
             WITH ca AS (INSERT INTO cartografia.calle (codigo_calle, tipo_vialidad, nombre) VALUES (@codigo, 'Calle', @calle) RETURNING calle_id),
                  t AS (INSERT INTO cartografia.tramo_calle (calle_id, colonia_id, geom)
-                       SELECT calle_id, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(330000, 2000000), ST_MakePoint(330100, 2000000)), 32615), 4326) FROM ca
+                       SELECT calle_id, @colonia, ST_Transform(ST_SetSRID(ST_MakeLine(ST_MakePoint(300000, 1950005), ST_MakePoint(300010, 1950005)), 32615), 4326) FROM ca
                        RETURNING tramo_id),
                  v AS (INSERT INTO cartografia.valor_suelo (tramo_id, valor_m2, vigencia, autorizado)
                        SELECT tramo_id, 1850.00, daterange(current_date - 1, NULL), true FROM t)
