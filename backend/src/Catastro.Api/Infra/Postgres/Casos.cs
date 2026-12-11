@@ -393,6 +393,13 @@ public sealed partial class PgTx : IRepoDevolucion
             new { id = tramite.Valor, huella, vence },
             ct)) == 1;
 
+    /// <summary>#676: dice si hay un código sin usar que se mandó después de <paramref name="desde"/> (se manda con <c>vence = envío + vigencia</c>).</summary>
+    public Task<bool> CodigoAceptacionVigenteDesde(TramiteId tramite, DateTimeOffset desde, TimeSpan vigencia, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            "SELECT EXISTS (SELECT 1 FROM tramites.aceptacion WHERE tramite_id = @id AND aceptada_en IS NULL AND vence > @limite)",
+            new { id = tramite.Valor, limite = (desde + vigencia).ToUniversalTime() },
+            ct));
+
     /// <summary>Cuenta el intento y dice si el código era el bueno y seguía vivo.</summary>
     public Task<bool> UsarCodigoAceptacion(TramiteId tramite, byte[] huella, DateTimeOffset ahora, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(

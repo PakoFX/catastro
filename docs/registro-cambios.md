@@ -12,6 +12,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Código de la constancia: no se da por enviado y un doble clic no gasta dos envíos (#676)
+
+- **Qué cambió:**
+  - **Texto:** al abrir una constancia recién pedida, el panel dice «Pide tu código de 6 dígitos con «Enviar código»; te llega al correo». «Te mandamos un código…» aparece solo después de enviarlo.
+  - **Web:** «Enviar código» se desactiva en el mismo clic y queda así 60 s, con la cuenta regresiva, como en el registro (`AceptarConstancia.tsx`).
+  - **API:** `POST /tramites/{folio}/aceptacion/codigo` responde 409 si el código vigente se mandó hace menos de 60 s; no manda otro correo, no cambia el código ni gasta un envío. El trámite ya se bloquea (`FOR UPDATE`), así que dos envíos simultáneos se forman y el segundo ve el primero. Sin migración: la hora del envío sale de `vence` (envío + 30 min).
+- **Por qué:** antes el panel decía que ya se había mandado el código sin mandarlo, y un doble clic mandaba dos correos: el primer código dejaba de servir y con 3 envíos gastados había que cancelar el trámite (RF-TRA-12).
+- **Pruebas:** `OrdenesPruebas.Rf_Tra_12_DobleEnvioDelCodigoNoGastaDosEnvios` (integración: dos envíos a la vez dan 202 y 409 con un solo correo; pasado el minuto sí manda otro y el código acepta) y la e2e «#676 · …» en `e2e/expediente-tramite.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`.
+
 ## 2026-12-11 · Códigos y enlaces: «Enviar código» espera 60 s, un enlace nuevo anula el anterior y la pantalla dice la verdad (#772)
 
 - **Qué cambió:**

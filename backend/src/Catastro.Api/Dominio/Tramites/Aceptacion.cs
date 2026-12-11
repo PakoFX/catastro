@@ -46,6 +46,11 @@ public sealed class AceptacionModulo : IModulo
 
 public sealed class ServicioAceptacion(Pg pg, IReloj reloj, IAleatorio azar)
 {
+    private static readonly TimeSpan Vigencia = TimeSpan.FromMinutes(30);
+
+    /// <summary>#676: entre un envío y otro pasa al menos un minuto, como en el registro; un doble clic no gasta dos envíos.</summary>
+    public static readonly TimeSpan EsperaEntreEnvios = TimeSpan.FromSeconds(60);
+
     private static async Task<Tramite> Propio(PgTx tx, Actor actor, string folio, CancellationToken ct)
     {
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
@@ -64,7 +69,13 @@ public sealed class ServicioAceptacion(Pg pg, IReloj reloj, IAleatorio azar)
         await using var tx = await pg.Iniciar(ctx, ct);
         var t = await Propio(tx, actor, folio, ct);
         var correo = await tx.CorreoSolicitante(t.Id, ct) ?? throw new Conflicto("Verifica tu correo primero");
-        if (!await tx.FijarCodigoAceptacion(t.Id, Huella(folio, codigo), reloj.Ahora().AddMinutes(30), ct))
+        var ahora = reloj.Ahora();
+        // #676: el trámite está bloqueado (FOR UPDATE), así que dos envíos seguidos se forman y el segundo ve el primero.
+        if (await tx.CodigoAceptacionVigenteDesde(t.Id, ahora - EsperaEntreEnvios, Vigencia, ct))
+        {
+            throw new Conflicto("Ya te mandamos un código hace menos de un minuto. Revisa tu correo, también la carpeta de no deseados.");
+        }
+        if (!await tx.FijarCodigoAceptacion(t.Id, Huella(folio, codigo), ahora + Vigencia, ct))
         {
             throw new Conflicto("Ya aceptaste o agotaste los envíos; cancela el trámite y pide otro");
         }

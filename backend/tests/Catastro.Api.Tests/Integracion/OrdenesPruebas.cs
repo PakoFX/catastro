@@ -2955,6 +2955,38 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
     }
 
+    /// <summary>#676: dos envíos seguidos del código (doble clic) mandan un solo correo y el primer código sigue sirviendo.</summary>
+    [Fact]
+    public async Task Rf_Tra_12_DobleEnvioDelCodigoNoGastaDosEnvios()
+    {
+        var (cc, u, persona) = await Con(api, Rol.Ciudadano);
+        var (predio, uuid) = await Escenario.Predio(persona);
+        await Escenario.AsignarClave(predio);
+        var (_, t) = await Pedir(cc, "POST", "/api/v1/tramites", new { tipo = "no_adeudo", predio = uuid });
+        var folio = Texto(t, "folio");
+        var ruta = $"/api/v1/tramites/{folio}/aceptacion";
+        const string correos = "SELECT count(*) FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u";
+
+        // Los dos a la vez, como un doble clic: el trámite se bloquea y el segundo espera al primero.
+        var envios = await Task.WhenAll(Pedir(cc, "POST", $"{ruta}/codigo"), Pedir(cc, "POST", $"{ruta}/codigo"));
+        Assert.Equal([HttpStatusCode.Accepted, HttpStatusCode.Conflict], envios.Select(e => e.Estado).Order());
+        Assert.Equal(1L, await Escalar<long>(correos, new { u = u.Valor }));
+        Assert.Equal(1, await Escalar<int>("SELECT a.envios FROM tramites.aceptacion a JOIN tramites.tramite t ON t.tramite_id = a.tramite_id WHERE t.folio = @folio", new { folio }));
+
+        // Pasado el minuto sí manda otro (cuenta como segundo envío).
+        await Escenario.Sql(
+            "UPDATE tramites.aceptacion a SET vence = vence - interval '61 seconds' FROM tramites.tramite t WHERE t.tramite_id = a.tramite_id AND t.folio = @folio",
+            new { folio });
+        Assert.Equal(HttpStatusCode.Accepted, (await Pedir(cc, "POST", $"{ruta}/codigo")).Estado);
+        Assert.Equal(2L, await Escalar<long>(correos, new { u = u.Valor }));
+
+        // El código del último correo acepta la constancia.
+        var texto = await Escalar<string>("SELECT c.payload->>'texto' FROM auditoria.cola_trabajo c JOIN seguridad.usuario x ON x.correo::text = c.payload->>'para' WHERE x.usuario_id = @u ORDER BY trabajo_id DESC LIMIT 1", new { u = u.Valor });
+        var codigo = System.Text.RegularExpressions.Regex.Match(texto, @"(?m)^\d{6}$").Value;
+        var (e, d) = await Pedir(cc, "POST", ruta, new { codigo });
+        Assert.True(e == HttpStatusCode.OK, d.ToString());
+    }
+
     /// <summary>RF-MOV-09: el dueño se opone en ventanilla y la controversia puede esperar pruebas o a un juez.</summary>
     [Fact]
     public async Task Rf_Mov_09_OposicionEnVentanillaYEspera()
