@@ -58,6 +58,17 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `942cc76`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
+## 2026-12-10 · El cotejo de la escritura ya no se traba en «El motivo es obligatorio» (#675)
+
+- **Qué cambió:**
+  - `Situacion.Observaciones` (Core) incluye lo obligatorio que falta («Carta poder: falta entregarlo») y usa el nombre del documento en lugar de su clave, también en lo rechazado. Si todo se revisó sin rechazos pero falta un obligatorio (se agregó un requisito con el trámite abierto, la carta poder se volvió obligatoria), el trámite pasa a «con observaciones» con ese motivo en lugar de responder 422.
+  - Web: `DialogoMotivo` acepta `campo`, el nombre con que la API llama al texto (`titular_documento` en el cotejo). Solo ese error va debajo del campo; cualquier otro, como un `motivo` que el diálogo no pide, va arriba del formulario.
+- **Por qué:** issue #675 (RF-DOC-05, RF-DOC-06). Con el nombre correcto, el diálogo del cotejo mostraba «El motivo es obligatorio» debajo del titular y no dejaba avanzar.
+- **Pendiente de decidir con el equipo:** guardar el nombre cotejado en la revisión del documento y si el diálogo debe mostrar el nombre esperado.
+- **Toca archivos de otros:** `components/datos/DialogoMotivo.tsx` (prop opcional `campo`, compatible; los demás diálogos se comportan igual).
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Sin migración.
+
 ## 2026-12-10 · Siempre queda un Administrador activo (#626)
 
 - **Qué cambió:** antes de quitarle el rol de Administrador a una cuenta, bloquearla o darla de baja, se revisa con un candado (`pg_advisory_xact_lock`) que no sea el único Administrador activo. Si lo es, la respuesta es 409: «Es el único Administrador activo; antes de …, asigna el rol a otra cuenta».
