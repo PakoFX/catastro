@@ -1307,6 +1307,64 @@ public sealed class CuentasPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
     }
 
     /// <summary>
+    /// #763: un rechazo por error tiene salida. El Gestor lo reabre con motivo: pide corrección (la persona vuelve a subir
+    /// sus documentos) o la valida en ventanilla. Rechazar otra vez sigue sin tener sentido.
+    /// </summary>
+    [Fact]
+    public async Task Rf_Cta_13_UnRechazoPorErrorSeReabreConMotivo()
+    {
+        var (ges, _) = await Escenario.ClienteCon(api, Rol.Gestor);
+        async Task<(string Correo, long Id, string Cookie)> Rechazada()
+        {
+            var (correo, curp) = ($"{Guid.CreateVersion7():N}@correo.mx", Escenario.CurpUnica().Valor);
+            await Pedir("POST", "/api/v1/cuentas", null, new { nombre = "ana", primer_apellido = "ruiz", curp, correo, celular = Escenario.CelularUnico(), contrasena = Clave });
+            await Pedir("POST", "/api/v1/cuentas/verificar-correo", null, new { token = Token(await UltimoHtmlPara(correo)) });
+            var (_, cookie) = await Login(correo, Clave);
+            var id = await Escalar<long>("SELECT usuario_id FROM seguridad.usuario WHERE correo = @correo::citext", correo);
+            var r = await Decidir(id, "rechaza", "La INE es de otra persona");
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            return (correo, id, cookie!);
+        }
+        async Task<long> Revision(long id) => JsonElement.Parse(await ges.GetStringAsync(U($"/api/v1/identidades/{id}"))).GetProperty("revision").GetInt64();
+        async Task<HttpResponseMessage> Decidir(long id, string decision, string? motivo) =>
+            await ges.PostAsJsonAsync(U($"/api/v1/identidades/{id}/decision"), new { decision, motivo, revision = await Revision(id) });
+        async Task<HttpStatusCode> Subir(string cookie)
+        {
+            using var http = Cliente(cookie);
+            using var form = new MultipartFormDataContent { { new StringContent("INE"), "tipo" }, { new ByteArrayContent("%PDF-1.4 ine"u8.ToArray()), "archivo", "ine.pdf" } };
+            return (await http.PostAsync(U("/api/v1/cuentas/identidad/documentos"), form)).StatusCode;
+        }
+
+        // Rechazada: la persona no puede subir nada y rechazar otra vez es un conflicto.
+        var (correo, id, cookie) = await Rechazada();
+        Assert.Equal(HttpStatusCode.Conflict, await Subir(cookie));
+        Assert.Equal(HttpStatusCode.Conflict, (await Decidir(id, "rechaza", "Otra vez")).StatusCode);
+
+        // Reabrir pide motivo; con él, la cuenta vuelve a «observada», recibe el correo y puede subir de nuevo.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Decidir(id, "observa", null)).StatusCode);
+        var reabre = await Decidir(id, "observa", "Se rechazó por error; sube tu INE otra vez");
+        Assert.Equal(HttpStatusCode.OK, reabre.StatusCode);
+        Assert.Equal("observada", JsonElement.Parse(await reabre.Content.ReadAsStringAsync()).GetProperty("resumen").GetProperty("estado").GetString());
+        Assert.Equal(1, await Escalar<int>(
+            "SELECT count(*)::int FROM auditoria.cola_trabajo WHERE payload->>'para' = @correo AND payload->>'asunto' LIKE 'Corrige tus documentos%'", correo));
+        Assert.Equal(HttpStatusCode.OK, await Subir(cookie));
+        // Queda en la bitácora: de «rechazada» a «observada», con el motivo nuevo.
+        Assert.Equal(1, await Escenario.Escalar<int>(
+            """
+            SELECT count(*)::int FROM auditoria.bitacora
+             WHERE entidad = 'seguridad.validacion_identidad' AND entidad_id = @id
+               AND valor_anterior ->> 'estado' = 'rechazada' AND valor_nuevo ->> 'estado' = 'observada'
+               AND valor_nuevo ->> 'motivo' = 'Se rechazó por error; sube tu INE otra vez'
+            """, new { id = id.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+
+        // En ventanilla, otra rechazada se valida directo, también con motivo.
+        var (_, otra, _) = await Rechazada();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Decidir(otra, "valida", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Decidir(otra, "valida", "INE original revisada en ventanilla")).StatusCode);
+        Assert.True(await Escenario.Escalar<bool>("SELECT identidad_probada FROM seguridad.usuario WHERE usuario_id = @otra", new { otra }));
+    }
+
+    /// <summary>
     /// #679: en revisión, subir otra vez la INE la reemplaza. Queda una sola fila, el archivo viejo se manda a borrar y
     /// la persona no baja al final de la fila. Un Gestor que veía la versión anterior recibe 409 (#678).
     /// </summary>

@@ -2435,7 +2435,7 @@ export const getDecidirIdentidadUrl = (id: number,) => {
 }
 
 /**
- * @summary El Gestor valida, observa o rechaza la identidad de una cuenta.
+ * @summary El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409.
  */
 export const decidirIdentidad = async (id: number,
     decisionIdentidad: DecisionIdentidad, options?: RequestInit): Promise<decidirIdentidadResponseSuccess> => {
@@ -2516,7 +2516,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type DecidirIdentidadMutationError = globalThis.Error & { info?: Problema; status?: number }
     export type DecidirIdentidadMutationVariables = {id: number;data: DecisionIdentidad}
 
-    /** @summary El Gestor valida, observa o rechaza la identidad de una cuenta. */
+    /** @summary El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409. */
 export const useDecidirIdentidad = <TError = globalThis.Error & { info?: Problema; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decidirIdentidad>>, TError,DecidirIdentidadMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<

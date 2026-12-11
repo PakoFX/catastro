@@ -98,6 +98,7 @@ function Cuenta({ id }: { id: number }) {
   if (consulta.isError) return <ErrorConsulta consulta={consulta} />
   if (!d) return <Skeleton className="h-64 w-full" />
   const estado = ESTADOS_IDENTIDAD[d.resumen.estado] ?? ESTADOS_IDENTIDAD.sin_enviar!
+  const rechazada = d.resumen.estado === 'rechazada'
   return (
     <Panel titulo={d.resumen.nombre}>
       <Chip tono={estado.tono} tamano="chico">
@@ -156,9 +157,16 @@ function Cuenta({ id }: { id: number }) {
           </li>
         ))}
       </ul>
-      {!['validada', 'rechazada'].includes(d.resumen.estado) && (
+      {/* #763: un rechazo por error se reabre: pedir corrección o validar en ventanilla, con motivo. */}
+      {rechazada && (
+        <p role="status" className="rounded-md bg-muted p-3 text-sd">
+          Esta solicitud fue rechazada. Si fue un error, puedes reabrirla: pide corrección para que la persona vuelva a subir sus
+          documentos, o valídala aquí si vino a ventanilla. El motivo queda en la bitácora.
+        </p>
+      )}
+      {d.resumen.estado !== 'validada' && (
         <div className="flex flex-wrap gap-3">
-          {DECISIONES.filter((x) => x.decision !== 'valida' || !renapo(d.renapo).bloquea).map((x) => (
+          {DECISIONES.filter((x) => (x.decision !== 'valida' || !renapo(d.renapo).bloquea) && (x.decision !== 'rechaza' || !rechazada)).map((x) => (
             <DialogoMotivo
               key={x.decision}
               disparador={<Button variant={x.variante}>{x.boton}</Button>}

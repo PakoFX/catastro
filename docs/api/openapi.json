@@ -10448,7 +10448,7 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "El Gestor valida, observa o rechaza la identidad de una cuenta.",
+        "summary": "El Gestor valida, observa o rechaza la identidad de una cuenta. #763: una rechazada se reabre (observa) o se valida en ventanilla, siempre con motivo; rechazarla otra vez es 409.",
         "operationId": "decidir_identidad",
         "parameters": [
           {

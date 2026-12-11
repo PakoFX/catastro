@@ -25,7 +25,7 @@ export const Route = createFileRoute('/_publico/identidad')({
 function queSigue(i: { tipo_persona: string; estado: string; probada: boolean } | undefined) {
   if (i?.probada) return i.tipo_persona === 'moral' ? 'Tu empresa está validada: ya puedes ver tus predios e iniciar trámites.' : 'Tu identidad está validada: ya ves los predios que están a tu nombre.'
   if (i?.estado === 'por_revisar') return 'Recibimos tus documentos. Los revisa un Gestor y te avisamos por correo cuando termine.'
-  if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro para revisarlo.'
+  if (i?.estado === 'rechazada') return 'No pudimos validar tu identidad con estos documentos. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.'
   return i?.tipo_persona === 'moral'
     ? 'Hasta que validemos a tu empresa no puedes ver predios ni iniciar trámites.'
     : 'Para ver los predios que ya están a tu nombre, vincula uno con el folio de su recibo o valida tu identidad aquí.'

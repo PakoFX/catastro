@@ -8,7 +8,7 @@ import { consultaSesion, esPersonal } from '@/lib/sesion'
 const TEXTOS: Record<string, string> = {
   por_revisar: 'Tus documentos de identidad están en revisión: los revisa un Gestor y te avisamos por correo.',
   observada: 'Hay que corregir tus documentos de identidad.',
-  rechazada: 'No pudimos validar tu identidad. Acude al Catastro.',
+  rechazada: 'No pudimos validar tu identidad. Acude al Catastro con tu identificación oficial: ahí revisan tu caso y pueden validarte o pedirte otros documentos.',
 }
 
 /**
