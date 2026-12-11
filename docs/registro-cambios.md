@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · La prueba del detalle 3D de edificios ya no falla a veces por un uuid nulo (#743)
+
+- **Qué cambió:** `Rf_Map_07_DetalleMedioEnSatelitalDesdeZ16` busca el `uuid_publico` de la torre entre 4 096 candidatos (antes 256), espaciados ×10 000 por predio para que no choquen entre predios.
+- **Por qué:** con `torre` solo sirve más o menos 1 de cada 48. Medido sobre 3 000 predios, 13 se quedaban sin candidato (0.43 %): la subconsulta daba `NULL` y la prueba fallaba en el CI según el predio que le tocara. Con 4 096, ninguno se queda sin candidato (el que menos tiene, 49).
+- **Pruebas:** la misma prueba, sus 4 variantes, tres veces seguidas.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. Solo toca la prueba.
+
 ## 2026-12-11 · Zonas y valores: la región de la manzana se deduce del polígono y el Director anula un valor futuro aprobado (#696)
 
 - **Qué cambió:**
@@ -22,7 +30,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `Rf_Val_01_ProponeElGestorYApruebaElDirector`: anulación de suelo y de construcción, permisos, lo que no se puede anular (vigente, ya anulada, sin aprobar), proponer de nuevo la misma fecha y la región deducida.
   - e2e en `valores-propuestas.spec.ts`.
-- **Commit:** `pendiente`
+- **Commit:** `3c336d92`
 - **Cómo revertirlo:** `git revert <hash>` y una migración que quite `anular_propuesta`, las columnas `anulada_*` y `motivo_anulacion`, y el estado `anulada` (antes, pasar las anuladas a `rechazada`).
 
 ## 2026-12-11 · Capas del visor: cada casilla apaga lo suyo y dice si se ve a este zoom; leyenda y número de lote sin repetir (#718)
