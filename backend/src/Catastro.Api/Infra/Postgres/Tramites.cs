@@ -277,6 +277,17 @@ public sealed partial class PgTx : IRepoTramites
             new { predio = predio.Valor, tipo = tipo.Texto() },
             ct));
 
+    public Task<bool> VePrediosDelTramite(TramiteId tramite, CancellationToken ct = default) =>
+        Conexion.ExecuteScalarAsync<bool>(Cmd(
+            """
+            SELECT NOT EXISTS (
+              SELECT 1 FROM tramites.tramite_predio tp
+               WHERE tp.tramite_id = @id
+                 AND NOT EXISTS (SELECT 1 FROM cartografia.v_predio_ficha f WHERE f.predio_id = tp.predio_id AND f.estado <> 'baja'))
+            """,
+            new { id = tramite.Valor },
+            ct));
+
     public Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default) =>
         Conexion.ExecuteScalarAsync<bool>(Cmd(
             """

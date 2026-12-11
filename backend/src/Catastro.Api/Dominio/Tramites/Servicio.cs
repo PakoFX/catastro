@@ -97,15 +97,42 @@ public static class ServicioTramites
     // Expediente (RF-DOC-01/02/05)
     // -----------------------------------------------------------------
 
-    /// <summary>Antes de subir nada: es el solicitante, el trámite admite documentos y pide ese tipo.</summary>
+    /// <summary>
+    /// #634 (RF-MOV-11, RF-MOR-03): quien pidió la cédula o la constancia tiene que seguir viendo el predio para subir,
+    /// enviar o pagar. Si ya no lo ve (le retiraron el seguimiento o el predio cambió de dueño), el trámite se cancela
+    /// con el motivo, se confirma la transacción y se responde 404, como con cualquier predio ajeno. Ya pagado no se
+    /// cancela solo: lo resuelve el personal.
+    /// </summary>
+    public static async Task ExigirAccesoAlPredio<TTx>(TTx tx, Tramite t, CancellationToken ct)
+        where TTx : ITransaccion, IRepoTramites
+    {
+        ArgumentNullException.ThrowIfNull(tx);
+        ArgumentNullException.ThrowIfNull(t);
+        if (!t.Tipo.SeSolicitaEnLinea() || t.SolicitanteId is null || await tx.VePrediosDelTramite(t.Id, ct))
+        {
+            return;
+        }
+        if (t.Estado is EstadoTramite.Recibido or EstadoTramite.EnRevision or EstadoTramite.Observaciones or EstadoTramite.PorPagar)
+        {
+            var cambio = t.Transicionar(EventoTramite.PerderAcceso, null, "Quien lo pidió ya no tiene acceso al predio");
+            if (await tx.GuardarEstadoTramite(t, cambio, ct))
+            {
+                await tx.Confirmar(ct);
+            }
+        }
+        throw new NoEncontrado("predio");
+    }
+
+    /// <summary>Antes de subir nada: es el solicitante, ve el predio, el trámite admite documentos y pide ese tipo.</summary>
     private static async Task<Tramite> ValidarSubida<TTx>(TTx tx, Actor actor, string folio, string clave, CancellationToken ct)
-        where TTx : IRepoTramites, IRepoDocumentos
+        where TTx : ITransaccion, IRepoTramites, IRepoDocumentos
     {
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         if (t.SolicitanteId != actor.UsuarioId)
         {
             throw new Prohibido("solo quien solicitó el trámite sube documentos");
         }
+        await ExigirAccesoAlPredio(tx, t, ct);
         if (t.Estado is not (EstadoTramite.Recibido or EstadoTramite.Observaciones))
         {
             throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; ya no recibe documentos");
@@ -221,6 +248,10 @@ public static class ServicioTramites
         var actor = ctx.ExigirActor();
         await using var tx = await almacen.Iniciar(ctx, ct);
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
+        if (t.SolicitanteId == actor.UsuarioId)
+        {
+            await ExigirAccesoAlPredio(tx, t, ct);
+        }
         var cambio = t.Transicionar(EventoTramite.EnviarARevision, actor, null);
         var (requisitos, vigentes) = await tx.Expediente(folio, ct);
         var s = Documentos.Situacion(requisitos, vigentes);

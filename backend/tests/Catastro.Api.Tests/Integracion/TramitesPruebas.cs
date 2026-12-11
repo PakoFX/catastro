@@ -114,6 +114,85 @@ public sealed class TramitesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba
         Assert.Equal(HttpStatusCode.Created, (await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
     }
 
+    /// <summary>
+    /// #634: si el predio cambia de dueño, la cédula de quien ya no lo tiene se cancela en cuanto intenta subir, enviar o
+    /// pagar, y responde 404 como cualquier predio ajeno. Lo ya pagado no se cancela solo.
+    /// </summary>
+    [Fact]
+    public async Task Tramite_634_SinAccesoAlPredioSeCancela()
+    {
+        var (ca, a) = await Ciudadano();
+        var (cb, b) = await Ciudadano();
+        var (predio, pa) = await Escenario.Predio(a);
+        static string Folio(JsonElement t) => t.GetProperty("folio").GetString()!;
+        var (_, cedula) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa });
+        var (_, constancia) = await Post(ca, "/api/v1/tramites", new { tipo = "no_adeudo", predio = pa });
+        var (_, otra) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = (await Escenario.Predio(a)).Uuid });
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'por_pagar' WHERE folio = @f", new { f = Folio(constancia) });
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, Folio(cedula), "INE", Pdf)).Item1);
+
+        // Se autoriza el cambio de propietario: a deja de ser dueño y b lo es. El otro predio sigue siendo de a.
+        await Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio SET vigencia = daterange(current_date - 30, current_date) WHERE predio_id = @predio;
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@b, @predio, 'propietario', 100);
+            """,
+            new { predio, b = b.Valor });
+        static Task<string> Estado(JsonElement t) => Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @f", new { f = Folio(t) });
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Subir(ca, Folio(cedula), "ESCRITURA", Pdf)).Item1);
+        Assert.Equal("cancelado", await Estado(cedula));
+        Assert.Equal("Quien lo pidió ya no tiene acceso al predio", await Escenario.Escalar<string>(
+            "SELECT e.motivo FROM tramites.tramite_evento e JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @f ORDER BY e.evento_id DESC LIMIT 1",
+            new { f = Folio(cedula) }));
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM tramites.documento d JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @f", new { f = Folio(cedula) }));
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(ca, $"/api/v1/tramites/{Folio(cedula)}/enviar-revision")).Item1);
+
+        // La constancia por pagar no se cobra.
+        using (var req = new HttpRequestMessage(HttpMethod.Post, U($"/api/v1/tramites/{Folio(constancia)}/pagos")) { Content = JsonContent.Create(new { metodo = "bank_account" }) })
+        {
+            req.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+            Assert.Equal(HttpStatusCode.NotFound, (await ca.SendAsync(req)).StatusCode);
+        }
+        Assert.Equal("cancelado", await Estado(constancia));
+        Assert.Equal(0L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM pagos.orden_pago o JOIN tramites.tramite t USING (tramite_id) WHERE t.folio = @f", new { f = Folio(constancia) }));
+
+        // Lo de su otro predio sigue, y el nuevo dueño pide su cédula.
+        Assert.Equal(HttpStatusCode.OK, (await Subir(ca, Folio(otra), "INE", Pdf)).Item1);
+        Assert.Equal("recibido", await Estado(otra));
+        Assert.Equal(HttpStatusCode.Created, (await Post(cb, "/api/v1/tramites", new { tipo = "cedula", predio = pa })).Item1);
+    }
+
+    /// <summary>
+    /// #634: ya pagado no se cancela solo (el dinero entró); responde 404 y lo resuelve el personal.
+    /// </summary>
+    [Fact]
+    public async Task Tramite_634_PagadoNoSeCancelaSolo()
+    {
+        var (ca, a) = await Ciudadano();
+        var (predio, pa) = await Escenario.Predio(a);
+        var (_, t) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = pa });
+        var folio = t.GetProperty("folio").GetString()!;
+        await Escenario.Sql("UPDATE tramites.tramite SET estado = 'observaciones' WHERE folio = @folio", new { folio });
+        await Escenario.Sql("UPDATE padron.propietario_predio SET vigencia = daterange(current_date - 30, current_date) WHERE predio_id = @predio", new { predio });
+        Assert.Equal(HttpStatusCode.NotFound, (await Subir(ca, folio, "INE", Pdf)).Item1);
+        Assert.Equal("cancelado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio", new { folio }));
+
+        var (_, t2) = await Post(ca, "/api/v1/tramites", new { tipo = "cedula", predio = (await Escenario.Predio(a)).Uuid });
+        var folio2 = t2.GetProperty("folio").GetString()!;
+        await Escenario.Sql(
+            """
+            UPDATE tramites.tramite SET estado = 'pagado' WHERE folio = @folio2;
+            UPDATE padron.propietario_predio SET vigencia = daterange(current_date - 30, current_date)
+             WHERE predio_id = (SELECT predio_id FROM tramites.tramite_predio JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio2);
+            """,
+            new { folio2 });
+        Assert.Equal(HttpStatusCode.NotFound, (await Post(ca, $"/api/v1/tramites/{folio2}/enviar-revision")).Item1);
+        Assert.Equal("pagado", await Escenario.Escalar<string>("SELECT estado::text FROM tramites.tramite WHERE folio = @folio2", new { folio2 }));
+    }
+
     /// <summary>RF-DOC-06: la escritura solo se aprueba si nombra al titular del trámite; si no, se bloquea con el motivo.</summary>
     [Fact]
     public async Task Rf_Doc_06_EscrituraSeCotejaConElTitular()

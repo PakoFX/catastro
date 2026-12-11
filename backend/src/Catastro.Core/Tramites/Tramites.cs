@@ -48,6 +48,9 @@ public enum EventoTramite
     /// <summary>DIO-5: venció un documento aprobado mientras se revisaba; el solicitante tiene que reemplazarlo.</summary>
     VencerDocumento,
 
+    /// <summary>#634: quien pidió la cédula o la constancia ya no ve el predio (retiraron su seguimiento o cambió el dueño).</summary>
+    PerderAcceso,
+
     /// <summary>BPMN G7: el Gestor revisa su captura de la cédula y la envía a firma (pagada, o exenta con el expediente aprobado).</summary>
     EnviarAFirma,
 
@@ -101,6 +104,7 @@ public static class Eventos
         EventoTramite.DevolverAlGestor or EventoTramite.DevolverAlGestorExento => "devolver al gestor",
         EventoTramite.AprobarPagado => "aprobar ya pagado",
         EventoTramite.VencerDocumento => "venció un documento",
+        EventoTramite.PerderAcceso => "sin acceso al predio",
         _ => "de oficio",
     };
 
@@ -109,7 +113,8 @@ public static class Eventos
     {
         EventoTramite.DocumentosCompletos or EventoTramite.ConfirmarPago or EventoTramite.ExpirarOrden
             or EventoTramite.PasarAAutorizacion or EventoTramite.VencerPlazo or EventoTramite.VencerDiferencia or EventoTramite.AbrirPago
-            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento => new Quien.Sistema(),
+            or EventoTramite.AplicarPredial or EventoTramite.AbrirExento or EventoTramite.VencerDocumento
+            or EventoTramite.PerderAcceso => new Quien.Sistema(),
         EventoTramite.EnviarARevision or EventoTramite.Corregir or EventoTramite.Cancelar => new Quien.Solicitante(),
         EventoTramite.Observar or EventoTramite.AprobarExpediente or EventoTramite.AprobarExento
             or EventoTramite.Rechazar or EventoTramite.DeOficio or EventoTramite.EnviarAFirma
@@ -141,6 +146,8 @@ public static class MaquinaTramite
         (EstadoTramite.Observaciones, EventoTramite.Corregir) => EstadoTramite.EnRevision,
         (EstadoTramite.Observaciones, EventoTramite.VencerPlazo) => EstadoTramite.Vencido,
         (EstadoTramite.EnRevision, EventoTramite.VencerDocumento) => EstadoTramite.Observaciones,
+        // #634: antes de pagar; ya pagado lo resuelve el personal.
+        (EstadoTramite.Recibido or EstadoTramite.EnRevision or EstadoTramite.Observaciones or EstadoTramite.PorPagar, EventoTramite.PerderAcceso) => EstadoTramite.Cancelado,
         (EstadoTramite.PorPagar, EventoTramite.ConfirmarPago) => EstadoTramite.Pagado,
         (EstadoTramite.PorPagar, EventoTramite.ExpirarOrden) => EstadoTramite.Vencido,
         (EstadoTramite.Pagado, EventoTramite.PasarAAutorizacion) => EstadoTramite.PorAutorizar,
@@ -438,6 +445,9 @@ public interface IRepoTramites
 
     /// <summary>Folio de un trámite abierto del mismo tipo sobre el predio.</summary>
     Task<string?> TramiteAbierto(PredioId predio, TipoTramite tipo, CancellationToken ct = default);
+
+    /// <summary>#634: la cuenta actual ve (RLS) todos los predios del trámite, sin dar de baja.</summary>
+    Task<bool> VePrediosDelTramite(TramiteId tramite, CancellationToken ct = default);
 
     /// <summary>RF-TRA-02: el predio tiene algún bimestre con saldo pendiente que aún no prescribe (30 bimestres).</summary>
     Task<bool> TieneAdeudoPredial(PredioId predio, CancellationToken ct = default);
