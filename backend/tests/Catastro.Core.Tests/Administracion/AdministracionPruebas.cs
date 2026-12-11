@@ -49,6 +49,9 @@ public class AdministracionPruebas
     [InlineData(Rol.Director, "pago:proponer:todos")]
     [InlineData(Rol.Director, "cedula:editar:todos")]
     [InlineData(Rol.Director, "recibo:pedir_cancelacion:todos")]
+    [InlineData(Rol.Gestor, "pago:pagar:propios")] // #815: lo de una cuenta sobre lo suyo no es del personal
+    [InlineData(Rol.Director, "tramite:solicitar:instrumento")]
+    [InlineData(Rol.Administrador, "predio:ver:propios")]
     [InlineData(Rol.Gestor, "usuario:administrar:todos")] // #204: administrar solo el ADM
     [InlineData(Rol.Gestor, "catalogo:administrar:todos")]
     [InlineData(Rol.Gestor, "trabajo:administrar:todos")]
@@ -59,6 +62,16 @@ public class AdministracionPruebas
     {
         Assert.Throws<Validacion>(() => ReglasAdministracion.CambioPermisos(@base, false, [permiso], [], [permiso]));
     }
+
+    /// <summary>#815: qué bases no reciben un permiso.</summary>
+    [Theory]
+    [InlineData("pago:pagar:propios", new[] { Rol.Gestor, Rol.Director, Rol.Administrador })]
+    [InlineData("valor:autorizar:todos", new[] { Rol.Gestor, Rol.Administrador })]
+    [InlineData("valor:proponer:todos", new[] { Rol.Director, Rol.Administrador })]
+    [InlineData("caso:reasignar:todos", new[] { Rol.Gestor })]
+    [InlineData("predio:ver:todos", new Rol[0])]
+    public void Rf_Rol_02_BasesQueNoLoReciben(string permiso, Rol[] bases) =>
+        Assert.Equal(bases, ReglasAdministracion.BasesQueNoLoReciben(permiso));
 
     /// <summary>#204: un rol con base ADM sí recibe los permisos de administrar. MIG-13 (#451): también ve trámites y reasigna casos.</summary>
     [Theory]
