@@ -261,11 +261,25 @@ public sealed record NuevaTarifa
         {
             throw new Validacion("concepto", "El concepto es obligatorio (hasta 120 caracteres)");
         }
+        // #625: la columna es numeric(12,2); un monto mayor daba 500.
+        if (monto.ComoDecimal > MontoMaximo)
+        {
+            throw new Validacion("monto", "El monto no puede pasar de $9,999,999,999.99");
+        }
         // La historia no se reescribe: una tarifa nueva rige de hoy en adelante.
         return desde < hoy
             ? throw new Validacion("vigente_desde", "La vigencia no puede empezar antes de hoy")
             : new NuevaTarifa(tipo, c, monto, unidad, desde);
     }
+
+    /// <summary>Lo más que cabe en <c>catalogo.tarifa.monto</c> (<c>numeric(12,2)</c>).</summary>
+    public const decimal MontoMaximo = 9_999_999_999.99m;
+
+    /// <summary>
+    /// #625: el mismo concepto con otras mayúsculas es el mismo concepto: se publica con la forma que ya está registrada,
+    /// para que sea una versión nueva y no un renglón más en el cobro.
+    /// </summary>
+    public NuevaTarifa ConConcepto(string registrado) => new(TipoTramite, registrado, Monto, UnidadCobro, Desde);
 
     /// <summary>
     /// RF-ADM-01: dadas las versiones que se traslapan con <c>[desde, ∞)</c>, decide cuál cerrar. Solo se acepta
@@ -654,6 +668,18 @@ public interface IRepoTarifas
     Task CerrarTarifa(long id, DateOnly hasta, CancellationToken ct = default);
 
     Task<Tarifa> CrearTarifa(NuevaTarifa t, CancellationToken ct = default);
+
+    /// <summary>#625: cómo está escrito ya ese concepto del tipo, sin distinguir mayúsculas; <c>null</c> si es nuevo.</summary>
+    Task<string?> ConceptoRegistrado(TipoTramite tipo, string concepto, CancellationToken ct = default);
+
+    /// <summary>La versión, bloqueada junto con las publicaciones de su concepto.</summary>
+    Task<Tarifa?> TarifaParaCambiar(long id, CancellationToken ct = default);
+
+    /// <summary>
+    /// #625: borra una versión que todavía no entra en vigor y le devuelve su fin a la que la antecedía (la que se
+    /// cerró al publicarla).
+    /// </summary>
+    Task CancelarTarifa(Tarifa t, CancellationToken ct = default);
 
     Task<IReadOnlyList<(Catalogo Catalogo, long Registros)>> CatalogosConConteo(CancellationToken ct = default);
 

@@ -5388,6 +5388,158 @@
         }
       }
     },
+    "/api/v1/tarifas/{id}": {
+      "delete": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Cancela una versión de tarifa que todavía no entra en vigor (#625). La versión\nanterior del concepto vuelve a quedar como estaba antes de publicarla.\nPermiso `catalogo:administrar:todos`.",
+        "operationId": "cancelar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 12
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya entró en vigor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tarifas/{id}/fin": {
+      "post": {
+        "tags": [
+          "administracion"
+        ],
+        "summary": "Le pone fecha de fin a una versión que no la tiene (#625): desde ese día el\nconcepto deja de cobrarse. Permiso `catalogo:administrar:todos`.",
+        "operationId": "cerrar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 12
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudFinTarifa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Cerrada"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya tiene fecha de fin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos por corregir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tarifas/vigentes": {
       "get": {
         "tags": [
@@ -16743,6 +16895,20 @@
             "type": "string",
             "example": "ana@correo.mx",
             "description": "Correo, CURP o RFC de la cuenta (RF-CTA-10)."
+          }
+        }
+      },
+      "SolicitudFinTarifa": {
+        "type": "object",
+        "required": [
+          "ultimo_dia"
+        ],
+        "properties": {
+          "ultimo_dia": {
+            "type": "string",
+            "format": "date",
+            "description": "Último día que se cobra (de hoy en adelante); se muestra como `vigencia_hasta`.",
+            "example": "2026-12-31"
           }
         }
       },

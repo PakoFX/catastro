@@ -108,6 +108,12 @@ public sealed class AdministracionModulo : IModulo
         g.MapPost("/tarifas", PublicarTarifa).WithName("publicar_tarifa")
             .WithSummary("Publica una versión nueva de una tarifa (RF-ADM-01). La vigente del mismo concepto se cierra un día antes.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(409).ProducesProblem(422);
+        g.MapDelete("/tarifas/{id:long}", CancelarTarifa).WithName("cancelar_tarifa")
+            .WithSummary("Cancela una versión de tarifa que todavía no entra en vigor; la anterior vuelve a quedar sin fin (#625).")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
+        g.MapPost("/tarifas/{id:long}/fin", CerrarTarifa).WithName("cerrar_tarifa")
+            .WithSummary("Le pone fecha de fin a una versión sin fin: desde ese día el concepto deja de cobrarse (#625).")
+            .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409).ProducesProblem(422);
         g.MapGet("/tarifas/vigentes", TarifasVigentes).WithName("tarifas_vigentes")
             .WithSummary("Tarifas vigentes hoy, una por concepto. Público (página de inicio).");
         g.MapGet("/catalogos", ListarCatalogos).WithName("listar_catalogos")
@@ -344,6 +350,20 @@ public sealed class AdministracionModulo : IModulo
         var nueva = t.Validar(hoy);
         var creada = await ServicioAdministracion.PublicarTarifa(pg, s.Ctx, nueva, ct);
         return TypedResults.Created((string?)null, TarifaFila.De(creada, hoy));
+    }
+
+    private static async Task<NoContent> CancelarTarifa(long id, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        await ServicioAdministracion.CancelarTarifa(pg, s.Ctx, id, reloj.Hoy(), ct);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> CerrarTarifa(long id, SolicitudFinTarifa f, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(Catalogos);
+        await ServicioAdministracion.CerrarTarifa(pg, s.Ctx, id, f.UltimoDia, reloj.Hoy(), ct);
+        return TypedResults.NoContent();
     }
 
     private static async Task<Ok<Lista<TarifaVigente>>> TarifasVigentes(Anonimo a, Pg pg, IReloj reloj, CancellationToken ct)
