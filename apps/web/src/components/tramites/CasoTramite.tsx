@@ -123,6 +123,8 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
   const trabajable = gestor && !propio && (c.mio || !c.asignado)
   const movimiento = ['alta', 'fusion', 'subdivision'].includes(t.tipo)
   const pendiente = c.visitas.find((v) => v.procede == null)
+  // #628: antes de su fecha la visita solo se puede mover; después, solo registrar su resultado.
+  const porLlegar = !!pendiente?.programada && new Date(pendiente.programada) > new Date()
   const llevaVisita = t.tipo !== 'no_adeudo' && (movimiento ? ['pagado', 'por_autorizar'] : ['en_revision', 'por_autorizar']).includes(t.estado)
   // RF-CAS-04 (#236): baja o cambio de propietario que el Director devolvió; el Gestor pide lo que falte y lo reenvía.
   // Las demás devoluciones (cobros, trazo, cédula, constancia; MIG-9) solo muestran el motivo.
@@ -193,11 +195,11 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             accion={conConflicto(async (v: Record<string, string>) => listo((await pedir.mutateAsync({ folio, data: { clave: v.clave!, motivo: v.motivo! } })).data, 'Documento pedido'))}
           />
         )}
-        {trabajable && llevaVisita && !pendiente && (
+        {trabajable && llevaVisita && (!pendiente || porLlegar) && (
           <DialogoFormulario
-            disparador={<Button variant="outline">Programar visita</Button>}
-            titulo="Programar visita"
-            descripcion="El solicitante ve la fecha y recibe un aviso."
+            disparador={<Button variant="outline">{porLlegar ? 'Cambiar fecha de visita' : 'Programar visita'}</Button>}
+            titulo={porLlegar ? 'Cambiar fecha de visita' : 'Programar visita'}
+            descripcion={`${porLlegar ? `Está programada para el ${formatoFecha(pendiente.programada)}. ` : ''}Días hábiles, de 8:00 a 15:00. El solicitante ve la fecha y recibe un aviso.`}
             confirmar="Programar"
             campos={[
               { nombre: 'fecha', etiqueta: 'Fecha y hora', tipo: 'datetime-local' },
@@ -208,7 +210,7 @@ export function CasoTramite({ tramite: t, gestor, director, onCambio }: { tramit
             )}
           />
         )}
-        {trabajable && pendiente && (
+        {trabajable && pendiente && !porLlegar && (
           <DialogoFormulario
             disparador={<Button variant="outline">Registrar visita</Button>}
             titulo="Resultado de la visita"

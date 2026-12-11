@@ -83,3 +83,34 @@ test('#706 · si otro Director ya firmó, se dice y ya no se puede firmar', asyn
   await expect(page.getByText('Otro Director ya firmó este trámite')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Firmar y emitir' })).toHaveCount(0)
 })
+
+test('#683 · el inicio del Gestor dice qué casos le asignaron o le quitaron', async ({ page }) => {
+  await page.route('**/api/v1/**', (r) => r.fulfill({ status: 404, contentType: 'application/problem+json', json: { status: 404, title: 'No existe' } }))
+  await page.route('**/api/v1/sesiones/actual', (r) => r.fulfill({ json: gestor }))
+  await page.route('**/api/v1/panel/resumen', (r) => r.fulfill({ json: {} }))
+  await page.route('**/api/v1/tramites?**', (r) => r.fulfill({ json: { elementos: [], total: 0 } }))
+  const aviso = { folio: FOLIO, tipo: 'cedula', recibido: true, por: 'Dora Directora', lleva: 'Yo', motivo: 'Gema sale de vacaciones', creado_en: '2026-12-11T15:00:00Z' }
+  await page.route('**/api/v1/casos/avisos', (r) =>
+    r.fulfill({ json: [aviso, { ...aviso, folio: 'CAT-2026-000683', recibido: false, lleva: 'Gema Gestora' }] }),
+  )
+  await page.goto('/personal')
+  await expect(page.getByText('Te lo asignó Dora Directora')).toBeVisible()
+  await expect(page.getByText('Ahora lo lleva Gema Gestora')).toBeVisible()
+  await expect(page.getByText('Gema sale de vacaciones').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: FOLIO })).toHaveAttribute('href', `/personal/bandeja/${FOLIO}`)
+})
+
+test('#628 · antes de su fecha, la visita se mueve pero no se registra su resultado', async ({ page }) => {
+  await preparar(page, gestor)
+  const visita = { id: 3, programada: new Date(Date.now() + 5 * 86_400_000).toISOString(), nota: null, procede: null, resultado: null, realizada_en: null }
+  await page.route(`${TRAMITE}/caso`, (r) =>
+    r.fulfill({ json: { asignado: 'Yo', mio: true, falta_aceptar: false, visitas: [visita], tipos_documento: [], movimientos: [], devolucion: null } }),
+  )
+  await page.goto(`/personal/bandeja/${FOLIO}`)
+  await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Registrar visita' })).toHaveCount(0)
+  visita.programada = new Date(Date.now() - 3_600_000).toISOString()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Registrar visita' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cambiar fecha de visita' })).toHaveCount(0)
+})

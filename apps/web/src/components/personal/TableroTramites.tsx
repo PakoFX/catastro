@@ -10,9 +10,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getIdentidadesQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
 import { getCobrosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
-import { getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
+import { getAvisosCasosQueryOptions, getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
-import { formatoDia } from '@/lib/formato'
+import { formatoDia, formatoFecha } from '@/lib/formato'
 import { TIPOS_TRAMITE, textoPlazo } from '@/lib/tramites'
 
 const TAMANO_BANDEJA = 100
@@ -109,6 +109,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
                 <Link to="/personal/ordenes" search={{}} className={enlace}>Órdenes de trabajo</Link>
               </Bloque>
             )}
+            <AvisosDeCasos />
             <Bloque titulo="Devueltos por Dirección" casos={casos.filter((t) => t.devolucion)} vacio="No tienes casos devueltos." mostrarMotivo />
           </>
         )}
@@ -141,6 +142,32 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
           search={{ caso: gestor ? 'mios' : undefined, pagina: 1 }} className={enlace}>Consultar la bandeja completa</Link>.</p>
       )}
     </section>
+  )
+}
+
+/** #683: lo que le asignaron o le quitaron al Gestor en los últimos días, con quién y por qué. */
+function AvisosDeCasos() {
+  const avisos = useQuery(getAvisosCasosQueryOptions())
+  const lista = avisos.data?.data ?? []
+  return (
+    <Panel titulo="Asignaciones recientes" className="min-w-0">
+      {avisos.isError ? <p className="text-sd text-muted-foreground">No se pudieron consultar tus asignaciones.</p>
+        : avisos.isPending ? <p role="status" className="text-sd text-muted-foreground">Consultando asignaciones…</p>
+          : lista.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {lista.map((a) => (
+                <li key={a.folio} className="flex min-w-0 flex-col gap-1 py-2 text-sd">
+                  <Link to="/personal/bandeja/$folio" params={{ folio: a.folio }} className={enlace}>{a.folio}</Link>
+                  <p className="font-semibold">
+                    {a.recibido ? `Te lo asignó ${a.por ?? 'el reparto automático'}` : a.lleva ? `Ahora lo lleva ${a.lleva}` : 'Ya no lo llevas: está libre'}
+                  </p>
+                  {a.motivo && <p className="wrap-anywhere">{a.motivo}</p>}
+                  <p className="text-muted-foreground">{formatoFecha(a.creado_en)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sd text-muted-foreground">Nadie te ha asignado ni quitado casos en los últimos 3 días.</p>}
+    </Panel>
   )
 }
 

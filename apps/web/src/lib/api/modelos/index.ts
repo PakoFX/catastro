@@ -15,6 +15,7 @@ export * from './altaPersonalBody.zod';
 export * from './anulacionValor.zod';
 export * from './anularValorBody.zod';
 export * from './avaluoCaptura.zod';
+export * from './avisoCaso.zod';
 export * from './avisoCobro.zod';
 export * from './bandejaParams.zod';
 export * from './bimestreAdeudado.zod';

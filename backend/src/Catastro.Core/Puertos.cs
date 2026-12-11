@@ -59,6 +59,7 @@ public interface IColaTrabajo
 [JsonDerivedType(typeof(Conciliar), "conciliar")]
 [JsonDerivedType(typeof(EmitirRecibo), "emitir_recibo")]
 [JsonDerivedType(typeof(AvisarTramite), "avisar_tramite")]
+[JsonDerivedType(typeof(AvisarCaso), "avisar_caso")]
 [JsonDerivedType(typeof(AvisarReciboCancelado), "avisar_recibo_cancelado")]
 [JsonDerivedType(typeof(DevolverCargo), "devolver_cargo")]
 [JsonDerivedType(typeof(RefrescarAdeudos), "refrescar_adeudos")]
@@ -112,6 +113,9 @@ public sealed record EmitirRecibo(PagoId PagoId) : Trabajo;
 
 /// <summary>Correo al solicitante: su trámite llegó a <paramref name="Estado"/>. Solo ids; el worker arma el mensaje.</summary>
 public sealed record AvisarTramite(TramiteId TramiteId, Tramites.EstadoTramite Estado) : Trabajo;
+
+/// <summary>#683: correo al Gestor que recibe un caso y al que lo pierde. Lo encola la base (0120).</summary>
+public sealed record AvisarCaso(long MovimientoId) : Trabajo;
 
 /// <summary>Tras aprobar servicios o zonas, las estadísticas se recalculan (RF-VAL-01).</summary>
 public sealed record RefrescarServicios : Trabajo;

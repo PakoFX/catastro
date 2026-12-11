@@ -1,9 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Catastro.Api.Dominio.Tramites;
 using Catastro.Api.Infra;
+using Catastro.Api.Infra.Postgres;
+using Catastro.Api.Trabajos;
 using Catastro.Core;
+using Catastro.Core.Puertos;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Catastro.Api.Tests.Integracion;
@@ -103,6 +109,30 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         await tx.RollbackAsync();
     }
 
+    private sealed class RepartoQueFalla : IManejadorTrabajo
+    {
+        public string Tipo => "repartir_casos";
+
+        public Task Ejecutar(Trabajo trabajo, CancellationToken ct) => throw new InvalidOperationException("falla de prueba");
+    }
+
+    /// <summary>#630: si una corrida falla hasta agotar sus intentos, el worker agenda otra y el reparto sigue.</summary>
+    [Fact]
+    public async Task SiUnaCorridaFallaElRepartoSigue()
+    {
+        const string Vivas = "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'repartir_casos' AND terminado_en IS NULL AND intentos < max_intentos";
+        await Escenario.Sql("""
+            UPDATE auditoria.cola_trabajo SET terminado_en = now() WHERE tipo = 'repartir_casos' AND terminado_en IS NULL;
+            INSERT INTO auditoria.cola_trabajo (tipo, payload, max_intentos) VALUES ('repartir_casos', '{"tipo": "repartir_casos"}', 1);
+            """);
+        var worker = new Worker(api.Fuente, [new RepartoQueFalla()], NullLogger<Worker>.Instance);
+        Assert.True(await worker.UnaVez(CancellationToken.None));
+        Assert.Equal(0L, await Escenario.Escalar<long>(Vivas)); // se agotó: antes, aquí se acababa el reparto
+        await worker.AsegurarPeriodicos(CancellationToken.None);
+        await worker.AsegurarPeriodicos(CancellationToken.None);
+        Assert.Equal(1L, await Escenario.Escalar<long>(Vivas));
+    }
+
     [Fact]
     public async Task ElDirectorReasignaConMotivoYNiElGestorNiElCiudadano()
     {
@@ -138,6 +168,23 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         Assert.Equal("reasignar: Se va de vacaciones", await Escenario.Escalar<string>(
             "SELECT tipo || ': ' || motivo FROM tramites.caso_movimiento WHERE tramite_id = @id AND de = @ges AND a = @otro",
             new { id, ges = ges.Valor, otro = otro.Valor }));
+
+        // #683: los dos Gestores se enteran, por correo y en su inicio.
+        var movimiento = await Escenario.Escalar<long>("SELECT movimiento_id FROM tramites.caso_movimiento WHERE tramite_id = @id AND tipo = 'reasignar'", new { id });
+        Assert.Equal(1L, await Escenario.Escalar<long>(
+            "SELECT count(*) FROM auditoria.cola_trabajo WHERE tipo = 'avisar_caso' AND (payload->>'movimiento_id')::bigint = @movimiento", new { movimiento }));
+        await new ManejadorAvisarCaso(api.Services.GetRequiredService<PgSistema>(), api.Services.GetRequiredService<Configuracion>())
+            .Ejecutar(new AvisarCaso(movimiento), CancellationToken.None);
+        foreach (var (quien, asunto) in new[] { (otro, "Te asignaron un caso"), (ges, "Un caso pasó a otro Gestor") })
+        {
+            Assert.Equal($"{asunto} · {folio}", await Escenario.Escalar<string>(
+                "SELECT q.payload->>'asunto' FROM auditoria.cola_trabajo q JOIN seguridad.usuario u ON u.correo::text = q.payload->>'para' WHERE u.usuario_id = @u AND q.tipo = 'enviar_correo'",
+                new { u = quien.Valor }));
+        }
+        var (_, avisos) = await Leer(await cGes.GetAsync(U("/api/v1/casos/avisos")));
+        var aviso = Assert.Single(avisos.EnumerateArray());
+        Assert.Equal((folio, false, "Se va de vacaciones"), (aviso.GetProperty("folio").GetString(), aviso.GetProperty("recibido").GetBoolean(), aviso.GetProperty("motivo").GetString()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await cCiu.GetAsync(U("/api/v1/casos/avisos"))).StatusCode);
 
         var (eg, gestores) = await Leer(await cDir.GetAsync(U("/api/v1/casos/gestores")));
         Assert.Equal(HttpStatusCode.OK, eg);
@@ -285,7 +332,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
         // Lo que el intruso intente sobre el caso ajeno: 409 y el caso sigue con su dueño.
         async Task NoLoToca(HttpClient intruso, string folio, long id, UsuarioId dueno)
         {
-            var visita = DateTimeOffset.UtcNow.AddDays(3);
+            var visita = Escenario.HoraHabil(3);
             foreach (var (ruta, cuerpo) in new (string, object?)[]
             {
                 ("caso/tomar", null),
@@ -296,7 +343,7 @@ public sealed class RepartoCasosPruebas(ApiDePrueba api) : IClassFixture<ApiDePr
             {
                 var (e, p) = await Post(intruso, $"/api/v1/tramites/{folio}/{ruta}", cuerpo);
                 Assert.True(e == HttpStatusCode.Conflict, $"{ruta}: {e} {p}");
-                Assert.Contains("lo lleva otro Gestor", p.GetProperty("detail").GetString(), StringComparison.Ordinal);
+                Assert.Contains("Este caso ahora lo lleva", p.GetProperty("detail").GetString(), StringComparison.Ordinal);
             }
             var (es, ps) = await Post(intruso, $"/api/v1/tramites/{folio}/caso/soltar", new { motivo = "Me lo quiero quedar yo" });
             Assert.True(es == HttpStatusCode.Conflict, ps.ToString());
