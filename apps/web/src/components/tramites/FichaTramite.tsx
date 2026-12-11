@@ -14,6 +14,9 @@ import { Historial } from './Historial'
 import { PredialConsultado } from './PredialConsultado'
 import { Requisitos } from './Requisitos'
 
+/** RF-TRA-03 (#677): los trámites que pide alguien llevan acuse (la misma lista que `LlevaAcuse` en la API). */
+const TIPOS_CON_ACUSE = new Set(['cedula', 'no_adeudo', 'alta', 'cambio_propietario', 'fusion', 'subdivision', 'baja'])
+
 /**
  * Detalle de un trámite. `children` = acciones del trámite según quien lo ve (cancelar…);
  * `accionesDocumento` = lo que puede hacer en cada renglón del expediente (subir, revisar);
@@ -128,7 +131,7 @@ export function FichaTramite({
           {t.alta && <AltaDeclarada alta={t.alta} audiencia={audiencia} />}
           {children}
           {t.estado === 'emitido' && (t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <DocumentoEmitido folio={t.folio} tipo={t.tipo} audiencia={audiencia} />}
-          {(t.tipo === 'cedula' || t.tipo === 'no_adeudo') && <AcuseRecibo folio={t.folio} />}
+          {TIPOS_CON_ACUSE.has(t.tipo) && <AcuseRecibo folio={t.folio} />}
         </div>
         {trabajo && <div className="@container flex min-w-0 flex-col gap-6 md:col-start-1">{trabajo}</div>}
       </div>

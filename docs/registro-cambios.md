@@ -12,6 +12,19 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · Acuse de recibo también en alta, cambio de propietario, fusión, subdivisión y baja (#677)
+
+- **Qué cambió:**
+  - **API:** al pedir un alta, cambio de propietario, fusión, subdivisión o baja se encola `emitir_acuse` en la misma transacción, como en la cédula y la constancia (`Acuses.LlevaAcuse`). El acuse dice el nombre del trámite («Alta de predio», «Subdivisión de predio»…) y «Sin clave asignada» si el predio aún no la tiene. El cambio de zona y el predial no llevan acuse: los abre el propio Catastro.
+  - **Migración `0128`:** encola el acuse de los trámites de esos tipos que ya se habían pedido sin acuse. No cambia tablas.
+  - **Web:** «Descargar acuse de recibo» sale en la ficha de todos esos trámites (`FichaTramite.tsx`).
+  - **Archivos de otros:** no se tocaron los de movimientos; la regla vive en `Catastro.Core/Tramites/Acuse.cs`, que usa la solicitud de todos los trámites.
+- **Por qué:** `GET /tramites/{folio}/acuse/pdf` daba 404 en esos trámites y la ficha no ofrecía el acuse (RF-TRA-03).
+- **Pruebas:** `AcusePruebas.Rf_Tra_03_AltaYSubdivisionTambienLlevanAcuse` (integración: el alta y la subdivisión encolan su acuse, se emite, se descarga y el verificador lo reconoce), `AcuseFormatoPruebas` y `Catastro.Core.Tests/Tramites/AcusePruebas` (unitarias) y `e2e/acuse-recibo.spec.ts`.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Los acuses que ya se emitieron se quedan.
+
+
 ## 2026-12-11 · Pago: al generar una referencia se oculta el selector, se muestra en pantalla y se permite cambiar de método (#690)
 
 - **Qué cambió:**
