@@ -12,13 +12,23 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Director ve todos sus cobros por autorizar, no solo los de 8 casos recientes (#826)
+
+- **Qué cambió:**
+  - **Inicio del Director:** «Cobros por autorizar» sale de una sola consulta, `GET /tramites?caso=cobros&abiertos=true`: lista los primeros 5 y enlaza a «Ver los N cobros por autorizar» con el `total`. Antes consultaba `GET /tramites/{folio}/cobros` de solo 8 casos recientes: un cobro más viejo no aparecía y la pantalla decía «Se verificaron hasta 8 casos recientes».
+  - **Bandeja:** pestaña «Cobros por autorizar» (`caso=cobros`) para quien tiene `cobro:autorizar:todos`; `caso` acepta `cobros` en la URL.
+- **Usa:** el filtro `caso=cobros` de `GET /tramites` que agregó Miguel en #705 (`8c91247`).
+- **Por qué:** RF-COB-01; viene de #705 (#826).
+- **Pruebas:** e2e `inicio-personal.spec.ts` (con 12 cobros simulados, el tablero dice 12, ya no consulta caso por caso y la pestaña los lista todos) y `administrador-bandeja.spec.ts` (la pestaña la ve el Director, no el Gestor).
+- **Commit:** `pendiente`.
+
 ## 2026-12-11 · La Bandeja filtra todos los trámites con cobros por autorizar (#705)
 
 - **Qué cambió:** `GET /tramites` acepta `caso=cobros`: devuelve los trámites con una orden de pago «por autorizar», todos y paginados, con su `total`.
 - **Por qué:** el tablero del Director solo revisaba los cobros de los 8 casos más recientes; un cobro propuesto más viejo nunca le aparecía (RF-COB-01).
 - **Falta (Kat, #826):** que el tablero y las pestañas de la Bandeja usen el filtro.
 - **Pruebas:** `RepartoCasosPruebas.Rf_Cob_01_LaBandejaFiltraTodosLosCobrosPorAutorizar`: 12 cobros propuestos → aparecen los 12, y el que ya se autorizó no.
-- **Commit:** `pendiente`
+- **Commit:** `c6de1ff`.
 - **Cómo revertirlo:** `git revert <hash>`.
 
 ## 2026-12-11 · El Gestor rechaza con motivo un trámite en «observaciones» o «por pagar» (#764)
@@ -30,7 +40,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
   - **Web:** el botón «Rechazar trámite» del caso aparece en esos estados; desde «por pagar» avisa que la referencia se cancela.
 - **Por qué:** la ERS §8.1 dice que, pasado el plazo de cancelación, «lo resuelve el Gestor con un rechazo con motivo». En esos dos estados nadie podía cerrar el trámite, y bloqueaba pedir otro del mismo tipo para el predio hasta que venciera.
 - **Pruebas:** `TramitesPruebas.SoloLasTransicionesDeLaErs`, `CancelacionPruebas.Dio_12_EnLosDemasEstadosNuncaYDiceQueHacer` (Core), `RepartoCasosPruebas.Rf_Cas_04_ElGestorRechazaDesdeObservacionesYPorPagar` (integración) y e2e `caso-rechazo-764.spec.ts`.
-- **Commit:** `pendiente` (4 commits)
+- **Commit:** `2488c86` (4 commits).
 - **Cómo revertirlo:** `git revert <primero>^..<último>`. Los trámites ya rechazados y las órdenes ya expiradas se quedan así.
 
 ## 2026-12-11 · El Administrador encuentra «Órdenes de trabajo» en el menú (#816)

@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Inbox, UserCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -9,7 +9,6 @@ import { Panel } from '@/components/datos/Panel'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPropuestasValorQueryOptions } from '@/lib/api/endpoints/administracion/administracion'
 import { getIdentidadesQueryOptions } from '@/lib/api/endpoints/cuentas/cuentas'
-import { getCobrosTramiteQueryOptions } from '@/lib/api/endpoints/pagos/pagos'
 import { getAvisosCasosQueryOptions, getBandejaQueryOptions } from '@/lib/api/endpoints/tramites/tramites'
 import type { ResumenTramiteOutput } from '@/lib/api/modelos'
 import { formatoDia, formatoFecha } from '@/lib/formato'
@@ -17,9 +16,7 @@ import { TIPOS_TRAMITE, textoPlazo } from '@/lib/tramites'
 
 const TAMANO_BANDEJA = 100
 const CASOS_VISIBLES = 5
-const COBROS_A_CONSULTAR = 8
 const DIAS_PARA_AVISAR = 3
-const TIPOS_CON_COBROS = ['alta', 'fusion', 'subdivision']
 
 const enlace = 'w-fit font-semibold text-primary underline underline-offset-4 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring'
 
@@ -43,12 +40,11 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
   const validaIdentidades = gestor && permisos.includes('identidad:validar:todos')
   const identidades = useQuery({ ...getIdentidadesQueryOptions(), enabled: validaIdentidades })
   const hayMasCasos = (bandeja.data?.data.total ?? 0) > casos.length
-  const candidatos = puedeAutorizarCobro
-    ? casos.filter((t) => TIPOS_CON_COBROS.includes(t.tipo) && ['en_revision', 'por_autorizar'].includes(t.estado))
-    : []
-  // La bandeja no trae el estado del cobro. Solo se consultan los candidatos recientes del resumen.
-  const recientes = candidatos.slice(0, COBROS_A_CONSULTAR)
-  const cobros = useQueries({ queries: recientes.map((t) => getCobrosTramiteQueryOptions(t.folio)) })
+  // #826 (RF-COB-01): una sola consulta trae todos los cobros por autorizar (antes, uno por caso de solo 8 recientes).
+  const cobros = useQuery({
+    ...getBandejaQueryOptions({ caso: 'cobros', abiertos: true, pagina: 1, por_pagina: CASOS_VISIBLES }),
+    enabled: puedeAutorizarCobro,
+  })
 
   if (bandeja.isError) return <ErrorConsulta consulta={bandeja} />
   if (bandeja.isPending) {
@@ -63,8 +59,7 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
   const porPlazo = [...casos].sort((a, b) => (a.dias_habiles ?? Infinity) - (b.dias_habiles ?? Infinity))
   const porVencer = casos.filter((t) => t.dias_habiles != null && (gestor ? t.dias_habiles <= DIAS_PARA_AVISAR : t.dias_habiles < 0))
     .sort((a, b) => (a.dias_habiles ?? 0) - (b.dias_habiles ?? 0))
-  const pendientesCobro = recientes.filter((_, i) => cobros[i]?.data?.data.propuesta?.estado === 'por_autorizar')
-  const errorCobros = cobros.find((q) => q.isError)
+  const totalCobros = cobros.data?.data.total ?? 0
 
   return (
     <section aria-label="Bandeja de trabajo" className="flex flex-col gap-3">
@@ -114,12 +109,15 @@ export function TableroTramites({ rol, permisos }: { rol: 'GES' | 'DIR' | 'ADM';
           </>
         )}
         {puedeAutorizarCobro && (
-          <Bloque titulo="Cobros por autorizar" casos={pendientesCobro}
-            vacio={cobros.some((q) => q.isPending) || errorCobros ? undefined : 'No hay cobros pendientes en los casos revisados.'}>
-            {cobros.some((q) => q.isPending) && <p role="status" className="text-sd text-muted-foreground">Consultando cobros…</p>}
-            {errorCobros && <ErrorConsulta consulta={errorCobros} />}
-            {candidatos.length > COBROS_A_CONSULTAR && <p className="text-sd text-muted-foreground">Se verificaron hasta {COBROS_A_CONSULTAR} casos recientes.</p>}
-            <Link to="/personal/bandeja" search={{ pagina: 1 }} className={enlace}>Consultar cobros en la bandeja</Link>
+          <Bloque titulo="Cobros por autorizar" casos={cobros.data?.data.elementos ?? []}
+            vacio={cobros.isPending || cobros.isError ? undefined : 'No hay cobros por autorizar.'}>
+            {cobros.isPending && <p role="status" className="text-sd text-muted-foreground">Consultando cobros…</p>}
+            {cobros.isError && <ErrorConsulta consulta={cobros} />}
+            {totalCobros > 0 && (
+              <Link to="/personal/bandeja" search={{ caso: 'cobros', pagina: 1 }} className={enlace}>
+                {totalCobros === 1 ? 'Ver el cobro por autorizar' : `Ver los ${totalCobros.toLocaleString('es-MX')} cobros por autorizar`}
+              </Link>
+            )}
           </Bloque>
         )}
         {puedeAutorizarTrazo && (

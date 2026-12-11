@@ -1,12 +1,14 @@
 import { createLink } from '@tanstack/react-router'
 import type { ComponentProps } from 'react'
 
-export type FiltroCaso = 'mios' | 'libres' | 'devueltos' | undefined
+export type FiltroCaso = 'mios' | 'libres' | 'devueltos' | 'cobros' | undefined
 
-const PESTANAS: { caso: FiltroCaso; etiqueta: string; soloGestor?: true }[] = [
+const PESTANAS: { caso: FiltroCaso; etiqueta: string; soloGestor?: true; soloCobros?: true }[] = [
   { caso: 'mios', etiqueta: 'Míos', soloGestor: true },
   { caso: 'libres', etiqueta: 'Libres' },
   { caso: 'devueltos', etiqueta: 'Devueltos' },
+  // #826 (RF-COB-01): todos los trámites con cobros propuestos que esperan al Director, no solo los recientes.
+  { caso: 'cobros', etiqueta: 'Cobros por autorizar', soloCobros: true },
   { caso: undefined, etiqueta: 'Todos' },
 ]
 
@@ -20,12 +22,13 @@ const pestana =
 
 /**
  * #685: de quién es el caso, como pestañas arriba de la bandeja (antes era un filtro más). Cambian la URL, así que son
- * enlaces con `aria-current`, no un `tablist`. «Míos» solo tiene sentido para quien lleva casos (el Gestor).
+ * enlaces con `aria-current`, no un `tablist`. «Míos» solo tiene sentido para quien lleva casos (el Gestor);
+ * «Cobros por autorizar», para quien los autoriza (el Director).
  */
-export function PestanasCaso({ caso, gestor }: { caso: FiltroCaso; gestor: boolean }) {
+export function PestanasCaso({ caso, gestor, cobros = false }: { caso: FiltroCaso; gestor: boolean; cobros?: boolean }) {
   return (
     <nav aria-label="Casos" className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
-      {PESTANAS.filter((p) => gestor || !p.soloGestor).map((p) => (
+      {PESTANAS.filter((p) => (gestor || !p.soloGestor) && (cobros || !p.soloCobros)).map((p) => (
         <Pestana
           key={p.etiqueta}
           from="/personal/bandeja/"
