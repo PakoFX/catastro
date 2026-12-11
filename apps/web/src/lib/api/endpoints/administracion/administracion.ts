@@ -5255,6 +5255,127 @@ export const useCambiarRol = <TError = globalThis.Error & { info?: Problema; sta
       > => {
       return useMutation(getCambiarRolMutationOptions(options), queryClient);
     }
+    export type cerrarSesionesUsuarioResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cerrarSesionesUsuarioResponse401 = {
+  data: Problema
+  status: 401
+}
+
+export type cerrarSesionesUsuarioResponse403 = {
+  data: Problema
+  status: 403
+}
+
+export type cerrarSesionesUsuarioResponse404 = {
+  data: Problema
+  status: 404
+}
+
+export type cerrarSesionesUsuarioResponse409 = {
+  data: Problema
+  status: 409
+}
+
+export type cerrarSesionesUsuarioResponseSuccess = (cerrarSesionesUsuarioResponse204) & {
+  headers: Headers;
+};
+export type cerrarSesionesUsuarioResponseError = (cerrarSesionesUsuarioResponse401 | cerrarSesionesUsuarioResponse403 | cerrarSesionesUsuarioResponse404 | cerrarSesionesUsuarioResponse409) & {
+  headers: Headers;
+};
+
+export const getCerrarSesionesUsuarioUrl = (id: number,) => {
+
+
+
+
+  return `${entorno.VITE_API_URL}/api/v1/usuarios/${id}/sesiones`
+}
+
+/**
+ * @summary #769: cierra todas las sesiones de la cuenta sin bloquearla; puede volver a entrar. Queda en la bitácora.
+Permiso `usuario:administrar:todos` (con segundo factor reciente).
+ */
+export const cerrarSesionesUsuario = async (id: number, options?: RequestInit): Promise<cerrarSesionesUsuarioResponseSuccess> => {
+
+  const res = await fetch(getCerrarSesionesUsuarioUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cerrarSesionesUsuarioResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cerrarSesionesUsuarioResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: cerrarSesionesUsuarioResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as cerrarSesionesUsuarioResponseSuccess
+}
+
+
+
+
+
+export const getCerrarSesionesUsuarioMutationKey = () => ['cerrarSesionesUsuario'] as const;
+
+export const getCerrarSesionesUsuarioMutationOptions = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cerrarSesionesUsuario>>, TError,CerrarSesionesUsuarioMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cerrarSesionesUsuario>>, TError,CerrarSesionesUsuarioMutationVariables, TContext> => {
+
+const mutationKey = getCerrarSesionesUsuarioMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cerrarSesionesUsuario>>, CerrarSesionesUsuarioMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  cerrarSesionesUsuario(id,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CerrarSesionesUsuarioMutationResult = NonNullable<Awaited<ReturnType<typeof cerrarSesionesUsuario>>>
+
+    export type CerrarSesionesUsuarioMutationError = globalThis.Error & { info?: Problema; status?: number }
+    export type CerrarSesionesUsuarioMutationVariables = {id: number}
+
+    /**
+ * @summary #769: cierra todas las sesiones de la cuenta sin bloquearla; puede volver a entrar. Queda en la bitácora.
+Permiso `usuario:administrar:todos` (con segundo factor reciente).
+ */
+export const useCerrarSesionesUsuario = <TError = globalThis.Error & { info?: Problema; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cerrarSesionesUsuario>>, TError,CerrarSesionesUsuarioMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cerrarSesionesUsuario>>,
+        TError,
+        CerrarSesionesUsuarioMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCerrarSesionesUsuarioMutationOptions(options), queryClient);
+    }
     export type reiniciarTotpResponse204 = {
   data: void
   status: 204

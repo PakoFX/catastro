@@ -247,6 +247,21 @@ public static class ServicioAdministracion
         await tx.Confirmar(ct);
     }
 
+    /// <summary>#769: cierra todas las sesiones de una cuenta sin bloquearla; la persona puede volver a entrar.</summary>
+    public static async Task CerrarSesiones<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
+        where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(ctx);
+        var actor = ctx.ExigirActor();
+        await using var tx = await a.Iniciar(ctx, ct);
+        var o = await tx.ObjetivoAdmin(id, ct) ?? throw new NoEncontrado("usuario");
+        ReglasAdministracion.ValidarCierreSesiones(actor, o);
+        await tx.RevocarSesionesDeUsuario(id, ct);
+        await tx.RegistrarEventoBitacora("CERRAR_SESIONES", Usuario, Id(id), "{}", ct);
+        await tx.Confirmar(ct);
+    }
+
     /// <summary>RF-CTA-08: quita el segundo factor para que el personal lo vuelva a enrolar.</summary>
     public static async Task ReiniciarTotp<TTx>(IAlmacen<TTx> a, Contexto ctx, UsuarioId id, CancellationToken ct = default)
         where TTx : ITransaccion, IRepoAdministracion, IRepoSesiones

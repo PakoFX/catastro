@@ -101,6 +101,7 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
             ("POST", $"/api/v1/usuarios/{id}/bloquear", new { motivo = "prueba de permisos" }),
             ("POST", $"/api/v1/usuarios/{id}/desbloquear", null),
             ("DELETE", $"/api/v1/usuarios/{id}/totp", null),
+            ("DELETE", $"/api/v1/usuarios/{id}/sesiones", null),
             ("GET", "/api/v1/roles", null),
             ("GET", "/api/v1/bitacora", null),
             ("GET", "/api/v1/bitacora/entidades", null),
@@ -267,6 +268,31 @@ public sealed class AdministracionPruebas(ApiDePrueba api) : IClassFixture<ApiDe
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir("POST", desbloquear, cookie)).Estado);
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir("POST", desbloquear, cookie)).Estado);
         Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo));
+    }
+
+    /// <summary>#769: «Cerrar sesiones» saca a la persona sin bloquearla; nadie cierra las suyas por aquí.</summary>
+    [Fact]
+    public async Task Rf_Adm_01_CerrarSesionesSinBloquear()
+    {
+        var (yo, cookie) = await Adm();
+        var otro = await CrearUsuario(Rol.Ciudadano, await new Argon().Hashear(Contrasena.Nueva(Clave)));
+        var una = await Sesion(otro.Id, false);
+        var dos = await Sesion(otro.Id, false);
+        var ruta = $"/api/v1/usuarios/{otro.Id}/sesiones";
+        Assert.Equal(2, (await Get($"/api/v1/usuarios/{otro.Id}", cookie)).Cuerpo.GetProperty("sesiones_activas").GetInt64());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Pedir("DELETE", ruta, await Sesion(yo.Id, false))).Estado); // sin segundo factor reciente
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir("DELETE", $"/api/v1/usuarios/{yo.Id}/sesiones", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.NotFound, (await Pedir("DELETE", "/api/v1/usuarios/999999999/sesiones", cookie)).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Pedir("DELETE", ruta, cookie)).Estado);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", una)).Estado);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/sesiones/actual", dos)).Estado);
+        var (_, d) = await Get($"/api/v1/usuarios/{otro.Id}", cookie);
+        Assert.Equal(0, d.GetProperty("sesiones_activas").GetInt64());
+        Assert.NotEqual("bloqueado", d.GetProperty("usuario").GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, await Login(otro.Correo)); // puede volver a entrar
+        var (_, b) = await Get($"/api/v1/bitacora?entidad=seguridad.usuario&entidad_id={otro.Id}&accion=cerrar_sesiones", cookie);
+        Assert.Equal(yo.Id, Elementos(b).Single().GetProperty("usuario").GetProperty("id").GetInt64());
     }
 
     /// <summary>MIG-5 (#237): la baja cierra las sesiones, impide entrar, conserva el historial y devuelve al reparto los casos del Gestor.</summary>

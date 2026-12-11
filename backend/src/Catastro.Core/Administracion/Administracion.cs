@@ -498,6 +498,15 @@ public static class ReglasAdministracion
         }
     }
 
+    /// <summary>#769: cerrar las sesiones de otra cuenta sin bloquearla. Las propias se cierran con «Cerrar sesión».</summary>
+    public static void ValidarCierreSesiones(Actor actor, Objetivo objetivo)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(objetivo);
+        NoASiMismo(actor, objetivo, "cerrar las sesiones de");
+        NoDadoDeBaja(objetivo);
+    }
+
     public static void ValidarReinicioTotp(Objetivo objetivo)
     {
         ArgumentNullException.ThrowIfNull(objetivo);
