@@ -31,6 +31,15 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Commit:** `2c4a6dc`.
 - **Cómo revertirlo:** `git revert <hash>`. Solo cambia las bases que se generen después; las que ya tienen datos se quedan igual.
 
+## 2026-12-10 · Sin acceso al predio, la cédula o la constancia se cancela (#634)
+
+- **Qué cambió:** al subir un documento, enviar a revisión o pagar una cédula o una constancia, se revisa que quien la pidió siga viendo el predio. Si le retiraron el seguimiento o el predio cambió de dueño, el trámite pasa a «cancelado» con el motivo «Quien lo pidió ya no tiene acceso al predio» (evento nuevo `PerderAcceso`, del sistema) y la respuesta es 404. Aplica antes de pagar; lo ya pagado no se cancela solo. Se documenta en la ERS (§8.1).
+- **Toca archivos de otros:** una llamada en `Dominio/Pagos/Servicio.cs` (Jessica), antes de crear el cargo. Movimientos y cambio de propietario (Eve) no cambian.
+- **Por qué:** issue #634. Antes seguían abiertos y aceptaban documentos.
+- **Pruebas:** `Tramite_634_SinAccesoAlPredioSeCancela` y `Tramite_634_PagadoNoSeCancelaSolo`.
+- **Commit:** `pendiente`
+- **Cómo revertirlo:** `git revert <hash>`. No hay migración.
+
 ## 2026-12-10 · Editor: vértices inválidos, salir sin guardar y vértices en línea (#652)
 
 - **Qué cambió:**

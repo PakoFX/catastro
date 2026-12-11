@@ -554,6 +554,11 @@ Se agregaron dos estados al PDF: `por_pagar` (expediente listo, falta el pago) y
 - En `en_revision`, hasta una hora después de enviarlo (según el historial), mientras ningún Gestor lleve el caso y no haya cobros propuestos. Si volvió a revisión desde otro estado, ya no.
 - Después lo resuelve el Gestor con un rechazo con motivo; lo pagado, con rechazo y devolución (G13).
 
+**Sin acceso al predio (#634; cambio del 10 dic 2026).**
+- Para subir, enviar o pagar una cédula o una constancia, quien la pidió tiene que seguir viendo el predio. Lo deja de ver si le retiran el seguimiento (RF-MOR-03) o si se autoriza un cambio de propietario (RF-MOV-11).
+- Si ya no lo ve, el trámite se cancela con el motivo «Quien lo pidió ya no tiene acceso al predio» (evento del sistema) y la respuesta es 404, como con cualquier predio ajeno. Aplica en `recibido`, `en_revision`, `observaciones` y `por_pagar`.
+- Ya pagado no se cancela solo: lo resuelve el personal.
+
 **Cédula (BPMN G7 y D2; cambio del 6 dic 2026, ver §14.3).**
 - Al pagarse no pasa sola a firma: se queda en `pagado` con el Gestor, que guarda la captura (RF-TRA-11) y la envía a firma.
 - La cédula exenta espera en `en_revision`, con el expediente aprobado, hasta que el Gestor la envía.

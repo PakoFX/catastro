@@ -456,6 +456,11 @@ public sealed class ServicioPagos(Pg pg, PgSistema sistema, IPasarelaPago pasare
             {
                 throw new Prohibido("solo quien solicitó el trámite lo paga en línea");
             }
+            else
+            {
+                // #634: si ya no ve el predio, el trámite se cancela y no se cobra.
+                await Tramites.ServicioTramites.ExigirAccesoAlPredio(tx, t, ct);
+            }
             if (await tx.TramiteExento(t.Id, ct))
             {
                 throw new Conflicto("Este trámite está exento de pago (bien municipal, ejido o institución)");
