@@ -100,7 +100,7 @@ export function DialogoMovimiento({
           )}
           {fusion && (
             <fieldset className="flex flex-col gap-2" aria-describedby="predios-error">
-              <legend className="mb-1 font-semibold">Predios colindantes</legend>
+              <legend className="mb-1 font-semibold">Tus otros predios</legend>
               {otros.length === 0 && <p className="text-sd text-muted-foreground">No tienes otros predios activos.</p>}
               {otros.map((p) => (
                 <label key={p.uuid} className="flex items-center gap-3 rounded-md border px-3 py-2">

@@ -435,8 +435,16 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
         Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
         var colonia = await Colonia();
+        // #689: ni 20 000 caracteres ni uno hecho de espacios de ancho cero.
+        foreach (var domicilio in new[] { new string('x', 20_000), new string('x', 201), "Ca 1" + new string('​', 20) })
+        {
+            (e, p) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, e);
+            Assert.True(p.GetProperty("campos").TryGetProperty("domicilio", out _), p.ToString());
+        }
         var (e2, t) = await Pedir(cc, "POST", "/api/v1/tramites/alta", new { tipo_predio = "urbano", superficie_m2 = "64", colonia_id = colonia, domicilio = "Calle Prueba 12", terreno = "casa_2" });
         Assert.True(e2 == HttpStatusCode.Created, t.ToString());
+        Assert.Equal("Calle Prueba 12", Texto(t, "direccion"));
         Assert.Equal("alta", Texto(t, "tipo"));
         var folio = Texto(t, "folio");
         var predioUuid = t.GetProperty("predio_uuid").GetGuid();

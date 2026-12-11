@@ -128,5 +128,7 @@ test('EVE-1 · un predio que no es suyo no ofrece movimientos, y la fusión solo
   await acciones.getByRole('button', { name: 'Fusionar con otro predio' }).click()
   const dialogo = page.getByRole('dialog')
   await expect(dialogo.getByRole('checkbox')).toHaveCount(1)
+  // #689: son todos los suyos, colinden o no; eso lo comprueba el servidor al solicitar.
+  await expect(dialogo.getByRole('group', { name: 'Tus otros predios' })).toBeVisible()
   await expect(dialogo.getByText(/Ajena/)).toHaveCount(0)
 })
