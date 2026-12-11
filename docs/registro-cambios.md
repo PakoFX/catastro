@@ -12,6 +12,14 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-10 · Datos sintéticos: el bimestre en curso ya no trae recargos (#646)
+
+- **Qué cambió:** Datagen contaba el bimestre en curso (2026-6, que vence el 31 dic) como un bimestre de atraso y le ponía 2 % de recargo. Ahora el atraso del último bimestre es 0, y cada bimestre anterior lleva un bimestre menos de recargo que antes.
+- **Por qué:** lo encontró la revisión de QA del 10 dic (#646). En la base había 36,885 bimestres 2026-6 con recargo antes de vencer (RF-PAG-09).
+- **Pruebas:** `DatagenPruebas.ReservadosYAdeudo`: el último bimestre sin recargo y el anterior adeudado con recargo.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. Solo cambia las bases que se generen después; las que ya tienen datos se quedan igual.
+
 ## 2026-12-10 · Editor: vértices inválidos, salir sin guardar y vértices en línea (#652)
 
 - **Qué cambió:**

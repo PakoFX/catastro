@@ -68,5 +68,10 @@ public sealed class DatagenPruebas
         static int Saldo(Lote l) => l.Historial.Count(b => b.Pagado.ComoDecimal == 0m);
         Assert.Equal((0, 0, 1), (Saldo(p.Lotes[0]), Saldo(p.Lotes[1]), Saldo(p.Lotes[2])));
         Assert.Equal(12, p.Lotes[0].Historial.Count);
+        // #646: el bimestre en curso no lleva recargo; el anterior adeudado, sí.
+        var deudores = p.Lotes.Where(l => l.Historial.Count(b => b.Pagado.ComoDecimal == 0m) >= 2).ToList();
+        Assert.NotEmpty(deudores);
+        Assert.All(p.Lotes, l => Assert.Equal(0m, l.Historial[^1].Recargos.ComoDecimal));
+        Assert.All(deudores, l => Assert.True(l.Historial[^2].Recargos.ComoDecimal > 0m));
     }
 }
