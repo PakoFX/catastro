@@ -12,6 +12,26 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 
 ---
 
+## 2026-12-11 · El Administrador ve los intentos de inicio de sesión y las ráfagas, y el dueño sabe cuando se bloquea su cuenta (#768)
+
+- **Qué cambió:**
+  - **Historial de accesos:** cada intento de iniciar sesión queda en `seguridad.intento_acceso` (migración 0126, solo inserción), con la cuenta, la IP, el navegador, la hora y el resultado. Un fallo puede ser `contrasena` (incorrecta), `bloqueada` (llegó durante el bloqueo de 15 min y no se revisó), `inexistente` (el correo, CURP o RFC no tiene cuenta) o `inactiva` (la contraseña es correcta, pero la cuenta está pendiente, bloqueada o de baja). Antes, el contador volvía a 0 al bloquear y no quedaba rastro.
+  - **Sesiones:** `seguridad.sesion` ya guarda `ip` y `user_agent`.
+  - **API:** `GET /accesos?usuario&ip&exito&desde&hasta` y `GET /accesos/sospechosos`, que lista las cuentas e IP con 10 o más fallos en la última hora. Las dos piden `bitacora:leer:todos`.
+  - **Web:**
+    - Bitácora: pestaña nueva «Accesos», con filtros por resultado, IP, fechas y usuario. Arriba aparecen las ráfagas de la última hora, con enlaces a sus intentos y a la ficha de la cuenta para bloquearla.
+    - Ficha del usuario: panel «Últimos accesos» con los 10 intentos más recientes; avisa si 5 o más fallaron.
+    - Las pestañas de la Bitácora ya tienen su panel: el `aria-controls` apuntaba a nada.
+  - **Correo al dueño:** cuando la cuenta se bloquea por 5 fallos, le llega «Bloqueamos tu cuenta por 15 minutos» con la hora en que puede volver a entrar y un botón para elegir contraseña nueva. Es un solo correo por bloqueo. El ingreso responde lo mismo a todos (RF-CTA-10): solo agrega que llega un aviso al correo.
+- **Por qué:** lo pidió el profe (#768, RF-CTA-10, RF-ADM-01). El Administrador debe ver los intentos fallidos por cuenta, IP y fecha, detectar cuando una cuenta recibe muchos y bloquearla. El bloqueo manual ya existía en la ficha del usuario.
+- **Qué no entra:** bloquear IP (opcional en el issue) y que el bloqueo crezca con cada reincidencia. El correo sale solo al bloquear por el inicio de sesión, no por el segundo factor.
+- **Pruebas:**
+  - `AccesosPruebas` (4, contra PostGIS): el motivo de cada intento, el navegador en el intento y en la sesión, un solo correo por bloqueo, los correos sin cuenta y las cuentas de baja, las ráfagas de la última hora por cuenta y por IP (sin contar las viejas), el filtro por IP, 403 a otros roles y 422 con una IP inválida.
+  - `CadaOperacionCoincideConElContrato` y las de RF-CTA-03, 06 y 10.
+  - e2e `accesos.spec.ts` con axe, más `bitacora-usuario`, `correos-cuenta` y las de acceso.
+- **Commit:** `pendiente`.
+- **Cómo revertirlo:** `git revert <hash>`. La tabla de la 0126 y sus filas se quedan, sin uso.
+
 ## 2026-12-11 · Interfaz en teléfono: el menú «Agregar predios» cabe, el encabezado ocupa dos renglones y «Verificar» habla español (#773)
 
 - **Qué cambió:**
@@ -158,7 +178,7 @@ Un renglón por cada cambio que llega a `develop`, el más reciente arriba: fech
 - **Pruebas:**
   - `CuentasPruebas.Rf_Cta_13_SubirDeNuevoEnRevisionReemplazaSinPerderElLugar`: una sola fila, la misma `enviada_en`, la limpieza del archivo viejo encolada, 409 para el Gestor y 422 con el motivo para un archivo que no es PDF, JPG ni PNG. Sin el arreglo, quedan 2 filas.
   - e2e `identidad-reemplazo.spec.ts`.
-- **Commit:** `pendiente`.
+- **Commit:** `20d4f80`.
 - **Cómo revertirlo:** `git revert <hash>`. El permiso de borrar de la migración 0124 se queda en la base, sin uso.
 ## 2026-12-11 · El alta del ciudadano: el mapa va primero, la colonia sale del punto y el número va aparte (RF-MOV-01)
 

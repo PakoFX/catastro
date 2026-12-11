@@ -100,6 +100,12 @@ public sealed class AdministracionModulo : IModulo
         g.MapGet("/solicitudes", ListarSolicitudes).WithName("listar_solicitudes")
             .WithSummary("Registro de solicitudes HTTP, del más reciente al más antiguo. Sin cuerpos, query string, IP ni agente.")
             .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapGet("/accesos", ListarAccesos).WithName("listar_accesos")
+            .WithSummary("#768: intentos de inicio de sesión, exitosos y fallidos, con su IP y navegador, del más reciente al más antiguo.")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(422);
+        g.MapGet("/accesos/sospechosos", AccesosSospechosos).WithName("accesos_sospechosos")
+            .WithSummary("#768: cuentas e IP con 10 o más intentos fallidos en la última hora, las de más fallos primero.")
+            .ProducesProblem(401).ProducesProblem(403);
 
         // Tarifas y catálogos
         g.MapGet("/tarifas", ListarTarifas).WithName("listar_tarifas")
@@ -327,6 +333,22 @@ public sealed class AdministracionModulo : IModulo
         var (filtro, pag) = c.Validar(l);
         var r = await ServicioAdministracion.Solicitudes(pg, s.Ctx, filtro, pag, ct);
         return TypedResults.Ok(new Lista<SolicitudHttp>([.. r.Elementos.Select(SolicitudHttp.De)], r.Total));
+    }
+
+    private static async Task<Ok<Lista<IntentoAccesoDto>>> ListarAccesos([AsParameters] ConsultaAccesos c, Sesion s, Pg pg, CancellationToken ct)
+    {
+        var l = c.Leer();
+        s.Exigir(BitacoraPermiso);
+        var (filtro, pag) = c.Validar(l);
+        var r = await ServicioAdministracion.Accesos(pg, s.Ctx, filtro, pag, ct);
+        return TypedResults.Ok(new Lista<IntentoAccesoDto>([.. r.Elementos.Select(IntentoAccesoDto.De)], r.Total));
+    }
+
+    private static async Task<Ok<Lista<AccesoSospechosoDto>>> AccesosSospechosos(Sesion s, Pg pg, IReloj reloj, CancellationToken ct)
+    {
+        s.Exigir(BitacoraPermiso);
+        var r = await ServicioAdministracion.AccesosSospechosos(pg, reloj, s.Ctx, ct);
+        return TypedResults.Ok(Listas.Todos<AccesoSospechosoDto>([.. r.Select(AccesoSospechosoDto.De)]));
     }
 
     // -----------------------------------------------------------------

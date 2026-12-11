@@ -109,6 +109,7 @@ public static class Correos
     private const string AsuntoIntentoConTuCurp = "Intentaron registrarse con tu CURP · Catastro de Coatzacoalcos";
     private const string AsuntoRecuperacion = "Restablece tu contraseña · Catastro de Coatzacoalcos";
     private const string AsuntoCodigo = "Tu código de verificación · Catastro de Coatzacoalcos";
+    private const string AsuntoCuentaBloqueada = "Bloqueamos tu cuenta por 15 minutos · Catastro de Coatzacoalcos";
     private const string AsuntoEnlaceReactivacion = "Tu cuenta está dada de baja · Catastro de Coatzacoalcos";
     private const string AsuntoReactivacionEnRevision = "Recibimos tu solicitud · Catastro de Coatzacoalcos";
     private const string AsuntoReactivada = "Tu cuenta está activa otra vez · Catastro de Coatzacoalcos";
@@ -123,7 +124,7 @@ public static class Correos
     {
         AsuntoVerificacion or AsuntoBienvenida => "verificacion",
         AsuntoYaTienesCuenta or AsuntoIntentoConTuCurp => "intento_registro",
-        AsuntoRecuperacion or AsuntoCodigo => "acceso",
+        AsuntoRecuperacion or AsuntoCodigo or AsuntoCuentaBloqueada => "acceso",
         AsuntoEnlaceReactivacion or AsuntoReactivacionEnRevision or AsuntoReactivada or AsuntoReactivacionRechazada => "reactivacion",
         AsuntoInvitacion => "invitacion",
         _ => "tramite",
@@ -258,6 +259,22 @@ public static class Correos
         ["Alguien pidió restablecer la contraseña de tu cuenta del Catastro Municipal.", "Si fuiste tú, elige una contraseña nueva:"],
         ("Elegir contraseña nueva", enlace),
         "El enlace vence en 30 minutos y sirve una sola vez. Si no lo pediste, ignora este correo: tu contraseña no cambia.").Mensaje(para);
+
+    /// <summary>
+    /// #768: la cuenta se bloqueó por intentos fallidos. Solo lo recibe el dueño: el ingreso responde igual a todos y no
+    /// dice cuánto falta (RF-CTA-10).
+    /// </summary>
+    public static EnviarCorreo CuentaBloqueada(Correo para, DateTimeOffset hasta, string enlace) => new Plantilla(
+        AsuntoCuentaBloqueada,
+        "Bloqueamos tu cuenta por un momento",
+        [
+            "Hubo 5 intentos seguidos de iniciar sesión en tu cuenta del Catastro Municipal con una contraseña incorrecta.",
+            "Por seguridad, la bloqueamos 15 minutos. Podrás volver a entrar a partir de las "
+                + hasta.ToOffset(Dominio.Tramites.EmisorDocumentos.HoraLocal).ToString("HH:mm 'del' dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) + ".",
+            "Si no fuiste tú, alguien está probando contraseñas: elige una nueva.",
+        ],
+        ("Elegir contraseña nueva", enlace),
+        "Si fuiste tú y ya la recordaste, solo espera a que pase el bloqueo.").Mensaje(para);
 
     /// <summary>#592: enlace para pedir que se reactive una cuenta dada de baja.</summary>
     public static EnviarCorreo EnlaceReactivacion(Correo para, string enlace) => new Plantilla(

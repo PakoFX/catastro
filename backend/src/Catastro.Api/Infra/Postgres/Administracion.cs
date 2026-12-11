@@ -560,6 +560,93 @@ public sealed partial class PgTx : IRepoAdministracion, IRepoBitacora, IRepoTari
             total);
     }
 
+    private sealed class FilaAdmAcceso
+    {
+        public long IntentoId { get; init; }
+        public long? UsuarioId { get; init; }
+        public string? UsuarioCorreo { get; init; }
+        public string? Ip { get; init; }
+        public string? UserAgent { get; init; }
+        public string? Motivo { get; init; }
+        public DateTime OcurridoEn { get; init; }
+    }
+
+    private const string FiltroAdmAccesos =
+        """
+         WHERE (@usuario::bigint IS NULL OR i.usuario_id = @usuario)
+           AND (@ip::inet IS NULL OR i.ip = @ip::inet)
+           AND (@exito::boolean IS NULL OR i.exito = @exito)
+           AND (@desde::date IS NULL OR i.ocurrido_en >= @desde::date::timestamp AT TIME ZONE 'America/Mexico_City')
+           AND (@hasta::date IS NULL OR i.ocurrido_en < (@hasta::date + 1)::timestamp AT TIME ZONE 'America/Mexico_City')
+        """;
+
+    public async Task<Pagina<IntentoAcceso>> ListarAccesos(FiltroAccesos filtro, Paginacion pag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var args = new
+        {
+            usuario = filtro.Usuario?.Valor,
+            ip = filtro.Ip?.ToString(),
+            exito = filtro.Exito,
+            desde = filtro.Desde,
+            hasta = filtro.Hasta,
+            limite = pag.Limite,
+            desplazamiento = pag.Desplazamiento,
+        };
+        var total = await Conexion.ExecuteScalarAsync<long>(Cmd("SELECT count(*) FROM seguridad.intento_acceso i" + FiltroAdmAccesos, args, ct));
+        var filas = await Conexion.QueryAsync<FilaAdmAcceso>(Cmd(
+            """
+            SELECT i.intento_id, i.usuario_id, u.correo::text AS usuario_correo, host(i.ip) AS ip, i.user_agent,
+                   i.motivo, i.ocurrido_en
+              FROM seguridad.intento_acceso i LEFT JOIN seguridad.usuario u ON u.usuario_id = i.usuario_id
+            """ + FiltroAdmAccesos +
+            """
+
+             ORDER BY i.ocurrido_en DESC, i.intento_id DESC
+             LIMIT @limite OFFSET @desplazamiento
+            """,
+            args,
+            ct));
+        return new Pagina<IntentoAcceso>(
+            [.. filas.Select(f => new IntentoAcceso(
+                f.IntentoId, f.UsuarioId is { } u ? new UsuarioId(u) : null, f.UsuarioCorreo, f.Ip, f.UserAgent,
+                f.Motivo is { } m ? EnumBd.Parse<MotivoFalloAcceso>(m) : null, Utc(f.OcurridoEn)))],
+            total);
+    }
+
+    private sealed class FilaAdmSospechoso
+    {
+        public long? UsuarioId { get; init; }
+        public string? UsuarioCorreo { get; init; }
+        public string? Ip { get; init; }
+        public long Fallos { get; init; }
+        public DateTime Primero { get; init; }
+        public DateTime Ultimo { get; init; }
+    }
+
+    public async Task<IReadOnlyList<AccesoSospechoso>> AccesosSospechosos(DateTimeOffset desde, int minimo, CancellationToken ct = default)
+    {
+        // Por cuenta y por IP por separado: una cuenta atacada desde muchas IP, o una IP que prueba muchas cuentas.
+        var filas = await Conexion.QueryAsync<FilaAdmSospechoso>(Cmd(
+            """
+            WITH fallos AS (SELECT * FROM seguridad.intento_acceso WHERE NOT exito AND ocurrido_en >= @desde)
+            SELECT f.usuario_id, u.correo::text AS usuario_correo, NULL::text AS ip,
+                   count(*) AS fallos, min(f.ocurrido_en) AS primero, max(f.ocurrido_en) AS ultimo
+              FROM fallos f JOIN seguridad.usuario u ON u.usuario_id = f.usuario_id
+             GROUP BY f.usuario_id, u.correo HAVING count(*) >= @minimo
+            UNION ALL
+            SELECT NULL, NULL, host(f.ip), count(*), min(f.ocurrido_en), max(f.ocurrido_en)
+              FROM fallos f WHERE f.ip IS NOT NULL
+             GROUP BY f.ip HAVING count(*) >= @minimo
+             ORDER BY fallos DESC, ultimo DESC
+             LIMIT 50
+            """,
+            new { desde, minimo },
+            ct));
+        return [.. filas.Select(f => new AccesoSospechoso(
+            f.UsuarioId is { } u ? new UsuarioId(u) : null, f.UsuarioCorreo, f.Ip, f.Fallos, Utc(f.Primero), Utc(f.Ultimo)))];
+    }
+
     // -----------------------------------------------------------------
     // Tarifas y catálogos
     // -----------------------------------------------------------------
