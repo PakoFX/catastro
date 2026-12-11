@@ -361,7 +361,7 @@ public static class ServicioTramites
         var t = await tx.TramiteParaActualizar(folio, ct) ?? throw new NoEncontrado("trámite");
         if (t.Estado != EstadoTramite.EnRevision)
         {
-            throw new Conflicto($"El trámite está en «{t.Estado.Texto()}»; no hay documentos por revisar");
+            throw new Conflicto("El trámite ya no está en revisión: no hay documentos por revisar");
         }
         if (t.SolicitanteId == actor.UsuarioId)
         {
@@ -369,6 +369,11 @@ public static class ServicioTramites
         }
         await ServicioCasos.LlevarDocumento(tx, t, actor, ct);
         var doc = await tx.DocumentoParaActualizar(t.Id, documento, ct) ?? throw new NoEncontrado("documento");
+        // #682: a quien llega segundo se le dice qué pasó, no el nombre interno del estado.
+        if (doc.Estado.Aprobado() || doc.Estado == EstadoDocumento.Rechazado)
+        {
+            throw new Conflicto(doc.Estado.Aprobado() ? "Ese documento ya está aprobado" : "Otro Gestor ya rechazó ese documento");
+        }
         var cambioDoc = Documentos.Aplicar(doc.Estado, evento, actor);
         // RF-DOC-06: el documento de propiedad solo se aprueba si nombra al titular del trámite.
         if (evento is EventoDocumento.AprobarManual

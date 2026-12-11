@@ -26,6 +26,13 @@ export class ErrorApi extends Error {
   }
 }
 
+
+/** Lo que se le dice a la persona: el detalle del servidor o, si no hay, el título general. */
+export function textoError(e: unknown): string {
+  const error = interpretarError(e)
+  return error.detalle ?? error.message
+}
+
 const esquemaErrorGenerado = z.object({ status: z.number(), info: z.unknown() })
 
 /**
