@@ -196,7 +196,7 @@ public sealed class OrdenesModulo : IModulo
     {
         s.Exigir("controversia:resolver:todos");
         var aFavor = EnumBd.TryParse<AFavor>(c.AFavor, out var a) ? a : throw new Validacion("a_favor", "Elige comprador o propietario");
-        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Resolver(pg, s.Ctx, id, aFavor, c.Motivo, ct), null));
+        return TypedResults.Ok(DetalleOrden.De(await ServicioOrdenes.Resolver(pg, s.Ctx, id, c.OposicionId, aFavor, c.Motivo, ct), null));
     }
 
     private static async Task<Created<DetalleTramiteDto>> SolicitarCambioPropietario(SolicitudCambioPropietario c, Sesion s, Pg pg, IReloj reloj, CancellationToken ct)

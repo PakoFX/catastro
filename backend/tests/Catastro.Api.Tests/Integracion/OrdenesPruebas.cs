@@ -1238,14 +1238,74 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
         Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
 
-        // Dentro del plazo sí, y el predio pasa a controversia. Después ya no cabe otra oposición, ni la del dueño.
+        // Dentro del plazo sí, y el predio pasa a controversia. Se opone una sola vez; el dueño también puede (#639).
         await Plazo(5);
         var (e, p) = await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este");
         Assert.True(e == HttpStatusCode.NoContent, p.ToString());
         Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
         Assert.Equal(vecinoId.Valor, await Escalar<long>(
-            "SELECT persona_id FROM tramites.oposicion JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
+            "SELECT persona_id FROM tramites.oposicion_presentada JOIN tramites.tramite USING (tramite_id) WHERE folio = @folio", new { folio = k.Folio }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Oponer(vecino, k.Folio, "El terreno invade mi predio por el lado este")).Estado);
+        // La del vecino no le aparece al dueño como suya.
+        Assert.False(Aviso((await Pedir(k.VendedorHttp, "GET", "/api/v1/predios/mios/oposiciones")).Cuerpo).GetProperty("opuesta").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+    }
+
+    /// <summary>
+    /// #639 (RF-MOV-02, RF-MOV-09): se oponen los dos copropietarios. Resolver la de uno no corta el plazo del otro, y solo
+    /// con las dos a favor del comprador y el plazo vencido se autoriza.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rf_Mov_02_VariasOposicionesYElPlazoCompleto(bool ganaElComprador)
+    {
+        var (ven, _, _) = await Con(api, Rol.Gestor);
+        var (dir, _, _) = await Con(api, Rol.Director);
+        var (otra, _, otraId) = await Con(api, Rol.Ciudadano);
+        var k = await CasoCambio(ven, (predio, _) => Escenario.Sql(
+            """
+            UPDATE padron.propietario_predio SET porcentaje = 50, tipo_vinculo = 'copropietario' WHERE predio_id = @predio;
+            INSERT INTO padron.propietario_predio (persona_id, predio_id, tipo_vinculo, porcentaje) VALUES (@otra, @predio, 'copropietario', 50);
+            """,
+            new { predio, otra = otraId.Valor }));
+        string Ruta(string s) => $"/api/v1/ordenes-trabajo/{k.Ot}{s}";
+        Task<(HttpStatusCode Estado, JsonElement Cuerpo)> Resolver(string aFavor, long? id = null) =>
+            Pedir(dir, "POST", Ruta("/controversia"), new { a_favor = aFavor, motivo = "Revisé la escritura inscrita", oposicion_id = id });
+        async Task<HttpStatusCode> Autorizar() => (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado;
+
+        // Uno se opone y el Director resuelve a favor del comprador: el plazo de la otra sigue corriendo.
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Resolver("comprador")).Estado);
+        Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, await Autorizar());
+        // Quien ya se opuso no lo intenta otra vez; la otra copropietaria sí se opone.
         Assert.Equal(HttpStatusCode.Conflict, (await Oponer(k.VendedorHttp, k.Folio, "Nunca vendí este predio a nadie")).Estado);
+        Assert.Equal(HttpStatusCode.NoContent, (await Oponer(otra, k.Folio, "Yo tampoco firmé esa venta")).Estado);
+        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
+
+        // Con dos sin resolver hay que decir cuál.
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion_presentada SET a_favor = NULL, resuelta_en = NULL WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)",
+            new { folio = k.Folio });
+        Assert.Equal(HttpStatusCode.Conflict, (await Resolver("comprador")).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/controversia/espera"), new { tipo = "juez", motivo = "Juicio 12/2026" })).Estado);
+        var (_, d) = await Pedir(dir, "GET", Ruta(""));
+        var ids = d.GetProperty("oposicion").GetProperty("oposiciones").EnumerateArray().Select(o => o.GetProperty("id").GetInt64()).ToArray();
+        Assert.Equal(2, ids.Length);
+        Assert.Equal(HttpStatusCode.Conflict, (await Resolver("comprador", long.MaxValue)).Estado);
+        Assert.Equal(HttpStatusCode.OK, (await Resolver("comprador", ids[0])).Estado);
+        // Vencido el plazo, la otra sigue sin resolver: ni el predio sale de controversia ni se autoriza.
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
+        Assert.Equal("en_controversia", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, await Autorizar());
+
+        (var e, d) = await Resolver(ganaElComprador ? "comprador" : "propietario", ids[1]);
+        Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, ganaElComprador ? "por_autorizar" : "cancelada"), d.ToString());
+        Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(ganaElComprador ? HttpStatusCode.OK : HttpStatusCode.Conflict, await Autorizar());
+        Assert.Equal(ganaElComprador ? "emitido" : "rechazado", Texto((await Pedir(k.CompradorHttp, "GET", $"/api/v1/tramites/{k.Folio}")).Cuerpo, "estado"));
     }
 
     /// <summary>
@@ -1341,8 +1401,11 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.Forbidden, (await Pedir(ven, "POST", Ruta("/controversia"), Resolucion("comprador"))).Estado); // solo el Director
         (e, d) = await Pedir(dir, "POST", Ruta("/controversia"), Resolucion("comprador"));
         Assert.True(e == HttpStatusCode.OK, d.ToString());
-        Assert.Equal("comprador", Texto(d.GetProperty("oposicion"), "a_favor"));
+        Assert.Equal("comprador", Texto(d.GetProperty("oposicion").GetProperty("oposiciones")[0], "a_favor"));
         Assert.Equal("activo", (await PredioCambio(k.Predio)).Estado);
+        Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", Ruta("/autorizar"))).Estado); // #639: falta que venza el plazo
+        await Escenario.Sql(
+            "UPDATE tramites.oposicion SET plazo = catalogo.hoy() - 1 WHERE tramite_id = (SELECT tramite_id FROM tramites.tramite WHERE folio = @folio)", new { folio = k.Folio });
         (e, d) = await Pedir(dir, "POST", Ruta("/autorizar"));
         Assert.True((e, Texto(d, "estado")) == (HttpStatusCode.OK, "cerrada"), d.ToString());
         var despues = await PredioCambio(k.Predio);
@@ -2612,7 +2675,7 @@ public sealed class OrdenesPruebas(ApiDePrueba api) : IClassFixture<ApiDePrueba>
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Pedir(dir, "POST", espera, new { tipo = "pruebas", motivo = "Falta la escritura" })).Estado);
         Assert.Equal(HttpStatusCode.NoContent, (await Pedir(dir, "POST", espera, new { tipo = "juez", motivo = "Juicio 12/2026" })).Estado);
         var (_, d) = await Pedir(dir, "GET", $"/api/v1/ordenes-trabajo/{k.Ot}");
-        Assert.Equal("juez", Texto(d.GetProperty("oposicion"), "espera"));
+        Assert.Equal("juez", Texto(d.GetProperty("oposicion").GetProperty("oposiciones")[0], "espera"));
         Assert.Equal(HttpStatusCode.Conflict, (await Pedir(dir, "POST", $"/api/v1/ordenes-trabajo/{k.Ot}/rechazar", new { motivo = "No procede" })).Estado);
     }
 

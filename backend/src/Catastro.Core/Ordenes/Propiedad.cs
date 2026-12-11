@@ -23,37 +23,15 @@ public enum AFavor
     Propietario,
 }
 
-/// <summary>La oposición del propietario: quién, por qué y cuándo.</summary>
-public sealed record Opuesta(string Por, string Motivo, DateTimeOffset En);
-
 public sealed record Espera(string Tipo, string Motivo, DateOnly? Hasta);
 
-/// <summary>Plazo de oposición de un cambio de propietario y lo que pasó en él.</summary>
-/// <param name="PlazoVencido"><c>plazo &lt; hoy</c> con la fecha de México (<c>catalogo.hoy()</c>, la misma que usa <c>tramites.oponerse</c>).</param>
+/// <summary>La oposición de una persona: quién, por qué, cuándo y cómo la resolvió el Director.</summary>
 /// <param name="Espera">RF-MOV-09: la controversia espera <c>pruebas</c> o a un <c>juez</c>.</param>
-public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opuesta, AFavor? AFavor, string? MotivoResolucion, Espera? Espera = null)
+public sealed record OposicionPresentada(
+    long Id, string Por, string Motivo, DateTimeOffset En, AFavor? AFavor = null, string? MotivoResolucion = null, Espera? Espera = null)
 {
-    /// <summary>El Director autoriza cuando el plazo pasó sin oposición o la resolvió a favor del comprador.</summary>
-    public void PermiteAutorizar()
-    {
-        switch (Opuesta, AFavor)
-        {
-            case (_, Ordenes.AFavor.Comprador):
-                return;
-            case (_, Ordenes.AFavor.Propietario):
-                throw new Conflicto("La controversia se resolvió a favor del propietario");
-            case (not null, null):
-                throw new Conflicto("El propietario se opuso: resuelve la controversia antes de autorizar");
-            case (null, null) when !PlazoVencido:
-                throw new Conflicto(string.Create(
-                    CultureInfo.InvariantCulture, $"El propietario puede oponerse hasta el {Plazo:dd/MM/yyyy}; autoriza después"));
-            default:
-                return;
-        }
-    }
-
-    /// <summary>Solo se resuelve una oposición presentada y sin resolver, con motivo. Devuelve la oposición resuelta.</summary>
-    public Oposicion Resolver(AFavor aFavor, string motivo)
+    /// <summary>Solo se resuelve una oposición sin resolver, con motivo. Devuelve la oposición resuelta.</summary>
+    public OposicionPresentada Resolver(AFavor aFavor, string motivo)
     {
         ArgumentNullException.ThrowIfNull(motivo);
         var m = motivo.Trim();
@@ -61,12 +39,48 @@ public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, Opuesta? Opues
         {
             throw new Validacion("motivo", "Explica la resolución");
         }
-        if (Opuesta is null || AFavor is not null)
-        {
-            throw new Conflicto("No hay una controversia por resolver");
-        }
-        return this with { AFavor = aFavor, MotivoResolucion = m };
+        return AFavor is null
+            ? this with { AFavor = aFavor, MotivoResolucion = m }
+            : throw new Conflicto("No hay una controversia por resolver");
     }
+}
+
+/// <summary>Plazo de oposición de un cambio de propietario y las oposiciones que llegaron, una por persona.</summary>
+/// <param name="PlazoVencido"><c>plazo &lt; hoy</c> con la fecha de México (<c>catalogo.hoy()</c>, la misma que usa <c>tramites.oponerse</c>).</param>
+public sealed record Oposicion(DateOnly Plazo, bool PlazoVencido, IReadOnlyList<OposicionPresentada> Presentadas)
+{
+    /// <summary>Hay al menos una oposición sin resolver.</summary>
+    public bool EnControversia => Presentadas.Any(o => o.AFavor is null);
+
+    /// <summary>
+    /// El Director autoriza cuando el plazo venció y todas las oposiciones, si hubo, se resolvieron a favor del
+    /// comprador. Resolver una antes no corta el plazo de los demás (#639).
+    /// </summary>
+    public void PermiteAutorizar()
+    {
+        if (Presentadas.Any(o => o.AFavor == AFavor.Propietario))
+        {
+            throw new Conflicto("La controversia se resolvió a favor del propietario");
+        }
+        if (EnControversia)
+        {
+            throw new Conflicto("Hay una oposición sin resolver: resuelve la controversia antes de autorizar");
+        }
+        if (!PlazoVencido)
+        {
+            throw new Conflicto(string.Create(
+                CultureInfo.InvariantCulture, $"El propietario y los vecinos pueden oponerse hasta el {Plazo:dd/MM/yyyy}; autoriza después"));
+        }
+    }
+
+    /// <summary>La oposición que el Director atiende. Sin <paramref name="id"/>, la única que queda sin resolver.</summary>
+    public OposicionPresentada PorResolver(long? id) =>
+        Presentadas.Where(o => o.AFavor is null && (id is null || o.Id == id)).ToList() switch
+        {
+            [var una] => una,
+            [] => throw new Conflicto("No hay una controversia por resolver"),
+            _ => throw new Conflicto("Hay varias oposiciones sin resolver: elige cuál"),
+        };
 }
 
 /// <summary>Lo que ve quien se puede oponer: un cambio pedido sobre su predio o uno colindante. Al vecino no le llega quién compra.</summary>
@@ -92,15 +106,18 @@ public interface IRepoPropiedad
 
     Task<Oposicion?> OposicionDeTramite(TramiteId tramite, CancellationToken ct = default);
 
+    /// <summary>Igual, pero bloquea el plazo: nadie se opone mientras el Director resuelve.</summary>
+    Task<Oposicion?> OposicionParaResolver(TramiteId tramite, CancellationToken ct = default);
+
     /// <summary>
-    /// El propietario vigente se opone. <c>null</c> si se registró; si no, el motivo
+    /// El propietario vigente o un vecino se opone, una vez por persona. <c>null</c> si se registró; si no, el motivo
     /// (<c>"no_encontrado"</c> cuando el trámite no es sobre un predio suyo).
     /// </summary>
     Task<string?> Oponerse(string folio, string motivo, CancellationToken ct = default);
 
     Task<IReadOnlyList<OposicionPendiente>> OposicionesPendientes(CancellationToken ct = default);
 
-    Task GuardarResolucion(TramiteId tramite, Oposicion oposicion, UsuarioId usuario, CancellationToken ct = default);
+    Task GuardarResolucion(OposicionPresentada oposicion, UsuarioId usuario, CancellationToken ct = default);
 
     Task CambiarEstadoPredio(PredioId predio, EstadoPredio estado, CancellationToken ct = default);
 

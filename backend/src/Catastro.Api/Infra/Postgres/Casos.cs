@@ -248,13 +248,13 @@ public sealed partial class PgTx : IRepoDevolucion
         Conexion.ExecuteScalarAsync<string?>(Cmd(
             "SELECT tramites.oponerse_en_ventanilla(@folio, @identificador, @motivo)", new { folio, identificador, motivo }, ct));
 
-    public async Task<bool> PonerEnEspera(TramiteId tramite, string espera, string motivo, DateOnly? hasta, CancellationToken ct = default) =>
+    public async Task<bool> PonerEnEspera(long oposicion, string espera, string motivo, DateOnly? hasta, CancellationToken ct = default) =>
         await Conexion.ExecuteAsync(Cmd(
             """
-            UPDATE tramites.oposicion SET espera = @espera, espera_motivo = @motivo, espera_hasta = @hasta
-             WHERE tramite_id = @id AND opuesta_en IS NOT NULL AND a_favor IS NULL
+            UPDATE tramites.oposicion_presentada SET espera = @espera, espera_motivo = @motivo, espera_hasta = @hasta
+             WHERE oposicion_id = @id AND a_favor IS NULL
             """,
-            new { id = tramite.Valor, espera, motivo, hasta },
+            new { id = oposicion, espera, motivo, hasta },
             ct)) == 1;
 
     /// <summary>

@@ -101,7 +101,7 @@ test('RF-MOV-02 · EVE-9 · el dueño ve el cambio pedido y se opone', async ({ 
   await dialogo.getByLabel('Motivo').fill('Nunca vendí este predio')
   await dialogo.getByRole('button', { name: 'Oponerme' }).click()
   await expect(dialogo).toBeHidden()
-  await expect(page.getByText('Ya hay una oposición registrada; el Director resolverá.')).toBeVisible()
+  await expect(page.getByText('Ya registraste tu oposición; el Director resolverá.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Oponerme' })).toHaveCount(0)
 })
 
@@ -126,5 +126,5 @@ test('RF-MOV-02 · EVE-9 · el vecino solo ve la clave del predio colindante y e
   await dialogo.getByLabel('Motivo').fill('La barda invade mi predio por el lado este')
   await dialogo.getByRole('button', { name: 'Oponerme' }).click()
   await expect(dialogo).toBeHidden()
-  await expect(aviso).toContainText('Ya hay una oposición registrada; el Director resolverá.')
+  await expect(aviso).toContainText('Ya registraste tu oposición; el Director resolverá.')
 })
